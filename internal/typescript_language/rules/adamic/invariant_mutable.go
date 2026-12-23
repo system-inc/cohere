@@ -87,6 +87,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/invariant-mutable",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -149,7 +150,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 				Description: handle.Render(map[string]string{
 					"source":     type_checking.StableTypeText(typeChecker, site.Source),
 					"target":     type_checking.StableTypeText(typeChecker, site.Target),
-					"slot":       slotText(ruleContext.SourceFile, site.Node, found.Path),
+					"slot":       slotText(ruleContext, site.Node, found.Path),
 					"sourcePart": type_checking.StableTypeText(typeChecker, found.Source),
 					"targetPart": type_checking.StableTypeText(typeChecker, found.Target),
 				}),
@@ -272,9 +273,9 @@ func readonlyMadeWritable(program rule.Program, pair flow.Pair) bool {
 
 // slotText names the mutable slot as a reader would reach it from the expression: `dogs[]`,
 // `kennel.pet`, `dogs<Map value>`. A long or multi-line expression is named `value` instead.
-func slotText(sourceFile *ast.SourceFile, node *ast.Node, path []flow.Step) string {
-	textRange := rule.TokenRange(sourceFile, node)
-	expression := sourceFile.Text()[textRange.Pos():textRange.End()]
+func slotText(ruleContext rule.Context, node *ast.Node, path []flow.Step) string {
+	textRange := rule.TokenRange(ruleContext.SourceFile, node)
+	expression := ruleContext.SourceFile.Text()[textRange.Pos():textRange.End()]
 	if len(expression) > 40 || strings.ContainsAny(expression, "\n\r") {
 		expression = "value"
 	}

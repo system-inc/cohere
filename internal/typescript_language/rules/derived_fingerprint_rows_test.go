@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/program_facts"
 )
 
 // fingerprintRowRootLayout is the Structure layout an entry imports, where the configuration's `paths` map its name.
@@ -273,6 +274,76 @@ func runFingerprintRow(test *testing.T, entry rule.Entry, row fingerprintRow) {
 	}
 }
 
+// A rule with a program fingerprint that claims TypeReachShapes keys both halves of it on shapes: what its file sees of
+// the files it imports, and the files its fingerprint covers. So over each of its rows a plain comment above every
+// other file leaves the judged file replaying, and what replays is what a walk with no cache reports (#b9t0ryq). The
+// rows above hold the other half, that an edit to those files' syntax runs it again.
+func TestAPlainCommentElsewhereLeavesAFingerprintedRuleOnShapesReplaying(test *testing.T) {
+	test.Parallel()
+	onShapes := map[string]rule.Entry{}
+	for _, entry := range registry.All() {
+		if entry.HasProgramFingerprint && entry.TypeReach == rule.TypeReachShapes {
+			onShapes[entry.Name] = entry
+		}
+	}
+	if len(onShapes) == 0 {
+		test.Fatal("no rule with a program fingerprint claims TypeReachShapes, so this proved nothing")
+	}
+	hasRow := map[string]bool{}
+	for _, row := range fingerprintRows {
+		entry, isOnShapes := onShapes[row.rule]
+		if !isOnShapes {
+			continue
+		}
+		hasRow[row.rule] = true
+		test.Run(row.rule+": "+row.data, func(test *testing.T) {
+			test.Parallel()
+			root := filepath.Join(test.TempDir(), filepath.FromSlash(row.folder))
+			files := withShared(row.files)
+			files[row.judged] = row.source
+			for name, text := range files {
+				writeRowFile(test, root, name, text)
+			}
+			recorded := walkFingerprintRow(test, entry, row, root, true, nil)
+			judged := filepath.ToSlash(root) + "/" + row.judged
+			commented := 0
+			for _, fileName := range recorded.commentable {
+				if fileName == judged {
+					continue
+				}
+				text, readError := os.ReadFile(fileName)
+				if readError != nil {
+					test.Fatal(readError)
+				}
+				commentedText := append([]byte("// A plain comment, which no shape holds.\n"), text...)
+				if writeError := os.WriteFile(fileName, commentedText, 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+				commented++
+			}
+			if commented == 0 {
+				test.Fatal("the row's project holds no other file a comment could go in, so this proved nothing")
+			}
+			warm := walkFingerprintRow(test, entry, row, root, true, carryFindings(test, recorded.cache, root, root))
+			cold := walkFingerprintRow(test, entry, row, root, false, nil)
+			if !warm.judgedReplayed || warm.result.DerivedRerun != 0 {
+				test.Errorf("after a comment in %d other files the judged file replayed %v and the rule ran again on "+
+					"%d replayed files, want it replayed everywhere", commented, warm.judgedReplayed,
+					warm.result.DerivedRerun)
+			}
+			before, after := judgedFindings(warm.keys, row.judged), judgedFindings(cold.keys, row.judged)
+			if !reflect.DeepEqual(before, after) {
+				test.Errorf("the judged file replayed %v, and a walk with no cache reports %v", before, after)
+			}
+		})
+	}
+	for name := range onShapes {
+		if !hasRow[name] {
+			test.Errorf("%s has a program fingerprint and claims TypeReachShapes, and no row covers it", name)
+		}
+	}
+}
+
 // fingerprintRowIdentity is the cache table identity the rows record and read under.
 var fingerprintRowIdentity = program.CacheTableIdentity{
 	SelfCommit:     "test",
@@ -282,13 +353,14 @@ var fingerprintRowIdentity = program.CacheTableIdentity{
 }
 
 // fingerprintRowWalk is one walk of a row's project: its findings and notes, keyed by path from the root, its result,
-// the judged file's type fingerprint and whether the cache answered for it, and the cache the walk recorded, nil for a
-// walk with none.
+// what the rule's key holds of the judged file's types and whether the cache answered for it, the files a plain comment
+// moves no shape of, and the cache the walk recorded, nil for a walk with none.
 type fingerprintRowWalk struct {
 	keys           []string
 	result         program.Result
 	judgedTypes    [sha256.Size]byte
 	judgedReplayed bool
+	commentable    []string
 	cache          *program.LintCache
 }
 
@@ -357,6 +429,7 @@ func walkFingerprintRow(
 		graph.NestedRuleOptions = map[string]settings.OptionsRegistry{settingsFile: registry.OptionsAt(base)}
 	}
 	graph.LintConfiguration = configuration
+	graph.Shapes, _ = graph.FileShapes(nil)
 	var reuse *program.FindingsReuse
 	if cached {
 		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), previous,
@@ -388,7 +461,15 @@ func walkFingerprintRow(
 	}
 	walked := fingerprintRowWalk{keys: keys, result: result}
 	types := graph.TypeFingerprints()
+	if entry.TypeReach == rule.TypeReachShapes {
+		types = graph.ShapeFingerprints(graph.Shapes)
+	}
 	for _, sourceFile := range graph.ProjectFiles() {
+		// A declaration file's shape is its whole text, and a file whose declarations every file sees is held by its
+		// text in every fingerprint.
+		if !sourceFile.IsDeclarationFile && !program_facts.DeclaresBeyondItsImports(sourceFile) {
+			walked.commentable = append(walked.commentable, sourceFile.FileName().AsString())
+		}
 		if strings.TrimPrefix(sourceFile.FileName().AsString(), prefix) == row.judged {
 			walked.judgedTypes = types[sourceFile.PathKey()]
 			walked.judgedReplayed = result.ReplayedFiles[sourceFile.FileName().AsString()]

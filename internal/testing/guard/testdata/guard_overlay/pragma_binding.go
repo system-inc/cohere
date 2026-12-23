@@ -6,8 +6,8 @@ import (
 )
 
 // PragmaBinding claims TypeReach Shapes and asks the pragma reader about a bare callee, handing it the rule's own file
-// as the React rules that call it do, and it descends into the bodies it walks, so the reader's call is the only way
-// it reaches another file's declarations. On disk the scan admits the claim; the pragma probe's overlay hands the
+// as the React rules that call it do, and it reads its file's text through a node, which the scan can't tell from
+// another file's, so the reader's call is the only way it reaches another file's declarations. On disk the scan admits the claim; the pragma probe's overlay hands the
 // reader an arbitrary home instead, and the scan must refuse it.
 var PragmaBinding = rule.Rule[rule.NoOptions]{
 	Name:             "guard-overlay/pragma-binding",
@@ -25,8 +25,8 @@ var PragmaBinding = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindFunctionDeclaration: func(node *ast.Node) {
-				if node.Body() != nil {
-					ruleContext.Note("guard-overlay/function-with-a-body")
+				if ast.GetSourceFileOfNode(node).Text() == "" {
+					ruleContext.Note("guard-overlay/function-in-an-empty-file")
 				}
 			},
 		}

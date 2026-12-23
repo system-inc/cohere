@@ -52,7 +52,8 @@ func (memo *programFingerprintMemo) fingerprint(
 func ruleFingerprint(graph *Graph, subject rule.Bound) [sha256.Size]byte {
 	var fingerprint [sha256.Size]byte
 	if subject.ProgramFingerprint != nil {
-		fingerprint = subject.ProgramFingerprint(rule.ViewProgram(graph.Program, nil, subject.Traits))
+		shapeOf := func(fileName string) string { return graph.Shapes[fileName].Syntax }
+		fingerprint = subject.ProgramFingerprint(rule.ViewProgramToFingerprint(graph.Program, shapeOf, subject.Traits))
 	}
 	if subject.ProgramReads&rule.ReadsFileLocation == 0 {
 		return fingerprint

@@ -118,7 +118,7 @@ var NoVoidWidening = rule.Rule[NoVoidWideningOptions]{
 			ruleContext.ReportNode(
 				site.Node,
 				rule.Message{Id: "voidWidening", Description: voidWideningText.Render(map[string]string{
-					"slot":   slotText(ruleContext.SourceFile, site.Node, found.Path),
+					"slot":   slotText(ruleContext, site.Node, found.Path),
 					"source": type_checking.StableTypeText(tc, found.Source),
 					"target": type_checking.StableTypeText(tc, found.Target),
 				})},

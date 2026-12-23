@@ -140,6 +140,11 @@ func TestAFilesSyntaxTextIsItsOwnSyntaxText(test *testing.T) {
 		if again := SyntaxText(parsedLibrary(test, reduced)); again != reduced {
 			test.Errorf("%s: reduced once\n%q\nand again\n%q", name, reduced, again)
 		}
+		// Padded with a plain comment it is longer, and has the same text once reduced.
+		padded := PaddedSyntaxText(parsedLibrary(test, text), "/* plain */")
+		if again := SyntaxText(parsedLibrary(test, padded)); again != reduced {
+			test.Errorf("%s: padded\n%q\nreduces to\n%q, want\n%q", name, padded, again, reduced)
+		}
 	}
 }
 
@@ -177,10 +182,14 @@ func TestTheScannerReadsTheSameFromReducedTrivia(test *testing.T) {
 	try = func(stretch string, left int) {
 		for _, before := range []string{"", "a"} {
 			whole := before + stretch + "b"
-			kept, _ := keptTrivia(whole, len(before), len(whole)-1)
+			kept, _ := keptTrivia(whole, len(before), len(whole)-1, "")
 			reduced := before + kept + "b"
 			if want, got := read(whole, len(before)), read(reduced, len(before)); want != got {
 				test.Fatalf("%q reduced to %q\nwhole:   %s\nreduced: %s", whole, reduced, want, got)
+			}
+			padding, _ := keptTrivia(whole, len(before), len(whole)-1, "/* plain */")
+			if again, _ := keptTrivia(before+padding+"b", len(before), len(before+padding), ""); again != kept {
+				test.Fatalf("%q padded to %q reduces to %q, want %q", whole, padding, again, kept)
 			}
 			tried++
 		}

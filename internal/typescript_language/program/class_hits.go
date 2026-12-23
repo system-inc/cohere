@@ -11,8 +11,8 @@ type classHits struct {
 }
 
 // withDerived is hits with the derived rules that replay: each one whose key is the entry's for it, and whose types
-// are when it reads them, when the entry applied the same derived rules in the same order. derived is set when every
-// one of them replays, so a file that has none replays them all.
+// are when it reads them (typesHold), when the entry applied the same derived rules in the same order. derived is set
+// when every one of them replays, so a file that has none replays them all.
 func (hits classHits) withDerived(entry LintCacheEntry, keys cacheKeys) classHits {
 	hits.derived = true
 	if !equalStrings(entry.DerivedRules, keys.derived) || len(entry.DerivedFingerprints) != len(keys.derived) ||
@@ -23,7 +23,7 @@ func (hits classHits) withDerived(entry LintCacheEntry, keys cacheKeys) classHit
 	for index, name := range keys.derived {
 		key := keys.derivedFingerprints[index]
 		if key != [sha256.Size]byte{} && entry.DerivedFingerprints[index] == key &&
-			(!keys.derivedReadsTypes[index] || entry.TypeFingerprint == keys.typeFingerprint) {
+			keys.derivedTypes[index].typesHold(entry, keys) {
 			hits.derivedReplays = append(hits.derivedReplays, name)
 		} else {
 			hits.derived = false

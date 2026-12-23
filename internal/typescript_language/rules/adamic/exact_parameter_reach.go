@@ -457,7 +457,10 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 	walker := flow.WalkerFor(ruleContext)
 	acquisition := newExactAcquisition(typeChecker, walker, nominalClasses)
 	reportProperty := func(node *ast.Node, found exactPropertyFinding) {
-		values := map[string]string{"property": found.name, "target": typeChecker.TypeToString(found.target)}
+		values := map[string]string{
+			"property": type_checking.StablePropertyName(found.name),
+			"target":   typeChecker.TypeToString(found.target),
+		}
 		switch found.id {
 		case "hiddenKeyProperty":
 			values["source"] = typeChecker.TypeToString(found.source)
@@ -523,7 +526,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 			passed := argumentsOfTypeParameter(typeChecker, call, constraint.typeParameter)
 			if len(passed) == 0 {
 				report(site.Node, unmarkedTypeArgumentText, map[string]string{
-					"property": name, "target": typeChecker.TypeToString(site.Target),
+					"property": type_checking.StablePropertyName(name), "target": typeChecker.TypeToString(site.Target),
 					"source": typeChecker.TypeToString(site.Source),
 				})
 				return
@@ -576,7 +579,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 				continue
 			}
 			report(node, castIntoExactPropertyText, map[string]string{
-				"property": carried.name, "target": typeChecker.TypeToString(target),
+				"property": type_checking.StablePropertyName(carried.name), "target": typeChecker.TypeToString(target),
 			})
 			return
 		}
@@ -770,7 +773,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, mar
 					at = declaration.Name()
 				}
 				report(at, inexactImplementationText, map[string]string{
-					"property": name, "target": typeChecker.TypeToString(viewType),
+					"property": type_checking.StablePropertyName(name), "target": typeChecker.TypeToString(viewType),
 				})
 			}
 		}

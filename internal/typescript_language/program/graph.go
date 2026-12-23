@@ -895,7 +895,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						designReadsTypes: classes.designReadsTypes,
 						derived:          classes.derived,
 
-						derivedReadsTypes: classes.derivedReadsTypes,
+						derivedTypes: classes.derivedTypes,
 					}
 					keys.derivedFingerprints = derivedKeys(
 						classes,

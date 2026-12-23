@@ -40,12 +40,8 @@ import (
  *
  * # Type reach
  *
- * Judging an imported const reads its initializer in the file that declares it, which no shape of that
- * file promises to the reader of another, so any rule calling this stays on TypeReachContents.
- * TestRulesClaimShapesOnlyWhereTheScanAllowsIt does not see this read: it reaches the declaration through
- * ValueDeclaration, and then only Initializer and a literal's Properties, none of which the scan counts as a
- * descent outside a trusted reader. So the guard would admit a wrong Shapes claim here, and the rule keeps
- * Contents by its own choice.
+ * Judging an imported const reads its initializer in the file that declares it, by its nodes alone. A shape holds every
+ * node, so a rule calling this may claim TypeReachShapes.
  */
 func exactConst(typeChecker *checker.Checker, expression *ast.Node) bool {
 	return newExactReading(typeChecker, false, nil).value(expression)

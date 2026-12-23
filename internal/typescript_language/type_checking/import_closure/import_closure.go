@@ -15,6 +15,10 @@
 // types (program.Graph.TypeFingerprints). So a rule asking for a closure, here or through mapped_module, declares
 // NeedsTypeChecker, and the guard TestARuleReadingAnImportClosureReadsTypes refuses one that doesn't.
 //
+// The hash holds each file's text, or its shape in place of the text for a rule that claims to read no more of another
+// file than that (rule.TypeReachShapes, Program.FileShape), so an edit to a plain comment in one of them leaves that
+// rule's fingerprint where it was.
+//
 // The hash holds what no text does as well, from the place the type fingerprint reads it (package program_facts): each
 // file's module format and how its imports resolved, and the order the program loaded the closure's files in, to each
 // other and to every file whose types all files see. Each can change a mapped module's type for a judged file that
@@ -53,14 +57,20 @@ var importingFiles struct {
 	program  rule.ProgramIdentity
 	byFile   map[*ast.SourceFile]*importingFile
 	closures map[*ast.SourceFile]map[*ast.SourceFile]bool
-	sums     map[*ast.SourceFile][sha256.Size]byte
+	sums     map[sumKey][sha256.Size]byte
 	order    *program_facts.LoadOrder
 }
 
+// sumKey is a file and which of its two sums is meant: the one holding its shape, or the one holding its text.
+type sumKey struct {
+	file     *ast.SourceFile
+	isShaped bool
+}
+
 // Fingerprint is a hash of everything roots' import closure holds, the roots among it whether or not any file imports
-// them: each file's path from the root, its text, its module format and how each of its imports resolved
-// (program_facts.FileResolutions), and the order the program loaded them in. So an import that starts to resolve
-// elsewhere moves it with every text unchanged. The order of roots doesn't move it.
+// them: each file's path from the root, its text or its shape (sumOf), its module format and how each of its imports
+// resolved (program_facts.FileResolutions), and the order the program loaded them in. So an import that starts to
+// resolve elsewhere moves it with every text unchanged. The order of roots doesn't move it.
 func Fingerprint(program rule.Program, roots []*ast.SourceFile) [sha256.Size]byte {
 	importingFiles.Lock()
 	defer importingFiles.Unlock()
@@ -128,7 +138,7 @@ func forgetOtherPrograms(program rule.Program) {
 		importingFiles.program = program.Identity()
 		importingFiles.byFile = map[*ast.SourceFile]*importingFile{}
 		importingFiles.closures = map[*ast.SourceFile]map[*ast.SourceFile]bool{}
-		importingFiles.sums = map[*ast.SourceFile][sha256.Size]byte{}
+		importingFiles.sums = map[sumKey][sha256.Size]byte{}
 		importingFiles.order = nil
 	}
 }
@@ -144,22 +154,29 @@ func readImports(program rule.Program, file *ast.SourceFile) *importingFile {
 	return read
 }
 
-// sumOf is a hash of file's path, its text and what readImports read of it, made once per program. The caller holds
-// importingFiles' lock.
+// sumOf is a hash of file's path, what the rule asking may read of it, and what readImports read of it, made once per
+// program for each of the two answers: the file's shape where the program hands the rule one, and its text otherwise.
+// The caller holds importingFiles' lock.
 func sumOf(program rule.Program, file *ast.SourceFile) [sha256.Size]byte {
-	if sum, found := importingFiles.sums[file]; found {
+	shape, isShaped := program.FileShape(file)
+	key := sumKey{file: file, isShaped: isShaped}
+	if sum, found := importingFiles.sums[key]; found {
 		return sum
 	}
 	hash := sha256.New()
 	hash.Write([]byte(rule.FingerprintPath(program, file.FileName().AsString())))
 	hash.Write([]byte{0})
-	text := sha256.Sum256([]byte(file.Text()))
-	hash.Write(text[:])
+	held := shape
+	if !isShaped {
+		held = file.Text()
+	}
+	contents := sha256.Sum256([]byte(held))
+	hash.Write(contents[:])
 	resolutions := readImports(program, file).resolutions
 	hash.Write(resolutions[:])
 	var sum [sha256.Size]byte
 	copy(sum[:], hash.Sum(nil))
-	importingFiles.sums[file] = sum
+	importingFiles.sums[key] = sum
 	return sum
 }
 

@@ -221,7 +221,7 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 			ruleContext.ReportNode(site.Node, rule.Message{
 				Id: handle.Id,
 				Description: handle.Render(map[string]string{
-					"slot":   slotText(ruleContext.SourceFile, site.Node, found.Path),
+					"slot":   slotText(ruleContext, site.Node, found.Path),
 					"source": typeChecker.TypeToString(found.Source),
 					"target": typeChecker.TypeToString(found.Target),
 				}),
@@ -247,7 +247,7 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 				ruleContext.ReportNode(constraint.site.Node, rule.Message{
 					Id: constraintHandle.Id,
 					Description: constraintHandle.Render(map[string]string{
-						"slot":          slotText(ruleContext.SourceFile, constraint.site.Node, found.Path),
+						"slot":          slotText(ruleContext, constraint.site.Node, found.Path),
 						"typeParameter": typeChecker.TypeToString(constraint.typeParameter),
 						"source":        typeChecker.TypeToString(found.Source),
 						"target":        typeChecker.TypeToString(found.Target),

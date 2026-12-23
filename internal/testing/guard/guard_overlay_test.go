@@ -155,12 +155,12 @@ func TestTheCreatingGetterGuardReadsTheNamedOverlay(test *testing.T) {
 }
 
 // The TypeReach guard reads the overlay its run names: a Shapes claim added only in the overlay, to a rule
-// the scan finds reading imported bodies, is caught. The rule is overlayFixtureTree's, loaded as the guard
-// loads the rule packages, so the probe pays for a load of a few files.
+// the scan finds reading an imported declaration's text, is caught. The rule is overlayFixtureTree's, loaded as the
+// guard loads the rule packages, so the probe pays for a load of a few files.
 func TestTheTypeReachGuardReadsTheNamedOverlay(test *testing.T) {
 	test.Parallel()
 
-	file := overlayFixturePath(test, "reads_imported_bodies.go")
+	file := overlayFixturePath(test, "reads_imported_text.go")
 	original, readError := os.ReadFile(file)
 	if readError != nil {
 		test.Fatal(readError)
@@ -177,10 +177,10 @@ func TestTheTypeReachGuardReadsTheNamedOverlay(test *testing.T) {
 		overlayFixtureTree,
 		guardOverlayFrom(test, writeOverlay(test, file, string(planted))),
 	))
-	target := "guard-overlay/reads-imported-bodies"
+	target := "guard-overlay/reads-imported-text"
 	caught := false
 	for _, name := range scan.claims {
-		caught = caught || (name == target && scan.mayReadImportedBodies[name])
+		caught = caught || (name == target && scan.mayReadImportedText[name])
 	}
 	if !caught {
 		test.Fatalf("a Shapes claim on %s that exists only in the named overlay was not caught", target)
@@ -258,7 +258,7 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 		if parseFileError != nil {
 			test.Fatal(parseFileError)
 		}
-		name, _ := ruleLiteralTypeReach(parsed)
+		name := readRuleLiteral(parsed).name
 		if name == "" {
 			continue
 		}
@@ -272,12 +272,12 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 			test.Errorf("%s: the planted file does not parse: %v", path, parseFileError)
 			continue
 		}
-		if plantedName, claims := ruleLiteralTypeReach(reparsed); plantedName != name || !claims {
+		if read := readRuleLiteral(reparsed); read.name != name || !read.claimsShapes {
 			test.Errorf(
 				"%s: planted, the rule reads as %q claiming Shapes %v, want %q claiming it",
 				path,
-				plantedName,
-				claims,
+				read.name,
+				read.claimsShapes,
 				name,
 			)
 		}
@@ -292,7 +292,7 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 // parameter, so a rename of that parameter never breaks the fixture below.
 var reactPragmaOwnFileCall = regexp.MustCompile(`rule\.IsReactPragmaBinding\([A-Za-z_][A-Za-z0-9_]*\.SourceFile,`)
 
-// A pragma reader may inspect the home file's bodies only when home is the rule's own file. Runtime
+// A pragma reader may inspect the home file's declarations only when home is the rule's own file. Runtime
 // identifier checks alone cannot establish that argument at a call site; the scan must check it too. The
 // fixture's rule calls the reader as the React rules do and claims Shapes, so the scan admits it, and an
 // overlay handing the reader an arbitrary home must turn it refused. That the React rules' own calls are
@@ -317,12 +317,83 @@ func TestPragmaReaderTrustRequiresTheRulesOwnSourceFile(test *testing.T) {
 	if !slices.Contains(baseline.claims, name) {
 		test.Fatalf("the scan found no Shapes claim on %s, so it proved nothing: %v", name, baseline.claims)
 	}
-	if baseline.mayReadImportedBodies[name] {
+	if baseline.mayReadImportedText[name] {
 		test.Errorf("%s: own-file pragma call refused", name)
 	}
 	if !scanTypeReach(test, overlayFixtureTree,
-		lintPackages(test, overlayFixtureTree, planted)).mayReadImportedBodies[name] {
+		lintPackages(test, overlayFixtureTree, planted)).mayReadImportedText[name] {
 		test.Errorf("%s: arbitrary-home pragma call trusted", name)
+	}
+}
+
+// What the TypeReach scan refuses is what a rule judges by, wherever it sits: another file's text reached through
+// functions that call each other is found whichever rule is read first, while text only a program fingerprint reads,
+// another file's nodes, the judged file's own tags, and a rule that is only named are all admitted. Each overlay turns
+// one admitted read into one of another file's text while judging, which must turn that rule refused.
+func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
+	test.Parallel()
+
+	scan := scanTypeReach(test, overlayFixtureTree, lintPackages(test, overlayFixtureTree, nil))
+	for name, want := range map[string]bool{
+		"guard-overlay/calls-back-first":    true,
+		"guard-overlay/calls-back-second":   true,
+		"guard-overlay/reads-imported-text": true,
+		"guard-overlay/fingerprints-text":   false,
+		"guard-overlay/names-another-rule":  false,
+		"guard-overlay/reads-own-tags":      false,
+		"guard-overlay/reads-every-file":    false,
+	} {
+		if got := scan.mayReadImportedText[name]; got != want {
+			test.Errorf("%s may read imported text: %v, want %v (%s)", name, got, want, scan.reason[name])
+		}
+	}
+	if !scan.fingerprinted["guard-overlay/fingerprints-text"] || scan.fingerprinted["guard-overlay/calls-back-first"] {
+		test.Error("the scan misread which rule has a program fingerprint")
+	}
+
+	const everyFile = "guard-overlay/reads-every-file"
+	const everyFileRead = "if len(sourceFile.Statements.Nodes) == 0 {"
+	for _, plant := range []struct{ rule, file, read, planted, imported string }{
+		{"guard-overlay/fingerprints-text", "fingerprints_text.go", "if declaration.Body() != nil {",
+			"if ast.GetSourceFileOfNode(declaration).Text() != \"\" {", ""},
+		{"guard-overlay/reads-own-tags", "reads_own_tags.go", "doc_tags.InFile(ruleContext.SourceFile,",
+			"doc_tags.InFile(ast.GetSourceFileOfNode(node),", ""},
+		{everyFile, "reads_every_file.go", everyFileRead, "if sourceFile.Text() == \"\" {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead, "if contents, _ := " +
+			"ruleContext.Program.FileSystem().ReadFile(sourceFile.FileName()); contents == \"\" {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if sourceFile != nil && ruleContext.Program.FileSystem().Stat(\"/Order.ts\").Size() == 0 {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if contents, _ := os.ReadFile(sourceFile.FileName().AsString()); len(contents) == 0 {", "os"},
+		{everyFile, "reads_every_file.go", everyFileRead, "if sourceFile.Hash == (ast.SourceFile{}).Hash {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if (interface{ Text() string })(sourceFile).Text() == \"\" {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if scanner.GetScannerForSourceFile(sourceFile, 0).Text() == \"\" {",
+			"github.com/microsoft/TypeScript/tsc/shim/scanner"},
+		// A context framed on another file reads it as the rule's own.
+		{everyFile, "reads_every_file.go", everyFileRead, "framed := ruleContext\nframed.SourceFile = sourceFile\n" +
+			"if framed.SourceFile.Text() == \"\" {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if (rule.Context{SourceFile: sourceFile}).SourceFile.Text() == \"\" {", ""},
+	} {
+		target := overlayFixturePath(test, plant.file)
+		original, readError := os.ReadFile(target)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		planted := strings.Replace(string(original), plant.read, plant.planted, 1)
+		if planted == string(original) {
+			test.Fatalf("%s no longer holds %q, so the plant missed; update the probe", plant.file, plant.read)
+		}
+		if plant.imported != "" {
+			planted = strings.Replace(planted, "import (\n", "import (\n\t\""+plant.imported+"\"\n", 1)
+		}
+		judging := scanTypeReach(test, overlayFixtureTree,
+			lintPackages(test, overlayFixtureTree, map[string][]byte{target: []byte(planted)}))
+		if !judging.mayReadImportedText[plant.rule] {
+			test.Errorf("%s was admitted reading another file's text while judging, by %s", plant.rule, plant.planted)
+		}
 	}
 }
 

@@ -397,9 +397,9 @@ type ruleClassNames struct {
 	design  []string
 	derived []string
 
-	// derivedReadsTypes is whether each derived rule, in derived's order, reads types, so it replays only while the
-	// file's type fingerprint holds too. See derivedKeys.
-	derivedReadsTypes []bool
+	// derivedTypes is what each derived rule, in derived's order, sees of its file's types, so one that reads them
+	// replays only while the file's type or shape fingerprint holds too. See derivedKeys.
+	derivedTypes []derivedTypes
 
 	// designReadsTypes is whether any design-system rule reads types, which makes the design-system rules replay
 	// only while the file's type fingerprint holds too. See FindingsReuse.lookup.
@@ -475,7 +475,7 @@ type programFingerprintEntry struct {
 }
 
 // derivedKeys is the key of each of a file's derived rules, in the order they apply: the rule's name and program
-// fingerprint. A rule that reads types replays only while the file's type fingerprint holds too, which is compared
+// fingerprint. A rule that reads types replays only while the file's fingerprint of them holds too, which is compared
 // beside its key (classHits.withDerived) rather than folded into it, so files under the same rules and options have the
 // same keys and a table holds them once. Each rule is keyed alone, so a rule whose program data moved runs again by
 // itself while the file's other derived rules replay: one rule's fingerprint over half of an application's files moved

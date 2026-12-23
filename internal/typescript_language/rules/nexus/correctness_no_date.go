@@ -164,6 +164,7 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles | rule.ReadsDefaultLibrary |
 		rule.ReadsModuleResolution,
 	ProgramFingerprint: noDateFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// The homes are declined by the names their files are imported by, and a program without Instant whole.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,

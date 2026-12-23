@@ -220,8 +220,9 @@ type cacheKeys struct {
 	// zero for one that has no fingerprint this run.
 	derived             []string
 	derivedFingerprints [][sha256.Size]byte
-	// derivedReadsTypes is whether each of derived reads types, so it replays only while typeFingerprint holds too.
-	derivedReadsTypes []bool
+	// derivedTypes is what each of derived sees of its file's types, so one that reads them replays only while
+	// typeFingerprint or shapeFingerprint holds too.
+	derivedTypes []derivedTypes
 }
 
 // lookup reports whether a file's pure rules can be replayed, and whether each keyed class can be too. All

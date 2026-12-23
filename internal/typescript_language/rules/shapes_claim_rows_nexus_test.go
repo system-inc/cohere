@@ -2,6 +2,52 @@ package rules
 
 // nexusShapesClaimRows are the nexus plugin's rows.
 var nexusShapesClaimRows = []shapesClaimRow{
+	// A member typed by reference to another's takes the kind the other's declaration gives it, a state or an option.
+	{
+		rule: "nexus/consistency-require-boolean-name",
+		files: map[string]string{
+			"Row.ts": "export const shop = 'corner';\n// An order as it is stored.\n" +
+				"export interface OrderRow {\n\topen: boolean;\n}\n",
+			"Caller.ts": "import type { OrderRow } from './Row';\n" +
+				"export interface Order {\n\tavailable: OrderRow['open'];\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Row.ts": "export const shop = 'corner';\nexport interface OrderOptions {\n\topen: boolean;\n}\n" +
+				"export type OrderRow = OrderOptions;\n",
+		},
+	},
+	// A const is a schema by the interface nexus declares, wherever the const's own type comes from.
+	{
+		rule: "nexus/consistency-require-schema-name",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/schema/SchemaInterface.ts": "export const shop = 'corner';\n" +
+				"// What every schema is.\nexport interface SchemaInterface<Output> {\n\treadonly id: string;\n" +
+				"\tof?: Output;\n}\n",
+			"Caller.ts": "export const order = { id: 'order' };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"libraries/nexus/source/schema/SchemaInterface.ts": "export const shop = 'corner';\n" +
+				"export interface SchemaInterface<Output> {\n\tdecode(): string;\n\tof?: Output;\n}\n",
+		},
+	},
+	// A value is a Date by its type, which the file that declares it gives.
+	{
+		rule: "nexus/correctness-no-date",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/time/Instant.ts": "export interface InstantType {\n\treadonly instant: true;\n}\n" +
+				"export declare const Instant: { fromDate(at: unknown): InstantType };\n",
+			"Near.ts":   "export const shop = 'corner';\n// When it opened.\nexport declare const at: Date;\n",
+			"Caller.ts": "import { at } from './Near';\nexport const held = [at];\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Near.ts": "export const shop = 'corner';\nexport declare const at: number;\n",
+		},
+	},
 	// The member is read off the interface that declares it, so a class of the project's own with the same method is
 	// not a date.
 	{

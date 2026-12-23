@@ -73,6 +73,19 @@ func TestARuleComparingPlacesAcrossFilesBreaksItsClaim(test *testing.T) {
 	}
 }
 
+// TestARuleMeasuringAnotherFilesNodesBreaksItsClaim holds the check to a length, which moving a file down never
+// changes: only a comment inside the node makes it longer.
+func TestARuleMeasuringAnotherFilesNodesBreaksItsClaim(test *testing.T) {
+	test.Parallel()
+	probe := importedValueRule(func(_ *ast.Node, declaration *ast.Node) bool {
+		return declaration.End()-declaration.Pos() > 40
+	})
+	breach := breachOf(test, probe, shapesClaimFixture(3, 3))
+	if !strings.Contains(breach, "how long something in another file is") {
+		test.Errorf("expected comments between the other file's nodes to change it, got %q", breach)
+	}
+}
+
 // TestARuleReadingAnotherFilesCommentsBreaksItsClaim covers the other thing a shape leaves out, both ways: a
 // comment the rule looks for, which only taking it away can show, and one it doesn't expect.
 func TestARuleReadingAnotherFilesCommentsBreaksItsClaim(test *testing.T) {
