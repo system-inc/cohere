@@ -99,9 +99,7 @@ var CorrectnessNoGlobalListenerTargetAssertion = rule.Rule[rule.NoOptions]{
 
 	// Whether a declaration lives in the default library is read off the compiler options' lib list.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
-
-	// Left on the default, Contents: the dispatch scan cannot prove the handler resolution stops short of
-	// an imported body, so a shape-keyed replay is not claimed (TestRulesClaimShapesOnlyWhereTheScanAllowsIt).
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {

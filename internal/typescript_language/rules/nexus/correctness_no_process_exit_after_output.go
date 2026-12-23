@@ -148,6 +148,9 @@ var CorrectnessNoProcessExitAfterOutput = rule.Rule[rule.NoOptions]{
 	// any other `exit`, and the process's own `stdout` from any other stream with a `write`.
 	NeedsTypeChecker: true,
 
+	// A callee's body is read in the file that declares it, by its nodes, which that file's shape holds.
+	TypeReach: rule.TypeReachShapes,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
 			return nil
