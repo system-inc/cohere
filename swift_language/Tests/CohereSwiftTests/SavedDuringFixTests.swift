@@ -94,20 +94,32 @@ struct SavedDuringFixTests {
                 (record["file"] as? String ?? "").hasSuffix("Above.swift")
             else { return }
             saves += 1
-            try? Data(Self.saved.utf8).write(to: middle)
+            do {
+                try Data(Self.saved.utf8).write(to: middle)
+            }
+            catch {
+                Issue.record("the save the test stands on failed: \(error)")
+            }
         }
 
         #expect(saves == 1, "the premise: the save landed between the read and the write")
         #expect(try String(contentsOf: middle, encoding: .utf8) == Self.saved)
         #expect(LinkedFileWriteTests.changedFiles(run) == ["Sources/Control/Zenith.swift"])
-        #expect(LinkedFileWriteTests.fixRecord(run)?["fixesApplied"] as? Int == 1, "only the fix that landed is counted")
+        #expect(
+            LinkedFileWriteTests.fixRecord(run)?["fixesApplied"] as? Int == 1,
+            "only the fix that landed is counted",
+        )
         #expect(LinkedFileWriteTests.fixRecord(run)?["filesReformatted"] as? Int == 1)
         let left = run.records.filter { $0["messageId"] as? String == "left-as-saved" }
-        #expect(left.map { CheckFixture.relative($0["file"] as? String ?? "", to: run.root) }
-            == ["Sources/Control/Middle.swift"])
         #expect(
-            run.findings(of: PrivateOverFileprivate().name).contains { $0.contains("Sources/Control/Middle.swift:1:1") },
-            "lint reads the text the file holds, whose fix did not land"
+            left.map { CheckFixture.relative($0["file"] as? String ?? "", to: run.root) }
+                == ["Sources/Control/Middle.swift"]
+        )
+        #expect(
+            run.findings(of: PrivateOverFileprivate().name).contains {
+                $0.contains("Sources/Control/Middle.swift:1:1")
+            },
+            "lint reads the text the file holds, whose fix did not land",
         )
         #expect(left.map { $0["severity"] as? String } == ["error"])
     }
