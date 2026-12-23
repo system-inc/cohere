@@ -1,0 +1,48 @@
+The declarations of the installed `pack` turn a field of its class Carrier into a getter, and `Site.ts` hands a Carrier to the interface `StyleInterface`, so the unchanged copy of a StyleInterface in `Copy.ts` should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: { 'adamic/no-prototype-member-copy': 'error' },
+} satisfies CohereConfigurationInterface;
+-- before/Copy.ts --
+import type { StyleInterface } from './Style';
+
+export function copied(style: StyleInterface): object {
+    return { ...style };
+}
+-- before/Site.ts --
+import { Carrier } from 'pack';
+import type { StyleInterface } from './Style';
+
+export const styled: StyleInterface | Carrier = new Carrier();
+-- before/Style.ts --
+export interface StyleInterface {
+    width: number;
+}
+-- before/node_modules/pack/index.d.ts --
+export declare class Carrier {
+    width: number;
+}
+-- before/node_modules/pack/package.json --
+{"name":"pack","version":"1.0.0","types":"index.d.ts","dependencies":{}}
+-- before/tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
+-- after/node_modules/pack/index.d.ts --
+export declare class Carrier {
+    get width(): number;
+}
