@@ -24,6 +24,10 @@ type typeCheck struct {
 	checked []*ast.Diagnostic
 	done    chan struct{}
 
+	// stoppedAtSyntax is whether some file didn't parse, so checked is the syntax errors alone and says nothing of any
+	// file's types.
+	stoppedAtSyntax bool
+
 	// reuse is the types section of the run cache's table, nil when this run is not recorded. replayed is
 	// how many files' semantic diagnostics the check took from it rather than checking.
 	reuse    *program.TypeDiagnosticsReuse
@@ -79,7 +83,7 @@ func startTypeCheck(
 		defer func() { check.elapsed, check.finished = time.Since(start), time.Now() }()
 		if graph.FusedCheck != nil {
 			parts := graph.FusedCheck.DiagnosticParts(checkContext, graph)
-			check.checked = parts.All()
+			check.checked, check.stoppedAtSyntax = parts.All(), len(parts.Syntactic) > 0
 			switch {
 			case graph.FusedCheck.Reused():
 				check.replayed = check.reuse.Replayed()
@@ -93,6 +97,7 @@ func startTypeCheck(
 		if check.reuse != nil {
 			if parts, reused := graph.CheckReusing(checkContext, check.reuse); reused {
 				check.checked, check.replayed = parts.All(), check.reuse.Replayed()
+				check.stoppedAtSyntax = len(parts.Syntactic) > 0
 				return
 			}
 		}
@@ -104,7 +109,7 @@ func startTypeCheck(
 		} else {
 			parts = graph.AllDiagnosticParts(checkContext)
 		}
-		check.checked = parts.All()
+		check.checked, check.stoppedAtSyntax = parts.All(), len(parts.Syntactic) > 0
 		if check.reuse != nil {
 			graph.RecordFull(checkContext, check.reuse, parts)
 		}

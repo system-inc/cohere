@@ -15,6 +15,9 @@ import (
 // radius, because a type diagnostic against deleted text points at a line nobody can find.
 //
 // It costs a full rebuild, which is why it only happens when something actually changed.
+//
+// overlay is text to read in place of the disk's, for the type guard's program over fixes not written yet, and inputs
+// is told what that program looks up, since its verdict is the run's (typeGuard). Both nil for a rebuild from disk.
 func rebuildGraph(
 	invocation *cohereInvocation,
 	configurationFileName string,
@@ -22,6 +25,8 @@ func rebuildGraph(
 	singleThreaded bool,
 	lintConfiguration *settings.Configuration,
 	yieldedFiles map[string]struct{},
+	overlay map[string]string,
+	inputs *program.InputRecorder,
 ) (*program.Graph, time.Duration, error) {
 	start := time.Now()
 	// The check's stats predate the rewrite. See distrustCheckStats.
@@ -34,6 +39,8 @@ func rebuildGraph(
 		Checkers:              testCheckerCount(invocation),
 		ContentPack:           openContentPack(invocation, directory),
 		Yielded:               yieldedFiles,
+		Overlay:               overlay,
+		Inputs:                inputs,
 	})
 	if buildError != nil {
 		return nil, time.Since(start), buildError

@@ -40,10 +40,11 @@ type repairCandidate struct {
 	diagnostic rule.Diagnostic
 }
 
-// fixHeld is why a finding's repair was not made: the runtimes that refused it, and what each found. Held as text so a
-// runFinding stays comparable (runtimeNames). The zero value is a repair nobody held.
+// fixHeld is why a finding's repair was not made: the runtimes that refused it and what each found, or, with no
+// runtimes, the type error it would have left (typeGuard). Held as text so a runFinding stays comparable
+// (runtimeNames). The zero value is a repair nobody held.
 type fixHeld struct {
-	Runtimes runtimeNames `json:"runtimes"`
+	Runtimes runtimeNames `json:"runtimes,omitempty"`
 	Reason   string       `json:"reason"`
 }
 
@@ -62,6 +63,8 @@ type heldRepair struct {
 	ruleName string
 	spanned  string
 	held     fixHeld
+	// diagnostic is the finding as the walk reported it, for a run whose lint phase won't report it again.
+	diagnostic rule.Diagnostic
 }
 
 // heldRepairOf is candidate as a held repair, refused for held.
@@ -71,6 +74,8 @@ func heldRepairOf(candidate repairCandidate, held fixHeld) heldRepair {
 		ruleName: candidate.diagnostic.RuleName,
 		spanned:  spannedText(candidate.diagnostic),
 		held:     held,
+
+		diagnostic: candidate.diagnostic,
 	}
 }
 
