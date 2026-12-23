@@ -211,16 +211,15 @@ var indexNameRows = map[string]struct {
 			"Case.ts": "import * as shapes from './Shapes.ts';\n" +
 				"declare const held: [typeof shapes];\nexport const pair: readonly [typeof shapes] = held;\n",
 		},
-		holds: `[typeof import("Shapes`,
+		holds: "[Shapes.ts<>]",
 	},
-	"a module a tuple too long to print whole holds": {
+	"an enum's member a tuple holds": {
 		files: map[string]string{
-			"Shapes.ts": "export const count: number = 1;\n",
-			"Case.ts": "import * as shapes from './Shapes.ts';\ndeclare const held: [typeof shapes" +
-				strings.Repeat(", 'a', 'b'", 20) + ", 'middle'" + strings.Repeat(", 'c', 'd'", 20) + "];\n" +
-				"export const pair: readonly unknown[] | { content?: string } = held;\n",
+			"Level.ts": "export declare enum Level {\n\tLow,\n\tHigh,\n}\n",
+			"Case.ts": "import type { Level } from './Level.ts';\ndeclare const held: [Level.Low];\n" +
+				"export const pair: readonly [Level.Low] = held;\n",
 		},
-		holds: `"b", "middle", "c"`,
+		holds: "[Level.ts#267:Level/306:Low]",
 	},
 	"a type a package hands over": {
 		files: withFiles(carrierPackage("export declare function defaults(): ErrorOptions;\n"), map[string]string{
