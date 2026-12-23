@@ -10,6 +10,7 @@ import (
 const (
 	minimalTimeWordList = `[{"word": "at", "position": "Ending", "kind": "Instant"}, ` +
 		`{"word": "elapsed", "position": "Ending", "kind": "Duration", "unitExample": "elapsedInDays"}, ` +
+		`{"word": "looked at", "position": "Ending", "kind": "Duration"}, ` +
 		`{"word": "elapsed", "position": "Opening", "kind": "Duration"}]`
 	minimalTimeWords = `{"about": "a", "words": ` + minimalTimeWordList +
 		`, "units": [{"word": "seconds"}, {"word": "days"}]}`
@@ -23,10 +24,26 @@ func TestTimeWordsLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 	if loadError != nil {
 		test.Fatalf("the minimal file is refused (%v), so no refusal below would mean anything", loadError)
 	}
-	if entry, found := vocabulary.Ending("at"); !found || entry.Kind != TimeKindInstant || entry.UnitExample != "" {
+	entry, found := vocabulary.Ending([]string{"at"})
+	if !found || entry.Kind != TimeKindInstant || entry.UnitExample != "" {
 		test.Errorf("at ends a name as %+v, %v, expected an Instant with no unit example", entry, found)
 	}
-	if entry, found := vocabulary.Ending("elapsed"); !found || entry.UnitExample != "elapsedInDays" {
+	for _, ending := range []struct {
+		words []string
+		kind  TimeKind
+	}{
+		{[]string{"looked", "at"}, TimeKindDuration},
+		{[]string{"last", "looked", "at"}, TimeKindDuration},
+		{[]string{"created", "at"}, TimeKindInstant},
+		{[]string{"looked", "at", "count"}, ""},
+		{[]string{"looked"}, ""},
+		{nil, ""},
+	} {
+		if entry, found := vocabulary.Ending(ending.words); found != (ending.kind != "") || entry.Kind != ending.kind {
+			test.Errorf("%q ends as %+v, %v, expected kind %q", ending.words, entry, found, ending.kind)
+		}
+	}
+	if entry, found := vocabulary.Ending([]string{"elapsed"}); !found || entry.UnitExample != "elapsedInDays" {
 		test.Errorf("elapsed ends a name as %+v, %v, expected its unit example elapsedInDays", entry, found)
 	}
 	if entry, found := vocabulary.Opening("elapsed"); !found || entry.Kind != TimeKindDuration {
@@ -56,6 +73,11 @@ func TestTimeWordsLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 		{"a capitalized word", `"word": "at"`, `"word": "At"`},
 		{"an empty word", `"word": "at"`, `"word": ""`},
 		{"a word with a digit", `"word": "at"`, `"word": "at2"`},
+		{"two spaces between words", `"looked at"`, `"looked  at"`},
+		{"a capital in a later word", `"looked at"`, `"looked At"`},
+		{"several words twice", `"word": "at"`, `"word": "looked at"`},
+		{"several words at the opening", `"word": "elapsed", "position": "Opening"`,
+			`"word": "elapsed since", "position": "Opening"`},
 		{"a capitalized unit", `"word": "days"`, `"word": "Days"`},
 		{"a position the file doesn't define", `"position": "Ending"`, `"position": "Middle"`},
 		{"a kind the file doesn't define", `"kind": "Instant"`, `"kind": "Moment"`},
@@ -89,16 +111,16 @@ func TestTimeWordsHoldsEachKindAndPosition(test *testing.T) {
 		{"expires", TimePositionOpening, TimeKindInstant},
 		{"elapsed", TimePositionOpening, TimeKindDuration},
 	} {
-		lookup := TimeWords.Ending
+		entry, found := TimeWords.Ending([]string{expected.word})
 		if expected.position == TimePositionOpening {
-			lookup = TimeWords.Opening
+			entry, found = TimeWords.Opening(expected.word)
 		}
-		if entry, found := lookup(expected.word); !found || entry.Kind != expected.kind {
+		if !found || entry.Kind != expected.kind {
 			test.Errorf("%s as an %s word is %+v, %v, expected %s", expected.word, expected.position, entry, found,
 				expected.kind)
 		}
 	}
-	if entry, _ := TimeWords.Ending("age"); entry.UnitExample != "ageInYears" {
+	if entry, _ := TimeWords.Ending([]string{"age"}); entry.UnitExample != "ageInYears" {
 		test.Errorf("age's unit example is %q, expected ageInYears", entry.UnitExample)
 	}
 	for _, unit := range []string{"nanoseconds", "milliseconds", "weeks", "months", "years"} {
