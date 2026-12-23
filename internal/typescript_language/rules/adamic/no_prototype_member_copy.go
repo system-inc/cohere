@@ -101,10 +101,12 @@ var (
  *     of a Map is a Map, so a copy of one is judged like any other, a program's class that extends Map among them. It
  *     is never an instance of one of the program's own classes, so none is named: `structuredClone(data)` of a class
  *     with a getter has lost the getter already, at the clone and not at its copy;
- *   - a function's first parameter, its props, when every reference renders it: a JSX tag name, an argument to React's
- *     `memo`, `forwardRef` or `lazy` or to Motion's `motion.create` whose result is used the same way, an import, an
- *     export or a type's `typeof`, at least one of them rendering it and none calling it (plain_references.go,
- *     copy_uses.go). Never a field of the props;
+ *   - a function's first parameter, its props, when every reference renders it: a JSX tag name, the component given to
+ *     React's `memo`, `forwardRef` or `lazy` or to Motion's `motion.create` whose result is used the same way, an
+ *     import, an export or a type's `typeof`, at least one of them rendering it and none calling it
+ *     (plain_references.go, flow_reading_uses.go). One taken out of a namespace by a pattern, `const { Card } = UI`, or
+ *     exported as the default under a cast is used otherwise, since what it is used for from there isn't followed.
+ *     Never a field of the props;
  *   - an element or field read of a const no other module sees, initialized by an object or array literal and only ever
  *     read, never written or passed: an element read when every element's initializer is plain, a field read when that
  *     field's is;
@@ -139,7 +141,9 @@ var (
  * of a platform object a package declares as a class, as workers-types does Blob and File, or of a DOMException: it
  * stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map seen as `{ size: number }`,
  * which shows none of Map's methods. A class that implements a component's props with real methods, handed to that
- * component whole, as said above.
+ * component whole, as said above. A component called through its module's namespace where nothing names it: the
+ * namespace passed whole, `first(UI)` calling `parts.Card(held)` on its parameter, taken by a rest, or read by a key
+ * that is not written out.
  *
  * # No fix
  *
