@@ -28,12 +28,13 @@ const (
 	performanceTypeEditMode = "type-edit"
 )
 
-// The timed rounds of the project's rows, the cold row's after performanceFills untimed runs. The comment edit's come
-// after one that fills the cache and performanceTypeScriptEditFills edits untimed, since the first edit after a run that
-// found nothing changed takes 5% more instructions than the ones after it. The edit rows' are an even number, the
-// untimed edits too, since each makes its edit and the next takes it back, so the hub ends as it was
-// written. Taking an edit back is the same edit the other way and costs the same: the five runs that took the type edit
-// back took 82.3 to 82.5 billion instructions and the five that made it 82.4 to 82.5.
+// The timed rounds of the project's rows. The cold row's come after performanceFills untimed runs. The comment edit's
+// come after a run that fills the cache and performanceTypeScriptEditFills untimed edits, since the first edit after a
+// run that found nothing changed takes 5% more instructions than the ones after it.
+//
+// Edits are made in even numbers, the untimed ones too, since each makes its edit and the next takes it back, so the
+// hub ends as it was written. Taking an edit back is the same edit the other way and costs the same: the five runs that
+// took the type edit back took 82.3 to 82.5 billion instructions and the five that made it 82.4 to 82.5.
 const (
 	performanceTypeScriptColdRounds = 3
 	performanceTypeScriptEditFills  = 2
