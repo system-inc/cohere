@@ -1,6 +1,7 @@
 package go_language
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
@@ -14,7 +15,7 @@ const (
 	judgedOnWindows = "package a\n\n// OnWindows is one.\nconst OnWindows = 1\n"
 )
 
-// A run under `--build-dependence` that renames judges its builds as the run after it does (#40yzc8c), over a system
+// A run under `--build-dependence` that renames judges its builds as a run after it does (#40yzc8c), over a system
 // cache that lacks a standard-library package the project imports. The first run is of a project that imports fmt
 // alone, so it leaves the cache without text/tabwriter. The renaming run's first load then checks that package from
 // source and the load after its rename restores it, so the standard library's graph, made for the first load, has none
@@ -61,7 +62,9 @@ func Say(output io.Writer) error {
 	if !renaming.renamed {
 		test.Fatal("the run renamed nothing, so it shows nothing of a renamed run")
 	}
-	after, afterStream, _, _ := runOverExiting(test, root, rules.All(), systemCache, recordsSwitches...)
+	// Without the findings cache, so it checks the project from source as the run that renamed did, and reads no record.
+	after, afterStream, _, _ := runOverExiting(test, root, rules.All(), systemCache,
+		append(slices.Clone(recordsSwitches), "--no-cache")...)
 	if after.renamed {
 		test.Fatal("the run after the rename renamed again, so it is not the answer a renamed run must give")
 	}
@@ -69,9 +72,8 @@ func Say(output io.Writer) error {
 	if want.Packages == 0 || want.WithoutPackage != 0 {
 		test.Fatalf("the run after the rename counts %+v, want the standard library restored and answered for", want)
 	}
-	// Which packages came from records, and how long each step took, are the two runs' own.
+	// How long each step took is the two runs' own.
 	for _, counts := range []*contract.RestoredDependence{&got, &want} {
-		counts.StandardLibraryFromRecords, counts.StandardLibrarySideLoaded = 0, 0
 		counts.LoadMilliseconds, counts.GraphMilliseconds = 0, 0
 	}
 	if got != want {
