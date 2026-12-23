@@ -1282,6 +1282,19 @@
                             },
                             "description": "Each crash crashedFiles and ruleCrashes count, named, so the list is as long as the two together. The same fields as a `crash` line, which a Swift run does not print. Absent when there are none."
                         },
+                        "cacheCrashes": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["rule", "cause"],
+                                "properties": {
+                                    "rule": { "type": "string", "description": "The rule that crashed." },
+                                    "cause": { "type": "string", "description": "The panic, as cohere caught it." }
+                                }
+                            },
+                            "description": "Each rule that crashed while cohere prepared its findings cache, sorted by rule and then by cause. A bug in cohere, and not a failure: the rule ran on every file, so no verdict is missing, and it runs again on every file each run. Absent when there are none."
+                        },
                         "rulesSkippingEverything": {
                             "type": "integer",
                             "description": "Rules that declined every file they were offered."
