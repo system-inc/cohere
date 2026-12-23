@@ -2,12 +2,14 @@ package nexus
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
-// rawJsonJudgment is one file's state: whether the program has nexus's JSON module, and which calls that module has,
-// each read of the program on the first use of a call off a name spelled `JSON`, since most files have none.
+// rawJsonJudgment is one file's state: whether the program has nexus's JSON module and raw JSON's home, which calls
+// that module has, and how the file stands to it. All but the home is read of the program on the first finding that
+// needs it, since most files have none.
 type rawJsonJudgment struct {
 	ruleContext rule.Context
 	program     rule.Program
@@ -15,6 +17,10 @@ type rawJsonJudgment struct {
 	modulePaths []string
 	// caseSensitive is whether the program's host tells file names apart by case.
 	caseSensitive bool
+	// homePaths are where the program's `paths` map nativeJsonModule, as modulePaths are.
+	homePaths []string
+	// hasHome is whether the program has a file there, so it, and not jsonModule's, is the one place for raw JSON.
+	hasHome bool
 	// programRead and moduleFiles are whether the program was read yet, and its files jsonModule maps to.
 	programRead bool
 	moduleFiles []*ast.SourceFile
@@ -22,26 +28,106 @@ type rawJsonJudgment struct {
 	// of rawJsonMemberSets whole.
 	membersRead bool
 	members     *rawJsonMembers
+	// standingRead and standing are whether how the file stands to `Json` was read yet, and how it does.
+	standingRead bool
+	standing     rawJsonStanding
 	// globals are the global symbols asked about so far.
 	globals *globalSymbols
 }
 
-// newRawJsonJudgment is a file's judgment, with where the program's `paths` map the module's name. Whether the program
-// has a file there is read later, on the first use that needs it.
+// rawJsonStanding is how a file stands to nexus's `Json`: whether it can import it, and so what it is told.
+type rawJsonStanding uint8
+
+const (
+	// rawJsonCanImportJson is a file that loads some module through an alias, so it can load `Json` as well.
+	rawJsonCanImportJson rawJsonStanding = iota
+	// rawJsonMayRunBeforeLoader is a file that loads nothing through an alias, so Node may run it before the loader
+	// that resolves them. Whether Node does isn't in the program.
+	rawJsonMayRunBeforeLoader
+	// rawJsonIsLoadedByJson is the module's own file, or one it loads before it runs, which would import in a circle.
+	rawJsonIsLoadedByJson
+)
+
+// newRawJsonJudgment is a file's judgment, with where the program's `paths` map the module's name and the home's.
+// Whether the program has the module is read later, on the first finding that needs it.
 func newRawJsonJudgment(ruleContext rule.Context, program rule.Program) *rawJsonJudgment {
+	homePaths := nativeJsonPaths(program)
 	return &rawJsonJudgment{
 		ruleContext:   ruleContext,
 		program:       program,
 		modulePaths:   mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), jsonModule),
 		caseSensitive: program.UseCaseSensitiveFileNames(),
+		homePaths:     homePaths,
+		hasHome:       len(mapped_module.Files(program, homePaths)) > 0,
 		globals:       newGlobalSymbols(),
 	}
 }
 
-// isModuleFile says whether a file is the module's own, the one place the program's JSON text is written and read
-// through `JSON`.
-func (judgment *rawJsonJudgment) isModuleFile(fileName string) bool {
-	return mapped_module.IsFile(judgment.modulePaths, judgment.caseSensitive, fileName)
+// isRawJsonPlace says whether a file is the one place the program calls the platform's `JSON`: raw JSON's home, or the
+// JSON module's own file where nexus has no home.
+func (judgment *rawJsonJudgment) isRawJsonPlace(fileName string) bool {
+	placePaths := judgment.modulePaths
+	if judgment.hasHome {
+		placePaths = judgment.homePaths
+	}
+	return mapped_module.IsFile(placePaths, judgment.caseSensitive, fileName)
+}
+
+// standingOf is how the file stands to `Json`, read once for the file. hasModule has found the module first.
+func (judgment *rawJsonJudgment) standingOf() rawJsonStanding {
+	if judgment.standingRead {
+		return judgment.standing
+	}
+	judgment.standingRead = true
+	sourceFile := judgment.ruleContext.SourceFile
+	switch {
+	case loadedBefore(judgment.program, judgment.moduleFiles)[sourceFile]:
+		judgment.standing = rawJsonIsLoadedByJson
+	case !importsValueThroughAlias(judgment.program, sourceFile):
+		judgment.standing = rawJsonMayRunBeforeLoader
+	}
+	return judgment.standing
+}
+
+// homeImports are the file's imports of raw JSON's home that load it: static ones, re-exports, `import()` and
+// `require()`. One written for types alone loads nothing, so it isn't among them.
+func (judgment *rawJsonJudgment) homeImports() []*ast.Node {
+	if !judgment.hasHome {
+		return nil
+	}
+	sourceFile := judgment.ruleContext.SourceFile
+	var specifiers []*ast.Node
+	for _, specifier := range sourceFile.Imports() {
+		if specifier != nil && ast.IsStringLiteralLike(specifier) && imports.SpecifierLoads(specifier) &&
+			importsNativeJson(judgment.program, sourceFile, judgment.homePaths, specifier) {
+			specifiers = append(specifiers, specifier)
+		}
+	}
+	return specifiers
+}
+
+// checkHomeImports reports each import of the home in a file that could import `Json`: any at all in a file that loads
+// some module through an alias, and one through the home's own alias in every file, since nothing resolves it before
+// the loader is there. A file `Json` loads may import the home either way.
+func (judgment *rawJsonJudgment) checkHomeImports(specifiers []*ast.Node) {
+	if len(specifiers) == 0 || !judgment.hasModule() || judgment.standingOf() == rawJsonIsLoadedByJson {
+		return
+	}
+	for _, specifier := range specifiers {
+		if judgment.standingOf() == rawJsonMayRunBeforeLoader &&
+			!isThroughAlias(judgment.program, judgment.ruleContext.SourceFile, specifier) {
+			continue
+		}
+		values, instead := map[string]string{"module": jsonModule}, rawJsonHomeThroughModule
+		if members := judgment.moduleMembers(); members != nil {
+			values["write"], values["read"], values["readOrThrow"] = members.write, members.read, members.readOrThrow
+			instead = rawJsonHomeThroughMembers
+		}
+		judgment.ruleContext.ReportNode(specifier, rule.Message{
+			Id:          rawJsonHomeText.Id,
+			Description: rawJsonHomeText.Render(values, instead),
+		})
+	}
 }
 
 // hasModule says whether the program's `paths` map the module's name to a file in the program, read once for the file.
@@ -190,20 +276,44 @@ func (judgment *rawJsonJudgment) isJsonGlobal(expression *ast.Node) bool {
 	return judgment.globals.isGlobal(judgment.ruleContext, nameNode, rawJsonGlobal)
 }
 
-// report reports one use of `JSON.parse` or `JSON.stringify` on node, naming the module and, where its `Json` has them,
-// the calls to make, with no fix: see CorrectnessNoRawJson for why. isJsonGlobal has found the module first.
+// report reports one use of `JSON.parse` or `JSON.stringify` on node, with no fix: see CorrectnessNoRawJson for why. It
+// names the module and, where its `Json` has them, the calls to make. Where the program has raw JSON's home, a file
+// `Json` loads is sent there instead, and one that may run before our loader is told when it may go there. isJsonGlobal
+// has found the module first.
 func (judgment *rawJsonJudgment) report(node *ast.Node, property string) {
+	isEarly := false
+	if judgment.hasHome {
+		switch judgment.standingOf() {
+		case rawJsonIsLoadedByJson:
+			message := rawJsonStringifyUnderJsonText
+			if property == rawJsonParse {
+				message = rawJsonParseUnderJsonText
+			}
+			description := message.Render(map[string]string{"module": jsonModule, "home": nativeJsonModule})
+			judgment.ruleContext.ReportNode(node, rule.Message{Id: message.Id, Description: description})
+			return
+		case rawJsonMayRunBeforeLoader:
+			isEarly = true
+		case rawJsonCanImportJson:
+		}
+	}
 	message, throughMembers, throughModule := rawJsonStringifyText, rawJsonStringifyThroughMembers,
 		rawJsonStringifyThroughModule
+	early, late := rawJsonStringifyEarly, rawJsonStringifyLate
 	if property == rawJsonParse {
 		message, throughMembers, throughModule = rawJsonParseText, rawJsonParseThroughMembers, rawJsonParseThroughModule
+		early, late = rawJsonParseEarly, rawJsonParseLate
 	}
-	description := ""
+	values, instead := map[string]string{"module": jsonModule}, throughModule
 	if members := judgment.moduleMembers(); members != nil {
-		description = message.Render(rawJsonPlaceholders(property, members), throughMembers)
-	} else {
-		description = message.Render(map[string]string{"module": jsonModule}, throughModule)
+		values, instead = rawJsonPlaceholders(property, members), throughMembers
 	}
+	exception := late
+	if isEarly {
+		exception = early
+		values["home"] = nativeJsonModule
+	}
+	description := message.Render(values, instead, exception)
 	judgment.ruleContext.ReportNode(node, rule.Message{Id: message.Id, Description: description})
 }
 

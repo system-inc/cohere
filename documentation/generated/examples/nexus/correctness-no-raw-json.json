@@ -18,5 +18,11 @@
         "file": "source/orders/Orders.ts",
         "source": "export const text = JSON.toString();\n"
     },
-    "assertedMessageIds": ["jsonParse", "jsonStringify"]
+    "assertedMessageIds": [
+        "jsonParse",
+        "jsonParseUnderJson",
+        "jsonStringify",
+        "jsonStringifyUnderJson",
+        "nativeJsonImport"
+    ]
 }

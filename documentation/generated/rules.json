@@ -11126,7 +11126,13 @@
             "origin": "own",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": ["jsonParse", "jsonStringify"],
+            "messageIds": [
+                "jsonParse",
+                "jsonParseUnderJson",
+                "jsonStringify",
+                "jsonStringifyUnderJson",
+                "nativeJsonImport"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

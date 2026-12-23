@@ -16,7 +16,7 @@
 // is ReadsOtherFiles, so a rule calling Files, Export, ProgramHas or a fingerprint declares both and puts the files it
 // found in its program fingerprint. FilesContentFingerprint follows those files' imports, the file a rule was handed
 // among them, so it is ReadsModuleResolution as well. IsDeclaredIn looks up no file, so it is ReadsCompilerOptions
-// alone.
+// alone, and so is IsReachedThroughPaths.
 //
 // It sits on the shared shelf because rule packages in two namespaces ask it, nexus's and Structure's, and a rule
 // package imports only leaf packages (TestRulePackagesStayLeaves). type_checking's shelf rather than ecmascript's,
@@ -178,6 +178,25 @@ func Paths(options *core.CompilerOptions, currentDirectory string, moduleName st
 		paths = append(paths, tspath.NormalizePath(tspath.ResolvePath(basePath, substituted)))
 	}
 	return paths
+}
+
+// IsReachedThroughPaths says whether the compiler reached the file a name resolved to through a key of the program's
+// `paths`: a key matches the name, and the file sits where that key maps it, as the mapped file itself, whatever
+// extension either is written with, or inside a mapped folder. A package's file doesn't, though a key as wide as `*`
+// matches the package's name, since the compiler found it by searching node_modules. resolvedFileName is the compiler's
+// own, normalized already. Two names are all it compares, so it reads the compiler options.
+func IsReachedThroughPaths(program rule.Program, moduleName string, resolvedFileName string) bool {
+	if program == nil {
+		return false
+	}
+	for _, mappedPath := range Paths(program.Options(), program.GetCurrentDirectory(), moduleName) {
+		// What follows the mapped path is the file's extension, or the rest of its path inside a mapped folder.
+		rest, isUnder := strings.CutPrefix(resolvedFileName, tspath.RemoveFileExtension(mappedPath))
+		if isUnder && (strings.HasPrefix(rest, ".") || strings.HasPrefix(rest, "/")) {
+			return true
+		}
+	}
+	return false
 }
 
 // FilesFingerprint is the program fingerprint of a rule that asks only whether its program has some
