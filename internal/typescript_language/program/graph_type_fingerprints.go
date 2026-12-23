@@ -48,7 +48,7 @@ import (
 // re-exporter kept their key while the types they see changed (#9bjjk4a, found answering @system_cohere_lint).
 func (graph *Graph) TypeFingerprints() map[tspath.PathKey][sha256.Size]byte {
 	parts := graph.typeGraph()
-	return parts.fingerprints(graph.Anchor, parts.contents)
+	return parts.fingerprints(graph.Anchor, parts.contents).ByFile
 }
 
 // typeGraph is what every fingerprint is built over: the global component's own files, the import edges between the
@@ -148,6 +148,7 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 		return graph.Anchor.Stable(string(file.PathKey()))
 	})
 	parts.orders = loadOrders(order, parts.components, parts.edges)
+	parts.sharedOrder = order.Of(order.NewFileSet())
 	return parts
 }
 

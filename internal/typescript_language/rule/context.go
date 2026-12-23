@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"crypto/sha256"
 	"strconv"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -55,8 +56,16 @@ type Context struct {
 	RuleSettings RuleSettings
 
 	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
-	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none.
+	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none. The
+	// walk leaves it nil for a rule that has no checker because it declares none.
 	ReadFiles func(reads *FileReads)
+
+	// ComponentFingerprint is a hash of everything the types of a file can depend on: its own shape, that of each file
+	// it reaches, and what is global. A file outside the project has the one hash of everything outside. A rule that
+	// keeps a type's answer past the run keeps this beside it, for the file the type is declared in, and the answer
+	// holds while it does. It says nothing of the file's plain comments, spacing or positions, so an answer that read
+	// those is not held by it. Nil in a harness that builds a Context by hand.
+	ComponentFingerprint func(sourceFile *ast.SourceFile) [sha256.Size]byte
 }
 
 // RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it, or

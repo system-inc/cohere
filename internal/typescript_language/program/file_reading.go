@@ -19,6 +19,7 @@ import (
 // each worker takes the files of the one checker it walks on. The asking worker reads its share at once and waits for
 // the rest. Every other worker reads its share at its next stop: before its next file, while it waits on an ask of
 // its own, or when it is out of files, where it stays until every worker is, since until then one may still ask.
+// A rule asks while its file is walked, or before the walk decides whether the file replays (askBeforeWalk).
 //
 // A worker's first stop comes after its first pass, where it checks every file its checker reports. So no reader asks
 // a checker anything before that check is captured, the order FusedCheck needs of every rule's question (#hd4yar8).
@@ -130,13 +131,16 @@ func (reading *fileReading) ask(reads *rule.FileReads, ruleName string) {
 		unread:   len(reads.Files),
 		readers:  make([]func(sourceFile *ast.SourceFile), len(reading.homeFiles)),
 	}
+	owned := make(map[*ast.SourceFile]bool, len(reads.Files))
 	for _, sourceFile := range reads.Files {
 		if worker, walked := reading.readerOf[reading.ownerOf(sourceFile)]; walked {
 			asked.shares[worker] = append(asked.shares[worker], sourceFile)
+			owned[sourceFile] = !reading.graph.WalkOnForeignCheckers
 		} else {
 			asked.loose = append(asked.loose, sourceFile)
 		}
 	}
+	reads.Begin(owned)
 	if asked.unread == 0 {
 		reads.Finish(nil)
 		return

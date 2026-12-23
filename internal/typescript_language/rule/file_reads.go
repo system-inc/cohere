@@ -28,8 +28,24 @@ type FileReads struct {
 	alone sync.Once
 
 	mutex    sync.Mutex
+	owned    map[*ast.SourceFile]bool
 	finished bool
 	failure  any
+}
+
+// Begin says which of the files their own checkers will read. The walk calls it before the first is read.
+func (reads *FileReads) Begin(owned map[*ast.SourceFile]bool) {
+	reads.mutex.Lock()
+	defer reads.mutex.Unlock()
+	reads.owned = owned
+}
+
+// ReadByOwner is whether the checker that reads sourceFile is the one that owns it, for a reader that keeps what it
+// read past this run. It isn't where no worker walks on the owner (a run of a few files), nor with no walk at all.
+func (reads *FileReads) ReadByOwner(sourceFile *ast.SourceFile) bool {
+	reads.mutex.Lock()
+	defer reads.mutex.Unlock()
+	return reads.owned[sourceFile]
 }
 
 // Finish says every file has been read, or that a reader panicked with failure, which is nil for none. The walk

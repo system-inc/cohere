@@ -320,7 +320,10 @@ func isReadableComment(comment string) bool {
 // and the duplicates report each ask, and the first two at the same time. Asked only once Shapes is set, which
 // nothing sets again. The callers only read it.
 func (graph *Graph) OwnShapeFingerprints() map[tspath.PathKey][sha256.Size]byte {
-	graph.shapeFingerprintsOnce.Do(func() { graph.shapeFingerprints = graph.ShapeFingerprints(graph.Shapes) })
+	graph.shapeFingerprintsOnce.Do(func() {
+		graph.shapeComponents = graph.shapeComponentsOver(graph.Shapes)
+		graph.shapeFingerprints = graph.withOwnText(graph.shapeComponents)
+	})
 	return graph.shapeFingerprints
 }
 
@@ -335,9 +338,12 @@ func (graph *Graph) OwnShapeFingerprints() map[tspath.PathKey][sha256.Size]byte 
 // It is made for the type check, and for a rule that reads no plain comment, raw text or position in another file
 // (rule.TypeReachShapes). Any other rule stays on TypeFingerprints.
 func (graph *Graph) ShapeFingerprints(shapes map[string]FileShape) map[tspath.PathKey][sha256.Size]byte {
-	projectFiles := graph.ProjectFiles()
-	parts := graph.typeGraph()
+	return graph.withOwnText(graph.shapeComponentsOver(shapes))
+}
 
+// shapeComponentsOver is every file's fingerprint by shapes alone, before its own text is added (withOwnText).
+func (graph *Graph) shapeComponentsOver(shapes map[string]FileShape) ComponentFingerprints {
+	projectFiles := graph.ProjectFiles()
 	shown := make(map[tspath.PathKey][sha256.Size]byte, len(projectFiles))
 	for _, sourceFile := range projectFiles {
 		syntax := shapes[sourceFile.FileName().AsString()].Syntax
@@ -347,12 +353,17 @@ func (graph *Graph) ShapeFingerprints(shapes map[string]FileShape) map[tspath.Pa
 		}
 		shown[sourceFile.PathKey()] = sha256.Sum256([]byte(syntax))
 	}
-	components := parts.fingerprints(graph.Anchor, shown)
+	return graph.typeGraph().fingerprints(graph.Anchor, shown)
+}
 
+// withOwnText is each project file's fingerprint in components with the file's own text added.
+func (graph *Graph) withOwnText(components ComponentFingerprints) map[tspath.PathKey][sha256.Size]byte {
+	projectFiles := graph.ProjectFiles()
+	parts := graph.typeGraph()
 	fingerprints := make(map[tspath.PathKey][sha256.Size]byte, len(projectFiles))
 	for _, sourceFile := range projectFiles {
 		hash := sha256.New()
-		component := components[sourceFile.PathKey()]
+		component := components.ByFile[sourceFile.PathKey()]
 		content := parts.contents[sourceFile.PathKey()]
 		hash.Write(component[:])
 		hash.Write(content[:])

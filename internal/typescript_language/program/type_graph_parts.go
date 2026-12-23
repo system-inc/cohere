@@ -27,20 +27,24 @@ type typeGraphParts struct {
 	components [][]tspath.PathKey
 	orders     [][sha256.Size]byte
 
+	// sharedOrder is the order the program loaded in every file any other may see the types of without importing it:
+	// everyone's and the reached ones.
+	sharedOrder [sha256.Size]byte
+
 	edges       map[tspath.PathKey][]tspath.PathKey
 	contents    map[tspath.PathKey][sha256.Size]byte
 	resolutions map[tspath.PathKey][sha256.Size]byte
 }
 
-// fingerprints is each member's fingerprint, where shown is the hash of what a file shows its importers, its text or
-// its shape. A member shown leaves out is hashed by its text.
+// fingerprints is each member's fingerprint and the outside's, where shown is the hash of what a file shows its
+// importers, its text or its shape. A member shown leaves out is hashed by its text.
 //
 // What the global component reaches through imports is hashed as an importer would hash it, by shown, since every file
 // in effect imports the files that reach beyond their own imports.
 func (parts *typeGraphParts) fingerprints(
 	anchor PathAnchor,
 	shown map[tspath.PathKey][sha256.Size]byte,
-) map[tspath.PathKey][sha256.Size]byte {
+) ComponentFingerprints {
 	sums := make(map[tspath.PathKey][sha256.Size]byte, len(parts.members))
 	for _, path := range parts.members {
 		own, found := shown[path]
@@ -59,7 +63,10 @@ func (parts *typeGraphParts) fingerprints(
 	}
 	var globalSum [sha256.Size]byte
 	copy(globalSum[:], global.Sum(nil))
-	return parts.fingerprintComponents(anchor, sums, globalSum)
+	return ComponentFingerprints{
+		ByFile:  parts.fingerprintComponents(anchor, sums, globalSum),
+		Outside: sha256.Sum256(append(globalSum[:], parts.sharedOrder[:]...)),
+	}
 }
 
 // fingerprintComponents hashes each component after every one it reaches, so its hash can include their finished hashes
