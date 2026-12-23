@@ -357,7 +357,7 @@ func (doors *interfaceDoors) methodRefusal(candidate *candidate, lookups func() 
 	if !reached {
 		return doors.unreadRefusal(candidate)
 	}
-	lookup := lookups().of(candidate.OldName)
+	lookup := lookups().of(candidate)
 	if lookup == "" {
 		return doors.unreadRefusal(candidate)
 	}
