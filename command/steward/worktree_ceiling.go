@@ -226,7 +226,7 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	retired := 0
 	for _, worktree := range standing {
 		if retired < worktreeRetiredAtMost && worktree.idle && keptReason(worktree.path) == "" &&
-			!knownUnlanded(worktree.path) && quietlyLanded(worktree.path, base) &&
+			!knownUnlanded(worktree.path) && quietlyLanded(worktree.path, base) && !programIn(worktree.path) &&
 			retireWorktree(mainCheckout, worktree.path, base) == 0 {
 			fmt.Fprintf(streams.Errors, "steward: retired %s, landed and untouched since %s\n", worktree.path,
 				worktree.lastActive.Format(time.DateTime))
@@ -236,6 +236,14 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 		left = append(left, worktree)
 	}
 	return left, nil
+}
+
+// programIn reports whether a program is known to stand in the worktree at path, saying nothing, so one in use is
+// passed by as any in use is. One that can't be asked is left to the removal, which says what it does about it
+// (nobodyIn).
+func programIn(path string) bool {
+	working, workingError := worksIn(path, workingFolders)
+	return workingError == nil && working != ""
 }
 
 // quietlyLanded reports whether the worktree at path is clean and holds no commit base doesn't (unlandedCommits),

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -17,6 +19,15 @@ type workingFolder struct {
 // workingFoldersWait is how long a process whose working folder the kernel won't tell is asked about again before the
 // read fails: a setuid program of this account's, as ps is, can't be read and ends in moments.
 const workingFoldersWait = 10 * time.Second
+
+// workingFoldersWaitElsewhere is that wait where one that isn't told never will be (errPlacesHidden).
+const workingFoldersWaitElsewhere = time.Second
+
+// errPlacesHidden marks a read of the working folders that failed on a machine where it fails every time. macOS tells
+// the folder of every process of the account, so there a failure passes and the next read answers. Elsewhere it doesn't
+// pass: Linux hides processes altogether where /proc is mounted with `hidepid`, as on Loom's boxes, and refuses the
+// folder of one that isn't dumpable, as a login session's helper isn't, for as long as the session lasts.
+var errPlacesHidden = errors.New("this machine doesn't tell where every program stands")
 
 // workingFoldersPause is how long the reader waits before it asks again.
 const workingFoldersPause = 50 * time.Millisecond
@@ -33,11 +44,21 @@ type workingFolderReader struct {
 // each placed by the reader the sweep of build folders uses (placeProcess). Another account's processes aren't read:
 // only root may ask where they work, and the machine always runs some.
 func workingFolders() ([]workingFolder, error) {
-	processes, listError := accountProcesses()
-	if listError != nil {
-		return nil, fmt.Errorf("reading this account's processes: %w", listError)
+	passes, wait := runtime.GOOS == "darwin", workingFoldersWait
+	if !passes {
+		wait = workingFoldersWaitElsewhere
 	}
-	return workingFolderReader{place: placeProcess, gone: tableSaysEnded, wait: workingFoldersWait}.of(processes)
+	processes, readError := accountProcesses()
+	folders := []workingFolder{}
+	if readError != nil {
+		readError = fmt.Errorf("reading this account's processes: %w", readError)
+	} else {
+		folders, readError = workingFolderReader{place: placeProcess, gone: tableSaysEnded, wait: wait}.of(processes)
+	}
+	if readError != nil && !passes {
+		readError = fmt.Errorf("%w: %w", errPlacesHidden, readError)
+	}
+	return folders, readError
 }
 
 // of is the working folder of each of processes that hasn't ended. Each is asked for until it is told or the process
@@ -84,15 +105,27 @@ func worksIn(directory string, read func() ([]workingFolder, error)) (string, er
 	if resolveError != nil {
 		return "", resolveError
 	}
-	folders, readError := read()
-	if readError != nil {
+	process, standing, readError := standsIn([]string{resolved}, read)
+	if readError != nil || !standing {
 		return "", readError
 	}
-	inside := strings.ToLower(resolved + string(filepath.Separator))
+	return fmt.Sprintf("process %d (%s) works in it, at %s", process.pid, process.name, process.folder), nil
+}
+
+// standsIn is a process whose working folder is one of places, each with its symlinks resolved, or beneath one, and
+// whether there is any.
+func standsIn(places []string, read func() ([]workingFolder, error)) (workingFolder, bool, error) {
+	folders, readError := read()
+	if readError != nil {
+		return workingFolder{}, false, readError
+	}
 	for _, process := range folders {
-		if strings.HasPrefix(strings.ToLower(process.folder)+string(filepath.Separator), inside) {
-			return fmt.Sprintf("process %d (%s) works in it, at %s", process.pid, process.name, process.folder), nil
+		for _, place := range places {
+			if strings.HasPrefix(strings.ToLower(process.folder)+string(filepath.Separator),
+				strings.ToLower(place)+string(filepath.Separator)) {
+				return process, true, nil
+			}
 		}
 	}
-	return "", nil
+	return workingFolder{}, false, nil
 }

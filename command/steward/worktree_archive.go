@@ -47,14 +47,15 @@ import (
 //  7. Look at it and read it again, steps 2 and 3, and compare (checkUnchanged). Refuses when anything changed, or
 //     somebody kept it, while the archive was being proven. Then the making folder is renamed into its place.
 //  8. Take it out in one step, its own copies of submodules with it (takeOutWorktree, worktreeRemoval). Once it is out
-//     of its place, where nobody reaches it by its path, look at it a last time (stillAsArchived): each head, the mode
-//     and bytes of every untracked file, that no other is there, the patch, and that git was told to pass nothing by.
-//     Anything that isn't as archived puts it back whole, and the archive stays too. Only then is it deleted.
+//     of its place, where nobody reaches it by its path, ask again whether a program stands in it, and then look at it
+//     a last time (stillAsArchived): each head, the mode and bytes of every untracked file, that no other is there, the
+//     patch, and that git was told to pass nothing by. A program in it, one that can't be asked, or anything that isn't
+//     as archived puts it back whole, and the archive stays too. Only then is it deleted.
 //
 // An archive leaves out what git ignores in the caches (unarchivedCaches), and two things more. A commit that only a
-// reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And anything a
-// program that stands in the worktree writes after the last look of step 8 is lost: no lock keeps a program out of a
-// folder it is in already, so that gap can be made short and not closed.
+// reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And a program that holds a
+// file or a folder of the worktree open without standing in it isn't seen (nobodyIn): what it writes there after the
+// last look of step 8, in the seconds the deletion takes, is lost.
 
 // worktreeArchivedAfter is how long a worktree stands with nobody in it and nothing in it touched before it is
 // archived.
@@ -262,7 +263,7 @@ func archiveWorktree(mainCheckout string, base string, path string, room archive
 	if flushError := flushToDisk(filepath.Dir(place)); flushError != nil {
 		return "", flushError
 	}
-	if takeOutError := takeOutWorktree(mainCheckout, path, stillAsArchived(checkouts)); takeOutError != nil {
+	if takeOutError := takeOutWorktree(mainCheckout, path, true, stillAsArchived(checkouts)); takeOutError != nil {
 		return "", fmt.Errorf("its archive is kept, at %s: %w", place, takeOutError)
 	}
 	return place, nil
