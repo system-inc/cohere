@@ -169,12 +169,27 @@ struct IgnoreRulesTests {
         #expect(excluded == ["Package.swift": "a package manifest", "Tools/Probe/Package.swift": "a package manifest"])
     }
 
-    /* A `.build` with no cache tag is not known to be SwiftPM's, so it is walked as any directory is, and so is a `.cache` that is not cohere-swift's scratch. */
+    /*
+     What `swift build` leaves in `.build` on 6.3.3 (Xcode 26.6), recorded 2026-12-23 (run 51319065783): no cache tag, and
+     its record of the packages it resolved. Red under the tag alone, which named the build's generated source as a file
+     nothing checked (#esapaab).
+     */
+    @Test func anUntaggedSwiftPackageScratchIsSkipped() throws {
+        let excluded = try Self.excluded(packageFiles: [
+            ".gitignore": "",
+            ".build/workspace-state.json": #"{"object":{"artifacts":[],"dependencies":[],"prebuilts":[]},"version":7}"#,
+            ".build/x86_64-apple-macosx/debug/A.build/DerivedSources/resource_bundle_accessor.swift": "",
+        ])
+        #expect(excluded == ["Package.swift": "a package manifest"])
+    }
+
+    /* A `.build` with neither SwiftPM's cache tag nor its record is not known to be SwiftPM's, so it is walked as any directory is, and so is a `.cache` that is not cohere-swift's scratch. */
     @Test func anUntaggedBuildDirectoryAndAnotherCacheAreWalked() throws {
         let excluded = try Self.excluded(packageFiles: [
             ".gitignore": "",
             ".build/Stray.swift": "",
             ".build/CACHEDIR.TAG": "not the signature\n",
+            ".build/workspace-state.json": #"{"version":7}"#,
             ".cache/other/Stray.swift": "",
         ])
         #expect(
