@@ -62,7 +62,8 @@ func Say(output io.Writer) error {
 	if !renaming.renamed {
 		test.Fatal("the run renamed nothing, so it shows nothing of a renamed run")
 	}
-	// Without the findings cache, so it checks the project from source as the run that renamed did, and reads no record.
+	// Without the findings cache, so it checks the project from source, as the run that renamed did, and reads no
+	// record.
 	after, afterStream, _, _ := runOverExiting(test, root, rules.All(), systemCache,
 		append(slices.Clone(recordsSwitches), "--no-cache")...)
 	if after.renamed {
