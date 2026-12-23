@@ -13,8 +13,8 @@ const uncreatedFieldTypes = `interface Narrow { kind: 'a' }
 interface Wide { kind: string; note?: string }
 `
 
-// uncreatedFieldSeen is an instance of Token given as a wider one, which invariant-mutable judges where nominal-class is
-// off or only warns, and as a plain readonly view of that, which both rules judge at any setting.
+// uncreatedFieldSeen is an instance of Token given as a wider one, which invariant-mutable judges where nominal-class
+// is off or only warns, and as a plain readonly view of that, which both rules judge at any setting.
 const uncreatedFieldSeen = `declare const given: Token<Narrow>;
 export const seen: Token<Wide> = given;
 export const plain: Readonly<Token<Wide>> = given;
@@ -27,8 +27,8 @@ func expectFieldJudged(test *testing.T, class string, more map[string]string, is
 	files := withFiles(more, map[string]string{"Case.ts": uncreatedFieldTypes + class + uncreatedFieldSeen})
 	expectNoTypeErrors(test, files)
 	for name, setting := range classSettings {
-		widening := rule_testing.RunTypedFilesGuarded(test, NoOptionalWidening, withFiles(adamicSupport, files), "Case.ts",
-			rule.Given[NoOptionalWideningOptions]{}, rule_testing.Guards{
+		widening := rule_testing.RunTypedFilesGuarded(test, NoOptionalWidening, withFiles(adamicSupport, files),
+			"Case.ts", rule.Given[NoOptionalWideningOptions]{}, rule_testing.Guards{
 				NoOptionalWidening.Name: setting.own,
 				NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
 				InvariantMutable.Name:   rule_testing.GuardOnEverywhere,
@@ -42,8 +42,8 @@ func expectFieldJudged(test *testing.T, class string, more map[string]string, is
 			}
 		}
 		if len(widening.Diagnostics) != wantWidening || len(mutable.Diagnostics) != wantMutable {
-			test.Errorf("%s: want %d of no-optional-widening and %d of invariant-mutable, got\n%s%s", name, wantWidening,
-				wantMutable, messagesOf(widening), messagesOf(mutable))
+			test.Errorf("%s: want %d of no-optional-widening and %d of invariant-mutable, got\n%s%s", name,
+				wantWidening, wantMutable, messagesOf(widening), messagesOf(mutable))
 		}
 	}
 }

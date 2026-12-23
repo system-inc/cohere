@@ -296,8 +296,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			// A member path, or a binding of one, is exact only while its readonly members are kept so.
 			exactAtTop = exactConst(typeChecker, site.Node) &&
 				(!exactThroughMember(typeChecker, site.Node) || partsTrusted())
-			missing, writableIndex = nil, nil
-			exactSource, exactMissing = site.Source, false
+			exactSource = site.Source
 			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
 			indexTyped = false
 			found, wrong := walker.Walk(site, judge)
@@ -307,6 +306,10 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				}
 				return
 			}
+			// Asked again of the pair found, since the walk may have judged others after it: a union whose every
+			// member is wrong is reported by its first.
+			missing, exactMissing, writableIndex = nil, false, nil
+			judge(found)
 			slot := slotText(ruleContext, site.Node, found.Path)
 			source := type_checking.StableTypeText(typeChecker, found.Source)
 			target := type_checking.StableTypeText(typeChecker, found.Target)
