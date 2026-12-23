@@ -2,9 +2,12 @@ package build_tag
 
 import (
 	"bufio"
+	"errors"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -270,4 +273,47 @@ func loadedRoots(test *testing.T, directory string, patterns []string) []*packag
 			failure.Package, failure.Error)
 	}
 	return loaded.Roots
+}
+
+// A Go file the build leaves out is judged by what the pass reads it as, never by the disk's bytes, which can move
+// while a run holds the ones its findings are kept under. Each file's disk and the pass differ here, so a read of the
+// disk finds the wrong one. A file the pass cannot read is skipped, and the files after it are judged.
+func TestALeftOutFileIsReadFromThePassNotTheDisk(test *testing.T) {
+	test.Parallel()
+	const sound = "package fixture\n"
+	const unsound = "package fixture\n\n//go:build linux\n"
+	directory := test.TempDir()
+	left := func(name string, disk string) string {
+		path := filepath.Join(directory, name)
+		if writeError := os.WriteFile(path, []byte(disk), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		return path
+	}
+	mended, unreadable, broken := left("mended.go", unsound), left("unreadable.go", unsound), left("broken.go", sound)
+	fileSet := token.NewFileSet()
+	found := []string{}
+	pass := &analysis.Pass{
+		Analyzer:     Analyzer,
+		Fset:         fileSet,
+		IgnoredFiles: []string{mended, unreadable, broken},
+		ReadFile: func(filename string) ([]byte, error) {
+			switch filename {
+			case mended:
+				return []byte(sound), nil
+			case broken:
+				return []byte(unsound), nil
+			}
+			return nil, errors.New("the pass cannot read it")
+		},
+		Report: func(diagnostic analysis.Diagnostic) {
+			found = append(found, filepath.Base(fileSet.Position(diagnostic.Pos).Filename)+": "+diagnostic.Message)
+		},
+	}
+	if _, runError := Analyzer.Run(pass); runError != nil {
+		test.Fatal(runError)
+	}
+	if want := []string{"broken.go: misplaced //go:build comment"}; !slices.Equal(found, want) {
+		test.Fatalf("found %q, want %q", found, want)
+	}
 }

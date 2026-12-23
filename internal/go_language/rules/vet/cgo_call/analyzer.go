@@ -144,6 +144,10 @@ func typeCheckCgoSourceFiles(
 	var cgoFiles []*ast.File
 	importMap := map[string]*types.Package{thisPackagePath: checked}
 	for _, compiled := range files {
+		// Read from disk, never through the pass, in this one rule: the cgo tool translates the file on disk, so while
+		// an editor's save lints a buffer the disk does not hold yet, the types checked are the disk's, the findings
+		// are kept under the translation's digest, and the buffer would match neither. The pass refuses the name
+		// besides, since the file it holds is the translation.
 		// Position honors a `//line` directive, so a file the cgo tool translated names the file as written. The
 		// original reads the position of the package clause, not the file's start, since the directive comes after
 		// the translation's opening comment and names the clause's line.

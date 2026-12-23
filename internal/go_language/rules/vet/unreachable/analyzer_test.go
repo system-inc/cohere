@@ -127,6 +127,7 @@ func runWithoutTypes(checked *analysis.Pass) (any, error) {
 			Fset:     checked.Fset,
 			Files:    checked.Files,
 			ResultOf: resultOf,
+			ReadFile: checked.ReadFile,
 			Report:   report,
 		})
 		results[running] = result

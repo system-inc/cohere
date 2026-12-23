@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -1367,7 +1368,8 @@ func TestRecorderChangesNothingTheRuleFinds(test *testing.T) {
 	bodies, locals, uses, rooted, present := 0, 0, 0, 0, 0
 	for _, action := range actions.port {
 		loaded := action.Package
-		answer, generatedError := generated.Analyzer.Run(&analysis.Pass{Fset: loaded.Fset, Files: loaded.Syntax})
+		answer, generatedError := generated.Analyzer.Run(&analysis.Pass{Fset: loaded.Fset, Files: loaded.Syntax,
+			ReadFile: os.ReadFile})
 		if generatedError != nil {
 			test.Fatalf("reading the generated files of %s: %v", loaded, generatedError)
 		}

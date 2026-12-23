@@ -313,6 +313,7 @@ func runByHand(test *testing.T, analyzer *analysis.Analyzer, checked handChecked
 			TypesInfo:  checked.information,
 			TypesSizes: types.SizesFor("gc", "arm64"),
 			ResultOf:   resultOf,
+			ReadFile:   os.ReadFile,
 			Report:     report,
 		}
 		result, runError := running.Run(pass)

@@ -21,7 +21,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -69,9 +68,14 @@ func run(pass *analysis.Pass) (any, error) {
 			continue
 		}
 		// An excluded Go file is in no package's syntax, so it is parsed here, into the pass's file set, where a
-		// finding's position can name it. Like the original, the parse reads the file from disk rather than through
-		// pass.ReadFile.
-		file, parseError := parser.ParseFile(pass.Fset, filename, nil, parser.ParseComments)
+		// finding's position can name it. The original reads the file from disk, and the port through the pass, so it
+		// judges the bytes the findings are kept under. A file the pass cannot read is skipped, as one that does not
+		// parse is.
+		contents, readError := pass.ReadFile(filename)
+		if readError != nil {
+			continue
+		}
+		file, parseError := parser.ParseFile(pass.Fset, filename, contents, parser.ParseComments)
 		if parseError != nil {
 			// A file that is not valid Go is the compiler's to diagnose, once a build includes it, so it is skipped,
 			// as the original skips it.
@@ -112,14 +116,10 @@ func checkOtherFile(pass *analysis.Pass, filename string) error {
 	return nil
 }
 
-// readFile reads filename through the pass, or from disk when the driver offers no reader, and adds it to the pass's
-// file set, so a finding can be reported at a position in it. x/tools' analyzerutil.ReadFile.
+// readFile reads filename through the pass and adds it to the pass's file set, so a finding can be reported at a
+// position in it. x/tools' analyzerutil.ReadFile.
 func readFile(pass *analysis.Pass, filename string) ([]byte, *token.File, error) {
-	reader := pass.ReadFile
-	if reader == nil {
-		reader = os.ReadFile
-	}
-	content, readError := reader(filename)
+	content, readError := pass.ReadFile(filename)
 	if readError != nil {
 		return nil, nil, readError
 	}
