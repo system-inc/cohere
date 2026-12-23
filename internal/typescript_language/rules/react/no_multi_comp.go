@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/jsx"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
 // NoMultiCompOptions configures the rule.
@@ -102,6 +103,13 @@ type detectedComponent struct {
 // inherited from an oxc port rather than from this authority. Reproducing it here would blind the
 // rule to every `.ts` file. `TestNoMultiCompHasNoFileSuffixGate` pins the absence.
 //
+// # Test material is left alone
+//
+// Upstream has no such exemption. A test, a scenes file and any file in a `tests` folder take a test's allowances here
+// (Kirk's ruling of Dec 18, #dx6gkw6), by the one notion every rule asks, test_material.IsTestMaterial. A web browser
+// test's scenes file holds one component per scene by design, and a fixture file may hold several, so splitting them
+// would scatter one test over many files (#bkzsp8p).
+//
 // # No fix
 //
 // Moving a component to its own file means creating that file, naming it, moving the imports it
@@ -116,9 +124,18 @@ var NoMultiComp = rule.Rule[NoMultiCompOptions]{
 	// `createElement("img")`, would be judged not a component.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
+	// A file in a `tests` folder is test material by its path from the project root, which reads where the tsconfig
+	// sits.
+	ProgramReads: rule.ReadsCompilerOptions,
+	// Test material is declined before anything is collected.
+	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoMultiCompOptions]) rule.Listeners {
-		if ruleContext.SourceFile == nil {
+		if ruleContext.SourceFile == nil || test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
 			return nil
 		}
 
