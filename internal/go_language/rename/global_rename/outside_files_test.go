@@ -337,7 +337,7 @@ func host() string { return runtime.GOOS }
 	result := Plan(
 		loaded,
 		propose(test, loaded, target{PackageSuffix: "internal/a", Name: "GOOS", Kind: KindField, NewName: "Goos"}),
-		Options{},
+		Options{RenameUnproven: true},
 	)
 	requireAccepted(test, result, 1)
 	applyClean(test, fixture, loaded, result)
@@ -409,7 +409,7 @@ func host() string {
 	result := Plan(
 		loaded,
 		propose(test, loaded, target{PackageSuffix: "internal/a", Name: "GOOS", Kind: KindField, NewName: "Goos"}),
-		Options{},
+		Options{RenameUnproven: true},
 	)
 	requireAccepted(test, result, 1)
 	applyClean(test, fixture, loaded, result)

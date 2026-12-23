@@ -147,6 +147,7 @@ func (renaming *renaming) refuseUpfront() {
 	}
 	renaming.refuseForeignInterfaces()
 	renaming.refuseEncoded()
+	renaming.refuseUnproven()
 }
 
 func (renaming *renaming) sortedCandidateKeys() []Key {

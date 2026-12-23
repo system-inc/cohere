@@ -28,6 +28,10 @@ type Options struct {
 	// TagEncodedFields lets a field an encoder reads by name keep its key by gaining a tag that spells the old
 	// name, where it has no tag yet. Without it such a field is refused.
 	TagEncodedFields bool
+	// RenameUnproven renames what the encoding guard found no reader of. Without it an exported field, and a type or a
+	// method an encoder the workspace uses could name, is refused, since the guard does not see every way a value
+	// reaches an encoder (refuseUnproven): it is for a caller whose person reads the result.
+	RenameUnproven bool
 	// ReviewedLiterals clears string literals a person read and judged unable to name a declaration: by the
 	// name the literal spells, then by the file relative to the root, the reason. Every other literal of that
 	// name still refuses its renames, and a review that clears nothing is reported, so the list stays true.

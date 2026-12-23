@@ -215,7 +215,7 @@ func Build() a.Record {
 		test,
 		loaded,
 		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, result, 1)
 	requireModelClean(test, result)
 	applyClean(test, fixture, loaded, result)
@@ -413,7 +413,7 @@ func TestEncodedFieldTaggedKeepsItsKey(test *testing.T) {
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "UserID", Kind: KindField, NewName: "UserId"},
 		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
-	), Options{TagEncodedFields: true})
+	), Options{RenameUnproven: true, TagEncodedFields: true})
 	requireAccepted(test, result, 2)
 	if len(result.TagEdits) != 2 {
 		test.Fatalf("tag edits: %+v", result.TagEdits)
@@ -728,7 +728,7 @@ func Timeout(service Service) int { return service.HTTPClient.Timeout + service.
 		test,
 		loaded,
 		target{PackageSuffix: "internal/a", Name: "HTTPClient", Kind: KindType, NewName: "HttpClient"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, result, 2)
 	requireModelClean(test, result)
 	applyClean(test, fixture, loaded, result)
@@ -886,7 +886,7 @@ func FirstField(record Record) string { return reflect.TypeOf(record).Field(0).N
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
 		target{PackageSuffix: "internal/b", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireRefused(test, result, "OwnerID", "encoding guard")
 	requireAccepted(test, result, 1)
 	applyClean(test, fixture, loaded, result)
@@ -1251,7 +1251,7 @@ func Describe(value any) string { return reflect.TypeOf(value).Name() + reflect.
 		target{PackageSuffix: "internal/a", Name: "Limit", Kind: KindConst, NewName: "Ceiling"},
 		target{PackageSuffix: "internal/a", Name: "Sum", Kind: KindFunction, NewName: "Add"},
 		target{PackageSuffix: "internal/a", Name: "Count", Kind: KindFunction, NewName: "Tally"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireRefused(test, result, "v", "string literal")
 	requireRefused(test, result, "q", "encoding guard")
 	requireRefused(test, result, "size", "string literal")
@@ -1582,7 +1582,7 @@ func init() { gob.Register(rawConfig{}) }
 				test,
 				loaded,
 				target{PackageSuffix: "internal/a", Name: "rawConfig", Kind: KindType, NewName: "rawConfiguration"},
-			), Options{})
+			), Options{RenameUnproven: true})
 			if !each.refused {
 				if len(result.Accepted) != 1 {
 					test.Fatalf("refused, want renamed: %+v", result.Rejections)
