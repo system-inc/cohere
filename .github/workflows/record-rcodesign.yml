@@ -1,0 +1,64 @@
+# A rehearsal on a branch alone, never merged: records what rcodesign prints, for signing_test.go to be held to
+# (#hhxxbsy). It holds no secret, signs with a certificate made here and thrown away, publishes nothing and asks for no
+# Mac.
+name: record-rcodesign
+
+on:
+    push:
+        branches: ['rehearse/record-rcodesign-hhxxbsy*']
+
+permissions:
+    contents: read
+
+jobs:
+    record:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: 1.27.5
+                  cache: false
+            - name: Record
+              run: |
+                  set +e
+                  cd "$RUNNER_TEMP"
+                  name=apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+                  curl -fsSLO "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$name"
+                  echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  $name" | sha256sum -c || exit 1
+                  tar -xzf "$name" --strip-components 1
+                  mkdir small && cd small
+                  printf 'module small\n\ngo 1.27\n' > go.mod
+                  printf 'package main\n\nfunc main() {}\n' > main.go
+                  for arch in arm64 amd64; do CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags='-s -w' -o small-$arch .; done
+                  signer=../rcodesign
+                  say() { echo "=== $*"; "$@"; echo "=== exit $?"; }
+                  say $signer generate-self-signed-certificate --help
+                  say $signer generate-self-signed-certificate --profile developer-id-application --team-id ABCDE12345 --person-name "Rehearsal" --pem-filename throwaway --p12-file throwaway.p12 --p12-password rehearsal
+                  ls -la
+                  printf 'rehearsal\n' > password
+                  for arch in arm64 amd64; do
+                      say $signer print-signature-info small-$arch
+                      cp small-$arch signed-$arch
+                      say $signer sign --p12-file throwaway.p12 --p12-password-file password --code-signature-flags runtime --binary-identifier cohere signed-$arch
+                      say $signer print-signature-info signed-$arch
+                      say $signer verify signed-$arch
+                  done
+                  cp small-arm64 adhoc; say $signer sign --binary-identifier cohere adhoc; say $signer print-signature-info adhoc
+                  cp signed-arm64 flipped; printf '\xff' | dd of=flipped bs=1 seek=20000 conv=notrunc 2> /dev/null
+                  say $signer verify flipped
+                  printf 'wrong\n' > wrong; cp small-arm64 again
+                  say $signer sign --p12-file throwaway.p12 --p12-password-file wrong --code-signature-flags runtime again
+                  openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out key.p8
+                  say $signer encode-app-store-connect-api-key -o key.json 00000000-0000-0000-0000-000000000000 ABCDEF1234 key.p8
+                  jq -r keys[] key.json
+                  zip -q signed.zip signed-arm64
+                  say $signer notary-submit --api-key-file key.json --wait --max-wait-seconds 60 signed.zip
+                  say $signer notary-submit --api-key-file key.json --wait signed-arm64
+                  say $signer notary-submit --help
+                  exit 0
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: recorded
+                  path: ${{ runner.temp }}/small
+                  retention-days: 1
