@@ -641,16 +641,14 @@ func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 	}
 }
 
-// The cache trim runs beside a busy pool (#fdxencw): over its cap it takes one free token, as any heavy job does,
-// and trims the least recently used entries to three quarters of the cap while another run holds a token, never
-// removing an entry used within go_cache's two-hour floor, the one written a minute ago or the one ninety minutes
-// ago. Then it says what it did in steward status. Before, it waited for an empty pool, which a busy day never
-// gave it, and the cap never trimmed. A cache under the cap costs no token. Looks are rationed to one every ten
-// minutes.
+// The cache trim runs beside a busy pool (#fdxencw): over its cap it trims the least recently used entries to three
+// quarters of the cap while another run holds a token, never removing an entry used within go_cache's two-hour floor,
+// the one written a minute ago or the one ninety minutes ago. Then it says what it did in steward status. Looks are
+// rationed to one every ten minutes.
 func TestTheCacheTrimRunsBesideABusyPoolAndKeepsTheFloor(test *testing.T) {
 	test.Parallel()
 	if runtime.GOOS == "windows" {
-		test.Skip("the trim holds tokens, a Unix lock")
+		test.Skip("the trim runs under a Unix lock")
 	}
 	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
@@ -701,7 +699,7 @@ func TestTheCacheTrimRunsBesideABusyPoolAndKeepsTheFloor(test *testing.T) {
 	environment := append(own_go_cache.Environment(outsideThePool(os.Environ()), cache), homeVariable+"="+home,
 		"HOME="+scratchHome(test), tokensVariable+"=2", cacheCapVariable+"="+capGigabytes)
 
-	// A run holds a token the whole time, and the trim runs beside it on the other.
+	// A run holds a token the whole time, and the trim runs beside it.
 	held, takeSlotError := takeSlot(slots, 2, "a run that holds a token")
 	if takeSlotError != nil || held == nil || held.number != 1 {
 		test.Fatalf("taking a token for the test: %v", takeSlotError)
@@ -750,7 +748,7 @@ func TestTheCacheTrimRunsBesideABusyPoolAndKeepsTheFloor(test *testing.T) {
 func TestTheCacheTrimLeavesACacheAProgramServes(test *testing.T) {
 	test.Parallel()
 	if runtime.GOOS == "windows" {
-		test.Skip("the trim holds tokens, a Unix lock")
+		test.Skip("the trim runs under a Unix lock")
 	}
 	wrapper := cohereDevBinary(test)
 	home := test.TempDir()
@@ -865,86 +863,4 @@ func privatePool(test *testing.T) string {
 	}
 	claimCacheLook(slots, time.Now())
 	return home
-}
-
-// With every token held, the trim waits its turn in line like any heavy job, touching nothing, and trims once a
-// token is free (#fdxencw). It takes one token, so it never holds one idle while it waits, as the old whole-pool
-// trim once held half the pool behind a land gate (2026-10-05 15:55, #jc6ca7r).
-func TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld(test *testing.T) {
-	test.Parallel()
-	if runtime.GOOS == "windows" {
-		test.Skip("the trim holds tokens, a Unix lock")
-	}
-	wrapper := cohereDevBinary(test)
-	home := test.TempDir()
-	slots := filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
-	if createDirectoryError := os.MkdirAll(slots, 0o755); createDirectoryError != nil {
-		test.Fatal(createDirectoryError)
-	}
-	// The cache in the pool home's user cache directory, where the trim guards it (poolGuards).
-	cache := filepath.Join(userCacheDirectoryIn(home), "go-build")
-	if createDirectoryError := os.MkdirAll(cache, 0o755); createDirectoryError != nil {
-		test.Fatal(createDirectoryError)
-	}
-	// Go's marker, without which go_cache refuses to read a directory as a cache.
-	if writeError := os.WriteFile(
-		filepath.Join(cache, "README"),
-		[]byte("This directory holds cached build artifacts from the Go build system.\n"),
-		0o644,
-	); writeError != nil {
-		test.Fatal(writeError)
-	}
-	for index := 0; index < 10; index++ {
-		path := filepath.Join(
-			cache,
-			fmt.Sprintf("%02x", index),
-			fmt.Sprintf("%02x%s-d", index, strings.Repeat("a", 62)),
-		)
-		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
-			test.Fatal(createDirectoryError)
-		}
-		if writeError := os.WriteFile(path, make([]byte, 1024), 0o644); writeError != nil {
-			test.Fatal(writeError)
-		}
-		old := time.Now().Add(-3 * time.Hour)
-		if changeTimesError := os.Chtimes(path, old, old); changeTimesError != nil {
-			test.Fatal(changeTimesError)
-		}
-	}
-	first, takeSlotError := takeSlot(slots, 2, "a land gate")
-	if takeSlotError != nil || first == nil {
-		test.Fatalf("taking token 1: %v", takeSlotError)
-	}
-	second, takeSlotError := takeSlot(slots, 2, "another land gate")
-	if takeSlotError != nil || second == nil {
-		first.release()
-		test.Fatalf("taking token 2: %v", takeSlotError)
-	}
-	// The trim looks at the line every 10ms rather than every second, so taking the freed token costs no wall time.
-	environment := append(own_go_cache.Environment(outsideThePool(os.Environ()), cache), homeVariable+"="+home,
-		"HOME="+scratchHome(test), tokensVariable+"=2", lineLookVariable+"=10ms",
-		cacheCapVariable+"="+strconv.FormatFloat(6*1024.0/(1<<30), 'g', -1, 64))
-	run, startError := startWaitingRun(test, environment, wrapper, trimCacheVerb)
-	if startError != nil {
-		first.release()
-		second.release()
-		test.Fatal(startError)
-	}
-	// The trim has measured and found every token held once it says its place in line.
-	if !run.waitsInLine(test) {
-		test.Errorf("the trim never said it waited in line with every token held:\n%s", run.said(test))
-	}
-	if remaining := cacheSize(test, cache); remaining != 10*1024 {
-		test.Errorf("the trim removed entries with every token held: %d bytes left of 10 KB", remaining)
-	}
-	second.release()
-	waitError := run.end()
-	first.release()
-	if waitError != nil {
-		test.Fatalf("the trim failed: %v\n%s", waitError, run.said(test))
-	}
-	status := readMaybeMissing(test, filepath.Join(slots, "gocache.status"))
-	if !strings.Contains(string(status), "trimmed from") {
-		test.Errorf("the trim did not trim once a token was free: %q", status)
-	}
 }

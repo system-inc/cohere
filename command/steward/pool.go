@@ -313,7 +313,7 @@ func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken,
 		fmt.Fprintf(streams.Errors, "steward: %s\n", untrimmed)
 	}
 	started := time.Now()
-	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, false, func() {
+	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, func() {
 		fmt.Fprintf(
 			streams.Errors,
 			"steward: waiting for a token; the machine runs %d heavy Go runs at once, each %d packages "+
@@ -468,15 +468,13 @@ const (
 // run but the commit gates for a commit gate (queueTicket). The slots are the pool's tokens. noun names a slot in what
 // a waiting run prints, and explain opens what it prints when it first finds every slot held, before the holders'
 // lines. A run a gate goes ahead of says so, naming the gate, so a person reading why it waited sees. While the disk
-// is nearly full it takes one only when no run holds any, and says that, or, for a caller that leavesNearlyFull, leaves
-// the line with errorDiskNearlyFull (pool_free_space.go).
+// is nearly full it takes one only when no run holds any, and says that (pool_free_space.go).
 func waitInLine(
 	directory string,
 	slots int,
 	what string,
 	noun string,
 	commitGate bool,
-	leavesNearlyFull bool,
 	explain func(),
 ) (*heldSlot, error) {
 	look, waitSettingError := waitSetting(lineLookVariable, os.Getenv(lineLookVariable), lineLookDefault)
@@ -528,9 +526,6 @@ func waitInLine(
 		hold, holdError := freeSpaceHold(directory, floor)
 		if holdError != nil {
 			return nil, holdError
-		}
-		if hold != "" && leavesNearlyFull {
-			return nil, errorDiskNearlyFull
 		}
 		if hold != "" && !saidHold {
 			fmt.Fprintf(streams.Errors, "steward: %s\n", hold)

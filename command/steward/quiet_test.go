@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -166,7 +165,7 @@ func (trimCase quietTrimCase) log(test *testing.T) string {
 func TestAQuietWindowSwitchesTheTrimOff(test *testing.T) {
 	test.Parallel()
 	if runtime.GOOS == "windows" {
-		test.Skip("the trim holds tokens, a Unix lock")
+		test.Skip("the trim runs under a Unix lock")
 	}
 	trimCase := newQuietTrimCase(test)
 
@@ -204,64 +203,6 @@ func TestAQuietWindowSwitchesTheTrimOff(test *testing.T) {
 	}
 	if log := trimCase.log(test); !strings.Contains(log, "trimmed from") {
 		test.Errorf("with the window released the trim did not trim:\n%s", log)
-	}
-}
-
-// A window opened while the trim waits for its token holds too: the trim has already measured, and it looks
-// again once it holds its token, before it removes anything.
-func TestAQuietWindowOpenedWhileTheTrimWaitsHoldsToo(test *testing.T) {
-	test.Parallel()
-	if runtime.GOOS == "windows" {
-		test.Skip("the trim holds tokens, a Unix lock")
-	}
-	trimCase := newQuietTrimCase(test)
-
-	// Both tokens held, so the trim waits its turn for one.
-	held, takeSlotError := takeSlot(trimCase.slots, 2, "a run that holds a token")
-	if takeSlotError != nil || held == nil {
-		test.Fatalf("taking a token for the test: %v", takeSlotError)
-	}
-	other, takeSlotError := takeSlot(trimCase.slots, 2, "another run that holds a token")
-	if takeSlotError != nil || other == nil {
-		held.release()
-		test.Fatalf("taking the other token for the test: %v", takeSlotError)
-	}
-	// The trim looks at the line every 10ms rather than every second, so taking the freed token costs no wall time.
-	run, startError := startWaitingRun(
-		test,
-		append(slices.Clip(trimCase.environment), lineLookVariable+"=10ms"),
-		trimCase.wrapper,
-		trimCacheVerb,
-	)
-	if startError != nil {
-		held.release()
-		other.release()
-		test.Fatal(startError)
-	}
-	// The trim has measured and found every token held once it says its place in line, so the window opens while it
-	// waits.
-	if !run.waitsInLine(test) {
-		test.Errorf("the trim never said it waited in line with every token held:\n%s", run.said(test))
-	}
-	trimCase.run(test, "quiet", "on", "--for", "10m", "lint_rules' pairs")
-	held.release()
-	other.release()
-	if waitError := run.end(); waitError != nil {
-		test.Fatalf("the trim failed: %v\n%s", waitError, run.said(test))
-	}
-	if remaining := trimCase.size(test); remaining != 10*1024 {
-		test.Errorf("a window opened while the trim waited did not hold it: %d bytes left of 10 KB", remaining)
-	}
-	log := trimCase.log(test)
-	if strings.Contains(log, "not looked at") {
-		test.Fatalf(
-			"the trim had not reached its wait for a token when the window opened, so this run tells nothing:\n%s",
-			log,
-		)
-	}
-	if !strings.Contains(log, "cap, not trimmed: a quiet window holds until") ||
-		!strings.Contains(log, "lint_rules' pairs") {
-		test.Errorf("the trim's log does not say the window stopped it after it took its token:\n%s", log)
 	}
 }
 

@@ -1,11 +1,12 @@
 package main
 
 import (
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -25,16 +26,16 @@ import (
 // build was reading failed it with "could not import ... no such file" (#3sgjy0h).
 //
 // When a token's run ends, at most once every ten minutes for the machine, steward starts a trim in the
-// background. It measures the cache, and only when it is over the cap does it take one token, in arrival order
-// like any heavy job, so it doesn't fight the gates for cores, and trim the least recently used entries down to
-// three quarters of the cap through go_cache, sparing the last cacheTrimSpare. Then it gives the token back.
+// background. It measures the cache, and when it is over the cap it trims the least recently used entries down to
+// three quarters of the cap through go_cache, sparing the last cacheTrimSpare.
 //
-// It used to wait for an empty pool and take every token, to keep every build that goes through steward out
-// while it removed entries. On a busy day the pool was never empty for five minutes, so the cap never trimmed:
-// 82.6 GB over a 64 GB cap on 2026-11-09, the disk losing about 30 GB an hour (#fdxencw). go_cache's floor made
-// the hold unnecessary: it removes no entry used within MinimumSpare, which protects any build inside a lock or
-// outside it, and Remove looks at each entry again before removing it, leaving one whose time moved. A quiet
-// window, opened with `steward quiet on`, switches the trim off while it holds (quiet.go).
+// It takes no token and waits for none, since the busier the pool, the faster the cache grows and the longer the
+// line: a trim in line waited 48 minutes on 2026-12-22 while the cache reached 86 GB over a 64 GB cap and the disk
+// lost 23 GiB (#ay04sty). It costs the runs beside it little: it lists and removes files, one at a time, for 10 to 30
+// seconds, on one core and at the pool's niceness (trimCache). Nor does it need them kept out:
+// go_cache removes no entry used within MinimumSpare, which protects any build, through the pool or not, and Remove
+// looks at each entry again before removing it, leaving one whose time moved. A quiet window, opened with `steward
+// quiet on`, switches the trim off while it holds (quiet.go).
 
 // cacheCapVariable sets the Go build cache's cap, in gigabytes, a fraction allowed.
 const cacheCapVariable = "COHERE_DEV_CACHE_GB"
@@ -127,15 +128,27 @@ func outsideAToken(environment []string) []string {
 	return kept
 }
 
-// trimCache is the background process's whole run: sweep the dead go-build folders, then measure the cache, and when it
-// is over the cap, take a token and trim.
+// cacheTrimLock is the file in the pool's directory a trim locks for its whole run, and writes its cacheTrimHolder in.
+const cacheTrimLock = "gocache-trim.lock"
+
+// trimCache is the background process's whole run: sweep the dead go-build folders, then measure the cache, and trim it
+// when it is over the cap.
 func trimCache() int {
 	directory, poolDirectoryError := poolDirectory()
 	if poolDirectoryError != nil {
 		return 1
 	}
-	// Before the trim's lock, under one of its own, since a trim holds its lock while it waits in line for a token and
-	// the sweep needs none (go_work_sweep.go).
+	// It runs beside a full pool, so it takes one core of it at most, and gives way to every run there.
+	runtime.GOMAXPROCS(1)
+	level, nicenessError := niceness()
+	if nicenessError == nil {
+		nicenessError = lowerPriority(level)
+	}
+	if nicenessError != nil {
+		recordCacheLook(directory, "not looked at: lowering the trim's priority: "+nicenessError.Error())
+		return 2
+	}
+	// Under a lock of its own, so neither the sweep nor the trim waits on another's (go_work_sweep.go).
 	sweepGoWork(directory)
 	capBytes, cacheCapBytesError := cacheCapBytes()
 	if cacheCapBytesError != nil {
@@ -143,16 +156,28 @@ func trimCache() int {
 		return 2
 	}
 	// One trim at a time, however many were started.
-	lock, openError := os.OpenFile(filepath.Join(directory, "gocache-trim.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	lock, openError := os.OpenFile(filepath.Join(directory, cacheTrimLock), os.O_CREATE|os.O_RDWR, 0o644)
 	if openError != nil {
+		recordCacheLook(directory, "not looked at: opening the trim's lock: "+openError.Error())
 		return 1
 	}
-	// Ignored: the trim lock is never written, and its lock goes with the descriptor.
+	// Ignored: what is written is a line for people, and the lock goes with the descriptor.
 	defer lock.Close()
-	if taken, tryLockFileError := tryLockFile(lock); tryLockFileError != nil || !taken {
+	taken, tryLockFileError := tryLockFile(lock)
+	if tryLockFileError != nil {
+		recordCacheLook(directory, "not looked at: taking the trim's lock: "+tryLockFileError.Error())
+		return 1
+	}
+	if !taken {
+		recordCacheLook(directory, "not looked at: "+cacheTrimHolder(lock, time.Now()))
 		return 0
 	}
-	defer unlockFile(lock)
+	holdCacheTrimLock(lock, time.Now())
+	defer func() {
+		// Ignored: a line left behind is read only while another holds the lock, which writes its own at once.
+		_ = lock.Truncate(0)
+		unlockFile(lock)
+	}()
 
 	// A quiet window holds off even the measuring, which walks every entry (quiet.go).
 	holds, quietLine := quietHolds(directory, time.Now())
@@ -184,7 +209,7 @@ func trimCache() int {
 		recordCacheLook(directory, poolGuardsError.Error())
 		return 2
 	}
-	// Measured first, removing nothing, so a cache under its cap costs no one a token.
+	// Measured first, removing nothing, since most looks find the cache under its cap.
 	listed, listError := go_cache.List(cache)
 	if listError != nil {
 		recordCacheLook(directory, listError.Error())
@@ -196,27 +221,8 @@ func trimCache() int {
 		return 0
 	}
 
-	shape, readPoolShapeError := readPoolShape()
-	if readPoolShapeError != nil {
-		recordCacheLook(directory, readPoolShapeError.Error())
-		return 2
-	}
-	waitingSince := time.Now()
-	held, takeTrimTokenError := takeTrimToken(
-		directory,
-		shape.tokens,
-		fmt.Sprintf("trimming the Go build cache, %s over the %s cap", gigabytes(measured), gigabytes(capBytes)),
-	)
-	if takeTrimTokenError != nil {
-		recordCacheLook(directory, "taking a token to trim: "+takeTrimTokenError.Error())
-		return 1
-	}
-	waited := time.Since(waitingSince)
-	// A window opened while the trim waited for its token holds too: the wait can be minutes.
+	// A window opened while the cache was measured holds too, since measuring walks every entry.
 	if holds, quietLine := quietHolds(directory, time.Now()); holds {
-		if held != nil {
-			held.release()
-		}
 		recordCacheLook(directory, fmt.Sprintf(
 			"%s over the %s cap, not trimmed: %s",
 			gigabytes(measured),
@@ -231,13 +237,6 @@ func trimCache() int {
 		go_cache.Limit{Cap: capBytes, Target: capBytes / 4 * cacheTargetQuartersOfCap, Spare: cacheTrimSpare},
 		started,
 	)
-	tokenSaid := fmt.Sprintf("it took no token, the disk being nearly full, and ran for %s",
-		time.Since(started).Round(time.Millisecond))
-	if held != nil {
-		held.release()
-		tokenSaid = fmt.Sprintf("a token was held %s, after waiting %s for it",
-			time.Since(started).Round(time.Millisecond), waited.Round(time.Millisecond))
-	}
 	if trimError != nil {
 		recordCacheLook(directory, trimError.Error())
 		return 1
@@ -245,30 +244,38 @@ func trimCache() int {
 	recordCacheLook(
 		directory,
 		fmt.Sprintf(
-			"trimmed from %s to %s, %d entries removed, %s used in the last %s kept; %s",
+			"trimmed from %s to %s, %d entries removed, %s used in the last %s kept, in %s",
 			gigabytes(trimmed.Before),
 			gigabytes(trimmed.After),
 			trimmed.Removed,
 			gigabytes(trimmed.InUse),
 			cacheTrimSpare,
-			tokenSaid,
+			time.Since(started).Round(time.Millisecond),
 		),
 	)
 	return 0
 }
 
-// takeTrimToken takes the token a trim runs under, waiting its turn for one, or returns none on a nearly full disk,
-// where a trim waits for no one, even one already in line when the disk filled: the line moves one job at a time then,
-// and the trim is what makes the room (pool_free_space.go). It costs that job little, since a trim lists and removes
-// files on one core for seconds.
-func takeTrimToken(directory string, tokens int, what string) (*heldSlot, error) {
-	// Its output goes nowhere (startCacheTrim), so nothing is said while it waits; its holder line says why.
-	held, waitInLineError := waitInLine(directory, tokens, what, "token", false, true,
-		func() { /* The trim's output goes nowhere, so there is no one to explain the wait to. */ })
-	if errors.Is(waitInLineError, errorDiskNearlyFull) {
-		return nil, nil
+// holdCacheTrimLock writes this process and when it took the trim's lock into lock, which it holds, for
+// cacheTrimHolder.
+func holdCacheTrimLock(lock *os.File, now time.Time) {
+	// Ignored: the lock holds without its line, and a trim that finds it taken says the line doesn't read.
+	_ = lock.Truncate(0)
+	_, _ = fmt.Fprintf(io.NewOffsetWriter(lock, 0), "%d %s\n", os.Getpid(), now.Format(time.RFC3339)) // Ignored: as above.
+}
+
+// cacheTrimHolder says which trim holds the lock and for how long, by the line it wrote as it took it, or that the lock
+// is held and its line doesn't read, as in the moment before a trim has written its own.
+func cacheTrimHolder(lock *os.File, now time.Time) string {
+	var id int
+	var written string
+	if _, scanError := fmt.Fscan(io.NewSectionReader(lock, 0, 256), &id, &written); scanError == nil {
+		if since, parseError := time.Parse(time.RFC3339, written); parseError == nil {
+			return fmt.Sprintf("another trim, process %d, has held the trim's lock since %s, %s", id,
+				since.Local().Format("15:04:05"), now.Sub(since).Round(time.Second))
+		}
 	}
-	return held, waitInLineError
+	return "another trim holds the trim's lock, and its line in " + cacheTrimLock + " doesn't say since when"
 }
 
 // poolGuards refuses a cache outside the user cache directory the pool lives in, the cache this pool's runs draw

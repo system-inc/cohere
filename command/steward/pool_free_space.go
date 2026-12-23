@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -12,8 +11,8 @@ import (
 // The Go cache's trim can't be the last guard of a disk: it spares what any build used in the last two hours
 // (cacheTrimSpare), and on the night of 2026-12-21 those two hours held 132 GB against a 64 GB cap. So a run that would
 // start while the volume of the pool's directory, which the Go cache shares (poolGuards), has less free than the floor
-// waits until no other run holds a token. The jobs then write one after another, and the trim, which waits for no
-// token under the floor, takes out what they leave behind. A run already going keeps going, and the first in line is
+// waits until no other run holds a token. The jobs then write one after another, and the trim, which never waits for a
+// token (cache.go), takes out what they leave behind. A run already going keeps going, and the first in line is
 // still first, a commit gate ahead of the rest.
 
 // freeFloorVariable sets the free space the pool runs one job at a time under, in gigabytes, a fraction allowed, and 0
@@ -23,9 +22,6 @@ const freeFloorVariable = "COHERE_DEV_FREE_FLOOR_GB"
 // defaultFreeFloorGigabytes is the floor, the free space AhraOS starts no new lane under (os.disk.free_floor_gib), so
 // the machine's writers slow down together.
 const defaultFreeFloorGigabytes = 50
-
-// errorDiskNearlyFull is why a waiter that leaves the line on a nearly full disk took no token (waitInLine).
-var errorDiskNearlyFull = errors.New("the disk is nearly full")
 
 // freeFloorBytes is the floor freeFloorVariable sets, or the default's.
 func freeFloorBytes() (int64, error) {
