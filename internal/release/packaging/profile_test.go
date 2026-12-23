@@ -5,7 +5,9 @@ import (
 	"debug/buildinfo"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -190,6 +192,50 @@ func TestTheProfileScriptRefusesTheTagMeasureJsoncNames(test *testing.T) {
 	if want := []string{reference.Tag}; !slices.Equal(tags, want) {
 		test.Errorf("%s sets referenceTag to %q, and it should set it once, to %q, the tag Measure.jsonc names",
 			trainProfileScript, tags, reference.Tag)
+	}
+}
+
+// ahra never leaves Kirk's Mac, so train_profile.sh trains on it only there, where it lives, and the trees that are
+// edited or that never run on that Mac train only in a Loom job, whose tree is thrown away. Each refusal comes before
+// anything is built, run or written.
+func TestTheProfileScriptTrainsEachTreeOnlyWhereItMayBe(test *testing.T) {
+	test.Parallel()
+	shell, lookError := exec.LookPath("bash")
+	if lookError != nil {
+		test.Skip("this machine has no bash, which the script runs in")
+	}
+	script, scriptError := filepath.Abs(trainProfileScript)
+	if scriptError != nil {
+		test.Fatal(scriptError)
+	}
+	ahra := "ahra trains on Kirk's Mac alone"
+	if runtime.GOOS == "darwin" {
+		ahra = "ahra trains where it is, at ~/Projects/ahra, and it isn't here"
+	}
+	part := filepath.Join(test.TempDir(), "part.pgo")
+	for _, refused := range []struct {
+		name      string
+		arguments []string
+		says      string
+	}{
+		{"ahra, where it doesn't live", []string{"ahra", part}, ahra},
+		{"ahra, from another directory", []string{"ahra", part, test.TempDir()}, "it takes adamic"},
+		{"adamic outside a job", []string{"adamic", part}, "adamic trains in a Loom job alone"},
+		{"adamic-loom outside a job", []string{"adamic-loom", part}, "adamic-loom trains in a Loom job alone"},
+		{"loom outside a job", []string{"loom", part}, "loom trains in a Loom job alone"},
+	} {
+		command := exec.Command(shell, append([]string{script}, refused.arguments...)...)
+		command.Dir = test.TempDir()
+		// Nothing of a job's, since this test may itself run in one, and an empty home, which holds no ahra.
+		command.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + test.TempDir()}
+		output, runError := command.CombinedOutput()
+		if runError == nil || !strings.Contains(string(output), refused.says) {
+			test.Errorf("%s: the script ended with %v and said %q, want a refusal saying %q",
+				refused.name, runError, output, refused.says)
+		}
+	}
+	if _, statError := os.Stat(part); !os.IsNotExist(statError) {
+		test.Errorf("a refused run left something where its part goes: %v", statError)
 	}
 }
 
