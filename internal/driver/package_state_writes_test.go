@@ -21,6 +21,8 @@ var packageStateLeftOut = map[string]string{
 		"policy sets no collector, so it stays false",
 	"memoryCollecting": "set by collectForManyRecords alone, which turns the collector on only where " +
 		"ApplyMemoryPolicy ran, which no test does; so it stays false in a test binary",
+	"memoryLiftedRoom": "set by memoryPolicy.choose alone, after a collection under a policy that was applied, " +
+		"which a test does only in a child of its own; the two tests that call it put it back",
 	"readinessLoaded": "its once loads the readiness set the binary holds, the same answer for every test",
 	"globalMemoryStatus": "on Windows the lazy procedure finds GlobalMemoryStatusEx in kernel32 once, the same " +
 		"procedure for every run",
@@ -139,6 +141,9 @@ var importedMethodCalls = map[string]importedMethodCall{
 	"memoryPolicyApplied.Load":  {writes: false, why: "atomic.Bool's Load only reads the flag"},
 	"memoryCollecting.Store":    {writes: true, why: "atomic.Bool's Store sets the flag, from collectForManyRecords"},
 	"memoryCollecting.Load":     {writes: false, why: "atomic.Bool's Load only reads the flag"},
+	"memoryLiftedRoom.Store":    {writes: true, why: "atomic.Uint64's Store sets the room, in a test's cleanup"},
+	"memoryLiftedRoom.Swap":     {writes: true, why: "atomic.Uint64's Swap sets the room, from memoryPolicy.choose"},
+	"memoryLiftedRoom.Load":     {writes: false, why: "atomic.Uint64's Load only reads the room"},
 	"globalMemoryStatus.Call": {writes: true, why: "syscall.LazyProc's Call has a pointer receiver, and finds the " +
 		"procedure into it the first time"},
 }

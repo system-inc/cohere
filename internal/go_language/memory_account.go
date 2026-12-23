@@ -2,6 +2,7 @@ package go_language
 
 import (
 	"math"
+	"runtime/metrics"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
@@ -25,12 +26,14 @@ var collectorVariables = []string{"GOGC", "GOMEMLIMIT"}
 // decideMemory says what memory limit cohere-go runs under and where it came from, for the types record, and sets a
 // limit only when the driver's policy set none for want of a reading.
 //
-// cohere-go is the cohere binary run as a child, so it inherits the driver's policy (#nvv3bjy): collection off,
-// under a ceiling at half the memory available when the run started. That ceiling is the limit from the first
-// allocation, and nothing sets it again: collection is limit-driven, nothing collected until the heap nears it, and the
-// extra builds run side by side as far as the width's budget holds them under it (buildsWidth). Half of what is
-// available, rather than a share of the machine, is what keeps runs side by side safe: each takes at most half of what
-// was free when it started, so the next one sizes itself to what is left.
+// cohere-go is the cohere binary run as a child, so it inherits the driver's policy (#nvv3bjy): collection off, under a
+// ceiling at half the memory available when the run started. That ceiling is the limit from the first allocation, and
+// cohere-go never sets it again: collection is limit-driven, nothing collected until the heap nears it, and the extra
+// builds run side by side as far as the width's budget holds them under it (buildsWidth). Half of what is available,
+// rather than a share of the machine, is what lets runs start one after another: each takes at most half of what was
+// free when it started, so the next one sizes itself to what is left. It is no promise between runs started together,
+// which each count the same memory, nor of one the driver's policy lifts past its half, which first asks what is free
+// by then.
 //
 // Measured against a fixed 8 GiB cap that only ever lowered the ceiling, under which the builds ran one at a time
 // unless the cap was the limit, and the host's own load collected at 8 GiB on a machine with room past it (#jrr6a5x,
@@ -44,8 +47,10 @@ var collectorVariables = []string{"GOGC", "GOMEMLIMIT"}
 //
 // The live set cohere's root holds, with check/checker's copy of x/tools' action graph letting go of a result once its
 // last reader has run, peaks at about 4.5 GB, which the limit on a 16 GB machine still holds. A repository whose live
-// heap is larger than the limit makes the runtime collect hard, up to about half the CPU, to stay near it. That run is
-// slower, not wrong, and it is where to look first when a run on a huge repository is slow.
+// heap passes half the limit is handed to Go's own collector under a higher one by the driver's policy, as any cohere
+// run is (#hescjc6), since holding it to this limit made the runtime collect hard, up to about half the CPU. The
+// builds' width was decided under the limit named here and stays, and the lint record says what the limit was raised to
+// (raisedMemoryLimit).
 //
 // When available memory could not be read the policy leaves Go's defaults: no limit, and the collector at its default
 // percent. unreadableMemoryBound is set then as a bound alone, and the collector keeps running as it would.
@@ -104,4 +109,24 @@ func sharedBy(share uint64) uint64 {
 		return 0
 	}
 	return share
+}
+
+// raisedMemoryLimit is the limit the driver's policy raised this process to, once it kept more than half of the one in
+// memory, and 0 for a process still under that one, or whose limit was never the policy's.
+func raisedMemoryLimit(memory *contract.Memory, current uint64) uint64 {
+	if memory == nil || memory.Source != contract.MemorySourceAvailable ||
+		current <= uint64(max(memory.LimitBytes, 0)) {
+		return 0
+	}
+	return current
+}
+
+// currentMemoryLimit is the limit the runtime holds the process under as this is asked, 0 when it reports none.
+func currentMemoryLimit() uint64 {
+	samples := []metrics.Sample{{Name: "/gc/gomemlimit:bytes"}}
+	metrics.Read(samples)
+	if samples[0].Value.Kind() != metrics.KindUint64 {
+		return 0
+	}
+	return samples[0].Value.Uint64()
 }
