@@ -18279,7 +18279,7 @@
             "namespace": "structure",
             "origin": "own",
             "category": "network",
-            "typeAware": true,
+            "typeAware": false,
             "messageIds": [
                 "incorrectOptionsParameterType",
                 "missingOptionsParameter",

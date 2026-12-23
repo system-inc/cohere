@@ -4,18 +4,9 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
-
-// networkRequestOptionsModule is the module Structure declares its request options helper in, as every file imports it.
-const networkRequestOptionsModule = "@structure/source/services/network/NetworkRequestOptions"
-
-// optionsOverDefaultsName is the helper that module declares to lay a hook's options over its defaults,
-// `optionsOverDefaults({ keepPreviousData: true }, options)`.
-const optionsOverDefaultsName = "optionsOverDefaults"
 
 // The rule's messages, one handle per id, whose wording lives in
 // `policy/messages/typescript/network-require-hook-options-parameter.json`.
@@ -88,22 +79,8 @@ var inferOptionsTypeNames = map[string]bool{
 // mutation has two contracts to satisfy and they differ in where options sit, so collapsing them to
 // one verdict would report the wrong position for one of them.
 //
-// Options reach the call when they are passed bare, spread into an object literal, or handed to
-// Structure's optionsOverDefaults, whose return carries them through. The helper is known by the
-// function a call resolves to, which must be declared under that name in the file the program's
-// `paths` map `@structure/source/services/network/NetworkRequestOptions` to, so a look-alike of the
-// same name and signature declared anywhere else still fires. Then its contract is read from its
-// declared types rather than trusted: its return must be assignable to the parameter the options
-// are handed to, which `<OptionsType>(defaults, options: OptionsType | undefined): OptionsType`
-// says. Any other call the options are handed to may drop them, which is what this rule exists to
-// catch, so it is not followed.
-//
-// The contract is judged at whichever parameter receives the options, not at a fixed position, so
-// the arguments swapped, `optionsOverDefaults(options, defaults)`, would read as carrying them: the
-// declared `defaults: NoInfer<OptionsType>` accepts the return too. That holds because such a call
-// doesn't compile. A hook's options parameter is optional, typed `OptionsType | undefined`, and
-// strict checking refuses undefined where `NoInfer<OptionsType>` is asked for, so tsc reports the
-// call before this rule reads it.
+// Options reach the call when they are passed bare or spread into an object literal. Any other call the
+// options are handed to may drop them, which is what this rule exists to catch, so none is followed.
 //
 // The options-argument position is derived rather than fixed, and this is the fiddliest part of the
 // rule. A mutation takes options second. A query takes variables second and options third, except
@@ -111,13 +88,7 @@ var inferOptionsTypeNames = map[string]bool{
 // at what the second argument actually is, and that is reproduced here rather than simplified: a
 // simplification would report "options must be third" at a call site where second is correct.
 var NetworkRequireHookOptionsParameter = rule.Rule[rule.NoOptions]{
-	Name: "structure/network-require-hook-options-parameter",
-
-	// Structure's helper is known by the function a call resolves to, and by the file its declaration
-	// sits in, which the program's `paths`, a compiler option, decide.
-	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions,
-
+	Name:       "structure/network-require-hook-options-parameter",
 	NoListener: rule.NoListenerAnswersInRun,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		analysis := NetworkFileAnalysisFor(ruleContext)
@@ -168,7 +139,7 @@ func checkHookOptionsPattern(ruleContext rule.Context, hook NetworkHookDeclarati
 		return
 	}
 
-	if !callForwardsOptions(ruleContext, call, optionsArgumentIndex, lastParameterName) {
+	if !callForwardsOptions(call, optionsArgumentIndex, lastParameterName) {
 		// Reported against the call rather than the parameter. The parameter is correct; the call
 		// is what fails to use it.
 		ruleContext.ReportNode(call.Node, messageOptionsParameterNotPassedThrough())
@@ -210,12 +181,11 @@ func hasInferOptionsType(parameter *ast.Node) bool {
 
 // callForwardsOptions reports whether the call passes the named parameter at the expected position.
 //
-// Two shapes count, each holding the parameter itself or Structure's optionsOverDefaults handed it:
-// the parameter passed directly, and an object literal spreading it. The spread case matters
-// because a hook that adds its own defaults writes `{ ...options, refetchOnMount: false }`, which
-// forwards everything the caller supplied and would read as a violation to a rule that only
-// accepted a bare identifier.
-func callForwardsOptions(ruleContext rule.Context, call NetworkServiceCall, index int, name string) bool {
+// Two shapes count: the parameter passed directly, and an object literal spreading it. The spread
+// case matters because a hook that adds its own defaults writes
+// `{ ...options, refetchOnMount: false }`, which forwards everything the caller supplied and would
+// read as a violation to a rule that only accepted a bare identifier.
+func callForwardsOptions(call NetworkServiceCall, index int, name string) bool {
 	if name == "" || index >= len(call.Arguments) {
 		return false
 	}
@@ -225,8 +195,8 @@ func callForwardsOptions(ruleContext rule.Context, call NetworkServiceCall, inde
 		return false
 	}
 
-	if carriesOptions(ruleContext, argument, name) {
-		return true
+	if argument.Kind == ast.KindIdentifier {
+		return argument.Text() == name
 	}
 
 	if argument.Kind == ast.KindObjectLiteralExpression {
@@ -235,85 +205,11 @@ func callForwardsOptions(ruleContext rule.Context, call NetworkServiceCall, inde
 				continue
 			}
 			spread := ast.SkipParentheses(property.AsSpreadAssignment().Expression)
-			if spread != nil && carriesOptions(ruleContext, spread, name) {
+			if spread != nil && spread.Kind == ast.KindIdentifier && spread.Text() == name {
 				return true
 			}
 		}
 	}
 
 	return false
-}
-
-// carriesOptions reports whether an expression is the named parameter, or a call to Structure's
-// optionsOverDefaults handed it.
-func carriesOptions(ruleContext rule.Context, expression *ast.Node, name string) bool {
-	if expression.Kind == ast.KindIdentifier {
-		return expression.Text() == name
-	}
-	return isOptionsOverDefaultsHanded(ruleContext, expression, name)
-}
-
-// isOptionsOverDefaultsHanded reports whether an expression calls Structure's optionsOverDefaults
-// with the named parameter at a position whose declared type the helper's declared return type is
-// assignable to.
-//
-// The function is the declaration the call resolves to, so an import alias or a namespace import
-// reaches it as a bare name does. It must be a function declared as optionsOverDefaults in the file
-// the program's `paths` map Structure's module to; a program that doesn't map the module has no such
-// helper. The contract is read off the declaration's own signature rather than the one instantiated
-// at the call: instantiated with an options type whose every property is optional, a helper
-// returning `{}` would pass, while `{}` is not assignable to the declared `OptionsType | undefined`.
-func isOptionsOverDefaultsHanded(ruleContext rule.Context, expression *ast.Node, name string) bool {
-	if expression.Kind != ast.KindCallExpression || ruleContext.TypeChecker == nil || ruleContext.Program == nil {
-		return false
-	}
-
-	optionsArgumentIndex := -1
-	for argumentIndex, argument := range expression.AsCallExpression().Arguments.Nodes {
-		argument = ast.SkipParentheses(argument)
-		if argument != nil && argument.Kind == ast.KindIdentifier && argument.Text() == name {
-			optionsArgumentIndex = argumentIndex
-			break
-		}
-	}
-	if optionsArgumentIndex < 0 {
-		return false
-	}
-
-	resolvedSignature := ruleContext.TypeChecker.GetResolvedSignature(expression)
-	if resolvedSignature == nil {
-		return false
-	}
-	declaration := checker.DeclarationOfSignature(resolvedSignature)
-	if declaration == nil || declaration.Kind != ast.KindFunctionDeclaration {
-		return false
-	}
-	declarationName := declaration.Name()
-	if declarationName == nil || declarationName.Text() != optionsOverDefaultsName {
-		return false
-	}
-	if !mapped_module.IsDeclaredIn(ruleContext.Program, networkRequestOptionsModule, declaration) {
-		return false
-	}
-
-	declaredSignature := ruleContext.TypeChecker.GetSignatureFromDeclaration(declaration)
-	if declaredSignature == nil {
-		return false
-	}
-	declaredParameters := checker.ParametersOfSignature(declaredSignature)
-	if optionsArgumentIndex >= len(declaredParameters) {
-		return false
-	}
-	// A rest parameter receives the options inside an array, so its declared type is not theirs.
-	parameterDeclaration := declaredParameters[optionsArgumentIndex].ValueDeclaration()
-	if parameterDeclaration == nil || parameterDeclaration.Kind != ast.KindParameter ||
-		parameterDeclaration.AsParameterDeclaration().DotDotDotToken != nil {
-		return false
-	}
-	parameterType := ruleContext.TypeChecker.GetTypeOfSymbol(declaredParameters[optionsArgumentIndex])
-	returnType := ruleContext.TypeChecker.GetReturnTypeOfSignature(declaredSignature)
-	if parameterType == nil || returnType == nil {
-		return false
-	}
-	return checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, returnType, parameterType)
 }
