@@ -3,6 +3,7 @@ package global_rename
 import (
 	"bufio"
 	"fmt"
+	"hash/maphash"
 	"maps"
 	"os"
 	"path/filepath"
@@ -34,7 +35,7 @@ func Fingerprint(
 	spelling := &fingerprintSpelling{
 		fileSet:      loaded.Roots[0].Fset,
 		declarations: declarationsOf(loaded),
-		shared:       map[string]string{},
+		seed:         maphash.MakeSeed(),
 	}
 	records := make([]map[string][]local_rename.IdentifierRecord, len(loaded.Roots))
 	recordOffsets := make([]map[string][]int, len(loaded.Roots))

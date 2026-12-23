@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"hash/maphash"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -75,19 +76,30 @@ type fingerprintSpelling struct {
 	fileSet      *token.FileSet
 	declarations map[string]*declaringFile
 
-	// shared holds each spelling once, so every record of one key shares its string, whichever package it is in.
-	sharedLock sync.Mutex
-	shared     map[string]string
+	// shared holds each spelling once, so every record of one key shares its string, whichever package it is in, in the
+	// part its hash under seed names: behind one lock, every core waited on it.
+	seed   maphash.Seed
+	shared [256]sharedSpellings
+}
+
+// sharedSpellings is one part of the spellings a fingerprint shares.
+type sharedSpellings struct {
+	lock     sync.Mutex
+	spelling map[string]string
 }
 
 // share is the one string kept for spelled.
 func (spelling *fingerprintSpelling) share(spelled string) string {
-	spelling.sharedLock.Lock()
-	defer spelling.sharedLock.Unlock()
-	if held, found := spelling.shared[spelled]; found {
+	part := &spelling.shared[maphash.String(spelling.seed, spelled)%uint64(len(spelling.shared))]
+	part.lock.Lock()
+	defer part.lock.Unlock()
+	if held, found := part.spelling[spelled]; found {
 		return held
 	}
-	spelling.shared[spelled] = spelled
+	if part.spelling == nil {
+		part.spelling = map[string]string{}
+	}
+	part.spelling[spelled] = spelled
 	return spelled
 }
 
