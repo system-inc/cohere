@@ -13,7 +13,9 @@ import (
 /*
  * adamic/no-prototype-member-copy asks, of a data member a copy's source type declares, whether some class the checker
  * can see holds an accessor of that name, its own or one up its base chain, while its instances are assignable to the
- * source type (Adamic's ruling on #bhn8acw, step 2). The classes it can see are every class of the program, its
+ * source type (Adamic's ruling on #bhn8acw, step 2), and of a callable member whether one holds a method or an accessor
+ * of that name. A class is held for its methods as for its accessors, and all that is said of an accessor here is said
+ * of a method, held under methodMemberName. The classes it can see are every class of the program, its
  * sources and every declaration file it loads, the default library's and installed packages' among them, so the
  * answer is joined from every file's part (copyPart.classes, copyJoin).
  *
@@ -48,8 +50,24 @@ func accessorCandidatesIn(sourceFile *ast.SourceFile) []*ast.Node {
 	return candidates
 }
 
-// mayHoldAccessor is whether a class's instances may hold an accessor: it declares an instance accessor in its own
-// body, a `get`, a `set` or an `accessor` field, or extends a base it may inherit one from.
+// methodMemberName is the name a class's method is held under beside its accessors, `next()` for `next`, so that a
+// copy's data member, which no method is asked for, still finds the accessors of its name alone.
+func methodMemberName(name string) string {
+	return name + "()"
+}
+
+// isClassMethod is whether a member of a class's instance type is a method some class's body declares, which its
+// prototype holds. A property holding a function is each instance's own, and a method only an interface merged with the
+// class declares may be anyone's.
+func isClassMethod(property *ast.Symbol) bool {
+	return property.Flags()&ast.SymbolFlagsMethod != 0 &&
+		slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
+			return ast.IsMethodDeclaration(declaration) && declaration.Parent != nil && ast.IsClassLike(declaration.Parent)
+		})
+}
+
+// mayHoldAccessor is whether a class's instances may hold an accessor or a method: it declares an instance one in its
+// own body, a `get`, a `set`, an `accessor` field or a method, or extends a base it may inherit one from.
 func mayHoldAccessor(class *ast.Node) bool {
 	if ast.GetClassExtendsHeritageElement(class) != nil {
 		return true
@@ -58,7 +76,7 @@ func mayHoldAccessor(class *ast.Node) bool {
 		if ast.IsStatic(member) {
 			continue
 		}
-		if ast.IsAccessor(member) || ast.IsAutoAccessorPropertyDeclaration(member) {
+		if ast.IsAccessor(member) || ast.IsAutoAccessorPropertyDeclaration(member) || ast.IsMethodDeclaration(member) {
 			return true
 		}
 	}

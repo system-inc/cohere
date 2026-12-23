@@ -17,6 +17,10 @@ import (
 var (
 	prototypeMethodCopyText   = policy.MessageOf("adamic/no-prototype-member-copy", "prototypeMethod")
 	prototypeAccessorCopyText = policy.MessageOf("adamic/no-prototype-member-copy", "prototypeAccessor")
+	// prototypeMethodOfClass names the class whose method is lost, and prototypeMethodOfAnyClass none, for a type of
+	// the default library's.
+	prototypeMethodOfClass    = prototypeMethodCopyText.Option("holder", "namedClass")
+	prototypeMethodOfAnyClass = prototypeMethodCopyText.Option("holder", "anyClass")
 )
 
 /*
@@ -57,8 +61,10 @@ var (
  * not.
  *
  *  1. A callable member, a method signature or a property whose type, in any union member, has a call signature, is
- *     reported from the type alone (`prototypeMethod`): any class can supply one from its prototype, an installed
- *     package's included.
+ *     reported (`prototypeMethod`) when some class the checker can see holds a method of its name and can be the
+ *     source, asked as 2 asks of an accessor. One held by an accessor is reported as 2 is. A callable member the
+ *     default library declares is reported from the type alone: a Map or a Date is an interface to the checker, so no
+ *     class is ever seen behind one.
  *  2. A data member is reported (`prototypeAccessor`) when some class the checker can see holds an accessor of its
  *     name, in its own body or up its base chain, a value of it can reach the source type, and its instance type, at
  *     its type parameters' constraints, is assignable to the source type. The classes are every class of the program,
@@ -189,13 +195,22 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 		}
 		report := func(node *ast.Node, copyKind string, lost prototypeMemberLoss) {
 			// The compiler's own name for a member under a unique symbol holds the symbol's id, which moves each run.
-			text, values := prototypeMethodCopyText, map[string]string{
-				"copy": copyKind, "member": type_checking.StablePropertyName(lost.member),
-			}
+			values := map[string]string{"copy": copyKind, "member": type_checking.StablePropertyName(lost.member)}
 			if lost.class != "" {
-				text, values["class"] = prototypeAccessorCopyText, lost.class
+				values["class"] = lost.class
 			}
-			ruleContext.ReportNode(node, rule.Message{Id: text.Id, Description: text.Render(values)})
+			text := prototypeMethodCopyText
+			var description string
+			switch {
+			case !lost.isMethod:
+				text = prototypeAccessorCopyText
+				description = text.Render(values)
+			case lost.class != "":
+				description = text.Render(values, prototypeMethodOfClass)
+			default:
+				description = text.Render(values, prototypeMethodOfAnyClass)
+			}
+			ruleContext.ReportNode(node, rule.Message{Id: text.Id, Description: description})
 		}
 		return rule.Listeners{
 			ast.KindObjectLiteralExpression: func(node *ast.Node) {

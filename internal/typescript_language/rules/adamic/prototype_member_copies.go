@@ -13,11 +13,12 @@ import (
 // plainOriginDepth is how far plainOrigin follows a value through consts and returns before it stops proving.
 const plainOriginDepth = 8
 
-// prototypeMemberLoss is the member a copy may not have, and the class whose accessor would lose it, "" for a callable
-// member any class's prototype can supply.
+// prototypeMemberLoss is the member a copy may not have, and the class whose accessor or method would lose it, "" for a
+// callable member the default library declares, whose values are none of the program's classes'.
 type prototypeMemberLoss struct {
-	member string
-	class  string
+	member   string
+	class    string
+	isMethod bool
 }
 
 // unjudgedMembers are the members of its source's type a copy isn't judged for: the ones called a name in named, which
@@ -226,7 +227,13 @@ func (copies *prototypeMemberCopies) lostFromPart(
 			if unjudged.elementProperties != nil && copies.takenByElement(property, unjudged.elementProperties()) {
 				continue
 			}
-			return prototypeMemberLoss{member: property.Name()}, true
+			if copies.names.declaredByLibrary(property) {
+				return prototypeMemberLoss{member: property.Name(), isMethod: true}, true
+			}
+			if lost, found := copies.lostCallable(part, property); found && !copies.plainOrCloned(origin) {
+				return lost, true
+			}
+			continue
 		}
 		dataMembers = append(dataMembers, property)
 	}
@@ -237,6 +244,20 @@ func (copies *prototypeMemberCopies) lostFromPart(
 		}
 	}
 	return prototypeMemberLoss{}, false
+}
+
+// lostCallable is part's callable member as a class that can reach part would lose it, by the class's method of that
+// name or by its accessor, and whether one does (accessorClassAdmitted).
+func (copies *prototypeMemberCopies) lostCallable(
+	part *checker.Type,
+	property *ast.Symbol,
+) (prototypeMemberLoss, bool) {
+	name := accessorMemberName(copies.program, copies.typeChecker, property)
+	if class := copies.accessorClassAdmitted(part, methodMemberName(name)); class != "" {
+		return prototypeMemberLoss{member: property.Name(), class: class, isMethod: true}, true
+	}
+	class := copies.accessorClassAdmitted(part, name)
+	return prototypeMemberLoss{member: property.Name(), class: class}, class != ""
 }
 
 // plainOrCloned is whether every value origin may be is proven plain or a `structuredClone`'s. A clone is never an

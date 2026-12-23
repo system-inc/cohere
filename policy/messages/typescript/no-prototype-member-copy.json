@@ -2,9 +2,15 @@
     "rules": {
         "TypeScript": "adamic/no-prototype-member-copy"
     },
+    "phrases": {
+        "holder": {
+            "anyClass": "a class's prototype",
+            "namedClass": "the prototype of '{{class}}'"
+        }
+    },
     "messages": {
         "prototypeMethod": {
-            "text": "This {{copy}} copies only the value's own properties, and its type declares '{{member}}' as a function, which a class's prototype can hold as a method, so the copy may have no '{{member}}', and a call to it throws. Build the copy from the members by name, or keep the instance."
+            "text": "This {{copy}} copies only the value's own properties, and its type declares '{{member}}' as a function, which <<holder>> can hold as a method, so the copy may have no '{{member}}', and a call to it throws. Build the copy from the members by name, or keep the instance."
         },
         "prototypeAccessor": {
             "text": "This {{copy}} copies only the value's own properties, and its type admits an instance of '{{class}}', whose '{{member}}' is an accessor on the class's prototype, so a copy of one has no '{{member}}'. Build the copy from the members by name, or keep the instance."

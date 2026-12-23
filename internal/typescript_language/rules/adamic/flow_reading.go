@@ -100,8 +100,8 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 	return part
 }
 
-// accessorClassesIn is each class of sourceFile whose instance type holds an accessor, its own or inherited, in the
-// order they are written, each with its accessors' names sorted, since the checker lists the members of a class that an
+// accessorClassesIn is each class of sourceFile whose instance type holds an accessor or a method, its own or
+// inherited, in the order they are written, each with their names sorted (methodMemberName for a method's), since the checker lists the members of a class that an
 // interface in another file declares more of by the order the two files loaded in.
 func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copyClass {
 	names, program := reading.names.declarations, reading.program
@@ -113,11 +113,16 @@ func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copy
 		}
 		var accessors []string
 		for _, property := range reading.typeChecker.GetPropertiesOfType(instance) {
-			if property.Flags()&ast.SymbolFlagsAccessor == 0 ||
+			isMethod := isClassMethod(property)
+			if (property.Flags()&ast.SymbolFlagsAccessor == 0 && !isMethod) ||
 				slices.ContainsFunc(property.Declarations(), ast.IsPrivateIdentifierClassElementDeclaration) {
 				continue
 			}
-			accessors = append(accessors, accessorMemberName(program, reading.typeChecker, property))
+			name := accessorMemberName(program, reading.typeChecker, property)
+			if isMethod {
+				name = methodMemberName(name)
+			}
+			accessors = append(accessors, name)
 		}
 		if len(accessors) == 0 {
 			continue
