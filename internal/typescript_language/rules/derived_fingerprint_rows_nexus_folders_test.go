@@ -5,6 +5,9 @@ package rules
 const (
 	fingerprintRowGoModule = "module example.com/fixture\n\ngo 1.25\n"
 	fingerprintRowValue    = "export const Value = 1;\n"
+	// fingerprintRowReachesNativeJson imports raw JSON's home by a path two levels up.
+	fingerprintRowReachesNativeJson = "import { NativeJson } from '../../serialization/NativeJson';\n" +
+		"export const native = NativeJson;\n"
 )
 
 // nexusFolderFingerprintRows are the rows of nexus's derived rules that judge where a file sits.

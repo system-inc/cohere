@@ -373,11 +373,11 @@ var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities
 	},
 	{
 		// An import of the home resolves only once it's there, and then the file could have imported Json.
-		rule:       "nexus/correctness-no-raw-json",
-		data:       "raw JSON's home, imported by the judged file",
-		files:      map[string]string{fingerprintRowJson: "export declare const Json: object;\n"},
-		judged:     "source/orders/Orders.ts",
-		source:     "import { NativeJson } from '@nexus/source/serialization/NativeJson';\n" +
+		rule:   "nexus/correctness-no-raw-json",
+		data:   "raw JSON's home, imported by the judged file",
+		files:  map[string]string{fingerprintRowJson: "export declare const Json: object;\n"},
+		judged: "source/orders/Orders.ts",
+		source: "import { NativeJson } from '@nexus/source/serialization/NativeJson';\n" +
 			"export const native = NativeJson;\n",
 		edit:       writing(fingerprintRowNativeJson, fingerprintRowExportsNativeJson),
 		movesTypes: true,

@@ -2,7 +2,6 @@ package nexus
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
@@ -70,25 +69,15 @@ func isThroughAlias(program rule.Program, file *ast.SourceFile, specifier *ast.N
 	if tspath.IsExternalModuleNameRelative(specifier.Text()) {
 		return false
 	}
-	mappedPaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), specifier.Text())
-	if len(mappedPaths) == 0 {
-		return false
-	}
 	resolved := program.ResolveModule(file, specifier)
-	if !resolved.IsResolved() {
-		return false
-	}
-	return slices.ContainsFunc(mappedPaths, func(mappedPath string) bool {
-		// What follows the mapped path is the file's extension, or the rest of its path inside a mapped folder.
-		rest, isUnder := strings.CutPrefix(resolved.ResolvedFileName, tspath.RemoveFileExtension(mappedPath))
-		return isUnder && (rest == "" || rest[0] == '.' || rest[0] == '/')
-	})
+	return resolved.IsResolved() &&
+		mapped_module.IsReachedThroughPaths(program, specifier.Text(), resolved.ResolvedFileName)
 }
 
 // loadedBefore are roots and every file they load before they run, each followed the same way (loadsBeforeItsFile). A
-// file among them that imported a root would go round in a circle. A package is not entered. A caller declares
-// ReadsOtherFiles and ReadsModuleResolution, and keeps the roots' import closure in its program fingerprint, which
-// holds how each file writes its imports and where they resolve.
+// file among them that imported a root would go round in a circle. A caller declares ReadsOtherFiles and
+// ReadsModuleResolution, and keeps the roots' import closure in its program fingerprint, which holds how each file
+// writes its imports and where they resolve.
 func loadedBefore(program rule.Program, roots []*ast.SourceFile) map[*ast.SourceFile]bool {
 	loaded := make(map[*ast.SourceFile]bool, len(roots))
 	queue := slices.Clone(roots)
@@ -104,7 +93,7 @@ func loadedBefore(program rule.Program, roots []*ast.SourceFile) map[*ast.Source
 				continue
 			}
 			resolved := program.ResolveModule(file, specifier)
-			if !resolved.IsResolved() || resolved.IsExternalLibraryImport {
+			if !resolved.IsResolved() {
 				continue
 			}
 			if target := program.GetSourceFileForResolvedModule(resolved.ResolvedFileName); target != nil {

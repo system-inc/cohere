@@ -32,6 +32,8 @@ func TestAnImportOfRawJsonsHomeIsJudgedAgainWhenItsReasonMoves(test *testing.T) 
 		// first and second name the rules that report the early file, before the edit and after it.
 		first  []string
 		second []string
+		// isHeld says the edit leaves the file importing what isn't there, so the run judges it by no rule.
+		isHeld bool
 	}{
 		{name: "a first import through an alias is added", before: byPath,
 			edited: map[string]string{early: clock + byPath}, second: []string{pathRule, jsonRule}},
@@ -41,9 +43,10 @@ func TestAnImportOfRawJsonsHomeIsJudgedAgainWhenItsReasonMoves(test *testing.T) 
 			edited: map[string]string{early: byPath}, first: []string{pathRule, jsonRule}},
 		{name: "the path becomes the alias", before: byPath, edited: map[string]string{early: byAlias},
 			second: []string{jsonRule}},
-		{name: "the home goes", before: byPath, edited: map[string]string{home: ""}, second: []string{pathRule}},
+		// An import that resolves to nothing is the compiler's to report, and a run holds the file's lint until it does.
+		{name: "the home goes", before: byPath, edited: map[string]string{home: ""}, isHeld: true},
 		{name: "the home goes, beside an alias", before: clock + byPath, edited: map[string]string{home: ""},
-			first: []string{pathRule, jsonRule}, second: []string{pathRule}},
+			first: []string{pathRule, jsonRule}, isHeld: true},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -96,6 +99,9 @@ func TestAnImportOfRawJsonsHomeIsJudgedAgainWhenItsReasonMoves(test *testing.T) 
 			}
 			requireReports("before the edit", before, row.first)
 			requireReports("after it, with no cache", cold, row.second)
+			if isHeld := strings.Contains(cold, `"held"`); isHeld != row.isHeld {
+				test.Errorf("after the edit the run holds the file: %t, want %t\n%s", isHeld, row.isHeld, cold)
+			}
 			if ruleSettingsCacheFindings(warm) != ruleSettingsCacheFindings(cold) || warmExit != coldExit {
 				test.Errorf("the warm run differs from a cold one (exit %d against %d):\n--- warm\n%s\n--- cold\n%s",
 					warmExit, coldExit, warm, cold)

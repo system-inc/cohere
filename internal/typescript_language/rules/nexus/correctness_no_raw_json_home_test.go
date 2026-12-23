@@ -103,6 +103,12 @@ func nativeJsonAllowedCases() []nativeJsonCase {
 		return nativeJsonCase{name: name, subject: subject,
 			source: strings.Replace(nativeJsonByPath, "../../serialization/NativeJson", specifier, 1)}
 	}
+	// A key as wide as `*` that maps the project's root, where every relative path also sits.
+	atRoot := map[string]string{
+		"tsconfig.json":                  strings.Replace(nativeJsonTsconfig, "./ambient/*", "./*", 1),
+		"node_modules/node/package.json": `{ "name": "node", "version": "1.0.0", "types": "index.d.ts" }`,
+		"node_modules/node/index.d.ts":   "export declare const node: number;\n",
+	}
 	return []nativeJsonCase{
 		{name: "the home, which calls JSON", subject: nativeJsonFile,
 			source: "export const NativeJson = { parse: JSON.parse, stringify: JSON.stringify };\n"},
@@ -127,6 +133,14 @@ func nativeJsonAllowedCases() []nativeJsonCase {
 		early("an import() through an alias", "export const later = () => import('@nexus/source/time/Clock');\n"),
 		early("a value import by a path", "import { Loader } from '../Loader';\nexport const loader = Loader;\n"),
 		early("a package a wide key matches", "import { packaged } from 'packaged';\nexport const used = packaged;\n"),
+		{name: "a file at the root, where a wide key maps the root", subject: "Early.ts", more: atRoot,
+			source: "import { Clock } from './libraries/nexus/source/time/Clock';\nexport const at = Clock;\n" +
+				"export { NativeJson } from './libraries/nexus/source/serialization/NativeJson';\n"},
+		{name: "a package whose name begins its folder's, where a wide key maps the root", subject: nativeJsonEarlyFile,
+			more: atRoot, source: "import { node } from 'node';\nexport const used = node;\n" + nativeJsonByPath},
+		{name: "a file in a circle with Json", subject: nativeJsonDeeperFile,
+			source: "import { Json } from '../../Json';\nexport const ordered = Json.deserialize;\n" +
+				"export { NativeJson } from '@nexus/source/serialization/NativeJson';\n"},
 		{name: "an early file's import() of the home by a path", subject: nativeJsonEarlyFile,
 			source: "export const later = () => import('../../serialization/NativeJson');\n"},
 		{name: "a type import of the home", subject: nativeJsonProductFile,
@@ -166,6 +180,8 @@ func nativeJsonReportedCases() []nativeJsonCase {
 			"import { Clock } from '@nexus/source/time/Clock';\nexport const at = Clock;\n"),
 		beside("an alias written with its extension",
 			"import { Clock } from '@nexus/source/time/Clock.ts';\nexport const at = Clock;\n"),
+		beside("an alias written as the file it compiles to",
+			"import { Clock } from '@nexus/source/time/Clock.js';\nexport const at = Clock;\n"),
 		beside("an alias of a folder", "import { time } from '@nexus/source/time';\nexport const at = time;\n"),
 		beside("an alias of a JSON file",
 			"import zones from '@nexus/source/time/zones.json';\nexport const at = zones;\n"),
