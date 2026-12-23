@@ -100,6 +100,36 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 	return part
 }
 
+// accessorClassesIn is each class of sourceFile whose instance type holds an accessor, its own or inherited, in the
+// order they are written, each with its accessors' names sorted, since the checker lists the members of a class that an
+// interface in another file declares more of by the order the two files loaded in.
+func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copyClass {
+	names, program := reading.names.declarations, reading.program
+	var classes []copyClass
+	for _, declaration := range accessorCandidatesIn(sourceFile) {
+		instance := classInstanceType(reading.typeChecker, declaration)
+		if instance == nil {
+			continue
+		}
+		var accessors []string
+		for _, property := range reading.typeChecker.GetPropertiesOfType(instance) {
+			if property.Flags()&ast.SymbolFlagsAccessor == 0 ||
+				slices.ContainsFunc(property.Declarations(), ast.IsPrivateIdentifierClassElementDeclaration) {
+				continue
+			}
+			accessors = append(accessors, accessorMemberName(program, reading.typeChecker, property))
+		}
+		if len(accessors) == 0 {
+			continue
+		}
+		slices.Sort(accessors)
+		classes = append(classes, copyClass{
+			file: names.of(program, sourceFile.AsNode()), name: names.of(program, declaration), accessors: accessors,
+		})
+	}
+	return classes
+}
+
 /*
  * slotKeys names every type of the slot node's value goes into: the slot's own, and, where a call or an element fills
  * in the declared slot's type parameter, the parameter's constraint, since that is the type the function's body reads
