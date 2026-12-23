@@ -189,20 +189,20 @@ func TestAJsonBaseThatRestatesIsReportedAndLeftAsItIs(test *testing.T) {
 	}
 }
 
-// A run that names a file is about that file, so it reports nothing of the settings, and one that names the directory
-// the settings file is in reports on it.
+// A run that names a file is about that file, so it reports nothing of the settings, and one that names the settings
+// file reports on it.
 func TestANamedRunReportsOnTheSettingsItNames(test *testing.T) {
 	test.Parallel()
 	root := writeSettingsRepository(test, "{}", map[string]string{
-		"tsconfig.json":     dispatchTsconfig,
+		"tsconfig.json":     fixScopeTsconfig,
 		"NexusCohere.jsonc": settingsBelow,
 		"Cohere.ts":         restatingSettings,
 		"Root.ts":           "export const root = 1;\n",
 	})
-	named, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "Root.ts")
-	requireSettingsFindings(test, root, named)
-	directory, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", ".")
-	requireSettingsFindings(test, root, directory, "Cohere.ts:6:9 "+restatedWords)
+	another, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "Root.ts")
+	requireSettingsFindings(test, root, another)
+	itself, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "Cohere.ts")
+	requireSettingsFindings(test, root, itself, "Cohere.ts:6:9 "+restatedWords)
 }
 
 // A replay says what the run it replays said, and an edit that takes the two lines out by hand is a miss that says
@@ -260,7 +260,7 @@ func TestSettingsSeveralProjectsShareAreReportedOnOnce(test *testing.T) {
 func TestARestatedRuleNobodyCanPointAtIsReportedAtTheFilesStart(test *testing.T) {
 	test.Parallel()
 	file := restatedSettings{path: "Cohere.ts", text: restatesNothing, rules: []settings.RestatedRule{
-		{File: "Cohere.ts", Name: "no-debugger", SaidBy: "NexusCohere.jsonc", HasRow: true}}}
+		{File: "Cohere.ts", Name: "a-rule", SaidBy: "NexusCohere.jsonc", HasRow: true}}}
 	found := file.restatedFindings(restatesNothing)
 	if len(found) != 1 || found[0].Line != 1 || found[0].Column != 1 {
 		test.Errorf("found %+v, want one at 1:1", found)

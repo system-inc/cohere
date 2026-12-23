@@ -88,11 +88,13 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 	},
 	"restatedFindings": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		path := filepath.Join(test.TempDir(), "Cohere.ts")
-		reportRestatedSettings(invocation, out, []restatedSettings{{path: path, text: restatingSettings,
+		reportRestatedSettings(invocation, out, []restatedSettings{{path: path,
+			text: "export default {\n    rules: { 'a-rule': 'error' },\n    departures: { 'a-rule': 'Why.' },\n};\n",
 			rules: []settings.RestatedRule{
-				{File: path, Name: "no-debugger", SaidBy: "cohere:typescript", HasRow: true, HasDeparture: true},
-				{File: path, Name: "no-debugger", SaidBy: "cohere:typescript", HasDeparture: true},
-				{File: path, Name: "no-var", SaidBy: "cohere:typescript", HasRow: true},
+				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasRow: true, HasDeparture: true},
+				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasDeparture: true},
+				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasRow: true},
+				{File: path, Name: "another-rule", SaidBy: "cohere:typescript", HasRow: true},
 			}}})
 	},
 	"printUnchecked": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
