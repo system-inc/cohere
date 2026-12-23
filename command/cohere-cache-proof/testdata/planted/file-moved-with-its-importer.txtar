@@ -1,0 +1,10 @@
+A file with a type error moves to another folder and its importer follows, so the error should be said at the new place alone.
+-- before/Consumer.ts --
+export { moved } from './Moved';
+-- before/Moved.ts --
+export const moved: number = 'text';
+-- after/Consumer.ts --
+export { moved } from './inner/Moved';
+-- after/inner/Moved.ts --
+export const moved: number = 'text';
+-- removed/Moved.ts --
