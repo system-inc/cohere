@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // guardOverlay is the overlay the guards here read the rule packages through: the file OverlayVariable names, as file
@@ -347,6 +349,10 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 			test.Errorf("%s may read imported text: %v, want %v (%s)", name, got, want, scan.reason[name])
 		}
 	}
+	// The fixture's tree loads no other package, so what a rule here calls of package rule is a function it can't read.
+	if scan.unread["guard-overlay/reads-every-file"] == "" {
+		test.Error("a rule that calls a function the scan holds no body of was taken for one that reaches nothing")
+	}
 	if !scan.fingerprinted["guard-overlay/fingerprints-text"] || scan.fingerprinted["guard-overlay/calls-back-first"] {
 		test.Error("the scan misread which rule has a program fingerprint")
 	}
@@ -371,7 +377,17 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 		{everyFile, "reads_every_file.go", everyFileRead,
 			"if scanner.GetScannerForSourceFile(sourceFile, 0).Text() == \"\" {",
 			"github.com/microsoft/TypeScript/tsc/shim/scanner"},
+		{everyFile, "reads_every_file.go", everyFileRead,
+			"if (struct{ *ast.SourceFile }{sourceFile}).Text() == \"\" {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead, "words := scanner.GetScannerForSourceFile(sourceFile, 0)\n" +
+			"words.SetSkipTrivia(false)\nif words.TokenText() == \"\" {",
+			"github.com/microsoft/TypeScript/tsc/shim/scanner"},
+		{everyFile, "reads_every_file.go", everyFileRead, "if (genericReader[string]{}).isEmpty(sourceFile) {", ""},
+		{everyFile, "reads_every_file.go", everyFileRead, "var reader emptinessReader = genericReader[string]{}\n" +
+			"if reader.isEmpty(sourceFile) {", ""},
 		// A context framed on another file reads it as the rule's own.
+		{everyFile, "reads_every_file.go", everyFileRead, "framed := struct{ rule.Context }{ruleContext}\n" +
+			"framed.SourceFile = sourceFile\nif framed.Context.SourceFile.Text() == \"\" {", ""},
 		{everyFile, "reads_every_file.go", everyFileRead, "framed := ruleContext\nframed.SourceFile = sourceFile\n" +
 			"if framed.SourceFile.Text() == \"\" {", ""},
 		{everyFile, "reads_every_file.go", everyFileRead,
@@ -393,6 +409,75 @@ func TestTheTypeReachScanReadsWhatARuleJudgesBy(test *testing.T) {
 			lintPackages(test, overlayFixtureTree, map[string][]byte{target: []byte(planted)}))
 		if !judging.mayReadImportedText[plant.rule] {
 			test.Errorf("%s was admitted reading another file's text while judging, by %s", plant.rule, plant.planted)
+		}
+	}
+}
+
+// A claim to Shapes the scan can't read is one it would never judge, so each spelling of one is refused: a name or a
+// TypeReach held in a constant, and a second rule in a file, which is judged for its first.
+func TestTheTypeReachScanRefusesAClaimItCannotRead(test *testing.T) {
+	test.Parallel()
+
+	target := overlayFixturePath(test, "reads_every_file.go")
+	original, readError := os.ReadFile(target)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if unwritten := scanTypeReach(test, overlayFixtureTree,
+		lintPackages(test, overlayFixtureTree, nil)).unwrittenClaims; len(unwritten) != 0 {
+		test.Fatalf("the fixtures' own claims, all written out, were refused: %v", unwritten)
+	}
+	const name = "\"guard-overlay/reads-every-file\""
+	const reach = "rule.TypeReachShapes"
+	for _, plant := range []struct{ read, planted, added, want string }{
+		{name, "everyFileName", "const everyFileName = " + name, "write the name out"},
+		{reach, "everyFileReach", "const everyFileReach = " + reach, "so its claim is never judged"},
+		{name, name, "var SecondRule = rule.Rule[rule.NoOptions]{\n\tName: \"guard-overlay/second\",\n\tTypeReach: " +
+			reach + ",\n}", "give it a file of its own"},
+	} {
+		if strings.Count(string(original), plant.read) != 1 {
+			test.Fatalf("reads_every_file.go no longer holds %s once, so the plant missed; update the probe",
+				plant.read)
+		}
+		planted := strings.Replace(string(original), plant.read, plant.planted, 1) + "\n" + plant.added + "\n"
+		unwritten := scanTypeReach(test, overlayFixtureTree, lintPackages(test, overlayFixtureTree,
+			map[string][]byte{target: []byte(planted)})).unwrittenClaims
+		if len(unwritten) != 1 || !strings.Contains(unwritten[0], plant.want) {
+			test.Errorf("planted %s, the scan refused %v, want one refusal saying %q", plant.added, unwritten,
+				plant.want)
+		}
+	}
+}
+
+// What a rule runs by is what it registers, so a claim set after its literal, or one the scan misread, is told apart
+// from what the scan judged, both ways round.
+func TestAClaimUnlikeTheRegistrysIsSaid(test *testing.T) {
+	test.Parallel()
+
+	entry := func(name string, reach rule.TypeReach, isFingerprinted bool) rule.Entry {
+		return rule.Entry{Traits: rule.Traits{Name: name, TypeReach: reach, HasProgramFingerprint: isFingerprinted}}
+	}
+	scan := typeReachScan{claims: []string{"judged"}, fingerprinted: map[string]bool{"judged": true}}
+	judged := entry("judged", rule.TypeReachShapes, true)
+	if differences := claimsUnlikeTheRegistry(scan, []rule.Entry{
+		judged, entry("on-contents", rule.TypeReachContents, false),
+	}); len(differences) != 0 {
+		test.Errorf("claims read as they are registered were told apart: %v", differences)
+	}
+	for _, unlike := range []struct {
+		entries []rule.Entry
+		want    string
+	}{
+		{[]rule.Entry{judged, entry("set-later", rule.TypeReachShapes, false)},
+			"\"set-later\" is registered with TypeReach"},
+		{[]rule.Entry{entry("judged", rule.TypeReachContents, true)}, "\"judged\" is registered with TypeReach"},
+		{[]rule.Entry{entry("judged", rule.TypeReachShapes, false)},
+			"\"judged\" is registered with a ProgramFingerprint"},
+		{nil, "\"judged\" claims TypeReach Shapes and isn't registered"},
+	} {
+		differences := claimsUnlikeTheRegistry(scan, unlike.entries)
+		if len(differences) != 1 || !strings.Contains(differences[0], unlike.want) {
+			test.Errorf("told apart %v, want one difference saying %q", differences, unlike.want)
 		}
 	}
 }
