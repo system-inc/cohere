@@ -367,6 +367,7 @@ func beginRunCacheSession(
 	prepareCacheDirectory(invocation, root)
 	directory := invocation.cacheDirectory(root)
 	printPreviousNotes(invocation, directory)
+	invocation.notesPath = previousNotesPath(directory)
 	// The run before this one may still be writing the table after answering its caller, and reading
 	// before its renames would miss what it recorded, or see its run beside the findings before them. So the
 	// lock is held shared across every file read here. See table_lock.go.
@@ -1122,15 +1123,19 @@ func previousNotesPath(directory string) string {
 
 // printPreviousNotes says, once, what the last run recorded after it had already returned, and clears it.
 // A cache write that failed in the background otherwise fails silently forever, the saving quietly gone.
+//
+// The file is emptied rather than removed, and one already empty is left alone: the last run may still be finishing
+// with its stderr on it (Request.ReleaseStandardFiles), and a crash it has yet to write must stay where the run
+// after this one reads.
 func printPreviousNotes(invocation *cohereInvocation, directory string) {
 	path := previousNotesPath(directory)
 	contents, readError := os.ReadFile(path)
-	if readError != nil {
+	if readError != nil || len(contents) == 0 {
 		return
 	}
 	// Ignored: notes that cannot be cleared are said again by the next run, which repeats what is true rather
 	// than losing it.
-	_ = os.Remove(path)
+	_ = os.Truncate(path, 0)
 	for line := range strings.SplitSeq(strings.TrimSpace(string(contents)), "\n") {
 		if line != "" {
 			fmt.Fprintf(

@@ -53,6 +53,7 @@ func Run() {
 		Output:                 os.Stdout,
 		Errors:                 os.Stderr,
 		VerdictFile:            verdictFile,
+		ReleaseStandardFiles:   releaseStandardFiles,
 		Started:                driver.ProcessStart(),
 		Provenance:             provenance.Current(),
 	}))
