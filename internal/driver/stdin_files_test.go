@@ -428,8 +428,70 @@ func TestStdinFilesRecordsShareTheDiskAndTheParses(test *testing.T) {
 	}
 }
 
+const (
+	// recordHoldDeadline is how long the records of a pool that is wide enough may take to arrive on any machine.
+	recordHoldDeadline = 30 * time.Second
+	// recordHoldMoment is how long a full pool is held for a record too many to show itself. A machine too slow to show
+	// one in it passes a pool that is too wide, and never fails one that isn't.
+	recordHoldMoment = 200 * time.Millisecond
+)
+
+// recordHold keeps a batch's records from finishing until want of them run at once, so how many a pool runs is counted
+// at any speed of the machine: a slow one takes longer to bring them together and never brings fewer.
+type recordHold struct {
+	want int
+	// full is closed as the want-th record arrives, over as one more than want does, and release once the records may
+	// finish.
+	full, over, release chan struct{}
+
+	lock            sync.Mutex
+	running, widest int
+	isFull, isOver  bool
+}
+
+// newRecordHold is a hold for a pool that should run want records at once.
+func newRecordHold(want int) *recordHold {
+	return &recordHold{want: want, full: make(chan struct{}), over: make(chan struct{}), release: make(chan struct{})}
+}
+
+// run is one record's run: it arrives, waits to be let go, and leaves.
+func (hold *recordHold) run(*cohereInvocation) int {
+	hold.lock.Lock()
+	hold.running++
+	hold.widest = max(hold.widest, hold.running)
+	if hold.running == hold.want && !hold.isFull {
+		hold.isFull = true
+		close(hold.full)
+	}
+	if hold.running > hold.want && !hold.isOver {
+		hold.isOver = true
+		close(hold.over)
+	}
+	hold.lock.Unlock()
+	<-hold.release
+	hold.lock.Lock()
+	hold.running--
+	hold.lock.Unlock()
+	return 0
+}
+
+// letGo lets the records finish once want have arrived and one more has had a moment to. A pool too small never brings
+// want together, so only then does the wait reach its deadline, which leaves widest at how many did arrive.
+func (hold *recordHold) letGo() {
+	defer close(hold.release)
+	select {
+	case <-hold.full:
+	case <-time.After(recordHoldDeadline):
+		return
+	}
+	select {
+	case <-hold.over:
+	case <-time.After(recordHoldMoment):
+	}
+}
+
 // TestStdinFilesRunsFewRecordsAtOnceByDefault: without `--jobs` a batch runs the lesser of 4 and one per core at once,
-// and with it exactly that many. Each record sleeps in the seam, so the records overlap as far as the pool lets them.
+// and with it exactly that many. The records are held in the seam until that many run together (recordHold).
 //
 // Not parallel: it swaps runStdinFilesInvocation, which every batch in the package reads, and the process's core count.
 func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
@@ -440,21 +502,7 @@ func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
 		records = append(records, stdinFilesRecord{root, "Data.txt", []byte("x\n")})
 	}
 
-	var lock sync.Mutex
-	running, widest := 0, 0
 	test.Cleanup(func() { runStdinFilesInvocation = nil })
-	runStdinFilesInvocation = func(*cohereInvocation) int {
-		lock.Lock()
-		running++
-		widest = max(widest, running)
-		lock.Unlock()
-		time.Sleep(60 * time.Millisecond)
-		lock.Lock()
-		running--
-		lock.Unlock()
-		return 0
-	}
-
 	// The machine's own count, read now: read inside the cleanup it would be the last case's.
 	previous := runtime.GOMAXPROCS(0)
 	test.Cleanup(func() { runtime.GOMAXPROCS(previous) })
@@ -469,7 +517,9 @@ func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
 		{8, []string{"--jobs=6"}, 6},
 	} {
 		runtime.GOMAXPROCS(testCase.cores)
-		widest = 0
+		hold := newRecordHold(testCase.want)
+		runStdinFilesInvocation = hold.run
+		go hold.letGo()
 		if _, stderr, code := runStdinFilesForTest(
 			test,
 			inProcessRun{},
@@ -479,9 +529,9 @@ func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
 		); code != 0 {
 			test.Fatalf("%v exited %d:\n%s", testCase.arguments, code, stderr)
 		}
-		if widest != testCase.want {
-			test.Errorf("%d cores and %v ran %d records at once, want %d", testCase.cores, testCase.arguments, widest,
-				testCase.want)
+		if hold.widest != testCase.want {
+			test.Errorf("%d cores and %v brought %d records together, want %d", testCase.cores, testCase.arguments,
+				hold.widest, testCase.want)
 		}
 	}
 }
