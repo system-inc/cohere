@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"strconv"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/format/format_files"
@@ -15,8 +16,9 @@ import (
 // counts, for each entry, the paths it matched among every entry of every directory the walk read, before any
 // ignore applied, inside repositories of their own too, and below the path an entry names where the walk did
 // not go (see discovery.IgnoreMatched). `--verbose` lists each entry with its reason, kind, file and count, a
-// count of zero included, then cohere's own defaults (see defaultIgnores), and `--json` carries the same list. A
-// dead one is a finding (see unused_ignore.go).
+// count of zero included, then cohere's own defaults (see defaultIgnores), then each `ignore` line of a go.mod the run
+// checks (see goIgnoreLineAccounts), and `--json` carries the same list. A dead one of the root's entries is a finding
+// (see unused_ignore.go).
 //
 // Discovery is the one place a whole-tree run always passes, and it runs fresh on every run, a replayed one
 // included. So the account is this invocation's, never the run cache's: a run of one project says it at its
@@ -25,15 +27,15 @@ import (
 // run of several says it before the projects' sections, being no project's. A run that names a directory, a
 // file or a tsconfig does not discover, and says nothing of its ignores: it never considered the whole tree.
 
-// ignoreAccount is one ignorePatterns entry as a run reports it: the entry, the settings file or set that wrote
-// it, and how many paths it matched this run.
+// ignoreAccount is one ignorePatterns entry, or one go.mod's `ignore` line, as a run reports it: the entry, the file or
+// set that wrote it, and how many paths it matched this run.
 type ignoreAccount struct {
 	Pattern string `json:"pattern"`
 	// Reason, Kind and Check are the entry's own, absent when it gave none.
 	Reason string `json:"reason,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 	Check  string `json:"check,omitempty"`
-	// File is the settings file that wrote the entry, absolute, or the set's name, such as
+	// File is the settings file or the go.mod that wrote the entry, absolute, or the set's name, such as
 	// cohere:system-inc/structure.
 	File string `json:"file"`
 	// Matched is how many paths the entry matched among those discovery considered: files, and directories it
@@ -42,6 +44,9 @@ type ignoreAccount struct {
 	// Default is one of cohere's own ignores, which no settings file wrote and none can delete (see
 	// defaultIgnores). Its File is "cohere".
 	Default bool `json:"default,omitempty"`
+	// GoIgnoreLine is the line of File the path is written on, for a go.mod's `ignore` directive, and 0 for any other
+	// entry. Matched is then the folders it names (see goIgnoreLineAccounts).
+	GoIgnoreLine int `json:"goIgnoreLine,omitempty"`
 
 	// shownFile is File as --verbose names it: relative to the root, or the set's name.
 	shownFile string
@@ -132,6 +137,9 @@ func defaultIgnoreAccounts(matched map[string]int) []ignoreAccount {
 // them, how many paths it matched, and its reason, or that it gave none.
 func (account ignoreAccount) line() string {
 	described := fmt.Sprintf("%q in %s", account.Pattern, account.shownFile)
+	if account.GoIgnoreLine > 0 {
+		described += ":" + strconv.Itoa(account.GoIgnoreLine)
+	}
 	if account.Kind != "" {
 		described += ", " + account.Kind
 	}
