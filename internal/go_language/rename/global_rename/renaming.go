@@ -887,9 +887,6 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 		}
 	}
 	needed := map[workspace.Platform]bool{}
-	// guarded are the platforms asked only what reads a candidate's name, for a file no candidate is known to reach.
-	guarded := map[workspace.Platform]bool{}
-	readByName := renaming.anyReadByName()
 	unbuilt := map[string]bool{}
 	seen := map[string]bool{}
 	for _, rootsPackage := range renaming.roots {
@@ -902,14 +899,10 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 			}
 			seen[filename] = true
 			directory := filepath.Dir(filename)
-			if len(reached[directory]) == 0 && !readByName {
+			if len(reached[directory]) == 0 {
 				continue
 			}
 			platform, builds := workspace.PlatformFor(filename)
-			if len(reached[directory]) == 0 {
-				guarded[platform] = guarded[platform] || builds
-				continue
-			}
 			if !builds {
 				unbuilt[relative] = true
 				continue
@@ -926,6 +919,15 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 		}
 	}
 	sortedUnbuilt(renaming.unbuiltFiles)
+	// guarded are the platforms asked only what reads a candidate's name, for a file no candidate is known to reach.
+	guarded := map[workspace.Platform]bool{}
+	if renaming.anyReadByName() {
+		for _, filename := range renaming.unbuiltUnderRoot(hostBuilt) {
+			if platform, builds := workspace.PlatformFor(filename); builds {
+				guarded[platform] = true
+			}
+		}
+	}
 	for _, relative := range sortedNames(unbuilt) {
 		renaming.result.Notes = append(
 			renaming.result.Notes,

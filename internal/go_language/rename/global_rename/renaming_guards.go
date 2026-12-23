@@ -3,6 +3,10 @@ package global_rename
 import (
 	"go/token"
 	"go/types"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 
@@ -30,6 +34,53 @@ func (renaming *renaming) anyReadByName() bool {
 		}
 	}
 	return false
+}
+
+// unbuiltUnderRoot is every Go file of the root's own modules that the host does not build, by absolute path. It walks
+// the tree as a `./...` pattern does, since a package with no file the host builds is in none of the host's loads, and
+// no root package lists its files. A module nested under the root that the workspace does not use is not walked: no
+// platform's load holds it either.
+func (renaming *renaming) unbuiltUnderRoot(hostBuilt map[string]bool) []string {
+	root := renaming.workspace.Root
+	used := map[string]bool{root: true}
+	for _, rootsPackage := range renaming.roots {
+		for _, filename := range rootsPackage.GoFiles {
+			for directory := filepath.Dir(filepath.Clean(filename)); !used[directory] &&
+				strings.HasPrefix(directory, root); directory = filepath.Dir(directory) {
+				used[directory] = true
+			}
+		}
+	}
+	var unbuilt []string
+	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil {
+			return nil
+		}
+		name := entry.Name()
+		if !entry.IsDir() {
+			if strings.HasSuffix(name, ".go") && !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".") &&
+				!hostBuilt[path] {
+				unbuilt = append(unbuilt, path)
+			}
+			return nil
+		}
+		if path == root {
+			return nil
+		}
+		relative, _ := renaming.workspace.Relative(path)
+		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata" || name == "vendor" ||
+			name == "node_modules" || workspace.UnderCompiler(relative) {
+			return filepath.SkipDir
+		}
+		if _, statError := os.Stat(filepath.Join(path, "go.mod")); statError == nil && !used[path] {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if walkError != nil {
+		renaming.result.Notes = append(renaming.result.Notes, "walking the root: "+walkError.Error())
+	}
+	return unbuilt
 }
 
 // viewOf is the plan's open candidates over loaded, the tree as another platform builds it, with the key of the

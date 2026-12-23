@@ -15,7 +15,8 @@ type platformGuards struct {
 	types  map[Key][]platformReach
 	// methodLookup is where a platform's build first looks a method up by a name it computes, or "" when none does.
 	methodLookup string
-	// unloaded is why a platform that builds a file the host does not could not be loaded, or "" when each could.
+	// unloaded is why a platform that builds a file the host does not could say nothing, since it did not load or no
+	// package type-checks there, or "" when each could.
 	unloaded string
 }
 
@@ -30,6 +31,9 @@ func newPlatformGuards() *platformGuards {
 // read runs the guards over the tree as load's platform builds it and keeps what they find of renaming's candidates.
 func (guards *platformGuards) read(renaming *renaming, load *workspace.PlatformLoad) {
 	if len(load.Clean.Roots) == 0 {
+		if guards.unloaded == "" {
+			guards.unloaded = "nothing type-checks as " + load.Platform.String()
+		}
 		return
 	}
 	view, candidateOf := renaming.viewOf(load.Clean)
@@ -57,15 +61,14 @@ func (guards *platformGuards) read(renaming *renaming, load *workspace.PlatformL
 	}
 	record := func(reaches map[Key][]platformReach, found map[Key]encoder) {
 		for key, set := range found {
-			// A type or a field declared in a file both builds share has one key in each, a candidate or not.
-			reach := platformReach{set: set, built: built}
+			// A type or a field declared in a file both builds share has one key in each, a candidate or not: a
+			// method's guard asks about its receiver's type, which may be none.
 			hostKey, isCandidate := candidateOf[key]
-			if isCandidate {
-				// Said now, since the load the positions are read from is let go once the guards have run.
-				reach.at = view.encoded.causesOf(key, set)
-			} else {
+			if !isCandidate {
 				hostKey = key
 			}
+			// Where is said now, since the load it is read from is let go once the guards have run.
+			reach := platformReach{set: set, built: built, at: view.encoded.causesOf(key, set)}
 			reaches[hostKey] = append(reaches[hostKey], reach)
 		}
 	}

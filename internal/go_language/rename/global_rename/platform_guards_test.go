@@ -78,6 +78,31 @@ func TestAReaderOnlyAnotherPlatformBuildsRefusesTheRename(test *testing.T) {
 			reason: []string{"json", "internal/a/a.go"},
 		},
 		{
+			name: "json reads a field in a package the host builds no file of",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"cmd/service/main_windows.go": "package main\n\nimport (\n\t\"encoding/json\"\n\n" +
+					"\t\"fixture/internal/a\"\n)\n\nfunc main() { _, _ = json.Marshal(a.Record{}) }\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "cmd/service/main_windows.go:9"},
+		},
+		{
+			name: "json reads a field in a package the host builds no file of, which never names its type",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/log/log_windows.go": "package log\n\nimport \"encoding/json\"\n\n" +
+					"func Write(given any) ([]byte, error) { return json.Marshal(given) }\n",
+				"internal/b/b.go": "package b\n",
+				"internal/b/b_windows.go": "package b\n\nimport (\n\t\"fixture/internal/a\"\n" +
+					"\t\"fixture/internal/log\"\n)\n\nvar written, _ = log.Write(a.Record{})\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "internal/log/log_windows.go:5"},
+		},
+		{
 			name: "a type's name is printed",
 			files: map[string]string{
 				"internal/a/a.go": "package a\n\ntype pageURL struct{}\n\nvar _ = pageURL{}\n",
@@ -110,6 +135,17 @@ func TestAReaderOnlyAnotherPlatformBuildsRefusesTheRename(test *testing.T) {
 			target: target{PackageSuffix: "internal/a", Name: "ReadURL", Kind: KindMethod, NewName: "ReadUrl"},
 			class:  "encoding guard",
 			reason: []string{"internal/a/call_windows.go:5"},
+		},
+		{
+			name: "a template calls a method",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/a/page_windows.go": "package a\n\nimport (\n\t\"io\"\n\t\"text/template\"\n)\n\n" +
+					"func show(page *template.Template) error { return page.Execute(io.Discard, Record{}) }\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "ReadURL", Kind: KindMethod, NewName: "ReadUrl"},
+			class:  "encoding guard",
+			reason: []string{"template", "internal/a/page_windows.go:8"},
 		},
 		{
 			name: "a type is asserted to have a method",
@@ -208,25 +244,36 @@ func TestAFieldAnotherPlatformEncodesIsTagged(test *testing.T) {
 	}
 }
 
-// A platform that cannot be loaded cannot say what reads a name there, so a rename something could read by name is
-// refused, wherever the file only it builds is, and one nothing can is not.
-func TestAPlatformThatDoesNotLoadRefusesWhatCouldBeReadThere(test *testing.T) {
+// A platform that does not load, or where no package type-checks, cannot say what reads a name there, so a rename
+// something could read by name is refused, wherever the file only it builds is, and one nothing can is not.
+func TestAPlatformThatSaysNothingRefusesWhatCouldBeReadThere(test *testing.T) {
 	test.Parallel()
 	loaded := newFixture(test, map[string]string{
 		"internal/a/a.go":              "package a\n\ntype Record struct{ OwnerID string }\n\nfunc ParseURL() {}\n",
 		"internal/c/encode_windows.go": "package c\n\nfunc Encode(given any) {}\n",
 		"internal/c/c.go":              "package c\n",
 	}).load(test)
-	result := Plan(loaded, propose(test, loaded,
-		target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
-		target{PackageSuffix: "internal/a", Name: "ParseURL", Kind: KindFunction, NewName: "ParseUrl"},
-	), Options{
-		RequireSoundPlatforms: true,
-		LoadPlatform: func(workspace.Platform, map[string][]byte) (*workspace.PlatformLoad, error) {
-			return nil, errors.New("planted")
-		},
-	})
-	requireAccepted(test, result, 1)
-	requireRefused(test, result, "OwnerID", "platform")
-	requireReason(test, result, "OwnerID", "windows/amd64", "planted")
+	doesNotLoad := func(workspace.Platform, map[string][]byte) (*workspace.PlatformLoad, error) {
+		return nil, errors.New("planted")
+	}
+	typeChecksNothing := func(platform workspace.Platform, _ map[string][]byte) (*workspace.PlatformLoad, error) {
+		return loaded.PlatformLoadOf(platform, nil), nil
+	}
+	for _, row := range []struct {
+		name   string
+		load   func(workspace.Platform, map[string][]byte) (*workspace.PlatformLoad, error)
+		reason string
+	}{
+		{"it does not load", doesNotLoad, "planted"},
+		{"nothing type-checks", typeChecksNothing, "nothing type-checks"},
+	} {
+		result := Plan(loaded, propose(test, loaded,
+			target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			target{PackageSuffix: "internal/a", Name: "ParseURL", Kind: KindFunction, NewName: "ParseUrl"},
+		), Options{RequireSoundPlatforms: true, LoadPlatform: row.load})
+		test.Log(row.name)
+		requireAccepted(test, result, 1)
+		requireRefused(test, result, "OwnerID", "platform")
+		requireReason(test, result, "OwnerID", "windows/amd64", row.reason)
+	}
 }
