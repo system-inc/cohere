@@ -51,6 +51,7 @@ func traitsOf[Options any](subject Rule[Options]) Traits {
 		ResolvesReactValueTypes: subject.ResolvesReactValueTypes,
 		Guards:                  subject.Guards,
 		HasProgramFingerprint:   subject.ProgramFingerprint != nil,
+		KeepsParts:              subject.AnswerKept != nil,
 	}
 }
 
