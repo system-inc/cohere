@@ -36,6 +36,15 @@ __GENERATOR__
 GENERATOR
 go run ./internal/testing/generated_project/tools/write --folder "$work/written" --size $size --seed $seed ||
 	gap "no project was written"
+# The head's own build says on standard error how many files the rule's index read, by a line added here to the function
+# that joins it. A head with no such function has no count, and one that never made its index in a run read none.
+index=internal/typescript_language/rules/adamic/copy_index.go
+countsReads=0
+if [ -f $index ]; then
+	cp $index "$work/index.go"
+	sed -E -i 's/^func \(build \*copyIndexBuild\) join\(program rule\.Program\) \{$/&\n\tprintln("copy rule:", len(build.reads.Files), "files read")/' $index
+	cmp -s $index "$work/index.go" || countsReads=1
+fi
 build head
 while read -r path; do rm -f "$path"; done <<'ADDED'
 __ADDED__
@@ -43,8 +52,12 @@ ADDED
 base64 -d <<'PATCH' | gzip -dc >"$work/to-base.patch" || gap "the patch back to the base did not decode"
 __PATCH__
 PATCH
-[ -s "$work/to-base.patch" ] && git apply --whitespace=nowarn "$work/to-base.patch" ||
+[ -s "$work/to-base.patch" ] && git apply --unidiff-zero --whitespace=nowarn "$work/to-base.patch" ||
 	gap "the patch back to the base did not apply"
+# The patch has no lines around its changes, to be small, so each file it makes is held to the base's own.
+made=$(git apply --numstat "$work/to-base.patch" | cut -f3 | LC_ALL=C sort | git hash-object --no-filters --stdin-paths |
+	sha256sum | cut -d' ' -f1)
+[ "$made" = __BASE_FILES__ ] || gap "the patch did not make the base's files"
 build base
 cmp -s "$work/cohere-head" "$work/cohere-base" && gap "both sides built the same binary"
 echo "built __HEAD__ and its base __BASE__"
@@ -58,11 +71,10 @@ echo "box: $(uname -r), ${#cpus[@]} cores, $(free -g | awk '/^Mem/{print $7}') G
 # field <name> <file>: a number of the run's JSON summary.
 field() { grep '"kind":"summary"' "$2" | grep -oE "\"$1\":[0-9]+" | head -1 | cut -d: -f2; }
 
-# run <side> <tree> <cache> <cpu> <log>: one run on one checker, pinned to one core, and what it cost. A head that counts
-# the files the rule's index read says so on standard error under COHERE_TEST_COPY_READS.
+# run <side> <tree> <cache> <cpu> <log>: one run on one checker, pinned to one core, and what it cost.
 run() {
 	(
-		cd "$2" && export COHERE_TEST_CHECKERS=1 COHERE_TEST_COPY_READS=1 TIMEFORMAT='%U %S'
+		cd "$2" && export COHERE_TEST_CHECKERS=1 TIMEFORMAT='%U %S'
 		if [ $counts = instructions ]; then
 			perf stat -x, -e instructions:u -o "$5.cost" -- taskset -c "$4" "$work/cohere-$1" --no-fix --json \
 				--cache-directory "$3" >"$5" 2>"$5.err"
@@ -129,13 +141,14 @@ lane() {
 	# The files whose types moved, as the base says it, from one more run that isn't counted.
 	moved=$(cd "$at/base" && COHERE_TEST_CHECKERS=1 "$work/cohere-base" --no-fix --verbose \
 		--cache-directory "$at/cache-base" 2>/dev/null | grep -oE 'shape-keyed on [0-9]+' | head -1 | grep -oE '[0-9]+')
-	reads=$(grep -oE '^copy rule: [0-9]+ files read' "$at/1-head.err" | head -1 | grep -oE '[0-9]+')
+	reads=-
+	[ $countsReads = 0 ] || reads=$(awk '/^copy rule: [0-9]+ files read$/{read+=$3} END{print read+0}' "$at/1-head.err")
 	copies() { grep -c '"rule":"adamic/no-prototype-member-copy"' "$at/1-$1"; }
 	# How far apart the base's own runs lay, as a share of the least: a difference no bigger is the box's.
 	spread=$(cut -d' ' -f1 "$at/pairs" | sort -n | awk 'NR==1{least=$1} {most=$1} END {print most/least - 1}')
 	echo "$((${moved:-0} + 1)) $(cut -d' ' -f1 "$at/pairs" | middle) $(cut -d' ' -f2 "$at/pairs" | middle)" \
 		"$(awk '{print $2/$1}' "$at/pairs" | middle) $spread" \
-		"$(($(field ranAgain "$at/1-head") - $(field ranAgain "$at/1-base"))) ${reads:--}" \
+		"$(($(field ranAgain "$at/1-head") - $(field ranAgain "$at/1-base"))) $reads" \
 		"$(copies base) $(copies head) $expected $(cat "$at/cold-base.took") $(cat "$at/cold-head.took")" >"$at/row"
 }
 
