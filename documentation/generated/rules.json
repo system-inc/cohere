@@ -10,9 +10,9 @@
         "options": "the rule's registration: which decoder it carries and whether it requires options",
         "origin": "for TypeScript, the registered namespace, and for a bare name the Go package that registers it; for Swift, the origin each rule declares (swift_language/Rules.json); for Go, the origin each rule declares (internal/go_language/rules)",
         "sets": "each carried rule set as the loader resolves it, at warn or error, top-level rules only; a generated set (internal/settings/library_sets) is left out, since its rules are its consumers'",
-        "swift": "swift_language/SwiftPortVerdicts.json",
+        "swift": "internal/documentation_data/SwiftPortVerdicts.json",
         "typeAware": "the rule's NeedsTypeChecker declaration, or for Swift the typeAware swift_language/Rules.json declares, or for Go the TypeAware its registration declares",
-        "typeScriptRules": "swift_language/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
+        "typeScriptRules": "internal/documentation_data/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
     "count": 849,

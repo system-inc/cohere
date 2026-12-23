@@ -35,7 +35,7 @@ The rule reads only the path, so it declines a file before any node is visited. 
 
 ## Swift
 
-`swift_language/SwiftPortVerdicts.json` gives it the verdict `Port`: a `Constants.swift` separates its values
+`internal/documentation_data/SwiftPortVerdicts.json` gives it the verdict `Port`: a `Constants.swift` separates its values
 from their meaning as a TypeScript file does, and cohere-swift has no rule for it yet.
 
 Fixtures: `TestConsistencyNoConstantsFileNameFires`, `TestConsistencyNoConstantsFileNameStaysSilent`,

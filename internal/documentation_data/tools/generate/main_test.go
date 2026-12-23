@@ -38,7 +38,7 @@ func moduleCopy(test *testing.T) string {
 		}
 	}
 	for _, relative := range []string{
-		"swift_language/SwiftPortVerdicts.json",
+		"internal/documentation_data/SwiftPortVerdicts.json",
 		"swift_language/Rules.json",
 		"CHANGELOG.md",
 		paths.RuleNamesPath,

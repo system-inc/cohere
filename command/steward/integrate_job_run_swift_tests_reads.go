@@ -19,8 +19,9 @@ import (
 // landings that ran swift-tests again on Shackler changed only a Go rule's code or a message only TypeScript renders,
 // about 300 s each, and no Swift test reads either. Each selection below is broader than the Swift test's own, so it
 // can move the key when that test's reading didn't, and never hold it when the reading moved. Of the TypeScript rules
-// the Swift tests read nothing (#ycqg4sc): Go's TestEveryRuleThatTakesASwiftVerdictHasOne holds SwiftPortVerdicts.json
-// to their registry, so a rule's change, its name among it, never runs them again.
+// the Swift tests read nothing (#ycqg4sc), nor of the verdict each takes in Swift (#554g9kj): Go's
+// TestEveryRuleThatTakesASwiftVerdictHasOne holds those verdicts to both registries, and they sit outside
+// swift_tests_read_paths.Package, so a TypeScript rule added, renamed or changed never runs them again.
 
 // swiftTestsMessageDepth is the deepest a messages file may nest for its parse to be taken as Foundation's too.
 const swiftTestsMessageDepth = 32
