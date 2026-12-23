@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // TimeWords.json is the vocabulary nexus/consistency-require-time-unit reads a number's name by: the words that say a
@@ -30,7 +32,8 @@ const (
 type TimePosition string
 
 const (
-	// TimePositionEnding is a word that says it as the name's last word, as `retryDelay` and `createdAt` end.
+	// TimePositionEnding is a word that says it as the name's last word, as `retryDelay` and `createdAt` end, or
+	// several that say it together as its last words, as `retryAfter` ends.
 	TimePositionEnding TimePosition = "Ending"
 
 	// TimePositionOpening is a word that says it as the name's first word, as `expiresAfter` opens.
@@ -38,8 +41,9 @@ const (
 )
 
 // TimeWord is one word that says a name is a time: the word, lowercase, where in the name it says so, and what it
-// holds. UnitExample, where a word has one, is a name that says its unit, for a time whose number is often a count a
-// schema reads, as a person's age in years is: its finding offers that name beside the Duration.
+// holds. An Ending word may be several with a space between, `retry after`, where none says it alone. UnitExample,
+// where a word has one, is a name that says its unit, for a time whose number is often a count a schema reads, as a
+// person's age in years is: its finding offers that name beside the Duration.
 type TimeWord struct {
 	Word        string       `json:"word"`
 	Position    TimePosition `json:"position"`
@@ -66,9 +70,9 @@ func mustLoadTimeWords(data []byte) TimeWordsVocabulary {
 	return vocabulary
 }
 
-// loadTimeWords reads the file, refusing an unknown key, an empty list, a word that is not lowercase letters, a
-// position or kind it doesn't define, a word listed twice in one position, and a unit example that is no camelCase
-// name, since each would read as something other than meant.
+// loadTimeWords reads the file, refusing an unknown key, an empty list, a word that is not lowercase letters, several
+// words at a name's opening, where only its first is read, a position or kind it doesn't define, a word listed twice in
+// one position, and a unit example that is no camelCase name, since each would read as something other than meant.
 func loadTimeWords(data []byte) (TimeWordsVocabulary, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -85,8 +89,14 @@ func loadTimeWords(data []byte) (TimeWordsVocabulary, error) {
 	vocabulary.endings = make(map[string]TimeWord)
 	vocabulary.openings = make(map[string]TimeWord)
 	for _, entry := range vocabulary.Words {
-		if !isLowercaseLetters(entry.Word) {
-			return TimeWordsVocabulary{}, fmt.Errorf("%q is not lowercase letters", entry.Word)
+		words := strings.Split(entry.Word, " ")
+		if slices.ContainsFunc(words, func(word string) bool { return !isLowercaseLetters(word) }) {
+			return TimeWordsVocabulary{}, fmt.Errorf("%q is not lowercase letters, with one space between words",
+				entry.Word)
+		}
+		if len(words) > 1 && entry.Position == TimePositionOpening {
+			return TimeWordsVocabulary{}, fmt.Errorf("%q is several words, and an Opening reads only a name's first",
+				entry.Word)
 		}
 		if entry.Kind != TimeKindDuration && entry.Kind != TimeKindInstant {
 			return TimeWordsVocabulary{}, fmt.Errorf("%q has kind %q, which is neither Duration nor Instant",
