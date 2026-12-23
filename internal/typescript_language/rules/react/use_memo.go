@@ -291,6 +291,7 @@ var UseMemo = rule.Rule[CompilerRuleOptions]{
 	// declared one are identical in the syntax tree and differ only in what they resolve to. The
 	// reassignment check asks the same kind of question about the assignment target.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[CompilerRuleOptions]) rule.Listeners {
 		return rule.Listeners{
