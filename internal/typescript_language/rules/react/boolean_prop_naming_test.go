@@ -3,6 +3,7 @@ package react
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -1490,4 +1491,41 @@ func TestBooleanPropNamingDoesNotPanicOnNameShapesThatCannotBeRead(test *testing
 				sourceText, DefaultBooleanPropNamingOptions())
 		})
 	}
+}
+
+// twoScriptsTsconfig is a project whose files with no import or export are scripts, which share one global scope.
+const twoScriptsTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "auto",
+		"types": []
+	},
+	"include": ["**/*.ts", "**/*.tsx"]
+}`
+
+// A component's properties can be typed by an interface another script declares, whose members sit in that file. A
+// finding on one would point at its offset there, in this file, so only the members this file writes are judged.
+func TestBooleanPropNamingReportsNoMemberAnotherScriptWrites(test *testing.T) {
+	test.Parallel()
+
+	bound := rule.Bind(BooleanPropNaming, rule.Configured(DefaultBooleanPropNamingOptions()))
+	run := func(properties string, page string) rule_testing.Result {
+		return rule_testing.RunTypedVerbatimFilesBound(test, bound, map[string]string{
+			"tsconfig.json": twoScriptsTsconfig,
+			"Properties.ts": properties,
+			"Page.tsx":      page,
+		}, "Page.tsx")
+	}
+	const (
+		page = "function Page(properties: PageProperties) {\n\treturn <div>{String(properties)}</div>;\n}\n"
+		open = "interface PageProperties {\n\topen: boolean;\n}\n"
+	)
+	rule_testing.ExpectClean(test, run(open, page))
+	// The same interface written here is reported, so the silence above is about the file it sits in.
+	rule_testing.ExpectFindings(test, run("declare const shop: string;\n", open+page), "patternMismatch")
+	// An interface the two share is judged by the part written here.
+	rule_testing.ExpectFindings(test, run("interface PageProperties {\n\tclosed: boolean;\n}\n", open+page),
+		"patternMismatch")
 }
