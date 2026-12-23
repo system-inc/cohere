@@ -99,12 +99,10 @@ func (kinds *hookValueKinds) identifierKind(identifier *ast.Node) hookValueKind 
 }
 
 // declaredInsideRoot reports whether a symbol has a declaration inside the compilation root, which
-// is what makes it a local rather than something the compiler loads as a global.
+// is what makes it a local rather than something the compiler loads as a global. The root is this file's, so only this
+// file's declarations are read.
 func (kinds *hookValueKinds) declaredInsideRoot(symbol *ast.Symbol) bool {
-	if symbol == nil {
-		return false
-	}
-	for _, declaration := range symbol.Declarations() {
+	for _, declaration := range rule.DeclarationsIn(kinds.ruleContext.SourceFile, symbol) {
 		if declarationIsInsideRoot(declaration, kinds.root) {
 			return true
 		}
@@ -127,7 +125,7 @@ func (kinds *hookValueKinds) symbolKind(symbol *ast.Symbol) hookValueKind {
 
 	kind := hookValueLocal
 	reassignable := false
-	for _, declaration := range symbol.Declarations() {
+	for _, declaration := range rule.DeclarationsIn(kinds.ruleContext.SourceFile, symbol) {
 		if !declarationIsInsideRoot(declaration, kinds.root) {
 			continue
 		}
