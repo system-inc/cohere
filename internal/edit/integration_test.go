@@ -497,7 +497,8 @@ func TestAFindingWhoseOwnFixesOverlapLandsNeither(test *testing.T) {
 		test.Fatalf("unexpected error: %v", fixTextError)
 	}
 	if result.Text != source || result.Changed || len(result.Applied) != 0 || !result.Converged {
-		test.Fatalf("the file ends as %q with %d repairs applied, want it left as it was", result.Text, len(result.Applied))
+		test.Fatalf("the file ends as %q with %d repairs applied, want it left as it was",
+			result.Text, len(result.Applied))
 	}
 	if len(result.Rejected) != 1 || result.Rejected[0].Reason != ReasonOverlap ||
 		result.Rejected[0].ConflictsWith != siblingOverlapRule.Name {

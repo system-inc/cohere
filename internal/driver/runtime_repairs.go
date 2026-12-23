@@ -492,7 +492,10 @@ func repairedText(text string, candidates []repairCandidate, indexes []int) (str
 	}
 	keyOf := func(proposal edit.Proposal) repairKey {
 		first := slices.MinFunc(proposal.Fixes, func(left rule.Fix, right rule.Fix) int {
-			return cmp.Or(cmp.Compare(left.Range.Pos(), right.Range.Pos()), cmp.Compare(left.Range.End(), right.Range.End()))
+			return cmp.Or(
+				cmp.Compare(left.Range.Pos(), right.Range.Pos()),
+				cmp.Compare(left.Range.End(), right.Range.End()),
+			)
 		})
 		return repairKey{ruleName: proposal.RuleName, first: first}
 	}

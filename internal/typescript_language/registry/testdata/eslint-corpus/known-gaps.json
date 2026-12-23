@@ -1354,12 +1354,6 @@
         "cc544edb9a0a": "span",
         "f32ce66981fd": "span"
     },
-    "prefer-arrow-callback": {
-        "3bddbac5caaa": "unfixed",
-        "93ef99e651f2": "unfixed",
-        "a4dbf228a385": "unfixed",
-        "fb3c8dd364c7": "unfixed"
-    },
     "prefer-const": {
         "d453c340b5eb": "extra"
     },

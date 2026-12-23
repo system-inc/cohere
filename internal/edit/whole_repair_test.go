@@ -102,7 +102,8 @@ func TestARepairLandsWholeOrNotAtAll(test *testing.T) {
 			if len(plan.Rejected) != 1 || plan.Rejected[0].Reason != ReasonOverlap ||
 				plan.Rejected[0].Proposal.RuleName != testCase.refused[0] ||
 				plan.Rejected[0].ConflictsWith != testCase.refused[1] {
-				test.Errorf("refused %+v, want %s alone, for %s", plan.Rejected, testCase.refused[0], testCase.refused[1])
+				test.Errorf("refused %+v, want %s alone, for %s",
+					plan.Rejected, testCase.refused[0], testCase.refused[1])
 			}
 		})
 	}
@@ -140,7 +141,8 @@ func TestARepairThatLosesAnEditLandsInTheNextPass(test *testing.T) {
 		}
 		return proposals, nil
 	}
-	result, fixError := FixText("/a.ts", "let first = 1;\nlet middle = 2;\nlet z = last;\n", propose, DefaultMaximumPasses)
+	const source = "let first = 1;\nlet middle = 2;\nlet z = last;\n"
+	result, fixError := FixText("/a.ts", source, propose, DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}
