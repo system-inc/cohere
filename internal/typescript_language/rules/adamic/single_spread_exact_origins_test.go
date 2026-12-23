@@ -149,7 +149,9 @@ firstOf(literal);
 	}{
 		"a build, a comment above the script": {comment + built, spread, "laterSpread", "...fields"},
 		"a build, a comment above the read":   {built, comment + spread, "laterSpread", "...fields"},
-		"a record literal":                    {"const literal = { k: { a: 1 } };\n", passed, "inexactRecordArgument", "literal"},
+		"a record literal": {
+			"const literal = { k: { a: 1 } };\n", passed, "inexactRecordArgument", "literal",
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
