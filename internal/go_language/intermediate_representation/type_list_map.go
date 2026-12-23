@@ -11,7 +11,8 @@ type typeListMap struct {
 	buckets map[uint32][]*typeList
 }
 
-// rep returns a canonical representative of a slice of types.
+// rep returns the list kept for every slice of types spelled as ts is. Types spelled the same are identical, so they
+// hash the same.
 func (listMap *typeListMap) rep(ts []types.Type) *typeList {
 	if listMap == nil || len(ts) == 0 {
 		return nil
@@ -24,7 +25,7 @@ func (listMap *typeListMap) rep(ts []types.Type) *typeList {
 	bucketKey := listMap.hash(ts)
 	bucket := listMap.buckets[bucketKey]
 	for _, list := range bucket {
-		if list.identical(ts) {
+		if list.spelled(ts) {
 			return list
 		}
 	}

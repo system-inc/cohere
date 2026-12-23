@@ -113,6 +113,13 @@ a module nested below the root, whose package decides whether the file it writes
 module a go.work uses through a symbolic link, which the kept go list answer missed too. The workspace, its census and
 the generator look now name each path as they ask the disk for it, so what they read and what is named are one list.
 
+Go findings no longer depend on the order functions are declared or built in (#bw5rz39). Where one package spells one
+type two ways, as `byte` and `uint8`, or an alias and what it names, and ranges over instances of a generic function
+made with each, cohere gave both functions whichever spelling it built first. SA6001 and SA1025 then found something in
+one run and nothing in the next over an unchanged tree of 128 functions or more, and in a smaller package moving one
+function above another did it. SA5010 and SA1028 named a type as another function writes it. Each function is now read
+as it's written. Such a package may show a finding that was always due, or lose one that was another function's.
+
 Go code that assigns to a blank in parentheses, as `for key, (_) = range values` does, is linted whole. The builder that
 many Go rules read a package through panicked on it, so none of those rules ran on that package and the run said it was
 incomplete (#qca0fjc).

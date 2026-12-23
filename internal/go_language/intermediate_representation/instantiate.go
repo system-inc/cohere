@@ -14,7 +14,7 @@ import (
 // including a cache of existing instantiations.
 type generic struct {
 	instancesMutex sync.Mutex
-	instances      map[*typeList]*Function // canonical type arguments to an instance.
+	instances      map[*typeList]*Function // an instance for each spelling of its type arguments (sameSpelling).
 }
 
 // createInstance returns the instantiation of generic function fn using targs.
@@ -32,14 +32,14 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 		// method, len(rtargs) > 0 || len(targs) > 0
 		if len(rtargs) > 0 {
 			// possibly generic method on generic type
-			object = program.canon.instantiateMethod(function.object, rtargs, program.ctxt)
+			object = program.canon.instantiateMethod(function.object, rtargs)
 		} else {
 			// generic method on non-generic type
 			object = function.object // instantiation does not exist yet
 		}
 		if len(targs) > 0 {
 			// generic method
-			instSig, instantiateError := types.Instantiate(program.ctxt, object.Signature(), targs, false)
+			instSig, instantiateError := types.Instantiate(nil, object.Signature(), targs, false)
 			if instantiateError != nil {
 				// Invariant: types.Instantiate returns an error only when it validates, and this call does not.
 				panic(instantiateError)
@@ -49,10 +49,6 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 				// Invariant: types.Instantiate of a *types.Signature returns a *types.Signature.
 				panic("Instantiate of a Signature returned a non-signature")
 			}
-			// Do not canonicalize generic methods, because the receiver is not
-			// part of a Signature's type identity. For example,
-			// (*G[int]).m[int] and (G[int]).n[int] may be identical types even
-			// though their receiver types differ.
 			sig = instance
 		} else {
 			// non-generic method on generic type
@@ -60,7 +56,7 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 		}
 	} else {
 		// function, len(rtargs) == 0 && len(targs) > 0
-		instSig, instantiateError := types.Instantiate(program.ctxt, function.Signature, targs, false)
+		instSig, instantiateError := types.Instantiate(nil, function.Signature, targs, false)
 		if instantiateError != nil {
 			// Invariant: types.Instantiate returns an error only when it validates, and this call does not.
 			panic(instantiateError)
@@ -71,13 +67,9 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 			panic("Instantiate of a Signature returned a non-signature")
 		}
 		object = function.object // instantiation does not exist yet
-		canonical, isSignature := program.canon.Type(instance).(*types.Signature)
-		if !isSignature {
-			// Invariant: the canonizer returns the type it was given or one identical to it, and only a
-			// *types.Signature is identical to a *types.Signature.
-			panic(fmt.Sprintf("canonical type of signature %s is not a signature", instance))
-		}
-		sig = canonical
+		// The signature is the instance's own. go/ir shares one among all identical signatures, another function's
+		// among them, with that one's parameter names, positions and spelling.
+		sig = instance
 	}
 
 	// Always a wrapper. go/ir builds an instance from the generic body with its type arguments
@@ -88,9 +80,9 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 
 	name := function.Name()
 	if len(targs) > 0 {
-		// Named from its type arguments unaliased (unalias.go), so the name doesn't depend on which call, spelling
-		// them through an alias or not, created the instance first. go/ir names it from that first call's
-		// spelling, which follows its build order (#6pt3bt8).
+		// Named from its type arguments unaliased (unalias.go), so instances alike but for an alias have
+		// one name. go/ir names the one it keeps for them all from the call that made it first, which follows its
+		// build order (#6pt3bt8).
 		name = fmt.Sprintf("%s%s", name, targstr(unaliasEach(targs))) // may not be unique
 	}
 
