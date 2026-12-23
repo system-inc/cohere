@@ -435,7 +435,9 @@ type preflightOnlyText struct {
 // text it matched, since the refusal is said where the text mustn't be. It returns what this machine couldn't check,
 // empty when it checked all, and the refusal.
 func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title string) (string, string, error) {
-	listing, listError := gitOutput(repository, "rev-list", "--reverse", merged.head, "--not", merged.onto)
+	git := func(arguments ...string) (string, error) { return gitOutput(repository, arguments...) }
+	listing, listError := git(append([]string{"rev-list", "--reverse"},
+		broughtRevisions(git, merged.onto, merged.head)...)...)
 	if listError != nil {
 		return "", "", fmt.Errorf("listing the pull request's commits: %w", listError)
 	}
