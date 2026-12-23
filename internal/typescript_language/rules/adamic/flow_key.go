@@ -2,7 +2,8 @@ package adamic
 
 /*
  * flowKey names a type as the flow index names types (flowTypeNames): by its declaration's name (declarationNames), and
- * for a generic type by its type arguments beside it, or by its text alone when it has no declaration.
+ * for a generic type by its type arguments beside it, or by what it holds when it has no declaration
+ * (flowTypeNames.structureName).
  *
  * open is a generic type one of whose arguments isn't settled, a free type parameter among them, or lies deeper than
  * flowNameDepth. It joins every instantiation of its declaration (flowAdmissions.reach), since `boxed<V>(box: Box<V>)`
