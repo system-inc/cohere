@@ -15,6 +15,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
+	"github.com/system-inc/cohere/internal/testing/collected_memory"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -47,12 +48,15 @@ func heldAfterLettingGo(test *testing.T, directory string, rules []rule.Entry) [
 	graph, result := walkedMixedTree(test, directory, rules)
 	walked, checkers := weakProgram(graph)
 	graph.LetGo()
-	runtime.GC()
 	held := []string{}
-	if walked.Value() != nil {
+	if !collected_memory.IsLetGo(func() bool { return walked.Value() == nil }) {
 		held = append(held, "the program")
 	}
-	if slices.ContainsFunc(checkers, func(each weak.Pointer[checker.Checker]) bool { return each.Value() != nil }) {
+	if !collected_memory.IsLetGo(func() bool {
+		return !slices.ContainsFunc(checkers, func(each weak.Pointer[checker.Checker]) bool {
+			return each.Value() != nil
+		})
+	}) {
 		held = append(held, "a checker")
 	}
 	runtime.KeepAlive(graph)

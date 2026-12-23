@@ -8,7 +8,6 @@ import (
 	"go/types"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/export_data"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/collected_memory"
 )
 
 // A kept package's export data reader holds the package's types and nothing else of the host's analysis: its syntax
@@ -45,8 +45,7 @@ func TestKeptExportDataHoldsOnlyThePackagesTypes(test *testing.T) {
 
 	readExportData := lazyExportData(kept)
 	kept, information, file = nil, nil, nil
-	runtime.GC()
-	if typeMaps.Value() != nil {
+	if !collected_memory.IsLetGo(func() bool { return typeMaps.Value() == nil }) {
 		test.Error("the export data reader kept the package's type maps alive, want only its types held")
 	}
 
@@ -202,8 +201,7 @@ func TestReleasingTheHostLetsGoOfItsSharedDecodes(test *testing.T) {
 	decoded := weak.Make(shared)
 	shared = nil
 	host.Release()
-	runtime.GC()
-	if decoded.Value() != nil {
+	if !collected_memory.IsLetGo(func() bool { return decoded.Value() == nil }) {
 		test.Error("after Release the host's run still holds user's shared decode")
 	}
 	if host.known != nil {
