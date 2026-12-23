@@ -1,7 +1,96 @@
 package rules
 
+// pageTsconfig is a project whose library holds what a page's browser declares.
+const pageTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM"],
+		"moduleDetection": "force",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+
 // adamicShapesClaimRows are the adamic plugin's rows.
 var adamicShapesClaimRows = []shapesClaimRow{
+	// A slot is an indexed access by the type its alias stands for, which the file that declares it gives.
+	{
+		rule: "adamic/no-indexed-access-write",
+		files: map[string]string{
+			"Held.ts": "export const shop = 'corner';\n// What a box holds.\n" +
+				"export type HeldType<Box extends { readonly value: number }> = Box['value'];\n",
+			"Caller.ts": "import type { HeldType } from './Held';\n" +
+				"export function held<Box extends { readonly value: number }>(): HeldType<Box> {\n\treturn 2;\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Held.ts": "export const shop = 'corner';\n" +
+				"export type HeldType<Box extends { readonly value: number }> = number;\n",
+		},
+	},
+	// A write must fit every member of the union it may reach, which is read where the union is declared.
+	{
+		rule: "adamic/union-write",
+		files: map[string]string{
+			"Cell.ts": "export const shop = 'corner';\n// A cell of a sheet.\n" +
+				"export type Cell = { value: string } | { value: number };\n",
+			"Caller.ts": "import type { Cell } from './Cell';\n" +
+				"export function clear(cell: Cell): void {\n\tcell.value = 'none';\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Cell.ts": "export const shop = 'corner';\n" +
+				"export type Cell = { value: string } | { value: string | number };\n",
+		},
+	},
+	// Two enums' members are confused when their values are equal, which are read where the enums are declared.
+	{
+		rule: "adamic/no-cross-enum-narrowing",
+		files: map[string]string{
+			"Kinds.ts": "export const shop = 'corner';\n// Who eats, and what.\n" +
+				"export enum Pet {\n\tCat = 1,\n\tDog = 2,\n}\nexport enum Food {\n\tFish = 1,\n\tBone = 2,\n}\n",
+			"Caller.ts": "import { Food, Pet } from './Kinds';\n" +
+				"type Row = { kind: Pet.Cat; name: string } | { kind: Food.Fish; weight: number };\n" +
+				"export function isFish(row: Row): boolean {\n\treturn row.kind === Food.Fish;\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Kinds.ts": "export const shop = 'corner';\nexport enum Pet {\n\tCat = 1,\n\tDog = 2,\n}\n" +
+				"export enum Food {\n\tFish = 3,\n\tBone = 4,\n}\n",
+		},
+	},
+	// A key is a mark's when the symbol it names has no value, which is read where the symbol is declared.
+	{
+		rule: "adamic/no-mark-construction",
+		files: map[string]string{
+			"Format.ts": "export const shop = 'corner';\n// What only a check puts on.\n" +
+				"export declare const mark: unique symbol;\n" +
+				"export type DayType = { readonly day: number } & { readonly [mark]: undefined };\n",
+			"Caller.ts": "import type { DayType } from './Format';\n" +
+				"export const copied = (real: DayType): DayType => ({ ...real });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Format.ts": "export const shop = 'corner';\nexport const mark: unique symbol = Symbol('mark');\n" +
+				"export type DayType = { readonly day: number } & { readonly [mark]: undefined };\n",
+		},
+	},
+	// A class is a value class by the parameter its `equals` takes.
+	{
+		rule: "adamic/no-value-class-key",
+		files: map[string]string{
+			"Moment.ts": "export const shop = 'corner';\n// A moment, equal to another of the same time.\n" +
+				"export class Moment {\n\treadonly at = 1;\n\tequals(other: Moment): boolean {\n" +
+				"\t\treturn this.at === other.at;\n\t}\n}\n",
+			"Caller.ts": "import { Moment } from './Moment';\nexport const seen = new Map<Moment, number>();\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Moment.ts": "export const shop = 'corner';\nexport class Moment {\n\treadonly at = 1;\n" +
+				"\tequals(other: string): boolean {\n\t\treturn other === 'now';\n\t}\n}\n",
+		},
+	},
 	// A read-only member seen as a writable one is reported by where the member is declared, unless that is the default
 	// library.
 	{
@@ -69,6 +158,36 @@ var adamicShapesClaimRows = []shapesClaimRow{
 		edited: map[string]string{
 			"Ledger.ts": "export const shop = 'corner';\nexport class Ledger<Key, Entry> {\n\tkey?: Key;\n" +
 				"\tentry?: Entry;\n}\n",
+		},
+	},
+	// A key is hidden when the target's type doesn't declare it, which the file that declares the type says.
+	{
+		rule: "adamic/no-hidden-key-write",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface Order {\n\ttotal: number;\n}\nexport declare const order: Order;\n",
+			"Caller.ts": "import { order } from './Order';\nObject.assign(order, { note: 'late' });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport interface Order {\n\ttotal: number;\n" +
+				"\tnote?: string;\n}\nexport declare const order: Order;\n",
+		},
+	},
+	// A clone loses a class's private fields, which are read in the class's own file.
+	{
+		rule: "adamic/no-private-state-clone",
+		files: map[string]string{
+			"tsconfig.json": pageTsconfig,
+			"Stamp.ts": "export const shop = 'corner';\n// When an order came in.\n" +
+				"export class Stamp {\n\treadonly #at = 1;\n\tread(): number {\n\t\treturn this.#at;\n\t}\n}\n" +
+				"export declare const stamp: Stamp;\n",
+			"Caller.ts": "import { stamp } from './Stamp';\nexport const copied = structuredClone(stamp);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Stamp.ts": "export const shop = 'corner';\nexport class Stamp {\n\treadonly at = 1;\n" +
+				"\tread(): number {\n\t\treturn this.at;\n\t}\n}\nexport declare const stamp: Stamp;\n",
 		},
 	},
 }
