@@ -430,13 +430,6 @@ var Offs = []Off{
 			"Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
 	},
 	{
-		Rule:      "nexus/correctness-no-load-time-work",
-		Libraries: []string{"cohere:system-inc/nexus"},
-		Reason: "Off in Nexus's set until phi's patch for its last two statements that do work at a module's top " +
-			"level (#kxbck69) is on main. #jhcxsc3 turns it on here then. Structure and Phi's nexus-project read " +
-			"0 and have it on.",
-	},
-	{
 		Rule:      "nexus/consistency-require-boolean-name",
 		Libraries: librariesWithoutSettingsFile,
 		Reason: "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to " +
