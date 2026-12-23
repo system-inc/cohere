@@ -100,8 +100,7 @@ func TestARunWritesNoBuildOutputIntoTheTree(test *testing.T) {
 				}
 			}
 			if kept := typesBuildInfos(test, root); len(kept) != 0 {
-				test.Errorf("the run kept build info for the project's own program, which replays through the types "+
-					"section: %v", kept)
+				test.Errorf("the run kept build info, though a warm run replays through the types section: %v", kept)
 			}
 			if !strings.Contains(output, "types: 0 diagnostics over 2 files") {
 				test.Errorf("the run type-checked neither main.ts nor Cohere.ts, so its silence proves nothing:\n%s",

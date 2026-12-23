@@ -710,6 +710,55 @@ func TestTheTypesKeyHoldsEveryReferencedProjectsOptions(test *testing.T) {
 	}
 }
 
+// A runtime whose tsconfig sets `incremental` reports, warm, the errors a cold run does after an edit to the options of
+// a project it references. The compiler's own incremental build info takes no notice of those options, so a check that
+// took its verdicts from there passed a `const enum` that `isolatedModules` can't read (#4xc7d6v).
+func TestAnIncrementalRuntimeSeesAReferencedProjectsOptionsChange(test *testing.T) {
+	test.Parallel()
+	const library = `{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext",` +
+		`"moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."%s},"include":["*.ts"]}`
+	const project = `{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext",` +
+		`"moduleResolution":"bundler","verbatimModuleSyntax":true,"isolatedModules":true%s},"include":["source"],` +
+		`"references":[{"path":"./library/tsconfig.json"}]}`
+	files := map[string]string{
+		"tsconfig.json":            fmt.Sprintf(project, ""),
+		"tsconfig.node.json":       fmt.Sprintf(project, `,"incremental":true`),
+		"library/tsconfig.json":    fmt.Sprintf(library, `,"preserveConstEnums":true`),
+		"library/index.ts":         "export const enum Level {\n    Low = 1,\n}\n",
+		"library/dist/index.d.ts":  "export declare const enum Level {\n    Low = 1\n}\n",
+		"source/tools/Consumer.ts": "import { Level } from '../../library/index';\n\nexport const low = Level.Low;\n",
+	}
+	for index := range 8 {
+		files[fmt.Sprintf("source/tools/Tool%d.ts", index)] = fmt.Sprintf("export const tool%d = 1;\n", index)
+	}
+	root := writeRuntimesProject(test,
+		`{"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}}`, files)
+
+	// The library is a project of its own beside the root's, so the run starts a cohere for each.
+	children := buildCohere(test)
+	typeErrorsOf := func(arguments ...string) ([]printedTypeError, string) {
+		test.Helper()
+		output, _ := runInProcessAs(test, inProcessRun{children: children}, root, nil,
+			append([]string{"--types", "--json"}, arguments...)...)
+		return typeErrorsIn(test, root, output), output
+	}
+
+	// A run that writes, since only such a run left the next one anything to take a verdict from.
+	if before, output := typeErrorsOf(); len(before) != 0 {
+		test.Fatalf("the project has type errors before the edit: %+v\n%s", before, output)
+	}
+	writeTree(test, root, map[string]string{"library/tsconfig.json": fmt.Sprintf(library, "")})
+
+	warm, warmOutput := typeErrorsOf("--no-fix")
+	cold, coldOutput := typeErrorsOf("--no-fix", "--no-cache")
+	if len(cold) == 0 || cold[0].Rule != "TS2748" {
+		test.Fatalf("the edit should make the `const enum` a TS2748, and a cold run found %+v\n%s", cold, coldOutput)
+	}
+	if len(warm) != len(cold) {
+		test.Errorf("a cached run found %+v, and a cold run %+v\n%s", warm, cold, warmOutput)
+	}
+}
+
 // typeErrorLine is one type error as a `--verbose` run prints it, in tsc's shape.
 var typeErrorLine = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - error TS\d+: .*$`)
 
