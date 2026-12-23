@@ -36,6 +36,8 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 		marker    string
 		body      string
 		arguments []string
+		// isClean is whether neither file has anything to fix.
+		isClean bool
 		// isFixed is whether the run writes the fix the rule crashed after.
 		isFixed bool
 		// said is the words of the one crash line.
@@ -49,12 +51,24 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 			marker: "cohere-test: panic once fixed", arguments: []string{"--no-fix"}, said: whileFixing},
 		{name: "the same where a type error stops the run before lint", marker: "cohere-test: panic once fixed",
 			body: "export const wrong: number = 'text';\n", arguments: []string{"--no-fix"}, said: whileFixing},
+		{name: "one on the file as found where the run only fixes", marker: "cohere-test: panic here",
+			arguments: []string{"--fix"}, isFixed: true, said: onTheFile},
+		{name: "the same where the run checks types too", marker: "cohere-test: panic here",
+			arguments: []string{"--fix", "--types"}, isFixed: true, said: onTheFile},
+		{name: "one on the file as found where a type error stops the run before lint",
+			marker: "cohere-test: panic here", body: "export const wrong: number = 'text';\n", isFixed: true,
+			said: onTheFile},
+		{name: "one on the file as found with nothing to fix", marker: "cohere-test: panic here",
+			arguments: []string{"--fix"}, isClean: true, isFixed: true, said: onTheFile},
 	} {
 		for _, view := range []string{"", "--verbose", "--json"} {
 			test.Run(strings.TrimSpace(fixture.name+" "+view), func(test *testing.T) {
 				test.Parallel()
 				root := test.TempDir()
-				const fixable = "export function check(flag: boolean): boolean {\n\tdebugger;\n\treturn !flag;\n}\n"
+				fixable := "export function check(flag: boolean): boolean {\n\tdebugger;\n\treturn !flag;\n}\n"
+				if fixture.isClean {
+					fixable = strings.Replace(fixable, "\tdebugger;\n", "", 1)
+				}
 				writeTree(test, root, map[string]string{
 					"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"crashes.ts", "survives.ts"`, 1),
 					"Cohere.ts": settings_fixture.CohereTypeScript(
