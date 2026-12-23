@@ -1397,14 +1397,12 @@ func runSpread(
 // the one thing that decides, so it can't be quiet for another reason.
 func TestNoMisusedSpreadOfALibrarysObject(test *testing.T) {
 	test.Parallel()
-	const (
-		instance    = "noClassInstanceSpreadInObject"
-		iterable    = "noIterableSpreadInObject"
-		array       = "noArraySpreadInObject"
-		byPrototype = "copies almost nothing of "
-		byClass     = "class instances will lose"
-		byHeaders   = "`new Headers(...)`"
-	)
+	const instance = "noClassInstanceSpreadInObject"
+	const iterable = "noIterableSpreadInObject"
+	const array = "noArraySpreadInObject"
+	const byPrototype = "copies almost nothing of "
+	const byClass = "class instances will lose"
+	const byHeaders = "`new Headers(...)`"
 	browser, server := spreadLibraryConfiguration, spreadNodeConfiguration
 	for name, row := range map[string]struct {
 		text string
