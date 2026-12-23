@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -161,14 +162,45 @@ func TestAFreedTokenGoesToTheFrontOfTheLine(test *testing.T) {
 	}
 }
 
+// freeze stops run with a signal and returns once the system says it has stopped. The signal is only sent when
+// Signal returns, and on a busy machine the run goes on for a moment after: long enough to take a token freed right
+// then and stop holding it, which keeps everyone behind it waiting for good.
+//
+// It asks as the run's parent and never takes its end from the wait that is for it (startWaitingRun): a run in line
+// ends only once it has a token, and the test holds every one.
+func freeze(test *testing.T, run *waitingRun) {
+	test.Helper()
+	if stopError := run.process.Signal(syscall.SIGSTOP); stopError != nil {
+		test.Fatal(stopError)
+	}
+	for deadline := time.Now().Add(lineBound); ; time.Sleep(time.Millisecond) {
+		var status syscall.WaitStatus
+		told, waitError := syscall.Wait4(run.process.Pid, &status, syscall.WUNTRACED|syscall.WNOHANG, nil)
+		if waitError != nil && !errors.Is(waitError, syscall.EINTR) {
+			test.Fatalf("asking whether pid %d has stopped: %v", run.process.Pid, waitError)
+		}
+		if waitError == nil && told == run.process.Pid {
+			// Told of a stop or an end and of nothing else, so what is no end is the stop. Go's Stopped says no to a
+			// stop by this very signal on macOS.
+			if status.Exited() || status.Signaled() {
+				test.Fatalf("pid %d was to stop, and ended with status %d:\n%s", run.process.Pid, status,
+					run.said(test))
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			test.Fatalf("pid %d hadn't stopped %s after it was told to:\n%s", run.process.Pid, lineBound,
+				run.said(test))
+		}
+	}
+}
+
 // A run stopped at the front of the line doesn't hold it: once a token has lain free for linePatience the next run
 // goes ahead and says whom it passed, one run at a time, and the stopped one has its turn when it goes on.
 func TestARunStoppedAtTheFrontHoldsNoOneUp(test *testing.T) {
 	test.Parallel()
 	line := newLineCase(test, 3)
-	if stopError := line.runs[0].process.Signal(syscall.SIGSTOP); stopError != nil {
-		test.Fatal(stopError)
-	}
+	freeze(test, line.runs[0])
 	started := time.Now()
 	line.free()
 	if order := line.ran(test, 2, 3); !slices.Equal(order, []string{"2", "3"}) {
