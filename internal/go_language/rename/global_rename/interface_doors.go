@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -43,15 +44,20 @@ type interfaceDoors struct {
 	// listed is the first door each method of a named interface is behind, by key: reflect lists an interface type's
 	// methods, unexported ones and those it embeds among them.
 	listed map[Key]interfaceDoor
-	// importers is a file no load holds that imports each package one does, by the package's path.
+	// importers is a file no load holds that imports each package one does, by the package's path, and seers the files
+	// no load holds of each package one does, by the package's folder and its name.
 	importers map[string]string
+	seers     map[string]string
 }
 
-// readInterfaceDoors reads every door of the workspace and what is behind it. importers is importersOutside.
-func readInterfaceDoors(renaming *renaming, importers map[string]string) *interfaceDoors {
+// readInterfaceDoors reads every door of the workspace and what is behind it.
+func readInterfaceDoors(renaming *renaming) *interfaceDoors {
 	doors := &interfaceDoors{
-		renaming: renaming, unbuilt: map[string]string{}, importers: importers,
-		behind: map[Key]interfaceDoor{}, listed: map[Key]interfaceDoor{},
+		renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{},
+		listed: map[Key]interfaceDoor{},
+	}
+	if renaming.outside != nil {
+		doors.importers, doors.seers = importersOutside(renaming.outside), seersOutside(renaming.outside)
 	}
 	var group sync.WaitGroup
 	running := make(chan struct{}, runtime.GOMAXPROCS(0))
@@ -177,7 +183,8 @@ func (doors *interfaceDoors) readInstruction(
 // readDeclarations records what a package hands to code no load holds: the receiver and signature of a function with no
 // Go body, and, from a library other modules can import or a package a file no load holds imports, the type of each
 // exported declaration, whose importers may do anything with it. That import need only be direct: what another
-// package's type reaches it by is held with the declaration that gives it.
+// package's type reaches it by is held with the declaration that gives it. A file of the package's own that no load
+// holds sees all it declares.
 func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 	for _, file := range goPackage.Syntax {
 		for _, declaration := range file.Decls {
@@ -194,6 +201,10 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 			}
 		}
 	}
+	if seer := doors.seerOf(goPackage); seer != "" {
+		doors.openWhole(goPackage, seer)
+		return
+	}
 	if goPackage.Name == "main" || strings.HasSuffix(goPackage.Name, "_test") {
 		return
 	}
@@ -209,6 +220,33 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 		filename := goPackage.Fset.PositionFor(object.Pos(), false).Filename
 		if token.IsExported(name) && !strings.HasSuffix(filename, "_test.go") {
 			doors.add(goPackage, object.Type(), object.Pos(), how+name)
+		}
+	}
+}
+
+// seerOf is a file no load holds that is one of goPackage's own, or may be, as a clause, or "".
+func (doors *interfaceDoors) seerOf(goPackage *packages.Package) string {
+	for _, filename := range goPackage.GoFiles {
+		directory := filepath.Dir(filename)
+		return cmp.Or(doors.seers[seerKey(directory, goPackage.Name)], doors.seers[seerKey(directory, "")])
+	}
+	return ""
+}
+
+// openWhole records everything goPackage declares as seen by seer, a file of the package's own, which names what is
+// unexported too: each declaration's type, and what each method takes and gives.
+func (doors *interfaceDoors) openWhole(goPackage *packages.Package, seer string) {
+	scope := goPackage.Types.Scope()
+	for _, name := range scope.Names() {
+		object := scope.Lookup(name)
+		how := "is seen by " + seer + ", through " + name
+		doors.add(goPackage, object.Type(), object.Pos(), how)
+		named, isNamed := object.Type().(*types.Named)
+		if _, isType := object.(*types.TypeName); !isType || !isNamed {
+			continue
+		}
+		for index := range named.NumMethods() {
+			doors.add(goPackage, named.Method(index).Type(), named.Method(index).Pos(), how)
 		}
 	}
 }

@@ -21,6 +21,7 @@ import (
 // nothing outside their function can name them.
 func (renaming *renaming) refuseUpfront() {
 	outside := renaming.scanOutside()
+	renaming.outside = outside
 	literals := renaming.scanStringLiterals()
 	directed := renaming.scanDirectives()
 	unkeyed := renaming.scanUnkeyedReferences()
@@ -147,7 +148,7 @@ func (renaming *renaming) refuseUpfront() {
 	}
 	renaming.refuseForeignInterfaces()
 	renaming.refuseEncoded()
-	renaming.refuseUnproven(outside)
+	renaming.refuseUnproven()
 }
 
 func (renaming *renaming) sortedCandidateKeys() []Key {

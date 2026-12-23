@@ -12,14 +12,14 @@ import "go/token"
 //     look it up by its name (methodLookups), or where the text of a type that goes through one spells it.
 //
 // Options.RenameUnproven renames them all the same, for a caller whose person reads the result.
-func (renaming *renaming) refuseUnproven(outside *outsideFiles) {
+func (renaming *renaming) refuseUnproven() {
 	if renaming.options.RenameUnproven {
 		return
 	}
 	var doors *interfaceDoors
 	readDoors := func() *interfaceDoors {
 		if doors == nil {
-			doors = readInterfaceDoors(renaming, importersOutside(outside))
+			doors = readInterfaceDoors(renaming)
 		}
 		return doors
 	}

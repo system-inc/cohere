@@ -146,6 +146,8 @@ type renaming struct {
 	unbuilt map[string]string
 	// methodLookup is computedMethodLookup's answer, nil until asked.
 	methodLookup *string
+	// outside is what the files the load does not hold can name, nil until refuseUpfront reads them.
+	outside *outsideFiles
 	// lookups is readMethodLookups' answer, nil until asked.
 	lookups *methodLookups
 	// unbuiltFiles are, by directory, the Go files there that the host does not build and a platform does, and

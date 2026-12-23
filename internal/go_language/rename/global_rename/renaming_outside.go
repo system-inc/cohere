@@ -2,12 +2,14 @@ package global_rename
 
 import (
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +26,8 @@ type outsideFiles struct {
 	// selector on a package the file imports from outside the workspace, `runtime.GOOS`, spells that package's
 	// name, not ours, and is not counted.
 	names map[string][]string
+	// root is the workspace's.
+	root string
 	// files describes each file whose identifiers were read, by its relative name.
 	files map[string]*outsideFile
 	// fileSet positions the files read.
@@ -33,8 +37,26 @@ type outsideFiles struct {
 	seenFrom map[string]string
 	// direct maps a workspace package path to a file that imports it itself, among those seenFrom tells of.
 	direct map[string]string
+	// unparsed is why each file that does not parse is outside the load, by its name relative to the root. Nothing says
+	// what one spells or imports.
+	unparsed map[string]string
 	// scanned counts the files read.
 	scanned int
+}
+
+// whyOutside is what keeps file out of the load, as a clause: its own build constraint, its name, or the module it is in.
+func whyOutside(file *ast.File, isIgnored bool) string {
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			if comment.Pos() < file.Package && constraint.IsGoBuild(comment.Text) {
+				return "which " + strings.TrimSpace(comment.Text) + " keeps out of this load"
+			}
+		}
+	}
+	if isIgnored {
+		return "which this platform does not build"
+	}
+	return "which is in no package this load holds"
 }
 
 // importersOutside is the first file outside the load, by name, that imports each package itself.
@@ -50,6 +72,29 @@ func importersOutside(outside *outsideFiles) map[string]string {
 	return importers
 }
 
+// seersOutside is the first file outside the load, by name, that is a package's own, as a clause that says why it is
+// outside, by seerKey. One that does not parse may be any package's in its folder, which the key says with no name.
+func seersOutside(outside *outsideFiles) map[string]string {
+	seers := map[string]string{}
+	for _, relative := range slices.Sorted(maps.Keys(outside.files)) {
+		file := outside.files[relative]
+		key := seerKey(file.directory, file.packageName)
+		if seers[key] == "" {
+			seers[key] = relative + ", " + file.why
+		}
+	}
+	for _, relative := range slices.Sorted(maps.Keys(outside.unparsed)) {
+		key := seerKey(filepath.Dir(filepath.Join(outside.root, filepath.FromSlash(relative))), "")
+		if seers[key] == "" {
+			seers[key] = relative + ", " + outside.unparsed[relative]
+		}
+	}
+	return seers
+}
+
+// seerKey is a package's folder and its name, since one folder may hold a package, its outside tests and a script.
+func seerKey(directory string, name string) string { return directory + "\x00" + name }
+
 // outsideFile is what one file outside the load holds, enough to tell whether it can see a package-level name
 // and whether its only spellings of that name are declarations of its own.
 type outsideFile struct {
@@ -61,6 +106,10 @@ type outsideFile struct {
 	declarations map[string][]outsideDeclaration
 	// spellings counts each name's identifiers in the file, declarations included.
 	spellings map[string]int
+	// why is what keeps the file out of the load, as a clause.
+	why string
+	// interfaces is the line of the first interface in the file that names each method.
+	interfaces map[string]int
 }
 
 // outsideDeclaration is one top-level declaration in a file outside the load.
@@ -72,10 +121,12 @@ type outsideDeclaration struct {
 
 func (renaming *renaming) scanOutside() *outsideFiles {
 	outside := &outsideFiles{
+		root:     renaming.workspace.Root,
 		names:    map[string][]string{},
 		files:    map[string]*outsideFile{},
 		seenFrom: map[string]string{},
 		direct:   map[string]string{},
+		unparsed: map[string]string{},
 	}
 	loaded := map[string]bool{}
 	ignored := map[string]bool{}
@@ -102,6 +153,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		}
 		file, parseError := parser.ParseFile(fileSet, filename, nil, mode)
 		if parseError != nil {
+			outside.unparsed[renaming.relative(filename)] = "which does not parse"
 			if file == nil {
 				renaming.result.Notes = append(
 					renaming.result.Notes,
@@ -130,6 +182,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 		described := &outsideFile{
 			filename: filename, directory: filepath.Dir(filename), packageName: file.Name.Name,
 			imports: map[string]bool{}, declarations: map[string][]outsideDeclaration{}, spellings: map[string]int{},
+			why: whyOutside(file, ignored[filename]), interfaces: map[string]int{},
 		}
 		outside.files[relative] = described
 		foreignPackageNames := map[string]bool{}
@@ -198,6 +251,15 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			return true
 		})
 		ast.Inspect(file, func(node ast.Node) bool {
+			if written, isInterface := node.(*ast.InterfaceType); isInterface {
+				for _, field := range written.Methods.List {
+					for _, name := range field.Names {
+						if described.interfaces[name.Name] == 0 {
+							described.interfaces[name.Name] = fileSet.PositionFor(name.Pos(), false).Line
+						}
+					}
+				}
+			}
 			identifier, isIdentifier := node.(*ast.Ident)
 			if !isIdentifier || foreignSelections[identifier] {
 				return true
