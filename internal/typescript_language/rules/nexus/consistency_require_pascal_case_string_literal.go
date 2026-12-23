@@ -81,11 +81,10 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-pascal-case-string-literal",
 	// The checker answers whether a contract declares the property a literal types.
 	NeedsTypeChecker: true,
-	// Contents, the default, said here because a declaration of the property can sit inside an imported function's
-	// body, reached through the return type the checker infers from it, and rule.IsDeclaredByAContract climbs from
-	// it to the name of the const or type that holds it. A shape cuts that body out, so a rename there alone can
-	// turn a verdict here while every shape stays as it was (#qbqfw0w).
-	TypeReach: rule.TypeReachContents,
+	// A declaration of the property can sit inside an imported function's body, reached through the return type the
+	// checker infers from it, and rule.IsDeclaredByAContract climbs from it to the name of the const or type that
+	// holds it. A shape holds that body's syntax, so a rename there alone runs the rule again.
+	TypeReach: rule.TypeReachShapes,
 	// Whether a contract's declaration is a package's is the program's answer (rule.IsDeclaredByAContract).
 	ProgramReads: rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
