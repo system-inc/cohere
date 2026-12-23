@@ -2,6 +2,59 @@ package rules
 
 // nexusShapesClaimRows are the nexus plugin's rows.
 var nexusShapesClaimRows = []shapesClaimRow{
+	// A key another file's type declares is named there, and one its type only allows is named here.
+	{
+		rule: "nexus/consistency-no-abbreviated-identifier",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface OrderType {\n\tmsg: string;\n}\n",
+			"Caller.ts": "import type { OrderType } from './Order';\n" +
+				"export const order: OrderType = { msg: 'late' };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport type OrderType = Record<string, string>;\n",
+		},
+	},
+	// A field starts from a name when the name holds a schema, which the file that declares it says.
+	{
+		rule: "nexus/consistency-require-schema-field-by-reference",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/schema/SchemaInterface.ts": "export const shop = 'corner';\n" +
+				"// What every schema is.\nexport interface SchemaInterface<Output> {\n" +
+				"\tdecode(value: unknown): Output;\n}\n",
+			"libraries/nexus/source/schema/Schema.ts": "import type { SchemaInterface } from " +
+				"'@nexus/source/schema/SchemaInterface';\n// What a request holds.\n" +
+				"export declare function input(fields: Record<string, SchemaInterface<unknown>>): " +
+				"SchemaInterface<unknown>;\n",
+			"Post.ts": "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+				"// A post's title.\nexport interface Title extends SchemaInterface<string> {\n" +
+				"\tshort(): SchemaInterface<string>;\n}\nexport declare const title: Title;\n",
+			"Caller.ts": "import * as Schema from '@nexus/source/schema/Schema';\nimport { title } from './Post';\n" +
+				"export const PostInputSchema = Schema.input({ title: title.short() });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Post.ts": "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+				"export interface Title {\n\tshort(): SchemaInterface<string>;\n}\n" +
+				"export declare const title: Title;\n",
+		},
+	},
+	// A call is the platform's fetch when only declaration files declare it, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-require-response-status-check",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"Platform.ts": "export const shop = 'corner';\n// The shop's own, which throws on an error status.\n" +
+				"declare global {\n\tfunction fetch(address: string): Promise<Response>;\n}\n",
+			"Caller.ts": "import { shop } from './Platform';\n" +
+				"export async function load(): Promise<unknown> {\n\tconst response = await fetch(shop);\n" +
+				"\treturn response.json();\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{"Platform.ts": "export const shop = 'corner';\n"},
+	},
 	// A member typed by reference to another's takes the kind the other's declaration gives it, a state or an option.
 	{
 		rule: "nexus/consistency-require-boolean-name",
