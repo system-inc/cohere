@@ -1,4 +1,5 @@
 `Lazy.ts` turns the field `width` into a getter, back into a field, and into a getter once more, so the unchanged copy of a StyleInterface in `Copy.ts` should be reported again, as it was two runs before.
+moved: Site.ts
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
