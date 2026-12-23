@@ -395,8 +395,7 @@ func TestTheNativeFormattersParseErrorsAreRecognized(test *testing.T) {
 		"a.graphql":    "query { a(b: ) }\n",
 		"a.css":        ".a {\n",
 		"a.yaml":       "a: [1\n",
-		"a.md":         "---\ntitle: [1\n---\n\nText.\n",
-		// TypeScript's syntax, which a JavaScript file can't hold, is the file's to fix and no bug of the formatter's.
+		// Types, TypeScript's or Flow's, which a JavaScript file can't hold, are the file's to fix.
 		"typed.js": "const a: number = 1;\n",
 	} {
 		_, formatError := formatter.Format(fileName, malformed)

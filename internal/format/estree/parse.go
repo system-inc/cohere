@@ -133,7 +133,8 @@ func ParseJavaScript(fileName string, text string, nodes *Arena) (*Node, []*Node
 	program, comments, stripped := Postprocess(program, comments, text)
 	if found := findTypeScriptNode(program); found != nil {
 		// A file Babel would refuse, so it's marked as one that doesn't parse, never as a broken formatter.
-		reason := found.Type() + " is TypeScript syntax, which a JavaScript file can't hold"
+		// Flow's annotations read as TypeScript's here, so the words name neither.
+		reason := "a JavaScript file can't hold type annotations or other typed syntax (" + found.Type() + ")"
 		return nil, nil, nil, printing.SyntaxAtOffset(
 			fmt.Errorf("%s: %s", fileName, reason), reason, text, found.Start())
 	}
