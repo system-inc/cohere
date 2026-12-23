@@ -1,0 +1,101 @@
+# A rehearsal that attacks the npm launcher's early return, on a branch alone and never merged (#r246brh). Read-only,
+# no secret, and it publishes nothing.
+name: rehearse-launcher-review
+
+on:
+    push:
+        branches: [rehearse/launcher-review-r246brh-2]
+
+permissions:
+    contents: read
+
+jobs:
+    stage:
+        strategy:
+            matrix:
+                include:
+                    - { system: linux, processor: amd64, package: cohere-linux-x64 }
+                    - { system: linux, processor: arm64, package: cohere-linux-arm64 }
+                    - { system: windows, processor: amd64, package: cohere-win32-x64 }
+                    - { system: darwin, processor: amd64, package: cohere-darwin-x64 }
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+            - run: bash .github/scripts/check-out-compiler.sh
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: 1.27.5
+                  cache: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            # cohere-swift builds on a Mac alone, so the Mac package is the one npm serves with this commit's cohere in it.
+            - name: Put this commit's cohere in the Mac package npm serves
+              if: matrix.system == 'darwin'
+              run: |
+                  mkdir -p served-mac dist
+                  npm pack --silent --pack-destination served-mac @system-inc/cohere-darwin-x64@0.2.1692
+                  tar -xzf served-mac/*.tgz -C served-mac
+                  mv served-mac/package dist/cohere-darwin-x64
+                  GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/cohere-darwin-x64/bin/cohere ./command/cohere
+            - name: Stage the platform package
+              if: matrix.system != 'darwin'
+              run: go run ./command/steward release --stage build --only "${{ matrix.system }}/${{ matrix.processor }}" --version 0.2.9999 --output dist
+            - name: Build cohere-dispatch, which listens on a pipe
+              if: matrix.system == 'linux'
+              run: GOOS=linux GOARCH=${{ matrix.processor }} CGO_ENABLED=0 go build -trimpath -o served/cohere-dispatch ./command/cohere-dispatch
+            - name: Stage the launcher beside it
+              run: |
+                  mkdir -p served
+                  # The launcher from before the change, by its version, so it stays that one.
+                  npm pack --silent --pack-destination served @system-inc/cohere@0.2.1692
+                  tar -xzf served/*.tgz -C served
+                  mv served/package dist/cohere
+                  cp dist/cohere/bin/cohere served/launcher
+                  # This commit's launcher, manifest and checksums, over npm's configuration types.
+                  go run ./internal/release/tools/build_dispatcher_package dist
+                  grep -c runUntilVerdict dist/cohere/bin/cohere
+                  cp served/launcher dist/cohere/bin/cohere-served
+                  ! grep -q runUntilVerdict dist/cohere/bin/cohere-served
+                  if [ -f served/cohere-dispatch ]; then cp served/cohere-dispatch dist/cohere-dispatch; fi
+                  tar -cf packages.tar dist
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: ${{ matrix.package }}
+                  path: packages.tar
+                  retention-days: 3
+
+    attack:
+        needs: stage
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64, container: "1" }
+                    - { runner: ubuntu-latest, node: 18, package: cohere-linux-x64, container: "" }
+                    - { runner: ubuntu-24.04-arm, node: 22, package: cohere-linux-arm64, container: "" }
+                    - { runner: windows-latest, node: 24, package: cohere-win32-x64, container: "" }
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 45
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ matrix.node }}
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: 1.27.5
+                  cache: false
+            - uses: actions/download-artifact@v4
+              with:
+                  name: ${{ matrix.package }}
+            - shell: bash
+              env:
+                  REVIEW_CONTAINER: ${{ matrix.container }}
+              run: |
+                  tar -xf packages.tar
+                  bash .github/scripts/launcher-review.sh
