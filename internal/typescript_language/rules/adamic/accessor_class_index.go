@@ -17,59 +17,36 @@ import (
  * can see holds an accessor of that name, its own or one up its base chain, while its instances are assignable to the
  * source type (Adamic's ruling on #bhn8acw, step 2). The classes it can see are every class of the program, its
  * sources and every declaration file it loads, the default library's and installed packages' among them, so the
- * answer is read from every file and made once per program.
+ * answer is joined from every file's part (copyPart.classes, joinCopyParts).
  *
- * It is made in two parts. The candidates are read from what is written, with no checker: every class declaration or
- * expression with an instance accessor in its own body (a `get`, a `set`, or an `accessor` field) or an `extends`
- * clause, through which it may inherit one. A class with neither has no accessor its instances could hold, so every
- * class that can matter is a candidate. The checker then reads each candidate's instance type and keeps, under each
- * accessor name the type holds, the classes holding it (accessorClassesOf). A `#` accessor is no name a type can
+ * A file's classes are read in two steps. The candidates are read from what is written, with no checker: every class
+ * declaration or expression with an instance accessor in its own body (a `get`, a `set`, or an `accessor` field) or an
+ * `extends` clause, through which it may inherit one. A class with neither has no accessor its instances could hold, so
+ * every class that can matter is a candidate. The checker then reads each candidate's instance type and keeps those
+ * that hold an accessor, with the names of theirs (flowReading.accessorClassesIn). A `#` accessor is no name a type can
  * declare, and a static one is the constructor's. Which of them a copy's source admits is gated on flow
  * (flow_admissions.go).
  */
-type accessorClassCandidates struct {
-	// classes is every candidate class declaration or expression, by its file's path and then its place in the file. A
-	// finding names the first one a copy admits, so the order can't be the one the program loaded its files in, which
-	// moves with no file's text and is in no key of the rule's.
-	classes []*ast.Node
+
+// accessorClass is a class whose instances hold an accessor, by the name the index knows it by, which holds between
+// runs (declarationNames), and the path of the file that declares it. classDeclarations finds its declaration.
+type accessorClass struct {
+	name string
+	file string
 }
 
-// accessorCandidateIndexes holds the candidates for one program. Every file's walk asks for them, and they are read
-// from every file the program holds, so they are made once per program.
-var accessorCandidateIndexes struct {
-	sync.Mutex
-	program    rule.ProgramIdentity
-	candidates accessorClassCandidates
-	made       bool
-}
-
-// accessorCandidatesOf is every class of program that may hold an accessor, read from what each file writes.
-func accessorCandidatesOf(program rule.Program) accessorClassCandidates {
-	cache := &accessorCandidateIndexes
-	cache.Lock()
-	defer cache.Unlock()
-	if cache.made && cache.program == program.Identity() {
-		return cache.candidates
-	}
-	var candidates accessorClassCandidates
-	for _, sourceFile := range program.SourceFiles() {
-		var visit func(node *ast.Node) bool
-		visit = func(node *ast.Node) bool {
-			if ast.IsClassLike(node) && mayHoldAccessor(node) {
-				candidates.classes = append(candidates.classes, node)
-			}
-			node.ForEachChild(visit)
-			return false
+// accessorCandidatesIn is every class of sourceFile that may hold an accessor, in the order they are written.
+func accessorCandidatesIn(sourceFile *ast.SourceFile) []*ast.Node {
+	var candidates []*ast.Node
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if ast.IsClassLike(node) && mayHoldAccessor(node) {
+			candidates = append(candidates, node)
 		}
-		sourceFile.AsNode().ForEachChild(visit)
+		node.ForEachChild(visit)
+		return false
 	}
-	byPath := func(one *ast.Node, other *ast.Node) int {
-		return strings.Compare(
-			rule.FingerprintPath(program, ast.GetSourceFileOfNode(one).FileName().AsString()),
-			rule.FingerprintPath(program, ast.GetSourceFileOfNode(other).FileName().AsString()))
-	}
-	candidates.classes = slices.SortedStableFunc(slices.Values(candidates.classes), byPath)
-	cache.program, cache.candidates, cache.made = program.Identity(), candidates, true
+	sourceFile.AsNode().ForEachChild(visit)
 	return candidates
 }
 
@@ -90,22 +67,55 @@ func mayHoldAccessor(class *ast.Node) bool {
 	return false
 }
 
-// accessorClass is a class whose instances hold an accessor: the name the index knows it by, which holds between runs
-// (declarationNames), and its declaration in this one.
-type accessorClass struct {
-	name        string
-	declaration *ast.Node
+/*
+ * classDeclarations finds a class's declaration in this program from its name and its file's path, which is all a part
+ * holds of it. A judged file needs the declaration of each class that reaches its copy's type, to ask its checker
+ * whether the class fits. A file's candidates are named once, when the first of its classes is asked for, so a program
+ * reads as many files here as declare a class that reaches some copy.
+ */
+type classDeclarations struct {
+	// files is each file of the program by its path (rule.FingerprintPath).
+	files map[string]*ast.SourceFile
+
+	mutex sync.Mutex
+	// named is, for each file read so far, by its path, each candidate class by its name.
+	named map[string]map[string]*ast.Node
 }
 
-// accessorClassIndexes holds, for one program, each accessor's name (accessorMemberName) and the candidate classes
-// whose instances hold an accessor of that name. It is read through the checker, so it is made once per program by the
-// first checker that asks. What it holds is the classes' names and declarations, which every checker of the program
-// reads alike.
-var accessorClassIndexes struct {
-	sync.Mutex
-	program rule.ProgramIdentity
-	byName  map[string][]accessorClass
-	made    bool
+// newClassDeclarations is the program's, with no file's candidates named yet.
+func newClassDeclarations(program rule.Program) *classDeclarations {
+	declarations := &classDeclarations{
+		files: map[string]*ast.SourceFile{},
+		named: map[string]map[string]*ast.Node{},
+	}
+	names := declarationNamesOf(program)
+	for _, sourceFile := range program.SourceFiles() {
+		declarations.files[names.of(program, sourceFile.AsNode())] = sourceFile
+	}
+	return declarations
+}
+
+// of is class's declaration in program, the one declarations was made for.
+func (declarations *classDeclarations) of(program rule.Program, class accessorClass) *ast.Node {
+	declarations.mutex.Lock()
+	defer declarations.mutex.Unlock()
+	named, read := declarations.named[class.file]
+	if !read {
+		named = map[string]*ast.Node{}
+		if sourceFile := declarations.files[class.file]; sourceFile != nil {
+			names := declarationNamesOf(program)
+			for _, candidate := range accessorCandidatesIn(sourceFile) {
+				named[names.of(program, candidate)] = candidate
+			}
+		}
+		declarations.named[class.file] = named
+	}
+	declaration := named[class.name]
+	if declaration == nil {
+		// Invariant: a class in the index was read from the file it names, so a part of another text was joined.
+		panic("the copy index holds a class its file doesn't declare: " + class.name)
+	}
+	return declaration
 }
 
 // accessorMemberName names a property so that the name holds between runs. The compiler names one keyed by a unique
@@ -120,34 +130,58 @@ func accessorMemberName(program rule.Program, typeChecker *checker.Checker, prop
 	return ast.InternalSymbolNamePrefix + "@" + declarationNamesOf(program).ofSymbol(program, key.Symbol())
 }
 
-// accessorClassesOf is, for each accessor name, the classes of program whose instance type holds an accessor of that
-// name, its own or inherited, in the candidates' order.
-func accessorClassesOf(program rule.Program, typeChecker *checker.Checker) map[string][]accessorClass {
-	candidates := accessorCandidatesOf(program)
-	cache := &accessorClassIndexes
-	cache.Lock()
-	defer cache.Unlock()
-	if cache.made && cache.program == program.Identity() {
-		return cache.byName
-	}
-	byName := map[string][]accessorClass{}
-	for _, declaration := range candidates.classes {
-		instance := classInstanceType(typeChecker, declaration)
+// accessorClassesIn is each class of sourceFile whose instance type holds an accessor, its own or inherited, in the
+// order they are written, each with its accessors' names sorted, since the checker lists a type's members by the order
+// the files declaring them loaded in.
+func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copyClass {
+	names, program := reading.names.declarations, reading.program
+	var classes []copyClass
+	for _, declaration := range accessorCandidatesIn(sourceFile) {
+		instance := classInstanceType(reading.typeChecker, declaration)
 		if instance == nil {
 			continue
 		}
-		class := accessorClass{name: declarationNamesOf(program).of(program, declaration), declaration: declaration}
-		for _, property := range typeChecker.GetPropertiesOfType(instance) {
+		var accessors []string
+		for _, property := range reading.typeChecker.GetPropertiesOfType(instance) {
 			if property.Flags()&ast.SymbolFlagsAccessor == 0 ||
 				slices.ContainsFunc(property.Declarations(), ast.IsPrivateIdentifierClassElementDeclaration) {
 				continue
 			}
-			name := accessorMemberName(program, typeChecker, property)
-			byName[name] = append(byName[name], class)
+			accessors = append(accessors, accessorMemberName(program, reading.typeChecker, property))
 		}
+		if len(accessors) == 0 {
+			continue
+		}
+		slices.Sort(accessors)
+		classes = append(classes, copyClass{
+			file: names.of(program, sourceFile.AsNode()), name: names.of(program, declaration), accessors: accessors,
+		})
 	}
-	cache.program, cache.byName, cache.made = program.Identity(), byName, true
-	return byName
+	return classes
+}
+
+// isOutsideProject is whether a file isn't the project's own source: a declaration file, an installed package's or the
+// default library's.
+func isOutsideProject(program rule.Program, sourceFile *ast.SourceFile) bool {
+	return sourceFile.IsDeclarationFile || rule.IsSourceFileDefaultLibrary(program, sourceFile) ||
+		program.IsSourceFileFromExternalLibrary(sourceFile)
+}
+
+// outsidePart is the one part of every file outside the project, from the classes read in each, whichever was read
+// first. Which accessors those hold is declared, so any checker reads them alike, and the program carries no value in
+// such a file, so the part holds no road.
+func outsidePart(classes []copyClass) copyPart {
+	sortByPath(classes)
+	return copyPart{classes: classes}
+}
+
+// sortByPath orders classes by their files' paths, those of one file kept in the order they are written. A finding
+// names the first class a copy admits, so the order can't be the one the program loaded its files in, which moves with
+// no file's text and is in no key of the rule's.
+func sortByPath(classes []copyClass) {
+	slices.SortStableFunc(classes, func(one copyClass, other copyClass) int {
+		return strings.Compare(one.file, other.file)
+	})
 }
 
 // classInstanceType is the instance type of a class declaration or expression as declared, with its own type
@@ -193,7 +227,7 @@ func classInstanceAtConstraints(typeChecker *checker.Checker, class *ast.Node) *
  * imports resolved to (import_closure.Fingerprint), and each installed package's manifest by its directory and text
  * (rule.InstalledPackageManifestsFingerprint): any edit to a file, a site in a file no copy imports among them, moves
  * it, and so does an import that starts to resolve elsewhere with no file's text changed. An unchanged program replays.
- * The closure's hash holds the order the files load in too, which no verdict follows (accessorCandidatesOf). The
+ * The closure's hash holds the order the files load in too, which no verdict follows (sortByPath). The
  * default library is in every findings key already. The rule takes no options, so none reach it.
  */
 func prototypeMemberCopyFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
