@@ -39,6 +39,11 @@ func init() {
 			docs.Reset()
 			embedDocs.Put(docs)
 		}()
-		return markdown.Format(text, options, TextToDoc(options, docs))
+		if opensWithRule(text) {
+			return markdown.Format(text, options, TextToDoc(options, docs))
+		}
+		return refusingFrontMatter(text, TextToDoc(options, docs), func(textToDoc printing.TextToDoc) (string, error) {
+			return markdown.Format(text, options, textToDoc)
+		})
 	})
 }

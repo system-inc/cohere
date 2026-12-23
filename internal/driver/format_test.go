@@ -393,6 +393,11 @@ func TestTheNativeFormattersParseErrorsAreRecognized(test *testing.T) {
 		"a.json":       "{ \"a\": }\n",
 		"package.json": "{ \"a\": 1, // comments are not allowed in json-stringify\n}\n",
 		"a.graphql":    "query { a(b: ) }\n",
+		"a.css":        ".a {\n",
+		"a.yaml":       "a: [1\n",
+		"a.md":         "---\ntitle: [1\n---\n\nText.\n",
+		// TypeScript's syntax, which a JavaScript file can't hold, is the file's to fix and no bug of the formatter's.
+		"typed.js": "const a: number = 1;\n",
 	} {
 		_, formatError := formatter.Format(fileName, malformed)
 		if formatError == nil {

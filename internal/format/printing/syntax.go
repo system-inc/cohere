@@ -1,6 +1,9 @@
 package printing
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // Syntax marks err as the source failing to parse, keeping its message.
 //
@@ -12,7 +15,32 @@ func Syntax(sourceError error) error {
 	if sourceError == nil {
 		return nil
 	}
-	return syntaxError{sourceError}
+	return SyntaxAt(sourceError, SyntaxFailure{Reason: sourceError.Error()})
+}
+
+// SyntaxAt is Syntax for a parser that says where it stopped, so whoever reports the file can name the line.
+func SyntaxAt(sourceError error, failure SyntaxFailure) error {
+	return syntaxError{error: sourceError, failure: failure}
+}
+
+// SyntaxAtOffset is SyntaxAt for a parser that knows its place as a byte offset in text, the column counted in bytes.
+func SyntaxAtOffset(sourceError error, reason string, text string, offset int) error {
+	before := text[:min(max(offset, 0), len(text))]
+	return SyntaxAt(sourceError, SyntaxFailure{
+		Reason: reason,
+		Line:   strings.Count(before, "\n") + 1,
+		Column: len(before) - strings.LastIndexByte(before, '\n'),
+	})
+}
+
+// SyntaxFailureOf is what the outermost mark on err, or on anything it wraps, says of the failure, and whether err was
+// marked at all.
+func SyntaxFailureOf(candidateError error) (SyntaxFailure, bool) {
+	var marked syntaxError
+	if !errors.As(candidateError, &marked) {
+		return SyntaxFailure{}, false
+	}
+	return marked.failure, true
 }
 
 // IsSyntax reports whether err, or anything it wraps, was marked by Syntax.

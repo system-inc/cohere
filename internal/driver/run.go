@@ -1450,10 +1450,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 		// A run whose verdict is formatting alone counts every file it could not read: an empty scope from
 		// a failed walk, or a file the formatter declined because it does not parse, or broke on, would
-		// otherwise read as a clean tree. Other runs leave those that do not parse to the phases that report them, and
-		// say the ones the formatter broke on (reportFormatFailures).
+		// otherwise read as a clean tree. Other runs say the ones the formatter broke on (reportFormatFailures), and
+		// those that do not parse once the types phase has said which it reports (reportUnparsed).
 		if *formatOnly {
-			findings += reportFormatOnly(invocation, invocation.streams.output, fixSummary, scope, recordUniverse)
+			findings += reportFormatOnly(invocation, invocation.streams.output, fixSummary, scope, recordUniverse,
+				formatter)
 		} else {
 			findings += reportFormatFailures(invocation, invocation.streams.output, fixSummary, formatter)
 		}
@@ -1557,6 +1558,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 	// Phase 3: types. This is the phase that bails alone and loudly.
 	if !runTypes {
+		findings += reportUnparsed(invocation, invocation.streams.output, nil)
 		report.record(phaseTypes, outcomeSkipped, 0, "not requested")
 	} else {
 		typesStart := time.Now()
@@ -1592,7 +1594,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// One finding per type error, however many programs found it, each naming the runtimes that did.
 		typeFindings := mergeTypeFindings(typeFindingsOf(graph, typeDiagnostics), runtimeChecks.checks)
 		printTypeFindings(invocation, missingInputs, typeFindings, typeErrorFiles)
-		findings += len(typeFindings)
+		findings += len(typeFindings) + reportUnparsed(invocation, invocation.streams.output, typeErrorFiles)
 		invocation.summary.TypeErrors += len(typeFindings)
 
 		// Counted among the files reported on: the check covers the whole program whatever the scope.

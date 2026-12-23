@@ -36,6 +36,8 @@ func init() {
 			docs.Reset()
 			embedDocs.Put(docs)
 		}()
-		return css.Format(text, options, TextToDoc(options, docs))
+		return refusingFrontMatter(text, TextToDoc(options, docs), func(textToDoc printing.TextToDoc) (string, error) {
+			return css.Format(text, options, textToDoc)
+		})
 	})
 }
