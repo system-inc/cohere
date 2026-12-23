@@ -76,11 +76,12 @@ note() {
     rm -f "$notes"
 }
 
-# jobs_of prints the run's latest jobs whose names open with $2: each one's id and how many steps it ran. Replaced in
-# check.
+# jobs_of prints the run's jobs whose names open with $2, from every attempt, the newest first: each one's id and how
+# many steps it ran. Replaced in check.
 jobs_of() {
-    gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?filter=latest&per_page=100" \
-        --jq ".jobs[] | select(.name | startswith(\"$2\")) | [.id, (.steps | length)] | @tsv"
+    gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?filter=all&per_page=100" \
+        --jq ".jobs[] | select(.name | startswith(\"$2\")) | [.run_attempt, .id, (.steps | length)] | @tsv" |
+        sort -rn | cut -f2-
 }
 
 # notices_of prints what GitHub annotated the job with. Replaced in check.
@@ -90,10 +91,22 @@ notices_of() {
 
 # never_ran holds when the run has the job, it ran no step, and GitHub's own notice says no runner took it, which is
 # how release-retry.sh tells the same thing. A job that was skipped, or that ran and failed, carries no such notice.
+# Running one job of a run again copies the others into the new attempt under new ids and without their notices, so a
+# job with neither a step nor a notice says nothing, and the attempt before it is read: 0.2.1596's page called an install
+# that never got a Mac cancelled, after another job was run again.
 never_ran() {
-    local job="" steps
-    read -r job steps < <(jobs_of "$1" "$2") || true
-    [ -n "$job" ] && [ "$steps" -eq 0 ] && notices_of "$job" | grep -q "was not acquired by Runner"
+    local job steps notices
+    while read -r job steps; do
+        if [ "$steps" -ne 0 ]; then
+            return 1
+        fi
+        notices=$(notices_of "$job")
+        if [ -n "$notices" ]; then
+            [[ "$notices" == *"was not acquired by Runner"* ]]
+            return
+        fi
+    done < <(jobs_of "$1" "$2")
+    return 1
 }
 
 # without_warnings prints notes read on standard input with every warning and note this script wrote for the version
@@ -202,7 +215,8 @@ check() {
         got=ran
         if (
             jobs_of() { printf '%b' "$row"; }
-            notices_of() { echo "$notice"; }
+            # Job 8 is a copy, with no notice of its own.
+            notices_of() { [ "$1" = 8 ] || echo "$notice"; }
             row=$3 notice=$4
             never_ran 1 installed-on-apple-silicon
         ); then
@@ -218,6 +232,10 @@ check() {
     expect_ran "a job that ran and failed" ran "7\t4\n" "Process completed with exit code 1."
     expect_ran "a job cancelled before it started" ran "7\t0\n" "The run was canceled by @someone."
     expect_ran "a run with no such job" ran "" "$notice"
+    expect_ran "a copy of a job no runner took" never "8\t0\n7\t0\n" "$notice"
+    expect_ran "a copy of a job cancelled by hand" ran "8\t0\n7\t0\n" "The run was canceled by @someone."
+    expect_ran "a job that ran, after one no runner took" ran "9\t4\n7\t0\n" "$notice"
+    expect_ran "a job with no notice in any attempt" ran "8\t0\n" "$notice"
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
