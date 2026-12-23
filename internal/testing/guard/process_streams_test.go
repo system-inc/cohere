@@ -216,11 +216,6 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/packaging/swift_package.go: readSwiftTreeState: exec.Command(\"git\")'s PATH lookup": bareNames,
 
-	"internal/release/packaging/swift_package.go: requireArchitecture: exec.Command(\"lipo\")'s PATH lookup": bareNames,
-
-	"internal/release/packaging/swift_package.go: requireMinimumMacOs: " +
-		"exec.Command(\"vtool\")'s PATH lookup": bareNames,
-
 	"internal/release/packaging/swift_package.go: swiftCommand: exec.Command(\"swift\")'s PATH lookup": bareNames,
 
 	"internal/release/packaging/swift_resolved.go: SwiftResolvedArguments: os.Getenv(SwiftResolvedVariable)": beneath,
