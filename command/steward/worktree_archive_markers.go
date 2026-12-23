@@ -31,7 +31,7 @@ import (
 // times or to spare a look, and one that can't be read has the worktree looked at, never taken.
 
 // stewardPartialMarker is the file in a worktree's own git directory that says it holds only part of an archive:
-// written before the first of the archive's files is put in it or taken out of it, and removed after the last.
+// written before the first of the archive's files is put in it, and removed after the last.
 const stewardPartialMarker = "steward-partial"
 
 // settledMarker is the file beside an archive's manifest that says its draft isn't owed to its name any more.
@@ -46,8 +46,8 @@ const stewardLeftMarker = "steward-left"
 // stewardKeepMarker is the file in a worktree's own git directory that keeps it standing: why.
 const stewardKeepMarker = "steward-keep"
 
-// partialWorktree is what stewardPartialMarker holds: the archive's folder, and which attempt at putting it back or
-// taking its worktree out was under way.
+// partialWorktree is what stewardPartialMarker holds: the archive's folder, and which attempt at bringing it back was
+// under way.
 type partialWorktree struct {
 	Archive string `json:"archive"`
 	Attempt string `json:"attempt"`
@@ -190,7 +190,7 @@ func checkWhole(mainCheckout string, path string) error {
 // old place would share its git directory with the copy restored there. steward removes neither.
 func partialSaid(mainCheckout string, path string, folder string) string {
 	name := filepath.Base(filepath.Dir(folder))
-	said := fmt.Sprintf("%s holds only part of the archive %s: putting it back, or taking it out, stopped partway. "+
+	said := fmt.Sprintf("%s holds only part of the archive %s: bringing it back stopped partway. "+
 		"The archive holds all of the draft.", path, folder)
 	aside := path
 	if worktreeName(path) == name {

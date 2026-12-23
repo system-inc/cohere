@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,17 +46,15 @@ import (
 //     (proveCheckout). Refuses on any difference.
 //  7. Look at it and read it again, steps 2 and 3, and compare (checkUnchanged). Refuses when anything changed, or
 //     somebody kept it, while the archive was being proven. Then the making folder is renamed into its place.
-//  8. Mark the worktree as holding only part of its archive (markPartial), so one a stopped run leaves with its files
-//     half deleted is never read as clean.
-//  9. Take it out, its own copy of a submodule before the worktree itself (clearArchived, takeOutWorktree). In each,
-//     delete by name the untracked files the archive holds, each only while its mode and bytes still match, then
-//     check that none is left and that the patch is still the archived one. Only then does git remove it, with
-//     `--force` only when there is a patch. A mismatch puts back what was deleted, and the archive stays too.
+//  8. Take it out in one step, its own copies of submodules with it (takeOutWorktree, worktreeRemoval). Once it is out
+//     of its place, where nobody reaches it by its path, look at it a last time (stillAsArchived): each head, the mode
+//     and bytes of every untracked file, that no other is there, the patch, and that git was told to pass nothing by.
+//     Anything that isn't as archived puts it back whole, and the archive stays too. Only then is it deleted.
 //
 // An archive leaves out what git ignores in the caches (unarchivedCaches), and two things more. A commit that only a
-// reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And anything written in
-// the worktree between the last check of step 9 and git's removal right after it is lost: no lock keeps a program out
-// of a folder, so that gap can be made short and not closed.
+// reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And anything a
+// program that stands in the worktree writes after the last look of step 8 is lost: no lock keeps a program out of a
+// folder it is in already, so that gap can be made short and not closed.
 
 // worktreeArchivedAfter is how long a worktree stands with nobody in it and nothing in it touched before it is
 // archived.
@@ -116,6 +113,7 @@ func archiveNamedWorktree(arguments []string) int {
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
+	finishRemovals(mainCheckout)
 	if registered, registeredError := isWorktreeOf(mainCheckout, path); registeredError != nil || !registered {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to archive%s\n", name, path,
 			unlessNil(registeredError))
@@ -249,7 +247,7 @@ func archiveWorktree(mainCheckout string, base string, path string, room archive
 	if makeError := os.MkdirAll(making, 0o700); makeError != nil {
 		return "", makeError
 	}
-	archive, writeError := writeArchive(making, worktreeArchive{Name: name, Archived: now, Branch: branch},
+	_, writeError := writeArchive(making, worktreeArchive{Name: name, Archived: now, Branch: branch},
 		checkouts, room)
 	if writeError != nil {
 		return "", errors.Join(writeError, removeMakingFolder(making))
@@ -264,7 +262,7 @@ func archiveWorktree(mainCheckout string, base string, path string, room archive
 	if flushError := flushToDisk(filepath.Dir(place)); flushError != nil {
 		return "", flushError
 	}
-	if takeOutError := takeOutArchived(mainCheckout, path, place, archive, checkouts); takeOutError != nil {
+	if takeOutError := takeOutWorktree(mainCheckout, path, stillAsArchived(checkouts)); takeOutError != nil {
 		return "", fmt.Errorf("its archive is kept, at %s: %w", place, takeOutError)
 	}
 	return place, nil
@@ -340,122 +338,62 @@ func checkoutsDiffer(before []standingCheckout, now []standingCheckout) error {
 	return nil
 }
 
-// takeOutArchived takes out the worktree at path, whose archive at place is proven, each checkout cleared of what the
-// archive holds first (clearArchived). From before the first deletion it is marked as holding only part of the archive,
-// a marker that goes with it. When it can't be taken out, what it had deleted is put back from the archive, and the
-// marker cleared once it holds everything again.
-func takeOutArchived(mainCheckout string, path string, place string, archive worktreeArchive,
-	checkouts []standingCheckout) error {
-	if _, markError := markPartial(path, place); markError != nil {
-		return markError
-	}
-	var clearError error
-	code := takeOutWorktree(mainCheckout, path, func(directory string) (bool, error) {
-		index := slices.IndexFunc(checkouts, func(checkout standingCheckout) bool {
-			return checkout.directory == directory
-		})
-		if index < 0 {
-			clearError = fmt.Errorf("%s was never read", directory)
-			return false, clearError
+// stillAsArchived is the last look at a worktree whose archive is proven: whether each of checkouts, the worktree
+// first, is where it was moved to as it was read.
+func stillAsArchived(checkouts []standingCheckout) func(moved string) error {
+	return func(moved string) error {
+		for _, checkout := range checkouts {
+			checkout.directory = filepath.Join(moved, filepath.FromSlash(checkout.path))
+			if asReadError := checkout.stillAsRead(); asReadError != nil {
+				return asReadError
+			}
 		}
-		changed := false
-		changed, clearError = clearArchived(checkouts[index])
-		return changed, clearError
-	})
-	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
 		return nil
 	}
-	stopped := clearError
-	if stopped == nil {
-		stopped = fmt.Errorf("git left %s standing, exit %d, as said above", path, code)
-	}
-	putBackError := putBackArchived(mainCheckout, path, place, archive)
-	if putBackError == nil && clearError == nil {
-		// git was let at its files and stopped, so what it had removed by then is told only by reading them all.
-		putBackError = checkoutsStand(checkouts)
-	}
-	if putBackError == nil {
-		putBackError = clearPartial(path)
-	}
-	if putBackError != nil {
-		return fmt.Errorf("%w; putting back what was taken out of it failed: %w; %s", stopped, putBackError,
-			partialSaid(mainCheckout, path, place))
-	}
-	return stopped
 }
 
-// checkoutsStand is why a checkout that holds work doesn't stand as it was read, or nil when each does.
-func checkoutsStand(checkouts []standingCheckout) error {
-	for _, checkout := range checkouts {
-		if !checkout.holdsWork {
-			continue
-		}
-		now, readError := readCheckout(checkout.directory)
-		if readError != nil {
-			return readError
-		}
-		if differError := readingsDiffer(checkout.reading, now); differError != nil {
-			return differError
-		}
-	}
-	return nil
-}
-
-// clearArchived deletes, by name, each untracked file of checkout the archive holds, and reports whether git needs
-// `--force` to remove what is left, which it does when tracked files hold changes.
-//
-// Forcing is safe here and nowhere else: git's own refusal is there to keep changes nobody has saved, and every change
-// left at that moment is in an archive proven to restore it. The head is the archived one, no untracked file is left,
-// and the patch of the tracked files, read again after the last deletion, equals the archived patch byte for byte, with
-// no file in it git was told to pass by.
-// Where there is no patch git is not forced, and looks once more itself.
-func clearArchived(checkout standingCheckout) (bool, error) {
+// stillAsRead is why the checkout isn't as it was read, or nil when its head, its untracked files' modes and bytes, and
+// the patch of its tracked files are the same, no other file is there, and git was told to pass nothing by.
+func (checkout standingCheckout) stillAsRead() error {
 	head, headError := gitOutput(checkout.directory, "rev-parse", "HEAD")
 	if headError != nil {
-		return false, headError
+		return headError
 	}
 	if head != checkout.reading.head {
-		return false, fmt.Errorf("%s moved to %s as it was being taken out", checkout.directory, shortCommit(head))
+		return fmt.Errorf("%s moved to %s as it was being taken out", checkout.directory, shortCommit(head))
 	}
-	root, rootError := os.OpenRoot(checkout.directory)
-	if rootError != nil {
-		return false, rootError
+	untracked, untrackedError := untrackedFiles(checkout.directory)
+	if untrackedError != nil {
+		return untrackedError
 	}
-	// Ignored: closing the folder loses nothing.
-	defer root.Close()
 	for _, name := range checkout.reading.untracked {
 		standing, readError := fileReading(filepath.Join(checkout.directory, filepath.FromSlash(name)))
 		if readError != nil {
-			return false, readError
+			return readError
 		}
 		if standing != checkout.reading.files[name] {
-			return false, fmt.Errorf("%s changed as its worktree was being taken out", name)
-		}
-		if removeError := root.Remove(filepath.FromSlash(name)); removeError != nil {
-			return false, removeError
+			return fmt.Errorf("%s changed as its worktree was being taken out", name)
 		}
 	}
-	appeared, untrackedError := untrackedFiles(checkout.directory)
-	if untrackedError != nil {
-		return false, untrackedError
-	}
-	if len(appeared) > 0 {
-		return false, fmt.Errorf("%s appeared as its worktree was being taken out", appeared[0])
+	for _, name := range untracked {
+		if !slices.Contains(checkout.reading.untracked, name) {
+			return fmt.Errorf("%s appeared as its worktree was being taken out", name)
+		}
 	}
 	links, linksError := project.GitlinksOf(checkout.directory)
 	if linksError != nil {
-		return false, linksError
+		return linksError
 	}
 	patch, patchError := checkoutPatch(checkout.directory, links)
 	if patchError != nil {
-		return false, patchError
+		return patchError
 	}
 	if !bytes.Equal(patch, checkout.reading.patch) {
-		return false, fmt.Errorf("a tracked file of %s changed as it was being taken out", checkout.directory)
+		return fmt.Errorf("a tracked file of %s changed as it was being taken out", checkout.directory)
 	}
-	// The patch leaves out an edit git was told to pass by since the last look.
+	// The patch leaves out an edit git was told to pass by since the last look, and a pin staged since.
 	if passedByError := checkNothingPassedBy(checkout.directory); passedByError != nil {
-		return false, passedByError
+		return passedByError
 	}
-	return len(patch) > 0, nil
+	return checkNothingStagedAlone(checkout.directory)
 }

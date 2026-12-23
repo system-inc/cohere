@@ -406,22 +406,20 @@ func archivesOwed(archives string, name string) (int, int, error) {
 	return len(stored), owed, readError
 }
 
-// A run stopped between deleting a worktree's untracked files and git's removal leaves it clean and at main without its
-// draft, which only its archive holds then. It is refused as a half-restored one is, and the archive brings the draft
-// back. Here a git standing in for the machine's holds steward at that moment, and the test stops it.
-func TestARunStoppedAsItTookAWorktreeOutIsNeverReadAsClean(test *testing.T) {
+// A steward killed as it takes an archived worktree out leaves the draft whole: here a git standing in for the
+// machine's holds it at the first git after the worktree is out of its place, and the test kills it there. The next
+// steward puts the worktree back with everything in it, and it is a draft like any other, never moved to main as if it
+// were clean.
+func TestAStewardKilledAsItTakesADraftOutLeavesItWhole(test *testing.T) {
 	test.Parallel()
 	fixture := newArchiveFixture(test)
-	fixture.makeNamedWorktrees("draft")
-	path := fixture.namedWorktreePath("draft")
-	draft := filepath.Join(path, "notes", "draft.txt")
-	writeFixtureFile(test, draft, "work in progress\n")
+	path := fixture.makeDraft("draft")
+	before := fixture.readBefore(path)
 	fixture.ageWhole(path, 8*24*time.Hour)
 	whole := fixture.environment
 	held := filepath.Join(test.TempDir(), "held")
-	fixture.standInGit("*) for place in '" + filepath.Join(fixture.archives, "draft") + "'/2*; do if [ -d " +
-		"\"$place\" ] && [ ! -f '" + draft + "' ]; then : > '" + held + "'; while [ -f '" + held +
-		"' ]; do sleep 0.05; done; exit 1; fi; done ;;")
+	fixture.standInGit("*) if [ ! -e '" + path + "' ]; then : > '" + held + "'; while [ -f '" + held +
+		"' ]; do sleep 0.05; done; exit 1; fi ;;")
 	archiving := exec.Command(fixture.wrapper, "worktree", "archive", "draft")
 	archiving.Dir, archiving.Env = fixture.repository, fixture.environment
 	if startError := archiving.Start(); startError != nil {
@@ -430,7 +428,8 @@ func TestARunStoppedAsItTookAWorktreeOutIsNeverReadAsClean(test *testing.T) {
 	// A readiness wait: the bound is only for a steward that never gets there.
 	for deadline := time.Now().Add(5 * time.Minute); !exists(held); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			test.Error("steward never came to git with the file deleted")
+			test.Error("waited 5 minutes for steward to ask git anything with the draft out of its place, and it " +
+				"never did")
 			break
 		}
 	}
@@ -438,20 +437,17 @@ func TestARunStoppedAsItTookAWorktreeOutIsNeverReadAsClean(test *testing.T) {
 	// Ignored: a killed process waits as an error.
 	_ = archiving.Wait()
 	// The stand-in still held ends once its file is gone.
-	if stopError := errors.Join(killError, os.Remove(held)); stopError != nil || exists(draft) {
-		test.Fatalf("steward wasn't stopped with the file deleted (%v)", stopError)
+	if stopError := errors.Join(killError, os.Remove(held)); stopError != nil || exists(path) {
+		test.Fatalf("steward wasn't killed with the draft out of its place (%v)", stopError)
 	}
 	fixture.environment = whole
 	_, said, code := fixture.namedWorktree(fixture.repository, "draft")
-	if code != 2 || !strings.Contains(said, "holds only part of the archive "+filepath.Join(fixture.archives,
-		"draft")) {
-		test.Errorf("a worktree left without its draft was moved, exit %d, want 2 naming the archive:\n%s", code,
+	if code != 2 || !strings.Contains(said, worktreePrefix+"draft back, whole") ||
+		!strings.Contains(said, "has changes or untracked files") {
+		test.Errorf("asking for the draft exited %d, want 2, put back and then refused for its changes:\n%s", code,
 			said)
 	}
-	listed, _, _ := fixture.namedWorktree(fixture.repository, "list")
-	if !strings.Contains(listed, "holds only part of the archive ") {
-		test.Errorf("the list doesn't say the worktree holds only part of its draft:\n%s", listed)
-	}
+	fixture.leftWhole(path, before, said)
 }
 
 // A restore stopped after its last file was in place and its archive settled, and before its marker was cleared, left a

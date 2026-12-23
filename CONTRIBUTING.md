@@ -248,6 +248,9 @@ the fetch fails, since main moves only through GitHub's merge queue and the chec
 falls behind. The checkout of main's own TypeScript is never moved or linked. A name is per hand, not per
 member, so a lead fanning out several hands at once gives each its own, such as `system_cohere_tools_1`.
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
+A worktree steward removes is whole or gone: it is moved out of its place in one rename, into
+`.cohere-wt-leaving` beside it, and deleted there (`command/steward/worktree_removal.go`). When that was
+stopped, the next `steward worktree` puts it back or finishes it, and `worktree list` says so.
 Each of these also refuses a worktree with a file git was told to pass changes by in, `skip-worktree` or
 `assume-unchanged`, as a sparse checkout has: an edit to one shows in no status, and git's own removal takes it.
 Before it makes a new one, it retires up to three named worktrees whose work has landed, by patch id, so a

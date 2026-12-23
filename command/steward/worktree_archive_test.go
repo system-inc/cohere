@@ -691,9 +691,9 @@ func TestAWorktreeHoldingWhatNoArchiveWouldStandsAndSaysWhy(test *testing.T) {
 	fixture.archive("cached")
 }
 
-// A file changed after steward's last reading of its worktree, and before steward deletes it, is never deleted
-// (#51bjpvt): here a git standing in for the machine's writes an untracked file as soon as the proven archive is in its
-// place. The change stays, and the file steward had deleted by then is put back.
+// A file changed after steward's last reading of its worktree, and before the worktree is out of its place, is never
+// deleted (#51bjpvt): here a git standing in for the machine's writes an untracked file as soon as the proven archive
+// is in its place. The last look finds it, and the worktree goes back with the change and every other file.
 func TestAFileChangedRightBeforeItsDeletionStays(test *testing.T) {
 	test.Parallel()
 	fixture := newArchiveFixture(test)
