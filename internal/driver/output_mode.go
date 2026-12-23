@@ -165,11 +165,11 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	}
 	if session := invocation.runCache; session != nil {
 		summary.Cache.MissReason = session.missed
-		if session.caches != nil {
-			summary.Cache.FindingsMissReason = session.caches.findingsMissed
-			if summary.Cache.FindingsMissReason == "" {
-				summary.Cache.FindingsMissReason = session.caches.findings.Misses()
-			}
+	}
+	if caches := invocation.baseCaches(); caches != nil && caches.findings != nil {
+		summary.Cache.FindingsMissReason = caches.findingsMissed
+		if summary.Cache.FindingsMissReason == "" {
+			summary.Cache.FindingsMissReason = caches.findings.Misses()
 		}
 	}
 	// Decided here, once the phases are known, and kept: a replay prints this count rather than judging the
