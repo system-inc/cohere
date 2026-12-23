@@ -119,7 +119,8 @@ const maximumDepth = 8
 //	                        source first instantiated in the target's context, as tsc relates them
 //	objects                 each property of the target the source also has, by name, mutable unless
 //	                        the target's property is readonly; methods are skipped, unless Methods asks
-//	                        for them, when a target method pairs as a function, never a mutable slot
+//	                        for them, when a target method pairs as a function, never a mutable slot; so
+//	                        is a class's `declare readonly` field nothing creates (isNeverCreated)
 //	unions                  a source union pairs each member; a target union pairs the members the
 //	                        source is assignable to, and passes when any one of them passes
 //	intersections           a target intersection pairs its array, tuple and container members with
@@ -248,6 +249,9 @@ type Walker struct {
 	// reach is what the walks of this file have worked out of each type they asked about: how many steps it is from an
 	// indexed access. See reachesIndexedAccess.
 	reach map[*checker.Type]reachKnown
+
+	// uncreated is whether each class's `declare` field asked about is one no instance has. See isNeverCreated.
+	uncreated map[uncreatedKey]bool
 
 	// sitesNode is the node whose sites are in sites: the first rule to reach a node finds them, and the
 	// others listening there read them. See Listeners.
@@ -840,7 +844,7 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 		readonly := checker.CheckerIsReadonlySymbol(walker.typeChecker, property) ||
 			(isConstructor && property.Name() == "prototype")
 		sourceProperty := checker.CheckerGetPropertyOfType(walker.typeChecker, source, property.Name())
-		if sourceProperty == nil {
+		if sourceProperty == nil || (readonly && walker.isNeverCreated(source, sourceProperty)) {
 			continue
 		}
 		step := Step{Kind: StepProperty, Name: property.Name(), Index: -1}
