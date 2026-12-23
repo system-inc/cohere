@@ -44,12 +44,13 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 			source: "globalThis['Date'] = class {} as unknown as DateConstructor;",
 			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis['Date']"}},
 		},
+		// Longer than the `Reflect.set` row below, since the shortest reported source is the rule's published example.
 		"an assignment through globalThis and a cast": {
-			source: "(globalThis.Date as unknown) = class {};",
+			source: "(globalThis.Date as unknown) = class FakeDate {};",
 			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
 		},
 		"an assignment through globalThis by a string key and a cast": {
-			source: "(globalThis['Date'] as unknown) = class {};",
+			source: "(globalThis['Date'] as unknown) = class FakeDate {};",
 			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis['Date']"}},
 		},
 		"an assignment to a function's prototype through a cast": {
