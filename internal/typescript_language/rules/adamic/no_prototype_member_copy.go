@@ -155,14 +155,16 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 		_ rule.Given[rule.NoOptions],
 		asked []byte,
 	) ([sha256.Size]byte, bool) {
-		return answerAgain(asked, newProgramCopyAnswers(ruleContext))
+		return answerAgain(asked, newProgramCopyAnswers(ruleContext.Program, ruleContext.KeptParts,
+			ruleContext.ReadEachFile, ruleContext.ComponentFingerprint))
 	},
 
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
 			return nil
 		}
-		copies := newPrototypeMemberCopies(ruleContext)
+		copies := newPrototypeMemberCopies(ruleContext.TypeChecker, newProgramCopyAnswers(ruleContext.Program,
+			ruleContext.KeptParts, ruleContext.ReadEachFile, ruleContext.ComponentFingerprint))
 		if ruleContext.KeptParts != nil {
 			// Said of every file, one with no copy too, since a file that never says what it asked is judged on every run.
 			ruleContext.KeptParts.WhenJudged(ruleContext.SourceFile, copies.questions.kept)
@@ -232,7 +234,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindCallExpression: func(node *ast.Node) {
-				if libraryFunction(copies.typeChecker, copies.program, node.Expression(),
+				if libraryFunction(copies.typeChecker, ruleContext.Program, node.Expression(),
 					[]string{"assign"}) != "ObjectConstructor.assign" {
 					return
 				}

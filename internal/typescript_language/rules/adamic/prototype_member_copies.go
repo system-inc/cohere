@@ -59,15 +59,14 @@ type prototypeMemberCopies struct {
 	recordsRead map[*ast.Node]bool
 }
 
-// newPrototypeMemberCopies is the judgment of the file ruleContext is on, with nothing kept yet.
-func newPrototypeMemberCopies(ruleContext rule.Context) *prototypeMemberCopies {
-	answers := newProgramCopyAnswers(ruleContext)
+// newPrototypeMemberCopies is a file's judgment with nothing asked yet, over what answers its questions.
+func newPrototypeMemberCopies(typeChecker *checker.Checker, answers *programCopyAnswers) *prototypeMemberCopies {
 	return &prototypeMemberCopies{
-		typeChecker: ruleContext.TypeChecker,
-		program:     ruleContext.Program,
-		questions:   newCopyQuestions(answers, ruleContext.KeptParts != nil),
+		typeChecker: typeChecker,
+		program:     answers.program,
+		questions:   newCopyQuestions(answers, answers.kept != nil),
 		answers:     answers,
-		names:       newFlowTypeNames(ruleContext.TypeChecker, ruleContext.Program),
+		names:       newFlowTypeNames(typeChecker, answers.program),
 		instances:   map[*ast.Node]*checker.Type{},
 		assignable:  map[[2]any]bool{},
 		plain:       map[plainFunction]bool{},

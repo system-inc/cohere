@@ -192,14 +192,20 @@ type programCopyAnswers struct {
 	index *copyIndex
 }
 
-// newProgramCopyAnswers answers for the file ruleContext is on.
-func newProgramCopyAnswers(ruleContext rule.Context) *programCopyAnswers {
+// newProgramCopyAnswers answers for one file by its rule.Context: the program, what the run keeps, ReadEachFile and
+// ComponentFingerprint. They are handed on without the context so each read of the program is named in the rule.
+func newProgramCopyAnswers(
+	program rule.Program,
+	kept rule.KeptParts,
+	readEachFile func(reads *rule.FileReads),
+	componentFingerprint func(sourceFile *ast.SourceFile) [sha256.Size]byte,
+) *programCopyAnswers {
 	return &programCopyAnswers{
-		program:              ruleContext.Program,
-		kept:                 ruleContext.KeptParts,
-		readEachFile:         ruleContext.ReadEachFile,
-		componentFingerprint: ruleContext.ComponentFingerprint,
-		packages:             &packageReach{program: ruleContext.Program},
+		program:              program,
+		kept:                 kept,
+		readEachFile:         readEachFile,
+		componentFingerprint: componentFingerprint,
+		packages:             &packageReach{program: program},
 	}
 }
 
