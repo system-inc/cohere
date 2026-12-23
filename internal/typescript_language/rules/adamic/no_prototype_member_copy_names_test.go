@@ -115,27 +115,20 @@ func indexContents(test *testing.T, files map[string]string, build indexBuild) s
 		lines = append(lines, written)
 	}
 	walkProbe(test, graph, func(ruleContext rule.Context) {
-		byName := accessorClassesOf(ruleContext.Program, ruleContext.TypeChecker)
-		classes := map[*ast.Node]string{}
-		for member, holding := range byName {
+		flow := flowAdmissionsOf(ruleContext.Program, ruleContext.TypeChecker, ruleContext.ReadEachFile)
+		for member, holding := range flow.classes {
 			for place, class := range holding {
-				classes[class.declaration] = class.name
 				line("member", member, place, class.name)
 			}
 		}
-		flow := flowAdmissionsOf(ruleContext.Program, classes, ruleContext.ReadEachFile)
-		for key, sites := range flow.bySource {
-			for _, site := range sites {
-				for _, target := range site.targets {
-					line("site", key, target)
-				}
+		for key, targets := range flow.roads {
+			for _, target := range targets {
+				line("site", key, target)
 			}
 		}
-		for class, sites := range flow.seeds {
-			for _, site := range sites {
-				for _, target := range site.targets {
-					line("seed", class, target)
-				}
+		for class, targets := range flow.seeds {
+			for _, target := range targets {
+				line("seed", class, target)
 			}
 		}
 		for _, key := range flow.narrowedFromAnything {
