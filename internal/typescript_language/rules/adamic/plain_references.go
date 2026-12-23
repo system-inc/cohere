@@ -2,20 +2,10 @@ package adamic
 
 import (
 	"slices"
-	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
-
-// reactWrapperNames are React's functions whose argument is a component and whose result is one, which a props
-// origin's references may pass through (Adamic's second ruling on #bhn8acw, origin 1), each matched with its package by
-// the call's resolved declaration.
-var reactWrapperNames = []string{"memo", "forwardRef", "lazy"}
-
-// reactPackageNames are the packages declaring React's own wrappers.
-var reactPackageNames = []string{"react", "@types/react"}
 
 // plainReferences is a file's judgment of origins decided by references, for adamic/no-prototype-member-copy: whether
 // a function React alone renders, a function the program alone calls, or a record only ever read makes a value plain.
@@ -24,55 +14,15 @@ type plainReferences struct {
 	*prototypeMemberCopies
 }
 
-// referenceIndexes holds, for one program, every identifier its own source files write, by text. A plain origin of
-// adamic/no-prototype-member-copy is decided by every reference to a function or a record, which any file may hold, so
-// the index is read from every file, once per program, from what is written alone.
-var referenceIndexes struct {
-	sync.Mutex
-	program        rule.ProgramIdentity
-	identifiers    map[string][]*ast.Node
-	defaultImports []*ast.Node
-	made           bool
-}
-
-// writtenReferences is the program's reference index: every identifier its own source files write, by text, and
-// every default import's name, which may name its export anything. The default library's and installed packages'
-// files are left out, since no reference a body makes sits there.
-func writtenReferences(program rule.Program) (map[string][]*ast.Node, []*ast.Node) {
-	cache := &referenceIndexes
-	cache.Lock()
-	defer cache.Unlock()
-	if !cache.made || cache.program != program.Identity() {
-		identifiers := map[string][]*ast.Node{}
-		var defaultImports []*ast.Node
-		for _, sourceFile := range program.SourceFiles() {
-			if sourceFile.IsDeclarationFile || rule.IsSourceFileDefaultLibrary(program, sourceFile) ||
-				program.IsSourceFileFromExternalLibrary(sourceFile) {
-				continue
-			}
-			var visit func(node *ast.Node) bool
-			visit = func(node *ast.Node) bool {
-				if node.Kind == ast.KindIdentifier {
-					identifiers[node.Text()] = append(identifiers[node.Text()], node)
-					if node.Parent != nil && node.Parent.Kind == ast.KindImportClause {
-						defaultImports = append(defaultImports, node)
-					}
-				}
-				node.ForEachChild(visit)
-				return false
-			}
-			sourceFile.AsNode().ForEachChild(visit)
-		}
-		cache.program, cache.identifiers, cache.defaultImports, cache.made = program.Identity(), identifiers,
-			defaultImports, true
-	}
-	return cache.identifiers, cache.defaultImports
-}
-
-// referencesTo is every identifier of the program that refers to declaration, the declaration's own name left out:
-// one written with its name, and one written with a name an import, a default import or an export specifier gives
-// it, followed until no new name appears. Each candidate is resolved through the checker, its alias followed, and
-// counts when the symbol it names declares declaration.
+/*
+ * referencesTo is every identifier that refers to declaration, its own name left out, each resolved through the checker
+ * past any alias. Its askers ask only of what no other module can name but by an export the module writes apart from the
+ * declaration, `export { merged }`: a parameter's binding, or a function or a const with no `export` of its own. That
+ * export is a reference too, one no asker allows, so the file that declares it answers for the whole program, by the
+ * one name it has there.
+ *
+ * A global script's name is the exception (globalName): any file may write it, so every file of the project is read.
+ */
 func (copies plainReferences) referencesTo(declaration *ast.Node) []*ast.Node {
 	if references, known := copies.references[declaration]; known {
 		return references
@@ -82,71 +32,49 @@ func (copies plainReferences) referencesTo(declaration *ast.Node) []*ast.Node {
 		copies.references[declaration] = nil
 		return nil
 	}
-	identifiers, defaultImports := writtenReferences(copies.program)
-	texts := []string{name.Text(), "default"}
-	seen := map[*ast.Node]bool{}
+	files := []*ast.SourceFile{ast.GetSourceFileOfNode(declaration)}
+	if globalName(declaration) {
+		files = projectSourceFiles(copies.program)
+	}
 	var references []*ast.Node
-	defaultExported := ast.HasSyntacticModifier(declaration, ast.ModifierFlagsDefault)
-	defaultsRead := false
-	for index := 0; index < len(texts); index++ {
-		for _, identifier := range identifiers[texts[index]] {
-			if seen[identifier] || identifier == name || !copies.namesDeclaration(identifier, declaration) {
-				continue
-			}
-			seen[identifier] = true
-			references = append(references, identifier)
-			if renamed := renamedBinding(identifier); renamed != "" && !slices.Contains(texts, renamed) {
-				texts = append(texts, renamed)
-			}
-			defaultExported = defaultExported || identifier.Parent.Kind == ast.KindExportAssignment ||
-				(identifier.Parent.Kind == ast.KindExportSpecifier && identifier.Parent.Name() != nil &&
-					identifier.Parent.Name().Text() == "default")
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier && node != name && node.Text() == name.Text() &&
+			slices.Contains(declarationsNamed(copies.typeChecker, node), declaration) {
+			references = append(references, node)
 		}
-		// A default import may give the export any name, so once the declaration is seen exported as the default,
-		// every default import naming it adds its name.
-		if defaultExported && !defaultsRead {
-			defaultsRead = true
-			for _, imported := range defaultImports {
-				if copies.namesDeclaration(imported, declaration) && !slices.Contains(texts, imported.Text()) {
-					texts = append(texts, imported.Text())
-				}
-			}
-		}
+		node.ForEachChild(visit)
+		return false
+	}
+	for _, sourceFile := range files {
+		sourceFile.AsNode().ForEachChild(visit)
 	}
 	copies.references[declaration] = references
 	return references
 }
 
-// namesDeclaration is whether identifier, resolved through the checker past any alias, names a symbol declaring
-// declaration.
-func (copies plainReferences) namesDeclaration(identifier *ast.Node, declaration *ast.Node) bool {
-	symbol := copies.typeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil {
-		return false
-	}
-	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, copies.typeChecker)
-	}
-	if symbol.ExportSymbol() != nil && rule.HasDeclaration(symbol.ExportSymbol(), declaration) {
-		return true
-	}
-	return rule.HasDeclaration(symbol, declaration)
+// globalName is whether a declaration stands at the top of a file with no import or export, a global script, whose
+// names every file of the program sees with nothing imported. What refers to one is in no list of a file's own, so a
+// judgment that asks for its references follows from the text of every file.
+func globalName(declaration *ast.Node) bool {
+	return !ast.IsExternalOrCommonJSModule(ast.GetSourceFileOfNode(declaration)) &&
+		ast.GetEnclosingBlockScopeContainer(declaration).Kind == ast.KindSourceFile
 }
 
-// renamedBinding is the name a reference in an import or export specifier binds when it differs from the one it
-// reads, `C2` for `import { Card as C2 }` and `Box` for `export { Card as Box }`, and a default import's own name, so
-// references under that name are looked for too.
-func renamedBinding(identifier *ast.Node) string {
-	parent := identifier.Parent
-	switch parent.Kind {
-	case ast.KindImportSpecifier, ast.KindExportSpecifier:
-		if bound := parent.Name(); bound != nil && bound != identifier && bound.Kind == ast.KindIdentifier {
-			return bound.Text()
-		}
-	case ast.KindImportClause:
-		return identifier.Text()
+// declarationsNamed is each declaration of the symbol an identifier names, past any alias, its export's among them.
+func declarationsNamed(typeChecker *checker.Checker, identifier *ast.Node) []*ast.Node {
+	symbol := typeChecker.GetSymbolAtLocation(identifier)
+	if symbol == nil {
+		return nil
 	}
-	return ""
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, typeChecker)
+	}
+	declarations := symbol.Declarations()
+	if exported := symbol.ExportSymbol(); exported != nil {
+		declarations = append(slices.Clip(declarations), exported.Declarations()...)
+	}
+	return declarations
 }
 
 // typeOnlyReference is a reference written in a type, `typeof Card` or `ComponentProps<typeof Card>`, which carries no
@@ -196,83 +124,49 @@ func referencedExpression(identifier *ast.Node) *ast.Node {
  *
  * At least one use must render it, a JSX tag name or a React wrapper's argument, since a function the program only
  * exports, or never names, is one any caller may call directly: with no rendering use, nothing says it is a component.
+ *
+ * A function written in place is used first as its own file writes it, and then as the const it initializes is. Every
+ * other use is read from the files' joined uses (copyUses), by name, so a function its own file already uses otherwise
+ * asks nothing of the others.
  */
 func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 	if rendered, known := copies.rendered[function]; known {
 		return rendered
 	}
-	copies.rendered[function] = false
-	allowed, rendering := false, false
+	nameOf := func(declaration *ast.Node) string {
+		return copies.names.declarations.of(copies.program, declaration)
+	}
+	allowed, rendering := true, false
+	var asked []string
 	switch function.Kind {
 	case ast.KindFunctionDeclaration:
-		allowed, rendering = copies.referencesRendered(function)
 	case ast.KindArrowFunction, ast.KindFunctionExpression:
-		allowed, rendering = copies.valueRendered(function)
-		if allowed && function.Kind == ast.KindFunctionExpression && function.Name() != nil {
-			ownAllowed, ownRendering := copies.referencesRendered(function)
-			allowed, rendering = ownAllowed, rendering || ownRendering
+		for _, use := range writtenUsesOf(copies.typeChecker, copies.program, function) {
+			switch use.way {
+			case copyUseRendered:
+				rendering = true
+			case copyUseHandedOn:
+				asked = append(asked, nameOf(use.into))
+			default:
+				allowed = false
+			}
+		}
+	default:
+		allowed = false
+	}
+	if allowed && function.Name() != nil {
+		asked = append(asked, nameOf(function))
+	}
+	if allowed && len(asked) != 0 {
+		uses := copyUsesOf(copies.program, copies.readEachFile)
+		for _, name := range asked {
+			nameAllowed, nameRendering := uses.usesOf(name)
+			allowed, rendering = allowed && nameAllowed, rendering || nameRendering
 		}
 	}
 	rendered := allowed && rendering
 	copies.rendered[function] = rendered
 	return rendered
-}
-
-// referencesRendered is whether every reference to declaration is one renderedOnly allows, and whether one of them
-// renders it.
-func (copies plainReferences) referencesRendered(declaration *ast.Node) (bool, bool) {
-	rendering := false
-	for _, reference := range copies.referencesTo(declaration) {
-		if typeOnlyReference(reference) || bindingPlumbing(reference) {
-			continue
-		}
-		allowed, renders := copies.valueRendered(referencedExpression(reference))
-		if !allowed {
-			return false, false
-		}
-		rendering = rendering || renders
-	}
-	return true, rendering
-}
-
-// valueRendered is whether an expression holding a component is used only as renderedOnly allows, and whether that use
-// renders it: as a JSX tag name, as the argument to a React wrapper whose result is used so, as the initializer of a
-// const all of whose references are, or exported.
-func (copies plainReferences) valueRendered(value *ast.Node) (bool, bool) {
-	current := value
-	for current.Parent != nil && ast.IsOuterExpression(current.Parent, ast.OEKAll) {
-		current = current.Parent
-	}
-	parent := current.Parent
-	if parent == nil {
-		return false, false
-	}
-	switch parent.Kind {
-	case ast.KindJsxOpeningElement, ast.KindJsxSelfClosingElement, ast.KindJsxClosingElement:
-		return parent.TagName() == current, true
-	case ast.KindExportAssignment:
-		return true, false
-	case ast.KindCallExpression:
-		if !slices.Contains(parent.Arguments(), current) || !copies.reactWrapper(parent) {
-			return false, false
-		}
-		allowed, _ := copies.valueRendered(parent)
-		return allowed, true
-	case ast.KindVariableDeclaration:
-		if parent.Initializer() != current || !ast.IsVarConst(parent) || parent.Name().Kind != ast.KindIdentifier {
-			return false, false
-		}
-		return copies.referencesRendered(parent)
-	}
-	return false, false
-}
-
-// reactWrapper is whether a call is to React's own `memo`, `forwardRef` or `lazy`, by its resolved declaration.
-func (copies plainReferences) reactWrapper(call *ast.Node) bool {
-	declared, found := rule.PackageDeclarationOf(copies.program, copies.typeChecker.GetResolvedSignature(call))
-	return found && slices.Contains(reactPackageNames, declared.Package) &&
-		(slices.Contains(reactWrapperNames, declared.Name) ||
-			slices.ContainsFunc(reactWrapperNames, func(name string) bool { return declared.Name == "React."+name }))
 }
 
 // functionHolder is the declaration that names a function for its references: a function declaration itself, or the
