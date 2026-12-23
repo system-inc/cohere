@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -22,12 +23,11 @@ export function Card(properties: CardProperties): JSX.Element {
 }
 `
 
-// runUses runs the rule over Case.tsx, cardCase and what a row adds to it, beside the row's other files.
-func runUses(test *testing.T, added string, others map[string]string) (string, rule_testing.Result) {
+// runUses runs the rule over Case.tsx, holding source, beside a row's other files.
+func runUses(test *testing.T, source string, others map[string]string) rule_testing.Result {
 	test.Helper()
-	source := cardCase + added
 	files := withFiles(withFiles(reactDeclarations, others), map[string]string{"Case.tsx": source})
-	return source, rule_testing.RunTypedFilesWithSetup(test, NoPrototypeMemberCopy, files, "Case.tsx",
+	return rule_testing.RunTypedFilesWithSetup(test, NoPrototypeMemberCopy, files, "Case.tsx",
 		func(directory string) {
 			writeAdamicSupport(test)(directory)
 			writeJsxConfiguration(test, directory)
@@ -62,11 +62,13 @@ func TestAComponentRenderedInOtherFilesHasPlainProps(test *testing.T) {
 			"Page.tsx": "import * as UI from './Case.tsx';\nexport const page = <UI.Card title=\"t\" />;\n",
 		}},
 		"through memo in another file, rendered in a third": {others: map[string]string{
-			"Memo.ts":  "import { memo } from 'react';\nimport { Card } from './Case.tsx';\nexport const Memo = memo(Card);\n",
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"export const Memo = memo(Card);\n",
 			"Page.tsx": "import { Memo } from './Memo.ts';\nexport const page = <Memo title=\"t\" />;\n",
 		}},
 		"through memo as a default export": {others: map[string]string{
-			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\nexport default memo(Card);\n",
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"export default memo(Card);\n",
 		}},
 		"through a const of another file, rendered in a third": {others: map[string]string{
 			"Shown.ts": "import { Card } from './Case.tsx';\nexport const Shown = Card;\n",
@@ -84,8 +86,7 @@ func TestAComponentRenderedInOtherFilesHasPlainProps(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			_, result := runUses(test, row.added, row.others)
-			rule_testing.ExpectClean(test, result)
+			rule_testing.ExpectClean(test, runUses(test, cardCase+row.added, row.others))
 		})
 	}
 }
@@ -118,7 +119,8 @@ func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 			"Called.ts": "import { Shown } from './Shown.ts';\nexport const called = Shown({ title: 't' });\n",
 		}},
 		"called through the const memo's result is": {others: map[string]string{
-			"Memo.ts":   "import { memo } from 'react';\nimport { Card } from './Case.tsx';\nexport const Memo = memo(Card);\n",
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"export const Memo = memo(Card);\n",
 			"Page.tsx":  "import { Memo } from './Memo.ts';\nexport const page = <Memo title=\"t\" />;\n",
 			"Called.ts": "import { Memo } from './Memo.ts';\nexport const called = Memo({ title: 't' });\n",
 		}},
@@ -140,15 +142,61 @@ func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 		}},
 		"two consts that are each other's value": {others: map[string]string{
 			"Page.tsx": rendering,
-			"One.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\nimport { Two } from './Two.ts';\n" +
-				"export const One: typeof Card = memo(Card, Two);\n",
+			"One.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"import { Two } from './Two.ts';\nexport const One: typeof Card = memo(Card, Two);\n",
 			"Two.ts": "import type { Card } from './Case.tsx';\nimport { One } from './One.ts';\n" +
 				"export const Two: typeof Card = One;\n",
 		}},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			source, result := runUses(test, row.added, row.others)
+			source := cardCase + row.added
+			result := runUses(test, source, row.others)
+			rule_testing.ExpectFindings(test, result, "prototypeMethod")
+			expectSpans(test, source, result, "{...properties}")
+		})
+	}
+}
+
+// TestAFunctionWrittenInPlaceIsUsedAsItsConstIs: a component a const holds, or a React wrapper is given, is used as its
+// own file writes it, then as other files use the const, and by its own name where it has one.
+func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
+	test.Parallel()
+	const imported = "import { memo } from 'react';\nexport interface CardProperties {\n\ttitle: string;\n" +
+		"\tonCopy?: () => void;\n}\n"
+	arrow := "export const Card = (properties: CardProperties): JSX.Element => <div {...properties} />;\n"
+	wrapped := "memo(function Inner(properties: CardProperties): JSX.Element {\n\treturn <div {...properties} />;\n})"
+	inMemo := "export const Card = " + wrapped + ";\n"
+	callingItself := "export const Card = memo(function Inner(properties: CardProperties): JSX.Element {\n" +
+		"\treturn properties.title === '' ? Inner({ title: 't' }) : <div {...properties} />;\n});\n"
+	rendered := map[string]string{
+		"Page.tsx": "import { Card } from './Case.tsx';\nexport const page = <Card title=\"t\" />;\n",
+	}
+	called := withFiles(rendered, map[string]string{
+		"Call.ts": "import { Card } from './Case.tsx';\nexport const called = Card({ title: 't' });\n",
+	})
+	for name, fixture := range map[string]struct {
+		source   string
+		others   map[string]string
+		reported bool
+	}{
+		"an arrow rendered in another file":         {source: arrow, others: rendered},
+		"a wrapped one rendered in another file":    {source: inMemo, others: rendered},
+		"a wrapped one that is the default export":  {source: "export default " + wrapped + ";\n"},
+		"a wrapped one passed as a value":           {source: "export const listed = [" + wrapped + "];\n", reported: true},
+		"an arrow no file renders":                  {source: arrow, reported: true},
+		"an arrow also called in another file":      {source: arrow, others: called, reported: true},
+		"a wrapped one also called in another file": {source: inMemo, others: called, reported: true},
+		"a wrapped one calling itself by name":      {source: callingItself, others: rendered, reported: true},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := imported + fixture.source
+			result := runUses(test, source, fixture.others)
+			if !fixture.reported {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
 			rule_testing.ExpectFindings(test, result, "prototypeMethod")
 			expectSpans(test, source, result, "{...properties}")
 		})
@@ -173,6 +221,9 @@ func TestAGlobalScriptsNameIsReadInEveryFile(test *testing.T) {
 		"called in a module with a value seen through an interface": {
 			other: "declare const seen: Moving;\nexport const called = merged(seen);\n", spans: []string{"...options"},
 		},
+		"its name taken by a parameter in another script": {
+			other: "function other(merged: (options: Moving) => object, seen: Moving): void {\n\tmerged(seen);\n}\n",
+		},
 		"written in another script": {
 			other: "handlers.first = { run: () => 2 };\n", spans: []string{"...handlers.first"},
 		},
@@ -181,20 +232,69 @@ func TestAGlobalScriptsNameIsReadInEveryFile(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedFilesWithSetup(test, NoPrototypeMemberCopy,
 				map[string]string{"Case.ts": source, "Other.ts": fixture.other}, "Case.ts",
-				func(directory string) {
-					writeAdamicSupport(test)(directory)
-					scripts := strings.Replace(adamicConfiguration, `"noEmit": true,`,
-						`"noEmit": true, "moduleDetection": "legacy",`, 1)
-					if scripts == adamicConfiguration {
-						test.Fatal("adamicConfiguration no longer reads as this setup expects")
-					}
-					path := filepath.Join(directory, "tsconfig.json")
-					if writeError := os.WriteFile(path, []byte(scripts), 0o644); writeError != nil {
-						test.Fatal(writeError)
-					}
-				})
+				func(directory string) { writeScriptsConfiguration(test, directory) })
 			rule_testing.ExpectFindings(test, result, repeated("prototypeMethod", len(fixture.spans))...)
 			expectSpans(test, source, result, fixture.spans...)
+		})
+	}
+}
+
+// writeScriptsConfiguration writes Adamic's support and its options into directory, with a file that has no import or
+// export left a global script, which the package's `"type": "module"` would make a module.
+func writeScriptsConfiguration(test *testing.T, directory string) {
+	test.Helper()
+	writeAdamicSupport(test)(directory)
+	configuration := strings.Replace(adamicConfiguration, `"noEmit": true,`,
+		`"noEmit": true, "moduleDetection": "legacy",`, 1)
+	if configuration == adamicConfiguration {
+		test.Fatal("adamicConfiguration no longer reads as this setup expects")
+	}
+	path := filepath.Join(directory, "tsconfig.json")
+	if writeError := os.WriteFile(path, []byte(configuration), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+}
+
+// TestOnlyATopLevelNameOfAScriptIsGlobal: what a script declares at its top is every file's to name, and what it
+// declares inside a function or a block, or what a module declares anywhere, is its own.
+func TestOnlyATopLevelNameOfAScriptIsGlobal(test *testing.T) {
+	test.Parallel()
+	declarations := "function outer({ ...rest }: { size?: number }): object {\n\tconst inside = rest;\n" +
+		"\treturn inside;\n}\nconst top = outer({});\n{\n\tconst blocked = top;\n}\n"
+	for name, row := range map[string]struct {
+		source string
+		global []string
+	}{
+		"a script": {source: declarations, global: []string{"outer", "top"}},
+		"a module": {source: declarations + "export {};\n"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			named := map[string]bool{}
+			record := func(node *ast.Node) {
+				if node.Name().Kind == ast.KindIdentifier {
+					named[node.Name().Text()] = globalName(node)
+				}
+			}
+			probe := NoPrototypeMemberCopy
+			probe.Run = func(rule.Context, rule.Given[rule.NoOptions]) rule.Listeners {
+				return rule.Listeners{
+					ast.KindFunctionDeclaration: record,
+					ast.KindVariableDeclaration: record,
+					ast.KindBindingElement:      record,
+				}
+			}
+			rule_testing.RunTypedFilesWithSetup(test, probe, map[string]string{"Case.ts": row.source}, "Case.ts",
+				func(directory string) { writeScriptsConfiguration(test, directory) })
+			for _, declared := range []string{"outer", "rest", "inside", "top", "blocked"} {
+				global, met := named[declared]
+				if !met {
+					test.Errorf("%s was never met", declared)
+				}
+				if want := slices.Contains(row.global, declared); global != want {
+					test.Errorf("%s is global: %v, want %v", declared, global, want)
+				}
+			}
 		})
 	}
 }
@@ -210,6 +310,7 @@ var usesDeclarations = []string{
 	"const largest = limit;",
 	"export const Memo = memo(Card);",
 	"export const Handed = Shown;",
+	"export const parsed = parseInt(title);",
 	"const uppercased = () => title.toUpperCase();",
 	"export const page = <Memo title={uppercased()}>{largest}</Memo>;",
 	"export const named = <UI.Card title={title} />;",
@@ -300,10 +401,14 @@ func TestJoinedUsesFollowNoOrder(test *testing.T) {
 			for _, file := range slices.Backward(row.files) {
 				backward.add(file)
 			}
-			if got := forward.renderedOnly(forward["Card"]); got != row.want {
+			renderedOnly := func(uses copyUses) bool {
+				allowed, rendering := uses.usesOf("Card")
+				return allowed && rendering
+			}
+			if got := renderedOnly(forward); got != row.want {
 				test.Errorf("rendered only: %v, want %v", got, row.want)
 			}
-			if got := backward.renderedOnly(backward["Card"]); got != row.want {
+			if got := renderedOnly(backward); got != row.want {
 				test.Errorf("rendered only with the files added last to first: %v, want %v", got, row.want)
 			}
 		})
