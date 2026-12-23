@@ -239,7 +239,9 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 
 // quietlyLanded reports whether the worktree at path is clean and holds no commit base doesn't (unlandedCommits),
 // saying nothing, so a worktree that holds work is passed by before retireWorktree would refuse it aloud. One that
-// holds commits is kept as unlanded, so the makes after this one pass it by without reading it (knownUnlanded).
+// holds commits is kept as unlanded, so the makes after this one pass it by without reading it (knownUnlanded). One
+// with a file git was told to pass changes by in, whose clean status may hide an edit (checkNothingPassedBy), is never
+// landed.
 func quietlyLanded(path string, base string) bool {
 	changes, statusError := gitOutput(path, "status", "--porcelain", "--ignore-submodules=all")
 	if statusError != nil || changes != "" {
@@ -249,7 +251,8 @@ func quietlyLanded(path string, base string) bool {
 	if unlandedError == nil && unlanded != "" {
 		markUnlanded(path)
 	}
-	return unlandedError == nil && unlanded == ""
+	// Last, since only a worktree that is clean and landed is about to go.
+	return unlandedError == nil && unlanded == "" && checkNothingPassedBy(path) == nil
 }
 
 // checkWorktreeCeiling retires the landed, idle named worktrees (retireLandedWorktrees), then refuses, saying how many

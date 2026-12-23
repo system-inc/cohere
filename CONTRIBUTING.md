@@ -236,6 +236,8 @@ the fetch fails, since main moves only through GitHub's merge queue and the chec
 falls behind. The checkout of main's own TypeScript is never moved or linked. A name is per hand, not per
 member, so a lead fanning out several hands at once gives each its own, such as `system_cohere_tools_1`.
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
+Each of these also refuses a worktree with a file git was told to pass changes by in, `skip-worktree` or
+`assume-unchanged`, as a sparse checkout has: an edit to one shows in no status, and git's own removal takes it.
 Before it makes a new one, it retires up to three named worktrees whose work has landed, by patch id, so a
 commit brought home by cherry-pick counts, and that have stood untouched for two hours, the oldest first. Untouched
 means by git and by `steward`, which marks a worktree active at every command run in it. When 20 worktrees `steward`
