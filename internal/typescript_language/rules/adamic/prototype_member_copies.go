@@ -280,17 +280,18 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 // as admitted, failing closed.
 func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, name string) string {
 	if copies.flow == nil {
-		copies.flow = flowAdmissionsOf(copies.program, copies.typeChecker, copies.readEachFile)
+		copies.flow = flowAdmissionsOf(copies.program, copies.readEachFile)
 	}
 	if len(copies.flow.classes[name]) == 0 {
 		return ""
 	}
 	keys := copies.names.keysOf(part)
 	for _, holding := range copies.flow.classes[name] {
-		class := copies.flow.declarations.of(copies.program, holding)
-		if !copies.flow.admits(holding, keys, copies.packages) && !copies.packages.namesType(class, part) {
+		if !copies.flow.admits(holding, keys, copies.packages) &&
+			!copies.packages.namesType(copies.flow.declarations.files[holding.file], part) {
 			continue
 		}
+		class := copies.flow.declarations.of(copies.program, holding)
 		instance, known := copies.instances[class]
 		if !known {
 			instance = classInstanceAtConstraints(copies.typeChecker, class)

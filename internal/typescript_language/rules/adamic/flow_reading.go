@@ -95,18 +95,6 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 	return part
 }
 
-// outsidePart is the classes of every file that isn't the project's own source, declaration files, packages and the
-// default library, by their files' paths. Which accessors they hold is declared, so any one checker reads it alike, and
-// the program carries no value in them, so it holds no road.
-func (reading *flowReading) outsidePart(outside []*ast.SourceFile) copyPart {
-	var part copyPart
-	for _, sourceFile := range outside {
-		part.classes = append(part.classes, reading.accessorClassesIn(sourceFile)...)
-	}
-	sortByPath(part.classes)
-	return part
-}
-
 /*
  * slotKeys names every type of the slot node's value goes into: the slot's own, and, where a call or an element fills
  * in the declared slot's type parameter, the parameter's constraint, since that is the type the function's body reads

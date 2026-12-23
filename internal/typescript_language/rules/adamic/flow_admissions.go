@@ -46,11 +46,11 @@ import (
  * reaches it reaches them all (flowReached). A type with no declaration is named by its text.
  *
  * The index is made the first time a copy whose origin isn't plain has a source type with a data member, since which
- * classes hold an accessor of that name is every file's to say, so a program with no such copy never makes it. Each
- * file is read by the checker that owns it, on the worker
- * walking that checker's files, and a copy that asks waits until all are read (rule.Context.ReadEachFile), so no file
- * is checked a second time for the index. Each file is walked from the top as the checker's own check
- * does: each call's and each JSX element's signature is asked before its arguments, and a function or class written
+ * classes hold an accessor of that name is every file's to say. So a program with no such copy never makes it, and one
+ * with a single such copy reads every file, though no class of it holds an accessor and nothing can be reported. Each
+ * file is read by the checker that owns it, on the worker walking that checker's files, and a copy that asks waits
+ * until all are read (rule.Context.ReadEachFile), so no file is checked a second time for the index. Each file is
+ * walked from the top as the checker's own check does: each call's and each JSX element's signature is asked before its arguments, and a function or class written
  * in place is never asked, so no context-sensitive argument is typed before inference. A site whose slot names no type
  * carries no road, so its value is asked about only where a narrowing may show. No contextual type is asked at all
  * (flowSlotOf), and a query reads only the index, never a checker. Each class's reach is walked when first asked

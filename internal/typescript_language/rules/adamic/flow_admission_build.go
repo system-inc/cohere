@@ -19,26 +19,23 @@ var flowAdmissionIndexes struct {
 }
 
 // flowAdmissionBuild is the index being made for one program: the reads that give each of the project's own files its
-// part, each by the checker that owns the file, so none is checked again for the index (rule.FileReads), the files
-// whose classes make the outside part, and the index joined from them all.
+// part and each file outside it its classes, each by the checker that owns the file, so none is checked again for the
+// index (rule.FileReads), and the index joined from them all, with no checker.
 type flowAdmissionBuild struct {
-	reads   rule.FileReads
-	outside []*ast.SourceFile
+	reads        rule.FileReads
+	declarations *classDeclarations
 
-	adding sync.Mutex
-	parts  []copyPart
+	adding  sync.Mutex
+	parts   []copyPart
+	outside []copyClass
 
 	joining    sync.Once
 	admissions *flowAdmissions
 }
 
-// flowAdmissionsOf is the program's index, every file's part read by readEachFile, the asking file's
-// rule.Context.ReadEachFile, and the outside part through typeChecker, the asking file's own.
-func flowAdmissionsOf(
-	program rule.Program,
-	typeChecker *checker.Checker,
-	readEachFile func(reads *rule.FileReads),
-) *flowAdmissions {
+// flowAdmissionsOf is the program's index, every file read by readEachFile, the asking file's
+// rule.Context.ReadEachFile.
+func flowAdmissionsOf(program rule.Program, readEachFile func(reads *rule.FileReads)) *flowAdmissions {
 	cache := &flowAdmissionIndexes
 	cache.Lock()
 	if cache.build == nil || cache.program != program.Identity() {
@@ -52,7 +49,7 @@ func flowAdmissionsOf(
 	cache.Unlock()
 	readEachFile(&build.reads)
 	// Every file is read by now, so a worker waiting here waits only on the one joining, which waits on nobody.
-	build.joining.Do(func() { build.join(program, typeChecker) })
+	build.joining.Do(build.join)
 	if build.admissions == nil {
 		// Invariant: the join ends for any parts, so one that panicked is a bug in it, and each file that asks says so.
 		panic("adamic/no-prototype-member-copy's index was never joined, since the first join of it panicked")
@@ -62,19 +59,19 @@ func flowAdmissionsOf(
 
 // newFlowAdmissionBuild is a program's index with nothing read yet.
 func newFlowAdmissionBuild(program rule.Program) *flowAdmissionBuild {
-	build := &flowAdmissionBuild{}
-	for _, sourceFile := range program.SourceFiles() {
-		if sourceFile.IsDeclarationFile || rule.IsSourceFileDefaultLibrary(program, sourceFile) ||
-			program.IsSourceFileFromExternalLibrary(sourceFile) {
-			build.outside = append(build.outside, sourceFile)
-		} else {
-			build.reads.Files = append(build.reads.Files, sourceFile)
-		}
-	}
+	build := &flowAdmissionBuild{declarations: newClassDeclarations(program)}
+	build.reads.Files = slices.Clone(program.SourceFiles())
 	build.reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
 		// The asking file's view of the program is good for the whole read, since that ask waits for its end.
 		reading := newFlowReading(typeChecker, program)
 		return func(sourceFile *ast.SourceFile) {
+			if isOutsideProject(program, sourceFile) {
+				classes := reading.accessorClassesIn(sourceFile)
+				build.adding.Lock()
+				defer build.adding.Unlock()
+				build.outside = append(build.outside, classes...)
+				return
+			}
 			part := reading.partOf(sourceFile)
 			build.adding.Lock()
 			defer build.adding.Unlock()
@@ -84,11 +81,11 @@ func newFlowAdmissionBuild(program rule.Program) *flowAdmissionBuild {
 	return build
 }
 
-// join reads the outside part and makes the index, and lets the parts go.
-func (build *flowAdmissionBuild) join(program rule.Program, typeChecker *checker.Checker) {
-	admissions := joinCopyParts(append(build.parts, newFlowReading(typeChecker, program).outsidePart(build.outside)))
-	admissions.declarations = newClassDeclarations(program)
-	build.admissions, build.parts = admissions, nil
+// join makes the index from what was read, and lets that go.
+func (build *flowAdmissionBuild) join() {
+	admissions := joinCopyParts(append(build.parts, outsidePart(build.outside)))
+	admissions.declarations = build.declarations
+	build.admissions, build.parts, build.outside = admissions, nil, nil
 }
 
 /*

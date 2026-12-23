@@ -69,9 +69,9 @@ func mayHoldAccessor(class *ast.Node) bool {
 
 /*
  * classDeclarations finds a class's declaration in this program from its name and its file's path, which is all a part
- * holds of it. A judged file needs the declaration of each class it weighs, to ask its checker whether the class fits.
- * A file's candidates are named once, when the first of its classes is asked for, so a program reads as many files here
- * as declare a class some copy weighs.
+ * holds of it. A judged file needs the declaration of each class that reaches its copy's type, to ask its checker
+ * whether the class fits. A file's candidates are named once, when the first of its classes is asked for, so a program
+ * reads as many files here as declare a class that reaches some copy.
  */
 type classDeclarations struct {
 	// files is each file of the program by its path (rule.FingerprintPath).
@@ -158,6 +158,21 @@ func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copy
 		})
 	}
 	return classes
+}
+
+// isOutsideProject is whether a file isn't the project's own source: a declaration file, an installed package's or the
+// default library's.
+func isOutsideProject(program rule.Program, sourceFile *ast.SourceFile) bool {
+	return sourceFile.IsDeclarationFile || rule.IsSourceFileDefaultLibrary(program, sourceFile) ||
+		program.IsSourceFileFromExternalLibrary(sourceFile)
+}
+
+// outsidePart is the one part of every file outside the project, from the classes read in each, whichever was read
+// first. Which accessors those hold is declared, so any checker reads them alike, and the program carries no value in
+// such a file, so the part holds no road.
+func outsidePart(classes []copyClass) copyPart {
+	sortByPath(classes)
+	return copyPart{classes: classes}
 }
 
 // sortByPath orders classes by their files' paths, those of one file kept in the order they are written. A finding
