@@ -22,10 +22,11 @@ const unusedIgnoreRule = "correctness-no-unused-ignore"
 
 // ignoreIsUnused reports whether an entry is a finding: it matched nothing, a file on disk wrote it, which its
 // project can delete, and it does not name generated output, which may not have been written yet. One of cohere's
-// defaults never is, since no file wrote it (see defaultIgnores).
+// defaults never is, since no file wrote it (see defaultIgnores), and neither is a go.mod's line, which is go's to
+// judge.
 func ignoreIsUnused(account ignoreAccount) bool {
-	return account.Matched == 0 && !account.Default && !settings_file.IsSet(account.File) &&
-		account.Kind != string(settings_file.IgnoreKindGenerated)
+	return account.Matched == 0 && !account.Default && account.GoIgnoreLine == 0 &&
+		!settings_file.IsSet(account.File) && account.Kind != string(settings_file.IgnoreKindGenerated)
 }
 
 // unusedIgnoreFinding is an entry as a dead ignore's finding, at the entry in the file that wrote it. occurrence

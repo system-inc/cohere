@@ -41,6 +41,11 @@ a package with `func (option Option[Value]) Map[Changed any](change func(Value) 
 hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in
 code `go vet` takes. Such code is now checked like any other.
 
+A run now says when a go.mod's `ignore` line leaves Go unchecked (#626rtme). go lists nothing in a folder such a line
+names, and cohere leaves the folder out too, which is right, but nothing said so. `--verbose` now lists the line beside
+the other ignores, as `"./a/skip" in go.mod:5, matched 1 path`, and `--json` carries it in `ignorePatterns`. The folders
+are counted and never looked into. It's no finding, and a clean run still exits 0.
+
 A Go run now ends when a dependency declares a generic type that holds an ever larger instance of itself, such as
 `type Ref[Element any] *Ref[[]Element]` (#2xn3qbq). `go vet` refuses that as an instantiation cycle, and a run went on
 expanding it and never finished. It now prints the same error.
