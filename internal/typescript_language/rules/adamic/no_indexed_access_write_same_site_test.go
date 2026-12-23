@@ -187,6 +187,46 @@ export class Store { static readonly both: [Schema<unknown>, Step<string>] = [fl
 	expectSpans(test, source, result, "only")
 }
 
+// TestNeitherRuleClearsAUnionByWhatTheOtherReports: a value seen as a union is fine when one member is. Maker loosens a
+// closed bound, which is invariant-mutable's, and Step only O4's open one, which is this rule's. That rule finds
+// nothing in Step and so nothing in the union of the two, and this rule must find both members wrong to report it.
+func TestNeitherRuleClearsAUnionByWhatTheOtherReports(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		seenAs         string
+		reports, other bool
+	}{
+		"the closed bound's member": {"Maker<string>", false, true},
+		"the open bound's member":   {"Step<string>", true, false},
+		"the union of the two":      {"Maker<string> | Step<string>", true, false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := openStep + `interface Maker<K extends string> {
+    readonly make: <T extends { readonly kind: K }>(from: T) => { readonly kind: T['kind'] };
+}
+interface Both extends Step<'a'>, Maker<'a'> {}
+declare const both: Both;
+export class Store { static readonly seen: ` + row.seenAs + ` = both; }`
+			if count := typeErrorCount(test, source); count != 0 {
+				test.Fatalf("tsgo diagnostics: %d, want 0", count)
+			}
+			expect := func(result rule_testing.Result, reports bool, id string) {
+				test.Helper()
+				if !reports {
+					rule_testing.ExpectClean(test, result)
+					return
+				}
+				rule_testing.ExpectFindings(test, result, id)
+				expectSpans(test, source, result, "both")
+			}
+			own := runIndexedAccessWriteBeside(test, source, rule_testing.GuardOnEverywhere)
+			expect(own, row.reports, "indexedAccessWrite")
+			expect(runAdamic(test, InvariantMutable, source), row.other, "typeParameterNarrowed")
+		})
+	}
+}
+
 // TestAClosedBoundIsLookedForWhereInvariantMutableLooks: a class instance and a method's parameter each hold the two
 // schemas before the field that holds them plainly. invariant-mutable goes into neither, so the first place it meets
 // the schemas is the field, where pipe's bound fails, and this rule leaves the site to it.

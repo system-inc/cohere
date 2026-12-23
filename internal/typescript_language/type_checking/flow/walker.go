@@ -168,9 +168,9 @@ type WalkOptions struct {
 	// Bounds offers the bounds of a generic function seen under two types, a Pair.Bound for each type parameter whose
 	// bound in the target isn't assignable to its bound in the source (#v3jnc6w), as a method or as a property, and
 	// walks on with the two type parameters matched. A bound with a type parameter left open is never offered, since
-	// the checker may not be able to tell (failedBounds). invariant-mutable asks for it and reports the bound, and
-	// no-indexed-access-write asks for it where that rule is on, and leaves the bound to it. A walk that doesn't ask
-	// infers the source's type arguments there, and may read the bound itself in the source's type parameter's place.
+	// the checker may not be able to tell (failedBounds). invariant-mutable asks for it and reports the bound. A walk
+	// that doesn't ask infers the source's type arguments there, and may read the bound itself in the source's type
+	// parameter's place, as no-indexed-access-write's own walk does (matchedTo).
 	Bounds bool
 
 	// IndexedAccessOnly says the judge can report nothing but a pair whose target is an indexed access (#v3jnc6w), so
@@ -194,7 +194,6 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.writeTypes = options.WriteTypes
 	walker.bounds = options.Bounds
 	walker.indexedAccessOnly = options.IndexedAccessOnly
-	walker.unjudged = 0
 	walker.overridden = site.Overridden
 	walker.visited, walker.path = walker.visited[:0], walker.path[:0]
 	if len(walker.visitedSet) > 0 {
@@ -227,9 +226,6 @@ type Walker struct {
 	writeTypes          bool
 	bounds              bool
 	indexedAccessOnly   bool
-	// unjudged is how many pairs the one the walk is on lies inside that invariant-mutable never goes into, a method's
-	// parameter or a class instance, so that no bound in there is reported. See matchedTo.
-	unjudged int
 	// overridden is the walk in progress's top-level target properties the value does not reach. See
 	// Site.Overridden.
 	overridden []string
@@ -676,10 +672,6 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 func (walker *Walker) into(pair Pair, part Pair, step Step, depth int) (Pair, bool) {
 	walker.path = append(walker.path[:len(pair.Path)], step)
 	part.Path = walker.path
-	if part.MethodParameter || IsClassInstance(pair.Target) {
-		walker.unjudged++
-		defer func() { walker.unjudged-- }()
-	}
 	found, wrong := walker.relate(part, depth+1)
 	walker.path = walker.path[:len(pair.Path)]
 	return found, wrong
@@ -902,8 +894,9 @@ func (walker *Walker) writeTypesOf(part Pair, sourceProperty *ast.Symbol, proper
  * target alone with type parameters is compared as it stands, as tsc compares it.
  *
  * One declared function seen under two types is matched to itself instead, type parameter for type parameter
- * (matchedTo), and the bounds to judge there come with it. Inferring can only guess at what the match knows, and was
- * 70% of a walk through Zod's types (#v3jnc6w).
+ * (matchedTo), wherever its bounds hold or the walk is offered those that fail, which then come with it to be judged.
+ * Inferring can only guess at what the match knows, and it was 70% of a walk through Zod's types with nothing matched
+ * (#v3jnc6w).
  */
 func (walker *Walker) inContextOf(
 	source *checker.Signature,
@@ -945,18 +938,16 @@ type failedBound struct {
  * on #v3jnc6w.
  *
  * Where a bound fails, inferring reads the source's type parameter as its bound, and may say of a slot that always
- * holds the caller's own argument that it holds less. A walk offered the bounds drops what inferring would find at a
- * bound with no type parameter left open, true or not, because that bound is itself reported, by invariant-mutable at
- * the same site, so no site goes silent.
+ * holds the caller's own argument that it holds less. So a walk offered the bounds matches at a bound with no type
+ * parameter left open, and its judge reports the bound itself, which is a hole for certain. At a bound left open it
+ * infers, since that one may be no hole.
  *
- * At a bound left open it still infers, and may find what isn't so: the `T['_zod']['optout']` that Zod's `pipe<T>`
- * returns is always the caller's, and is found wrong in a Zod schema seen as a ZodType by way of `or<T>`, whose own T
- * is open in pipe's bound there. A closed bound fails at that site as well, and no-indexed-access-write leaves such a
- * site to invariant-mutable (#3hqeabv).
- *
- * That holds only where invariant-mutable goes. It judges a method's parameter whole and never looks inside
- * (#bbtfx99), and it leaves a class instance to nominal-class, which a project may turn off or tell to leave a
- * package's calls alone. So inside either the walk infers, and what that finds may be the only sign of the hole.
+ * A walk that isn't offered them infers at both, and what it finds may be the only sign of a hole, or none at all: the
+ * `T['_zod']['optout']` that Zod's `pipe<T>` returns is always the caller's, and is found wrong in a Zod schema seen as
+ * a ZodType. no-indexed-access-write walks so, and leaves a site to invariant-mutable only once a second walk has found
+ * a closed bound that fails there (loosensAClosedBound, #3hqeabv). One walk can't do both. A value seen as a union is
+ * fine when one member is, so a walk that passed by a member for its bound would clear the whole site, though that rule
+ * may have cleared it by another member and report nothing.
  */
 func (walker *Walker) matchedTo(
 	source *checker.Signature,
@@ -968,7 +959,7 @@ func (walker *Walker) matchedTo(
 		return nil, nil
 	}
 	bounds, hold := walker.failedBounds(source, target)
-	if !hold && (len(bounds) == 0 || !walker.bounds || walker.unjudged != 0) {
+	if !hold && (len(bounds) == 0 || !walker.bounds) {
 		return nil, nil
 	}
 	return checker.CheckerGetSignatureInstantiation(

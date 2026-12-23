@@ -49,9 +49,8 @@ func onlySignature(
 
 // TestOneDeclarationIsMatchedToItself: one declaration seen twice is matched, with no type parameter of its own left,
 // and hands back each type parameter whose bound the target loosened. One whose own name is in its bound is open, and
-// so is inferred where it fails. A walk that isn't offered the bounds, and one
-// where no rule reports one, is told to infer where a bound fails. Two declarations are never matched, nor is one
-// already given its type arguments.
+// so is inferred where it fails. A walk that isn't offered the bounds is told to infer wherever a bound fails. Two
+// declarations are never matched, nor is one already given its type arguments.
 func TestOneDeclarationIsMatchedToItself(test *testing.T) {
 	test.Parallel()
 	const dogs = "Filler<Dog>"
@@ -100,11 +99,7 @@ func TestOneDeclarationIsMatchedToItself(test *testing.T) {
 						test.Errorf("the bounds of %v failed, want %v", failed, row.failed)
 					}
 					infers := !row.matched || len(row.failed) != 0
-					walker.unjudged = 1
-					if inside, _ := walker.matchedTo(source, target); infers != (inside == nil) {
-						test.Errorf("where no rule reports a bound the walk infers: %t, want %t", inside == nil, infers)
-					}
-					walker.unjudged, walker.bounds = 0, false
+					walker.bounds = false
 					if unasked, _ := walker.matchedTo(source, target); infers != (unasked == nil) {
 						test.Errorf("offered no bounds, the walk infers: %t, want %t", unasked == nil, infers)
 					}

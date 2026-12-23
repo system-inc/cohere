@@ -139,8 +139,8 @@ export const seen: Kennel<{ readonly name: string }> = dogs;`
 	rule_testing.ExpectClean(test, runAdamicIn(test, InvariantMutable, files, "Case.ts"))
 }
 
-// schemaTypes is Zod's `pipe` with nothing else of Zod in it: what it returns holds the caller's own T's optout. The
-// method before it takes a parameter that differs, so the walk has been inside one by the time it comes to pipe.
+// schemaTypes is Zod's `pipe` with little else of Zod in it: what it returns holds the caller's own T's optout. The
+// method before it takes a parameter that differs, which hides no hole and mustn't end the walk before pipe.
 const schemaTypes = `interface Schema<Out> {
     readonly out?: Out;
     readonly optout: 'optional' | undefined;
@@ -441,7 +441,7 @@ func TestIndexedAccessWriteReadsBesideAGenericMethodsTypeParameter(test *testing
 			if count := typeErrorCount(test, source); count != 0 {
 				test.Fatalf("tsgo diagnostics: %d, want 0", count)
 			}
-			// With invariant-mutable on the walk judges a bound that fails, and with it off it infers there.
+			// No bound fails here, so the site is this rule's whether invariant-mutable is on or off.
 			for _, setting := range []rule_testing.GuardSetting{
 				rule_testing.GuardOnEverywhere, rule_testing.GuardOffHere,
 			} {
