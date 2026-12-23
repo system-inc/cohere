@@ -88,6 +88,12 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 				"func Use(from walker) { for range from.Methods() {} }\n",
 			reason: "reflect, at internal/b/b.go:10,",
 		},
+		"an iterator of its own, written out": {
+			code: "import \"reflect\"\n\n" +
+				"type walker interface{ Methods() func(yield func(reflect.Method) bool) }\n\n" +
+				"func Use(from walker) { for range from.Methods() {} }\n",
+			reason: "reflect, at internal/b/b.go:7,",
+		},
 		"a Method of its own that gives a word": {
 			code: "type route struct{ words []string }\n\nfunc (given *route) Method() (string, *route) " +
 				"{ return given.words[0], given }\n\nvar Use, _ = (&route{}).Method()\n",
