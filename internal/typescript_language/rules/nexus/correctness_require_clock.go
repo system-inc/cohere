@@ -173,8 +173,7 @@ var (
 // fix so a call never lands without its import. A file that imports `Clock` type-only, `import type { Clock }` or
 // `import { type Clock }`, can't call it, so the fix makes that import a value import instead
 // (typeOnlyImportMadeValue). A run lands the first read of a file that needs the import, and every read once `Clock`
-// is imported: the rule needs the type checker, so it proposes on a run's first pass only, and a file settles on the
-// next run.
+// is imported: the rule needs the type checker, so it proposes once a round, and a file settles on the run's second.
 //
 // It offers no fix where `Clock` already means something else at the call, a local `Clock` or a type of that name;
 // where `Clock` is imported type-only in a way the fix can't make a value, through a re-export written `export type`
