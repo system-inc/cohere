@@ -136,6 +136,10 @@ type Configuration struct {
 	// resolutionMemo is Resolve's results by match, created on first use. See resolutionMemo.
 	resolutionMemo atomic.Pointer[resolutionMemo]
 
+	// resolvedPaths is Resolve's results by path, created on first use and dropped by AttachNested. See
+	// resolvedPaths.
+	resolvedPaths atomic.Pointer[resolvedPaths]
+
 	// compiledGlobs is IgnorePatterns and each override's Files, compiled on first use. See Config.globs.
 	compiledGlobs atomic.Pointer[configurationGlobs]
 }
@@ -291,6 +295,8 @@ func (configuration *Configuration) AttachNested(repositories []NestedRepository
 		return len(sorted[first].Directory) < len(sorted[second].Directory)
 	})
 	configuration.repositories = &repositoryDispatch{repositories: sorted}
+	// A path asked about before now was resolved by this configuration alone.
+	configuration.resolvedPaths.Store(nil)
 }
 
 // Nested is the nested repositories the configuration dispatches to, outermost first, none for a run with none.
@@ -373,22 +379,40 @@ func (configuration *Configuration) resolutions() *resolutionMemo {
 // That dispatch comes first, before the memo, so each variant memoizes its own resolutions.
 //
 // Resolutions are memoized by which overrides a path matched (see resolutionMemo), so the result is
-// shared with every other path that matched the same ones.
+// shared with every other path that matched the same ones, and then by path (see resolvedPaths), since a run asks
+// about each file several times.
 //
 // A file in a nested repository resolves through that repository's own configuration, after every enclosing
 // configuration's ignores (repositoryDispatch). That dispatch comes before the detected sets', which is each
 // configuration's own.
 func (configuration *Configuration) Resolve(path string) Resolved {
-	if configuration.repositories != nil {
-		return configuration.repositories.resolve(configuration, path)
+	paths := configuration.pathResolutions()
+	if resolved, asked := paths.of(path); asked {
+		return resolved
 	}
-	return configuration.resolveOwn(path)
+	var resolved Resolved
+	if configuration.repositories != nil {
+		resolved = configuration.repositories.resolve(configuration, path)
+	} else {
+		resolved = configuration.resolveOwn(path)
+	}
+	paths.keep(path, resolved)
+	return resolved
+}
+
+// pathResolutions returns the configuration's results by path, creating them on first use.
+func (configuration *Configuration) pathResolutions() *resolvedPaths {
+	if paths := configuration.resolvedPaths.Load(); paths != nil {
+		return paths
+	}
+	configuration.resolvedPaths.CompareAndSwap(nil, newResolvedPaths())
+	return configuration.resolvedPaths.Load()
 }
 
 // resolveOwn is Resolve by this configuration alone, never a nested repository's.
 func (configuration *Configuration) resolveOwn(path string) Resolved {
 	if configuration.detectedSets != nil {
-		return configuration.detectedSets.variantFor(path).Resolve(path)
+		return configuration.detectedSets.variantFor(path).resolveOwn(path)
 	}
 	// Split once, and asked of every compiled pattern.
 	segments := settings_file.SplitPath(configuration.relativePath(path))
