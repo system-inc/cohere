@@ -175,7 +175,9 @@ func TestWhatARuleReportsOnADependencyIsNotCounted(test *testing.T) {
 // What an extra build shows of the host's run is taken, never made, so the host's account alone holds it as made. The
 // package windows's build checks from source, as its test variant, inherits both rules' findings on the three files the
 // host compiled, and makes its own on the one only windows compiles. The package it restores whole from the host, one
-// file no build tells apart, is taken whole: six taken and two, and two made.
+// file no build tells apart, is taken whole once a verdict judged it: six taken and two, and two made. Left untouched
+// by the build's walk, it's analyzed by nothing there, so the build takes none of its findings and prints none, and the
+// host's run prints them.
 func TestAFindingTakenFromTheHostIsCountedAsTaken(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -184,12 +186,20 @@ func TestAFindingTakenFromTheHostIsCountedAsTaken(test *testing.T) {
 	writeFiles(test, root, files)
 	rules := inheritRules(&inheritCounts{calls: map[string]map[string]int{}})
 	host := inheritHost(test, root, rules)
-	build := inheritBuildResult(test, root, rules, host, host.Inheritance(rules), true)
-	if !slices.Contains(build.FromHost.Restored, "example.com/inherit/alike") {
-		test.Fatalf("want alike among the packages restored from the host, got %+v", build.FromHost)
+	for _, each := range []struct {
+		name        string
+		visitsEvery bool
+		taken       int
+	}{{"alike judged", true, 8}, {"alike left untouched", false, 6}} {
+		build := inheritBuildResult(test, root, rules, host, host.Inheritance(rules), each.visitsEvery)
+		isJudged := slices.Contains(build.FromHost.Restored, "example.com/inherit/alike")
+		isUntouched := slices.Contains(build.FromHost.Untouched, "example.com/inherit/alike")
+		if isJudged != each.visitsEvery || isUntouched == each.visitsEvery {
+			test.Fatalf("%s: the build restored %+v from the host", each.name, build.FromHost)
+		}
+		requireAccounted(test, each.name, build, findings_account.Settlement{Made: 2, Taken: each.taken,
+			Printed: 2 + each.taken, Dropped: map[findings_account.Reason]int{}})
 	}
-	requireAccounted(test, "windows", build, findings_account.Settlement{Made: 2, Taken: 8, Printed: 10,
-		Dropped: map[findings_account.Reason]int{}})
 }
 
 // An entry says how many findings its analysis made in each file apart from the findings, so one it no longer holds is
