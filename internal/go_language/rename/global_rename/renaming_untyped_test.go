@@ -294,16 +294,21 @@ func TestAFileNoLoadTypeChecksThatCannotReadANameRefusesNothing(test *testing.T)
 			"func encode() ([]byte, error) { return json.Marshal(Record{}) }\n",
 		"internal/a/same.go": "//go:build integration\n\npackage a\n\nimport \"reflect\"\n\n" +
 			"func same(left, right Record) bool { return reflect.DeepEqual(left, right) }\n",
-		// words spells, as its own locals and its own method, each kind of name that leads to json in package log: a
-		// function it does not import, a field it selects of nothing, and an unexported method.
+		// words.go spells each kind of name that leads to json in package log and means none of them: a function it
+		// does not import, a field it neither selects nor keys, an unexported method, a method's name as a literal's
+		// key, and another as a function of a package it imports.
 		"internal/log/log.go": "package log\n\nimport \"encoding/json\"\n\ntype Line struct{ Value any }\n\n" +
 			"var held Line\n\nfunc Write(given any) { _, _ = json.Marshal(given) }\n\n" +
-			"func (Line) send(given any) { _, _ = json.Marshal(given) }\n\nfunc Send() { _, _ = json.Marshal(held) }\n",
+			"func (Line) send(given any) { _, _ = json.Marshal(given) }\n\n" +
+			"func Send() { _, _ = json.Marshal(held) }\n\n" +
+			"func (Line) Encode(given any) { _, _ = json.Marshal(given) }\n\n" +
+			"func (Line) Clone(given any) { _, _ = json.Marshal(given) }\n",
 		"internal/a/record.go": "package a\n\nimport \"fixture/internal/use\"\n\nvar _ = use.Used\n",
 		"internal/use/use.go":  "package use\n\nimport \"fixture/internal/log\"\n\nvar Used = log.Send\n",
-		"internal/a/words.go": "//go:build integration\n\npackage a\n\ntype sender struct{}\n\n" +
+		"internal/a/words.go": "//go:build integration\n\npackage a\n\nimport \"strings\"\n\ntype sender struct{}\n\n" +
 			"func (sender) send(Value Record) Record { return Value }\n\n" +
-			"func Write() Record { return sender{}.send(Record{}) }\n",
+			"func Write() Record { return sender{}.send(Record{}) }\n\n" +
+			"var cloned = strings.Clone(\"\")\n\nvar keyed = struct{ Encode func(Record) }{Encode: func(Record) {}}\n",
 		"cmd/other/main.go": "package main\n\nfunc main() {}\n",
 		"cmd/other/encode.go": "//go:build integration\n\npackage main\n\nimport \"encoding/json\"\n\n" +
 			"var encoded, _ = json.Marshal(struct{ Other string }{})\n",

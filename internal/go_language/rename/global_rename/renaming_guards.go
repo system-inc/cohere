@@ -22,6 +22,21 @@ func readByName(candidate *candidate) bool {
 	return false
 }
 
+// readingFamilies are the readers that a candidate's name matters to, as the encoding guard judges them: a type's to
+// what reads a type's name, a method's to a template and reflect, and a field's to every encoder, or, unexported, to
+// reflect alone, since the rest skip it.
+func readingFamilies(candidate *candidate) encoder {
+	switch {
+	case candidate.Kind == KindType:
+		return typeNameReaders
+	case candidate.Kind == KindMethod:
+		return encoderTemplate | encoderReflect
+	case !token.IsExported(candidate.OldName):
+		return encoderReflect
+	}
+	return ^typeNameFamilies
+}
+
 // viewOf is the plan's open candidates over loaded, the tree as another platform builds it, with the key of the
 // plan's candidate each of the view's stands for: itself, in a file both build, or its platform twin, a package-level
 // declaration of the same name and kind where the platform does not build the candidate's own file. The view asks

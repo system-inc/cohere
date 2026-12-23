@@ -130,6 +130,21 @@ func TestAReaderOnlyAnotherPlatformBuildsRefusesTheRename(test *testing.T) {
 			reason: []string{"json", "internal/b/b.go:9"},
 		},
 		{
+			name: "windows keys a record into what the host encodes",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/b/b.go": "package b\n\nimport \"encoding/json\"\n\ntype Envelope struct{ Payload any }\n\n" +
+					"var Held Envelope\n\nfunc Send() ([]byte, error) { return json.Marshal(Held) }\n",
+				"internal/get/get.go": "package get\n\nimport \"fixture/internal/a\"\n\n" +
+					"func Record() a.Record { return a.Record{} }\n",
+				"cmd/service/main_windows.go": "package main\n\nimport (\n\t\"fixture/internal/b\"\n" +
+					"\t\"fixture/internal/get\"\n)\n\nfunc main() { b.Held = b.Envelope{Payload: get.Record()} }\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "internal/b/b.go:9"},
+		},
+		{
 			name: "windows returns a record to what the host encodes",
 			files: map[string]string{
 				"internal/a/a.go": recordFile,
@@ -279,7 +294,8 @@ func TestAPlatformThatReadsNoNameRefusesNothing(test *testing.T) {
 }
 
 // A load of a platform is the whole tree again, so none is made to ask what reads a name when no file the host leaves
-// out could: one that reads nothing by name, and one whose json no value of the type can reach.
+// out could: one that reads nothing by name, one whose json no value of the type can reach, and one that
+// prints a type's name, which no field's rename changes.
 func TestAPlatformIsNotLoadedToAskWhatNoFileThereCouldRead(test *testing.T) {
 	test.Parallel()
 	loaded := newFixture(test, map[string]string{
@@ -289,7 +305,11 @@ func TestAPlatformIsNotLoadedToAskWhatNoFileThereCouldRead(test *testing.T) {
 		"internal/lock/lock_other.go":   "//go:build !windows\n\npackage lock\n\nfunc Lock() {}\n",
 		"internal/lock/lock_windows.go": "package lock\n\nfunc Lock() {}\n",
 		"internal/watch/watch_plan9.go": "package watch\n\nfunc Watch(name string) string { return name }\n",
-		"internal/c/c.go":               "package c\n",
+		"internal/d/d.go":               "package d\n\nimport \"fixture/internal/a\"\n\nvar Held a.Record\n",
+		"internal/e/e.go":               "package e\n\nimport \"fixture/internal/d\"\n\nvar Kept = d.Held\n",
+		"internal/e/print_solaris.go": "package e\n\nimport \"fmt\"\n\n" +
+			"func describe() string { return fmt.Sprintf(\"%T\", Kept) }\n",
+		"internal/c/c.go": "package c\n",
 		"internal/c/encode_openbsd.go": "package c\n\nimport \"encoding/json\"\n\n" +
 			"var encoded, _ = json.Marshal(\"c\")\n",
 	}).load(test)

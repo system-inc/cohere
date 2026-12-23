@@ -3,6 +3,7 @@ package global_rename
 import (
 	"go/ast"
 	"go/token"
+	"path"
 	"strconv"
 	"strings"
 	"unicode"
@@ -27,8 +28,10 @@ type outsideFile struct {
 	declarations map[string][]outsideDeclaration
 	// spellings counts each name's identifiers in the file, declarations included.
 	spellings map[string]int
-	// members are the names it selects of a value, or keys a literal by, the only ways to a field or a method.
-	members map[string]bool
+	// selected are the names it selects of a value, and keyed those it keys a literal by: the ways to a field, and
+	// the first the only way to a method. A name selected of a package it imports is in neither.
+	selected map[string]bool
+	keyed    map[string]bool
 	// literals are the words its string literals hold, and linknames the names its directives fix: a local name as
 	// spelled, a target as "path/of/it.Name".
 	literals  map[string]bool
@@ -54,8 +57,8 @@ func (file *outsideFile) readText(syntax *ast.File) {
 		}
 		return !makesReflectValue
 	})
-	for path := range file.imports {
-		switch family := encoderOfPath(path); family {
+	for imported := range file.imports {
+		switch family := encoderOfPath(imported); family {
 		case encoderReflect:
 			if makesReflectValue {
 				file.readers |= encoderReflect | encoderReflectTypeName
@@ -64,13 +67,25 @@ func (file *outsideFile) readText(syntax *ast.File) {
 			file.readers |= family
 		}
 	}
+	packageNames := map[string]bool{}
+	for _, spec := range syntax.Imports {
+		if importPath, unquoteError := strconv.Unquote(spec.Path.Value); spec.Name != nil {
+			packageNames[spec.Name.Name] = true
+		} else if unquoteError == nil {
+			packageNames[path.Base(importPath)] = true
+		}
+	}
 	ast.Inspect(syntax, func(node ast.Node) bool {
 		switch typed := node.(type) {
 		case *ast.SelectorExpr:
-			file.members[typed.Sel.Name] = true
+			// The parser resolves a local of an import's name and leaves the import's own unresolved.
+			if qualifier, isIdentifier := typed.X.(*ast.Ident); !isIdentifier || qualifier.Obj != nil ||
+				!packageNames[qualifier.Name] {
+				file.selected[typed.Sel.Name] = true
+			}
 		case *ast.KeyValueExpr:
 			if key, isIdentifier := typed.Key.(*ast.Ident); isIdentifier {
-				file.members[key.Name] = true
+				file.keyed[key.Name] = true
 			}
 		}
 		if _, isImport := node.(*ast.ImportSpec); isImport {

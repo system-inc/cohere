@@ -93,7 +93,8 @@ func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachi
 		if !readByName(candidate) {
 			continue
 		}
-		if file.literals[candidate.OldName] || (set != 0 && renaming.mayHold(file, handed, candidate)) {
+		if file.literals[candidate.OldName] ||
+			(set&readingFamilies(candidate) != 0 && renaming.mayHold(file, handed, candidate)) {
 			return true
 		}
 		if candidate.Kind == KindMethod && file.spellings[candidate.NewName] > 0 {
@@ -105,8 +106,8 @@ func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachi
 
 // textReaders is what a file, read as text, can hand a value to that reads a name: what it imports, and the
 // workspace's own names that lead there (namesReaching) and that it can mean by what it spells. A function or variable
-// of another package is named only through an import of it, a field or method only by a selector or a literal's key on
-// a value of a package it reaches, and an unexported name only in its own package.
+// of another package is named only through an import of it, a method only by a selector on a value of a package it
+// reaches, a field by that or a literal's key, and an unexported name only in its own package.
 //
 // Its second result is, for each family a name of the workspace's leads to and no import of the file's own does, that
 // name, for a reason to say what in the file reads.
@@ -121,7 +122,8 @@ func (renaming *renaming) textReaders(
 	for name := range file.spellings {
 		names[name] = true
 	}
-	maps.Copy(names, file.members)
+	maps.Copy(names, file.selected)
+	maps.Copy(names, file.keyed)
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		for _, reaching := range readers[name] {
 			own := reaching.path == file.packagePath
@@ -130,7 +132,7 @@ func (renaming *renaming) textReaders(
 			}
 			means := own || file.imports[reaching.path]
 			if reaching.member {
-				means = file.members[name] && reached[reaching.path]
+				means = reached[reaching.path] && (file.selected[name] || (reaching.field && file.keyed[name]))
 			}
 			if !means {
 				continue
@@ -173,7 +175,8 @@ func (renaming *renaming) readUntyped(outside *outsideFiles) {
 		owners := map[Key]bool{}
 		for _, key := range renaming.sortedCandidateKeys() {
 			candidate := renaming.candidates[key]
-			if !readByName(candidate) || !renaming.mayHold(file, handed, candidate) ||
+			if !readByName(candidate) || set&readingFamilies(candidate) == 0 ||
+				!renaming.mayHold(file, handed, candidate) ||
 				(file.isTest() && !file.literals[candidate.OldName]) {
 				continue
 			}
@@ -241,7 +244,7 @@ func (renaming *renaming) namesReaching() map[string][]reachingName {
 				if holdsUnseenValues(typed.Type()) {
 					held := valueKey{key: renaming.keyer.key(typed)}
 					add(identifier.Name, reachingName{
-						path: rootsPackage.PkgPath, member: typed.IsField(),
+						path: rootsPackage.PkgPath, member: typed.IsField(), field: typed.IsField(),
 						readers: renaming.encoded.visitedKeys[held],
 					})
 				}
