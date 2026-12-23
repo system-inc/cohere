@@ -21,6 +21,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/disk_reads"
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 )
 
 // Module is one module a workspace owns: where it is, relative to the root and slash separated, and its
@@ -28,6 +29,10 @@ import (
 type Module struct {
 	Directory string
 	Path      string
+
+	// ignoredByAnother is whether go would read its directory's pattern under another module's `ignore` lines, or
+	// without its own (governedByAnother), so it is listed by its path.
+	ignoredByAnother bool
 }
 
 // Workspace is what a root owns: its modules, the uses it leaves to a submodule's upstream, and the
@@ -130,7 +135,49 @@ func ReadWorkspaceThrough(reads *disk_reads.Reads, root string) (Workspace, erro
 		}
 		covered.Replaced = append(covered.Replaced, replaced...)
 	}
+	for index := range covered.Modules {
+		governed, governedError := governedByAnother(reads, absoluteRoot, covered.Modules[index].Directory, work.Use)
+		if governedError != nil {
+			return Workspace{}, governedError
+		}
+		covered.Modules[index].ignoredByAnother = governed
+	}
 	return covered, nil
+}
+
+// governedByAnother reports whether go walks the pattern of the module in directory under another module's `ignore`
+// lines. go reads the lines of one module for the whole walk, the last of uses that holds the directory (go1.27.4's
+// cmd/go/internal/search/search.go:329), where a pattern by module path is walked under the module's own. It matters
+// only where one of the two has such a line.
+func governedByAnother(reads *disk_reads.Reads, root string, directory string, uses []*modfile.Use) (bool, error) {
+	absolute := func(used string) string {
+		if filepath.IsAbs(filepath.FromSlash(used)) {
+			return filepath.Clean(filepath.FromSlash(used))
+		}
+		return filepath.Join(root, filepath.FromSlash(used))
+	}
+	module := absolute(directory)
+	governing := module
+	for _, use := range uses {
+		holder := absolute(use.Path)
+		relative, relativeError := filepath.Rel(holder, module)
+		if relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			governing = holder
+		}
+	}
+	if governing == module {
+		return false, nil
+	}
+	for _, each := range []string{governing, module} {
+		directives, directivesError := readIgnoreDirectives(reads, each)
+		if directivesError != nil {
+			return false, directivesError
+		}
+		if len(directives) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // replacedDirectories are the directories inside root that the go.mod in directory replaces a module with,
@@ -240,9 +287,17 @@ func (workspace Workspace) RefuseUnlistedModules() error {
 // at the next go.mod. A module's path with /... reaches further: go matches it against every module of the build, so a
 // dependency whose path is below the module's, as a shim replaced into the tree is, would be loaded as the project's
 // own, where the census never walked it (#b4a5h7b).
+//
+// A module go wouldn't walk whole from its directory is named by its path all the same: one in a directory whose name
+// go's walk leaves out, which it leaves out at a pattern's top too and never at a module's root, and one another
+// module's `ignore` lines would govern (governedByAnother). The root module has no path here, and is always ./...
 func (workspace Workspace) Patterns() []string {
 	patterns := make([]string, 0, len(workspace.Modules))
 	for _, module := range workspace.Modules {
+		if module.Path != "" && (module.ignoredByAnother || package_walk.SkipsTop(module.Directory)) {
+			patterns = append(patterns, module.Path+"/...")
+			continue
+		}
 		patterns = append(patterns, directoryPattern(module.Directory))
 	}
 	return patterns

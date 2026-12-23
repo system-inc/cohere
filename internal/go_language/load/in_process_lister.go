@@ -19,6 +19,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/timing"
 	"github.com/system-inc/cohere/internal/testing/listed_directories"
 )
@@ -316,8 +317,10 @@ func (lister *inProcessLister) match(patterns []string) ([]string, string) {
 	var group sync.WaitGroup
 	for index, pattern := range patterns {
 		group.Go(func() {
-			local := strings.HasPrefix(pattern, ".") || filepath.IsAbs(pattern)
-			if tree, wildcard := strings.CutSuffix(pattern, "/..."); local && wildcard &&
+			// As go tells a directory from an import path: `.foo/...` is an import path, and `/...` the whole disk.
+			local := pattern == "." || pattern == ".." || strings.HasPrefix(pattern, "./") ||
+				strings.HasPrefix(pattern, "../") || filepath.IsAbs(pattern)
+			if tree, wildcard := strings.CutSuffix(pattern, "/..."); local && wildcard && tree != "" &&
 				!strings.Contains(tree, "...") {
 				measureListing(lister.timing, func() { matches[index], doubts[index] = lister.matchTree(tree) })
 			} else if pattern == "." || strings.HasPrefix(pattern, "./") && !strings.Contains(pattern, "...") {
@@ -362,8 +365,12 @@ func (lister *inProcessLister) match(patterns []string) ([]string, string) {
 
 // matchTree is what `tree/...` names, tree a directory relative to the workspace, or absolute, and `.` the workspace
 // itself: every directory from it down, as go's walk of a local pattern goes, that holds a package, in the main module
-// tree is in. The walk stops at a go.mod below tree, so it never leaves that module.
+// tree is in. The walk stops at a go.mod below tree, so it never leaves that module. A tree whose own name go's walk
+// leaves out names nothing, which match leaves to go list.
 func (lister *inProcessLister) matchTree(tree string) ([]string, string) {
+	if package_walk.SkipsTop(tree) {
+		return nil, ""
+	}
 	root := filepath.FromSlash(tree)
 	if !filepath.IsAbs(root) {
 		root = filepath.Join(lister.workspace, root)

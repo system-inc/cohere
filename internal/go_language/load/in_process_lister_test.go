@@ -343,6 +343,97 @@ func TestADirectoryPatternOutsideTheRootIsGoListsAnswer(test *testing.T) {
 	}
 }
 
+// usedFiles is a workspace whose go.work uses uses, in order, each a module of one package at its root and one below
+// it, named for its place among them, whose go.mod ends in ignores' lines for it.
+func usedFiles(uses []string, ignores map[string]string) map[string]string {
+	files := map[string]string{"go.work": "go 1.27\n\nuse (\n\t" + strings.Join(uses, "\n\t") + "\n)\n"}
+	for index, use := range uses {
+		name := fmt.Sprintf("used%d", index)
+		files[use+"/go.mod"] = "module example.com/" + name + "\n\ngo 1.27\n" + ignores[use]
+		files[use+"/used.go"] = "package " + name + "\n"
+		files[use+"/below/below.go"] = "package below\n"
+	}
+	return files
+}
+
+// Every package of every module a go.work uses is listed, as go lists them by module path, whatever the module's
+// directory is called and whichever module's `ignore` lines go would read there (#b4a5h7b). go matches nothing below a
+// directory pattern whose top is named with a dot, an underscore or testdata, and walks one under the lines of the last
+// module of the go.work that holds it.
+func TestEveryModuleOfAWorkspaceIsListedWhole(test *testing.T) {
+	test.Parallel()
+	for _, each := range []struct {
+		name    string
+		uses    []string
+		ignores map[string]string
+
+		// inProcess is whether the lister answers, which it leaves to go list where a module has an ignore line.
+		inProcess bool
+	}{
+		{"named with an underscore", []string{"./_tools", "./plain"}, nil, true},
+		{"named with a dot", []string{"./.tools", "./plain"}, nil, true},
+		{"named with two dots", []string{"./..tools", "./plain"}, nil, true},
+		{"testdata itself", []string{"./testdata", "./plain"}, nil, true},
+		{"below testdata", []string{"./testdata/inner", "./plain"}, nil, true},
+		{"ignored by a module used after it", []string{"./outer/inner", "./outer"},
+			map[string]string{"./outer": "\nignore ./inner\n"}, false},
+		{"ignored by a module used before it", []string{"./outer", "./outer/inner"},
+			map[string]string{"./outer": "\nignore ./inner\n"}, false},
+		{"a folder below it ignored by a module used after it", []string{"./outer/inner", "./outer"},
+			map[string]string{"./outer": "\nignore ./inner/below\n"}, false},
+	} {
+		test.Run(each.name, func(test *testing.T) {
+			test.Parallel()
+			directory := test.TempDir()
+			writeListingFiles(test, directory, usedFiles(each.uses, each.ignores))
+			workspace, workspaceError := project.ReadWorkspace(directory)
+			if workspaceError != nil {
+				test.Fatal(workspaceError)
+			}
+			var want []string
+			for index := range each.uses {
+				name := fmt.Sprintf("example.com/used%d", index)
+				want = append(want, name, name+"/below")
+			}
+			goEnvironment := goEnvironmentOf(test, directory, nil)
+			if each.inProcess {
+				requireGoListsAnswer(test, directory, nil, workspace.Patterns())
+			}
+			listed, listError := listWithGoList(goEnvironment.guard, directory, goEnvironment.fullEnvironment,
+				workspace.Patterns(), nil)
+			if listError != nil {
+				test.Fatal(listError)
+			}
+			if roots := sortedKeys(listed.roots); !slices.Equal(roots, want) {
+				test.Errorf("%q list the roots %q, want %q", workspace.Patterns(), roots, want)
+			}
+		})
+	}
+}
+
+// A module's own `ignore` lines hold where a module used after it holds it too, whose lines go would read in place of
+// them for its directory's pattern (#b4a5h7b).
+func TestAModulesOwnIgnoreLinesHoldBelowAnother(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	writeListingFiles(test, directory, usedFiles([]string{"./outer/inner", "./outer"},
+		map[string]string{"./outer/inner": "\nignore ./below\n"}))
+	workspace, workspaceError := project.ReadWorkspace(directory)
+	if workspaceError != nil {
+		test.Fatal(workspaceError)
+	}
+	goEnvironment := goEnvironmentOf(test, directory, nil)
+	listed, listError := listWithGoList(goEnvironment.guard, directory, goEnvironment.fullEnvironment,
+		workspace.Patterns(), nil)
+	if listError != nil {
+		test.Fatal(listError)
+	}
+	want := []string{"example.com/used0", "example.com/used1", "example.com/used1/below"}
+	if roots := sortedKeys(listed.roots); !slices.Equal(roots, want) {
+		test.Errorf("%q list the roots %q, want %q", workspace.Patterns(), roots, want)
+	}
+}
+
 // A pattern the lister cannot match by module, a wildcard within a directory's name, a directory in no main module, or
 // one that matches nothing, is doubted, so go list answers it: an empty listing would check nothing and say nothing.
 func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
@@ -352,6 +443,9 @@ func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 		"go.mod":   "module example.com/patterned\n\ngo 1.27\n",
 		"a.go":     "package a\n",
 		"sub/b.go": "package b\n",
+		// Folders go's walk leaves out, each of a package it would list were it read as any other.
+		"_left/c.go":    "package c\n",
+		"testdata/d.go": "package d\n",
 	})
 	goEnvironment := goEnvironmentOf(test, directory, []string{"GOWORK=off"})
 	cases := []struct {
@@ -361,6 +455,10 @@ func TestAPatternTheListerCannotMatchIsDoubted(test *testing.T) {
 		{"./sub...", "in a way the lister does not match"},
 		{"../...", "is in no main module"},
 		{"./missing/...", "walking "},
+		{"./_left/...", "matched no packages"},
+		{"./testdata/...", "matched no packages"},
+		{"/...", "in a way the lister does not match"},
+		{".sub/...", "matched no packages"},
 		{"example.com/patterned/missing/...", "matched no packages"},
 	}
 	for _, each := range cases {

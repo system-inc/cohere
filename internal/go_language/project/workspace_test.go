@@ -45,14 +45,15 @@ func TestReadWorkspaceLeavesOutAModuleInsideASubmodule(test *testing.T) {
 }
 
 // Each module's pattern is its directory as go reads one: relative with its `./`, outside the root by its `../`, and an
-// absolute use as it is written. Never its module path, which go would match against every module of the build.
+// absolute use as it is written. Its module path, which go would match against every module of the build, names only a
+// module go wouldn't walk from its directory (TestEveryModuleOfAWorkspaceIsListedWhole, in load).
 func TestPatternsNameEachModuleByItsDirectory(test *testing.T) {
 	test.Parallel()
 	elsewhere := filepath.ToSlash(filepath.Join(test.TempDir(), "elsewhere"))
 	workspace := Workspace{Modules: []Module{{Directory: "."}, {Directory: "inner", Path: "example.com/inner"},
 		{Directory: "..", Path: "example.com/above"}, {Directory: "../beside", Path: "example.com/beside"},
-		{Directory: "..named", Path: "example.com/named"}, {Directory: elsewhere, Path: "example.com/elsewhere"}}}
-	want := []string{"./...", "./inner/...", "../...", "../beside/...", "./..named/...", elsewhere + "/..."}
+		{Directory: elsewhere, Path: "example.com/elsewhere"}}}
+	want := []string{"./...", "./inner/...", "../...", "../beside/...", elsewhere + "/..."}
 	if patterns := workspace.Patterns(); !slices.Equal(patterns, want) {
 		test.Errorf("patterns are %q, want %q", patterns, want)
 	}
