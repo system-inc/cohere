@@ -33,14 +33,17 @@ import (
  *
  * # What a type is here
  *
- * The index outlives the checker that made it, so a type is named by its declaration, which every checker of the
- * program shares, never by the checker's type (flowTypeNames): each union and intersection member and each constraint
- * is named. A generic type the default library declares, an Array, a Promise or a Record, is a container whose value
- * holds its type arguments' values, so it is named by its type arguments alone, and a value of `Lazy[]` carried to
- * `Style[]` reaches Style; naming the container would join every road through any of them. Any other generic type is
- * named by its declaration and its type arguments, so a road to one entity's `Flattened<…>` is no road to another's.
- * One with a free type parameter in its arguments joins every instantiation: a value that reaches any of them reaches
- * it, and one that reaches it reaches them all (flowReached). A type with no declaration is named by its text.
+ * The index outlives the checker that made it, so a type is named by its declaration's name, never by the checker's
+ * type (flowTypeNames): each union and intersection member and each constraint is named. No name or key here holds an
+ * id of the process, an absolute path under the program's directory or the order files load in, so two runs over the
+ * same text fill the index alike (declarationNames).
+ *
+ * A generic type the default library declares, an Array, a Promise or a Record, is a container whose value holds its
+ * type arguments' values, so it is named by its type arguments alone, and a value of `Lazy[]` carried to `Style[]`
+ * reaches Style; naming the container would join every road through any of them. Any other generic type is named by its
+ * declaration and its type arguments, so a road to one entity's `Flattened<…>` is no road to another's. One with a free
+ * type parameter in its arguments joins every instantiation: a value that reaches any of them reaches it, and one that
+ * reaches it reaches them all (flowReached). A type with no declaration is named by its text.
  *
  * The index is made the first time a copy's source type has a data member an accessor class names, so a program with
  * no accessor class, or no such copy, never makes it. Each file is read by the checker that owns it, on the worker
@@ -64,19 +67,19 @@ type flowAdmissions struct {
 	mutex sync.Mutex
 	// bySource is each site under every type its value may hold.
 	bySource map[flowKey][]*flowSite
-	// instantiations is, for each generic type's declaration, every instantiation of it bySource names.
-	instantiations map[*ast.Node][]flowKey
-	// seeds is each accessor class's sites, those whose value may hold one of its values.
-	seeds map[*ast.Node][]*flowSite
+	// instantiations is, for each generic type's declaration, by its name, every instantiation of it bySource names.
+	instantiations map[string][]flowKey
+	// seeds is each accessor class's sites, by the class's name, those whose value may hold one of its values.
+	seeds map[string][]*flowSite
 	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
 	narrowedFromAnything []flowKey
 	// handed is, for each installed package, the default library's types the program takes a value of from it.
 	handed map[flowPackage][]flowKey
 	// closures is each package's dependencies as handedOver first read them.
 	closures map[flowPackage]packageClosure
-	// reached is, for each class asked about, every type a value of it reaches beyond everyClass, made when first
-	// asked.
-	reached map[*ast.Node]*flowReached
+	// reached is, for each class asked about, by its name, every type a value of it reaches beyond everyClass, made
+	// when first asked.
+	reached map[string]*flowReached
 	// everyClass is every type the narrowings from `unknown`, `object` or `{}` reach, which every class reaches, made
 	// when first asked.
 	everyClass *flowReached
@@ -85,16 +88,16 @@ type flowAdmissions struct {
 // admits is whether a value of class can reach a type named by any of keys. A class's reach is walked the first time a
 // copy asks about it and kept, and the walk reads only what the index holds, never a checker. packages reads which
 // packages each package depends on.
-func (admissions *flowAdmissions) admits(class *ast.Node, keys []flowKey, packages *packageReach) bool {
+func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, packages *packageReach) bool {
 	admissions.mutex.Lock()
 	defer admissions.mutex.Unlock()
 	if admissions.everyClass == nil {
 		admissions.everyClass = admissions.reach(nil, admissions.narrowedFromAnything)
 	}
-	reached, known := admissions.reached[class]
+	reached, known := admissions.reached[class.name]
 	if !known {
-		reached = admissions.reach(admissions.seeds[class], admissions.handedOver(class, packages))
-		admissions.reached[class] = reached
+		reached = admissions.reach(admissions.seeds[class.name], admissions.handedOver(class.declaration, packages))
+		admissions.reached[class.name] = reached
 	}
 	for _, key := range keys {
 		if reached.holds(key) || admissions.everyClass.holds(key) {
@@ -116,7 +119,7 @@ func (admissions *flowAdmissions) handedOver(class *ast.Node, packages *packageR
 	for from, keys := range admissions.handed {
 		closure, known := admissions.closures[from]
 		if !known {
-			closure.reachable, closure.readable = packages.dependencyClosure(from.name, from.directory)
+			closure.reachable, closure.readable = packages.dependencyClosure(from.name, packages.directoryOf(from))
 			admissions.closures[from] = closure
 		}
 		if closure.holds(classPackage) {
@@ -137,7 +140,7 @@ func (admissions *flowAdmissions) handedOver(class *ast.Node, packages *packageR
  * sites that way is not having reached it: only a value that reaches it goes on from every instantiation's.
  */
 func (admissions *flowAdmissions) reach(start []*flowSite, from []flowKey) *flowReached {
-	reached := &flowReached{keys: map[flowKey]bool{}, generics: map[*ast.Node]bool{}}
+	reached := &flowReached{keys: map[flowKey]bool{}, generics: map[string]bool{}}
 	taken, followed := map[*flowSite]bool{}, map[flowKey]bool{}
 	var queue []flowKey
 	add := func(keys []flowKey) {

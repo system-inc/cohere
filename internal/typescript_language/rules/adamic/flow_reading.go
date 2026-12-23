@@ -10,18 +10,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
-// flowReading is one worker's reading of files for the index: its checker and program, the accessor classes, the
+// flowReading is one worker's reading of files for the index: its checker and program, each accessor class's name, the
 // names it gives types, and what the files take from installed packages, nil when no accessor class is a package's.
 type flowReading struct {
 	typeChecker *checker.Checker
 	program     rule.Program
-	classes     map[*ast.Node]bool
+	classes     map[*ast.Node]string
 	names       *flowTypeNames
 	handover    *packageHandover
 }
 
 // newFlowReading is a worker's reading with nothing read yet.
-func newFlowReading(typeChecker *checker.Checker, program rule.Program, classes map[*ast.Node]bool) *flowReading {
+func newFlowReading(typeChecker *checker.Checker, program rule.Program, classes map[*ast.Node]string) *flowReading {
 	reading := &flowReading{
 		typeChecker: typeChecker,
 		program:     program,
@@ -46,7 +46,7 @@ func newFlowReading(typeChecker *checker.Checker, program rule.Program, classes 
  */
 func (reading *flowReading) sitesOf(sourceFile *ast.SourceFile) flowFileSites {
 	typeChecker := reading.typeChecker
-	sites := flowFileSites{bySource: map[flowKey][]*flowSite{}, seeds: map[*ast.Node][]*flowSite{}}
+	sites := flowFileSites{bySource: map[flowKey][]*flowSite{}, seeds: map[string][]*flowSite{}}
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		switch node.Kind {
@@ -213,10 +213,10 @@ func receivesEveryClass(typeChecker *checker.Checker, declared *checker.Type) bo
 		len(typeChecker.GetIndexInfosOfType(declared)) == 0
 }
 
-// classesIn is every accessor class whose value valueType may hold: the class of each instance type it is or holds, as
-// flowTypeNames reads it, and each class that one extends.
-func (reading *flowReading) classesIn(valueType *checker.Type) []*ast.Node {
-	var found []*ast.Node
+// classesIn names every accessor class whose value valueType may hold: the class of each instance type it is or holds,
+// as flowTypeNames reads it, and each class that one extends.
+func (reading *flowReading) classesIn(valueType *checker.Type) []string {
+	var found []string
 	// withBases adds the class an instance type is of, and each class up its base chain, that classes holds, each
 	// once, seen ending a cycle of bases.
 	seen := map[*checker.Type]bool{}
@@ -228,9 +228,8 @@ func (reading *flowReading) classesIn(valueType *checker.Type) []*ast.Node {
 		seen[instance] = true
 		if symbol := classSymbol(instance); symbol != nil {
 			for _, declaration := range symbol.Declarations() {
-				if ast.IsClassLike(declaration) && reading.classes[declaration] &&
-					!slices.Contains(found, declaration) {
-					found = append(found, declaration)
+				if name, holds := reading.classes[declaration]; holds && !slices.Contains(found, name) {
+					found = append(found, name)
 				}
 			}
 		}
