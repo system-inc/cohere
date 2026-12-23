@@ -125,6 +125,10 @@ func expectTimeRoundTrips(
 	if !slices.Equal(reported, want) {
 		test.Fatalf("reported %q, want %q", reported, want)
 	}
+	if len(want) == 0 {
+		rule_testing.ExpectClean(test, result)
+		return result
+	}
 	rule_testing.ExpectFindings(test, result, slices.Repeat([]string{timeRoundTripId}, len(want))...)
 	return result
 }
@@ -186,6 +190,12 @@ func TestCorrectnessNoTimeRoundTripLeavesWhatChangesTheValue(test *testing.T) {
 		{"a maker handed nothing", "export const odd = Instant.fromMillisecondsSinceUnixEpoch();\n", nil},
 		{"the class's own reader of that name", "export const now = Instant.fromMillisecondsSinceUnixEpoch(" +
 			"Instant.toMillisecondsSinceUnixEpoch());\n", nil},
+	})
+	// The documentation shows a rule's shortest clean case, so the first of these is kept the shortest.
+	runTimeRoundTripCases(test, "import { Instant } from '@nexus/source/time/Instant';\n", []timeRoundTripCase{
+		{"the instant held", "export const same = (at: Instant): Instant => at;\n", nil},
+		{"the cut said", "export const whole = (at: Instant): Instant =>\n" +
+			"    at.round({ smallestUnit: 'Millisecond', roundingMode: 'Floor' });\n", nil},
 	})
 	runTimeRoundTripCases(test, timeRoundTripInstant+timeRoundTripCalendarDate, []timeRoundTripCase{
 		{"one class's text handed to the other's maker",
@@ -451,7 +461,11 @@ func TestCorrectnessNoTimeRoundTripSaysWhatItCannotRead(test *testing.T) {
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			files := timeRoundTripFiles(instantSubject, "export const age = 1;\n")
+			// The file imports neither class, since a row may have neither, and is longer than the shortest clean case,
+			// which the documentation shows.
+			source := "export const describe = (parts: readonly string[]): string =>\n" +
+				"    parts.map((part) => part.trim()).filter((part) => part !== '').join(', ');\n"
+			files := timeRoundTripFiles(instantSubject, source)
 			files[instantCapabilityFile], files[calendarDateFile] = row.instant, row.calendarDate
 			maps.DeleteFunc(files, func(_ string, contents string) bool { return contents == "" })
 			want := map[string]int{}

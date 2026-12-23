@@ -128,22 +128,23 @@ func newTimeRoundTripJudgment(ruleContext rule.Context, program rule.Program) *t
 // judgesProgram says whether the program's nexus has either class, and records each module that is there and exports no
 // class the rule can read: the file skipped where neither class is left to judge, and otherwise a note.
 func (judgment *timeRoundTripJudgment) judgesProgram() bool {
-	unread := []string{}
-	if !judgment.time.hasInstant() && judgment.time.capability.programHasModule() {
-		unread = append(unread, instantCapabilityName)
-	}
-	if judgment.time.classOf(timeKindCalendarDate) == nil && newCapabilityJudgment(judgment.ruleContext,
-		judgment.program, calendarDateModule, calendarDateClassName).programHasModule() {
-		unread = append(unread, calendarDateClassName)
-	}
+	isInstantUnread := !judgment.time.hasInstant() && judgment.time.capability.programHasModule()
+	isCalendarDateUnread := judgment.time.classOf(timeKindCalendarDate) == nil && newCapabilityJudgment(
+		judgment.ruleContext, judgment.program, calendarDateModule, calendarDateClassName).programHasModule()
 	if len(judgment.time.classes) == 0 {
-		if len(unread) > 0 {
-			judgment.ruleContext.Skip("nexus's " + unread[0] + " module exports no class " + unread[0])
+		switch {
+		case isInstantUnread:
+			judgment.ruleContext.Skip("nexus's Instant module exports no class Instant")
+		case isCalendarDateUnread:
+			judgment.ruleContext.Skip("nexus's CalendarDate module exports no class CalendarDate")
 		}
 		return false
 	}
-	for _, name := range unread {
-		judgment.ruleContext.Note(name + " not judged: its module exports no class " + name)
+	if isInstantUnread {
+		judgment.ruleContext.Note("Instant not judged: its module exports no class Instant")
+	}
+	if isCalendarDateUnread {
+		judgment.ruleContext.Note("CalendarDate not judged: its module exports no class CalendarDate")
 	}
 	return true
 }
