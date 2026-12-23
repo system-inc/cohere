@@ -15,7 +15,7 @@ import (
 
 // nexus/consistency-require-constant-casing judges an exported `new` of a class carrying the DeclarationInterface
 // marker as data, and reads the marker on the class's own declaration, which may sit in another file. That file is in
-// the using file's import closure, and the rule's findings are keyed on the closure's bytes (rule.TypeReachContents),
+// the using file's import closure, and the rule's findings are keyed on the closure's shapes (rule.TypeReachShapes),
 // so the reach is what carries a marker added there to the using file's cached verdict. These rows prove it each way.
 
 // declarationProject is posts.ts exporting an instance of api.ts's class as PascalCase, api.ts implementing
