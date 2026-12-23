@@ -14,7 +14,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/policy"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // PathAlias maps a repository-relative directory to the alias that names it.
@@ -166,34 +166,36 @@ func pathsNest(first string, second string) bool {
 
 // importRequirePathAliasUseAliasText is the rule's `useAlias` message,
 // whose wording lives in `policy/messages/typescript/import-require-path-alias.json`.
-var importRequirePathAliasUseAliasText = policy.MessageOf("nexus/import-require-path-alias", "useAlias")
+var importRequirePathAliasUseAliasText = pathAliasMessageOf("useAlias")
 
-func messageUseAlias(importPath string, levels int, suggestion string) rule.Message {
+func messageUseAlias(importPath string, levels int, suggestion string, reach pathAliasReach) rule.Message {
 	return rule.Message{
 		Id: "useAlias",
 		Description: importRequirePathAliasUseAliasText.Render(map[string]string{
 			"importPath": importPath,
 			"levels":     strconv.Itoa(levels),
 			"suggestion": suggestion,
-		}),
+		}, importRequirePathAliasUseAliasText.endings[reach]),
 	}
 }
 
 // importRequirePathAliasUseAliasInStrictRootText is the rule's `useAliasInStrictRoot` message,
 // whose wording lives in `policy/messages/typescript/import-require-path-alias.json`.
-var importRequirePathAliasUseAliasInStrictRootText = policy.MessageOf(
-	"nexus/import-require-path-alias",
-	"useAliasInStrictRoot",
-)
+var importRequirePathAliasUseAliasInStrictRootText = pathAliasMessageOf("useAliasInStrictRoot")
 
-func messageUseAliasInStrictRoot(importPath string, root string, suggestion string) rule.Message {
+func messageUseAliasInStrictRoot(
+	importPath string,
+	root string,
+	suggestion string,
+	reach pathAliasReach,
+) rule.Message {
 	return rule.Message{
 		Id: "useAliasInStrictRoot",
 		Description: importRequirePathAliasUseAliasInStrictRootText.Render(map[string]string{
 			"importPath": importPath,
 			"root":       root,
 			"suggestion": suggestion,
-		}),
+		}, importRequirePathAliasUseAliasInStrictRootText.endings[reach]),
 	}
 }
 
@@ -203,6 +205,10 @@ func messageUseAliasInStrictRoot(importPath string, root string, suggestion stri
 // project at another path through folders the original never had, while every byte the key holds stays the same.
 // Named this way, a root at or under the project reads the same wherever the tree sits, and one above it names its
 // whole path and the project's, so a copy walks the rule again.
+//
+// Beside it stands each module declared by a name the tsconfig's `paths` match, since a suggestion of that name gets no
+// fix. A project declares few or none, and any other name can't move a verdict: a suggestion `paths` don't match gets
+// no fix either way.
 func importRequirePathAliasFingerprint(
 	program rule.Program,
 	options rule.Given[ImportRequirePathAliasOptions],
@@ -211,7 +217,15 @@ func importRequirePathAliasFingerprint(
 	if !hasSettings {
 		return sha256.Sum256(nil)
 	}
-	return sha256.Sum256([]byte("root\x00" + rule.FingerprintPath(program, settings.RepositoryRoot)))
+	declared := []string{}
+	for name := range ambientModuleNames(program) {
+		if mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), name) != nil {
+			declared = append(declared, name)
+		}
+	}
+	sort.Strings(declared)
+	return sha256.Sum256([]byte("root\x00" + rule.FingerprintPath(program, settings.RepositoryRoot) +
+		"\x00declared\x00" + strings.Join(declared, "\x00")))
 }
 
 // ImportRequirePathAlias requires an alias for imports that leave their own neighbourhood.
@@ -235,14 +249,18 @@ func importRequirePathAliasFingerprint(
 // relative path to prove the importer is a neighbour. Reporting here would ask for the thing that
 // rule rejects, and two rules that demand opposite edits are worse than either alone.
 //
-// The fix rewrites the specifier to the suggestion. An alias derived from the tsconfig's `paths`
-// resolves by construction; one written in Aliases is exactly as right as the list it came from.
+// The fix rewrites the specifier to the suggestion, only where the tsconfig's `paths` lead the
+// suggestion to the very file the import does (pathAliasReachOf): an alias written in Aliases may be
+// one no tsconfig has, `@app/*` doesn't match `@app` itself, and a longer pattern can claim the new name
+// and send it to another file. Anywhere else the import is reported all the same, its message says what
+// to do first, and a note says why there is no fix.
 var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 	Name: "nexus/import-require-path-alias",
-	// The tsconfig's `paths` and the directory they resolve against, read only when
-	// aliasesFromTsconfigPaths asks for them.
-	ProgramReads: rule.ReadsCompilerOptions,
-	// A file's verdict measures paths from repositoryRoot, which no other part of the key holds.
+	// The tsconfig's `paths` and the directory they resolve against, for the aliases and for where each
+	// suggestion leads, and the modules the program's files declare by name.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// A file's verdict measures paths from repositoryRoot and reads what other files declare, which no
+	// other part of the key holds.
 	ProgramFingerprint: importRequirePathAliasFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[ImportRequirePathAliasOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -320,19 +338,31 @@ var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 
 			specifierRange := rule.TokenRange(ruleContext.SourceFile, specifierNode)
 			specifierText := ruleContext.SourceFile.Text()[specifierRange.Pos():specifierRange.End()]
-			fix := ruleContext.ReplaceNode(specifierNode, quotedLike(specifierText, suggestion))
+			report := func(messageOf func(reach pathAliasReach) rule.Message) {
+				reach := pathAliasReachOf(ruleContext.Program, suggestion, resolved)
+				if withheld, isWithheld := pathAliasWithheld[reach]; isWithheld {
+					ruleContext.Note("no fix: " + withheld)
+					ruleContext.ReportNode(specifierNode, messageOf(reach))
+					return
+				}
+				ruleContext.ReportNodeWithFixes(specifierNode, messageOf(reach),
+					ruleContext.ReplaceNode(specifierNode, quotedLike(specifierText, suggestion)))
+			}
 
 			for _, root := range strictRoots {
 				if directoryContains(root, importingRelative) {
-					ruleContext.ReportNodeWithFixes(specifierNode,
-						messageUseAliasInStrictRoot(importPath, root, suggestion), fix)
+					report(func(reach pathAliasReach) rule.Message {
+						return messageUseAliasInStrictRoot(importPath, root, suggestion, reach)
+					})
 					return
 				}
 			}
 
 			levels := strings.Count(importPath, "../")
 			if levels >= 2 {
-				ruleContext.ReportNodeWithFixes(specifierNode, messageUseAlias(importPath, levels, suggestion), fix)
+				report(func(reach pathAliasReach) rule.Message {
+					return messageUseAlias(importPath, levels, suggestion, reach)
+				})
 			}
 		}
 
