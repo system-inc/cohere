@@ -261,6 +261,9 @@ jobs:
             # Read once for the whole run, so the build and the gate that holds its package can't disagree when the
             # variable is changed between them.
             arm64-on-intel: ${{ vars.ARM64_ON_INTEL == 'true' }}
+            # Read once for the same reason. It goes with `ARM64_ON_INTEL` alone, since a package signed on Linux has run
+            # nowhere, and only that road has an Apple silicon Mac prove the arm64 one before npm (#hhxxbsy).
+            sign-on-linux: ${{ vars.ARM64_ON_INTEL == 'true' && vars.SIGN_ON_LINUX == 'true' }}
         steps:
             # The whole first-parent history and the tags, which N and the last release are read from.
             - uses: actions/checkout@v4
@@ -312,6 +315,9 @@ jobs:
     # ones haven't: from Dec 1 to 22, 148 of the release's Mac jobs never got a runner, none of them an Intel one
     # (#rgqvfkz). The proofs that read the tree cohere-swift was built in, or a signed Mac binary, run here, beside
     # the build they check.
+    #
+    # While the repository variable `SIGN_ON_LINUX` is `true`, and `ARM64_ON_INTEL` with it, a Mac here builds its
+    # cohere-swift alone and holds no secret, and the sign-mac job makes the package from it (#hhxxbsy).
     build-mac:
         needs: plan
         strategy:
@@ -348,15 +354,18 @@ jobs:
         # available in an `if:` conditional — referencing it there is a parse-time error
         # ("Unrecognized named-value: 'secrets'"), not a condition that evaluates false. Mapping to
         # `env` and testing that is the documented way to make a step conditional on a secret
-        # existing, which is what lets an unsigned staging run work for someone without credentials.
+        # existing, which is what lets an unsigned staging run work for someone without credentials. When sign-mac
+        # signs, every one is empty here, so the steps that use them don't run and no secret reaches a Mac.
         env:
-            MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-            MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-            MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-            KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-            APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-            APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-            APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+            MACOS_CERTIFICATE: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.MACOS_CERTIFICATE || '' }}
+            MACOS_CERTIFICATE_PASSWORD: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+            MACOS_SIGNING_IDENTITY: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.MACOS_SIGNING_IDENTITY || '' }}
+            KEYCHAIN_PASSWORD: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.KEYCHAIN_PASSWORD || '' }}
+            APPLE_API_KEY: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.APPLE_API_KEY || '' }}
+            APPLE_API_KEY_ID: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.APPLE_API_KEY_ID || '' }}
+            APPLE_API_ISSUER: ${{ needs.plan.outputs.sign-on-linux != 'true' && secrets.APPLE_API_ISSUER || '' }}
+            # What this job hands on: a whole package, or the cohere-swift sign-mac makes one from.
+            MADE: ${{ needs.plan.outputs.sign-on-linux == 'true' && 'swift' || 'platform' }}
 
         steps:
             - uses: actions/checkout@v4
@@ -547,7 +556,19 @@ jobs:
                       cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-${{ hashFiles('swift_language/Package.resolved') }}-
                       cohere-swift-${{ matrix.caches }}-${{ steps.swift-toolchain.outputs.id }}-
 
+            - name: Build this Mac's cohere-swift alone
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              run: |
+                  go run ./command/steward release \
+                      --stage swift \
+                      --version "${{ needs.plan.outputs.version }}" \
+                      --output dist \
+                      --only ${{ matrix.target }} \
+                      --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --report "$RUNNER_TEMP/steward-release.json"
+
             - name: Stage this Mac's platform package
+              if: needs.plan.outputs.sign-on-linux != 'true'
               # Platform packages alone: the checksums and the dispatcher are written once every platform is
               # staged, by the assemble job, from these bytes (#4arwt2s).
               run: |
@@ -587,10 +608,14 @@ jobs:
               # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
               # it can't. On the package this machine can run: one code path stamps both.
               if: matrix.platform == (needs.plan.outputs.arm64-on-intel == 'true' && 'darwin-x64' || 'darwin-arm64')
-              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" ${{ matrix.platform }}
+              # With cohere-swift built alone there is no cohere beside it to ask the contract of, so only the stamp's
+              # removal is read here: the Macs that prove each package read its commit and its clean tree.
+              run: >-
+                  bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE"
+                  ${{ needs.plan.outputs.sign-on-linux != 'true' && matrix.platform || '' }}
 
             - name: Prove VerifySignature refuses an ad hoc signature, and passes this run's real one
-              if: matrix.platform == 'darwin-arm64'
+              if: matrix.platform == 'darwin-arm64' && needs.plan.outputs.sign-on-linux != 'true'
               # The live proof of how VerifySignature reads codesign, on every release, signed or not.
               # runCodesign reads both of codesign's streams, and that is what its tests cannot show: their
               # stand-in hands back one buffer, and `codesign --display` writes only to stderr, so a reader of
@@ -709,11 +734,220 @@ jobs:
                   bash "$script" "$GITHUB_WORKSPACE" darwin-arm64:--no-fix
 
             # A tar keeps the binaries' executable bits, which an artifact directory loses.
+            # A cohere-swift alone goes by a name of its own, which the jobs that gather `platform-*` never read.
+            - name: Pack what this job made
+              run: tar -cf ${{ env.MADE }}-${{ matrix.platform }}.tar dist
+
+            - uses: actions/upload-artifact@v4
+              id: upload-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  name: ${{ env.MADE }}-${{ matrix.platform }}
+                  path: ${{ env.MADE }}-${{ matrix.platform }}.tar
+                  # As long as assemble's tar: together they are the release, and what to download to investigate one.
+                  retention-days: 14
+
+            - name: Upload it again, since the first try did not finish
+              if: steps.upload-first.outcome != 'success'
+              uses: actions/upload-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: ${{ env.MADE }}-${{ matrix.platform }}
+                  path: ${{ env.MADE }}-${{ matrix.platform }}.tar
+                  # As long as assemble's tar: together they are the release, and what to download to investigate one.
+                  retention-days: 14
+                  # The first try may have left an artifact of this name, which would refuse this one.
+                  overwrite: true
+
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune
+
+    # The two Mac packages, made on Linux when a Mac built only their cohere-swift (#hhxxbsy): cohere cross-built, both
+    # binaries signed with rcodesign, and both sent to Apple, whose answer is waited for here rather than on one of the
+    # five Macs the organization may run at once. rcodesign writes the signature codesign does, and is held to a sha256
+    # in fetch-rcodesign.sh, since it is handed the certificate. Nothing here can run what it makes: darwin-x64 and
+    # arm64-proven run each package on a Mac, and read its signature with Apple's own codesign, before npm.
+    #
+    # With `SIGN_ON_LINUX` off the Mac has made the whole package, and this ends at once. It runs either way, since a job
+    # that is skipped skips every job after it.
+    sign-mac:
+        needs: [changed, plan, build-mac]
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: darwin-arm64
+                      target: darwin/arm64
+                    - platform: darwin-x64
+                      target: darwin/amd64
+        runs-on: ubuntu-latest
+        # The cross-build took 7 minutes with no cache (rehearsal 51401119658), and each submission is waited on for up to
+        # 20.
+        timeout-minutes: 60
+        permissions:
+            contents: read
+        steps:
+            - name: Say who made the package
+              run: echo "${{ needs.plan.outputs.sign-on-linux == 'true' && 'this job makes it' || 'the Mac that built it made it, so there is nothing to do here' }}"
+
+            - uses: actions/checkout@v4
+              id: checkout
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  # The whole history, for the release's ancestry check, with no file contents but those checked
+                  # out: blobless, so the history costs commits and trees alone (#x6p8g15).
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: needs.plan.outputs.sign-on-linux == 'true' && steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
+              timeout-minutes: 5
+              with:
+                  # The whole history, for the release's ancestry check, with no file contents but those checked
+                  # out: blobless, so the history costs commits and trees alone (#x6p8g15).
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # The vendored compiler is most of the code in the binary, and the version stamp records which commit it
+            # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
+            # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
+            - name: Check out the compiler at its pin
+              id: compiler-first
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              continue-on-error: true
+              timeout-minutes: 5
+              run: bash .github/scripts/check-out-compiler.sh
+
+            - name: Check out the compiler at its pin again, since the first try did not finish
+              if: needs.plan.outputs.sign-on-linux == 'true' && steps.compiler-first.outcome != 'success'
+              timeout-minutes: 5
+              run: bash .github/scripts/check-out-compiler.sh
+
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
+            - uses: actions/setup-go@v5
+              id: setup-go-first
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: needs.plan.outputs.sign-on-linux == 'true' && steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            # Go's build and module caches kept per build job, not setup-go's one cache for the whole run, which the
+            # first job to finish would save for all of them (#mxz9vcb). Go's cache is keyed by content, so a warm
+            # cache can only skip compiling what is already compiled identically; it never changes what is built.
+            - name: Name Go's caches
+              id: go-cache
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            # Saved once per Go and go.sum rather than per commit (#sre66t7), though the release waits on this job: a
+            # fresh copy every release pushed the Swift scratches, which save more, out of the repository's 10 GB cache.
+            # Go's cache is keyed by content, so an older copy only means recompiling what changed, never reading
+            # something stale.
+            - uses: actions/cache@v4
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-${{ matrix.platform }}-on-linux-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}
+                  restore-keys: |
+                      go-${{ matrix.platform }}-on-linux-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-${{ matrix.platform }}-on-linux-${{ needs.plan.outputs.go-version }}-
+
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              run: bash .github/scripts/go-cache-prune.sh mark
+
+            # The steward the gate kept for this commit, restored by its fingerprint rather than compiled again: the
+            # same Linux binary, proven fresh against what this commit holds (steward-gate.sh, #dypwb4p).
+            - uses: actions/cache/restore@v4
+              id: steward-first
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  path: ~/steward-gate
+                  key: steward-gate-${{ needs.changed.outputs.steward-fingerprint }}
+                  fail-on-cache-miss: true
+
+            - name: Restore the gate's steward again, since the first try did not finish
+              if: needs.plan.outputs.sign-on-linux == 'true' && steps.steward-first.outcome != 'success'
+              uses: actions/cache/restore@v4
+              timeout-minutes: 5
+              with:
+                  path: ~/steward-gate
+                  key: steward-gate-${{ needs.changed.outputs.steward-fingerprint }}
+                  fail-on-cache-miss: true
+
+            - name: Fetch rcodesign, which signs a Mac binary on Linux
+              id: signer
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              timeout-minutes: 5
+              run: |
+                  bash .github/scripts/fetch-rcodesign.sh check
+                  # On a line of its own, since a refusal inside the echo would be lost and the step would pass.
+                  signer=$(bash .github/scripts/fetch-rcodesign.sh "$RUNNER_TEMP/rcodesign")
+                  echo "path=$signer" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/download-artifact@v4
+              id: swift-first
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  name: swift-${{ matrix.platform }}
+                  path: ${{ runner.temp }}/built
+
+            - name: Download the cohere-swift again, since the first try did not finish
+              if: needs.plan.outputs.sign-on-linux == 'true' && steps.swift-first.outcome != 'success'
+              uses: actions/download-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: swift-${{ matrix.platform }}
+                  path: ${{ runner.temp }}/built
+
+            # The secrets are this step's alone, and the script takes them out of the environment before it builds.
+            - name: Stage this Mac platform's package, signed and notarized
+              if: needs.plan.outputs.sign-on-linux == 'true'
+              env:
+                  MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+                  MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+                  APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+                  APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+                  APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+              run: |
+                  tar -xf "$RUNNER_TEMP/built/swift-${{ matrix.platform }}.tar" -C "$RUNNER_TEMP/built"
+                  bash .github/scripts/stage-mac-on-linux.sh "$HOME/steward-gate/steward" \
+                      "${{ steps.signer.outputs.path }}" ${{ matrix.target }} "${{ needs.plan.outputs.version }}" \
+                      "$RUNNER_TEMP/built/dist"
+
+            # A tar keeps the binaries' executable bits, which an artifact directory loses.
             - name: Pack this job's platform packages
+              if: needs.plan.outputs.sign-on-linux == 'true'
               run: tar -cf platform-${{ matrix.platform }}.tar dist
 
             - uses: actions/upload-artifact@v4
               id: upload-first
+              if: needs.plan.outputs.sign-on-linux == 'true'
               continue-on-error: true
               timeout-minutes: 5
               with:
@@ -723,7 +957,7 @@ jobs:
                   retention-days: 14
 
             - name: Upload it again, since the first try did not finish
-              if: steps.upload-first.outcome != 'success'
+              if: needs.plan.outputs.sign-on-linux == 'true' && steps.upload-first.outcome != 'success'
               uses: actions/upload-artifact@v4
               timeout-minutes: 5
               with:
@@ -736,6 +970,7 @@ jobs:
 
             # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
             - name: Prune the Go cache to what this run read
+              if: needs.plan.outputs.sign-on-linux == 'true'
               run: bash .github/scripts/go-cache-prune.sh prune
 
     # Watches the run's machines from one of its own (#qzzyqpd): a dead machine keeps no time limit, and would hold every
@@ -794,7 +1029,7 @@ jobs:
     # its own Apple silicon Mac, and this only names the file. The wait holds an Ubuntu runner, which isn't scarce, for up
     # to an hour. arm64-proof.sh says who may speak and how.
     arm64-proven:
-        needs: [plan, build-mac]
+        needs: [plan, sign-mac]
         runs-on: ubuntu-latest
         timeout-minutes: 75
         permissions:
@@ -1010,7 +1245,7 @@ jobs:
     # provenance proof. Its tar is what every proof after it and the publish read. The attestations' own proof is a
     # job of its own beside the other proofs, since it asks GitHub about each file for most of a minute (#9e10pa8).
     assemble:
-        needs: [changed, plan, build-mac, build-other]
+        needs: [changed, plan, build-mac, sign-mac, build-other]
         runs-on: ubuntu-latest
         timeout-minutes: 20
 
@@ -1486,7 +1721,7 @@ jobs:
     # assemble before the install and launcher checks, the two that need it. The wait reads this run's jobs, hence
     # actions: read.
     darwin-x64:
-        needs: [plan, build-mac, steward-darwin-x64]
+        needs: [plan, sign-mac, steward-darwin-x64]
         runs-on: macos-26-intel
         # The slowest of 80 good runs took 310 seconds, its wait for assemble included, so 12 minutes holds that and one
         # download hung for its five. It's kept near them because a lost Mac costs all of it and 5 to 10 minutes more:
@@ -1589,6 +1824,11 @@ jobs:
 
             - name: Unpack the x64 package
               run: tar -xf "$RUNNER_TEMP/platform-darwin-x64.tar"
+
+            - name: Prove Apple's codesign finds the x64 package signed and notarized
+              # Whichever machine signed it. The arm64 package's is read by arm64-proof.sh, and by its build when that
+              # signs it.
+              run: bash .github/scripts/check-mac-signature.sh darwin-x64
 
             - name: Prove the x64 cohere-swift names this commit, from a clean tree
               # The same proof the arm64 build runs on its own tree, here on a checkout of the same commit, since it
@@ -2027,7 +2267,7 @@ jobs:
     # the newest two of each family whose keys name a commit and the newest one otherwise (cache-supersede.sh), and
     # publish doesn't wait for it.
     caches:
-        needs: [changed, build-mac, build-other, darwin-x64, windows-tests]
+        needs: [changed, build-mac, sign-mac, build-other, darwin-x64, windows-tests]
         if: ${{ always() }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
