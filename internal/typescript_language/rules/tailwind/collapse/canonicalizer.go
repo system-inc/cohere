@@ -66,7 +66,7 @@ type Canonicalizer struct {
 // options: collapse and logical both on.
 func NewCanonicalizer(system *LoadedDesignSystem) *Canonicalizer {
 	features := SignatureFeaturesFor(true, true)
-	shared := &canonicalizerShared{system: system}
+	shared := newCanonicalizerShared(system)
 	canonicalizer := &Canonicalizer{system: system, features: features, shared: shared}
 	shared.byFeatures.Store(features, canonicalizer)
 	return canonicalizer

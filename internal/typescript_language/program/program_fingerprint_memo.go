@@ -65,6 +65,23 @@ func (memo *programFingerprintMemo) fingerprint(
 	return entry.fingerprint, entry.usable
 }
 
+// crashes is every fingerprint of the walk that panicked, in no order, one for each value of a rule's options. It is
+// asked once the walk's workers are done, and waits for a fingerprint that was begun and never asked for.
+func (memo *programFingerprintMemo) crashes(graph *Graph) []FingerprintCrash {
+	memo.mutex.Lock()
+	defer memo.mutex.Unlock()
+	var crashes []FingerprintCrash
+	for _, entries := range memo.entriesByRule {
+		for _, entry := range entries {
+			entry.compute(graph)
+			if entry.crash != nil {
+				crashes = append(crashes, *entry.crash)
+			}
+		}
+	}
+	return crashes
+}
+
 // entryFor is the entry for subject under its options, and whether it was made for this asker. The key is asked first
 // and the options are compared only for a new one, so options that can't be compared (rule.Bound.HasOptionsOf) are
 // still computed once for each key.

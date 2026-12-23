@@ -3,9 +3,11 @@
 package driver
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -17,6 +19,10 @@ const plantedPanicMarker = "cohere-test: panic here"
 // plantedFixedPanicMarker is the text that makes the planted rule panic on a file once no `debugger` is left in it, so
 // it judges the file as found and crashes on what no-debugger's fix makes of it.
 const plantedFixedPanicMarker = "cohere-test: panic once fixed"
+
+// plantedElsewhereMarker is the text that makes the planted rule that reads other files report on every file but the
+// one holding it.
+const plantedElsewhereMarker = "cohere-test: report elsewhere"
 
 // A rule that panics on any file holding plantedPanicMarker, or on the fixed text of one holding
 // plantedFixedPanicMarker, so a test can watch a whole run survive a rule's crash and say so. Compiled only under the
@@ -30,6 +36,33 @@ func init() {
 				strings.Contains(text, plantedFixedPanicMarker) && !strings.Contains(text, "debugger;") {
 				//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
 				panic("planted: Unhandled case in Node.Text: *ast.ComputedPropertyName")
+			}
+			return nil
+		},
+	}})
+	registerPlantedFingerprintPanic()
+}
+
+// registerPlantedFingerprintPanic registers a rule whose program fingerprint always panics, so a test can watch a run
+// whose findings cache can't be prepared for a rule. It reads other files, so what it reports on one file moves with
+// an edit in another, which is what a finding replayed for want of a fingerprint would miss.
+func registerPlantedFingerprintPanic() {
+	rule.Register(rule.Registration[rule.NoOptions]{Rule: rule.Rule[rule.NoOptions]{
+		Name:         "cohere-test/panics-while-fingerprinted",
+		ProgramReads: rule.ReadsOtherFiles,
+		ProgramFingerprint: func(rule.Program, rule.Given[rule.NoOptions]) [sha256.Size]byte {
+			//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
+			panic("planted: no fingerprint")
+		},
+		Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+			for _, sourceFile := range ruleContext.Program.SourceFiles() {
+				if sourceFile == ruleContext.SourceFile ||
+					!strings.Contains(sourceFile.Text(), plantedElsewhereMarker) {
+					continue
+				}
+				return rule.Listeners{ast.KindVariableDeclaration: func(node *ast.Node) {
+					ruleContext.ReportNode(node, rule.Message{Id: "elsewhere", Description: "another file is marked"})
+				}}
 			}
 			return nil
 		},
