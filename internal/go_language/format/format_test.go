@@ -704,12 +704,12 @@ func TestALatePlacementFailurePutsThePlacedFilesBack(test *testing.T) {
 		files[file] = Rewrite{From: []byte(formattedSource), To: []byte(callSource)}
 	}
 	placements := 0
-	failSecond := func(staged stagedFile) error {
+	failSecond := func(staged stagedFile) (bool, error) {
 		placements++
 		if placements == 2 {
 			// Ignored: the temporary file is the test's to remove, as putInPlace removes it on a failed rename.
 			_ = os.Remove(staged.temporary)
-			return fmt.Errorf("renaming %s: the placement this test fails", staged.target)
+			return false, fmt.Errorf("renaming %s: the placement this test fails", staged.target)
 		}
 		return putInPlace(staged)
 	}

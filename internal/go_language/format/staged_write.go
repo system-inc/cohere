@@ -22,7 +22,8 @@ import (
 // A file that no longer holds the bytes its rewrite was made from refuses the whole set with its *ChangedFileError.
 // Every file is asked before any is placed, so a save made during a long proof stops the set before it starts, and each
 // is asked again right before it is placed. A file somebody saves after it was placed is never put back over what they
-// saved: it is one of partlyWritten.
+// saved: it is one of partlyWritten. A file that holds its new contents already was written by another run over the
+// same tree, so it is done, and it is that run's: a set that stops leaves it as it is.
 //
 // Two names of one file, as a link and what it links to are, are written once, and refused when files would have the
 // two hold different bytes.
@@ -38,7 +39,7 @@ func WriteAllAtomically(
 func writeAllAtomically(
 	root write_root.WriteRoot,
 	files map[string]Rewrite,
-	place func(stagedFile) error,
+	place func(stagedFile) (bool, error),
 ) (partlyWritten []string, writeError error) {
 	staged := make([]stagedFile, 0, len(files))
 	removeStaged := func(from int) {
@@ -67,23 +68,27 @@ func writeAllAtomically(
 		staged = append(staged, each)
 	}
 	for _, each := range staged {
-		if changedError := unchanged(each); changedError != nil {
+		if _, changedError := awaits(each); changedError != nil {
 			removeStaged(0)
 			return nil, changedError
 		}
 	}
+	ours := make([]stagedFile, 0, len(staged))
 	for index, each := range staged {
-		placeError := place(each)
+		placed, placeError := place(each)
+		if placed {
+			ours = append(ours, each)
+		}
 		if placeError == nil {
 			continue
 		}
 		removeStaged(index + 1)
-		for _, placed := range staged[:index] {
-			rewrite := files[placed.file]
+		for _, written := range ours {
 			// Made from what the set put there, so a file saved since keeps what was saved.
-			restoreError := WriteAtomically(root, placed.file, Rewrite{From: rewrite.To, To: rewrite.From})
+			restoreError := WriteAtomically(root, written.file,
+				Rewrite{From: written.rewrite.To, To: written.rewrite.From})
 			if restoreError != nil {
-				partlyWritten = append(partlyWritten, placed.file)
+				partlyWritten = append(partlyWritten, written.file)
 				placeError = errors.Join(placeError, restoreError)
 			}
 		}
