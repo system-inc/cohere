@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/release/dispatch"
 	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -209,6 +210,14 @@ func newCohereInvocation(
 	}
 	invocation.armOnces()
 	return invocation
+}
+
+// listing answers from the directory listings this run has read, nil when it has read none.
+func (invocation *cohereInvocation) listing() gitignore.Listing {
+	if invocation.discoveredListings == nil {
+		return nil
+	}
+	return invocation.discoveredListings.Listing
 }
 
 // armOnces makes the run's onces over its environment afresh: the yield, read from the file the environment names,

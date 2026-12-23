@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -61,14 +62,17 @@ type nestedConfigurations struct {
 // nested in it (settings.NestedRepository.GovernsNoFile). One whose every file below is ignored above is never loaded:
 // the parent decided not to check it, as loom's `libraries/**` does its Structure submodule.
 //
+// listing, the run's own, answers which folders hold a settings file or a `.git`, nil for a run that asks the disk.
+//
 // Mutates: lintConfiguration it dispatches each nested repository's files to that repository's configuration
 func attachNestedConfigurations(
 	graph *program.Graph,
 	location projectLocation,
 	lintConfiguration *settings.Configuration,
+	listing gitignore.Listing,
 ) (nestedConfigurations, error) {
 	found := nestedConfigurations{governed: map[string][]string{}, enclosingRoot: location.Root}
-	resolver := settings_file.NewGoverningResolver(location.Root)
+	resolver := settings_file.NewGoverningResolver(location.Root).WithListing(listing)
 	rootGoverning, rootGoverningError := resolver.For(location.Root)
 	if rootGoverningError != nil {
 		return found, rootGoverningError

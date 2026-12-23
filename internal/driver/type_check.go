@@ -197,6 +197,7 @@ func typesPhaseSettings(
 		graph,
 		location,
 		loaded,
+		nil,
 	); attachNestedConfigurationsError != nil {
 		return nil, attachNestedConfigurationsError
 	}

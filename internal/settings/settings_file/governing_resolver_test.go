@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -232,5 +233,47 @@ func TestOutsideEveryRepositoryTheNearestSettingsAboveTheAnchorGovern(test *test
 	}
 	if governing.Directory != base || !governing.Present || governing.Repository || len(governing.Between) != 0 {
 		test.Errorf("got %+v, want the nearest settings above the anchor, %s, nothing between", governing, base)
+	}
+}
+
+// A resolver that reads the run's listings answers every folder as one that asks the disk does, and takes a listing's
+// word: with the plain folder's settings file left out of its folder's listing, nothing is met there.
+func TestAResolverWithListingsAnswersAsTheDiskDoes(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeGitMarkers(test, root, []string{"."}, []string{"library"})
+	writeFiles(test, root, map[string]string{
+		"Cohere.ts":                  typeScriptSettings("{}"),
+		"tools/Cohere.ts":            typeScriptSettings("{}"),
+		"tools/deep/Cohere.jsonc":    "{}",
+		"tools/deep/source/Thing.ts": "export const thing = 1;\n",
+		"library/source/Kept.ts":     "export const kept = 1;\n",
+	})
+	leftOut := ""
+	listing := func(directory string) ([]os.DirEntry, bool) {
+		entries, readDirectoryError := os.ReadDir(directory)
+		return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return filepath.Join(directory, entry.Name()) == leftOut
+		}), readDirectoryError == nil
+	}
+	for _, folder := range []string{".", "tools", "tools/deep", "tools/deep/source", "library", "library/source"} {
+		directory := filepath.Join(root, filepath.FromSlash(folder))
+		asked, askedError := NewGoverningResolver(root).For(directory)
+		listed, listedError := NewGoverningResolver(root).WithListing(listing).For(directory)
+		if askedError != nil || listedError != nil || !reflect.DeepEqual(asked, listed) {
+			test.Errorf("%s: %+v, %v from listings and %+v, %v from the disk", folder, listed, listedError, asked,
+				askedError)
+		}
+	}
+	leftOut = filepath.Join(root, "tools", "Cohere.ts")
+	governing, governingError := NewGoverningResolver(root).WithListing(listing).For(filepath.Join(root, "tools"))
+	if governingError != nil || len(governing.Between) != 0 {
+		test.Errorf("met %v, %v, though the folder's listing names no settings file", governing.Between, governingError)
+	}
+	leftOut = filepath.Join(root, "library", ".git")
+	governing, governingError = NewGoverningResolver(root).WithListing(listing).For(filepath.Join(root, "library"))
+	if governingError != nil || governing.Directory != root {
+		test.Errorf("governed from %s, %v, though the folder's listing names no .git", governing.Directory,
+			governingError)
 	}
 }

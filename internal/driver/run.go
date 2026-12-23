@@ -18,7 +18,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
-	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -797,11 +796,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	repositoryRoot := runWriteRepositoryRoot(invocation, location)
 	if formatter != nil && len(commandLine.Args()) == 0 {
 		// Walked from discovery's listings where it has them (#g3046x5), when discovery ran.
-		var listing gitignore.Listing
-		if invocation.discoveredListings != nil {
-			listing = invocation.discoveredListings.Listing
-		}
-		startFormatWalkAhead(invocation, formatter, repositoryRoot, listing)
+		startFormatWalkAhead(invocation, formatter, repositoryRoot, invocation.listing())
 	}
 
 	// The format transform's findings about format-ignore directives, gathered for the fix phase to report, and on a
@@ -1876,7 +1871,12 @@ func configureLint(
 	}
 	// Before the workers and the Base folders are looked for, so a rule a nested repository turns on for its files
 	// counts as on somewhere.
-	nested, attachNestedConfigurationsError := attachNestedConfigurations(graph, location, lintConfiguration)
+	nested, attachNestedConfigurationsError := attachNestedConfigurations(
+		graph,
+		location,
+		lintConfiguration,
+		invocation.listing(),
+	)
 	if attachNestedConfigurationsError != nil {
 		return nil, attachNestedConfigurationsError
 	}
