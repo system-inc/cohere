@@ -6,7 +6,12 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +23,7 @@ type laneFixture struct {
 	directory string
 	shape     poolShape
 	run       *tokenRun
+	lanes     *lanes
 	started   chan string
 	// releases holds each batch's release, closed by the test to end that batch.
 	releases map[string]chan struct{}
@@ -49,15 +55,68 @@ func newLaneFixture(test *testing.T, packages int) (*laneFixture, *lanes) {
 		names = append(names, name)
 		fixture.releases[name] = make(chan struct{})
 	}
-	return fixture, &lanes{
-		run:    fixture.run,
-		base:   []string{"PATH=/usr/bin:/bin"},
-		test:   fixture.test,
-		look:   10 * time.Millisecond,
-		queue:  batches(names, 1),
-		output: io.Discard,
-		errors: &bytes.Buffer{},
+	fixture.lanes = &lanes{
+		run:  fixture.run,
+		base: []string{"PATH=/usr/bin:/bin"},
+		test: fixture.test,
+		look: 10 * time.Millisecond,
+		// Longer than any test, so a slot that answers has seen the line or the pool change, however slow the machine.
+		patience: time.Hour,
+		queue:    batches(names, 1),
+		output:   io.Discard,
+		errors:   &bytes.Buffer{},
 	}
+	return fixture, fixture.lanes
+}
+
+// laneBound is how long any wait of a lanes test may last. A sound one takes a few of the lanes' looks, so a
+// wait still going then is stuck, and the test ends there saying what the run and the pool were at (lanesSaid) rather
+// than holding the whole package to go test's timeout.
+const laneBound = time.Minute
+
+// lanesSaid is what inLanes and its pool are at, for a test whose wait ran out: how many borrowed tokens went back, how
+// many it holds and how many of those are going back, each token's slots, and the pool's free tokens and its line.
+func lanesSaid(inLanes *lanes) string {
+	said := "the run in lanes held its own lock throughout, so what it was at can't be read"
+	// Tried for a second rather than waited for, since a run stuck holding it would hold the test too.
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if !inLanes.mutex.TryLock() {
+			continue
+		}
+		said = fmt.Sprintf("%d borrowed tokens went back to someone waiting, %+v; the run holds %d borrowed, %d of "+
+			"them going back, with %d of its %d batches taken", len(inLanes.run.handedBack), inLanes.run.handedBack,
+			inLanes.borrowed, inLanes.pending, inLanes.next, len(inLanes.queue))
+		for _, number := range slices.Sorted(maps.Keys(inLanes.tokens)) {
+			token := inLanes.tokens[number]
+			said += fmt.Sprintf("; token %d, its own %t, runs %d slots, %d of them stopped", number, token.own,
+				token.slots, token.stopped)
+		}
+		inLanes.mutex.Unlock()
+		break
+	}
+	directory, tokens := inLanes.run.directory, inLanes.run.shape.tokens
+	return fmt.Sprintf("%s. The pool has %d of %d tokens free, and its line is %q", said,
+		freeTokens(directory, tokens), tokens, waiters(directory))
+}
+
+// codeWithin is the code that comes on code, failing the test when none does within laneBound.
+func codeWithin(test *testing.T, inLanes *lanes, code <-chan int) int {
+	test.Helper()
+	select {
+	case got := <-code:
+		return got
+	case <-time.After(laneBound):
+		test.Fatalf("the run in lanes hadn't ended after %s: %s", laneBound, lanesSaid(inLanes))
+		return 0
+	}
+}
+
+// driven is inLanes driven to its end, and its code, failing the test when it doesn't end within laneBound.
+func driven(test *testing.T, inLanes *lanes) int {
+	test.Helper()
+	code := make(chan int, 1)
+	go func() { code <- inLanes.drive() }()
+	return codeWithin(test, inLanes, code)
 }
 
 // test is the stand-in go test: it says its batch started, and runs until the test closes the batch's release.
@@ -73,14 +132,14 @@ func (fixture *laneFixture) test(environment []string, batch []string, _ io.Writ
 	return 0
 }
 
-// next is the name of the next batch to start, failing the test when none starts within a minute.
+// next is the name of the next batch to start, failing the test when none starts within laneBound.
 func (fixture *laneFixture) next(test *testing.T) string {
 	test.Helper()
 	select {
 	case name := <-fixture.started:
 		return name
-	case <-time.After(time.Minute):
-		test.Fatal("no batch started within a minute")
+	case <-time.After(laneBound):
+		test.Fatalf("no batch started within %s: %s", laneBound, lanesSaid(fixture.lanes))
 		return ""
 	}
 }
@@ -122,17 +181,62 @@ func givesBackOnce(test *testing.T, inLanes *lanes) {
 	}
 }
 
-// waitInTheLine joins the pool's line as a commit gate and takes a token in its turn, as waitInLine does, sending the
-// token it took. It writes nothing to the package-wide streams, which waitInLine does.
-func waitInTheLine(test *testing.T, directory string, tokens int, took chan<- *heldSlot) {
+// joinLineAs joins the pool's line as a commit gate whose pid is pid. The gates of a lanes test live in the test's own
+// process, whose pid the run in lanes holds its tokens under, and a run in line that holds a token isn't waiting
+// (lookFromLane).
+func joinLineAs(test *testing.T, directory string, pid int) *queueTicket {
+	test.Helper()
 	ticket, joinError := joinQueue(directory, "a commit gate", true)
 	if joinError != nil {
-		test.Error(joinError)
-		close(took)
-		return
+		test.Fatal(joinError)
 	}
+	path := strings.TrimSuffix(ticket.path, strconv.Itoa(os.Getpid())) + strconv.Itoa(pid)
+	if renameError := os.Rename(ticket.path, path); renameError != nil {
+		ticket.leave()
+		test.Fatal(renameError)
+	}
+	ticket.path = path
+	return ticket
+}
+
+// takeSlotAs takes the first free token as takeSlot does, its lock and then its holder's line, for a run whose pid is
+// pid, or returns nil when every token is held.
+func takeSlotAs(directory string, tokens int, pid string) (*heldSlot, error) {
+	for token := 1; token <= tokens; token++ {
+		lock, openError := os.OpenFile(lockPath(directory, token), os.O_CREATE|os.O_RDWR, 0o644)
+		if openError != nil {
+			return nil, openError
+		}
+		taken, lockError := tryLockFile(lock)
+		if lockError != nil || !taken {
+			_ = lock.Close() // Ignored: never written, and never locked here.
+			if lockError != nil {
+				return nil, lockError
+			}
+			continue
+		}
+		held := &heldSlot{number: token, lock: lock, holder: holderPath(directory, token)}
+		if writeError := os.WriteFile(held.holder, []byte("pid "+pid+" in a test: a commit gate\n"),
+			0o644); writeError != nil {
+			held.release()
+			return nil, writeError
+		}
+		return held, nil
+	}
+	return nil, nil
+}
+
+// waitInTheLine takes a token in ticket's turn and then leaves the line, as waitInLine does, sending the token it
+// took. It writes nothing to the package-wide streams, which waitInLine does. Once the test has ended, its failure
+// said and its pool about to be removed, it leaves the line and says nothing.
+func waitInTheLine(test *testing.T, directory string, tokens int, ticket *queueTicket, took chan<- *heldSlot) {
+	_, _, pid := readTicketName(filepath.Base(ticket.path))
 	for {
 		place, placeError := ticket.place()
+		if test.Context().Err() != nil {
+			ticket.leave()
+			return
+		}
 		if placeError != nil {
 			test.Error(placeError)
 			ticket.leave()
@@ -140,7 +244,7 @@ func waitInTheLine(test *testing.T, directory string, tokens int, took chan<- *h
 			return
 		}
 		if place.ahead < tokens {
-			held, takeError := takeSlot(directory, tokens, "a commit gate")
+			held, takeError := takeSlotAs(directory, tokens, pid)
 			if takeError != nil {
 				test.Error(takeError)
 				ticket.leave()
@@ -148,8 +252,6 @@ func waitInTheLine(test *testing.T, directory string, tokens int, took chan<- *h
 				return
 			}
 			if held != nil {
-				// Out of line as soon as a token is taken, as waitInLine leaves, so no lane reads a waiter who holds
-				// one.
 				ticket.leave()
 				took <- held
 				return
@@ -185,14 +287,8 @@ func TestABorrowedTokenGoesToAWaitingGateAtItsSlotsNextBatch(test *testing.T) {
 	}
 	defer other.release()
 	took := make(chan *heldSlot, 1)
-	go waitInTheLine(test, fixture.directory, fixture.shape.tokens, took)
-	for deadline := time.Now().Add(
-		time.Minute,
-	); len(waiters(fixture.directory)) == 0; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			test.Fatal("the gate never joined the line")
-		}
-	}
+	ticket := joinLineAs(test, fixture.directory, os.Getpid()+1)
+	go waitInTheLine(test, fixture.directory, fixture.shape.tokens, ticket, took)
 
 	// The six batches running end; each borrowed token's slots look at the line before their next batch.
 	for _, name := range running {
@@ -204,8 +300,8 @@ func TestABorrowedTokenGoesToAWaitingGateAtItsSlotsNextBatch(test *testing.T) {
 			test.Fatal("the gate failed in line")
 		}
 		defer gate.release()
-	case <-time.After(30 * time.Second):
-		test.Fatal("the gate waited 30 s after every running batch ended: no borrowed token went back")
+	case <-time.After(laneBound):
+		test.Fatalf("the gate waited %s after every running batch ended: %s", laneBound, lanesSaid(inLanes))
 	}
 	// The four slots still running took their next batch: one borrowed token went back, not both.
 	still := []string{}
@@ -226,7 +322,7 @@ func TestABorrowedTokenGoesToAWaitingGateAtItsSlotsNextBatch(test *testing.T) {
 	for finished := 10; finished < 16; finished++ {
 		close(fixture.releases[fixture.next(test)])
 	}
-	if got := <-code; got != 0 {
+	if got := codeWithin(test, inLanes, code); got != 0 {
 		test.Errorf("the run in lanes ended %d, want 0", got)
 	}
 	fixture.mutex.Lock()
@@ -272,22 +368,16 @@ func TestAWaitingGateGetsTheBorrowedTokenThatFreesFirst(test *testing.T) {
 	}
 	defer other.release()
 	took := make(chan *heldSlot, 1)
-	go waitInTheLine(test, fixture.directory, fixture.shape.tokens, took)
-	for deadline := time.Now().Add(
-		time.Minute,
-	); len(waiters(fixture.directory)) == 0; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			test.Fatal("the gate never joined the line")
-		}
-	}
+	ticket := joinLineAs(test, fixture.directory, os.Getpid()+1)
+	go waitInTheLine(test, fixture.directory, fixture.shape.tokens, ticket, took)
 
 	// One of the long token's slots ends its batch and looks at the line before the short token's slots do, while its
 	// other slot stays in the long batch, byToken[long][0].
 	stopped := byToken[long][1]
 	close(fixture.releases[stopped])
-	for deadline := time.Now().Add(time.Minute); !fixture.hasRan(stopped); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(laneBound); !fixture.hasRan(stopped); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			test.Fatalf("batch %s never ended", stopped)
+			test.Fatalf("batch %s hadn't ended after %s: %s", stopped, laneBound, lanesSaid(inLanes))
 		}
 	}
 	// Its slot looks at the line within moments of its batch ending; the pause lets it look first, the order in which a
@@ -306,9 +396,9 @@ func TestAWaitingGateGetsTheBorrowedTokenThatFreesFirst(test *testing.T) {
 			test.Errorf("the gate took token %d, want %d, the borrowed token whose slots ended their batches",
 				gate.number, short.held.number)
 		}
-	case <-time.After(30 * time.Second):
-		test.Fatalf("the gate waited 30 s after token %d's slots ended their batches: token %d, a slot still in a "+
-			"long batch, was the one going back", short.held.number, long.held.number)
+	case <-time.After(laneBound):
+		test.Fatalf("the gate waited %s after token %d's slots ended their batches, with a slot of token %d still "+
+			"in a long batch: %s", laneBound, short.held.number, long.held.number, lanesSaid(inLanes))
 	}
 
 	// The long batch and the own token's end, and the rest run, each batch once.
@@ -323,7 +413,7 @@ func TestAWaitingGateGetsTheBorrowedTokenThatFreesFirst(test *testing.T) {
 	for started := 6; started < 16; started++ {
 		close(fixture.releases[fixture.next(test)])
 	}
-	if got := <-code; got != 0 {
+	if got := codeWithin(test, inLanes, code); got != 0 {
 		test.Errorf("the run in lanes ended %d, want 0", got)
 	}
 	fixture.mutex.Lock()
@@ -365,7 +455,7 @@ func TestARunInLanesEndsWithItsWorstBatchsCode(test *testing.T) {
 		output: &output,
 		errors: io.Discard,
 	}
-	if code := inLanes.drive(); code != 1 {
+	if code := driven(test, inLanes); code != 1 {
 		test.Errorf("the run in lanes ended %d, want 1, its failed batch's", code)
 	}
 	for name := range codes {
@@ -404,7 +494,7 @@ func TestABatchASignalKilledEndsTheRunInLanesRed(test *testing.T) {
 		output: io.Discard,
 		errors: io.Discard,
 	}
-	if code := inLanes.drive(); code != 1 {
+	if code := driven(test, inLanes); code != 1 {
 		test.Errorf("the run in lanes ended %d, want 1, red, with a batch a signal killed", code)
 	}
 	givesBackOnce(test, inLanes)
@@ -450,12 +540,24 @@ func TestARunThatBorrowsNothingRunsOneGoTest(test *testing.T) {
 	var mutex sync.Mutex
 	calls := [][]string{}
 	environments := [][]string{}
-	code := testInLanes(token, packages, func(environment []string, called []string, _ io.Writer, _ io.Writer) int {
+	goTest := func(environment []string, called []string, _ io.Writer, _ io.Writer) int {
 		mutex.Lock()
 		defer mutex.Unlock()
 		calls, environments = append(calls, called), append(environments, environment)
 		return 0
-	})
+	}
+	ended := make(chan int, 1)
+	go func() { ended <- testInLanes(token, packages, goTest) }()
+	code := 0
+	select {
+	case code = <-ended:
+	case <-time.After(laneBound):
+		mutex.Lock()
+		defer mutex.Unlock()
+		test.Fatalf("a run that borrowed nothing, so gave nothing back, hadn't ended after %s, with %d go tests "+
+			"called: the pool has %d of %d tokens free, and its line is %q", laneBound, len(calls),
+			freeTokens(directory, shape.tokens), shape.tokens, waiters(directory))
+	}
 	if code != 0 || len(calls) != 1 || !slices.Equal(calls[0], packages) {
 		test.Fatalf("a run that borrowed nothing ended %d with %d go tests, want 0 and one over every package", code,
 			len(calls))
@@ -506,7 +608,7 @@ func TestTheOwnTokensSlotsTakeTheirBatchesFourAtATime(test *testing.T) {
 		output:     io.Discard,
 		errors:     io.Discard,
 	}
-	if code := inLanes.drive(); code != 0 {
+	if code := driven(test, inLanes); code != 0 {
 		test.Fatalf("the run in lanes ended %d", code)
 	}
 	if !slices.Equal(sizes, []int{laneOwnBatches, laneOwnBatches}) {

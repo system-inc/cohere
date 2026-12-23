@@ -54,6 +54,34 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
 				},
 				{
+					test:   "TestARunInLanesEndsWithItsWorstBatchsCode",
+					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
+				},
+				{
+					test:   "TestABatchASignalKilledEndsTheRunInLanesRed",
+					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
+				},
+				{
+					test:   "TestTheOwnTokensSlotsTakeTheirBatchesFourAtATime",
+					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
+				},
+				{
+					test:   "TestARunThatBorrowsNothingRunsOneGoTest",
+					reason: "it starts goroutines itself (lanes_test.go)",
+				},
+				{
+					test:   "TestAWaiterTakingItsTokenSendsNoSecondOneBack",
+					reason: "it starts goroutines itself (lane_look_test.go)",
+				},
+				{
+					test:   "TestARunWaitingBehindOneTakingItsTokenIsGivenOne",
+					reason: "it starts goroutines itself (lane_look_test.go)",
+				},
+				{
+					test:   "TestARunStoppedTakingItsTokenHoldsASlotOnlySoLong",
+					reason: "it starts goroutines itself (lane_look_test.go)",
+				},
+				{
 					test: "TestTwoHandsMakingOnePinAtOnceShareOneCheckout",
 					reason: "its name says it runs code at once: two steward worktree processes make one shared " +
 						"checkout side by side (worktree_shared_test.go)",

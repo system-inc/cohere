@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -131,6 +132,9 @@ type lanes struct {
 	test laneTest
 	// look is how long a slot waiting between batches waits before it looks at the line again, lineLook's setting.
 	look time.Duration
+	// patience is how long a slot looks again while a token changing hands keeps it from telling whether anyone is left
+	// waiting (goingBack), linePatience when it is 0. A test sets it, so no stall of its machine's runs it out.
+	patience time.Duration
 	// ownBatches is how many of the queue's batches a slot of the run's own token takes at once, one when it is 0.
 	ownBatches int
 	// output and errors are where every batch's output is written whole, and the lanes' own lines.
@@ -233,21 +237,25 @@ func (lanes *lanes) borrow() bool {
 }
 
 // goingBack reports whether a slot of borrowed token number ends here because the token goes back, or takes its next
-// batch. While more runs wait in line than there are free tokens and tokens going back, or a quiet window holds, the
-// slot takes no new batch, and the first of the run's borrowed tokens whose slots have all stopped goes back: the one
-// that frees soonest, so a token whose other slot is in a long batch goes on once another went back. The look and the
-// mark are one step under the lanes' lock, so two tokens seeing one waiter send one back between them. A stopped slot
-// looks again when it is woken (lanes.wake), and every look otherwise, since the line and the pool change outside the
-// run.
+// batch. While more runs wait in line than there are free tokens and tokens going back (lookFromLane), or a quiet
+// window holds, the slot takes no new batch, and the first of the run's borrowed tokens whose slots have all stopped
+// goes back: the one that frees soonest, so a token whose other slot is in a long batch goes on once another went back.
+// The look and the mark are one step under the lanes' lock, so two tokens seeing one waiter send one back between them.
+// A stopped slot looks again when it is woken (lanes.wake), and every look otherwise, since the line and the pool
+// change outside the run. While a token changing hands could be the one a waiter is getting, none goes back, and the
+// slot looks again in laneLookAgain, for longestUnsure at most: a run stopped at that moment would hold it for good.
 func (lanes *lanes) goingBack(number int) bool {
 	lanes.mutex.Lock()
 	defer lanes.mutex.Unlock()
 	token := lanes.tokens[number]
 	stopped := false
+	// unsure is since when a token changing hands has kept this slot from telling, zero while none does.
+	unsure := time.Time{}
 	for !token.handingBack {
-		waiting := len(waiters(lanes.run.directory))
 		quiet, _ := quietHolds(lanes.run.directory, time.Now())
-		if waiting <= freeTokens(lanes.run.directory, lanes.run.shape.tokens)+lanes.pending && !quiet {
+		look := lookFromLane(waiters(lanes.run.directory), lanes.run.directory, lanes.run.shape.tokens)
+		served := look.free + lanes.pending
+		if look.waiting <= served && !quiet {
 			if stopped {
 				token.stopped--
 			}
@@ -257,21 +265,37 @@ func (lanes *lanes) goingBack(number int) bool {
 			stopped = true
 			token.stopped++
 		}
-		if token.stopped == token.slots {
-			token.handingBack, token.waiting = true, waiting
+		if quiet || look.waiting > served+look.changing {
+			unsure = time.Time{}
+		} else if unsure.IsZero() {
+			unsure = time.Now()
+		}
+		looksAgain := !unsure.IsZero() && time.Since(unsure) < lanes.longestUnsure()
+		if token.stopped == token.slots && !looksAgain {
+			token.handingBack, token.waiting = true, look.waiting
 			lanes.pending++
 			lanes.wakeStopped()
 			return true
+		}
+		wait := lanes.look
+		if looksAgain {
+			wait = min(wait, laneLookAgain)
 		}
 		wake := lanes.wake
 		lanes.mutex.Unlock()
 		select {
 		case <-wake:
-		case <-time.After(lanes.look):
+		case <-time.After(wait):
 		}
 		lanes.mutex.Lock()
 	}
 	return true
+}
+
+// longestUnsure is how long a slot of these lanes looks again before a token changing hands reads as any other held
+// one: the lanes' patience, or linePatience when none is set.
+func (lanes *lanes) longestUnsure() time.Duration {
+	return cmp.Or(lanes.patience, linePatience)
 }
 
 // wakeStopped wakes every slot waiting between batches to look again, called under the lanes' lock.
