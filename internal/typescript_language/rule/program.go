@@ -3,6 +3,7 @@ package rule
 import (
 	"crypto/sha256"
 	"strings"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
@@ -33,8 +34,17 @@ var programReadNames = map[ProgramRead]string{
 
 // ProgramIdentity tells one program from another without handing out the program, so a rule may cache
 // what it derived from a run and notice the next run, and cannot reach past its declaration through it.
+//
+// It holds the program weakly, so a cache that keeps one never keeps a replaced program in memory. Two are equal
+// exactly when they name one program, even once it is gone: Go promises that a weak pointer never equals one made to
+// an object that later took the same address, so a cache keyed on a freed program is never read for a new one.
 type ProgramIdentity struct {
-	program *compiler.Program
+	program weak.Pointer[compiler.Program]
+}
+
+// identityOf is program's identity.
+func identityOf(program *compiler.Program) ProgramIdentity {
+	return ProgramIdentity{program: weak.Make(program)}
 }
 
 // Program is ctx.Program: the program, as far as a rule declared it reads it. Each method says which

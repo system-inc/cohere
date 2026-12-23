@@ -12,8 +12,10 @@ import (
 	"slices"
 	"sort"
 	"time"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/gitignore"
@@ -889,10 +891,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// Upstream's pool creates them once, whoever asks first, so the walk and the types check just find
 		// them. Any phase that runs reads them.
 		if projectFiles := graph.ProjectFiles(); len(projectFiles) > 0 && (runFix || runTypes || runLint) {
-			go func() {
-				_, release := graph.Program.GetTypeCheckerForFile(backgroundContext, projectFiles[0])
-				release()
-			}()
+			// Weakly, so one that starts only after the run let go of the program finds it gone and never keeps it.
+			go func(warmed weak.Pointer[compiler.Program]) {
+				if built := warmed.Value(); built != nil {
+					_, release := built.GetTypeCheckerForFile(backgroundContext, projectFiles[0])
+					release()
+				}
+			}(weak.Make(graph.Program))
 		}
 
 		// The build saw every file the compiler read. The lint config is read by the command, not the
@@ -1445,6 +1450,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// longer exists, which is the same stale-read corruption the fix pass refuses internally,
 		// one level up.
 		if mutate && filesChanged > 0 && (runTypes || runLint) {
+			// The walk's check was of the bytes the fixer just replaced, so its graph is retired and records nothing,
+			// and let go before the next one is built, so nothing keeps it in memory beside that one.
+			graph.Retire()
+			letGoOf(invocation, graph, "walked")
 			rebuiltGraph, rebuildDuration, rebuildGraphError := rebuildGraph(
 				invocation,
 				location.ConfigurationFileName,
@@ -1462,10 +1471,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				writeRunEnd(invocation, report, invocation.streams.output)
 				return runEnd{}, fmt.Errorf("rebuilding the type graph after fixing: %w", rebuildGraphError)
 			}
-			// The walk's check was of the bytes the fixer just replaced. Its graph is retired, so it records
-			// nothing, and the rebuilt graph is checked in the types phase below, before any rule asks it
-			// anything.
-			graph.Retire()
+			// The rebuilt graph is checked in the types phase below, before any rule asks it anything.
 			carryCaches(invocation.baseCaches(), graph, rebuiltGraph)
 			graph = rebuiltGraph
 			// The scope survives the rebuild. Taking every project file here turned a run scoped to

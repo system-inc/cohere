@@ -53,6 +53,11 @@ func mixedTreeFiles() map[string]string {
 		"source/Forged.ts": "import type { EmailAddressType } from './EmailAddress';\n" +
 			"export const forged = 'someone' as unknown as EmailAddressType;\n",
 		"source/Exact.ts": "export type ExactType<T> = T;\n",
+		// A method in a parameter's type literal, for typescript-eslint's method-signature-style, which asks which of
+		// the default library's globals carry a member of that name (rule.DefaultLibraryGlobalsCarrying).
+		"source/Pattern.ts": "export function cleaned(\n" +
+			"    pattern: { [Symbol.replace](text: string, replacement: string): string },\n): string {\n" +
+			"    return 'text'.replace(pattern, '');\n}\n",
 		// A component defined while another renders, for react/no-unstable-nested-components and the matchers it
 		// keeps for its prop name pattern.
 		"app/Nested.tsx": "export function Parent() {\n    function Child() {\n        return <div />;\n    }\n" +
@@ -85,6 +90,33 @@ func mixedTreeFiles() map[string]string {
 			"}\n"
 	}
 	return files
+}
+
+// writeMixedTree writes the mixed tree to a directory of the test's own, with tailwindcss installed, and returns it.
+func writeMixedTree(test *testing.T) string {
+	test.Helper()
+	directory := test.TempDir()
+	for name, contents := range mixedTreeFiles() {
+		path := filepath.Join(directory, filepath.FromSlash(name))
+		if createError := os.MkdirAll(filepath.Dir(path), 0o755); createError != nil {
+			test.Fatal(createError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+
+	// tailwindcss linked into the tree's node_modules from the vendored snapshot, as the zero-config Tailwind tests do.
+	if createError := os.MkdirAll(filepath.Join(directory, "node_modules"), 0o755); createError != nil {
+		test.Fatal(createError)
+	}
+	if linkError := os.Symlink(
+		vendored.TailwindPackageRootForTest(test),
+		filepath.Join(directory, "node_modules", "tailwindcss"),
+	); linkError != nil {
+		test.Fatal(linkError)
+	}
+	return directory
 }
 
 // walkMixedTree walks every project file of the mixed tree with every registered rule, on a program built with the
@@ -146,27 +178,7 @@ func rulesAtTree(test *testing.T, directory string) []rule.Entry {
 // package (race_gated.go, #ed15d0h).
 func TestEveryRegisteredRuleLintsAMixedTreeInParallel(test *testing.T) {
 	test.Parallel()
-	directory := test.TempDir()
-	for name, contents := range mixedTreeFiles() {
-		path := filepath.Join(directory, filepath.FromSlash(name))
-		if createError := os.MkdirAll(filepath.Dir(path), 0o755); createError != nil {
-			test.Fatal(createError)
-		}
-		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
-		}
-	}
-
-	// tailwindcss linked into the tree's node_modules from the vendored snapshot, as the zero-config Tailwind tests do.
-	if createError := os.MkdirAll(filepath.Join(directory, "node_modules"), 0o755); createError != nil {
-		test.Fatal(createError)
-	}
-	if linkError := os.Symlink(
-		vendored.TailwindPackageRootForTest(test),
-		filepath.Join(directory, "node_modules", "tailwindcss"),
-	); linkError != nil {
-		test.Fatal(linkError)
-	}
+	directory := writeMixedTree(test)
 
 	serial, _ := walkMixedTree(test, directory, 1, true)
 	if len(serial) == 0 {

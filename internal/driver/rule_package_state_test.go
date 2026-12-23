@@ -25,6 +25,7 @@ const modulePath = "github.com/system-inc/cohere/"
 //
 //   - its type or value names a `sync` or `sync/atomic` type (a Mutex, a Map, a Once, an atomic counter), or a struct
 //     holding one;
+//   - it is a rule.CheckerMemo, which holds one;
 //   - it is a channel or a pointer, or is built by `make`, `new` or `&`, so a map made at run time counts;
 //   - it is declared with no value and is not an error, so something assigns it later.
 //
@@ -92,7 +93,7 @@ func variableKeepsState(variable *ast.ValueSpec) bool {
 				return false
 			case *ast.SelectorExpr:
 				if identifier, isIdentifier := typed.X.(*ast.Ident); isIdentifier &&
-					(identifier.Name == "sync" || identifier.Name == "atomic") {
+					(identifier.Name == "sync" || identifier.Name == "atomic" || typed.Sel.Name == "NewCheckerMemo") {
 					found = true
 				}
 			case *ast.ChanType, *ast.StarExpr:

@@ -204,5 +204,5 @@ func (view *programView) DesignSystemFileSystem() *RecordingFileSystem {
 
 func (view *programView) Identity() ProgramIdentity {
 	view.live("Identity")
-	return ProgramIdentity{program: view.program}
+	return identityOf(view.program)
 }

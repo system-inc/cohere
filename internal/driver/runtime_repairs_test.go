@@ -154,6 +154,21 @@ func TestARuntimesRepairLandsOnlyWhereEveryProgramAgreesAndStillChecks(test *tes
 	}
 }
 
+// A runtime asked about a repair is walked with the project's rules, whose caches then keep what they derived from its
+// program, so the run lets go of that program too, whether or not it goes on to build one over the repair.
+func TestARuntimeAskedAboutARepairIsLetGo(test *testing.T) {
+	test.Parallel()
+	root := writeRepairsProject(test, `["ES2021","DOM"]`)
+	output, _ := runInProcess(test, root, []string{testLetGoVariable + "=1"}, "--verbose", "--no-fix", "--no-format",
+		"--no-cache")
+	if said := strings.Count(output, "let go: the WebBrowser runtime's program is gone"); said != 1 {
+		test.Errorf("the run said %d times that WebBrowser's program is gone, want once:\n%s", said, output)
+	}
+	if strings.Contains(output, "still held") {
+		test.Errorf("the run still held a program it let go:\n%s", output)
+	}
+}
+
 // A `--no-fix` run whose only change is the runtime's tsconfig misses the run cache, since that tsconfig decides which
 // repairs the runtime lets land: with ES2021, Owns.ts's Object.hasOwn repair is held; with ES2022 it would land, and
 // the run says so rather than replaying the held one.
