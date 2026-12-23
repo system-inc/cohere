@@ -252,8 +252,8 @@ struct TargetReachTests {
 
     /*
      The package exits 0, and `Other`'s file is excluded with why, neither checked nor counted, while `Base`, which only
-     `Other` uses, is checked. What `Other` uses is not called unused. Red when its files need a record, as they did, when
-     `Base` is excused with it, and when the unused report never reads its names.
+     `Other` uses, is checked. What `Other` uses is not called unused. Red when its files need a record, when `Base` is
+     excused with it, and when the unused report never reads its names.
      */
     @Test func aPackageWithALinuxOnlyTargetPassesAndNamesItsFiles() async throws {
         let root = try CheckProofTests.package(Self.linuxFiles, named: "linux-only")
