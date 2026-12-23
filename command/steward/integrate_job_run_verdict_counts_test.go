@@ -182,7 +182,10 @@ func TestTheVerdictsLineSaysWhatTheSnapshotHeld(test *testing.T) {
 	} {
 		start := startedSaving(test, "/snapshots/main", "0 5 5\n", "")
 		if row.noted {
-			writeFixtureFile(test, filepath.Join(filepath.Dir(start.counts.Path), ".loom-snapshot"), row.note)
+			note := filepath.Join(filepath.Dir(start.counts.Path), ".loom-snapshot")
+			if writeError := os.WriteFile(note, []byte(row.note), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
 		}
 		said, counts := verdictsSaid(start, 3, true)
 		if !strings.Contains(said, ", no package run saved by Loom's snapshot, "+row.want) || counts == nil ||
