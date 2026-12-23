@@ -1,0 +1,173 @@
+package generated_project
+
+import (
+	"fmt"
+	"strings"
+)
+
+// The files every module may import from, with no extension.
+const (
+	collectionsPath = "source/foundation/Collections"
+	shapesPath      = "source/foundation/Shapes"
+	gaugePath       = "source/foundation/BaseGauge"
+	hubEntryPath    = "source/foundation/HubEntry"
+	middlePath      = "source/foundation/Middle"
+	leafPath        = "source/foundation/Leaf"
+)
+
+// reachRoot is the interface each module of a reach holds a value of, and its file.
+type reachRoot struct {
+	path string
+	name string
+}
+
+// reachRoots is each reach's root, reachAlone having none.
+var reachRoots = map[reach]reachRoot{
+	reachHub:    {path: hubEntryPath, name: "HubEntryInterface"},
+	reachMiddle: {path: middlePath, name: "MiddleInterface"},
+	reachLeaf:   {path: leafPath, name: "LeafInterface"},
+}
+
+// section is one kind of type work, written over a module's own types: its part of module.txtar, and what it imports
+// from Collections.ts.
+type section struct {
+	part    string
+	imports []string
+}
+
+// sections are the kinds of type work a module holds.
+var sections = []section{
+	{part: "gather", imports: []string{"gathered", "mapped"}},
+	{part: "describe"},
+	{part: "load", imports: []string{"type SettledType", "settled"}},
+	{part: "flat", imports: []string{"type FlattenedType", "valueAt"}},
+	{part: "arrange", imports: []string{"arranged"}},
+	{part: "change", imports: []string{"type ChangesType", "changed"}},
+}
+
+// classKind is what a module's class is.
+type classKind int
+
+const (
+	classNone classKind = iota
+	classPlain
+	// classInheriting extends the project's BaseGauge and holds the accessor only through it.
+	classInheriting
+	classGeneric
+	// classTagged holds its accessor under `Symbol.toStringTag`.
+	classTagged
+)
+
+// classParts is each kind of class's part of module.txtar.
+var classParts = map[classKind]string{
+	classPlain:      "class-plain",
+	classInheriting: "class-inheriting",
+	classGeneric:    "class-generic",
+	classTagged:     "class-tagged",
+}
+
+// modulesInArea is how many modules share a folder.
+const modulesInArea = 25
+
+// module is one numbered module: where it stands in the project and what is in it.
+type module struct {
+	number  int
+	noun    string
+	reach   reach
+	imports []*module
+	class   classKind
+	// accessor is the accessor of its class, and the member its copy's interface declares.
+	accessor accessorName
+	// carries is the module whose class this one carries to an interface, nil for none.
+	carries *module
+	// copies is whether it spreads a value of an interface with an accessor's name.
+	copies bool
+	// component is whether it declares a component that spreads its props.
+	component bool
+	// renders is the module whose component this one renders beside its own, nil for none.
+	renders *module
+	// sections is the type work written in it.
+	sections []section
+}
+
+// name is what the module is named: its noun and its number, `Lantern0123`.
+func (one *module) name() string {
+	return fmt.Sprintf("%s%04d", one.noun, one.number)
+}
+
+// gauge is the name of the module's class.
+func (one *module) gauge() string {
+	return one.name() + "Gauge"
+}
+
+// path is the module's file, a .tsx when it holds a component.
+func (one *module) path() string {
+	if one.component {
+		return one.importPath() + ".tsx"
+	}
+	return one.importPath() + ".ts"
+}
+
+// importPath is the module's path below the project with no extension.
+func (one *module) importPath() string {
+	return fmt.Sprintf("source/areas/area-%03d/%s", one.number/modulesInArea, one.name())
+}
+
+// text is the module's whole file, made of parts, module.txtar's by name.
+func (one *module) text(parts map[string]string) string {
+	names := imported{}
+	var body strings.Builder
+	// write adds a part, the module's own names in it, and each of values, a word of the part's and what stands for it.
+	write := func(part string, values ...string) {
+		words := append([]string{"NAME", one.name(), "NUMBER", fmt.Sprint(one.number)}, values...)
+		body.WriteString("\n" + strings.NewReplacer(words...).Replace(parts[part]))
+	}
+	write("types", "MEMBERS", one.members(names))
+	for turn, each := range one.sections {
+		for _, name := range each.imports {
+			names.add(collectionsPath, name)
+		}
+		write(each.part, "TURN", fmt.Sprint(turn))
+	}
+	if one.class != classNone {
+		if one.class == classInheriting {
+			names.add(gaugePath, "BaseGauge")
+		}
+		write(classParts[one.class], "ACCESSOR", one.accessor.name, "HELD", one.accessor.of,
+			"VALUE", one.accessor.value)
+	}
+	if one.carries != nil {
+		names.add(one.carries.importPath(), one.carries.gauge())
+		names.add(shapesPath, typeMark+one.carries.accessor.shape())
+		write("road", "SHAPE", one.carries.accessor.shape(), "CARRIED", one.carries.gauge())
+	}
+	if one.copies {
+		write("copy", "ACCESSOR", one.accessor.name, "HELD", one.accessor.of)
+	}
+	if one.component {
+		write("component")
+		shown := one
+		if one.renders != nil {
+			shown = one.renders
+			names.add(shown.importPath(), shown.name())
+		}
+		write("page", "SHOWN", shown.name())
+	}
+	return names.text() + body.String()
+}
+
+// members is the lines of the module's interface that hold its reach's root and the modules it imports, each added to
+// names.
+func (one *module) members(names imported) string {
+	var written strings.Builder
+	if root, held := reachRoots[one.reach]; held {
+		names.add(root.path, typeMark+root.name)
+		written.WriteString("    readonly origin: " + root.name + ";\n")
+	}
+	for index, other := range one.imports {
+		names.add(other.importPath(), typeMark+other.name()+"Interface")
+		// Ignored: a strings.Builder takes every write.
+		_, _ = fmt.Fprintf(&written, "    readonly part%d: %sInterface;\n", index, other.name())
+	}
+	return written.String()
+}

@@ -222,7 +222,8 @@ func typeErrors(test *testing.T, byPath map[string]string) []string {
 		if diagnostic.File() != nil {
 			place = diagnostic.File().FileName().AsString()
 		}
-		found = append(found, fmt.Sprintf("%s: TS%d %s", place, diagnostic.Code(), diagnostic.Localize(locale.Locale{})))
+		text := diagnostic.Localize(locale.Locale{})
+		found = append(found, fmt.Sprintf("%s: TS%d %s", place, diagnostic.Code(), text))
 	}
 	return found
 }
