@@ -27,6 +27,9 @@ type runCrash struct {
 	// Fixing is whether the rule crashed on the text its file's fixes leave rather than on the file. What is missing is
 	// then the fixes it would have made next, and not its verdict on the file. Kept out of `--json`, as Language is.
 	Fixing bool `json:"-"`
+	// Formatting is whether it was the formatter that failed on the file, not a rule. Rule is then formatterRuleName.
+	// Kept out of `--json`, as Language is.
+	Formatting bool `json:"-"`
 }
 
 // isSameRuleAndFile is whether other is of the same rule on the same file, whatever each crashed with. The compiler
@@ -52,6 +55,12 @@ func (crash runCrash) message() string {
 	if crash.Rule == "" {
 		what = fmt.Sprintf("cohere crashed on this file (%s). This is a bug in cohere, not in your code: "+
 			"nothing in this file was checked.", crash.Cause)
+	}
+	if crash.Formatting {
+		return fmt.Sprintf("cohere's formatter failed on this file (%s). This is a bug in cohere, not in your code: "+
+			"the file's formatting was neither checked nor changed, and what the run says of its types and rules "+
+			"stands. Please report it at %s with the output of `cohere --version`, the code that broke it, and this "+
+			"message.", crash.Cause, reportBugsAt)
 	}
 	return what + fmt.Sprintf(" Please report it at %s with the output of `cohere --version`, the rule, "+
 		"the code that crashed it, and this message.", reportBugsAt)

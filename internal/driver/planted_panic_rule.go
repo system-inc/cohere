@@ -3,8 +3,11 @@
 package driver
 
 import (
+	"fmt"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -31,4 +34,28 @@ func init() {
 			return nil
 		},
 	}})
+}
+
+// plantedPrinterExtension is a file type only this binary formats.
+const plantedPrinterExtension = ".planted"
+
+// A printer that panics on any file holding plantedPanicMarker and hands the panic back as an error, as every printer
+// of cohere's does, and leaves any other file as it is, so a test can watch a whole run whose formatter crashes.
+func init() {
+	native.Register(plantedPrinterExtension, func(
+		_ string,
+		text string,
+		_ format_options.Options,
+	) (formatted string, printError error) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				formatted, printError = "", fmt.Errorf("planted: %v", recovered)
+			}
+		}()
+		if strings.Contains(text, plantedPanicMarker) {
+			//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
+			panic("slice bounds out of range [8:7]")
+		}
+		return text, nil
+	})
 }
