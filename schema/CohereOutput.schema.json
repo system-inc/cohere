@@ -4,6 +4,7 @@
     "description": "One line of `cohere --json`: newline-delimited JSON, one object per line, told apart by `kind`. Findings and changed files come first, in any order; the summary is always the last line, so a reader that never sees one knows the run did not finish.",
     "oneOf": [
         { "$ref": "#/$defs/finding" },
+        { "$ref": "#/$defs/folderFinding" },
         { "$ref": "#/$defs/changedFile" },
         { "$ref": "#/$defs/crash" },
         { "$ref": "#/$defs/programBuild" },
@@ -70,15 +71,18 @@
             }
         },
         "finding": {
-            "description": "One finding: a rule's, or a type error, whose rule is its TypeScript code (TS2322).",
+            "description": "One finding: a rule's, or a type error, whose rule is its TypeScript code (TS2322). It is at a line and column of a file, each counted from 1, or about the whole run, such as a formatter that could not start, with an empty path and 0 for both.",
             "type": "object",
             "additionalProperties": false,
             "required": ["kind", "path", "line", "column", "severity", "rule", "message", "suggestions"],
             "properties": {
                 "kind": { "const": "finding" },
-                "path": { "type": "string", "description": "The file, as an absolute path." },
-                "line": { "type": "integer", "minimum": 1 },
-                "column": { "type": "integer", "minimum": 1 },
+                "path": {
+                    "type": "string",
+                    "description": "The file, as an absolute path. Empty for a finding about the whole run."
+                },
+                "line": { "type": "integer", "minimum": 0 },
+                "column": { "type": "integer", "minimum": 0 },
                 "severity": { "enum": ["error", "warn"] },
                 "rule": {
                     "type": "string",
@@ -142,6 +146,31 @@
                         }
                     }
                 }
+            },
+            "oneOf": [
+                {
+                    "properties": {
+                        "path": { "minLength": 1 },
+                        "line": { "minimum": 1 },
+                        "column": { "minimum": 1 }
+                    }
+                },
+                { "properties": { "path": { "const": "" }, "line": { "const": 0 }, "column": { "const": 0 } } }
+            ]
+        },
+        "folderFinding": {
+            "description": "A finding about a name on disk, a folder's or a tests folder's file's, so it has no line or column. Its kind is finding too, and it has no other field a finding lacks.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "path", "severity", "rule", "messageId", "message", "suggestions"],
+            "properties": {
+                "kind": { "const": "finding" },
+                "path": { "type": "string", "minLength": 1, "description": "The folder or file, as an absolute path." },
+                "severity": { "enum": ["error", "warn"] },
+                "rule": { "type": "string" },
+                "messageId": { "type": "string", "description": "Which of the rule's messages this is." },
+                "message": { "type": "string", "description": "The message, on one line." },
+                "suggestions": { "type": "array", "maxItems": 0, "description": "Always empty." }
             }
         },
         "changedFile": {

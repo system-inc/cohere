@@ -127,7 +127,7 @@ func printMissingInputs(invocation *cohereInvocation, missing []program.MissingI
 				continue
 			}
 			printed[input.Target] = true
-			severity, rule = "warning", unresolvedInputRule
+			severity, rule = "warn", unresolvedInputRule
 			message = unresolvedInputMessage(input, sites[input.Target]-1)
 		}
 		printFinding(invocation, invocation.streams.output, runFinding{
