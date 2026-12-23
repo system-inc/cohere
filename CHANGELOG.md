@@ -618,6 +618,13 @@ removal, `not fixed: the project's own program alone judges the rules of this di
 holds one naming both kinds of rule, since no runtime can say whether the rules it did not run use it; in any other
 file the runtime judges the directive whole, and removes it as a run with no runtimes would.
 
+An installed cohere returns the moment its report and exit code are out, on macOS and Linux, and finishes writing its
+cache on its own, which takes a tenth off a run after an edit: 618 ms to 549 in a project of 4,000 files. A caller that
+captures the output, a git hook or an editor among them, isn't held either: cohere lets go of stdout and stderr as it
+answers, and a crash after that is said by the next run. `CI=true` or `COHERE_WAIT=1` waits for all of it, for a script
+that saves or deletes `.cache/cohere` right after a run. When a signal kills cohere before it answers, the exit code is
+128 plus the signal's number (#r246brh).
+
 ## 0.1.1 (2026-11-03)
 
 No rule set changed.
