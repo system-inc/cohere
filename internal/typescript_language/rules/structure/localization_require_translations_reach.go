@@ -104,6 +104,7 @@ var LocalizationRequireTranslationsReach = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	// The hook's declaration must sit in the file the program's `paths`, a compiler option, map its module to.
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	// A file that never writes the hook's name is declined.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
