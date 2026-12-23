@@ -1,6 +1,7 @@
 package go_types
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -40,7 +41,17 @@ type loader struct {
 	done        map[string]chan struct{}
 }
 
-func (loader *loader) load() (*Loaded, error) {
+// slots holds a place for each package checked at once: the configuration's width, or as many as the process has cores.
+func (loader *loader) slots() chan struct{} {
+	if loader.configuration.Width > 0 {
+		return make(chan struct{}, loader.configuration.Width)
+	}
+	return make(chan struct{}, runtime.GOMAXPROCS(0))
+}
+
+// load type-checks what was listed. Once stopping ends it begins no other package, waits for those being checked and
+// returns why it stopped.
+func (loader *loader) load(stopping context.Context) (*Loaded, error) {
 	var sourcePackages []*go_listing.Package
 	for _, listedPackage := range loader.listed.packages {
 		if loader.fromExports[listedPackage.ImportPath] || listedPackage.ImportPath == "unsafe" {
@@ -50,14 +61,14 @@ func (loader *loader) load() (*Loaded, error) {
 		loader.done[listedPackage.ImportPath] = make(chan struct{})
 	}
 
-	// Each source package is checked once its source imports are, as many at once as there are cores. go
+	// Each source package is checked once its source imports are, as many at once as there are slots. go
 	// list prints a package's dependencies before it, so a package waits only on those printed earlier: an
 	// import cycle, which go list reports as the package's error, cannot leave two waiting on each other.
 	order := map[string]int{}
 	for index, listedPackage := range loader.listed.packages {
 		order[listedPackage.ImportPath] = index
 	}
-	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
+	slots := loader.slots()
 	var group sync.WaitGroup
 	for _, listedPackage := range sourcePackages {
 		group.Add(1)
@@ -71,6 +82,10 @@ func (loader *loader) load() (*Loaded, error) {
 				}
 			}
 			slots <- struct{}{}
+			if stopping.Err() != nil {
+				<-slots
+				return
+			}
 			checked, _ := loader.check(
 				listedPackage,
 				listedPackage.ImportPath,
@@ -85,6 +100,9 @@ func (loader *loader) load() (*Loaded, error) {
 		}()
 	}
 	group.Wait()
+	if stopping.Err() != nil {
+		return nil, fmt.Errorf("the load was stopped: %w", context.Cause(stopping))
+	}
 
 	loaded := &Loaded{}
 	for _, listedPackage := range sourcePackages {
@@ -95,7 +113,10 @@ func (loader *loader) load() (*Loaded, error) {
 		}
 	}
 	if loader.configuration.Tests {
-		loaded.Source = append(loaded.Source, loader.testVariants(sourcePackages, slots)...)
+		loaded.Source = append(loaded.Source, loader.testVariants(stopping, sourcePackages, slots)...)
+		if stopping.Err() != nil {
+			return nil, fmt.Errorf("the load was stopped: %w", context.Cause(stopping))
+		}
 	}
 	for _, listedPackage := range loader.listed.packages {
 		if loader.roots[listedPackage.ImportPath] && loader.fromExports[listedPackage.ImportPath] {
@@ -207,8 +228,13 @@ func goLanguage(goVersion string) string {
 }
 
 // testVariants type-checks each named package's tests as go test builds them, for every named package at once,
-// as many at once as slots allows, and returns them in the named packages' order.
-func (loader *loader) testVariants(sourcePackages []*go_listing.Package, slots chan struct{}) []*Package {
+// as many at once as slots allows, and returns them in the named packages' order. Once stopping ends it begins no
+// other, and what it returns is only part.
+func (loader *loader) testVariants(
+	stopping context.Context,
+	sourcePackages []*go_listing.Package,
+	slots chan struct{},
+) []*Package {
 	byRoot := make([][]*Package, len(sourcePackages))
 	var group sync.WaitGroup
 	for index, listedPackage := range sourcePackages {
@@ -221,7 +247,9 @@ func (loader *loader) testVariants(sourcePackages []*go_listing.Package, slots c
 			defer group.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			byRoot[index] = loader.testVariantsOf(listedPackage)
+			if stopping.Err() == nil {
+				byRoot[index] = loader.testVariantsOf(stopping, listedPackage)
+			}
 		}()
 	}
 	group.Wait()
@@ -233,8 +261,9 @@ func (loader *loader) testVariants(sourcePackages []*go_listing.Package, slots c
 }
 
 // testVariantsOf is go test's packages for one package: "p [p.test]", its files and its in-package tests;
-// each package the external tests reach that imports p, again against "p [p.test]"; and "p_test [p.test]".
-func (loader *loader) testVariantsOf(listedPackage *go_listing.Package) []*Package {
+// each package the external tests reach that imports p, again against "p [p.test]"; and "p_test [p.test]". Those
+// between can be hundreds, so it looks at stopping before each, and returns what it has once that ends.
+func (loader *loader) testVariantsOf(stopping context.Context, listedPackage *go_listing.Package) []*Package {
 	path := listedPackage.ImportPath
 	testName := " [" + path + ".test]"
 	var variants []*Package
@@ -271,6 +300,9 @@ func (loader *loader) testVariantsOf(listedPackage *go_listing.Package) []*Packa
 			}
 		}
 		for _, between := range loader.listed.packages {
+			if stopping.Err() != nil {
+				return variants
+			}
 			if between.ImportPath == path ||
 				!reached[between.ImportPath] ||
 				loader.fromExports[between.ImportPath] ||

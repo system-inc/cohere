@@ -24,8 +24,8 @@ import (
 // what it says of itself, and that every line Loom reads of an integrate job's log is the job's as it was.
 
 // verifySteps are cohere's verify's steps, in the order they run.
-var verifySteps = []string{"Preflight", "Copy", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "Tests",
-	"Documentation", "SwiftTests", "Measure"}
+var verifySteps = []string{"Preflight", "Copy", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "LinuxTypes",
+	"Tests", "Documentation", "SwiftTests", "Measure"}
 
 // integrationSteps are the steps an Integrate or a Preview with a base runs: the library's FirstParent, then
 // cohere's verify's own.
@@ -234,7 +234,7 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 			want, reason = report.StepSkipped, ""
 		case "Isolation":
 			want, reason = report.StepSkipped, fillIsolatesNothing
-		case "SelfCheck", "Documentation", "SwiftTests":
+		case "LinuxTypes", "SelfCheck", "Documentation", "SwiftTests":
 			want, reason = report.StepSkipped, goVerdictsOnly
 		}
 		if ended.Outcome != want || endReason(ended) != reason {
@@ -269,7 +269,7 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 		}
 	}
 	if want := []string{"preflight", "copy", "build", "vet", "rule-cpu", "isolation", "self-check",
-		"tests"}; !slices.Equal(started, want) {
+		"linux-types", "tests"}; !slices.Equal(started, want) {
 		test.Errorf("the job's account starts the steps %q, want %q:\n%s", started, want, ran.errors)
 	}
 	stepLines := []string{}
@@ -721,8 +721,8 @@ func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 		)
 	}
 	for _, ended := range ends {
-		want := map[string]report.StepOutcome{"SelfCheck": report.StepFailed, "Tests": report.StepSkipped,
-			"Documentation": report.StepSkipped, "SwiftTests": report.StepSkipped,
+		want := map[string]report.StepOutcome{"SelfCheck": report.StepFailed, "LinuxTypes": report.StepSkipped,
+			"Tests": report.StepSkipped, "Documentation": report.StepSkipped, "SwiftTests": report.StepSkipped,
 			"Measure": report.StepSkipped}[ended.Name]
 		if want == "" {
 			want = report.StepPassed

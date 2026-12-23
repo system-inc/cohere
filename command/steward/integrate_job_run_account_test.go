@@ -44,15 +44,15 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 			}
 		}
 	}
-	for _, step := range []string{"preflight", "copy", "build", "measure", "tests", "vet", "rule-cpu", "isolation",
-		"documentation", "self-check", "swift-tests"} {
+	for _, step := range []string{"preflight", "copy", "build", "measure", "tests", "vet", "linux-types", "rule-cpu",
+		"isolation", "documentation", "self-check", "swift-tests"} {
 		if said["start "+step] != "start "+step {
 			test.Errorf("the account's %s step starts %q", step, said["start "+step])
 		}
 	}
 	seconds := regexp.MustCompile(`^step [a-z-]+ [0-9]+\.[0-9]s$`)
-	for _, step := range []string{"preflight", "copy", "build", "measure", "tests", "vet", "rule-cpu", "isolation",
-		"documentation", "self-check", "swift-tests", "total"} {
+	for _, step := range []string{"preflight", "copy", "build", "measure", "tests", "vet", "linux-types", "rule-cpu",
+		"isolation", "documentation", "self-check", "swift-tests", "total"} {
 		if !seconds.MatchString(marked["step "+step]) {
 			test.Errorf("the marker's %s step reads %q", step, marked["step "+step])
 		}

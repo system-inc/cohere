@@ -1,6 +1,8 @@
 package go_types
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +25,49 @@ func loadFixture(test *testing.T) (string, string) {
 		test.Fatal(writeError)
 	}
 	return directory, file
+}
+
+// A load that is stopped returns why and begins no package after: stopped before it lists, it runs no go, and stopped
+// once it has listed, it checks nothing of what it listed. Its listing is kept for no other load, so the next one over
+// the same module, which nothing stops, reads it whole.
+func TestAStoppedLoadBeginsNothingAndLeavesTheNextWhole(test *testing.T) {
+	test.Parallel()
+
+	directory, _ := loadFixture(test)
+	why := errors.New("another check refused")
+	stopping, stop := context.WithCancelCause(test.Context())
+	prepared, prepareError := prepare(stopping, Configuration{Directory: directory, Tests: true}, []string{"."})
+	if prepareError != nil {
+		test.Fatal(prepareError)
+	}
+	stop(why)
+	loaded, stoppedError := prepared.load(stopping)
+	if loaded != nil || !errors.Is(stoppedError, why) || len(prepared.checked) != 0 {
+		test.Errorf("a load stopped once listed returned %v (%v) having checked %d packages, want why and none", loaded,
+			stoppedError, len(prepared.checked))
+	}
+	// A module nothing has listed yet, so a listing kept from the stopped load would be the one the next load reads.
+	unlisted, _ := loadFixture(test)
+	if loaded, stoppedError = LoadUntil(stopping, Configuration{Directory: unlisted},
+		"."); loaded != nil || !errors.Is(stoppedError, why) {
+		test.Errorf("a load stopped before it listed returned %v (%v), want why", loaded, stoppedError)
+	}
+	whole, loadError := Load(Configuration{Directory: unlisted}, ".")
+	if loadError != nil || len(whole.Roots) != 1 {
+		test.Errorf("the load after the stopped ones read %v (%v), want the fixture whole", whole, loadError)
+	}
+}
+
+// A load checks as many packages at once as its width says, and as many as the process has cores with none.
+func TestALoadIsHeldToItsWidth(test *testing.T) {
+	test.Parallel()
+
+	if held := cap((&loader{configuration: Configuration{Width: 3}}).slots()); held != 3 {
+		test.Errorf("a load of width 3 checks %d packages at once", held)
+	}
+	if held := cap((&loader{}).slots()); held < 1 {
+		test.Errorf("a load of no width checks %d packages at once", held)
+	}
 }
 
 // An overlay is what the load reads in place of a file: a type error that exists only in the overlay is
@@ -160,7 +205,7 @@ func TestACommandWithAProfileIsCheckedAgainstOnePackageGraph(test *testing.T) {
 // go command's own language, so a test loading through here sees the file versions production sees.
 func TestEachPackageIsCheckedAtTheLanguageGoChecksItAt(test *testing.T) {
 	test.Parallel()
-	environment, environmentError := goEnvironmentValues(test.TempDir(), nil)
+	environment, environmentError := goEnvironmentValues(test.Context(), test.TempDir(), nil)
 	if environmentError != nil {
 		test.Fatal(environmentError)
 	}

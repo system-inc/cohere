@@ -45,8 +45,9 @@ type schemaSevenReport struct {
 // and at most 30 lines of at most 400 characters, none holding a machine path.
 var (
 	loomFailedSteps  = []string{"preflight", "copy", "build", "measure", "tests", "checks", "none"}
-	loomFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
-	loomFailurePart  = regexp.MustCompile(
+	loomFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck", "linuxTypes",
+		"swiftTests"}
+	loomFailurePart = regexp.MustCompile(
 		`^(?:plain|race|whole-tree-race|isolation|ruleCpu|documentation|shard [1-9][0-9]* of [1-9][0-9]*)$`)
 	loomFailureLabel  = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
 	loomFailureTest   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./(){},:+=#@%~-]{0,299}$`)

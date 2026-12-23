@@ -16,6 +16,7 @@ package go_types
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/system-inc/cohere/internal/testing/listed_directories"
 	"github.com/system-inc/cohere/modules/go_listing"
@@ -51,8 +53,12 @@ type listingOnce struct {
 }
 
 // list runs go list once per directory, environment and patterns in this process: the tree does not change
-// while a test binary runs, and the guards ask for the same listing for each overlay they read.
-func list(directory string, environment []string, patterns []string) (*listing, error) {
+// while a test binary runs, and the guards ask for the same listing for each overlay they read. A listing that can be
+// stopped is its own caller's alone, never kept, so one stopped partway answers no other load.
+func list(stopping context.Context, directory string, environment []string, patterns []string) (*listing, error) {
+	if stopping.Done() != nil {
+		return runList(stopping, directory, environment, patterns)
+	}
 	request := strings.Join(
 		[]string{directory, strings.Join(environment, "\x00"), strings.Join(patterns, "\x00")},
 		"\x01",
@@ -64,17 +70,23 @@ func list(directory string, environment []string, patterns []string) (*listing, 
 		listings.byRequest[request] = entry
 	}
 	listings.Unlock()
-	entry.once.Do(func() { entry.listing, entry.listError = runList(directory, environment, patterns) })
+	entry.once.Do(func() { entry.listing, entry.listError = runList(stopping, directory, environment, patterns) })
 	return entry.listing, entry.listError
 }
 
-func runList(directory string, environment []string, patterns []string) (*listing, error) {
+func runList(
+	stopping context.Context,
+	directory string,
+	environment []string,
+	patterns []string,
+) (*listing, error) {
 	// No "--" before the patterns: a runner's stand-in go refuses any flag it does not know, that one too.
 	// -pgo=off, as cohere-go's loader lists (internal/go_language/load/listing.go): command/cohere holds the
 	// release's default.pgo (#r6sqd2c), and under Go's default -pgo=auto go list prints each package that command
 	// imports a second time, as `testing [github.com/system-inc/cohere/command/cohere]`, so the command's own test
 	// files resolved against those copies and failed to type-check. Types are the same with or without a profile.
 	output, goCommandError := goCommand(
+		stopping,
 		directory,
 		environment,
 		append([]string{"list", "-e", "-deps", "-pgo=off", "-json=" + listedFields}, patterns...)...,
@@ -164,9 +176,18 @@ func goEnvironment(environment []string) []string {
 	return result
 }
 
-// goCommand runs one go command in directory and returns its standard output, or an error carrying its
-// standard error.
-func goCommand(directory string, environment []string, arguments ...string) ([]byte, error) {
+// goCommandWait is how long a go command that was stopped is waited on for its output to close, past which the read
+// ends, so a process it left holding the pipe never holds the load.
+const goCommandWait = 5 * time.Second
+
+// goCommand runs one go command in directory, killed when stopping ends, and returns its standard output, or an error
+// carrying its standard error.
+func goCommand(
+	stopping context.Context,
+	directory string,
+	environment []string,
+	arguments ...string,
+) ([]byte, error) {
 	absolute, absolutePathError := filepath.Abs(directory)
 	if absolutePathError != nil {
 		return nil, absolutePathError
@@ -174,13 +195,17 @@ func goCommand(directory string, environment []string, arguments ...string) ([]b
 	// go changes into the directory itself with -C, its first argument, and the command's Dir stays unset:
 	// starting a child in a directory stats that directory in this process, and the test cache keys a stat
 	// of the module root on its time, so a test would rerun on any entry added at the root.
-	command := exec.Command("go", append([]string{"-C", absolute}, arguments...)...)
+	command := exec.CommandContext(stopping, "go", append([]string{"-C", absolute}, arguments...)...)
+	command.WaitDelay = goCommandWait
 	// PWD names the directory as this process spells it, so go names every file under it the same way and
 	// an overlay's paths match go list's, through a symbolic link too (/tmp is /private/tmp on a Mac).
 	command.Env = append(goEnvironment(environment), "PWD="+absolute)
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, outputError := command.Output()
+	if stopping.Err() != nil {
+		return nil, fmt.Errorf("go %s was stopped: %w", arguments[0], context.Cause(stopping))
+	}
 	if outputError != nil {
 		shown := strings.Join(arguments, " ")
 		if len(shown) > 300 {
@@ -192,8 +217,13 @@ func goCommand(directory string, environment []string, arguments ...string) ([]b
 }
 
 // goEnvironmentValues is what go env says of the values that change a package's types, under environment.
-func goEnvironmentValues(directory string, environment []string) (map[string]string, error) {
+func goEnvironmentValues(
+	stopping context.Context,
+	directory string,
+	environment []string,
+) (map[string]string, error) {
 	output, goCommandError := goCommand(
+		stopping,
 		directory,
 		environment,
 		"env",
@@ -214,6 +244,16 @@ func goEnvironmentValues(directory string, environment []string) (map[string]str
 		return nil, fmt.Errorf("go env named no GOVERSION, GOOS or GOARCH: %v", values)
 	}
 	return values, nil
+}
+
+// Toolchain names the go that a load in directory under environment reads with, and so the standard library it reads:
+// its `GOVERSION`, and its `GOEXPERIMENT` when it has one.
+func Toolchain(stopping context.Context, directory string, environment []string) (string, error) {
+	values, valuesError := goEnvironmentValues(stopping, directory, environment)
+	if valuesError != nil {
+		return "", valuesError
+	}
+	return strings.TrimSpace(values["GOVERSION"] + " " + values["GOEXPERIMENT"]), nil
 }
 
 // moduleAt is the directory of the go.mod at or above directory and the module path it declares.

@@ -181,6 +181,14 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		// A listing of the test binaries (gotest.TestBinaries) answers from the replies' `binaries`, as go list -export
 		// would.
 		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
+		// A type-check from source (go_types.Load) asks go for its packages and its platform as JSON, each go run in
+		// the tree by -C: each directory holding a Go file is a package naming no file, which type-checks clean.
+		"if [ \"$1\" = -C ]; then cd \"$2\" || exit 1; if [ \"$3\" = env ]; then " +
+		"echo '{\"GOVERSION\":\"go1.27.5\",\"GOOS\":\"linux\",\"GOARCH\":\"amd64\"}'; exit 0; fi\n" +
+		"find . -name '*.go' | sed 's|/[^/]*$||' | sort -u | while read -r directory; do echo " +
+		"'{\"Name\":\"fixture\",\"ImportPath\":\"example.com/fixture/'\"${directory#./}\"'\",\"Dir\":\"'" +
+		"\"$(pwd -P)/${directory#./}\"'\",\"Module\":{\"Path\":\"example.com/fixture\",\"GoVersion\":\"1.27\"}}'; " +
+		"done; exit 0; fi\n" +
 		// The tree's sampled isolation says what it compared under the seed it was handed, as the real test logs it,
 		// since the step refuses a pass that does not (treeSamplePassed).
 		"case \" $* \" in *\" -run=^" + unitIsolationTreeTest + "$ \"*) echo \"    unit_isolation_test.go:1: unit " +
@@ -609,7 +617,10 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				"Gated by steward verify on Sun1 in ",
 				// The checks that read no test run before the tests (#1j7qd09), and the landing says them in that
 				// order.
-				": go vet, cohere on the tree, 0 findings and no gaps, go test of the module on Sun1 (" +
+				": go vet, cohere on the tree, 0 findings and no gaps, " +
+					"our packages type-checked for linux/amd64, 3 under -tags cohere_rules, " +
+					"3 under -tags race, 3 under -tags rename_differential, " +
+					"go test of the module on Sun1 (" +
 					runtime.GOOS + "/" + runtime.GOARCH + ", 3 packages, shared uid, ",
 				"Measured on Sun1: " + noBaselineNote + ".",
 				"Steps: preflight ",
