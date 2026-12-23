@@ -118,6 +118,8 @@ func buildHeard(test *testing.T) (string, error) {
 	// What it compiles is vetted by the run this test is part of, so vetting it again would only cost time.
 	build := exec.CommandContext(running, "go", "test", "-c", "-vet=off", "-overlay", overlay, "-o",
 		builtHeard.path, ".")
+	// The child links no C, so it is built without cgo, which would ask for a C compiler to build the runtime's.
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	build.WaitDelay = stackMargin / 2
 	if output, buildError := build.CombinedOutput(); buildError != nil {
 		return builtHeard.path, fmt.Errorf("building the child that hears: %w\n%s", buildError, output)
