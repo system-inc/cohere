@@ -92,3 +92,37 @@ func TestIsDeclaredByLibraryAnswersAnyLibraryDeclaration(test *testing.T) {
 		}
 	}
 }
+
+// IsDeclaredOnlyByLibraries is an every query over the same two kinds of library file: one declaration of the
+// program's own, or one with no file, answers false wherever it stands. A symbol declared nowhere is the checker's own,
+// as `globalThis` is, and answers true.
+func TestIsDeclaredOnlyByLibrariesAnswersEveryDeclaration(test *testing.T) {
+	test.Parallel()
+	shared, first, second, global := declarationsProbe(test)
+	source := rule.DeclarationsIn(first, shared)[0]
+	external := rule.DeclarationsIn(second, shared)[0]
+	library := global.Declarations()[0]
+	program := externalLibraryProgram{
+		metadataLibraryProgram: metadataLibraryProgram{library: ast.GetSourceFileOfNode(library).PathKey()},
+		external:               second,
+	}
+	for _, tc := range []struct {
+		name   string
+		symbol *ast.Symbol
+		want   bool
+	}{
+		{"nil", nil, false},
+		{"declared nowhere", symbolDeclaring(), true},
+		{"missing file", symbolDeclaring(library, nil), false},
+		{"source", symbolDeclaring(source), false},
+		{"default library", symbolDeclaring(library), true},
+		{"installed package", symbolDeclaring(external), true},
+		{"default library and installed package", symbolDeclaring(library, external), true},
+		{"default library then source", symbolDeclaring(library, source), false},
+		{"source then installed package", symbolDeclaring(source, external), false},
+	} {
+		if got := rule.IsDeclaredOnlyByLibraries(program, tc.symbol); got != tc.want {
+			test.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
