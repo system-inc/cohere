@@ -35,8 +35,10 @@ var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: 
 // invariantMutableGoesInto answers, for ruleContext's file, which pairs InvariantMutable goes on into: any but a class
 // instance, and of those the ones it takes over. Where nominal-class isn't on for the file and at least as severe
 // there, that is each pair that rule would report (nominalReports), and a union it hasn't decided, whose members the
-// walk then asks of one by one, as that rule's own does. It's never a pair that rule accepts. The severity is asked
-// once per file, and a rule that asks for this answer names both rules among its Guards.
+// walk then asks of one by one, as that rule's own does. It's never a pair that rule accepts. A value made in place is
+// the exception: going into a `new`, the walk spares its own slots (flow.Site.NewContainer), and it never goes past the
+// top of a literal (flow.Site.Fresh). The severity is asked once per file, and a rule that asks for this answer names
+// both rules among its Guards.
 func invariantMutableGoesInto(ruleContext rule.Context) func(pair flow.Pair) bool {
 	leaves := ruleContext.RuleAsSevereFor(invariantMutableClassGuard, invariantMutableName)
 	return func(pair flow.Pair) bool {
@@ -114,12 +116,18 @@ func invariantMutableGoesInto(ruleContext rule.Context) func(pair flow.Pair) boo
  * type arguments, this rule leaves it, so the two rules never report one hole twice.
  *
  * Where nominal-class is off for the file, nobody else reports that pair, and where it's less severe than this rule its
- * warning would stand in for this rule's error. So there this rule takes over exactly the pairs nominal-class would
- * report (invariantMutableGoesInto): it judges the slot holding one, and goes into one as into any object, beside
- * nominal-class's warning if there is one. It reads the private, protected and `#` members too, as Adamic ruled: a
- * method of the class writes another instance's through its parameter, and `animals['held']` reaches a private or
- * protected one from outside. A `#` member only ever reached through `this` runs right and is reported all the same, as
- * nominal-class reports it. A class instance inside is a pair of its own.
+ * warning would stand in for this rule's error. So there this rule takes over the pairs nominal-class would report,
+ * except in a value made in place (invariantMutableGoesInto): it judges the slot holding one, and goes into one as into
+ * any object, beside nominal-class's warning if there is one. It reads the private, protected and `#` members too, as
+ * Adamic ruled: a method of the class writes another instance's through its parameter, and `animals['held']` reaches a
+ * private or protected one from outside. A `#` member only ever reached through `this` runs right and is reported all
+ * the same, as nominal-class reports it. A class instance inside is a pair of its own.
+ *
+ * A value made in place is a known gap there. The walk spares the slots of a `new` or a literal, since nobody else
+ * holds what was just built. An instance can hold itself, though, through a function its constructor made, and no type
+ * shows it: `new Closing<Dog>(rex, (dog) => dog.bark())` seen as a `Closing<Animal>` takes a Cat and then barks it.
+ * Through a const it's reported. A literal given to a class is spared whole, so `{ admit: (dog: Dog) => dog.bark() }`
+ * passes as an AnimalShelter. Reporting every `new` would also report the many where nothing goes wrong.
  *
  * It asks what that rule makes of the pair, and can't see what else silences it: a call its uncheckedCalls option
  * names, or a comment that disables it on the line. So where nominal-class only warns, a pair it was told to leave is

@@ -444,6 +444,41 @@ export function* steps(): Generator<number, Kennel<Animal>> { yield 1; return do
 	}
 }
 
+// TestInvariantMutableKnownGapInAValueMadeInPlace: known gaps, pinned so that closing one is seen. The walk spares the
+// slots of a `new` or a literal, since nobody else holds what was just built. A Closing holds itself, though, through a
+// function its constructor made. A literal's arrow is a function to this rule, whose parameters it leaves to tsc, and
+// tsc compares them both ways where a method is wanted. Each is a TypeError in Node, and with nominal-class off neither
+// rule reports it.
+func TestInvariantMutableKnownGapInAValueMadeInPlace(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		source string
+		// nominal is how many findings nominal-class has: the literal, and the parameter of its arrow.
+		nominal int
+	}{
+		"an instance that holds itself": {pets + `class Closing<X> {
+    held: X;
+    readonly go: () => string;
+    constructor(held: X, use: (value: X) => string) { this.held = held; this.go = () => use(this.held); }
+}
+const all: Closing<Animal> = new Closing<Dog>(new Dog(), (dog) => dog.bark());
+all.held = new Animal(); all.go();`, 1},
+		"a literal's arrow": {pets + `class AnimalShelter { admit(animal: Animal): string { return animal.name; } }
+const all: AnimalShelter = { admit: (dog: Dog) => dog.bark() };
+all.admit(new Animal());`, 2},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Case.ts": row.source}
+			expectNoTypeErrors(test, files)
+			expectSilentAtEverySetting(test, files)
+			if nominal := runAdamicIn(test, NominalClass, files, "Case.ts"); len(nominal.Diagnostics) != row.nominal {
+				test.Errorf("nominal-class found %d, want %d", len(nominal.Diagnostics), row.nominal)
+			}
+		})
+	}
+}
+
 // TestIndexedAccessWriteFollowsInvariantMutableIntoAClass: a site is left to invariant-mutable for a bound inside a
 // class instance only where that rule goes in and is as severe as this one. Where nominal-class accepts the instance it
 // goes in at no setting, so this rule reports the site at every one.
