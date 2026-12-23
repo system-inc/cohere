@@ -17,7 +17,13 @@ import (
 // generated is the project of size files from seed, failing test when there is none.
 func generated(test *testing.T, size int, seed uint64) Project {
 	test.Helper()
-	project, generateError := Generate(size, seed)
+	return generatedWith(test, size, seed, Extras{})
+}
+
+// generatedWith is generated with extras.
+func generatedWith(test *testing.T, size int, seed uint64, extras Extras) Project {
+	test.Helper()
+	project, generateError := Generate(size, seed, extras)
 	if generateError != nil {
 		test.Fatal(generateError)
 	}
@@ -75,6 +81,27 @@ func TestASizeAndASeedMakeOneProject(test *testing.T) {
 	}
 }
 
+// The recursive types are added to one module in twenty and change no other file, so what is measured with them is
+// compared with what was measured without.
+func TestTheRecursiveTypesAreAllThatTheyChange(test *testing.T) {
+	test.Parallel()
+	plain := texts(generated(test, 400, 1).Files)
+	recursive := texts(generatedWith(test, 400, 1, Extras{Recursive: true}).Files)
+	changed := 0
+	for name, text := range recursive {
+		if plain[name] == text {
+			continue
+		}
+		changed++
+		if !strings.HasPrefix(text, plain[name]) || !strings.Contains(text, "TreeInterface") {
+			test.Errorf("%s changed by more than the recursive types added at its end", name)
+		}
+	}
+	if len(recursive) != len(plain) || changed != 20 {
+		test.Errorf("%d of %d files changed, where 20 of %d should", changed, len(recursive), len(plain))
+	}
+}
+
 // A project has as many TypeScript files of its own as it was asked for, and one too small to hold every kind is
 // refused.
 func TestAProjectHasTheSizeAskedFor(test *testing.T) {
@@ -90,7 +117,7 @@ func TestAProjectHasTheSizeAskedFor(test *testing.T) {
 			test.Errorf("a project of %d files has %d", size, count)
 		}
 	}
-	if _, generateError := Generate(SmallestSize-1, 1); generateError == nil {
+	if _, generateError := Generate(SmallestSize-1, 1, Extras{}); generateError == nil {
 		test.Errorf("a project of %d files was made", SmallestSize-1)
 	}
 }
@@ -177,6 +204,7 @@ func TestEveryStateTypeChecks(test *testing.T) {
 	states := map[string]map[string]string{
 		"as it stands": texts(project.Files),
 		"every edit's": texts(project.Files, project.Edits...),
+		"recursive":    texts(generatedWith(test, 120, 1, Extras{Recursive: true}).Files),
 	}
 	for _, edit := range project.Edits {
 		states[edit.Name] = texts(project.Files, edit)

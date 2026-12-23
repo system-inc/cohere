@@ -88,6 +88,8 @@ type module struct {
 	renders *module
 	// sections is the type work written in it.
 	sections []section
+	// recursive is whether it declares types that hold themselves and hands literals of them to wider ones.
+	recursive bool
 }
 
 // name is what the module is named: its noun and its number, `Lantern0123`.
@@ -152,6 +154,9 @@ func (one *module) text(parts map[string]string) string {
 			names.add(shown.importPath(), shown.name())
 		}
 		write("page", "SHOWN", shown.name())
+	}
+	if one.recursive {
+		write("recursive")
 	}
 	return names.text() + body.String()
 }

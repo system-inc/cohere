@@ -121,6 +121,87 @@ export interface NAMEProperties {
 export function NAME(properties: NAMEProperties) {
     return <div {...properties} />;
 }
+-- recursive --
+export interface NAMETreeInterface {
+    readonly title: string;
+    readonly weight: number;
+    readonly branches: readonly NAMETreeInterface[];
+}
+
+export interface NAMEWiderTreeInterface {
+    readonly title: string | number;
+    readonly branches: readonly NAMEWiderTreeInterface[];
+}
+
+export interface NAMERingInterface {
+    readonly tree: NAMETreeInterface;
+    readonly next: NAMERingInterface | undefined;
+    readonly previous: NAMERingInterface | undefined;
+}
+
+export interface NAMEWiderRingInterface {
+    readonly tree: NAMEWiderTreeInterface;
+    readonly next: NAMEWiderRingInterface | undefined;
+    readonly previous: NAMEWiderRingInterface | undefined;
+}
+
+export interface NAMEHolderInterface<Value> {
+    readonly held: Value;
+    readonly keeper: NAMEKeeperInterface<Value> | undefined;
+}
+
+export interface NAMEKeeperInterface<Value> {
+    readonly kept: readonly Value[];
+    readonly holder: NAMEHolderInterface<Value> | undefined;
+}
+
+export function widenNAMETree(tree: NAMETreeInterface): NAMEWiderTreeInterface {
+    return tree;
+}
+
+export function widenNAMERing(ring: NAMERingInterface): NAMEWiderRingInterface {
+    return ring;
+}
+
+export function widenNAMEHolder(
+    holder: NAMEHolderInterface<NAMERingInterface>,
+): NAMEHolderInterface<NAMEWiderRingInterface> {
+    return holder;
+}
+
+export const grownNAME: NAMEWiderTreeInterface = widenNAMETree({
+    title: 'root',
+    weight: NUMBER,
+    branches: [
+        { title: 'left', weight: 1, branches: [{ title: 'low', weight: 2, branches: [] }] },
+        {
+            title: 'right',
+            weight: 3,
+            branches: [{ title: 'high', weight: 4, branches: [{ title: 'top', weight: 5, branches: [] }] }],
+        },
+    ],
+});
+
+export const linkedNAME: NAMEWiderRingInterface = widenNAMERing({
+    tree: { title: 'first', weight: 1, branches: [{ title: 'twig', weight: 2, branches: [] }] },
+    next: {
+        tree: { title: 'second', weight: 3, branches: [] },
+        next: { tree: { title: 'third', weight: 4, branches: [] }, next: undefined, previous: undefined },
+        previous: undefined,
+    },
+    previous: undefined,
+});
+
+export const heldNAME: NAMEHolderInterface<NAMEWiderRingInterface> = widenNAMEHolder({
+    held: { tree: { title: 'held', weight: 1, branches: [] }, next: undefined, previous: undefined },
+    keeper: {
+        kept: [{ tree: { title: 'kept', weight: 2, branches: [] }, next: undefined, previous: undefined }],
+        holder: {
+            held: { tree: { title: 'inner', weight: 3, branches: [] }, next: undefined, previous: undefined },
+            keeper: undefined,
+        },
+    },
+});
 -- page --
 export const shownNAME = (
     <section>

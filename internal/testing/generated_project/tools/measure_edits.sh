@@ -9,8 +9,12 @@ source /opt/loom-proof/environment.sh && {
 #
 # It counts instructions where the box can, and CPU seconds where it can't. With __MUST_COUNT__ at 1 it ends at once on
 # a box that can't.
+#
+# A change to another rule is held to a share of lint's own cost, __LINT_SHARE__, 0 for the bars above. Lint's own is the
+# base's run after the edit less a run of its types alone after the same edit, and the bar is what that share adds.
 gap() { echo "GAP: $1"; exit 3; }
-size=__SIZE__ seed=__SEED__ rounds=__ROUNDS__ mustCount=__MUST_COUNT__
+size=__SIZE__ seed=__SEED__ rounds=__ROUNDS__ mustCount=__MUST_COUNT__ lintShare=__LINT_SHARE__
+extras="__EXTRAS__"
 [ "$rounds" -ge 2 ] || gap "one round shows no spread"
 perf stat -x, -e instructions:u true 2>&1 | grep -qE '^[1-9][0-9]*,' && counts=instructions || counts=seconds
 [ $counts = instructions ] || [ "$mustCount" != 1 ] || gap "this box can't count instructions, and this ask is for a box that can"
@@ -34,8 +38,10 @@ build() {
 base64 -d <<'GENERATOR' | tar -xzf - || gap "the generator did not unpack"
 __GENERATOR__
 GENERATOR
-go run ./internal/testing/generated_project/tools/write --folder "$work/written" --size $size --seed $seed ||
+go run ./internal/testing/generated_project/tools/write --folder "$work/written" --size $size --seed $seed $extras ||
 	gap "no project was written"
+# A head without the copy rule has none of its findings.
+grep -q '"adamic/no-prototype-member-copy"' internal/rule_names/rule_names.generated.go && hasCopyRule=1 || hasCopyRule=0
 # The head's own build says on standard error how many files the rule's index read, by a line added here to the function
 # that joins it. A head with no such function has no count, and one that never made its index in a run read none.
 index=internal/typescript_language/rules/adamic/copy_index.go
@@ -71,15 +77,17 @@ echo "box: $(uname -r), ${#cpus[@]} cores, $(free -g | awk '/^Mem/{print $7}') G
 # field <name> <file>: a number of the run's JSON summary.
 field() { grep '"kind":"summary"' "$2" | grep -oE "\"$1\":[0-9]+" | head -1 | cut -d: -f2; }
 
-# run <side> <tree> <cache> <cpu> <log>: one run on one checker, pinned to one core, and what it cost.
+# run <side> <tree> <cache> <cpu> <log> [phase]: one run on one checker, pinned to one core, and what it cost, of every
+# phase unless one is named.
 run() {
 	(
 		cd "$2" && export COHERE_TEST_CHECKERS=1 TIMEFORMAT='%U %S'
 		if [ $counts = instructions ]; then
-			perf stat -x, -e instructions:u -o "$5.cost" -- taskset -c "$4" "$work/cohere-$1" --no-fix --json \
+			perf stat -x, -e instructions:u -o "$5.cost" -- taskset -c "$4" "$work/cohere-$1" ${6:-} --no-fix --json \
 				--cache-directory "$3" >"$5" 2>"$5.err"
 		else
-			{ time taskset -c "$4" "$work/cohere-$1" --no-fix --json --cache-directory "$3" >"$5" 2>"$5.err"; } 2>"$5.cost"
+			{ time taskset -c "$4" "$work/cohere-$1" ${6:-} --no-fix --json --cache-directory "$3" >"$5" 2>"$5.err"; } \
+				2>"$5.cost"
 		fi
 	)
 	if [ $counts = instructions ]; then
@@ -110,6 +118,8 @@ lane() {
 		cp -R "$work/written/project" "$at/$1"
 		run "$1" "$at/$1" "$at/cache-$1" "$2" "$at/cold-$1" >"$at/cold-$1.took"
 		run "$1" "$at/$1" "$at/cache-$1" "$2" "$at/idle-$1" >"$at/idle-$1.took"
+		[ "$1 $lintShare" = "base 0" ] || [ "$1" = head ] ||
+			run base "$at/base" "$at/cache-types" "$2" "$at/cold-types" --types >"$at/cold-types.took"
 		cp -R "$work/written/edits/$edit/." "$at/$1/"
 	}
 	warm base $first &
@@ -138,6 +148,13 @@ lane() {
 		done
 		echo "$(cat "$at/$round-base.took") $(cat "$at/$round-head.took")" >>"$at/pairs"
 	done
+	types=0
+	if [ $lintShare != 0 ]; then
+		run base "$at/base" "$at/cache-types" $first "$at/types" --types >"$at/types.took"
+		why=$(broken "$at/types")
+		[ -z "$why" ] || { echo "GAP $edit: the run of types alone: $why"; return; }
+		types=$(cat "$at/types.took")
+	fi
 	# The files whose types moved, as the base says it, from one more run that isn't counted.
 	moved=$(cd "$at/base" && COHERE_TEST_CHECKERS=1 "$work/cohere-base" --no-fix --verbose \
 		--cache-directory "$at/cache-base" 2>/dev/null | grep -oE 'shape-keyed on [0-9]+' | head -1 | grep -oE '[0-9]+')
@@ -149,7 +166,7 @@ lane() {
 	echo "$((${moved:-0} + 1)) $(cut -d' ' -f1 "$at/pairs" | middle) $(cut -d' ' -f2 "$at/pairs" | middle)" \
 		"$(awk '{print $2/$1}' "$at/pairs" | middle) $spread" \
 		"$(($(field ranAgain "$at/1-head") - $(field ranAgain "$at/1-base"))) $reads" \
-		"$(copies base) $(copies head) $expected $(cat "$at/cold-base.took") $(cat "$at/cold-head.took")" >"$at/row"
+		"$(copies base) $(copies head) $((expected * hasCopyRule)) $(cat "$at/cold-base.took") $(cat "$at/cold-head.took") $types" >"$at/row"
 }
 
 lanes=$((${#cpus[@]} / 2))
@@ -169,12 +186,15 @@ while read -r edit expected paths; do
 	cat "$work/$edit.said"
 	row="$work/lanes/$edit/row"
 	[ -s "$row" ] || { echo "$edit: not measured"; unsure=1; continue; }
-	read -r moved base head ratio spread reruns reads foundBase foundHead wanted coldBase coldHead <"$row"
+	read -r moved base head ratio spread reruns reads foundBase foundHead wanted coldBase coldHead types <"$row"
 	echo "$coldBase $coldHead" >>"$work/colds"
-	bar=1.05
+	bar=1.05 said=""
 	[ "$edit" = hub-type ] && bar=1.10
-	said=""
-	[ "$foundBase" = 0 ] && [ "$foundHead" = "$wanted" ] || { said=" WRONG: the head should have $wanted and the base 0."; failed=1; }
+	if [ $lintShare != 0 ]; then
+		bar=$(awk -v s=$lintShare -v b="$base" -v t="$types" 'BEGIN{printf "%.4f", 1 + s*(b-t)/b}')
+		said=$(awk -v h="$head" -v b="$base" -v t="$types" 'BEGIN{printf " Lint is %.3f of the base, and the head adds %.2f%% of it.", b-t, 100*(h-b)/(b-t)}')
+	fi
+	[ "$foundBase" = 0 ] && [ "$foundHead" = "$wanted" ] || { said="$said WRONG: the head should have $wanted and the base 0."; failed=1; }
 	case $edit in
 	*-comment) [ "$reruns" = 0 ] || { said="$said OVER: a comment reruns the rule nowhere."; failed=1; } ;;
 	esac

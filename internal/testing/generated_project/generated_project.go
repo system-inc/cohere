@@ -3,8 +3,8 @@ Package generated_project makes a TypeScript project as big as it is asked for, 
 What an edit costs, and what a cache holds, is measured on a project the size of a real one without reading or copying
 anyone's.
 
-The project type-checks, as it stands and after every edit, since a type error ends a run before lint. The same size and
-seed give the same bytes.
+The project type-checks, as it stands and after every edit, since a type error ends a run before lint. The same size,
+seed and extras give the same bytes.
 
 # What is in it
 
@@ -84,8 +84,19 @@ type Edit struct {
 	Finds []string
 }
 
-// Generate is the project of size TypeScript files made from seed.
-func Generate(size int, seed uint64) (Project, error) {
+// Extras is what a project holds beside what each one does. None changes a file it adds nothing to, so what is measured
+// with one and without it differs by that alone.
+type Extras struct {
+	// Recursive has one module in modulesPerRecursive declare a tree, a linked ring and two generics that name each
+	// other, and hand literals of them, nested in one another, to wider types.
+	Recursive bool
+}
+
+// modulesPerRecursive is how many modules there are to each one Extras.Recursive adds to.
+const modulesPerRecursive = 20
+
+// Generate is the project of size TypeScript files made from seed, with extras.
+func Generate(size int, seed uint64, extras Extras) (Project, error) {
 	if size < SmallestSize {
 		return Project{}, fmt.Errorf("a generated project has at least %d files, and %d were asked for", SmallestSize,
 			size)
@@ -100,6 +111,7 @@ func Generate(size int, seed uint64) (Project, error) {
 	}
 	parts := filesOf(moduleText)
 	for _, module := range planModules(modules, seed) {
+		module.recursive = extras.Recursive && module.number%modulesPerRecursive == 0
 		files = append(files, File{Path: module.path(), Text: module.text(parts)})
 	}
 	slices.SortFunc(files, func(one File, other File) int { return cmp.Compare(one.Path, other.Path) })
