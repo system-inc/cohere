@@ -62,6 +62,105 @@ export const closeTimeout: NodeJS.Timeout | undefined = undefined;`,
 	})
 }
 
+// Most handles are given to a name after it is declared, or known only by being cleared, so the file's uses say it.
+func TestConsistencyRequireTimeUnitLeavesAHandleItsFileShows(test *testing.T) {
+	test.Parallel()
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name: "a variable given its handle later",
+			source: timerSource + `export let openTimeout: number | undefined;
+export function open(): void { openTimeout = window.setTimeout(work, 5); }`,
+			want: []string{},
+		},
+		{
+			name: "a variable that holds 0, -1 or null while there is no timer",
+			source: timerSource + `let openTimeout = 0;
+let closeTimeout = -1;
+let fadeTimeout: number | null = null;
+export function start(): void {
+    openTimeout = window.setTimeout(work, 5);
+    closeTimeout = window.setTimeout(work, 5);
+    fadeTimeout ??= window.setTimeout(work, 5);
+}`,
+			want: []string{},
+		},
+		{
+			name: "a private field and a field, given theirs in a method",
+			source: timerSource + `export class Retrier {
+    #retryTimeout?: number;
+    pollInterval: number | null = null;
+    schedule(): void {
+        this.#retryTimeout = window.setTimeout(work, 5);
+        this.pollInterval = window.setInterval(work, 5);
+    }
+}`,
+			want: []string{},
+		},
+		{
+			name: "a member an object literal gives one, by its key and by a shorthand",
+			source: timerSource + `export interface MenuInterface { openTimeout: number }
+export const menu: MenuInterface = { openTimeout: window.setTimeout(work, 5) };
+export function start(): { hideTimeout: number } {
+    const hideTimeout = window.setTimeout(work, 5);
+    return { hideTimeout };
+}`,
+			want: []string{},
+		},
+		{
+			name: "a parameter each of the four clears is handed",
+			source: `export function stop(openTimeout: number, pollInterval: number): void {
+    clearTimeout(openTimeout);
+    window.clearInterval(pollInterval);
+}
+export function stopFrame(frameTime: number, idleTimeout: number | undefined): void {
+    cancelAnimationFrame(frameTime);
+    cancelIdleCallback(idleTimeout ?? 0);
+}`,
+			want: []string{},
+		},
+		{
+			name: "what a function of ours answers, cleared, and a parameter's value under another name, cleared",
+			source: `declare function startOurs(): number;
+export function restart(): void {
+    const ownTimeout = startOurs();
+    clearTimeout(ownTimeout);
+}
+export function stop(id: number): void {
+    const openTimeout = id;
+    clearTimeout(openTimeout);
+}`,
+			want: []string{},
+		},
+		{
+			name: "a state's value, a loop's variable and a callback's parameter, each cleared",
+			source: `declare function useState<Value>(initial: Value): [Value, (value: Value) => void];
+export function useMenu(): () => void {
+    const [openTimeout] = useState<number | undefined>(undefined);
+    return () => clearTimeout(openTimeout);
+}
+export function stopAll(timers: number[]): void {
+    for (const loopTimeout of timers) clearTimeout(loopTimeout);
+    timers.forEach((eachTimeout) => clearTimeout(eachTimeout));
+}`,
+			want: []string{},
+		},
+		{
+			name: "a variable its own timer gives again, and two that hand each other one",
+			source: timerSource + `export function chain(): void {
+    let nextTimeout: number;
+    const run = (): void => { nextTimeout = window.setTimeout(run, 5); };
+    run();
+}
+export function swap(): void {
+    let firstTimeout = window.setTimeout(work, 5);
+    let secondTimeout = firstTimeout;
+    firstTimeout = secondTimeout;
+}`,
+			want: []string{},
+		},
+	})
+}
+
 // A length stays a time beside the timers it is handed to, and so does a name given a length as well as a handle.
 func TestConsistencyRequireTimeUnitReportsALengthBesideATimer(test *testing.T) {
 	test.Parallel()
@@ -117,6 +216,92 @@ export function second(): number { return closeTimeout; }
 const closeTimeout: number = laterTimeout;
 const laterTimeout: number = closeTimeout;`,
 			want: []string{"duration openTimeout", "duration closeTimeout", "duration laterTimeout"},
+		},
+		{
+			name: "0 and -1 beside no timer",
+			source: `export let timeout = 0;
+export let retryDelay = -1;
+export const interval = 0;`,
+			want: []string{"duration timeout", "duration retryDelay", "duration interval"},
+		},
+		{
+			name: "a length given first, by arithmetic, by an increment and by a compound assignment",
+			source: timerSource + `let firstTimeout = 5000;
+let sumTimeout = 0;
+let countTimeout = 0;
+let addedTimeout = 0;
+export function start(base: number): void {
+    firstTimeout = window.setTimeout(work, 5);
+    sumTimeout = window.setTimeout(work, 5);
+    sumTimeout = base * 2;
+    countTimeout = window.setTimeout(work, 5);
+    countTimeout++;
+    addedTimeout = window.setTimeout(work, 5);
+    addedTimeout += base;
+}`,
+			want: []string{
+				"duration firstTimeout", "duration sumTimeout", "duration countTimeout", "duration addedTimeout",
+			},
+		},
+		{
+			name: "a parameter a timer waits, though it is cleared as well",
+			source: timerSource + `export function wait(openTimeout: number, pollInterval = 5000): void {
+    window.setTimeout(work, openTimeout);
+    clearTimeout(openTimeout);
+    clearInterval(pollInterval);
+}`,
+			want: []string{"duration openTimeout", "duration pollInterval"},
+		},
+		{
+			name: "a name given a length under another name",
+			source: timerSource + `const longest = 5000;
+let openTimeout = window.setTimeout(work, 5);
+export function lengthen(): void { openTimeout = longest; }`,
+			want: []string{"duration openTimeout"},
+		},
+		{
+			name: "a member one literal gives a handle and another a length",
+			source: timerSource + `export interface MenuInterface { openTimeout: number }
+export const menu: MenuInterface = { openTimeout: window.setTimeout(work, 5) };
+export const other: MenuInterface = { openTimeout: 5000 };`,
+			want: []string{"duration openTimeout"},
+		},
+		{
+			name: "one spelling in two functions, a handle in one and a length in the other",
+			source: timerSource + `export function open(): void { let timeout = 0; timeout = window.setTimeout(work, 5); }
+export function wait(timeout: number): void { window.setTimeout(work, timeout); }`,
+			want: []string{"duration timeout"},
+		},
+		{
+			name: "a length whose name an inner handle shadows",
+			source: timerSource + `export function wait(timeout: number): () => void {
+    return () => { const timeout = window.setTimeout(work, 5); clearTimeout(timeout); };
+}`,
+			want: []string{"duration timeout"},
+		},
+		{
+			name: "a parameter a clearTimeout of ours is handed",
+			source: `export function stop(timeout: number, clearTimeout: (id: number) => void): void {
+    clearTimeout(timeout);
+}`,
+			want: []string{"duration timeout"},
+		},
+		{
+			name: "a variable given a handle, and then a value the file doesn't explain",
+			source: timerSource + `declare function readWait(): number;
+let openTimeout = window.setTimeout(work, 5);
+export function reread(): void { openTimeout = readWait(); }`,
+			want: []string{"duration openTimeout"},
+		},
+		{
+			name: "the known limits: what our own function answers, never cleared, and what a getter answers",
+			source: timerSource + `declare function startOurs(): number;
+export const ownTimeout = startOurs();
+export class Menu {
+    #timer = window.setTimeout(work, 5);
+    get openTimeout(): number { return this.#timer; }
+}`,
+			want: []string{"duration ownTimeout", "duration openTimeout"},
 		},
 	})
 }
