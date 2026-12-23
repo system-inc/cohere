@@ -70,11 +70,11 @@ type typeGuard struct {
 	// standing is graph with its finished check when the guard of the round before made it, nil otherwise. The check
 	// keeps what it found and nothing of the program, so holding it here holds no program graph has let go of.
 	standing *guardedProgram
-	// holding is the repairs held before this round that nothing has landed since to free, justHeld the same ready to
-	// be matched to findings, and held is those of this round.
-	holding  []heldRepair
-	justHeld heldRepairs
-	held     []heldRepair
+	// holding is the repairs the rounds before held, heldBefore the same ready to be matched to findings, and held is
+	// those of this round.
+	holding    []heldRepair
+	heldBefore heldRepairs
+	held       []heldRepair
 	// checked is the last program checked, when no new error was found in it.
 	checked *guardedProgram
 	// kept is whether checked is what the disk holds, so later phases read it rather than build their own.
@@ -82,7 +82,7 @@ type typeGuard struct {
 	// links is each other name the rounds so far found for a file, by the name its file is fixed under.
 	links map[string]string
 	// unnamed is the held files with rules no finding of this round's walk names, for reportHeld, and stillUnnamed
-	// those of the rounds before that stand as holding does.
+	// those of the rounds before.
 	unnamed      []unnamedHold
 	stillUnnamed []unnamedHold
 }
@@ -550,28 +550,26 @@ func (guard *typeGuard) unnamedHolds() []unnamedHold {
 	return holds
 }
 
-// standOn hands guard what the guard of the round before knows of the very program guard is over: its check, if a round
-// made one, and the repairs held of it. landed is whether a fix landed in that round. If one did, only what that round
-// itself held was judged beside it, and what earlier rounds held is asked again.
-func (guard *typeGuard) standOn(before *typeGuard, landed bool) {
+// standOn hands guard what the guard of the round before knows: the other names of files, and of the very program guard
+// is over its check, if a round made one, and the repairs held of it.
+//
+// A held repair stands for the rest of the run. A fix that lands later could free it, but asking again builds the
+// program several times over, once for each trial, and throws away the walk the lint phase would have reused. Its
+// finding says it is not fixed, and the next run asks again.
+func (guard *typeGuard) standOn(before *typeGuard) {
 	if guard == nil || before == nil {
 		return
 	}
 	guard.learnLinks(before.links)
+	guard.holding = slices.Concat(before.holding, before.held)
+	guard.heldBefore = heldRepairsOf(guard.holding)
+	guard.stillUnnamed = before.unnamedHolds()
 	switch {
 	case before.kept && before.checked.graph == guard.graph:
 		guard.standing = before.checked
 	case before.standing != nil && before.standing.graph == guard.graph:
 		guard.standing = before.standing
-	default:
-		return
 	}
-	guard.holding, guard.stillUnnamed = before.held, before.unnamed
-	if !landed {
-		guard.holding = slices.Concat(before.holding, before.held)
-		guard.stillUnnamed = before.unnamedHolds()
-	}
-	guard.justHeld = heldRepairsOf(guard.holding)
 }
 
 // checkOr is graph's type check: the guard's own when it checked this very program, that of the round before when it
@@ -605,14 +603,13 @@ func (guard *typeGuard) heldRepairs(
 	return guard.held
 }
 
-// stillHeld is why a round before held diagnostic's repair, the zero fixHeld when none did. Nothing has landed since
-// that could let it, so asking again would build the program again for the same answer (standOn). The hold it returns
-// is taken, so the next finding over the same text takes the next.
+// stillHeld is why a round before held diagnostic's repair, the zero fixHeld when none did (standOn). The hold it
+// returns is taken, so the next finding over the same text takes the next.
 func (guard *typeGuard) stillHeld(diagnostic rule.Diagnostic) fixHeld {
 	if guard == nil {
 		return fixHeld{}
 	}
-	return fixHeldFor(guard.justHeld, diagnostic)
+	return fixHeldFor(guard.heldBefore, diagnostic)
 }
 
 // reportHeld prints what the fix phase held and nothing later will say, counts it in the summary, and returns how many

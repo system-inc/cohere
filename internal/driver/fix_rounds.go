@@ -22,15 +22,14 @@ const FixRoundLimit = 16
 // just wrote. What such a rule would say of it, where one fix uncovers another or two rules wanted the same lines, used
 // to wait for the next `--fix`, so a person who fixed everything and pushed met a red gate.
 //
-// What a fix uncovers is nearly always in the file it changed, so a round after one that landed a fix walks only the
-// files that one wrote. Once such a round lands nothing, the whole scope is walked again, for what a fix uncovered in a
+// What a fix uncovers is nearly always in the file it changed, so a round after one that landed fixes walks only the
+// files they landed in. Once such a round lands nothing, the whole scope is walked again, for what a fix uncovered in a
 // file it didn't touch, and only a whole round that lands nothing is the end. On a project of 2,660 files with a chain
 // of six, walking everything each time was 15 of the 27 seconds the rounds added.
 //
-// apply is one round over a program, walked first, and again is the program after it: over the files the round wrote,
-// and landed for whether a fix was among them. The guard has built and checked that program already where its fixes all
-// landed. The walk of the last round is the lint phase's to reuse. A run that writes nothing has one round, since there
-// is no program over text it never wrote.
+// apply is one round over a program, walked first, and again is the program over what that round wrote. The guard has
+// built and checked that program already where its fixes all landed. The walk of the last round is the lint phase's to
+// reuse. A run that writes nothing has one round, since there is no program over text it never wrote.
 //
 // A round that only formats is the last: the printer changes no type, and the rules that need none were asked about
 // what it printed.
@@ -38,7 +37,7 @@ func settleFixes(
 	walked fixedProgram,
 	write bool,
 	apply func(over fixedProgram, round int) (fixOutcome, error),
-	again func(over fixedProgram, written int, landed bool) (fixedProgram, error),
+	again func(over fixedProgram, written int) (fixedProgram, error),
 ) (fixOutcome, fixedProgram, error) {
 	var joined fixOutcome
 	over := walked
@@ -48,9 +47,9 @@ func settleFixes(
 		if applyError != nil {
 			return joined, over, applyError
 		}
-		joined = joined.then(done, over.justWritten)
+		joined = joined.then(done, over.justFixed)
 		landed := slices.ContainsFunc(done.results, landedAFix)
-		if !write || !landed && over.justWritten == nil {
+		if !write || !landed && over.justFixed == nil {
 			return joined, over, nil
 		}
 		if landed {
@@ -60,30 +59,30 @@ func settleFixes(
 			joined.unsettled = edit.Summarize(done.results).ChangedFiles
 			return joined, over, nil
 		}
-		next, againError := again(over, joined.writtenLast, landed)
+		next, againError := again(over, joined.writtenLast)
 		if againError != nil {
 			return joined, over, fmt.Errorf("rebuilding the type graph for round %d: %w", round+1, againError)
 		}
 		// A program nobody has checked is walked whole, since its walk is what checks it (fuseTypeCheck).
 		if landed && next.guard.stands() {
-			next.justWritten = filesWritten(next.files, done.results)
+			next.justFixed = filesFixed(next.files, done.results)
 		}
 		over = next
 	}
 }
 
-// filesWritten is each of files that results changed, or nil when they changed none of them. A file with several names
-// is among them under the one its result has, which is all a round needs to fix it under each (typeGuard.linkNames).
-func filesWritten(files []*ast.SourceFile, results []edit.FileResult) []*ast.SourceFile {
-	written := map[string]bool{}
+// filesFixed is each of files that a fix of results landed in, or nil when none did. A file with several names is among
+// them under the one its result has, which is all a round needs to fix it under each (typeGuard.linkNames).
+func filesFixed(files []*ast.SourceFile, results []edit.FileResult) []*ast.SourceFile {
+	fixed := map[string]bool{}
 	for _, result := range results {
-		if result.Changed {
-			written[result.FileName] = true
+		if landedAFix(result) {
+			fixed[result.FileName] = true
 		}
 	}
 	var among []*ast.SourceFile
 	for _, sourceFile := range files {
-		if written[filepath.Clean(sourceFile.FileName().AsString())] {
+		if fixed[filepath.Clean(sourceFile.FileName().AsString())] {
 			among = append(among, sourceFile)
 		}
 	}

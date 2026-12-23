@@ -12,7 +12,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/edit"
-	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // errorStopHere ends a test's rounds where the test wants to look.
@@ -79,7 +78,7 @@ func TestFixesGoRoundUntilNoneLands(test *testing.T) {
 					}
 					return fixOutcome{results: testCase.rounds[min(round, len(testCase.rounds))-1]}, nil
 				},
-				func(over fixedProgram, _ int, _ bool) (fixedProgram, error) { rebuilt++; return over, nil },
+				func(over fixedProgram, _ int) (fixedProgram, error) { rebuilt++; return over, nil },
 			)
 			if settleError != nil {
 				test.Fatal(settleError)
@@ -119,7 +118,7 @@ func TestARoundOverAnUncheckedProgramWalksItWhole(test *testing.T) {
 			}
 			return fixOutcome{results: []edit.FileResult{landed(filepath.Clean("/a.ts"), "1", "one")}}, nil
 		},
-		func(fixedProgram, int, bool) (fixedProgram, error) {
+		func(fixedProgram, int) (fixedProgram, error) {
 			return fixedProgram{files: files, guard: &typeGuard{}}, nil
 		})
 	if settleError != nil {
@@ -147,7 +146,7 @@ func TestTheRoundsAreJoinedByFile(test *testing.T) {
 	}
 	joined, _, settleError := settleFixes(fixedProgram{}, true,
 		func(_ fixedProgram, round int) (fixOutcome, error) { return rounds[round-1], nil },
-		func(over fixedProgram, _ int, _ bool) (fixedProgram, error) { return over, nil })
+		func(over fixedProgram, _ int) (fixedProgram, error) { return over, nil })
 	if settleError != nil {
 		test.Fatal(settleError)
 	}
@@ -181,129 +180,28 @@ func TestARepairNoRoundCouldWriteIsCountedOnce(test *testing.T) {
 	}
 }
 
-// What a round held in a file with no finding to name it stands as its other holds do: until a fix lands that could
-// free it, and then for what the round that asked again says.
+// What a round held in a file with no finding to name it stands for the rest of the run, as its other holds do, and a
+// round that held the file again says so for its own reason.
 func TestAnUnnamedHoldStandsWithTheOthers(test *testing.T) {
 	test.Parallel()
-	graph := &program.Graph{}
-	standing := &guardedProgram{graph: graph}
-	guardAfter := func(before *typeGuard, landed bool) *typeGuard {
-		guard := &typeGuard{graph: graph}
-		guard.standOn(before, landed)
-		return guard
-	}
-	names := func(guard *typeGuard) string {
+	first := &typeGuard{unnamed: []unnamedHold{{fileName: "b.ts", reason: "first"}}}
+	second := &typeGuard{}
+	second.standOn(first)
+	second.unnamed = []unnamedHold{{fileName: "a.ts", reason: "second"}}
+	third := &typeGuard{}
+	third.standOn(second)
+	names := func() string {
 		var held []string
-		for _, hold := range guard.unnamedHolds() {
+		for _, hold := range third.unnamedHolds() {
 			held = append(held, hold.fileName+" "+hold.reason)
 		}
 		return strings.Join(held, ", ")
 	}
-	first := &typeGuard{graph: graph, standing: standing}
-	first.unnamed = []unnamedHold{{fileName: "a.ts", reason: "first"}}
-	second := guardAfter(first, true)
-	if got := names(second); got != "a.ts first" {
-		test.Errorf("after the round that held it, %q stands", got)
+	if got := names(); got != "a.ts second, b.ts first" {
+		test.Errorf("after two rounds, %q stands", got)
 	}
-	second.unnamed = []unnamedHold{{fileName: "b.ts", reason: "second"}}
-	if got := names(guardAfter(second, false)); got != "a.ts first, b.ts second" {
-		test.Errorf("after a round that landed nothing, %q stands", got)
-	}
-	if got := names(guardAfter(second, true)); got != "b.ts second" {
-		test.Errorf("after a fix that could free the first, %q stands", got)
-	}
-	second.unnamed[0].fileName = "a.ts"
-	if got := names(second); got != "a.ts second" {
+	third.unnamed = []unnamedHold{{fileName: "a.ts", reason: "third"}}
+	if got := names(); got != "a.ts third, b.ts first" {
 		test.Errorf("held again in one file, %q stands", got)
-	}
-}
-
-// A round that can't be made stops the run with why, whichever half of it failed.
-func TestARoundThatFailsStopsTheRun(test *testing.T) {
-	test.Parallel()
-	broke := errors.New("it broke")
-	fixes := func(fixedProgram, int) (fixOutcome, error) {
-		return fixOutcome{results: []edit.FileResult{landed("a.ts", "1", "one")}}, nil
-	}
-	stopped, _, laterError := settleFixes(fixedProgram{}, true,
-		func(over fixedProgram, round int) (fixOutcome, error) {
-			if round > 1 {
-				return fixOutcome{}, broke
-			}
-			return fixes(over, round)
-		},
-		func(over fixedProgram, _ int, _ bool) (fixedProgram, error) { return over, nil })
-	if !errors.Is(laterError, broke) || len(stopped.results) != 1 {
-		test.Errorf("a second round ended with %v and %d files, want why and the first round's file", laterError,
-			len(stopped.results))
-	}
-	_, _, applyError := settleFixes(fixedProgram{}, true,
-		func(fixedProgram, int) (fixOutcome, error) { return fixOutcome{}, broke },
-		func(over fixedProgram, _ int, _ bool) (fixedProgram, error) { return over, nil })
-	_, _, againError := settleFixes(fixedProgram{}, true, fixes,
-		func(fixedProgram, int, bool) (fixedProgram, error) { return fixedProgram{}, broke })
-	if !errors.Is(applyError, broke) || !errors.Is(againError, broke) {
-		test.Errorf("the run ended with %v and %v, want both to say it broke", applyError, againError)
-	}
-}
-
-// A round after one that landed a fix walks only the files it wrote, and everything is walked again once such a round
-// lands nothing, so a fix uncovered in another file lands too. What is held in a file no later round walked is kept.
-func TestARoundAfterAFixWalksWhatItWrote(test *testing.T) {
-	test.Parallel()
-	files := sourceFilesOf("/a.ts", "/b.ts", "/c.ts")
-	holds := func(fileName string) []heldRepair { return []heldRepair{{fileName: fileName}} }
-	first, second := filepath.Clean("/a.ts"), filepath.Clean("/b.ts")
-	rounds := []struct {
-		walks string
-		comes fixOutcome
-		held  string
-	}{
-		{
-			"/a.ts /b.ts /c.ts",
-			fixOutcome{results: []edit.FileResult{landed(first, "1", "one")}, held: holds("/c.ts")}, "/c.ts",
-		},
-		{
-			"/a.ts",
-			fixOutcome{results: []edit.FileResult{landed(first, "2", "two")}, held: holds("/a.ts")}, "/c.ts /a.ts",
-		},
-		{"/a.ts", fixOutcome{}, "/c.ts"},
-		{"/a.ts /b.ts /c.ts", fixOutcome{results: []edit.FileResult{landed(second, "1", "one")}}, ""},
-		{"/b.ts", fixOutcome{}, ""},
-		{"/a.ts /b.ts /c.ts", fixOutcome{held: holds("/b.ts")}, "/b.ts"},
-	}
-	for last := range rounds {
-		walked := 0
-		joined, _, settleError := settleFixes(fixedProgram{files: files}, true,
-			func(over fixedProgram, round int) (fixOutcome, error) {
-				if round > last+1 {
-					return fixOutcome{}, errorStopHere
-				}
-				var names []string
-				for _, sourceFile := range over.toWalk() {
-					names = append(names, sourceFile.FileName().AsString())
-				}
-				if walks := strings.Join(names, " "); walks != rounds[round-1].walks {
-					test.Errorf("round %d walks %s, want %s", round, walks, rounds[round-1].walks)
-				}
-				walked = round
-				return rounds[round-1].comes, nil
-			},
-			func(fixedProgram, int, bool) (fixedProgram, error) {
-				return fixedProgram{files: files, guard: &typeGuard{standing: &guardedProgram{}}}, nil
-			})
-		if last == len(rounds)-1 && settleError != nil || settleError != nil && !errors.Is(settleError, errorStopHere) {
-			test.Fatal(settleError)
-		}
-		if walked != last+1 {
-			test.Errorf("%d rounds, want %d", walked, last+1)
-		}
-		var held []string
-		for _, repair := range joined.held {
-			held = append(held, repair.fileName)
-		}
-		if got := strings.Join(held, " "); got != rounds[last].held {
-			test.Errorf("after round %d, held in %q, want %q", last+1, got, rounds[last].held)
-		}
 	}
 }

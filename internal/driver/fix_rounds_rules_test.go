@@ -99,17 +99,17 @@ func heldRoundsProject(test *testing.T, files map[string]string) string {
 // again, and lets go of it as the first round lets go of the walked one: each round that writes lets go of one.
 func TestEachRoundLetsGoOfTheProgramBefore(test *testing.T) {
 	test.Parallel()
-	// Each round that holds a fix builds the program as it was once, to try fixes over, and there are two. A run that
-	// type-checks nothing builds it once more, in its first round, for the errors it had.
-	for arguments, unfixed := range map[string]int{"--verbose": 2, "--fix": 3, "--no-cache": 2} {
+	// The round that holds a fix builds the program as it was once, to try fixes over. A run that type-checks nothing
+	// builds it once more in that round, for the errors it had.
+	for arguments, unfixed := range map[string]int{"--verbose": 1, "--fix": 2, "--no-cache": 1} {
 		test.Run(arguments, func(test *testing.T) {
 			test.Parallel()
 			root := heldRoundsProject(test, map[string]string{"Owns.ts": guardedOwns, "Warn.ts": uncoveredReturn})
 			output, _ := runCohereInProcessWithEnvironment(test, root, []string{testLetGoVariable + "=1"}, arguments)
 			walked := strings.Count(output, "let go: the walked program is gone")
-			// Two rounds land a fix, and the third holds the one it asks about again, which lets go of its own too.
-			if walked != 3 {
-				test.Errorf("the rounds let go of %d walked programs, want 3", walked)
+			// Two rounds land a fix, and the last leaves its program to the phases after it.
+			if walked != 2 {
+				test.Errorf("the rounds let go of %d walked programs, want 2", walked)
 			}
 			if strings.Contains(output, "still held") {
 				test.Error("a program the run is done with is still held")
@@ -124,8 +124,8 @@ func TestEachRoundLetsGoOfTheProgramBefore(test *testing.T) {
 	}
 }
 
-// A fix held for a type error is not worked out again while nothing lands that could free it, and it is said once,
-// however the run is asked. A round that lands something asks again.
+// A fix held for a type error is not worked out again in the same run, whether or not another lands after it, and it is
+// said once, however the run is asked.
 func TestALaterRoundLeavesAHeldFixHeld(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {
@@ -137,7 +137,7 @@ func TestALaterRoundLeavesAHeldFixHeld(test *testing.T) {
 			files: map[string]string{"Owns.ts": guardedOwns, "Counter.ts": guardedCounter}, judged: 1,
 		},
 		"another fix lands after it": {
-			files: map[string]string{"Owns.ts": guardedOwns, "Warn.ts": uncoveredReturn}, judged: 3,
+			files: map[string]string{"Owns.ts": guardedOwns, "Warn.ts": uncoveredReturn}, judged: 2,
 		},
 	} {
 		for _, arguments := range [][]string{{"--verbose"}, {"--verbose", "--fix"}, {"--verbose", "--no-cache"}} {
