@@ -414,71 +414,11 @@ func FixAndTransformFile(
 	transform Transform,
 	maximumPasses int,
 ) (FileResult, error) {
-	changedDuringRun := false
-	for range WriteAttemptLimit {
-		result, fixError := fixTransformAndWrite(root, fileName, propose, transform, maximumPasses)
-		result.ChangedDuringRun = result.ChangedDuringRun || changedDuringRun
-		var changed *ChangedFileError
-		if !errors.As(fixError, &changed) {
-			result.LeftAsSaved = changedDuringRun && fixError != nil
-			return result, fixError
-		}
-		changedDuringRun = true
+	settled, settleError := SettleFile(fileName, propose, transform, maximumPasses)
+	if settleError != nil {
+		return settled.Result, settleError
 	}
-	// Left with nothing of the run's in it, so the result claims no fix: what each try computed was thrown away.
-	return FileResult{FileName: fileName, Converged: true, ChangedDuringRun: true, LeftAsSaved: true}, nil
-}
-
-// fixTransformAndWrite is one try of FixAndTransformFile: the file read now, fixed, transformed, and written only over
-// the text that was read. A file that changed in between is a *ChangedFileError, and nothing was written.
-//
-// propose is the same one on every try. What it answered first was for a text now gone, and it answers each later
-// ask for the text it is handed, as it does for a later pass.
-func fixTransformAndWrite(
-	root write_root.WriteRoot,
-	fileName string,
-	propose Propose,
-	transform Transform,
-	maximumPasses int,
-) (FileResult, error) {
-	text, readFileError := readFile(fileName)
-	if readFileError != nil {
-		return FileResult{FileName: fileName}, readFileError
-	}
-	result, fixError := fixAndTransformText(fileName, text, nil, propose, transform, maximumPasses)
-	if fixError != nil {
-		return result, fixError
-	}
-
-	// Changed alone is the right condition here, and it is deliberately not joined by Converged.
-	//
-	// A run that exhausted the pass budget has already cleared Changed and reverted Text upstream, in
-	// FixText, so a non-converged file cannot reach this line with anything to write. Re-checking
-	// Converged would be a second gate on a decision already made, and two gates on one property is
-	// how they drift apart. Said here because reading this function alone makes the guard look
-	// absent: two readers concluded exactly that from this line, and the guard is one branch above.
-	if !result.Changed {
-		return result, nil
-	}
-
-	writeAtomicallyError := WriteAtomically(root, fileName, text, result.Text)
-	var outside *write_root.OutsideRootError
-	if errors.As(writeAtomicallyError, &outside) {
-		// Refused before anything was created, so the file holds what it held. Not a failure: the
-		// fixes stand as findings, and the run names the file and where it really is.
-		result.Changed = false
-		result.NotWritten = outside.RealPath
-		return result, nil
-	}
-	if writeAtomicallyError != nil {
-		// The file on disk is untouched: the rename is the only step that changes it, and a failure
-		// before it leaves the original intact. Report the fixes as not-applied rather than applied,
-		// so the count matches what a reader would find in the tree.
-		result.Changed = false
-		return result, fmt.Errorf("writing %s: %w", fileName, writeAtomicallyError)
-	}
-
-	return result, nil
+	return settled.Write(root)
 }
 
 // CheckFile is FixAndTransformFile without the write: the file is read now, driven through the same

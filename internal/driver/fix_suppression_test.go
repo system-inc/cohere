@@ -30,7 +30,7 @@ import (
  *
  * # Why this rule and not a more interesting one
  *
- * `proposalsForText` re-parses the text it is given and does not wire parent pointers, so any rule
+ * `relinter.proposals` re-parses the text it is given and does not wire parent pointers, so any rule
  * consulting `node.Parent` reports nothing here regardless of suppression. `no-else-return` was the
  * first choice and failed for exactly that reason, with its unsuppressed control going red, which
  * is what a control is for. `no-debugger` asks nothing of the tree above the node, so it fires on a
@@ -71,10 +71,10 @@ func TestFixPathHonoursADisableComment(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			proposals, proposalsForTextError := proposalsForText("/Probe.ts", testCase.text, &program.Graph{},
-				[]rule.Entry{rule_testing.EntryOf(test, core.NoDebugger)})
-			if proposalsForTextError != nil {
-				test.Fatalf("proposalsForText: %v", proposalsForTextError)
+			rules := []rule.Entry{rule_testing.EntryOf(test, core.NoDebugger)}
+			proposals, proposalsError := newRelinter(&program.Graph{}, rules).proposals("/Probe.ts", testCase.text)
+			if proposalsError != nil {
+				test.Fatalf("asking the rules again: %v", proposalsError)
 			}
 			if got := len(proposals) > 0; got != testCase.wantProposals {
 				test.Errorf("proposals = %d, want %s", len(proposals),

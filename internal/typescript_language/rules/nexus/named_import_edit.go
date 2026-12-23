@@ -44,7 +44,7 @@ import (
 // to a name nothing imports. The fixes of one file then overlap at the import and the fix pass applies the first. The
 // rest are asked again over a file that imports the name, where they need no import edit and land together: on the
 // fix pass's next pass for a rule that reads only syntax, and on the next run for one that needs the type checker,
-// which proposes on a run's first pass only (proposalsForText in the driver).
+// which proposes on a run's first pass only (relinter in the driver).
 func namedImportEdit(ruleContext rule.Context, moduleName string, name string) (rule.Fix, bool) {
 	sourceFile := ruleContext.SourceFile
 	if sourceFile == nil || !ast.IsExternalModule(sourceFile) {

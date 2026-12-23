@@ -15,14 +15,15 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
-// The parallel format pass may only make the fix phase faster. So the phase runs twice over the same tree,
-// once with every file on the serial path and once with the parallel pass, and the two must agree on
-// everything: the summary, the would-change list, and in a writing run the bytes left on disk.
+// Settling files side by side may only make the fix phase faster. So the phase runs twice over the same tree, one file
+// at a time and then many at once, and the two must agree on everything: the summary, the would-change list, and in a
+// writing run the bytes left on disk.
 //
-// The tree holds each kind of file the pass sorts: formatted TypeScript (the majority, done in parallel),
-// unformatted TypeScript (its formatting leads back to the rules, so it returns to the serial path), files
-// with proposals (serial from the start), and markdown, CSS and JSON, which have no rules to ask. Run under
-// -race, it is also the race test: the printers run side by side here as they do on a first run.
+// The tree holds each kind of file the phase settles: formatted TypeScript (the majority), unformatted TypeScript (its
+// formatting leads back to the rules), and markdown, CSS and JSON, which have no rules to ask. Files whose rules
+// propose fixes are TestFixesOfSeveralPassesAreTheSameOnOneWorkerAndEight's, which runs real rules. Run under -race, it
+// is also the race test: the printers run side by side here as they do on a first run.
+//
 // Not parallel: it sets the package-level parallelFormatWorkers, which the fix phase's format pass reads
 func TestTheParallelFormatPassMatchesTheSerialOne(test *testing.T) {
 	files := map[string]string{
@@ -42,69 +43,9 @@ func TestTheParallelFormatPassMatchesTheSerialOne(test *testing.T) {
 		files[fmt.Sprintf("source/Tidy%02d.ts", index)] = fmt.Sprintf("export const tidy%d = %d;\n", index, index)
 	}
 
-	run := func(test *testing.T, workers int, write bool) (string, map[string]string) {
-		test.Helper()
-		graph, directory := buildNarrowFixtureGraph(test, files)
-		location := projectLocation{
-			Root:                  directory,
-			ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
-			LintConfigFileName:    filepath.Join(directory, "Cohere.ts"),
-		}
-		if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
-			test.Fatal(configureLintError)
-		}
-		formatter, newResolvingError := native.NewResolving(directory)
-		if newResolvingError != nil {
-			test.Fatal(newResolvingError)
-		}
-		enumeration, enumerateError := formatter.Enumerate(directory)
-		if enumerateError != nil {
-			test.Fatal(enumerateError)
-		}
-
-		previous := parallelFormatWorkers
-		parallelFormatWorkers = func() int { return workers }
-		defer func() { parallelFormatWorkers = previous }()
-
-		summary, _, _, _, applyProposedFixesError := applyProposedFixes(
-			testInvocation,
-			context.Background(),
-			graph,
-			graph.ProjectFiles(),
-			registry.All(),
-			func() (edit.Transform, []string) { return formatTransform(formatter), enumeration.Files },
-			wholeTreeScope(),
-			graph.Anchor.Root(),
-			writeRootOf(test, graph.Anchor.Root()),
-			0,
-			write,
-			nil,
-			func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
-		)
-		if applyProposedFixesError != nil {
-			test.Fatal(applyProposedFixesError)
-		}
-		described := summary.String()
-		for _, changed := range summary.ChangedFiles {
-			described += fmt.Sprintf("\n%s: %v", relativeIn(test, directory, changed.FileName), changed.Changers)
-		}
-		// Absolute paths differ between the two trees, so the summary is compared with the root taken out.
-		described = stripRoot(described, directory)
-
-		onDisk := map[string]string{}
-		for name := range files {
-			contents, readError := os.ReadFile(filepath.Join(directory, name))
-			if readError != nil {
-				test.Fatal(readError)
-			}
-			onDisk[name] = string(contents)
-		}
-		return described, onDisk
-	}
-
 	for _, write := range []bool{false, true} {
-		serial, serialDisk := run(test, 0, write)
-		parallel, parallelDisk := run(test, 8, write)
+		serial, serialDisk := fixTreeOn(test, files, 0, write)
+		parallel, parallelDisk := fixTreeOn(test, files, 8, write)
 		if serial != parallel {
 			test.Errorf(
 				"write=%v: the parallel pass reported differently:\n--- serial\n%s\n--- parallel\n%s",
@@ -131,6 +72,68 @@ func TestTheParallelFormatPassMatchesTheSerialOne(test *testing.T) {
 			test.Fatalf("the writing run changed nothing, so the comparison proves nothing:\n%s", serial)
 		}
 	}
+}
+
+// fixTreeOn runs the fix phase over a new tree of files, settling as many at once as workers says, and returns its
+// summary with the files it changed, and what every file holds afterwards.
+func fixTreeOn(test *testing.T, files map[string]string, workers int, write bool) (string, map[string]string) {
+	test.Helper()
+	graph, directory := buildNarrowFixtureGraph(test, files)
+	location := projectLocation{
+		Root:                  directory,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		LintConfigFileName:    filepath.Join(directory, "Cohere.ts"),
+	}
+	if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
+		test.Fatal(configureLintError)
+	}
+	formatter, newResolvingError := native.NewResolving(directory)
+	if newResolvingError != nil {
+		test.Fatal(newResolvingError)
+	}
+	enumeration, enumerateError := formatter.Enumerate(directory)
+	if enumerateError != nil {
+		test.Fatal(enumerateError)
+	}
+
+	previous := parallelFormatWorkers
+	parallelFormatWorkers = func() int { return workers }
+	defer func() { parallelFormatWorkers = previous }()
+
+	summary, _, _, _, applyProposedFixesError := applyProposedFixes(
+		testInvocation,
+		context.Background(),
+		graph,
+		graph.ProjectFiles(),
+		registry.All(),
+		func() (edit.Transform, []string) { return formatTransform(formatter), enumeration.Files },
+		wholeTreeScope(),
+		graph.Anchor.Root(),
+		writeRootOf(test, graph.Anchor.Root()),
+		0,
+		write,
+		nil,
+		func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
+	)
+	if applyProposedFixesError != nil {
+		test.Fatal(applyProposedFixesError)
+	}
+	described := summary.String()
+	for _, changed := range summary.ChangedFiles {
+		described += fmt.Sprintf("\n%s: %v", relativeIn(test, directory, changed.FileName), changed.Changers)
+	}
+	// Absolute paths differ between the two trees, so the summary is compared with the root taken out.
+	described = stripRoot(described, directory)
+
+	onDisk := map[string]string{}
+	for name := range files {
+		contents, readError := os.ReadFile(filepath.Join(directory, name))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		onDisk[name] = string(contents)
+	}
+	return described, onDisk
 }
 
 func stripRoot(text string, root string) string {

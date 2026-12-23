@@ -21,7 +21,7 @@ import (
 /*
  * The fix path's re-lint shares one file cache across its rules, as the lint walk does (#xn1k1gz).
  *
- * proposalsForText built every rule's context without a FileCache, and rule.Cached reads a nil cache as
+ * the re-lint built every rule's context without a FileCache, and rule.Cached reads a nil cache as
  * "recompute every time". A derivation meant to be paid once per file was paid on every ask: no-invalid-this
  * asks for the file's comments at each function, so on a 2.8 MB esbuild bundle in angular/angular (formatted,
  * then re-linted) the whole-file comment scan ran once per function, and `--no-fix` took 26 minutes and 19 GB
@@ -47,13 +47,9 @@ func TestTheFixPathsReLintComputesEachDerivationOncePerText(test *testing.T) {
 		}
 	}
 	text := "const first = second;\nconst third = first + second;\n"
-	if _, proposalsForTextError := proposalsForText(
-		"/Probe.ts",
-		text,
-		&program.Graph{},
-		rule_testing.EntriesOf(test, asking("probe-a"), asking("probe-b")),
-	); proposalsForTextError != nil {
-		test.Fatalf("proposalsForText: %v", proposalsForTextError)
+	rules := rule_testing.EntriesOf(test, asking("probe-a"), asking("probe-b"))
+	if _, proposalsError := newRelinter(&program.Graph{}, rules).proposals("/Probe.ts", text); proposalsError != nil {
+		test.Fatalf("asking the rules again: %v", proposalsError)
 	}
 	if computed != 1 {
 		test.Errorf(
@@ -91,13 +87,9 @@ func TestTheFixPathsReLintGrowsLinearlyOnABundle(test *testing.T) {
 	allocations := func(count int) float64 {
 		text := bundle(count)
 		return testing.AllocsPerRun(3, func() {
-			if _, proposalsForTextError := proposalsForText(
-				"/main.js",
-				text,
-				&program.Graph{},
-				rules,
-			); proposalsForTextError != nil {
-				test.Fatalf("proposalsForText: %v", proposalsForTextError)
+			_, proposalsError := newRelinter(&program.Graph{}, rules).proposals("/main.js", text)
+			if proposalsError != nil {
+				test.Fatalf("asking the rules again: %v", proposalsError)
 			}
 		})
 	}
