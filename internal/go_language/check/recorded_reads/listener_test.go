@@ -264,6 +264,54 @@ func (heard *listener) learn(declaring *types.Package) {
 	}
 }
 
+// forget forgets all that was learned of declaring, the packages of one tree that has run, so what a run holds is
+// what the trees it runs now do. release forgets the collectors.
+func (heard *listener) forget(declaring map[*types.Package]bool) {
+	heard.ownersLock.Lock()
+	defer heard.ownersLock.Unlock()
+	for each := range declaring {
+		for _, name := range each.Scope().Names() {
+			typeName, isTypeName := each.Scope().Lookup(name).(*types.TypeName)
+			if !isTypeName || typeName.IsAlias() {
+				continue
+			}
+			// One underlying type may be every tree's, as `error`'s is, and keeps the owners of the others, in a list
+			// of its own: whoever asked for this one may be reading it still (ownersOf).
+			under := typeName.Type().Underlying()
+			var kept []*types.TypeName
+			for _, owner := range heard.owners[under] {
+				if owner != typeName {
+					kept = append(kept, owner)
+				}
+			}
+			if len(kept) == 0 {
+				delete(heard.owners, under)
+			} else {
+				heard.owners[under] = kept
+			}
+		}
+	}
+}
+
+// release forgets the labels of spent, whose actions have ended, so nothing more is heard as theirs.
+func (heard *listener) release(spent ...*collector) {
+	for _, each := range spent {
+		heard.collectors.Delete(each.labels)
+	}
+}
+
+// kept is how many collectors and underlying types heard still holds: none once every tree has run.
+func (heard *listener) kept() int {
+	heard.ownersLock.RLock()
+	defer heard.ownersLock.RUnlock()
+	held := len(heard.owners)
+	heard.collectors.Range(func(any, any) bool {
+		held++
+		return true
+	})
+	return held
+}
+
 // hold gives the running goroutine labels of into's own, which each goroutine it starts inherits.
 //
 // Mutates: into gains its labels
