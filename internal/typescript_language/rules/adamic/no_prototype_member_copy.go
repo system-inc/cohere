@@ -105,8 +105,9 @@ var (
  *     React's `memo`, `forwardRef` or `lazy` or to Motion's `motion.create` whose result is used the same way, an
  *     import, an export or a type's `typeof`, at least one of them rendering it and none calling it
  *     (plain_references.go, flow_reading_uses.go). One taken out of a namespace by a pattern, `const { Card } = UI`, or
- *     exported as the default under a cast is used otherwise, since what it is used for from there isn't followed.
- *     Never a field of the props;
+ *     exported as the default under a cast is used otherwise, since what it is used for from there isn't followed. One
+ *     a condition may pick, `asChild ? Slot : 'div'`, or either side of `??` or `||`, is used as the condition's value
+ *     is: every use of `const Element = asChild ? Slot : 'div'` is Slot's too. Never a field of the props;
  *   - an element or field read of a const no other module sees, initialized by an object or array literal and only ever
  *     read, never written or passed: an element read when every element's initializer is plain, a field read when that
  *     field's is;
