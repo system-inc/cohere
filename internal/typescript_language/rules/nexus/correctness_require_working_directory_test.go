@@ -341,7 +341,7 @@ func TestCorrectnessRequireWorkingDirectoryReportsWithNoFix(test *testing.T) {
 				unfixedCase.subject,
 			)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantId)
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			if result.Notes[unfixedCase.wantNote] != 1 {
 				test.Fatalf("want the note %q on the finding, got notes %v", unfixedCase.wantNote, result.Notes)
 			}

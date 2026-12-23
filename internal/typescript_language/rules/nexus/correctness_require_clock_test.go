@@ -587,7 +587,7 @@ func TestCorrectnessRequireClockReportsWithNoFix(test *testing.T) {
 			}
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, unfixedCase.subject)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] != len(unfixedCase.wantIds) {
 				test.Fatalf("want the note %q on every finding, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -1146,7 +1146,7 @@ func TestCorrectnessRequireClockReadsNodesGlobals(test *testing.T) {
 	files["tsconfig.json"] = clockNodeTsconfig
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
 	rule_testing.ExpectFindings(test, result, "timeout", "interval", "performanceNow")
-	expectNoRewrite(test, result.Diagnostics[:2])
+	rule_testing.ExpectNoRewrite(test, result.Diagnostics[:2])
 	want := clockImport + "export function begin(work: () => void): number {\n" +
 		"    setTimeout(work, 1).unref();\n    setInterval(work, 1).unref();\n" +
 		"    return Clock.elapsedInMilliseconds();\n}\n"

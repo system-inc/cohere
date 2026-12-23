@@ -1530,27 +1530,34 @@ func TestExhaustiveDepsDangerousAutofix(test *testing.T) {
 		sourceText string
 		wantId     string
 		wantSource string
+		// isSuggested is whether the repair is suggested without the option.
+		isSuggested bool
 	}{
 		{"React's row: the corrected array",
 			"function MyComponent() { const local = {}; useEffect(() => { console.log(local); }, []); }",
 			"exhaustiveDepsMissing",
-			"function MyComponent() { const local = {}; useEffect(() => { console.log(local); }, [local]); }"},
+			"function MyComponent() { const local = {}; useEffect(() => { console.log(local); }, [local]); }",
+			true},
 		{"a callback that is not a function written here",
 			"function MyComponent() { const myEffect = debounce(() => {}, 1); useEffect(myEffect, []); }",
 			"exhaustiveDepsMissing",
-			"function MyComponent() { const myEffect = debounce(() => {}, 1); useEffect(myEffect, [myEffect]); }"},
+			"function MyComponent() { const myEffect = debounce(() => {}, 1); useEffect(myEffect, [myEffect]); }",
+			false},
 		{"an array added to an effect that sets state",
 			"function MyComponent() { const [data, setData] = useState(0); useEffect(() => { setData(1); }); }",
 			"exhaustiveDepsSetStateNoDependencies",
-			"function MyComponent() { const [data, setData] = useState(0); useEffect(() => { setData(1); }, []); }"},
+			"function MyComponent() { const [data, setData] = useState(0); useEffect(() => { setData(1); }, []); }",
+			false},
 		{"a useEffectEvent function removed from the array",
 			"function MyComponent() { const onEvent = useEffectEvent(() => {}); useEffect(() => { onEvent(); }, [onEvent]); }",
 			"exhaustiveDepsEffectEvent",
-			"function MyComponent() { const onEvent = useEffectEvent(() => {}); useEffect(() => { onEvent(); }, []); }"},
+			"function MyComponent() { const onEvent = useEffectEvent(() => {}); useEffect(() => { onEvent(); }, []); }",
+			false},
 		{"a function used outside the Hook wrapped in useCallback",
 			"function MyComponent() { const handle = () => {}; useEffect(() => { handle(); }, [handle]); return handle; }",
 			"exhaustiveDepsConstruction",
-			"function MyComponent() { const handle = useCallback(() => {}); useEffect(() => { handle(); }, [handle]); return handle; }"},
+			"function MyComponent() { const handle = useCallback(() => {}); useEffect(() => { handle(); }, [handle]); return handle; }",
+			false},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -1559,13 +1566,17 @@ func TestExhaustiveDepsDangerousAutofix(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, testCase.wantId)
 			rule_testing.ExpectFixedSource(test, result, testCase.wantSource+"\n")
 
-			// The control: without the option the finding stands and carries no fix.
+			// The control: without the option the finding stands and nothing is applied. The corrected array is
+			// suggested, and the other repairs are not offered at all, since the message says what to write
+			// (exhaustiveDepsRun.report).
 			unconfigured := exhaustiveDepsWithOptions(test, `{}`, testCase.sourceText)
 			rule_testing.ExpectFindings(test, unconfigured, testCase.wantId)
-			for _, diagnostic := range unconfigured.Diagnostics {
-				if len(diagnostic.Fixes) > 0 {
-					test.Errorf("without the option %s carries a fix", diagnostic.Message.Id)
-				}
+			if !testCase.isSuggested {
+				rule_testing.ExpectNoRewrite(test, unconfigured.Diagnostics)
+				return
+			}
+			if found := unconfigured.Diagnostics[0]; len(found.Fixes) != 0 || len(found.Suggestions) != 1 {
+				test.Errorf("want no fix and one suggestion without the option, got %+v", found)
 			}
 		})
 	}
