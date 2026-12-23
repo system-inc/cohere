@@ -64,13 +64,41 @@ func (settled SettledFile) Write(root write_root.WriteRoot) (FileResult, error) 
 		}
 		current = again
 	}
-	// Left with nothing of the run's in it, so the result claims no fix: what each try computed was thrown away.
-	return FileResult{
-		FileName:         settled.Result.FileName,
-		Converged:        true,
-		ChangedDuringRun: true,
-		LeftAsSaved:      true,
-	}, nil
+	return leftAsSaved(settled.Result.FileName), nil
+}
+
+// WriteJudged writes the settled file only over the text that was read. A file saved since then is left as it was saved
+// and named, rather than settled again as Write does: fixes to that new text would be ones the caller never judged.
+func (settled SettledFile) WriteJudged(root write_root.WriteRoot) (FileResult, error) {
+	result, writeError := settled.writeOnce(root)
+	var changed *ChangedFileError
+	if errors.As(writeError, &changed) {
+		return leftAsSaved(result.FileName), nil
+	}
+	return result, writeError
+}
+
+// WithoutFixes is the settled file as it would be had no rule proposed anything: the text that was read, transformed
+// alone. Nothing of it is on disk either.
+func (settled SettledFile) WithoutFixes() (SettledFile, error) {
+	plain := settled
+	plain.propose = func(string, string) ([]Proposal, error) { return nil, nil }
+	result, transformError := fixAndTransformText(
+		settled.Result.FileName,
+		settled.read,
+		nil,
+		plain.propose,
+		settled.transform,
+		settled.maximumPasses,
+	)
+	plain.Result = result
+	return plain, transformError
+}
+
+// leftAsSaved is the result of a file left as somebody saved it during the run. It holds nothing of the run's, so it
+// claims no fix: what was computed for it was thrown away.
+func leftAsSaved(fileName string) FileResult {
+	return FileResult{FileName: fileName, Converged: true, ChangedDuringRun: true, LeftAsSaved: true}
 }
 
 // writeOnce is one try of Write: written only over the text that was read. A file that changed in between is a

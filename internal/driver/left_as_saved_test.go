@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,11 @@ import (
 // the write the run formats the file over the saves and exits 0.
 func TestAFileSavedUnderEveryWriteIsLeftAsSavedAndFailsTheRun(test *testing.T) {
 	test.Parallel()
-	source := map[string]string{"Saved.ts": "export  const saved = 1;\n", "saved.css": ".a  {}\n"}
+	source := map[string]string{
+		"Saved.ts": "export  const saved = 1;\n", "saved.css": ".a  {}\n",
+		// A file a rule fixes waits for the type guard, and a save made meanwhile leaves it unfixed at once.
+		"Fixed.ts": "let  fixed = 1;\nexport const saved = fixed;\n",
+	}
 	for _, testCase := range []struct {
 		name, saved string
 		arguments   []string
@@ -29,6 +34,8 @@ func TestAFileSavedUnderEveryWriteIsLeftAsSavedAndFailsTheRun(test *testing.T) {
 		{name: "--fix", saved: "Saved.ts", arguments: []string{"--fix"}},
 		{name: "--format-only", saved: "Saved.ts", arguments: []string{"--format-only"}, unlinted: true},
 		{name: "--fix on a stylesheet", saved: "saved.css", arguments: []string{"--fix"}, unlinted: true},
+		{name: "a bare run over a file it fixes", saved: "Fixed.ts"},
+		{name: "--fix over a file it fixes", saved: "Fixed.ts", arguments: []string{"--fix", "--format"}},
 		{name: "--fix --json", saved: "Saved.ts", arguments: []string{"--fix", "--json"}},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -56,7 +63,7 @@ func TestAFileSavedUnderEveryWriteIsLeftAsSavedAndFailsTheRun(test *testing.T) {
 			if beside := readForTest(test, filepath.Join(root, "Beside.ts")); beside != "export const beside = 1;\n" {
 				test.Fatalf("Beside.ts was not formatted, so the run proves nothing: %q\n%s", beside, output)
 			}
-			assertNamedLeftAsSaved(test, output, saved, len(testCase.arguments) == 2)
+			assertNamedLeftAsSaved(test, output, saved, slices.Contains(testCase.arguments, "--json"))
 			if testCase.unlinted && strings.Contains(output, "changed during the run") {
 				test.Fatalf("the run called findings stale in a file no rule walked:\n%s", output)
 			}

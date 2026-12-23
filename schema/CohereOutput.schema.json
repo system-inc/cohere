@@ -97,17 +97,17 @@
                 "fixHeld": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["runtimes", "reason"],
-                    "description": "Why the fix phase did not make this finding's repair: it came from a rule that reads the program, in a file a runtime type-checks, and a runtime refused it. Absent for a finding whose repair nobody held.",
+                    "required": ["reason"],
+                    "description": "Why the fix phase did not make this finding's repair: it would have left a type error the project didn't have, or it came from a rule that reads the program, in a file a runtime type-checks, and a runtime refused it. Absent for a finding whose repair nobody held.",
                     "properties": {
                         "runtimes": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "The runtimes that refused the repair, in name order."
+                            "description": "The runtimes that refused the repair, in name order. Absent when none did, and the reason is then the type error the repair would have left."
                         },
                         "reason": {
                             "type": "string",
-                            "description": "What each found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
+                            "description": "The type error the repair would have left, or what each runtime found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
                         }
                     }
                 },
@@ -1115,7 +1115,7 @@
                 },
                 "repairsHeld": {
                     "type": "integer",
-                    "description": "The repairs the fix phase held because a runtime that type-checks the file refused them, each finding's fixHeld saying why. Absent when zero."
+                    "description": "The repairs the fix phase held, because they would have left a type error or because a runtime that type-checks the file refused them, each finding's fixHeld saying why. Absent when zero."
                 },
                 "formatIgnores": {
                     "type": "integer",

@@ -59,6 +59,10 @@ const slowFixNotice = 30 * time.Second
 // why, for the lint phase to say beside its finding. A later pass, which no runtime is asked about, holds what the
 // first pass would have asked. Decided alike when writing and when checking, so `--no-fix` names no change `--fix`
 // won't make.
+//
+// guard judges every file a rule fixed before any of them is written, and one whose fixes would leave a type error is
+// only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
+// with no program or no rules has nothing to judge.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -73,6 +77,7 @@ func applyProposedFixes(
 	write bool,
 	early *earlyFormat,
 	runtimeHoldOf func() (runtimeFixHold, error),
+	guard *typeGuard,
 ) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
@@ -197,6 +202,8 @@ func applyProposedFixes(
 	// reported; only the write is withheld, and counted per repository so the run says what it did not
 	// apply. A run that names a path has asked for it, and its stated scope admits the file as before.
 	byFileName := map[string][]edit.Proposal{}
+	// proposedBy is the findings those proposals are the repairs of, for the guard to say which it held.
+	proposedBy := map[string][]rule.Diagnostic{}
 	// measuredOn is each file's digest of the text the walk read, which its proposals carry, so the child
 	// refuses them against any other text (#bxmcf34). Hashed once per file with proposals.
 	measuredOn := map[string]edit.Digest{}
@@ -213,6 +220,7 @@ func applyProposedFixes(
 			Fixes:      diagnostic.Fixes,
 			MeasuredOn: digest,
 		})
+		proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
 	}
 	if slices.ContainsFunc(result.Diagnostics, func(diagnostic rule.Diagnostic) bool {
 		return diagnostic.SourceFile != nil && len(diagnostic.Fixes) > 0 &&
@@ -320,7 +328,7 @@ func applyProposedFixes(
 		fileNames = append(fileNames, fileName)
 	}
 	sort.Strings(fileNames)
-	fileNames = oneNamePerRealFile(fileNames, writeRoot)
+	fileNames, aliases := oneNamePerRealFile(fileNames, writeRoot)
 
 	// linted is every file the walk ran the rules over, in the form the candidates are keyed by.
 	linted := make(map[string]bool, len(projectFiles))
@@ -393,9 +401,18 @@ func applyProposedFixes(
 	// A run that writes writes only inside writeRoot, the run's root with every link resolved: a file a
 	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
 	// where it really is (#td3zta2). A run that writes nothing never asks.
+	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
 	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
 		relint := newRelinter(graph, rules).proposals
 		return fileSettler{
+			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
+			keep: func(settled edit.SettledFile) bool {
+				if !guard.guards(settled.Result) {
+					return false
+				}
+				judged.add(settled)
+				return true
+			},
 			settle: func(fileName string) (edit.SettledFile, error) {
 				var settled edit.SettledFile
 				_, settleError := watched(fileName, func() (edit.FileResult, error) {
@@ -436,6 +453,34 @@ func applyProposedFixes(
 			fileResult.ChangedDuringRun = false
 		}
 		results = append(results, fileResult)
+	}
+
+	if len(judged.files) > 0 {
+		holds, judgeError := guard.judge(results, judged, aliases, write)
+		if judgeError != nil {
+			return edit.Summary{}, program.Result{}, nil, nil, judgeError
+		}
+		held = append(held, guard.heldRepairs(holds, proposedBy)...)
+		if write {
+			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
+				edit.FileResult, error) {
+				return watched(settled.Result.FileName, func() (edit.FileResult, error) {
+					return settled.WriteJudged(writeRoot)
+				})
+			}) {
+				written := attempt.result
+				if attempt.formatError != nil {
+					// As above: one file failing doesn't abandon the rest.
+					fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(attempt.formatError))
+					showWarning(invocation)
+					written.Failed, written.Changed = true, false
+				}
+				results[slices.Index(fileNames, fileName)] = written
+			}
+		}
+	}
+	if write {
+		guard.keepWhenLanded(results)
 	}
 
 	invocation.formatIgnores.settle(results)
@@ -501,6 +546,9 @@ type formatAttempt struct {
 type fileSettler struct {
 	settle func(fileName string) (edit.SettledFile, error)
 	write  func(settled edit.SettledFile) (edit.FileResult, error)
+	// keep takes a changed file its caller writes later, once it has judged it, and says whether it did. Nil takes
+	// none.
+	keep func(settled edit.SettledFile) bool
 }
 
 // settleInParallel fixes and formats every candidate, many at once, and returns one attempt per file name, in the same
@@ -546,7 +594,10 @@ func settleInParallel(
 			for index := range next {
 				settled, settleError := settler.settle(fileNames[index])
 				attempts[index] = formatAttempt{result: settled.Result, formatError: settleError}
-				if write && settleError == nil && settled.Result.Changed {
+				if settleError != nil || !settled.Result.Changed || settler.keep != nil && settler.keep(settled) {
+					continue
+				}
+				if write {
 					toWrite[index] = settled
 				}
 			}
@@ -555,6 +606,33 @@ func settleInParallel(
 			for index, settled := range toWrite {
 				result, writeError := settler.write(settled)
 				attempts[index] = formatAttempt{result: result, formatError: writeError}
+			}
+		})
+	}
+	workers.Wait()
+	return attempts
+}
+
+// writeInParallel writes each of files with write, many at once, and returns one attempt per file name.
+func writeInParallel(
+	files map[string]edit.SettledFile,
+	write func(settled edit.SettledFile) (edit.FileResult, error),
+) map[string]formatAttempt {
+	next := make(chan edit.SettledFile, len(files))
+	for _, settled := range files {
+		next <- settled
+	}
+	close(next)
+	attempts := make(map[string]formatAttempt, len(files))
+	var mutex sync.Mutex
+	var workers sync.WaitGroup
+	for range max(min(parallelFormatWorkers(), len(files)), 1) {
+		workers.Go(func() {
+			for settled := range next {
+				result, writeError := write(settled)
+				mutex.Lock()
+				attempts[settled.Result.FileName] = formatAttempt{result: result, formatError: writeError}
+				mutex.Unlock()
 			}
 		})
 	}
@@ -662,10 +740,11 @@ func fixWriteRoot(invocation *cohereInvocation, root string, write bool) write_r
 // would have been written. Both names hold the same text, so their proposals are the same, and one name's are
 // all the file needs. The name kept is one that is not itself a link where there is one, so the real file is
 // named, and otherwise the first in order. A name that cannot be resolved is kept as its own file, and the fix
-// phase reports it as it always has.
-func oneNamePerRealFile(fileNames []string, writeRoot write_root.WriteRoot) []string {
+// phase reports it as it always has. The names let go come back beside them, each with the name kept for its file.
+func oneNamePerRealFile(fileNames []string, writeRoot write_root.WriteRoot) ([]string, map[string]string) {
 	keptByRealPath := make(map[string]int, len(fileNames))
 	kept := make([]string, 0, len(fileNames))
+	placeOf := map[string]int{}
 	for _, fileName := range fileNames {
 		realPath, _, resolveError := writeRoot.Inside(fileName)
 		if resolveError != nil {
@@ -679,10 +758,17 @@ func oneNamePerRealFile(fileNames []string, writeRoot write_root.WriteRoot) []st
 			continue
 		}
 		if isLink(kept[index]) && !isLink(fileName) {
+			placeOf[kept[index]] = index
 			kept[index] = fileName
+			continue
 		}
+		placeOf[fileName] = index
 	}
-	return kept
+	aliases := make(map[string]string, len(placeOf))
+	for fileName, index := range placeOf {
+		aliases[fileName] = kept[index]
+	}
+	return kept, aliases
 }
 
 // isLink is whether fileName is itself a symbolic link, as distinct from a file reached through a linked directory.

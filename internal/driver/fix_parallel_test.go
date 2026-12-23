@@ -114,6 +114,7 @@ func fixTreeOn(test *testing.T, files map[string]string, workers int, write bool
 		write,
 		nil,
 		func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
+		nil,
 	)
 	if applyProposedFixesError != nil {
 		test.Fatal(applyProposedFixesError)

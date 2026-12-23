@@ -40,10 +40,11 @@ type repairCandidate struct {
 	diagnostic rule.Diagnostic
 }
 
-// fixHeld is why a finding's repair was not made: the runtimes that refused it, and what each found. Held as text so a
-// runFinding stays comparable (runtimeNames). The zero value is a repair nobody held.
+// fixHeld is why a finding's repair was not made: the runtimes that refused it and what each found, or, with no
+// runtimes, the type error it would have left (typeGuard). Held as text so a runFinding stays comparable
+// (runtimeNames). The zero value is a repair nobody held.
 type fixHeld struct {
-	Runtimes runtimeNames `json:"runtimes"`
+	Runtimes runtimeNames `json:"runtimes,omitempty"`
 	Reason   string       `json:"reason"`
 }
 
@@ -62,6 +63,8 @@ type heldRepair struct {
 	ruleName string
 	spanned  string
 	held     fixHeld
+	// diagnostic is the finding as the walk reported it, for a run whose lint phase won't report it again.
+	diagnostic rule.Diagnostic
 }
 
 // heldRepairOf is candidate as a held repair, refused for held.
@@ -71,6 +74,8 @@ func heldRepairOf(candidate repairCandidate, held fixHeld) heldRepair {
 		ruleName: candidate.diagnostic.RuleName,
 		spanned:  spannedText(candidate.diagnostic),
 		held:     held,
+
+		diagnostic: candidate.diagnostic,
 	}
 }
 
@@ -491,22 +496,19 @@ type repairSpan struct {
 // repairedText is text with the repairs of the candidates at indexes applied as the fix phase applies one pass
 // (edit.Apply), and where each landed edit sits in the result. A candidate an overlap refused has no span.
 func repairedText(text string, candidates []repairCandidate, indexes []int) (string, []repairSpan) {
-	// A repair is known by its rule and its first edit: of two that share both, only the first given can land.
-	type repairKey struct {
-		ruleName string
-		first    rule.Fix
-	}
-	keyOf := func(proposal edit.Proposal) repairKey {
-		first := slices.MinFunc(proposal.Fixes, func(left rule.Fix, right rule.Fix) int {
+	// A repair is known by its rule and every edit of it, in order, since two of one rule can open with the same edit
+	// and only one of them land. Of two alike in all of it only the first given can land.
+	keyOf := func(proposal edit.Proposal) string {
+		edits := slices.SortedStableFunc(slices.Values(proposal.Fixes), func(left rule.Fix, right rule.Fix) int {
 			return cmp.Or(
 				cmp.Compare(left.Range.Pos(), right.Range.Pos()),
 				cmp.Compare(left.Range.End(), right.Range.End()),
 			)
 		})
-		return repairKey{ruleName: proposal.RuleName, first: first}
+		return fmt.Sprintf("%s %q", proposal.RuleName, fmt.Sprint(edits))
 	}
 	var proposals []edit.Proposal
-	owner := map[repairKey]int{}
+	owner := map[string]int{}
 	for _, index := range indexes {
 		diagnostic := candidates[index].diagnostic
 		proposal := edit.Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes}
