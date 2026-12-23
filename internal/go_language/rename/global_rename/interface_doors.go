@@ -37,8 +37,12 @@ type interfaceDoors struct {
 	doors []interfaceDoor
 	// unbuilt is why each package no representation could be built of, by path: nothing says what it reads.
 	unbuilt map[string]string
-	// behind is the first door each field and type is behind, by key.
+	// behind is the first door each field and type is behind, by key, and each method of an interface with no name of
+	// its own, which the text of a type that holds the interface spells.
 	behind map[Key]interfaceDoor
+	// listed is the first door each method of a named interface is behind, by key: reflect lists an interface type's
+	// methods, unexported ones and those it embeds among them.
+	listed map[Key]interfaceDoor
 	// importers is a file no load holds that imports each package one does, by the package's path.
 	importers map[string]string
 }
@@ -46,7 +50,8 @@ type interfaceDoors struct {
 // readInterfaceDoors reads every door of the workspace and what is behind it. importers is importersOutside.
 func readInterfaceDoors(renaming *renaming, importers map[string]string) *interfaceDoors {
 	doors := &interfaceDoors{
-		renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{}, importers: importers,
+		renaming: renaming, unbuilt: map[string]string{}, importers: importers,
+		behind: map[Key]interfaceDoor{}, listed: map[Key]interfaceDoor{},
 	}
 	var group sync.WaitGroup
 	running := make(chan struct{}, runtime.GOMAXPROCS(0))
@@ -215,12 +220,13 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 // Mutates: visited gains each type entered, so a recursive one ends
 func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]bool) {
 	pending := []types.Type{door.goType}
-	mark := func(object types.Object) {
+	markIn := func(marked map[Key]interfaceDoor, object types.Object) {
 		key := doors.renaming.keyer.key(object)
-		if _, known := doors.behind[key]; !known {
-			doors.behind[key] = door
+		if _, known := marked[key]; !known {
+			marked[key] = door
 		}
 	}
+	mark := func(object types.Object) { markIn(doors.behind, object) }
 	signature := func(signature *types.Signature) {
 		for _, tuple := range []*types.Tuple{signature.Params(), signature.Results()} {
 			for index := range tuple.Len() {
@@ -244,6 +250,13 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 				continue
 			}
 			mark(typed.Obj())
+			if named, isInterface := typed.Underlying().(*types.Interface); isInterface {
+				for index := range named.NumMethods() {
+					markIn(doors.listed, named.Method(index))
+					signature(named.Method(index).Signature())
+				}
+				continue
+			}
 			pending = append(pending, typed.Underlying())
 			for index := range typed.NumMethods() {
 				if method := typed.Method(index); method.Exported() {
@@ -256,8 +269,9 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 				pending = append(pending, typed.Field(index).Type())
 			}
 		case *types.Interface:
-			// Its methods' signatures are part of the type's own spelling, unexported ones among them.
+			// It has no name of its own, so its methods are part of the type's spelling, unexported ones among them.
 			for index := range typed.NumMethods() {
+				mark(typed.Method(index))
 				signature(typed.Method(index).Signature())
 			}
 		case *types.Signature:
@@ -278,14 +292,56 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 
 // refusal is why something running may read a candidate's name, or "" when nothing can.
 func (doors *interfaceDoors) refusal(candidate *candidate) string {
+	held := "a value that holds this field"
+	if candidate.Kind == KindType {
+		held = "a value of this type, or of one that holds it,"
+	}
 	const byHand = "cohere can't tell that nothing reads the name there: rename it by hand"
 	if door, behind := doors.behind[candidate.Key]; behind {
-		if candidate.Kind == KindType {
-			return fmt.Sprintf("a value of this type, or of one that holds it, %s at %s, and %s", door.how, door.where,
-				byHand)
-		}
-		return fmt.Sprintf("a value that holds this field %s at %s, and %s", door.how, door.where, byHand)
+		return fmt.Sprintf("%s %s at %s, and %s", held, door.how, door.where, byHand)
 	}
+	return doors.unreadRefusal(candidate)
+}
+
+// methodRefusal is why something may read a method's name, or "". A type's text spells a method of an interface with no
+// name of its own, so such a one behind a door is refused whatever the program holds. Any other is read only by what
+// looks a method up: a named interface's, exported or not, and a concrete type's exported one, of a value of its
+// receiver.
+func (doors *interfaceDoors) methodRefusal(candidate *candidate, lookups func() *methodLookups) string {
+	const byHand = "cohere can't tell that nothing reads the name there: rename it by hand"
+	if door, spelled := doors.behind[candidate.Key]; spelled {
+		return fmt.Sprintf("a type that spells this method %s at %s, and %s", door.how, door.where, byHand)
+	}
+	door, reached := doors.listed[candidate.Key]
+	if receiver := namedReceiver(candidate.object); !reached && receiver != nil && token.IsExported(candidate.OldName) {
+		door, reached = doors.behind[doors.renaming.keyer.key(receiver.Origin().Obj())]
+	}
+	if !reached {
+		return doors.unreadRefusal(candidate)
+	}
+	lookup := lookups().of(candidate.OldName)
+	if lookup == "" {
+		return doors.unreadRefusal(candidate)
+	}
+	return fmt.Sprintf("%s, a type with this one %s at %s, and %s", lookup, door.how, door.where, byHand)
+}
+
+// namedReceiver is the named type object is a method of, or nil for a method of an interface with no name.
+func namedReceiver(object types.Object) *types.Named {
+	function, isFunction := object.(*types.Func)
+	if !isFunction || function.Signature().Recv() == nil {
+		return nil
+	}
+	receiverType, _ := dereference(function.Signature().Recv().Type())
+	named, isNamed := types.Unalias(receiverType).(*types.Named)
+	if !isNamed {
+		return nil
+	}
+	return named
+}
+
+// unreadRefusal is why a package nobody read may read a candidate's name, or "" when none that can reach it is one.
+func (doors *interfaceDoors) unreadRefusal(candidate *candidate) string {
 	for _, analyzedPackage := range doors.renaming.workspace.Analyzed {
 		reason, isUnbuilt := doors.unbuilt[analyzedPackage.PkgPath]
 		if !isUnbuilt {
@@ -294,7 +350,8 @@ func (doors *interfaceDoors) refusal(candidate *candidate) string {
 		for _, visible := range importClosure(analyzedPackage.Types) {
 			if visible.Path() == candidate.Key.PackagePath {
 				return fmt.Sprintf("package %s can reach it, and cohere could not read what that package does with it "+
-					"(%s), so %s", analyzedPackage.PkgPath, reason, byHand)
+					"(%s), so cohere can't tell that nothing reads the name there: rename it by hand",
+					analyzedPackage.PkgPath, reason)
 			}
 		}
 	}

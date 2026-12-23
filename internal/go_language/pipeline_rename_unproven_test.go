@@ -140,6 +140,64 @@ func TestAFixingRunNeverChangesWhatReadsATypeOrAnUnexportedField(test *testing.T
 	}
 }
 
+// A fixing run never renames a method net/rpc serves, whose clients call it by a name they send: this program calls its
+// own, and answers "can't find method" once the method has another name.
+func TestAFixingRunNeverRenamesAMethodCalledByNameOverRpc(test *testing.T) {
+	test.Parallel()
+	requireUntouched(test, commandImporting("fmt net net/rpc")+"// Pages serves pages.\ntype Pages struct{}\n\n"+
+		"// FetchURL answers with the page's address.\n"+
+		"func (Pages) FetchURL(name string, address *string) error {\n\t*address = \"/\" + name\n\treturn nil\n}\n\n"+
+		"var register = rpc.Register\n\nfunc main() {\n\t_ = register(Pages{})\n"+
+		"\tserved, called := net.Pipe()\n\tgo rpc.ServeConn(served)\n\tvar address string\n"+
+		"\tfmt.Println(rpc.NewClient(called).Call(\"Pages.FetchURL\", \"x\", &address), address)\n}\n",
+		"func (Pages) FetchURL", consistency_no_uppercase_initialism.Name)
+}
+
+// A run reads what the modules it requires do with a method's name: one that looks a method up keeps the name, and one
+// that only has a Method of its own doesn't.
+func TestAFixingRunAsksADependencyWhatItLooksUp(test *testing.T) {
+	test.Parallel()
+	const written = "// Command p serves pages.\npackage main\n\nimport \"example.com/caller\"\n\n" +
+		"type pages struct{}\n\n// FetchURL answers with the page's address.\n" +
+		"func (pages) FetchURL() string { return \"/\" }\n\nfunc main() { caller.Call(pages{}, \"Fetch\"+\"URL\") }\n"
+	for name, row := range map[string]struct {
+		body string
+		want string
+	}{
+		"one that looks a method up": {
+			body: "func Call(given any, name string) { reflect.ValueOf(given).MethodByName(name).Call(nil) }\n",
+			want: "func (pages) FetchURL()",
+		},
+		"one with a Method of its own": {
+			body: "type route struct{}\n\nfunc (route) Method(reflect.Kind) string { return \"\" }\n\n" +
+				"// Call is kept.\nfunc Call(given any, name string) { _ = route{}.Method(reflect.TypeOf(given).Kind()) }\n",
+			want: "func (pages) FetchUrl()",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root, main := layProgram(test, written)
+			dependency := filepath.Join(filepath.Dir(root), "caller-"+filepath.Base(root))
+			if makeError := os.Mkdir(dependency, 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			writeTo(test, filepath.Join(dependency, "go.mod"), "module example.com/caller\n\ngo 1.24\n")
+			writeTo(test, filepath.Join(dependency, "caller.go"),
+				"// Package caller calls.\npackage caller\n\nimport \"reflect\"\n\n// Call is kept.\n"+row.body)
+			writeTo(test, filepath.Join(root, "go.mod"), "module example.com/p\n\ngo 1.24\n\n"+
+				"require example.com/caller v0.0.0\n\nreplace example.com/caller => "+dependency+"\n")
+			runLinked(test, root)
+			after, readError := os.ReadFile(main)
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			if !strings.Contains(string(after), row.want) {
+				test.Errorf("want %q after the run:\n%s", row.want, after)
+			}
+		})
+	}
+}
+
 // requireUntouched runs with fixes over program and requires it byte for byte as it was, so it writes what it wrote,
 // with rule's finding still standing on the line that holds declaration.
 func requireUntouched(test *testing.T, program string, declaration string, rule string) {
@@ -157,17 +215,17 @@ func requireUntouched(test *testing.T, program string, declaration string, rule 
 }
 
 // What no encoder reads is still renamed: a function, a type no value of which becomes an interface, under a directive
-// that names it and comes out as written, with its field, and, where the workspace uses no template, an interface's
-// method with its implementation.
+// that names it and comes out as written, with its field, and, where nothing looks a method up by its name, an
+// interface's method with its implementation, whatever becomes an interface.
 func TestAFixingRunStillRenamesWhatNoEncoderReads(test *testing.T) {
 	test.Parallel()
 	root, main := layProgram(test, "// Command p prints a name.\npackage main\n\nimport \"fmt\"\n\n"+
 		"//go:generate stringer -type=srcRecord\ntype srcRecord struct {\n\tsrcName string\n}\n\n"+
-		"type held struct{ record srcRecord }\n\n"+
+		"type kept struct{ record srcRecord }\n\ntype held struct{}\n\n"+
 		"// FetchURL is what a fetcher does.\nfunc (held) FetchURL() string { return \"x\" }\n\n"+
 		"type fetcher interface{ FetchURL() string }\n\nfunc fetch(from fetcher) string { return from.FetchURL() }\n\n"+
 		"func srcCount() int { return 1 }\n\n"+
-		"func main() { fmt.Println(srcRecord{srcName: \"x\"}.srcName, srcCount()) }\n")
+		"func main() { fmt.Println(srcRecord{srcName: \"x\"}.srcName, srcCount(), fetch(held{})) }\n")
 	runLinked(test, root)
 	after, readError := os.ReadFile(main)
 	if readError != nil {
