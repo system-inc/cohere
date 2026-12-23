@@ -3,20 +3,14 @@ package rule
 import (
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
-// testsRoutesByProgram holds the last program's set, so every rule and worker asking in one run reads the one set
-// built from its file list, and the next run's program builds its own.
-var testsRoutesByProgram struct {
-	sync.Mutex
-	program ProgramIdentity
-	routes  source_name.TestsRoutes
-}
+// testsRoutesByProgram is the process's one memo.
+var testsRoutesByProgram testsRoutesMemo
 
 // TestsRoutesOf are the `tests` folders Next serves as routes in program, each by its path from the project root
 // (next_js.TestsRoutes over the program's own file list, from ProjectRoot), built once per program. Every rule asking
@@ -27,23 +21,17 @@ func TestsRoutesOf(program *compiler.Program) source_name.TestsRoutes {
 	if program == nil {
 		return nil
 	}
-	identity := identityOf(program)
-	testsRoutesByProgram.Lock()
-	defer testsRoutesByProgram.Unlock()
-	if testsRoutesByProgram.program == identity {
-		return testsRoutesByProgram.routes
-	}
-	sourceFiles := program.SourceFiles()
-	fileNames := make([]string, 0, len(sourceFiles))
-	for _, sourceFile := range sourceFiles {
-		fileNames = append(fileNames, sourceFile.FileName().AsString())
-	}
-	root := ProjectRoot(&programView{program: program, ruleName: "TestsRoutesOf", reads: ReadsCompilerOptions})
-	testsRoutesByProgram.program = identity
-	testsRoutesByProgram.routes = next_js.TestsRoutes(root, fileNames, func(directory string) bool {
-		return slices.ContainsFunc(fileNames, func(fileName string) bool {
-			return strings.HasPrefix(fileName, directory)
+	return testsRoutesByProgram.of(identityOf(program), func() source_name.TestsRoutes {
+		sourceFiles := program.SourceFiles()
+		fileNames := make([]string, 0, len(sourceFiles))
+		for _, sourceFile := range sourceFiles {
+			fileNames = append(fileNames, sourceFile.FileName().AsString())
+		}
+		root := ProjectRoot(&programView{program: program, ruleName: "TestsRoutesOf", reads: ReadsCompilerOptions})
+		return next_js.TestsRoutes(root, fileNames, func(directory string) bool {
+			return slices.ContainsFunc(fileNames, func(fileName string) bool {
+				return strings.HasPrefix(fileName, directory)
+			})
 		})
 	})
-	return testsRoutesByProgram.routes
 }

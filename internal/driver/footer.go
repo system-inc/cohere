@@ -375,6 +375,10 @@ func uncheckedMarkers(summary runSummary) []string {
 	if gaps.CrashedFiles > 0 {
 		markers = append(markers, "⚠ "+counted(gaps.CrashedFiles, "file crashed", "files crashed"))
 	}
+	if len(gaps.CacheCrashes) > 0 {
+		markers = append(markers, "⚠ "+counted(len(gaps.CacheCrashes),
+			"rule crash while preparing the cache", "rule crashes while preparing the cache"))
+	}
 	// A finding a rule made that no record and no reason holds, which nobody would otherwise see (#p34jyy2).
 	for _, segment := range findingsLostSegments(gaps.FindingsUnaccounted) {
 		markers = append(markers, "⚠ "+segment)
