@@ -88,7 +88,8 @@ func TestACopyOfAPrototypeMemberIsReported(test *testing.T) {
 		},
 		"a union with a reporting member": {
 			source: "export interface Quiet {\n\treadonly label: string;\n}\n" +
-				"export interface Runs {\n\trun(): void;\n}\n" +
+				"export interface Runs {\n\trun(): void;\n}\nclass Runner {\n\trun(): void {}\n}\n" +
+				"export const runs: Runs = new Runner();\n" +
 				"declare const either: Quiet | Runs;\nexport const copy = { ...either };\n",
 			spans: []string{"...either"}, id: "prototypeMethod", says: "'run'",
 		},

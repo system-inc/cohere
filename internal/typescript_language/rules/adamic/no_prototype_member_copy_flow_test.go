@@ -249,8 +249,8 @@ func writeJsxConfiguration(test *testing.T, directory string) {
 	}
 }
 
-// propertiesCase is a component's props, holding a callback a class's prototype could supply, and a holder of a value
-// seen through an interface.
+// propertiesCase is a component's props, holding a callback, with a class whose method can be it, and a holder of a
+// value seen through an interface.
 const propertiesCase = `import { memo } from 'react';
 export interface MomentLikeInterface {
 	next(): number;
@@ -266,6 +266,11 @@ export interface CardProperties {
 	title: string;
 	onCopy?: () => void;
 }
+class Copier {
+	title = 't';
+	onCopy(): void {}
+}
+export const copier: CardProperties = new Copier();
 export interface Holder {
 	inner: MomentLikeInterface;
 }
@@ -416,17 +421,19 @@ func TestAnOriginOfRoundTwoThatFailsItsConditionIsReported(test *testing.T) {
 		spans  []string
 	}{
 		"an exported record": {
-			source: "export const handlers = { first: { run: () => 1 } };\n" +
+			source: "export const handlers: { first: MomentLikeInterface } = { first: { next: () => 1 } };\n" +
 				"export const copy = { ...handlers.first };\n",
 			spans: []string{"...handlers.first"},
 		},
 		"a record passed as a value": {
-			source: "const handlers = { first: { run: () => 1 } };\nexport const keys = Object.keys(handlers);\n" +
+			source: "const handlers: { first: MomentLikeInterface } = { first: { next: () => 1 } };\n" +
+				"export const keys = Object.keys(handlers);\n" +
 				"export const copy = { ...handlers.first };\n",
 			spans: []string{"...handlers.first"},
 		},
 		"a record written": {
-			source: "const handlers = { first: { run: () => 1 } };\nhandlers.first = { run: () => 2 };\n" +
+			source: "const handlers: { first: MomentLikeInterface } = { first: { next: () => 1 } };\n" +
+				"handlers.first = { next: () => 2 };\n" +
 				"export const copy = { ...handlers.first };\n",
 			spans: []string{"...handlers.first"},
 		},

@@ -101,8 +101,9 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 }
 
 // accessorClassesIn is each class of sourceFile whose instance type holds an accessor or a method, its own or
-// inherited, in the order they are written, each with their names sorted (methodMemberName for a method's), since the checker lists the members of a class that an
-// interface in another file declares more of by the order the two files loaded in.
+// inherited, in the order they are written, each with their names sorted (methodMemberName for a method's), since the
+// checker lists the members of a class that an interface in another file declares more of by the order the two files
+// loaded in.
 func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copyClass {
 	names, program := reading.names.declarations, reading.program
 	var classes []copyClass

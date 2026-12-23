@@ -13,11 +13,17 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// cardCase is a component whose copy of its props is judged by its uses in the other files of a fixture.
+// cardCase is a component whose copy of its props is judged by its uses in the other files of a fixture, and a class
+// whose method can be the props' callback.
 const cardCase = `export interface CardProperties {
 	title: string;
 	onCopy?: () => void;
 }
+class Copier {
+	title = 't';
+	onCopy(): void {}
+}
+export const copier: CardProperties = new Copier();
 export function Card(properties: CardProperties): JSX.Element {
 	return <div {...properties} />;
 }
@@ -336,7 +342,8 @@ func TestAComponentAConditionPicksIsUsedAsTheConditionIs(test *testing.T) {
 func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 	test.Parallel()
 	const imported = "import { memo } from 'react';\nexport interface CardProperties {\n\ttitle: string;\n" +
-		"\tonCopy?: () => void;\n}\n"
+		"\tonCopy?: () => void;\n}\nclass Copier {\n\ttitle = 't';\n\tonCopy(): void {}\n}\n" +
+		"export const copier: CardProperties = new Copier();\n"
 	arrow := "export const Card = (properties: CardProperties): JSX.Element => <div {...properties} />;\n"
 	wrapped := "memo(function Inner(properties: CardProperties): JSX.Element {\n\treturn <div {...properties} />;\n})"
 	inMemo := "export const Card = " + wrapped + ";\n"
@@ -390,7 +397,8 @@ func TestAShorthandPropertyUsesTheValueItNames(test *testing.T) {
 	test.Parallel()
 	merged := "function merged(options: MomentLikeInterface): object {\n\treturn { ...options };\n}\n" +
 		"merged({ next: () => 1 });\n"
-	record := "const handlers = { first: { next: () => 1 } };\nexport const copy = { ...handlers.first };\n"
+	record := "const handlers: { first: MomentLikeInterface } = { first: { next: () => 1 } };\n" +
+		"export const copy = { ...handlers.first };\n"
 	kept := func(statement string) string {
 		return "export function kept({ size, ...rest }: Kept): object {\n\t" + statement + "\n" +
 			"\treturn { size, copy: { ...rest } };\n}\n"
@@ -416,6 +424,8 @@ func TestAShorthandPropertyUsesTheValueItNames(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			source := prototypeCopyCase + "export interface Kept extends MomentLikeInterface {\n\tsize: number;\n}\n" +
+				"class Sized {\n\tsize = 1;\n\tnext(): number {\n\t\treturn 1;\n\t}\n}\n" +
+				"export const sized: Kept = new Sized();\n" +
 				fixture.source
 			// The pattern that binds the rest copies what a caller passes, which nothing here proves plain.
 			spans := fixture.spans
@@ -476,13 +486,14 @@ func TestMotionCreateIsAReactWrapper(test *testing.T) {
 func TestAGlobalScriptsNameIsReadInEveryFile(test *testing.T) {
 	test.Parallel()
 	source := "interface Moving {\n\tnext(): number;\n}\n" +
+		"class Mover {\n\tnext(): number {\n\t\treturn 1;\n\t}\n}\nconst mover: Moving = new Mover();\n" +
 		"function merged(options: Moving): object {\n\treturn { ...options };\n}\nmerged({ next: () => 1 });\n" +
-		"const handlers = { first: { run: () => 1 } };\nconst field = { ...handlers.first };\n"
+		"const handlers: { first: Moving } = { first: { next: () => 1 } };\nconst field = { ...handlers.first };\n"
 	for name, fixture := range map[string]struct {
 		other string
 		spans []string
 	}{
-		"used alike in another script": {other: "merged({ next: () => 2 });\nhandlers.first.run();\n"},
+		"used alike in another script": {other: "merged({ next: () => 2 });\nhandlers.first.next();\n"},
 		"called in another script with a value seen through an interface": {
 			other: "declare const seen: Moving;\nmerged(seen);\n", spans: []string{"...options"},
 		},
@@ -493,7 +504,7 @@ func TestAGlobalScriptsNameIsReadInEveryFile(test *testing.T) {
 			other: "function other(merged: (options: Moving) => object, seen: Moving): void {\n\tmerged(seen);\n}\n",
 		},
 		"written in another script": {
-			other: "handlers.first = { run: () => 2 };\n", spans: []string{"...handlers.first"},
+			other: "handlers.first = { next: () => 2 };\n", spans: []string{"...handlers.first"},
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

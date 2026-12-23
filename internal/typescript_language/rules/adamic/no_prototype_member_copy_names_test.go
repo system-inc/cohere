@@ -351,6 +351,8 @@ func TestAFindingNamesASymbolAlikeInEveryRun(test *testing.T) {
 		"a method under a symbol of the program's": {
 			source: "export const tag: unique symbol = Symbol('tag');\n" +
 				"export interface Held {\n\t[tag](): string;\n}\n" +
+				"class Tagged {\n\t[tag](): string {\n\t\treturn 't';\n\t}\n}\n" +
+				"export const tagged: Held = new Tagged();\n" +
 				"export function copied(held: Held): object {\n\treturn { ...held };\n}\n",
 			says: "declares '[tag]' as a function",
 		},

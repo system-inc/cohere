@@ -318,6 +318,8 @@ func TestAnEditThatMovesNoAnswerJudgesNoOtherCopy(test *testing.T) {
 func TestACopyIsJudgedAgainWhenAFarFileMovesItsAnswer(test *testing.T) {
 	test.Parallel()
 	card := "export interface CardProperties {\n\ttitle: string;\n\tonCopy?: () => void;\n}\n" +
+		"class Copier {\n\ttitle = 't';\n\tonCopy(): void {}\n}\n" +
+		"export const copier: CardProperties = new Copier();\n" +
 		"export function Card(properties: CardProperties): JSX.Element {\n\treturn <div {...properties} />;\n}\n"
 	for name, row := range map[string]struct {
 		configuration string

@@ -27,7 +27,7 @@ var elementDeclarations = map[string]string{
 }
 
 // elementCase is a value of a `div`'s own props, and one of a component's with a callback of the program's among them,
-// whose origins nothing proves.
+// whose origins nothing proves, and a class whose methods can be either's callbacks.
 const elementCase = `import { Component } from 'react';
 import type { ComponentProps, FunctionComponent, HTMLAttributes } from 'react';
 declare const given: ComponentProps<'div'>;
@@ -36,6 +36,16 @@ export interface NoticeProperties extends HTMLAttributes {
 }
 export declare function Notice(properties: NoticeProperties): JSX.Element;
 declare const notice: ComponentProps<typeof Notice>;
+class Clicker {
+	onClick(event: object): void {
+		void event;
+	}
+	icon(): JSX.Element {
+		return <div />;
+	}
+}
+export const asNotice: NoticeProperties = new Clicker();
+export const asAttributes: HTMLAttributes = new Clicker();
 export interface TableProperties<Row> {
 	rows?: readonly Row[];
 	onSort?: (row: Row) => void;
@@ -166,7 +176,8 @@ func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
 		says   string
 	}{
 		"a member the element doesn't have": {
-			source: "declare const stored: ComponentProps<'div'> & { onStored: () => void };\n" +
+			source: "class Stored {\n\tonStored(): void {}\n}\n" +
+				"const stored: ComponentProps<'div'> & { onStored: () => void } = new Stored();\n" +
 				"export const page = <div {...stored} />;\n",
 			span: "{...stored}", id: "prototypeMethod", says: "'onStored'",
 		},
@@ -180,22 +191,24 @@ func TestAMemberTheElementDoesNotTakeIsReported(test *testing.T) {
 			span: "{...attributes}", id: "prototypeMethod", says: "'onClick'",
 		},
 		"a member of the same name declared elsewhere": {
-			source: "declare const clicker: { onClick?: (event: object) => void };\n" +
+			source: "const clicker: { onClick?: (event: object) => void } = new Clicker();\n" +
 				"export const page = <div {...clicker} />;\n",
 			span: "{...clicker}", id: "prototypeMethod", says: "'onClick'",
 		},
 		"a member declared by the element and elsewhere, in an intersection": {
-			source: "declare const both: ComponentProps<'div'> & { onClick?: (event: object) => void };\n" +
+			source: "const both: ComponentProps<'div'> & { onClick?: (event: object) => void } = new Clicker();\n" +
 				"export const page = <div {...both} />;\n",
 			span: "{...both}", id: "prototypeMethod", says: "'onClick'",
 		},
 		"a member of a type parameter's constraint the element doesn't have": {
 			source: "export function shown<Given extends NoticeProperties & { onStored: () => void }>(" +
-				"properties: Given): JSX.Element {\n\treturn <Notice {...properties} />;\n}\n",
+				"properties: Given): JSX.Element {\n\treturn <Notice {...properties} />;\n}\n" +
+				"class Stored extends Clicker {\n\tonStored(): void {}\n}\nexport const used = shown(new Stored());\n",
 			span: "{...properties}", id: "prototypeMethod", says: "'onStored'",
 		},
 		"a callback of a `Record`, which nothing declares": {
-			source: "declare const recorded: Record<'onPick', () => void>;\n" +
+			source: "class Picker {\n\tonPick(): void {}\n}\n" +
+				"const recorded: Record<'onPick', () => void> = new Picker();\n" +
 				"export declare function Picks(properties: Record<'onPick', () => void>): JSX.Element;\n" +
 				"export const page = <Picks {...recorded} />;\n",
 			span: "{...recorded}", id: "prototypeMethod", says: "'onPick'",
@@ -275,8 +288,8 @@ func TestACallbackInAnyOtherCopyIsReported(test *testing.T) {
 }
 
 // TestASpreadIsJudgedAgainWhenItsElementTakesLess: what an element takes is said in the component's own file, so a
-// component that drops a callback has each spread onto it judged again, and one that takes it back quiets them. No file
-// is read for the index, since neither verdict asks it anything.
+// component that drops a callback has each spread onto it judged again, and one that takes it back quiets them. The
+// verdict asks the index which class holds the callback, so the two files that moved are read for it.
 func TestASpreadIsJudgedAgainWhenItsElementTakesLess(test *testing.T) {
 	test.Parallel()
 	card := func(properties string) string {
@@ -287,12 +300,13 @@ func TestASpreadIsJudgedAgainWhenItsElementTakesLess(test *testing.T) {
 		"Properties.ts": "export interface CardProperties {\n\ttitle?: string;\n\tonPick?: () => void;\n}\n",
 		"Card.tsx":      card("CardProperties"),
 		"Page.tsx": "import { Card } from './Card.tsx';\nimport type { CardProperties } from './Properties.ts';\n" +
-			"declare const given: CardProperties;\nexport const page = <Card {...given} />;\n",
+			"class Picker {\n\tonPick(): void {}\n}\nconst given: CardProperties = new Picker();\n" +
+			"export const page = <Card {...given} />;\n",
 	}))
 	moved := []string{"Card.tsx", "Page.tsx"}
 	copies.expect("the card takes the callback", nil, nil, nil)
 	copies.write(map[string]string{"Card.tsx": card("Omit<CardProperties, 'onPick'>")})
-	copies.expect("the card drops it", []string{"Page.tsx"}, none, moved)
+	copies.expect("the card drops it", []string{"Page.tsx"}, moved, moved)
 	copies.write(map[string]string{"Card.tsx": card("CardProperties")})
-	copies.expect("the card takes it back", nil, none, moved)
+	copies.expect("the card takes it back", nil, moved, moved)
 }

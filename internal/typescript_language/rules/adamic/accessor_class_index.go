@@ -62,7 +62,8 @@ func methodMemberName(name string) string {
 func isClassMethod(property *ast.Symbol) bool {
 	return property.Flags()&ast.SymbolFlagsMethod != 0 &&
 		slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
-			return ast.IsMethodDeclaration(declaration) && declaration.Parent != nil && ast.IsClassLike(declaration.Parent)
+			return ast.IsMethodDeclaration(declaration) && declaration.Parent != nil &&
+				ast.IsClassLike(declaration.Parent)
 		})
 }
 
