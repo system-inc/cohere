@@ -23,6 +23,7 @@ var timerClears = map[string]bool{
 type timerHandles struct {
 	ruleContext rule.Context
 	program     rule.Program
+	globals     *globalSymbols
 }
 
 // isNameOfOne reports the name of a declaration that holds a timer's handle and never a length, by what its file does
@@ -40,8 +41,16 @@ func (handles timerHandles) isType(annotation *ast.Node) bool {
 		return false
 	}
 	name, argument := alone.AsTypeReferenceNode().TypeName, alone.TypeArguments()[0]
-	return name.Kind == ast.KindIdentifier && name.Text() == "ReturnType" && handles.isPlatforms(name) &&
+	return name.Kind == ast.KindIdentifier && name.Text() == "ReturnType" && handles.isLibraryType(name) &&
 		argument.Kind == ast.KindTypeQuery && handles.isStart(argument.AsTypeQueryNode().ExprName)
+}
+
+// isLibraryType reports a type's name the default library declares.
+func (handles timerHandles) isLibraryType(name *ast.Node) bool {
+	return rule.IsSymbolFromDefaultLibrary(
+		handles.program,
+		handles.ruleContext.TypeChecker.GetSymbolAtLocation(name),
+	)
 }
 
 // isStart reports a reference to a function of timerStarts.
@@ -66,22 +75,24 @@ func (handles timerHandles) isClear(function *ast.Node) bool {
 	return name != nil && timerClears[name.Text()] && handles.isPlatforms(function)
 }
 
-// isPlatforms reports a reference to what the platform a program runs on gives it: a name only libraries declare, the
-// default library, or the package that stands in for it where a program has no DOM, a Worker's or React Native's.
+// isPlatforms reports a reference to what the platform a program runs on gives it: a global only declaration files
+// declare (globalSymbols), the default library's, an installed package's where there is no DOM, as for a Worker or
+// React Native, or the project's own, as the file `wrangler types` writes is.
 //
-// A package's member is the platform's only on an object that is, as in `self.setTimeout`, since a package may name a
-// function of its own setTimeout. An import of one is declared by the file that imports it, so it is no library's.
+// A member such a file declares is the platform's when the default library declares it, or when it's read off an object
+// that is the platform's, as `self.setTimeout` is, since a package may name a function of its own setTimeout.
 func (handles timerHandles) isPlatforms(reference *ast.Node) bool {
 	name := functionNameNode(reference)
 	if name == nil {
 		return false
 	}
-	symbol := handles.ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if !rule.IsDeclaredOnlyByLibraries(handles.program, symbol) {
-		return false
+	if handles.globals.isGlobal(handles.ruleContext, name, name.Text()) {
+		return true
 	}
 	owner := ownerOf(ast.SkipParentheses(reference))
-	return owner == nil || rule.IsSymbolFromDefaultLibrary(handles.program, symbol) || handles.isPlatforms(owner)
+	symbol := handles.ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	return owner != nil && rule.IsDeclaredOnlyInDeclarationFiles(symbol) &&
+		(rule.IsSymbolFromDefaultLibrary(handles.program, symbol) || handles.isPlatforms(owner))
 }
 
 // ownerOf is what a member's reference reads it off, and nil for a name that stands alone.

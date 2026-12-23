@@ -23,6 +23,16 @@ declare global {
 }
 `
 
+// nodeTypes are Node's globals as its types declare them, whose timers answer an object. Beside the DOM's they are
+// overloads of one function.
+const nodeTypes = `export {};
+declare global {
+    namespace NodeJS { interface Timeout { ref(): this } }
+    function setTimeout(callback: () => void, delay?: number): NodeJS.Timeout;
+    function clearTimeout(timeout: NodeJS.Timeout | string | number | undefined): void;
+}
+`
+
 // schedulerTypes are a package's own functions, one named as a timer is, whose answer is a length.
 const schedulerTypes = `export declare function setTimeout(callback: () => void, wait?: number): number;
 export declare const scheduler: { setTimeout(callback: () => void, wait?: number): number };
@@ -119,11 +129,42 @@ export const openTimeout = setTimeout(() => undefined);`,
 			want:   []string{"duration openTimeout"},
 		},
 		{
-			name: "the known limit: a global setTimeout a declaration file of the project's declares",
+			name: "a Worker's in a file generated into the project, bare, off self and by its type",
 			source: `declare function work(): void;
-export const openTimeout = setTimeout(work, 5);`,
+export const openTimeout = setTimeout(work, 5);
+export const selfTimeout = self.setTimeout(work, 5);
+export const timeout = 5000;
+export interface MenuInterface { closeTimeout: ReturnType<typeof setTimeout> }
+export function stop(fadeTimeout: number): void { clearTimeout(fadeTimeout); }`,
 			others: map[string]string{"tsconfig.json": withoutTypes, "worker-configuration.d.ts": workerTypes},
-			want:   []string{"duration openTimeout"},
+			want:   []string{"duration timeout"},
+		},
+		{
+			name:   "the known limit: a global setTimeout of the project's own, described in a declaration file",
+			source: `export const openTimeout = setTimeout(() => undefined);`,
+			others: map[string]string{
+				"tsconfig.json": withoutTypes,
+				"own.d.ts":      "/** Answers how long the work took. */\ndeclare function setTimeout(work: () => void): number;\n",
+			},
+			want: []string{},
+		},
+		{
+			name: "a page's own timers, in a program that has Node's types beside the DOM's",
+			source: `declare function work(): void;
+export const openTimeout = window.setTimeout(work, 5);
+export const nodeTimeout = setTimeout(work, 5);
+export const timeout = 5000;
+export interface MenuInterface { closeTimeout: ReturnType<typeof setTimeout> }
+let fadeTimeout: number | undefined;
+export function fade(): void { fadeTimeout = window.setTimeout(work, 5); }
+export function stop(cancelTimeout: number): void { clearTimeout(cancelTimeout); clearTimeout(fadeTimeout); }`,
+			others: map[string]string{
+				"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", ` +
+					`"lib": ["ES2022", "DOM"], "types": ["node"] }, "include": ["*.ts"] }`,
+				"node_modules/@types/node/index.d.ts":   nodeTypes,
+				"node_modules/@types/node/package.json": `{ "name": "@types/node", "types": "index.d.ts" }`,
+			},
+			want: []string{"duration timeout"},
 		},
 	} {
 		test.Run(row.name, func(test *testing.T) {

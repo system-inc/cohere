@@ -457,22 +457,6 @@ func IsDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
 	return false
 }
 
-// IsDeclaredOnlyByLibraries reports whether every declaration of a symbol is in a library's file, so the program adds
-// none of its own. A symbol the checker makes with no declaration at all, as `globalThis` is, answers true, and no
-// symbol false. It answers about files and hands back no node, which the type-reach guard trusts.
-func IsDeclaredOnlyByLibraries(program Program, symbol *ast.Symbol) bool {
-	if symbol == nil {
-		return false
-	}
-	for _, merged := range symbol.Declarations() {
-		file := ast.GetSourceFileOfNode(merged)
-		if file == nil || !isLibraryFile(program, file) {
-			return false
-		}
-	}
-	return true
-}
-
 // IsExportOfModuleImplementedElsewhere reports whether a declaration is exported from an ambient module
 // declaration, `declare module 'shop/http' { export interface HttpRequest {} }`, whose module no source
 // file of this program implements: a runtime, a host or a package provides it. Programs import its

@@ -76,9 +76,9 @@ var (
 // function that clears one, or it is typed `ReturnType<typeof setTimeout>`. A name the file also gives a length, `5000`
 // or the wait of a timer, is judged.
 //
-// Known limits, each a handle still reported: a member or an exported name given its handle in another file, one a
-// function of ours answers that its own file never clears, one a getter answers, and one from a setTimeout the project
-// declares in a declaration file of its own.
+// Known limits. A handle is still reported on a member or an exported name given it in another file, on what a function
+// of ours answers that its own file never clears, and on what a getter answers. A length goes unreported where a
+// declaration file of the project's describes a global setTimeout of its own, whose answer is no handle.
 //
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
@@ -105,7 +105,9 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		}
 		fromRoot := ruleContext.FilePathFromRoot()
 		fields := newSchemaFieldReader(ruleContext.Program, ruleContext.TypeChecker)
-		handles := timerHandles{ruleContext: ruleContext, program: ruleContext.Program}
+		handles := timerHandles{
+			ruleContext: ruleContext, program: ruleContext.Program, globals: newGlobalSymbols(),
+		}
 		return declaredTimeNameListeners(ruleContext, ruleContext.Program, fromRoot, declaredTimeName{
 			saysTime: func(name string) bool {
 				_, found := timeWordOfName(name)
