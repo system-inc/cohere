@@ -93,14 +93,14 @@
         "nexus/consistency-require-schema-name": "error",
         "nexus/consistency-require-time-unit": "off",
         "nexus/correctness-no-call-through-current-capability": "error",
-        "nexus/correctness-no-date": "off",
+        "nexus/correctness-no-date": "error",
         "nexus/correctness-no-enter-module-outside-entry": "error",
-        "nexus/correctness-no-instant-operator": "off",
+        "nexus/correctness-no-instant-operator": "error",
         "nexus/correctness-no-load-time-import-meta-path": "error",
         "nexus/correctness-no-load-time-work": "error",
         "nexus/correctness-no-raw-json": "error",
         "nexus/correctness-no-time-round-trip": "error",
-        "nexus/correctness-no-unitless-instant-number": "off",
+        "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-entered-first": "error",
@@ -312,10 +312,7 @@
     },
     "reasons": {
         "nexus/consistency-require-boolean-name": "Off in the library sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-date": "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
-        "nexus/correctness-no-instant-operator": "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there.",
-        "nexus/correctness-no-unitless-instant-number": "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae). #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
+        "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts."
     },
     "overrides": [
         {
