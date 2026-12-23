@@ -120,11 +120,12 @@ func planModules(count int, seed uint64) []*module {
 				each.renders = rendered[0]
 			}
 		}
-		for section := range sectionTexts {
-			each.sections = append(each.sections, section)
+		// Every kind of section twice, then up to six more, so files differ in weight as a project's do. With less in a
+		// file, a run has so little to do that any rule's own work looks dear beside it.
+		for section := range 2 * len(sectionTexts) {
+			each.sections = append(each.sections, section%len(sectionTexts))
 		}
-		// A third of the sections written twice more, over other types, so files differ in weight as a project's do.
-		for range len(sectionTexts) / 3 * pick(4) {
+		for range pick(7) {
 			each.sections = append(each.sections, pick(len(sectionTexts)))
 		}
 	}
