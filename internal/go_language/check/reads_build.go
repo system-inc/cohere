@@ -76,6 +76,16 @@ type ReadsBuild struct {
 	// memoizedCandidate by candidateKey (candidate).
 	candidates sync.Map
 
+	// methodReads are what a method set reads of each method, a methodRead by *types.Func.
+	methodReads sync.Map
+
+	// embeddedReads are what a type that embeds others reads of each, an embeddedRead by *types.TypeName.
+	embeddedReads sync.Map
+
+	// useReaches are what each use but a whole one adds to a dependence set, a useReach by useKey, worked out once for
+	// every package that makes the use (dependenceReach.use).
+	useReaches sync.Map
+
 	// dependences are each package's dependence set, a DependenceSet by the package's *build_reads.Reads, asked of
 	// the host's memo alone, which every build shares (Dependence), and reaches the packages each type name's closure
 	// reaches, which the sets are gathered from (typeReach).
@@ -225,27 +235,185 @@ func (build *ReadsBuild) useDigest(object types.Object, kind build_reads.UseKind
 //   - a member, its own line (ownRendering), and the line of each field of an unnamed struct its own type holds that
 //     the build renders by its properties, as its closure digest's own part writes them;
 //   - a type name named, its path, name, type parameters and kind, and for an alias the type it names;
-//   - its underlying type, that and the underlying type written, every named type in it by name;
-//   - its method set, that and every method of the type and of a pointer to it an importer can see (importerSees), by
-//     name, index, indirection and own line.
+//   - what it declares, its underlying type, every named type in it by name, and every method of the type and of a
+//     pointer to it an importer can see (importerSees), promoted ones included (declaredLines).
+//
+// A line writes an alias by its name, so each kind ends in a line for every alias its lines write, and every alias
+// those stand for in turn (aliasLines): `func Get() platform.Word` reads otherwise where Word stands for another type.
 //
 // A kind about a type, asked of an object that is no type name, reads the object's closure, which reads the most.
 func (build *ReadsBuild) useLines(object types.Object, kind build_reads.UseKind) []string {
 	if kind == build_reads.UseMember {
 		step := directTypeNames(rootTypes(object), build.graph.sizesForWalk())
-		return append([]string{ownRendering(object)}, step.observed...)
+		return slices.Concat([]string{ownRendering(object)}, step.observed, aliasLines(rootTypes(object)))
 	}
 	typeName, isTypeName := object.(*types.TypeName)
 	if !isTypeName {
 		closure := build.closureDigest(object)
 		return []string{"closure " + string(closure[:])}
 	}
-	lines := []string{typeNameLine(typeName)}
-	switch kind {
-	case build_reads.UseUnderlying:
-		lines = append(lines, "underlying "+writtenType(typeName.Type().Underlying()))
-	case build_reads.UseMethodSet:
-		lines = append(lines, methodSetLines(typeName, build.graph.importerSees)...)
+	if kind == build_reads.UseDeclared {
+		return build.declaredLines(typeName)
+	}
+	return append([]string{typeNameLine(typeName)}, aliasLines(typesNamed(typeName))...)
+}
+
+// declaredLines are what typeName declares, as a use of it reads them (UseDeclared). A type that promotes no method
+// has its underlying type and its whole method set in its graph node's own lines, rendered once, and for a package the
+// build restored taken from the host (typeGraph.ownLines). One that embeds another has its underlying type and its
+// method set written out, since what it promotes is declared elsewhere, and each type it embeds at any depth: its name
+// and kind, which a walk along the embedding asks at every step, and its exported fields, which a look by name finds
+// promoted (embeddedLines). The properties of an unexported field are left out of both: they are a value's to read,
+// which uses the type whole.
+func (build *ReadsBuild) declaredLines(typeName *types.TypeName) []string {
+	if !promotes(typeName.Type()) {
+		node := build.graph.renderedNode(typeName, build.graph.sizesForWalk())
+		return slices.Concat(node.lines[:node.ownLineCount], linesOfAliases(aliasesOfNode(node)))
+	}
+	underlying := typeName.Type().Underlying()
+	return slices.Concat([]string{typeNameLine(typeName), "underlying " + writtenType(underlying)},
+		aliasLines(append(typesNamed(typeName), underlying)), build.embeddedLines(typeName),
+		build.methodSetLines(typeName))
+}
+
+// embeddedLines are what a type that embeds others reads of each, at any depth: its name and kind (typeNameLine) and
+// the own line of each exported field, then what each alias those lines write stands for. An unexported field is left
+// out, since no importer can select it, so a struct such as os.File's own, unexported whole and laid out by target,
+// reads alike.
+func (build *ReadsBuild) embeddedLines(typeName *types.TypeName) []string {
+	var lines []string
+	var aliases []*types.TypeName
+	for _, embedded := range embeddedTypeNames(typeName.Type()) {
+		if embedded == typeName || embedded.Pkg() == nil {
+			continue
+		}
+		read := build.embeddedRead(embedded)
+		lines = append(lines, read.lines...)
+		aliases = withEach(aliases, read.aliases)
+	}
+	return append(lines, linesOfAliases(aliases)...)
+}
+
+// embeddedRead is what a type reads of one it embeds: its lines, and the aliases those write (aliasesWritten).
+type embeddedRead struct {
+	lines   []string
+	aliases []*types.TypeName
+}
+
+// embeddedRead is embedded's, worked out once for the build, since many types may embed one.
+func (build *ReadsBuild) embeddedRead(embedded *types.TypeName) embeddedRead {
+	known, isKnown := build.embeddedReads.Load(embedded)
+	if !isKnown {
+		read := embeddedRead{lines: []string{typeNameLine(embedded)}}
+		var written []types.Type
+		if structure, isStruct := embedded.Type().Underlying().(*types.Struct); isStruct && !embedded.IsAlias() {
+			for field := range structure.Fields() {
+				if field.Exported() {
+					read.lines = append(read.lines, ownRendering(field))
+					written = append(written, field.Type())
+				}
+			}
+		}
+		read.aliases = aliasesWritten(written)
+		known, _ = build.embeddedReads.LoadOrStore(embedded, read)
+	}
+	read, isRead := known.(embeddedRead)
+	if !isRead {
+		// Invariant: embeddedRead stores only an embeddedRead.
+		panic(fmt.Sprintf("check: the embedded read of %s is a %T", embedded.Name(), known))
+	}
+	return read
+}
+
+// withEach is aliases with each of added it does not hold yet.
+func withEach(aliases []*types.TypeName, added []*types.TypeName) []*types.TypeName {
+	grown := aliases
+	for _, alias := range added {
+		if !slices.Contains(grown, alias) {
+			grown = append(grown, alias)
+		}
+	}
+	return grown
+}
+
+// promotes reports whether declared's method set can hold a method declared elsewhere: a struct with an embedded
+// field, or an interface that embeds a type.
+func promotes(declared types.Type) bool {
+	switch underlying := declared.Underlying().(type) {
+	case *types.Struct:
+		for field := range underlying.Fields() {
+			if field.Embedded() {
+				return true
+			}
+		}
+	case *types.Interface:
+		return underlying.NumEmbeddeds() > 0
+	}
+	return false
+}
+
+// typesNamed are the types typeName's own line writes (typeNameLine): its type parameters' constraints, and for an
+// alias the type it names.
+func typesNamed(typeName *types.TypeName) []types.Type {
+	var named []types.Type
+	constraints := func(parameters *types.TypeParamList) {
+		for parameter := range parameters.TypeParams() {
+			named = append(named, parameter.Constraint())
+		}
+	}
+	switch declared := typeName.Type().(type) {
+	case *types.Named:
+		constraints(declared.TypeParams())
+	case *types.Alias:
+		constraints(declared.TypeParams())
+		named = append(named, declared.Rhs())
+	}
+	return named
+}
+
+// aliasesWritten are the aliases a line that writes each of written names, each once, in the order a walk meets them,
+// and those the types they stand for name in turn, to the end of every chain. An alias of no package, the universe's
+// any, is the same in every build.
+func aliasesWritten(written []types.Type) []*types.TypeName {
+	return aliasesAmong(closureWalkStep(written, nil, false).typeNames)
+}
+
+// aliasesAmong are the aliases of named, and those the types they stand for name in turn, each once (aliasesWritten).
+func aliasesAmong(named []*types.TypeName) []*types.TypeName {
+	var aliases []*types.TypeName
+	for pending := named; len(pending) > 0; {
+		var stoodFor []types.Type
+		for _, typeName := range pending {
+			if typeName.IsAlias() && !slices.Contains(aliases, typeName) {
+				aliases = append(aliases, typeName)
+				stoodFor = append(stoodFor, typesNamed(typeName)...)
+			}
+		}
+		if len(stoodFor) == 0 {
+			break
+		}
+		pending = closureWalkStep(stoodFor, nil, false).typeNames
+	}
+	return aliases
+}
+
+// aliasesOfNode are the aliases node's lines write, and those they stand for in turn (aliasesAmong): its edges' and
+// those of the unexported fields its underlying type writes by name.
+func aliasesOfNode(node *typeNode) []*types.TypeName {
+	return aliasesAmong(withObserved(slices.Clone(node.edges), node.observedTypes))
+}
+
+// aliasLines are the lines of the aliases a line that writes each of written names (aliasesWritten), each saying what
+// the alias stands for.
+func aliasLines(written []types.Type) []string {
+	return linesOfAliases(aliasesWritten(written))
+}
+
+// linesOfAliases are each of aliases' line, which says what it stands for.
+func linesOfAliases(aliases []*types.TypeName) []string {
+	var lines []string
+	for _, alias := range aliases {
+		lines = append(lines, typeNameLine(alias))
 	}
 	return lines
 }
@@ -292,10 +460,10 @@ func kindOf(underlying types.Type) string {
 }
 
 // NamedTypesWritten are the named types and aliases typed names before a closure walk stops at each (directTypeNames),
-// each once, written ` path.Name{digest}`, the digest of its whole lines as a use of its name, its underlying type and
-// its method set reads them (useLines), as the object differential compares a type name (#wcwx8vf): the body
-// differential writes them beside each expression's type (#w72zxtq), so two named types of one name whose layout or
-// method set differ read apart. Empty when typed names none. Each type name's digest is computed once.
+// each once, written ` path.Name{digest}`, the digest of its whole lines as a use of what it declares reads them
+// (useLines), as the object differential compares a type name (#wcwx8vf): the body differential writes them beside
+// each expression's type (#w72zxtq), so two named types of one name whose layout or method set differ read apart.
+// Empty when typed names none. Each type name's digest is computed once.
 func (build *ReadsBuild) NamedTypesWritten(typed types.Type) string {
 	var written strings.Builder
 	for _, typeName := range directTypeNames([]types.Type{typed}, nil).typeNames {
@@ -315,8 +483,7 @@ func (build *ReadsBuild) wholeTypeNameDigest(typeName *types.TypeName) cache.Key
 		}
 		return digest
 	}
-	lines := build.useLines(typeName, build_reads.UseUnderlying)
-	lines = append(lines, methodSetLines(typeName, build.graph.importerSees)...)
+	lines := build.useLines(typeName, build_reads.UseDeclared)
 	parts := make([][]byte, 0, len(lines))
 	for _, line := range lines {
 		parts = append(parts, []byte(line))
@@ -326,28 +493,52 @@ func (build *ReadsBuild) wholeTypeNameDigest(typeName *types.TypeName) cache.Key
 	return digest
 }
 
-// methodSetLines are the methods of typeName's type, and of a pointer to it unless it is an interface, that seen keeps,
-// each by the set it is in, its name, its index through embedded fields, whether it is reached through a pointer, and
-// its own line: what an interface's satisfaction, checked statically, reads of the type, promoted methods included.
-func methodSetLines(typeName *types.TypeName, seen func(*types.Func) bool) []string {
+// methodSetLines are the methods of typeName's type, and of a pointer to it unless it is an interface, that an importer
+// can see, each by the set it is in, its name, its index through embedded fields, whether it is reached through a
+// pointer, and its own line, then what each alias those lines write stands for (aliasLines): what an interface's
+// satisfaction, checked statically, reads of the type, promoted methods included.
+func (build *ReadsBuild) methodSetLines(typeName *types.TypeName) []string {
 	sets := []types.Type{typeName.Type()}
 	if !types.IsInterface(typeName.Type()) {
 		sets = append(sets, types.NewPointer(typeName.Type()))
 	}
 	var lines []string
+	var aliases []*types.TypeName
 	for _, set := range sets {
-		methods := types.NewMethodSet(set)
-		for index := range methods.Len() {
-			selection := methods.At(index)
+		head := "method of " + writtenType(set) + " "
+		for selection := range types.NewMethodSet(set).Methods() {
 			method, isMethod := selection.Obj().(*types.Func)
-			if !isMethod || !seen(method) {
+			if !isMethod || !build.graph.importerSees(method) {
 				continue
 			}
-			lines = append(lines, fmt.Sprintf("method of %s %s at %v indirect %t %s", writtenType(set), method.Name(),
-				selection.Index(), selection.Indirect(), ownRendering(method)))
+			read := build.methodRead(method)
+			lines = append(lines, fmt.Sprintf("%s%s at %v indirect %t %s", head, method.Name(), selection.Index(),
+				selection.Indirect(), read.line))
+			aliases = withEach(aliases, read.aliases)
 		}
 	}
-	return lines
+	return append(lines, linesOfAliases(aliases)...)
+}
+
+// methodRead is what a method set reads of one method: its own line and the aliases that line writes (aliasesWritten).
+type methodRead struct {
+	line    string
+	aliases []*types.TypeName
+}
+
+// methodRead is method's, worked out once for the build: a method of a type many others embed is in each one's set.
+func (build *ReadsBuild) methodRead(method *types.Func) methodRead {
+	known, isKnown := build.methodReads.Load(method)
+	if !isKnown {
+		known, _ = build.methodReads.LoadOrStore(method,
+			methodRead{line: ownRendering(method), aliases: aliasesWritten(rootTypes(method))})
+	}
+	read, isRead := known.(methodRead)
+	if !isRead {
+		// Invariant: methodRead stores only a methodRead.
+		panic(fmt.Sprintf("check: the method read of %s is a %T", method.Name(), known))
+	}
+	return read
 }
 
 // pathOf is object's objectpath in its package, and whether it has one.

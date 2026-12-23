@@ -293,8 +293,7 @@ func agreementLines(build *ReadsBuild, object types.Object) []string {
 	sizes := build.graph.measuredSizes()
 	lines = append(lines, renderedTypeName(typeName, build.graph.importerSees)...)
 	lines = append(lines, directTypeNames(declarationTypes(typeName, build.graph.importerSees), sizes).observed...)
-	for _, kind := range []build_reads.UseKind{build_reads.UseName, build_reads.UseUnderlying,
-		build_reads.UseMethodSet} {
+	for _, kind := range []build_reads.UseKind{build_reads.UseName, build_reads.UseDeclared} {
 		lines = append(lines, build.useLines(object, kind)...)
 	}
 	return lines
@@ -331,7 +330,7 @@ func TestTypesRenderAndDigestAlikeFromSourceAndExportData(test *testing.T) {
 							strings.Join(fromSource, "\n"), strings.Join(fromExport, "\n"))
 					}
 					for _, kind := range []build_reads.UseKind{build_reads.UseWhole, build_reads.UseName,
-						build_reads.UseMember, build_reads.UseUnderlying, build_reads.UseMethodSet} {
+						build_reads.UseMember, build_reads.UseDeclared} {
 						if host.useDigest(sourceObjects[index], kind) != build.useDigest(exportObjects[index], kind) {
 							test.Errorf("%s.%s digests apart as a use of kind %s, its closure written whole:\n"+
 								"source\n%s\nexport data\n%s", path, label, kind,

@@ -18,6 +18,13 @@ import (
 // move can need (useMoved with no destination), and every type expression it cannot place as a declaration holding
 // the type by value. A use recorded wider than it is costs a package a check from source in another build; one
 // recorded narrower restores a stale analysis, so every doubt goes wide.
+//
+// The kinds say what a use reads past a type's own declaration. Beneath them all is a floor no role lowers: every type
+// the type checker gave an expression, whatever its parent does with it, records each type of another package it
+// reaches, through pointers, aliases and unnamed types, as a use of what it declares, its underlying type and its
+// method set (useWalk.reaches). A rule is handed every expression's type and may ask it anything, whether a dropped
+// result is an error or an asserted interface can hold a type, so what a rule can ask of a type never turns on the
+// role (#ecravkb).
 
 // useRole is what the expression's parent does with it, which decides the kind of use its type gets.
 type useRole string
@@ -31,7 +38,7 @@ const (
 	roleExempt useRole = "Exempt"
 
 	// roleUnderlying is a value an operation on its underlying type reads: arithmetic, `len`, an index, a slice, a
-	// receive, a call of a value of a named function type.
+	// receive, a call of a value of a named function type. The floor reads that already (useWalk.reaches).
 	roleUnderlying useRole = "Underlying"
 
 	// roleCompared is a value `==`, `!=` or a switch compares, against a value of other.
@@ -44,7 +51,8 @@ const (
 	roleConverted useRole = "Converted"
 
 	// roleWhole is a value a rule reads the whole type of past what the type checker records: the value a struct
-	// literal copies fields from, which staticcheck's S1016 judges convertible to the literal's type.
+	// literal copies fields from, which staticcheck's S1016 judges convertible to the literal's type, and the struct a
+	// field's address is taken in, whose earlier fields' sizes say where the field sits (staticcheck's SA1027).
 	roleWhole useRole = "Whole"
 
 	// roleTypeArgument is a type argument written, which the instance's own record judges (useWalk.instance).
@@ -103,8 +111,13 @@ type useWalk struct {
 	// seen are the named types of the package's own a walk into them has entered, so a recursive type ends it.
 	seen map[*types.Named]bool
 
+	// constrained are the named types of the package's own a walk of a constraint has entered (deep), and reached every
+	// type whose reach is recorded (reaches), each of them walked once.
+	constrained map[*types.Named]bool
+	reached     map[types.Type]bool
+
 	// wholeOperands are the selectors whose operand a rule reads whole (roleWhole), marked by the literal that holds
-	// them before the walk reaches them.
+	// them, or the `&` that takes their address, before the walk reaches them.
 	wholeOperands map[*ast.SelectorExpr]bool
 
 	// recorder records what each top-level declaration uses as the walk reaches each node of it (#kr1m304), nil when
@@ -150,6 +163,8 @@ func walkUsesKeeping(
 		keepsContexts:   keepsContexts,
 		emptyInterface:  types.Universe.Lookup("any").Type(),
 		seen:            map[*types.Named]bool{},
+		constrained:     map[*types.Named]bool{},
+		reached:         map[types.Type]bool{},
 		wholeOperands:   map[*ast.SelectorExpr]bool{},
 	}
 	if recordsFunctionUses {
@@ -260,6 +275,9 @@ func (walk *useWalk) place(node ast.Node, results *types.Tuple) {
 	case *ast.UnaryExpr:
 		if node.Op == token.AND {
 			walk.set(node.X, roleExempt)
+			if selector, isSelector := ast.Unparen(node.X).(*ast.SelectorExpr); isSelector {
+				walk.wholeOperands[selector] = true
+			}
 		} else {
 			walk.set(node.X, roleUnderlying)
 		}
@@ -736,6 +754,7 @@ func (walk *useWalk) apply(expression ast.Expr) {
 		return
 	}
 	walk.recorder.valueType(typeAndValue.Type)
+	walk.reaches(typeAndValue.Type)
 	if typeAndValue.IsType() {
 		walk.typeExpression(typeAndValue.Type, context)
 		return
@@ -766,11 +785,10 @@ func (walk *useWalk) typeExpression(written types.Type, context useContext) {
 		walk.byValue(written)
 		walk.pointedToByValue(written)
 	case roleAsserted:
-		if named := walk.foreign(written); named != nil {
-			walk.use(named, UseMethodSet)
-			return
+		// A named type is asked its method set, which the floor reads (reaches), and an unnamed one anything it holds.
+		if walk.foreign(written) == nil {
+			walk.deep(written)
 		}
-		walk.deep(written)
 	default:
 		walk.byValue(written)
 	}
@@ -790,9 +808,7 @@ func (walk *useWalk) value(valueType types.Type, context useContext) {
 		return
 	}
 	switch context.role {
-	case roleExempt, roleTypeArgument, roleComponent:
-	case roleUnderlying:
-		walk.underlying(valueType)
+	case roleExempt, roleTypeArgument, roleComponent, roleUnderlying:
 	case roleCompared:
 		walk.compared(valueType, context.other)
 	case roleSized, roleWhole:
@@ -812,21 +828,25 @@ func (walk *useWalk) value(valueType types.Type, context useContext) {
 }
 
 // movedTo records the uses a value of type moved makes going to destination, nil when the walk cannot tell where: a
-// copy of everything it holds by value, and, handed to an interface, the method set the interface asks, or, to an
-// empty interface, which any rule may look through, everything a look through it can reach. A destination the walk
-// cannot see may be an empty interface.
+// copy of everything it holds by value, what the destination declares, and, handed to an empty interface, which any
+// rule may look through, everything a look through it can reach. A destination the walk cannot see may be an empty
+// interface. One it can see is read here whatever it is, since it may be no expression's type: the element of a named
+// slice or channel, a parameter of a named function type or a field. Whether the value may go there at all turns on
+// it, so a build that declares it otherwise may refuse the package, and consistency-no-any asks whether it is an
+// interface.
 //
 // Every move copies, a fresh composite literal's or call's result too: copylocks lets those two pass, but no rule has
 // been shown to read nothing more of a fresh value than of a copied one, so telling them apart would narrow the read
-// on no proof. A non-empty interface is its method set alone because no rule that walks a type's fields walks a
-// value handed to one, which go_language's fieldWalkRows prove by their non-empty interface row: a rule that did would
-// make these moves whole.
+// on no proof. A value handed to a non-empty interface is read no deeper than what its type declares, because no rule
+// that walks a type's fields walks one, which go_language's fieldWalkRows prove by their non-empty interface row: a
+// rule that did would make these moves whole.
 func (walk *useWalk) movedTo(moved types.Type, destination types.Type) {
 	walk.byValue(moved)
 	if destination == nil {
 		walk.reachable(moved)
 		return
 	}
+	walk.reaches(destination)
 	if _, isParameter := destination.(*types.TypeParam); isParameter || !types.IsInterface(destination) {
 		// A type parameter's argument is the instance's to judge (useWalk.instance).
 		return
@@ -837,10 +857,7 @@ func (walk *useWalk) movedTo(moved types.Type, destination types.Type) {
 	interfaceType, isInterface := destination.Underlying().(*types.Interface)
 	if isInterface && interfaceType.Empty() && !types.IsInterface(moved) {
 		walk.reachable(moved)
-		return
 	}
-	walk.methodSet(moved)
-	walk.methodSet(destination)
 }
 
 // compared records the uses a value of type compared makes compared with a value of other: its comparability, unless
@@ -854,18 +871,70 @@ func (walk *useWalk) compared(compared types.Type, other types.Type) {
 	}
 }
 
-// underlying records the operated value's named type of another package, or the one a pointer it is points to, as a
-// use of its underlying type.
-func (walk *useWalk) underlying(operated types.Type) {
-	if named := walk.foreign(operated); named != nil {
-		walk.use(named, UseUnderlying)
+// reaches records what a rule handed typed, the type of an expression, can ask of other packages' types whatever the
+// expression's role: each named type of another package typed is, or reaches through pointers, aliases, unnamed types
+// and type arguments, as a use of what it declares. An alias on the way needs no use of its own: the package either
+// names it, which is a use of its name, or meets it in the line of something it uses, which says what the alias stands
+// for. A named type that is no pointer ends the way: another package's lines are its declaration, with what it
+// promotes, and the package's own is declared by expressions of its own, each walked in turn. What such a type names
+// in its own lines is read only where a role reads it whole, or where a value goes to it (movedTo).
+func (walk *useWalk) reaches(typed types.Type) {
+	switch typed.(type) {
+	case nil, *types.Basic, *types.TypeParam:
+		return
 	}
-}
-
-// methodSet records the named type of another package that typed is, or points to, as a use of its method set.
-func (walk *useWalk) methodSet(typed types.Type) {
-	if named := walk.foreign(typed); named != nil {
-		walk.use(named, UseMethodSet)
+	if walk.reached[typed] {
+		return
+	}
+	walk.reached[typed] = true
+	switch typed := typed.(type) {
+	case *types.Alias:
+		for argument := range typed.TypeArgs().Types() {
+			walk.reaches(argument)
+		}
+		walk.reaches(typed.Rhs())
+	case *types.Named:
+		if walk.isForeign(typed) {
+			walk.use(typed, UseDeclared)
+			// A named pointer declares nothing of its own to ask: a selector and a rule both look through it.
+			if pointer, isPointer := typed.Underlying().(*types.Pointer); isPointer {
+				walk.reaches(pointer)
+			}
+		}
+		for argument := range typed.TypeArgs().Types() {
+			walk.reaches(argument)
+		}
+	case *types.Pointer:
+		walk.reaches(typed.Elem())
+	case *types.Slice:
+		walk.reaches(typed.Elem())
+	case *types.Array:
+		walk.reaches(typed.Elem())
+	case *types.Chan:
+		walk.reaches(typed.Elem())
+	case *types.Map:
+		walk.reaches(typed.Key())
+		walk.reaches(typed.Elem())
+	case *types.Tuple:
+		for variable := range typed.Variables() {
+			walk.reaches(variable.Type())
+		}
+	case *types.Signature:
+		// A type parameter's constraint is read whole where its generic is declared or instantiated (deep).
+		walk.reaches(typed.Params())
+		walk.reaches(typed.Results())
+	case *types.Struct:
+		for field := range typed.Fields() {
+			walk.reaches(field.Type())
+		}
+	case *types.Interface:
+		for method := range typed.ExplicitMethods() {
+			walk.reaches(method.Type())
+		}
+		for embedded := range typed.EmbeddedTypes() {
+			// A union, which nothing here enters, sits only in a constraint, read whole as a signature's is.
+			walk.reaches(embedded)
+		}
 	}
 }
 
@@ -951,14 +1020,14 @@ func lookThrough(looked types.Type, reader looker) {
 	}
 }
 
-// looksInto records named, a named type a look reached, when another package declares it, as a use of the type whole,
-// or, a named interface, of its method set, and reports whether the look goes on into its declaration: never into
-// another package's, and into each of the package's own once a walk (seen), which also ends a recursive type.
+// looksInto records named, a named type a look reached, when another package declares it and it is no interface, as a
+// use of the type whole, and reports whether the look goes on into its declaration: never into another package's, and
+// into each of the package's own once a walk (seen), which also ends a recursive type.
 func (walk *useWalk) looksInto(named *types.Named) bool {
 	if walk.isForeign(named) {
-		if types.IsInterface(named) {
-			walk.use(named, UseMethodSet)
-		} else {
+		// An interface is read for what it declares, which the floor has read of it already (reaches): the look goes
+		// through the value's own type and the package's own declarations, each an expression's.
+		if !types.IsInterface(named) {
 			walk.use(named, UseWhole)
 		}
 		return false
@@ -972,12 +1041,17 @@ func (walk *useWalk) looksInto(named *types.Named) bool {
 
 // deep records every named type of another package reached may reach, through every kind of type, signatures and
 // interfaces included, as a use of the type whole: what a constraint, or an unnamed type asserted, asks of a type is
-// any of it.
+// any of it. A named type of the package's own is entered as its generic declares it, once a walk (constrained): a
+// constraint C declared as f.C asks every type f.C's declaration reaches, where C's own names f.C alone. Entered an
+// instance at a time, one that holds a larger instance of itself would never end.
 func (walk *useWalk) deep(reached types.Type) {
 	switch reached := types.Unalias(reached).(type) {
 	case *types.Named:
 		if walk.isForeign(reached) {
 			walk.use(reached, UseWhole)
+		} else if generic := reached.Origin(); generic.Obj().Pkg() != nil && !walk.constrained[generic] {
+			walk.constrained[generic] = true
+			walk.deep(generic.Underlying())
 		}
 		for argument := range reached.TypeArgs().Types() {
 			walk.deep(argument)
@@ -1047,15 +1121,15 @@ func (walk *useWalk) instance(identifier *ast.Ident, instance types.Instance) {
 }
 
 // typeArgument records what a constraint can ask of argument, a type argument: of a named type of another package, all
-// of it, or, for an interface, its method set; of a pointer to one, the method set, since a pointer is comparable and
-// its own core type; of an unnamed struct or array, its comparability through what it holds by value; and of an
-// unnamed interface, everything it reaches.
+// of it, or, for an interface, what it declares; of a pointer to one, what the type declares, since a pointer is
+// comparable and its own core type; of an unnamed struct or array, its comparability through what it holds by value;
+// and of an unnamed interface, everything it reaches.
 func (walk *useWalk) typeArgument(argument types.Type) {
 	switch argument := types.Unalias(argument).(type) {
 	case *types.Named:
 		if walk.isForeign(argument) {
 			if types.IsInterface(argument) {
-				walk.use(argument, UseMethodSet)
+				walk.use(argument, UseDeclared)
 			} else {
 				walk.use(argument, UseWhole)
 			}
@@ -1064,7 +1138,7 @@ func (walk *useWalk) typeArgument(argument types.Type) {
 			walk.typeArgument(nested)
 		}
 	case *types.Pointer:
-		walk.methodSet(argument)
+		walk.reaches(argument)
 	case *types.Struct, *types.Array:
 		walk.byValue(argument)
 	case *types.Interface:

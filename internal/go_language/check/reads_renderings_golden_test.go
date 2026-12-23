@@ -64,11 +64,11 @@ func readsRenderingLines(test *testing.T) []string {
 			lines = append(lines, closureBlocks(objectName(object),
 				closureBlock{digest: hex.EncodeToString(measuredDigest[:]), lines: closureRendering(object, sizes)},
 				closureBlock{digest: hex.EncodeToString(wholeDigest[:]), lines: closureRendering(object, nil)})...)
-			// What each kind of use reads of the object (#mjdf7ah): a type name's name, underlying type and method set,
-			// and anything else's own line, which a selection's member is judged by too.
+			// What each kind of use reads of the object (#mjdf7ah): a type name's name and what it declares, and
+			// anything else's own line, which a selection's member is judged by too.
 			kinds := []build_reads.UseKind{build_reads.UseMember}
 			if _, isTypeName := object.(*types.TypeName); isTypeName {
-				kinds = []build_reads.UseKind{build_reads.UseName, build_reads.UseUnderlying, build_reads.UseMethodSet}
+				kinds = []build_reads.UseKind{build_reads.UseName, build_reads.UseDeclared}
 			}
 			for _, kind := range kinds {
 				digest := measured.useDigest(object, kind)

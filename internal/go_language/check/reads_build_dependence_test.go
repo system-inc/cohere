@@ -51,7 +51,12 @@ var dependenceFiles = map[string]string{
 	"o/o.go": "package o\n\ntype Other struct{}\n",
 	"m/m.go": "package m\n\nimport (\n\t\"example.com/dependence/e\"\n\t\"example.com/dependence/o\"\n)\n\n" +
 		"type Sizer struct {\n\te.Base\n\to.Other\n}\n",
-	"a/a.go": "package a\n\nimport \"example.com/dependence/s1\"\n\ntype Count = s1.Inner\n",
+	"a/a.go": "package a\n\nimport \"example.com/dependence/s1\"\n\ntype Count = s1.Inner\n\n" +
+		"func Total() Count { return Count{} }\n\ntype Tally struct{ Held Count }\n\n" +
+		"type Constrained[Value interface{ Get() Count }] struct{}\n\n" +
+		"type Empty struct{}\n\ntype Beside struct {\n\tEmpty\n\theld Count\n}\n\n" +
+		"type Getter struct{}\n\nfunc (Getter) Get() Count { return Count{} }\n\n" +
+		"type Getting struct{ Getter }\n\ntype Holding struct{ Tally }\n",
 	"hide/hide.go": "package hide\n\nimport \"example.com/dependence/s1\"\n\n" +
 		"func Hide() struct{ inner s1.Inner } { return struct{ inner s1.Inner }{} }\n",
 	"r/r.go": "package r\n\ntype L interface{ Alpha() }\n",
@@ -245,16 +250,25 @@ func TestADependenceSetHoldsWhatAWholeUseReachesPastTheDirectImports(test *testi
 	}
 }
 
-// Each kind of read reaches what its verdict reads, and no more: a member its owner alone, though its signature names
-// s2's Outer, and in a package with assembly files, whose every read is judged by its closure, all that Outer reaches;
-// a method set and a selection every package of a type embedded in the receiver, o's Other too, which declares nothing
-// of the name but could shadow it, or make it ambiguous, in another build; an alias the type it ends at; a member's own
-// line the type of an unexported field it renders by its properties, and a node's the same; an interface's method the
-// package of the interface it embeds, whose methods decide its objectpath; a fact read its owner, and an object's fact
-// its object's counterpart; a Scope lookup its path, its answer's closure and the import closure's membership, a
-// Closure lookup the membership and its found answer's closure, or its path as unfound, a PackageName lookup the
-// membership alone; a Deprecated lookup its path's own facts. A fact read and a lookup are each added to a user that
-// imports o and reads nothing, so the set is what that read adds.
+// usesOfA adds to a user's reads one use of kind of what a, the package whose Count is an alias of s1's Inner, declares
+// as name.
+func usesOfA(name string, kind build_reads.UseKind) func(*testing.T, dependenceWorld, *build_reads.Reads) {
+	return func(_ *testing.T, host dependenceWorld, reads *build_reads.Reads) {
+		reads.AddUse(host.packages[dependencePath("a")].Scope().Lookup(name), kind)
+	}
+}
+
+// Each kind of read reaches what its verdict reads, and no more: a member its owner, and s2, whose Outer its signature
+// names, which reads what Outer declares and never s1, whose Inner Outer holds, and in a package with assembly files,
+// whose every read is judged by its closure, all that Outer reaches; a method set and a selection every package of a
+// type embedded in the receiver, o's Other too, which declares nothing of the name but could shadow it, or make it
+// ambiguous, in another build; an alias, and a member or a declaration whose line writes one, the type it ends at; a
+// member's own line the type of an unexported field it renders by its properties, and a node's the same; an
+// interface's method the package of the interface it embeds, whose methods decide its objectpath; a fact read its
+// owner, and an object's fact its object's counterpart; a Scope lookup its path, its answer's closure and the import
+// closure's membership, a Closure lookup the membership and its found answer's closure, or its path as unfound, a
+// PackageName lookup the membership alone; a Deprecated lookup its path's own facts. A fact read and a lookup are each
+// added to a user that imports o and reads nothing, so the set is what that read adds.
 func TestEachKindOfReadReachesWhatItsVerdictReads(test *testing.T) {
 	test.Parallel()
 
@@ -265,13 +279,34 @@ func TestEachKindOfReadReachesWhatItsVerdictReads(test *testing.T) {
 		read     func(test *testing.T, host dependenceWorld, reads *build_reads.Reads)
 		want     []string
 	}{
-		{name: "a member", user: "member", want: []string{"h"}},
+		{name: "a member", user: "member", want: []string{"h", "s2"}},
 		{name: "a member of a package with assembly files", user: "member", assembly: true,
 			want: []string{"h", "s1", "s2"}},
 		{name: "a method set through embedded types", user: "methodSet", want: []string{"e", "m", "o"}},
 		{name: "a selection through embedded types", user: "selection", want: []string{"e", "m", "o"}},
 		{name: "an alias's name", user: "alias", want: []string{"a", "s1"}},
-		{name: "a member's observed field", user: "observedMember", want: []string{"hide", "s1"}},
+		{
+			name: "a member whose line writes an alias", user: "blank", want: []string{"a", "s1"},
+			read: usesOfA("Total", build_reads.UseMember),
+		},
+		{name: "a declaration whose line writes an alias", user: "blank", want: []string{"a", "s1"},
+			read: usesOfA("Tally", build_reads.UseDeclared)},
+		{name: "a name whose constraint writes an alias", user: "blank", want: []string{"a", "s1"},
+			read: usesOfA("Constrained", build_reads.UseName)},
+		{name: "a type that embeds another whose unexported field writes an alias", user: "blank",
+			want: []string{"a", "s1"}, read: usesOfA("Beside", build_reads.UseDeclared)},
+		{name: "a promoted method that writes an alias", user: "blank", want: []string{"a", "s1"},
+			read: usesOfA("Getting", build_reads.UseDeclared)},
+		{name: "a promoted field that writes an alias", user: "blank", want: []string{"a", "s1"},
+			read: usesOfA("Holding", build_reads.UseDeclared)},
+		{
+			name: "a member's observed field",
+			user: "blank",
+			read: func(_ *testing.T, host dependenceWorld, reads *build_reads.Reads) {
+				reads.AddUse(host.packages[dependencePath("hide")].Scope().Lookup("Hide"), build_reads.UseMember)
+			},
+			want: []string{"hide", "s1"},
+		},
 		{name: "a node's observed field", user: "observedNode", want: []string{"s1", "s2"}},
 		{name: "an interface's method by its objectpath", user: "interfaceMethod", want: []string{"g", "h"}},
 		{
@@ -554,10 +589,26 @@ func TestASetReadsTheReachOfTypesAnotherSetWalkedFirst(test *testing.T) {
 	}
 }
 
+// methodOfGet is the method named name of the unnamed interface h's Get returns in world.
+func methodOfGet(test *testing.T, world dependenceWorld, name string) types.Object {
+	test.Helper()
+
+	get, isFunction := world.packages[dependencePath("h")].Scope().Lookup("Get").(*types.Func)
+	if !isFunction {
+		test.Fatal("h declares no function Get")
+	}
+	method, _, _ := types.LookupFieldOrMethod(get.Signature().Results().At(0).Type(), false, get.Pkg(), name)
+	if method == nil {
+		test.Fatalf("what Get returns has no method %s", name)
+	}
+	return method
+}
+
 // The set is sound by the verdict itself: a build that changes a package outside user's set, x on linux, keeps
 // TypesHold holding on user, and one that changes a package inside it, s1 on freebsd, fails it. The interface method's
-// set holds g, whose Named gains a method on windows that moves Done's objectpath, and the verdict fails there with
-// nothing else of the fixture changed: the counterpart reads g, which its owner h does not declare.
+// set holds g, whose Named gains a method on windows, which the interface's own type reads. It moves Done's objectpath
+// too, so a use of Done alone fails there with nothing else of the fixture changed: the counterpart reads g, which its
+// owner h does not declare.
 func TestAChangeOutsideTheSetKeepsTheVerdictAndOneInsideFailsIt(test *testing.T) {
 	test.Parallel()
 
@@ -567,14 +618,22 @@ func TestAChangeOutsideTheSetKeepsTheVerdictAndOneInsideFailsIt(test *testing.T)
 		goos    string
 		changed string
 		want    string
+		read    func(reads *build_reads.Reads)
 	}{
-		{"copied", "linux", "x", ""},
-		{"copied", "freebsd", "s1", "T object " + dependencePath("s2") + ".Outer renders differently"},
-		{"interfaceMethod", "linux", "x", ""},
-		{"interfaceMethod", "windows", "g", "T object " + dependencePath("h") + ".Done: the build's " +
-			dependencePath("h") + " has no Get.RA0.M0"},
+		{"copied", "linux", "x", "", nil},
+		{"copied", "freebsd", "s1", "T object " + dependencePath("s2") + ".Outer renders differently", nil},
+		{"interfaceMethod", "linux", "x", "", nil},
+		{"interfaceMethod", "windows", "g", "T object " + dependencePath("g") +
+			".Named: what it declares differs", nil},
+		{"blank", "windows", "g", "T object " + dependencePath("h") + ".Done: the build's " +
+			dependencePath("h") + " has no Get.RA0.M0", func(reads *build_reads.Reads) {
+			reads.AddUse(methodOfGet(test, host, "Done"), build_reads.UseMember)
+		}},
 	} {
 		restoring := dependenceRestoring(test, host, step.user)
+		if step.read != nil {
+			step.read(restoring.Reads)
+		}
 		set := host.memo.Dependence(restoring)
 		built := dependenceBuild(test, step.goos)
 		changed := dependencePath(step.changed)

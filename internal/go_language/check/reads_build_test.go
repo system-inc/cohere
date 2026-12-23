@@ -213,7 +213,7 @@ func TestATypeReadHoldsOnlyWhenEveryObjectRendersAlikeInTheBuild(test *testing.T
 	}{
 		{"stable", ""},
 		{"handle", "T object " + verdictPlatform + ".Handle renders differently"},
-		{"method", "T object " + verdictPlatform + ".Shared renders differently"},
+		{"method", "T object " + verdictPlatform + ".Shared: what it declares differs"},
 		{"name", "T object " + verdictPlatform + ".Name: its own line differs"},
 		{"darwin", "T object " + verdictPlatform + ".OnlyDarwin: the build's " + verdictPlatform +
 			" has no OnlyDarwin"},
