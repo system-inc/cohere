@@ -27,6 +27,7 @@ const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
 var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// A site outside every type parameter's scope is passed by only while no-unsafe-return is on for every linted file
 	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off.
 	Guards: []string{noIndexedAccessWriteGuard},

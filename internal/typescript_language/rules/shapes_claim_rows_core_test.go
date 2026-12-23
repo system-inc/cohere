@@ -1,8 +1,20 @@
 package rules
 
-// coreShapesClaimRows are the core rules' rows. Each asks whether a global is the environment's, which it is while
-// every declaration of it sits in a declaration file.
+// coreShapesClaimRows are the core rules' rows. All but the first ask whether a global is the environment's, which it
+// is while every declaration of it sits in a declaration file.
 var coreShapesClaimRows = []shapesClaimRow{
+	// Only a variable something declares is judged, and a script in another file can declare it.
+	{
+		rule: "require-atomic-updates",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"Counter.ts":    "declare const shop: string;\n// How many orders came in.\nlet orderCount = 0;\n",
+			"Caller.ts": "export async function count(next: Promise<number>): Promise<void> {\n" +
+				"\torderCount += await next;\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{"Counter.ts": "declare const shop: string;\n"},
+	},
 	{
 		rule: "id-denylist",
 		files: map[string]string{

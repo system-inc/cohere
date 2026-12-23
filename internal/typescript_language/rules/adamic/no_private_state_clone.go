@@ -149,6 +149,7 @@ var NoPrivateStateClone = rule.Rule[rule.NoOptions]{
 	// whether a declaration is lib's, and the module resolution whether it is an installed package's.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {

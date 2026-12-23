@@ -112,9 +112,9 @@ var UnboundMethod = rule.Rule[UnboundMethodOptions]{
 	// Every finding is decided by resolving a property to its declaration, so there is no syntactic
 	// subset of this rule that could run without the checker.
 	NeedsTypeChecker: true,
-	// TypeReachContents, the default: whether a function reads `this` is read from its body, which may be an
-	// imported file's (readsThis), so a change to that body must reach the findings' key.
-	TypeReach: rule.TypeReachContents,
+	// Whether a function reads `this` is read from its body, which may be an imported file's (readsThis), by its nodes,
+	// which that file's shape holds.
+	TypeReach: rule.TypeReachShapes,
 
 	// Compiler options and the default library, through type_checking's builtin and specifier helpers.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,

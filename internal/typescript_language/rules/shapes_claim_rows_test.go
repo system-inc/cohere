@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -24,6 +25,8 @@ type shapesClaimRow struct {
 	// option is the rule's one option element as JSON, or the whole list for a rule that takes one, empty for a bare
 	// severity.
 	option string
+	// worker is the file a Cloudflare worker of the project starts from, empty for a project with none.
+	worker string
 	// edited is the files the edit writes, by name. The judged file is never one of them.
 	edited map[string]string
 }
@@ -36,7 +39,9 @@ var shapesClaimRows = slices.Concat(
 	baseShapesClaimRows,
 	coreShapesClaimRows,
 	nexusShapesClaimRows,
+	nexusFingerprintedShapesClaimRows,
 	reactShapesClaimRows,
+	structureShapesClaimRows,
 	typescriptShapesClaimRows,
 )
 
@@ -61,19 +66,46 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 			if _, editsTheJudged := row.edited[row.judged]; editsTheJudged {
 				test.Fatal("the edit writes the judged file, so it says nothing of what the rule reads in another")
 			}
-			bound := entry.Unconfigured
-			if row.option != "" {
-				configured, bindError := entry.Bind([]byte(row.option), rule.OptionsBase{})
+			// A rule that reads where its project sits is bound there, a bare severity too, as a run binds it.
+			bindAt := func(directory string) rule.Bound {
+				if row.option == "" && entry.Arity != rule.OptionArityAt {
+					return entry.Unconfigured
+				}
+				base := rule.OptionsBase{ProjectRoot: directory}
+				if row.worker != "" {
+					base.Workers = []workerd.Worker{{
+						Configuration: directory + "/wrangler.toml",
+						Entry:         directory + "/" + row.worker,
+					}}
+				}
+				bound, bindError := entry.Bind([]byte(row.option), base)
 				if bindError != nil {
 					test.Fatal(bindError)
 				}
-				bound = configured
+				return bound
 			}
 
 			edited := maps.Clone(row.files)
 			maps.Copy(edited, row.edited)
-			before := findingsWritten(rule_testing.RunTypedVerbatimFilesBound(test, bound, row.files, row.judged))
-			after := findingsWritten(rule_testing.RunTypedVerbatimFilesBound(test, bound, edited, row.judged))
+			// The fixture's folder is named for its files, so a message that names it differs after any edit at
+			// all. The harness binds the rule again in the folder of each project it derives from this one, so
+			// each is left out.
+			written := func(files map[string]string) string {
+				var folders []string
+				result := rule_testing.RunTypedVerbatimFilesBoundAt(test, func(directory string) rule.Bound {
+					folders = append(folders, directory)
+					return bindAt(directory)
+				}, files, row.judged)
+				if len(folders) == 0 {
+					test.Fatal("the rule was bound in no folder, so what a message says of it can't be left out")
+				}
+				found := findingsWritten(result)
+				for _, folder := range folders {
+					found = strings.ReplaceAll(found, folder, "<fixture>")
+				}
+				return found
+			}
+			before, after := written(row.files), written(edited)
 			if before == after {
 				test.Errorf("the edit to another file changed nothing it found, so the row never reached what the "+
 					"rule reads there:\n%s", before)

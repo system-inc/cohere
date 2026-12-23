@@ -2,6 +2,59 @@ package rules
 
 // nexusShapesClaimRows are the nexus plugin's rows.
 var nexusShapesClaimRows = []shapesClaimRow{
+	// A key another file's type declares is named there, and one its type only allows is named here.
+	{
+		rule: "nexus/consistency-no-abbreviated-identifier",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface OrderType {\n\tmsg: string;\n}\n",
+			"Caller.ts": "import type { OrderType } from './Order';\n" +
+				"export const order: OrderType = { msg: 'late' };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport type OrderType = Record<string, string>;\n",
+		},
+	},
+	// A field starts from a name when the name holds a schema, which the file that declares it says.
+	{
+		rule: "nexus/consistency-require-schema-field-by-reference",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/schema/SchemaInterface.ts": "export const shop = 'corner';\n" +
+				"// What every schema is.\nexport interface SchemaInterface<Output> {\n" +
+				"\tdecode(value: unknown): Output;\n}\n",
+			"libraries/nexus/source/schema/Schema.ts": "import type { SchemaInterface } from " +
+				"'@nexus/source/schema/SchemaInterface';\n// What a request holds.\n" +
+				"export declare function input(fields: Record<string, SchemaInterface<unknown>>): " +
+				"SchemaInterface<unknown>;\n",
+			"Post.ts": "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+				"// A post's title.\nexport interface Title extends SchemaInterface<string> {\n" +
+				"\tshort(): SchemaInterface<string>;\n}\nexport declare const title: Title;\n",
+			"Caller.ts": "import * as Schema from '@nexus/source/schema/Schema';\nimport { title } from './Post';\n" +
+				"export const PostInputSchema = Schema.input({ title: title.short() });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Post.ts": "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+				"export interface Title {\n\tshort(): SchemaInterface<string>;\n}\n" +
+				"export declare const title: Title;\n",
+		},
+	},
+	// A call is the platform's fetch when only declaration files declare it, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-require-response-status-check",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"Platform.ts": "export const shop = 'corner';\n// The shop's own, which throws on an error status.\n" +
+				"declare global {\n\tfunction fetch(address: string): Promise<Response>;\n}\n",
+			"Caller.ts": "import { shop } from './Platform';\n" +
+				"export async function load(): Promise<unknown> {\n\tconst response = await fetch(shop);\n" +
+				"\treturn response.json();\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{"Platform.ts": "export const shop = 'corner';\n"},
+	},
 	// A member typed by reference to another's takes the kind the other's declaration gives it, a state or an option.
 	{
 		rule: "nexus/consistency-require-boolean-name",
@@ -158,6 +211,287 @@ var nexusShapesClaimRows = []shapesClaimRow{
 		judged: "Query.ts",
 		edited: map[string]string{
 			"Customer.ts": "declare const customer: string;\nconst escapedName = customer.trim();\n",
+		},
+	},
+	// A binding only its own function writes keeps the path still, and a `let` another file declares may change at any
+	// moment.
+	{
+		rule: "nexus/concurrency-no-check-then-write",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the caller uses.\n" +
+				"declare module \"node:fs\" {\n\texport function existsSync(path: string): boolean;\n" +
+				"\texport function writeFileSync(path: string, data: string): void;\n}\n",
+			"Folder.ts": "export const shop = 'corner';\n// Where its photos are kept.\n" +
+				"export const folder: string = 'photos';\n",
+			"Caller.ts": "import { existsSync, writeFileSync } from 'node:fs';\nimport { folder } from './Folder';\n" +
+				"export function save(photo: string): void {\n\tlet index = 0;\n" +
+				"\twhile (existsSync(`${folder}/${index}.png`)) {\n\t\tindex++;\n\t}\n" +
+				"\twriteFileSync(`${folder}/${index}.png`, photo);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Folder.ts": "export const shop = 'corner';\nexport let folder: string = 'photos';\n",
+		},
+	},
+	// Two functions share a store when one file declares both, wherever the caller imports them from.
+	{
+		rule: "nexus/concurrency-no-lost-update",
+		files: map[string]string{
+			"Writer.ts": "export const desk = 'back';\n// Another store's.\n" +
+				"export declare function updateSettings(name: string, settings: { count: number }): void;\n",
+			"Settings.ts": "export const shop = 'corner';\n// How the shop is set up.\n" +
+				"export declare function getSettings(name: string): Promise<{ count: number }>;\n" +
+				"export declare function updateSettings(name: string, settings: { count: number }): void;\n",
+			"Caller.ts": "import { getSettings, updateSettings } from './Settings';\n" +
+				"export async function add(name: string, opening: Promise<void>): Promise<void> {\n" +
+				"\tconst settings = await getSettings(name);\n\tawait opening;\n" +
+				"\tupdateSettings(name, { count: settings.count + 1 });\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Settings.ts": "export const shop = 'corner';\n" +
+				"export declare function getSettings(name: string): Promise<{ count: number }>;\n" +
+				"export { updateSettings } from './Writer';\n",
+		},
+	},
+	// A getter computes, so a local that holds what it gave is no alias, and the class that declares it says so.
+	{
+		rule: "nexus/consistency-no-property-alias",
+		files: map[string]string{
+			"Account.ts": "export const shop = 'corner';\n// Who is signed in.\n" +
+				"export class Account {\n\treadonly email: string = 'ada';\n}\n",
+			"Caller.ts": "import type { Account } from './Account';\n" +
+				"export function read(account: Account): string {\n\tconst email = account.email;\n" +
+				"\treturn email;\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Account.ts": "export const shop = 'corner';\n" +
+				"export class Account {\n\tget email(): string {\n\t\treturn 'ada';\n\t}\n}\n",
+		},
+	},
+	// A key another file's type declares is named there, and one its type only allows is named here.
+	{
+		rule: "nexus/consistency-no-replaced-word",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface OrderType {\n\tfetch: string;\n}\n",
+			"Caller.ts": "import type { OrderType } from './Order';\n" +
+				"export const order: OrderType = { fetch: 'late' };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport type OrderType = Record<string, string>;\n",
+		},
+	},
+	// A member the implemented interface declares is named there, and one it doesn't is named here.
+	{
+		rule: "nexus/consistency-no-uppercase-initialism",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface Order {\n\tuserID?: string;\n}\n",
+			"Caller.ts": "import type { Order } from './Order';\n" +
+				"export class PaperOrder implements Order {\n\tcustomer = 'ada';\n\tuserID = 'ada';\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport interface Order {\n\tcustomer?: string;\n}\n",
+		},
+	},
+	// A method the implemented interface declares is named there, and one it doesn't is named here.
+	{
+		rule: "nexus/consistency-require-identifier-casing",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
+				"export interface Order {\n\tplace_order?(): void;\n}\n",
+			"Caller.ts": "import type { Order } from './Order';\n" +
+				"export class PaperOrder implements Order {\n\tcustomer = 'ada';\n\tplace_order(): void {}\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport interface Order {\n\tcustomer?: string;\n}\n",
+		},
+	},
+	// A literal's spelling is an outside system's when the property it types is one's too, by the name of the interface
+	// that declares it, here inside another file's function.
+	{
+		rule: "nexus/consistency-require-pascal-case-string-literal",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// Places an order.\nexport function place() {\n" +
+				"\tinterface PlacedExternalInterface {\n\t\tstatus: 'open';\n\t}\n" +
+				"\tconst placed: PlacedExternalInterface = { status: 'open' };\n\treturn placed;\n}\n",
+			"Caller.ts": "import type { place } from './Order';\n" +
+				"export type OrderType = ReturnType<typeof place> & { status: 'open' };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport function place() {\n" +
+				"\tinterface PlacedInterface {\n\t\tstatus: 'open';\n\t}\n" +
+				"\tconst placed: PlacedInterface = { status: 'open' };\n\treturn placed;\n}\n",
+		},
+	},
+	// A name says a time when it holds a number, which the value it starts from gives it.
+	{
+		rule: "nexus/consistency-require-time-unit",
+		files: map[string]string{
+			"Oven.ts":   "export const shop = 'corner';\n// How long it bakes.\nexport declare const baking: number;\n",
+			"Caller.ts": "import { baking } from './Oven';\nexport const timeout = baking;\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Oven.ts": "export const shop = 'corner';\nexport declare const baking: string;\n",
+		},
+	},
+	// A parameter is a callback when its type can be called, which the file that declares the type says.
+	{
+		rule: "nexus/correctness-no-callback-in-parse-try",
+		files: map[string]string{
+			"Handler.ts": "export const shop = 'corner';\n// Hears each order.\n" +
+				"export type HandlerType = (order: unknown) => void;\n",
+			"Caller.ts": "import type { HandlerType } from './Handler';\n" +
+				"export function read(line: string, onOrder: HandlerType): void {\n\ttry {\n" +
+				"\t\tonOrder(JSON.parse(line));\n\t} catch {\n\t\treturn;\n\t}\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Handler.ts": "export const shop = 'corner';\nexport type HandlerType = any;\n",
+		},
+	},
+	// An assertion names a particular control by the type its alias stands for, in the file that declares it.
+	{
+		rule: "nexus/correctness-no-global-listener-target-assertion",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"Field.ts": "export const shop = 'corner';\n// Where a note is typed.\n" +
+				"export type FieldType = HTMLTextAreaElement;\n",
+			"Caller.ts": "import type { FieldType } from './Field';\n" +
+				"document.addEventListener('keydown', (event) => {\n" +
+				"\tconst field = event.target as FieldType;\n\tfield.focus();\n});\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Field.ts": "export const shop = 'corner';\nexport type FieldType = HTMLElement;\n",
+		},
+	},
+	// A call writes when the body of the function it calls does, read in the file that declares it.
+	{
+		rule: "nexus/correctness-no-process-exit-after-output",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the callers use.\ndeclare namespace NodeJS {\n" +
+				"\tinterface WriteStream {\n\t\twrite(text: string): boolean;\n\t}\n" +
+				"\tinterface Process {\n\t\tstdout: WriteStream;\n\t\texit(code?: number): never;\n\t}\n}\n" +
+				"declare var process: NodeJS.Process;\n",
+			"Help.ts": "export const shop = 'corner';\n// Says when the shop is open.\n" +
+				"export function showHelp(): void {\n\tprocess.stdout.write('Open at nine.');\n}\n",
+			"Caller.ts": "import { showHelp } from './Help';\n" +
+				"export function main(): void {\n\tshowHelp();\n\tprocess.exit(0);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Help.ts": "export const shop = 'corner';\nexport function showHelp(): void {}\n",
+		},
+	},
+	// A method the project also declares may do more than the library's, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-test-on-global-regex",
+		files: map[string]string{
+			"Shelf.ts": "export const shop = 'corner';\n// The shelf by the door.\nexport const shelf = 'A1';\n",
+			"Caller.ts": "import { shelf } from './Shelf';\nconst pattern = /[A-Z]1/g;\n" +
+				"export function isShelf(): boolean {\n\treturn pattern.test(shelf);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shelf.ts": "export const shop = 'corner';\nexport const shelf = 'A1';\n" +
+				"declare global {\n\tinterface RegExp {\n\t\ttest(text: string): boolean;\n\t}\n}\n",
+		},
+	},
+	// A timer is the platform's when only declaration files declare it, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-uncleared-race-timeout",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"Wait.ts": "export const shop = 'corner';\n// How long an order may take.\n" +
+				"export const wait = 1000;\n",
+			"Caller.ts": "import { wait } from './Wait';\n" +
+				"export function load(order: Promise<string>): Promise<string> {\n\treturn Promise.race([\n" +
+				"\t\torder,\n\t\tnew Promise<string>((_resolve, reject) => {\n" +
+				"\t\t\tsetTimeout(() => reject(new Error('late')), wait);\n\t\t}),\n\t]);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Wait.ts": "export const shop = 'corner';\nexport const wait = 1000;\n" +
+				"declare global {\n\tfunction setTimeout(run: () => void, milliseconds: number): number;\n}\n",
+		},
+	},
+	// A method the project also declares may read the collection, so every declaration's file is asked for.
+	{
+		rule: "nexus/correctness-no-write-only-collection",
+		files: map[string]string{
+			"Names.ts": "export const shop = 'corner';\n// Who has ordered.\nexport const names = ['ada'];\n",
+			"Caller.ts": "import { names } from './Names';\nexport function visit(): void {\n" +
+				"\tconst seen: string[] = [];\n\tfor (const name of names) {\n\t\tseen.push(name);\n\t}\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Names.ts": "export const shop = 'corner';\nexport const names = ['ada'];\n" +
+				"declare global {\n\tinterface Array<T> {\n\t\tpush(...items: T[]): number;\n\t}\n}\n",
+		},
+	},
+	// A listener is for `'error'` by the type of the name it is given, which the file that declares the name gives.
+	{
+		rule: "nexus/correctness-require-child-process-error-listener",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the caller uses.\ndeclare module \"node:child_process\" {\n" +
+				"\tinterface ChildProcess {\n\t\ton(event: string, listener: () => void): this;\n\t}\n" +
+				"\texport function spawn(command: string): ChildProcess;\n}\n",
+			"Event.ts": "export const shop = 'corner';\n// What the shop listens for.\nexport const heard = 'exit';\n",
+			"Caller.ts": "import { spawn } from 'node:child_process';\nimport { heard } from './Event';\n" +
+				"export function print(done: () => void): void {\n\tconst printer = spawn('lp');\n" +
+				"\tprinter.on(heard, done);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Event.ts": "export const shop = 'corner';\nexport const heard = 'error';\n",
+		},
+	},
+	// A stream is a pipe by the type of the value `stdio` is given, which the file that declares the value gives.
+	{
+		rule: "nexus/correctness-require-drained-child-output",
+		files: map[string]string{
+			"Node.d.ts": "// The slice of Node the caller uses.\ndeclare module \"node:child_process\" {\n" +
+				"\tinterface ChildProcess {\n\t\ton(event: string, listener: () => void): this;\n\t}\n" +
+				"\texport function spawn(command: string, options?: { stdio?: string }): ChildProcess;\n}\n",
+			"Output.ts": "export const shop = 'corner';\n// Where the printer's words go.\n" +
+				"export const output = 'pipe';\n",
+			"Caller.ts": "import { spawn } from 'node:child_process';\nimport { output } from './Output';\n" +
+				"export function print(done: () => void): void {\n" +
+				"\tconst printer = spawn('lp', { stdio: output });\n\tprinter.on('close', done);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Output.ts": "export const shop = 'corner';\nexport const output = 'ignore';\n",
+		},
+	},
+	// A query's text is known when its type is one string literal, which the file that declares it gives.
+	{
+		rule: "nexus/correctness-require-literal-graphql",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/protocols/graphql/GraphQlDocument.ts": "export const shop = 'corner';\n" +
+				"// What every project's gql is.\nexport interface GraphQlTagInterface {\n" +
+				"\t(source: string): string;\n\treadonly fragment: (source: string) => string;\n}\n",
+			"Orders.ts": "import type { GraphQlTagInterface } from " +
+				"'@nexus/source/protocols/graphql/GraphQlDocument';\n// The shop's own.\n" +
+				"export declare const gql: GraphQlTagInterface;\n" +
+				"export const orders = 'query Orders { orders { id } }';\n",
+			"Caller.ts": "import { gql, orders } from './Orders';\nexport const loaded = gql(orders);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Orders.ts": "import type { GraphQlTagInterface } from " +
+				"'@nexus/source/protocols/graphql/GraphQlDocument';\n" +
+				"export declare const gql: GraphQlTagInterface;\n" +
+				"export const orders: string = 'query Orders { orders { id } }';\n",
 		},
 	},
 }

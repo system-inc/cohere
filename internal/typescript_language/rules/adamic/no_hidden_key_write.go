@@ -229,10 +229,9 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 	// member is declared by an installed package (functionCarries).
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
-	// Contents, the default, said here because whether a method or getter declares its result exact depends on a
-	// declaration of it having a body (exactResultHolder), which no shape of its file promises to the reader of
-	// another: a body added or taken away there alone can turn a verdict here.
-	TypeReach: rule.TypeReachContents,
+	// Whether a method or getter declares its result exact depends on a declaration of it having a body
+	// (exactResultHolder), by its nodes, which its file's shape holds.
+	TypeReach: rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {

@@ -157,6 +157,7 @@ var CorrectnessRequireResponseStatusCheck = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	// Structure's network service is where the program's `paths` map its modules.
 	ProgramReads: rule.ReadsCompilerOptions,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {

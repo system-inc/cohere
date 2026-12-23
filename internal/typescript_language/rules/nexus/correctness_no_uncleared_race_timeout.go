@@ -87,6 +87,7 @@ var CorrectnessNoUnclearedRaceTimeout = rule.Rule[rule.NoOptions]{
 
 	// Whether `race` and `Promise` are the default library's, through type_checking.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {

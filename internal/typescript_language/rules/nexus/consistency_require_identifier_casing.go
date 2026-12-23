@@ -158,6 +158,7 @@ var ConsistencyRequireIdentifierCasing = rule.Rule[rule.NoOptions]{
 	// A route file's app folder is read from the project root, which reads where the tsconfig sits (#cqzwpnc).
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsModuleResolution,
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		judgeMethod := func(node *ast.Node) { judgeIdentifierCasingMethod(ruleContext, node) }
 		judgeType := func(node *ast.Node) { judgeIdentifierCasingType(ruleContext, node) }
