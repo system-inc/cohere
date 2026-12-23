@@ -16,6 +16,9 @@ type step struct {
 	// Tree is what is laid: a commit, or the name of a planted edit.
 	Tree string `json:"tree"`
 	Road string `json:"road"`
+	// Before is what the cached run before a planted edit reused, which says whether the caches held the answer the
+	// edit makes wrong. Absent from a commit's step.
+	Before *account `json:"before,omitempty"`
 	// Outcome is explained when a cold run gives the cached answer too (Explanation) and the exit code is the same.
 	// One that moves the exit code differs, however it is explained, since it changes what a reader does.
 	Outcome     outcome  `json:"outcome"`
@@ -41,6 +44,10 @@ const (
 	outcomeExplained outcome = "Explained"
 	// outcomeOpen is a planted case that differs through a hole known and not closed yet (plantedCase.open).
 	outcomeOpen outcome = "Open"
+	// outcomeEmpty is a planted case that agrees and tested no cache (plantedCase.emptiness), so it proved nothing.
+	outcomeEmpty outcome = "Empty"
+	// outcomeSpared is an empty case that says why it can't be anything else on its road (plantedCase.empty).
+	outcomeSpared outcome = "Spared"
 )
 
 // walk holds what a walk carries from step to step.
@@ -199,8 +206,8 @@ func (taken *walk) recordStep(made step) error {
 		lint = "lint not reached"
 	}
 	more := ""
-	if made.Account.TypesReused {
-		more = ", types reused"
+	if made.Account.TypesReplayed > 0 {
+		more = fmt.Sprintf(", %d files' types", made.Account.TypesReplayed)
 	}
 	if made.Account.SlowFiles > 0 {
 		more += ", a file said to be slow"

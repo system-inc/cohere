@@ -29,6 +29,8 @@ const (
 	standInStale = "Stale"
 	// standInUncached says it replayed nothing.
 	standInUncached = "Uncached"
+	// standInUnkept says it replayed nothing while answer.ts says waiting, as over an answer cohere never keeps.
+	standInUnkept = "Unkept"
 	// standInOrdered gives its cached answer in the words a cold run on two checkers gives.
 	standInOrdered = "Ordered"
 	// standInOrderedVerdict answers clean from its cache whatever answer.ts says, and so does a cold run of it on two
@@ -154,7 +156,7 @@ func standIn(behavior string, arguments []string) int {
 			panic(writeError)
 		}
 	}
-	if behavior == standInUncached {
+	if behavior == standInUncached || behavior == standInUnkept && said == "waiting" {
 		replayed = 0
 	}
 	if behavior == standInOrderedVerdict && (!isCold || os.Getenv(checkersVariable) == "2") {
@@ -180,10 +182,10 @@ func standIn(behavior string, arguments []string) int {
 		return exitCode
 	}
 	const summary = `{"kind":"summary","verdict":%q,"gaps":%d,"seconds":%d,"filesInScope":10,"checked":%d,` +
-		`"cached":%d,"cache":{"replayed":false,"filesReplayed":%d,"off":%t},` +
+		`"cached":%d,"cache":{"replayed":false,"filesReplayed":%d,"typesReplayed":%d,"off":%t},` +
 		`"phases":[{"name":"types","outcome":"ran","seconds":1},{"name":"lint","outcome":"ran","seconds":1}]}` + "\n"
 	standInSays(os.Stdout, fmt.Sprintf(summary, verdict, gaps, os.Getpid(), 10-replayed, replayed, replayed,
-		isCold))
+		replayed, isCold))
 	return exitCode
 }
 

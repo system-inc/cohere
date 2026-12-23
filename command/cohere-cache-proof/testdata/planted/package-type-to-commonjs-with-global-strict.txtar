@@ -1,4 +1,6 @@
 The package becomes `commonjs` while `strict` is set to `global`, which can change the report on the file-level `'use strict'` in `Script.js`.
+empty: cohere keeps no finding with a fix waiting on installed
+empty: cohere keeps no finding with a fix waiting on dispatched
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 

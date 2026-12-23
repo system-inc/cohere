@@ -1,4 +1,5 @@
 In a second runtime with `incremental`, the reference drops `preserveConstEnums`, so `source/tools/Consumer.ts` should report the `const enum`.
+types: 23
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
@@ -15,7 +16,19 @@ export const enum Level {
     Low = 1,
 }
 -- before/library/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":".","preserveConstEnums":true},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true,
+        "outDir": "dist",
+        "rootDir": ".",
+        "preserveConstEnums": true
+    },
+    "include": ["*.ts"]
+}
 -- before/source/tools/Consumer.ts --
 import { Level } from '../../library/index';
 
@@ -35,6 +48,30 @@ export const toolTwo = 1;
 -- before/tsconfig.json --
 {"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","verbatimModuleSyntax":true,"isolatedModules":true},"include":["*.ts","source"],"references":[{"path":"./library"}]}
 -- before/tsconfig.node.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","verbatimModuleSyntax":true,"isolatedModules":true,"incremental":true},"include":["source"],"references":[{"path":"./library"}]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "verbatimModuleSyntax": true,
+        "isolatedModules": true,
+        "incremental": true
+    },
+    "include": ["source"],
+    "references": [{ "path": "./library" }]
+}
 -- after/library/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true,
+        "outDir": "dist",
+        "rootDir": "."
+    },
+    "include": ["*.ts"]
+}

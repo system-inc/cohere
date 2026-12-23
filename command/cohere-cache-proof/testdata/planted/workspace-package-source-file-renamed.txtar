@@ -15,7 +15,19 @@ export const enum Level {
     Low = 1,
 }
 -- before/packages/levels/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"source","preserveConstEnums":true},"include":["source"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true,
+        "outDir": "dist",
+        "rootDir": "source",
+        "preserveConstEnums": true
+    },
+    "include": ["source"]
+}
 -- before/tsconfig.json --
 {"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./packages/levels"}]}
 -- removed/packages/levels/source/index.ts --
