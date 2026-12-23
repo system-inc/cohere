@@ -53,6 +53,39 @@ func schemaFieldFingerprintRow(
 		after)
 }
 
+// schemaFieldFormFingerprintRow is a row where the file declaring useForm turns its parameter's schema from nexus's
+// ObjectSchema into any schema, so the judged file's call stops being a form's. That file and between are in
+// Structure's forms folder, and the judged file imports useForm.ts there.
+func schemaFieldFormFingerprintRow(data string, between map[string]string, declaring string) fingerprintRow {
+	files := map[string]string{
+		fingerprintRowSchemaInterface: fingerprintRowKindSchema,
+		fingerprintRowSchemaFolder + "ObjectSchema.ts": "export class ObjectSchema {\n" +
+			"    readonly kind: string = 'Object';\n    constructor(readonly fields: object) {}\n}\n",
+		fingerprintRowSchemaFolder + "Schema.ts": "import { ObjectSchema } from './ObjectSchema';\n" +
+			"export function object(fields: object): ObjectSchema {\n    return new ObjectSchema(fields);\n}\n" +
+			fingerprintRowStringSchema,
+		fingerprintRowFormFolder + declaring: "import type { ObjectSchema } from " +
+			"'@nexus/source/schema/ObjectSchema';\n" +
+			"export declare function useForm(options: { readonly schema: ObjectSchema }): unknown;\n",
+	}
+	for name, text := range between {
+		files[fingerprintRowFormFolder+name] = text
+	}
+	return fingerprintRow{
+		rule:   "nexus/consistency-require-schema-field-by-reference",
+		data:   data,
+		files:  files,
+		judged: "source/orders/Orders.ts",
+		source: "import { object, string } from '@nexus/source/schema/Schema';\n" +
+			"import { useForm } from '@structure/source/components/forms/hooks/useForm';\n" +
+			"export const Form = useForm({ schema: object({ title: string() }) });\n",
+		edit: writing(fingerprintRowFormFolder+declaring,
+			"import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n"+
+				"export declare function useForm(options: { readonly schema: SchemaInterface<string> }): unknown;\n"),
+		movesTypes: true,
+	}
+}
+
 // schemaFingerprintRow is ruleName's row over nexus's schema folder, judging a file of the project's.
 func schemaFingerprintRow(
 	ruleName string,
@@ -235,28 +268,10 @@ var nexusSchemaFingerprintRows = []fingerprintRow{
 			"export const CreatePost = new InputSchema().merge({ title: string() });\n",
 		"Builders.ts", "import { InputSchema } from './InputSchema';\n"+
 			"export declare function input(fields: object): InputSchema;\n"),
-	{
-		rule: "nexus/consistency-require-schema-field-by-reference",
-		data: "a barrel between a form module of Structure's and its function",
-		files: map[string]string{
-			fingerprintRowSchemaInterface:             fingerprintRowKindSchema,
-			fingerprintRowSchemaFolder + "Strings.ts": fingerprintRowStringSchema,
-			fingerprintRowSchemaFolder + "Schema.ts": "export declare function object(fields: object): " +
-				"{ readonly kind: string };\n",
-			fingerprintRowFormFolder + "FormHook.ts": "export declare function useForm(" +
-				"options: { readonly schema: unknown }): unknown;\n",
-			fingerprintRowFormFolder + "DraftForm.ts": "export declare function draftForm(" +
-				"options: object): unknown;\n",
-			fingerprintRowFormFolder + "FormExports.ts": "export { draftForm as useForm } from './DraftForm';\n",
-			fingerprintRowFormFolder + "useForm.ts":     "export * from './FormExports';\n",
-		},
-		judged: "source/orders/Orders.ts",
-		source: "import { object } from '@nexus/source/schema/Schema';\n" +
-			"import { string } from '@nexus/source/schema/Strings';\n" +
-			"import { useForm } from '@structure/source/components/forms/hooks/FormHook';\n" +
-			"export const Form = useForm({ schema: object({ title: string() }) });\n",
-		edit: writing(fingerprintRowFormFolder+"FormExports.ts", "export { useForm } from './FormHook';\n"),
-	},
+	schemaFieldFormFingerprintRow("what a form's parameter takes, in the file that declares the form", nil,
+		"useForm.ts"),
+	schemaFieldFormFingerprintRow("what a form's parameter takes, through a file that exports the form again",
+		map[string]string{"useForm.ts": "export { useForm } from './FormHook';\n"}, "FormHook.ts"),
 	movingTypes(schemaFieldFingerprintRow("the type of the schema a field is chained from",
 		map[string]string{
 			"SchemaInterface.ts": fingerprintRowKindSchema,
