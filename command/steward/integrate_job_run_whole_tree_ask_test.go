@@ -145,7 +145,7 @@ func TestTheAskLeavesTheVerbsEndToTheScript(test *testing.T) {
 	}), "PATH="+stand+":/usr/bin:/bin")
 	handedEnvironment, handed := job.goTestHanded(environment)
 	script := "set -euo pipefail\ngoroot=" + shellQuoted(filepath.Dir(stand)) + "\n" +
-		goTestVerbBlock(runner, "", "", nil, ownGoLaneThreadsFor("", 0)) + sharedBoxRunnerVariablesBlock +
+		goTestVerbBlock(runner, "", "", nil) + sharedBoxRunnerVariablesBlock +
 		"goTestVerb probe\n"
 	scriptOutput, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil,
 		withTestsKept(handedEnvironment), handed, discarded())

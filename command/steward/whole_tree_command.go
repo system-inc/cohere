@@ -286,8 +286,8 @@ func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git s
 	if gatedError != nil {
 		return failed("%v", gatedError)
 	}
-	// No verb here, so no account's lane beside it and no run reason to size one by.
-	script, scriptError := gateScriptOf(checkout, options.work, steward, git, "", "")
+	// No verb here, so no account's lane beside it.
+	script, scriptError := gateScriptOf(checkout, options.work, steward, git, "")
 	if scriptError != nil {
 		return failed("%v", scriptError)
 	}

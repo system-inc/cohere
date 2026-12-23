@@ -1444,19 +1444,17 @@ func testWorkIn(scratch string) string {
 }
 
 // gateScript is macBoxScript as the integrate job runs it, its build and its tests alike (gateScriptOf), with the
-// job's tree, scratch, steward folder, git, go-test verb and run reason.
+// job's tree, scratch, steward folder, git and go-test verb.
 func (job *integrateJobRun) gateScript() (string, error) {
-	return gateScriptOf(job.tree, job.scratch, job.steward, job.git, job.goTestRunner, job.options.RunReason)
+	return gateScriptOf(job.tree, job.scratch, job.steward, job.git, job.goTestRunner)
 }
 
 // gateScriptOf is macBoxScript as the integrate job and steward whole-tree run it, its build and its tests alike, so
 // the build's compiles are keyed in the tests' own environment and the tests find them (#kyrtfvq): tree, the tree the
 // copy stamped, scratch its base, each go test's work directory kept in scratch's testWorkIn, the integrate job's own
 // setting, the tests' Go cache in steward, the runner's steward folder, when one is declared, git first on its path,
-// and, when goTestRunner names one, the recorded runs through the runner's go-test verb (throughGoTestVerb), the
-// account's own lane beside it on the threads runReason leaves it on this box (ownGoLaneThreadsFor).
-func gateScriptOf(tree string, scratch string, steward string, git string, goTestRunner string,
-	runReason report.RunReason) (string, error) {
+// and, when goTestRunner names one, the recorded runs through the runner's go-test verb (throughGoTestVerb).
+func gateScriptOf(tree string, scratch string, steward string, git string, goTestRunner string) (string, error) {
 	// The tree the copy stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(tree))
 	if scriptError == nil {
@@ -1482,7 +1480,7 @@ func gateScriptOf(tree string, scratch string, steward string, git string, goTes
 	if scriptError == nil && goTestRunner != "" {
 		// The recorded runs through the runner's go-test verb, once the preflight held the verb's tree to the merge
 		// (treeHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
-		script, scriptError = throughGoTestVerb(script, goTestRunner, ownGoLaneThreadsFor(runReason, macBoxCores()))
+		script, scriptError = throughGoTestVerb(script, goTestRunner)
 	}
 	return script, scriptError
 }
