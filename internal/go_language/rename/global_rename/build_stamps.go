@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 
@@ -22,8 +22,9 @@ const largestStampingFile = 1 << 20
 // The linker says nothing of a name that isn't there, so a rename such a file doesn't follow builds a program without
 // it. The path is often a variable of the file's own, so only the name is read.
 //
-// Not seen: a file larger than largestStampingFile, one git ignores, one of a repository nested in this one, and a
-// build kept somewhere else.
+// Not seen: a file larger than largestStampingFile, one git ignores, one of a repository nested in this one, a build
+// kept somewhere else, and a name apart from its flag, as in a list a script makes flags of, or one a format fills in:
+// "-X main.%s=%s".
 type buildStamps struct {
 	mutex sync.Mutex
 	// files is the first file, by its path, that stamps each name.
@@ -140,29 +141,27 @@ func (stamps *buildStamps) read(filename string) {
 	}
 }
 
-// stampedNames is each name contents gives the linker a value for: after a dot and before an equals sign where it
-// spells -X, or before a quote where it spells Bazel's x_defs. An archive or a program, which hold a zero byte as no
-// build file does, gives none.
+// identifier is a run of letters, digits and underscores that a name could be.
+var identifier = regexp.MustCompile(`[\p{L}_][\p{L}\p{Nd}_]*`)
+
+// stampedNames is each name contents gives the linker a value for: between a dot and an equals sign where it spells -X,
+// or, where it spells Bazel's x_defs, before a quote and after one or a dot, since a rule names its own package's
+// variable alone. An archive or a program, which hold a zero byte as no build file does, gives none.
 func stampedNames(contents []byte) []string {
-	if bytes.IndexByte(contents, 0) >= 0 {
+	isFlagged, isBazel := bytes.Contains(contents, []byte("-X")), bytes.Contains(contents, []byte("x_defs"))
+	if bytes.IndexByte(contents, 0) >= 0 || !isFlagged && !isBazel {
 		return nil
 	}
-	var ends []byte
-	if bytes.Contains(contents, []byte("-X")) {
-		ends = append(ends, '=')
-	}
-	if bytes.Contains(contents, []byte("x_defs")) {
-		ends = append(ends, '"', '\'')
-	}
-	if len(ends) == 0 {
-		return nil
-	}
+	isQuote := func(character byte) bool { return character == '"' || character == '\'' }
 	var names []string
-	for _, after := range bytes.Split(contents, []byte("."))[1:] {
-		line, _, _ := bytes.Cut(after, []byte("\n"))
-		name := leadingIdentifier(string(line))
-		if name != "" && len(line) > len(name) && slices.Contains(ends, line[len(name)]) {
-			names = append(names, name)
+	for _, place := range identifier.FindAllIndex(contents, -1) {
+		if place[0] == 0 || place[1] == len(contents) {
+			continue
+		}
+		before, after := contents[place[0]-1], contents[place[1]]
+		if isFlagged && before == '.' && after == '=' ||
+			isBazel && (before == '.' || isQuote(before)) && isQuote(after) {
+			names = append(names, string(contents[place[0]:place[1]]))
 		}
 	}
 	return names

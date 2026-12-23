@@ -45,6 +45,10 @@ func TestAStringABuildStampsKeepsItsName(test *testing.T) {
 			},
 			file: "BUILD.bazel",
 		},
+		"a Bazel rule of the package's own": {
+			files: map[string]string{"internal/a/BUILD": "go_library(\n    x_defs = {'srcName': \"1.2\"},\n)\n"},
+			file:  "internal/a/BUILD",
+		},
 		"a file above the project's root": {
 			files: map[string]string{"../Makefile": "\tgo build -ldflags \"-X main.srcName=1.2\"\n"},
 			file:  "../Makefile",
@@ -56,6 +60,9 @@ func TestAStringABuildStampsKeepsItsName(test *testing.T) {
 			files: map[string]string{
 				"Makefile": "\tcurl -X POST host/a.srcName -s\n\tgo build -ldflags \"-X main.srcNames=1\"\n",
 			},
+		},
+		"a variable of the build's own": {
+			files: map[string]string{"Makefile": "\nsrcName=1.2\n\tgo build -ldflags \"-X main.other=$(srcName)\"\n"},
 		},
 		"no flag": {files: map[string]string{"settings.conf": "a.srcName=1.2\n"}},
 		"a repository nested in this one": {
