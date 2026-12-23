@@ -19,6 +19,7 @@ var crossEnumNarrowingText = policy.MessageOf("adamic/no-cross-enum-narrowing", 
 var NoCrossEnumNarrowing = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-cross-enum-narrowing",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
 			return nil

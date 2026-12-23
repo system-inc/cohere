@@ -250,9 +250,8 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	// Contents, since an inferred claim forwarding to an imported function is proven on that function's body
-	// (noTypePredicateInferredJudge.provenCallee), and an edit inside that body can turn the forwarder's verdict
-	// while every shape stays as it was. TypeReach is the rule's, not a listener's, so the whole rule re-runs on an
-	// edit anywhere in a file's import closure, the written-predicate proof included.
+	// (noTypePredicateInferredJudge.provenCallee) in a context whose SourceFile is that function's file (frame), so a
+	// helper reading the text of its context's file reads another file's, comments and spacing included.
 	TypeReach: rule.TypeReachContents,
 	Guards:    exactConstGuards,
 
