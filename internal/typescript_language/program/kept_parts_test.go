@@ -29,6 +29,8 @@ type exportsRun struct {
 	questionsPanic bool
 	// remembers, when set, is the answer to every question, given without opening a part.
 	remembers string
+	// isGuarded has the rule name settingsGuardName among its Guards, and every answer say whether it is trusted.
+	isGuarded bool
 
 	mutex    sync.Mutex
 	reads    *rule.FileReads
@@ -41,14 +43,22 @@ type exportsRun struct {
 	readsOutside int
 }
 
+// exportsRuleName is exportsRule's name, which settings give it a severity by.
+const exportsRuleName = "test/exports"
+
 // exportsRule keeps each file's constants with their types and reports on `const ask = 'name'` every file that has a
 // constant of that name and its type, so its verdict rests on every file and on types imported from others.
 //
 // Mutates: run says what the walk read and judged
 func exportsRule(graph *program.Graph, run *exportsRun) rule.Rule[rule.NoOptions] {
 	run.own = map[string][]byte{}
+	var guards []string
+	if run.isGuarded {
+		guards = []string{settingsGuardName}
+	}
 	return rule.Rule[rule.NoOptions]{
-		Name:             "test/exports",
+		Name:             exportsRuleName,
+		Guards:           guards,
 		NeedsTypeChecker: true,
 		ProgramReads:     rule.ReadsOtherFiles,
 		TypeReach:        rule.TypeReachShapes,
@@ -157,6 +167,13 @@ func (run *exportsRun) answer(graph *program.Graph, ruleContext rule.Context, na
 	}
 	slices.Sort(holders)
 	answer := strings.Join(holders, "; ")
+	if run.isGuarded {
+		said := rulePlaceTrusts
+		if weakened, isLess := ruleContext.RuleLessSevereSomewhere(settingsGuardName); isLess {
+			said = weakened.Said("it")
+		}
+		answer += ", the guard: " + said
+	}
 	return answer, sha256.Sum256([]byte(fmt.Sprintf("%d %s %d %s", len(name), name, len(answer), answer)))
 }
 
@@ -285,6 +302,33 @@ func TestAFileIsJudgedAgainOnlyWhenItsAnswersMove(test *testing.T) {
 			project.requireTruth("nothing changed at last", &exportsRun{}, nil, nil)
 		})
 	}
+}
+
+// A rule that asks about a guard is told the same of it as it answers a kept file's questions as when it judged the
+// file (#pkjhz78). So the file replays while nothing it asked moved, with the guard trusted and with it only warning
+// somewhere, and is judged again when the guard is turned down for another file, and when it is turned back up.
+func TestAGuardAskedAboutInAKeptAnswerIsAnsweredAsInTheWalk(test *testing.T) {
+	test.Parallel()
+	project := newKeptProject(test, keptFiles())
+	project.isGuarded = true
+	replays := func(step string, plain string) {
+		test.Helper()
+		project.write("Plain.ts", "export const plain = "+plain+";\n")
+		moved := []string{"Plain.ts"}
+		if run := project.requireTruth(step, &exportsRun{}, moved, moved); run.answered != 1 {
+			test.Errorf("%s: answered %d files' questions, want the one that asked", step, run.answered)
+		}
+	}
+	project.requireTruth("the first walk", &exportsRun{}, everyKeptFile, everyKeptFile)
+	replays("the guard trusted and a file nobody asked about moved", "2")
+
+	project.guardWarnsIn = "Plain.ts"
+	project.requireTruth("the guard only warns for a file nobody asked about", &exportsRun{}, everyKeptFile,
+		everyKeptFile)
+	replays("the guard warning and a file nobody asked about moved", "3")
+
+	project.guardWarnsIn = ""
+	project.requireTruth("the guard an error again", &exportsRun{}, everyKeptFile, everyKeptFile)
 }
 
 // A walk that couldn't keep every part says so by leaving out the hash that spares the next one asking, and the next
