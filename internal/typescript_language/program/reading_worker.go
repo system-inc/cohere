@@ -81,7 +81,11 @@ func (part *readingWorker) read(asked *askedRead, files []*ast.SourceFile, typeC
 	reading := part.reading
 	var failure any
 	func() {
-		defer func() { failure = recover() }()
+		defer func() {
+			if panicked := recover(); panicked != nil {
+				failure = panicked
+			}
+		}()
 		part.timings.workerMeter().reads(part.timings.forRule(asked.ruleName), func() {
 			// A worker's reader is its own, so it is made and kept without the lock.
 			if asked.readers[part.worker] == nil {
@@ -92,9 +96,10 @@ func (part *readingWorker) read(asked *askedRead, files []*ast.SourceFile, typeC
 				allowance.renew()
 				asked.readers[part.worker](sourceFile)
 				if allowance.isSpent() {
-					// Recovered below as the read's failure. A reader answered `any` may have missed what the file
-					// holds, so each rule that waits on the read ends with these words.
-					panic(rule.ErrTypesRanOut)
+					// A reader answered `any` may have missed what the file holds, so each rule that waits on the read
+					// ends with these words.
+					failure = rule.ErrorTypesRanOut
+					return
 				}
 			}
 		})

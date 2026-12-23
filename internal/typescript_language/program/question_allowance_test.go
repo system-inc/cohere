@@ -210,7 +210,7 @@ func TestARuleWhoseTypesRunOutEndsOnThatFile(test *testing.T) {
 	}
 	crashes := result.Coverage.RulesCrashed
 	if len(crashes) != 1 || !strings.HasSuffix(crashes[0].FileName, "/first.ts") ||
-		!errors.Is(crashes[0].Cause, rule.ErrTypesRanOut) {
+		!errors.Is(crashes[0].Cause, rule.ErrorTypesRanOut) {
 		test.Errorf("the walk ended rules at %v, want the one on first.ts, whose types ran out", crashes)
 	}
 	if heardAfter {
@@ -252,7 +252,7 @@ func TestASharedReadWhoseTypesRunOutEndsEachRuleThatWaits(test *testing.T) {
 		test.Errorf("the rule ended on %d of %d files and was answered on %d", ended, files, answered)
 	}
 	for _, crash := range result.Coverage.RulesCrashed {
-		if crash.Cause.Error() != rule.ErrTypesRanOut.Error() {
+		if crash.Cause.Error() != rule.ErrorTypesRanOut.Error() {
 			test.Errorf("the rule ended on %s for %v", path.Base(crash.FileName), crash.Cause)
 		}
 	}

@@ -236,7 +236,7 @@ type FileCrash struct {
 	Cause    error
 }
 
-// RuleCrash is one rule that panicked on one file, and the panic it raised, or rule.ErrTypesRanOut for one the walk
+// RuleCrash is one rule that panicked on one file, and the panic it raised, or rule.ErrorTypesRanOut for one the walk
 // stopped there.
 type RuleCrash struct {
 	RuleName string

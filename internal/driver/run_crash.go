@@ -10,7 +10,7 @@ import (
 // runCrash is a rule that could not finish a file, or a file nothing could check, because cohere crashed.
 //
 // A crash is cohere's bug, never the user's, and a verdict it leaves missing fails the run (#v1ah2qq). So does a rule
-// the walk stopped when its types ran out (rule.ErrTypesRanOut), which is neither's bug and says so in its own words.
+// the walk stopped when its types ran out (rule.ErrorTypesRanOut), which is neither's bug and says so in its own words.
 // It used to be named only under --verbose while the run ended green: TanStack/query's six react-hooks
 // crashes printed a footer marker and nothing else, so a missing verdict read like a clean one. The README
 // already promised that a run which could not check a file never exits 0.
@@ -35,7 +35,7 @@ func (crash runCrash) message() string {
 	if crash.Language != "" {
 		return "cohere-" + strings.ToLower(crash.Language) + " could not finish this file: " + crash.Cause
 	}
-	if crash.Rule != "" && crash.Cause == rule.ErrTypesRanOut.Error() {
+	if crash.Rule != "" && crash.Cause == rule.ErrorTypesRanOut.Error() {
 		return fmt.Sprintf("cohere stopped its rule %s on this file: %s, and past that every type reads as `any`. "+
 			"The rule's verdict on this file is missing, and the file's other rules ran. A type that multiplies out "+
 			"is the usual cause, such as a long chain of calls on a schema: give a step of it a type of its own, or "+

@@ -52,9 +52,10 @@ func (reads *FileReads) Ended() bool {
 func (reads *FileReads) requireWhole() {
 	reads.mutex.Lock()
 	defer reads.mutex.Unlock()
-	if reads.failure == any(ErrTypesRanOut) {
-		// Contained by the walk, which says it of each rule that waits, in its own words.
-		panic(ErrTypesRanOut)
+	if reads.failure == any(ErrorTypesRanOut) {
+		// Invariant: only the walk fails a read with this, and it contains every panic of the rules it runs, so the
+		// rule that waits ends on its file in these words and nothing else stops.
+		panic(ErrorTypesRanOut)
 	}
 	if reads.failure != nil {
 		// Invariant: a reader reads any file the compiler parsed, so one that panicked is a bug in its rule.

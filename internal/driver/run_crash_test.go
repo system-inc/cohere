@@ -11,9 +11,9 @@ import (
 // person can do. Any other cause keeps a crash's words.
 func TestARuleWhoseTypesRanOutIsNotCalledACrash(test *testing.T) {
 	test.Parallel()
-	stopped := runCrash{Path: "a.ts", Rule: "adamic/no-example", Cause: rule.ErrTypesRanOut.Error()}.message()
+	stopped := runCrash{Path: "a.ts", Rule: "adamic/no-example", Cause: rule.ErrorTypesRanOut.Error()}.message()
 	for _, want := range []string{
-		"cohere stopped its rule adamic/no-example on this file: " + rule.ErrTypesRanOut.Error(),
+		"cohere stopped its rule adamic/no-example on this file: " + rule.ErrorTypesRanOut.Error(),
 		"The rule's verdict on this file is missing, and the file's other rules ran.",
 		"give a step of it a type of its own",
 	} {

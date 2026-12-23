@@ -48,7 +48,7 @@ func (slot *ruleSlot) stopIfTypesRanOut() bool {
 		slot.containment.crash = &RuleCrash{
 			RuleName: slot.containment.ruleName,
 			FileName: slot.containment.fileName,
-			Cause:    rule.ErrTypesRanOut,
+			Cause:    rule.ErrorTypesRanOut,
 		}
 	}
 	return slot.containment.crash != nil
