@@ -40,6 +40,18 @@ flip_byte="$scripts/flip-byte.js"
 # paths held here (macOS's temporary directory is under a link).
 proofs=$(cd "$(mktemp -d)" && pwd -P)
 
+# Every case's install is gone when the script ends, stopped or not: each holds a whole package, over 3 GB in all, and
+# a developer's machine keeps its temporary folder for days. A file still held open is left, and never changes what the
+# script says.
+registry_pid=
+clean_up() {
+    if [ -n "$registry_pid" ]; then
+        kill "$registry_pid" 2> /dev/null || true
+    fi
+    rm -rf "${proofs:?}" || true
+}
+trap clean_up EXIT
+
 passes=0
 failures=0
 pass() {
@@ -405,7 +417,6 @@ node -e '
     server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(process.argv[1], String(server.address().port)));
 ' "$registry_ready" "$newer" &
 registry_pid=$!
-trap 'kill "$registry_pid" 2> /dev/null || true' EXIT
 for _ in $(seq 1 50); do
     [ -s "$registry_ready" ] && break
     sleep 0.1
