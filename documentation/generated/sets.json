@@ -2256,7 +2256,7 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 506,
+        "rulesOn": 507,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
