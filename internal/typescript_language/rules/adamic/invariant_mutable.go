@@ -178,8 +178,8 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
  * but such a bound. That rule finds each of those wrong too, so it reports every site this says yes of. Which part it
  * names may be another: it stops at the first it finds wrong, and in a Zod schema that is the mutable `def`.
  *
- * It goes no further than that rule into a class instance or a method's parameter. A pair is walked once, so one met
- * in there first would hide a bound the rule finds outside.
+ * It goes no further than that rule into a class instance or a method's parameter. That rule reports no bound in there,
+ * so a yes for one would leave the site to a rule that says nothing of it.
  */
 func loosensAClosedBound(walker *flow.Walker, site flow.Site) bool {
 	_, loosened := walker.WalkWith(site, func(pair flow.Pair) (bool, bool) {
