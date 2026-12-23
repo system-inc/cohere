@@ -32,12 +32,18 @@ type answer struct {
 // rewrote the same file otherwise differ. It is read as the run ends, before the tree is put back. cohere names such a
 // file from its project, so project is the folder of the one whose summary ends these lines.
 //
+// It returns how many of the files were fixed, those only formatted left out.
+//
 // Mutates: lines each naming a rewritten file gains the digest of its contents
-func digestWritten(lines []string, project string) error {
+func digestWritten(lines []string, project string) (int, error) {
+	fixed := 0
 	for index, line := range lines {
 		var record struct{ Kind, Path string }
 		if unmarshalError := json.Unmarshal([]byte(line), &record); unmarshalError != nil {
-			return unmarshalError
+			return 0, unmarshalError
+		}
+		if record.Kind == "fixed" {
+			fixed++
 		}
 		if record.Kind != "fixed" && record.Kind != "formatted" {
 			continue
@@ -48,11 +54,11 @@ func digestWritten(lines []string, project string) error {
 		}
 		contents, readError := os.ReadFile(place)
 		if readError != nil {
-			return fmt.Errorf("reading what the run wrote: %w", readError)
+			return 0, fmt.Errorf("reading what the run wrote: %w", readError)
 		}
 		lines[index] = fmt.Sprintf("%s now holding sha256 %x", line, sha256.Sum256(contents))
 	}
-	return nil
+	return fixed, nil
 }
 
 // readAnswer reads one run's exit code and output, made in root. A line that is no JSON object is an error, since
@@ -82,9 +88,11 @@ func readAnswer(root string, exitCode int, output []byte, errorOutput []byte) (a
 			read.summaries = append(read.summaries, record)
 			// A run of one project has no label, and its project is root.
 			project := filepath.Join(root, record.text("label"))
-			if digestError := digestWritten(read.lines[projectStart:], project); digestError != nil {
+			fixed, digestError := digestWritten(read.lines[projectStart:], project)
+			if digestError != nil {
 				return answer{}, digestError
 			}
+			read.account.FilesFixed += fixed
 			projectStart = len(read.lines)
 			continue
 		}
