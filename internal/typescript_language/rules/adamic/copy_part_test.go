@@ -20,7 +20,7 @@ func writtenCopyPart() copyPart {
 		},
 		roads: []copyRoad{
 			{from: style, to: openBox}, {from: box, to: style}, {from: style, to: openBox}, {from: box, to: box},
-			{from: style, to: box},
+			{from: style, to: box}, {from: openBox, to: openBox},
 		},
 		seeds: []copySeed{
 			{class: "source/Lazy.ts#264:Lazy", to: style}, {class: "source/Lazy.ts#264:Eager", to: style},
@@ -44,9 +44,10 @@ func TestACopyPartReadsBackAsItWasWritten(test *testing.T) {
 	test.Parallel()
 	written := writtenCopyPart()
 	written.settle()
-	if len(written.roads) != 3 || len(written.seeds) != 2 || len(written.narrowedFromAnything) != 2 ||
+	if len(written.roads) != 4 || len(written.seeds) != 2 || len(written.narrowedFromAnything) != 2 ||
 		len(written.handed) != 2 || len(written.uses) != 3 {
-		test.Fatalf("a settled part holds an entry twice, or a road from a type to itself: %+v", written)
+		test.Fatalf("a settled part holds each entry once, with no road from a settled type to itself and the open "+
+			"one's kept, and this one holds %+v", written)
 	}
 	read, whole := decodeCopyPart(written.encode())
 	if !whole || !reflect.DeepEqual(read, written) {
