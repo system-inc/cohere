@@ -59,8 +59,9 @@ const momentWord = "at"
 // `createdAt` and `STARTED_AT` end in it and `flat`, `format` and `at` alone don't, and whose type is nexus's Duration.
 // The declarations are require-time-unit's (declaredTimeNameListeners): a property, a private field, a getter, a
 // parameter, a `const` or `let`, a renaming or array binding, and a key of a literal. A name that repeats one declared
-// elsewhere, a setter beside its getter, a member its base declares, a key its contextual type gives, is judged there,
-// once, and one a library or an External type declares is never ours.
+// elsewhere, a setter beside its getter, a member its base declares, a key its contextual type gives, a member typed
+// `RowInterface['createdAt']` under that same name, is judged there, once, and one a library or an External type
+// declares is never ours.
 //
 // Duration is the class the program's `@nexus/source/time/Duration` exports, known by its symbol, so a class of that
 // name declared anywhere else is none, and an alias of it, a subclass, a type parameter it bounds and an intersection
@@ -121,7 +122,7 @@ var ConsistencyNoDurationAtName = rule.Rule[rule.NoOptions]{
 			}
 			return nil
 		}
-		return declaredTimeNameListeners(ruleContext, ruleContext.FilePathFromRoot(), declaredTimeName{
+		return declaredTimeNameListeners(ruleContext, program, ruleContext.FilePathFromRoot(), declaredTimeName{
 			saysTime:       endsInAt,
 			holdsWrongType: func(node *ast.Node) bool { return holdsDuration(judgment.kindsOf(node)) },
 			report: func(node *ast.Node, name string) {

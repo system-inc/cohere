@@ -168,6 +168,16 @@ export const row: RowInterface = { createdAt: Duration.fromSeconds(1) };
 export const { createdAt } = row;
 export const age = row.createdAt;
 `, []string{"createdAt"}},
+		{"a member typed by reference under its source's name, alone, beside null and through NonNullable",
+			`export interface RowInterface { createdAt?: Duration }
+export interface CopyInterface { createdAt: RowInterface['createdAt'] }
+export interface NullCopyInterface { createdAt: RowInterface['createdAt'] | null }
+export interface WrittenCopyInterface { createdAt: NonNullable<RowInterface['createdAt']> }
+`, []string{"createdAt"}},
+		{"a member typed by reference under a name of its own is judged by it",
+			`export interface RowInterface { age?: Duration }
+export interface CopyInterface { createdAt: NonNullable<RowInterface['age']> }
+`, []string{"createdAt"}},
 		{"a record's entry",
 			"export const spans: Record<string, Duration> = { startedAt: Duration.fromSeconds(1) };\n", nil},
 		{"an External type's member", "export interface RowExternalInterface { createdAt: Duration }\n" +

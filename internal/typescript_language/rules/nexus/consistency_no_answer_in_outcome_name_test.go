@@ -424,6 +424,30 @@ export function read({ lastAnswer }: CallInterface): number { return lastAnswer.
 			want: []string{"valueNamedAnswer lastAnswer"},
 		},
 		{
+			name: "a member typed by reference under its source's name, alone, beside null and through NonNullable",
+			source: `import type { ServerResponseInterface } from './outcomes';
+export interface CallInterface { lastAnswer?: ServerResponseInterface }
+export interface CopyInterface { lastAnswer: CallInterface['lastAnswer'] }
+export interface NullCopyInterface { lastAnswer: CallInterface['lastAnswer'] | null }
+export interface SentCopyInterface { lastAnswer: NonNullable<CallInterface['lastAnswer']> }`,
+			want: []string{"valueNamedAnswer lastAnswer"},
+		},
+		{
+			name: "a member typed by reference under a name of its own is judged by it",
+			source: `import type { ServerResponseInterface } from './outcomes';
+export interface CallInterface { response?: ServerResponseInterface }
+export interface CopyInterface { answer: NonNullable<CallInterface['response']> }`,
+			want: []string{"valueNamedAnswer answer"},
+		},
+		{
+			name: "a NonNullable of our own is not followed",
+			source: `import type { ServerResponseInterface } from './outcomes';
+type NonNullable<Value> = Value;
+export interface CallInterface { lastAnswer: ServerResponseInterface }
+export interface CopyInterface { lastAnswer: NonNullable<CallInterface['lastAnswer']> }`,
+			want: []string{"valueNamedAnswer lastAnswer", "valueNamedAnswer lastAnswer"},
+		},
+		{
 			name: "a mapped type's keys are its own",
 			source: `import { serve, type ServerResponseInterface } from './outcomes';
 type StepType = 'firstAnswer' | 'lastAnswer';

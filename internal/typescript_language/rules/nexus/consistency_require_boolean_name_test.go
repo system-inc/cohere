@@ -850,6 +850,41 @@ export class Mailer { constructor(private readonly hasNotice: JobOptionsInterfac
 			},
 		},
 		{
+			name: "NonNullable under its source's name, around a union, in parentheses and nested",
+			source: variant + `export function update(input: {
+    readonly isVirtual: NonNullable<VariantInterface['isVirtual']>;
+    readonly isListed: (NonNullable<(VariantInterface['isListed']) | null>);
+}): void { void input; }
+export class OrderRun {
+    constructor(readonly notifyUser: NonNullable<NonNullable<JobOptionsInterface['notifyUser']> | undefined>) {}
+}`,
+			want: []string{"stateQuestion archived"},
+		},
+		{
+			name: "NonNullable under a name of its own takes the source's kind",
+			source: variant + `export function show(input: {
+    readonly virtual: NonNullable<VariantInterface['isVirtual']>;
+    readonly listed: (NonNullable<(VariantInterface['isListed']) | null>);
+}): void { void input; }
+export interface CopyStateInterface {
+    readonly isRecursive: NonNullable<NonNullable<JobOptionsInterface['recursive']> | undefined>;
+}`,
+			want: []string{
+				"stateQuestion archived",
+				"stateQuestion virtual",
+				"stateQuestion listed",
+				"optionPlain isRecursive",
+			},
+		},
+		{
+			name: "a NonNullable of our own, and another of the library's types, are not followed",
+			source: variant + `type NonNullable<Value> = Value;
+export interface JobStateInterface { readonly notifyUser: NonNullable<JobOptionsInterface['notifyUser']> }
+export interface CopyStateInterface { readonly isRecursive: NonNullable<JobOptionsInterface['recursive']> }
+export interface SyncStateInterface { readonly notifyUser: Awaited<JobOptionsInterface['notifyUser']> }`,
+			want: []string{"stateQuestion archived", "stateQuestion notifyUser", "stateQuestion notifyUser"},
+		},
+		{
 			name: "a source the checker couldn't resolve",
 			source: `// @ts-expect-error the type is missing on purpose
 export interface PanelStateInterface { readonly shown: MissingPanelType['open'] }`,

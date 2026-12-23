@@ -50,8 +50,8 @@ var answerNameWords = map[string]bool{"answer": true, "answers": true, "answered
 // (declared_name_ownership.go), so a member a library or lib declares, one an External type declares, and a key or a
 // member such a declaration gives are left to it. Of that judgment it asks only the half before the vocabulary. The
 // other half reads a schema's keys and an interface's own name, and neither is ever an outcome. A name that only
-// repeats one of ours declared elsewhere is judged there, once, and a key only an index signature gives names an entry
-// (declared_name_repeats.go).
+// repeats one of ours declared elsewhere is judged there, once, a member typed `CallInterface['lastAnswer']` under that
+// same name among them, and a key only an index signature gives names an entry (declared_name_repeats.go).
 //
 // What it can't judge: a name whose type is any or unknown, and a `let` with no annotation and no initializer, whose
 // type the checker reads off each later assignment rather than at its declaration. A type's own name isn't judged: it
@@ -62,7 +62,7 @@ var answerNameWords = map[string]bool{"answer": true, "answers": true, "answered
 var ConsistencyNoAnswerInOutcomeName = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/consistency-no-answer-in-outcome-name",
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsModuleResolution,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
 		// Whether a name holds an outcome is the checker's to say, so a run without one judges nothing.
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -84,7 +84,7 @@ var ConsistencyNoAnswerInOutcomeName = rule.Rule[rule.NoOptions]{
 				!outcomeTypes.isOutcome(declaredNameType(ruleContext, node)) {
 				return
 			}
-			if repeatsJudgedDeclaration(ruleContext, node) || namesRecordEntry(ruleContext, node) {
+			if repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) || namesRecordEntry(ruleContext, node) {
 				return
 			}
 			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{

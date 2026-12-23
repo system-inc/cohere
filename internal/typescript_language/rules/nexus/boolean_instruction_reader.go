@@ -38,8 +38,8 @@ const (
 )
 
 // booleanInstructionReader follows a file's keys to their fields. program is the rule's own, handed in by name so the
-// rule declares what this reads of it: its `paths`, a compiler option. reading holds the nodes the reader is inside of,
-// so consts naming each other end.
+// rule declares what this reads of it: its `paths`, a compiler option, and which declarations are the default
+// library's. reading holds the nodes the reader is inside of, so consts naming each other end.
 type booleanInstructionReader struct {
 	program     rule.Program
 	typeChecker *checker.Checker
@@ -206,10 +206,10 @@ type booleanTypeSource struct {
 
 // typeSourceOf reads a declared type for the member or const it is taken from: `Source['key']`, Nexus's
 // `SchemaOutputType<typeof Fields.key>` or `SchemaOutputType<typeof keySchema>`, or an alias of any of these,
-// `type NotifyUserType = JobType['notifyUser']`, each alone or beside undefined or null.
+// `type NotifyUserType = JobType['notifyUser']`, each alone, beside undefined or null, or in a NonNullable (typeAlone).
 func (reader *booleanInstructionReader) typeSourceOf(annotation *ast.Node) booleanTypeSource {
 	followed := map[*ast.Node]bool{}
-	for current := typeAlone(annotation); current != nil && !followed[current]; {
+	for current := typeAlone(reader.program, reader.typeChecker, annotation); current != nil && !followed[current]; {
 		followed[current] = true
 		if current.Kind == ast.KindIndexedAccessType {
 			name, named := indexedAccessName(current)
@@ -231,7 +231,7 @@ func (reader *booleanInstructionReader) typeSourceOf(annotation *ast.Node) boole
 			mapped_module.IsDeclaredIn(reader.program, schemaInterfaceModule, declaration) {
 			return reader.queriedSource(current)
 		}
-		current = typeAlone(declaration.AsTypeAliasDeclaration().Type)
+		current = typeAlone(reader.program, reader.typeChecker, declaration.AsTypeAliasDeclaration().Type)
 	}
 	return booleanTypeSource{}
 }

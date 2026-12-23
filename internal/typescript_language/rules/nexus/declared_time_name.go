@@ -23,9 +23,15 @@ type declaredTimeName struct {
 
 // declaredTimeNameListeners judge each name a file declares, once, where it was chosen. The questions run cheapest
 // first: where the name is declared, then whether its words say a time, which stop nearly every name, so most
-// declarations cost the checker nothing. The file's path from the project root is fromRoot, which each rule reads and
-// declares for itself (newDeclaredNameOwnership).
-func declaredTimeNameListeners(ruleContext rule.Context, fromRoot string, asks declaredTimeName) rule.Listeners {
+// declarations cost the checker nothing. The program and the file's path from the project root, fromRoot, are the
+// rule's own, handed in so each rule reads and declares them for itself (repeatsJudgedDeclaration,
+// newDeclaredNameOwnership).
+func declaredTimeNameListeners(
+	ruleContext rule.Context,
+	program rule.Program,
+	fromRoot string,
+	asks declaredTimeName,
+) rule.Listeners {
 	ownership := newDeclaredNameOwnership(ruleContext, fromRoot)
 	return declaredNameListeners(func(node *ast.Node) {
 		if !declaresHeldValue(node) {
@@ -43,7 +49,7 @@ func declaredTimeNameListeners(ruleContext rule.Context, fromRoot string, asks d
 		if !declared || !asks.holdsWrongType(node) {
 			return
 		}
-		if repeatsJudgedDeclaration(ruleContext, node) || namesRecordEntry(ruleContext, node) ||
+		if repeatsJudgedDeclaration(ruleContext, program, node) || namesRecordEntry(ruleContext, node) ||
 			!ownership.confirms(node, property) {
 			return
 		}

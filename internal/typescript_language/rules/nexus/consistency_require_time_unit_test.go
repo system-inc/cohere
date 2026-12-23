@@ -449,6 +449,41 @@ export class NullWait { get endTime(): RetryInterface['timeout'] | null { return
 			want: []string{"duration endTime", "duration endTime", "duration endTime"},
 		},
 		{
+			name: "NonNullable under its source's name, around a union, in parentheses and nested",
+			source: retry + `export interface WaitInterface { timeout: NonNullable<RetryInterface['timeout']> }
+export interface UnionWaitInterface { timeout: NonNullable<RetryInterface['timeout'] | null> }
+export interface ParenthesizedWaitInterface { timeout: (NonNullable<(RetryInterface['timeout'])>) }
+export interface NestedWaitInterface { timeout: NonNullable<NonNullable<RetryInterface['timeout']> | undefined> }
+export interface NullWaitInterface { timeout: NonNullable<RetryInterface['timeout']> | null }
+export class Wait { get timeout(): NonNullable<RetryInterface['timeout']> { return 5; } }`,
+			want: []string{},
+		},
+		{
+			name: "NonNullable under a name of its own, around a union, in parentheses and nested",
+			source: retry + `export interface WaitInterface { endTime: NonNullable<RetryInterface['timeout']> }
+export interface UnionWaitInterface { endTime: NonNullable<RetryInterface['timeout'] | null> }
+export interface ParenthesizedWaitInterface { endTime: (NonNullable<(RetryInterface['timeout'])>) }
+export interface NestedWaitInterface { endTime: NonNullable<NonNullable<RetryInterface['timeout']> | undefined> }
+export interface NullWaitInterface { endTime: NonNullable<RetryInterface['timeout']> | null }
+export class Wait { get endTime(): NonNullable<RetryInterface['timeout']> { return 5; } }`,
+			want: []string{
+				"duration endTime",
+				"duration endTime",
+				"duration endTime",
+				"duration endTime",
+				"duration endTime",
+				"duration endTime",
+			},
+		},
+		{
+			name: "a NonNullable of our own, and another of the library's types, are not followed",
+			source: retry + `type NonNullable<Value> = Value;
+export interface WaitInterface { timeout: NonNullable<RetryInterface['timeout']> }
+export interface EndInterface { endTime: NonNullable<RetryInterface['timeout']> }
+export interface AwaitedInterface { endTime: Awaited<RetryInterface['timeout']> }`,
+			want: []string{"duration timeout", "instant endTime", "instant endTime"},
+		},
+		{
 			name: "a source that says a moment, an age, no time, and its unit",
 			source: retry + `export interface WaitInterface {
     openDuration: RetryInterface['createdAt'];

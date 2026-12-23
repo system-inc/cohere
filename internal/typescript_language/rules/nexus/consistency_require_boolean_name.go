@@ -202,7 +202,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			}
 			// The builders take a field's object as a record of schemas, whose index signature gives every key, so a
 			// field's name is no record entry's.
-			if isBooleanOutcomeFlag(node) || repeatsJudgedDeclaration(ruleContext, node) ||
+			if isBooleanOutcomeFlag(node) || repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) ||
 				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) {
 				return
 			}
@@ -336,16 +336,16 @@ func booleanMemberDeclaration(owner *ast.Node, isComponentFile bool) booleanDecl
 }
 
 // booleanReferenceOf reads a member, node naming it, whose declared type takes another member's by reference,
-// `Source['key']` alone or beside undefined or null: a property signature, a parameter's inline member among them, a
-// class's property, a parameter property, or a getter by its return type. Spelled again by hand, the same member is
-// a new declaration, an option in a parameter's inline type as phi's inline `isVirtual?: boolean` is (#986p9jm); taken
-// by reference, it keeps its source's verdict, which is the remedy rather than a rename. A member named as its source
-// is that name again, judged at the source, or left to it when the source is a library's or an External type's, so
-// it repeats it (booleanReferenceRepeats). A member renaming its source chooses a name here, judged with the kind the
-// source's declaration has (booleanReferenceRenames): state for a stored column's, an option for an Options bag's. A
-// source the checker couldn't resolve gives the member no boolean type, so the rule never reaches it. A Pick or a
-// Partial declares no member here, so its keys are their source's already. A member typed from a schema field marked
-// `.instruction()` is an option, also where an alias or Nexus's SchemaOutputType names the field.
+// `Source['key']` alone, beside undefined or null, or in TypeScript's NonNullable: a property signature, a parameter's
+// inline member among them, a class's property, a parameter property, or a getter by its return type. Spelled again by
+// hand, the same member is a new declaration, an option in a parameter's inline type as phi's inline `isVirtual?:
+// boolean` is (#986p9jm); taken by reference, it keeps its source's verdict, which is the remedy rather than a rename.
+// A member named as its source is that name again, judged at the source, or left to it when the source is a library's
+// or an External type's, so it repeats it (booleanReferenceRepeats). A member renaming its source chooses a name here,
+// judged with the kind the source's declaration has (booleanReferenceRenames): state for a stored column's, an option
+// for an Options bag's. A source the checker couldn't resolve gives the member no boolean type, so the rule never
+// reaches it. A Pick or a Partial declares no member here, so its keys are their source's already. A member typed from
+// a schema field marked `.instruction()` is an option, also where an alias or Nexus's SchemaOutputType names the field.
 func booleanReferenceOf(
 	ruleContext rule.Context,
 	instructions *booleanInstructionReader,
@@ -356,7 +356,7 @@ func booleanReferenceOf(
 	if !isTypedMember(member) {
 		return booleanDeclaration{}, booleanReferenceNone
 	}
-	referenced := typeAlone(member.Type())
+	referenced := typeAlone(ruleContext.Program, ruleContext.TypeChecker, member.Type())
 	key, isIndexed := indexedAccessName(referenced)
 	if isIndexed && key == name {
 		return booleanDeclaration{}, booleanReferenceRepeats
