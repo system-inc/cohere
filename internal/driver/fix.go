@@ -161,7 +161,27 @@ func applyProposedFixes(
 
 	var result program.Result
 	if len(projectFiles) > 0 {
+		graph.CollectTimings = true
+		scratchStart := time.Now()
 		walked, walkError := graph.Walk(callerContext, projectFiles, rules)
+		fmt.Fprintf(os.Stderr, "CLOCK walk of %d files: %s\n", len(projectFiles), time.Since(scratchStart).Round(time.Millisecond))
+		if walkError == nil && walked.Timings != nil {
+			fmt.Fprintf(os.Stderr, "CLOCK rule cpu %s\n", walked.Timings.TotalCpu().Round(time.Millisecond))
+			for index, timing := range walked.Timings.Sorted() {
+				if index < 14 {
+					fmt.Fprintf(os.Stderr, "CLOCK   %+v\n", timing)
+				}
+			}
+			typedCpu := time.Duration(0)
+			for _, timing := range walked.Timings.Sorted() {
+				for _, subject := range rules {
+					if subject.Name == timing.Name && subject.NeedsTypeChecker {
+						typedCpu += timing.SetupCpu + timing.ListenerCpu
+					}
+				}
+			}
+			fmt.Fprintf(os.Stderr, "CLOCK typed rules cpu %s\n", typedCpu.Round(time.Millisecond))
+		}
 		if walkError != nil {
 			if early != nil {
 				speculation = early.speculationOf()
@@ -428,6 +448,7 @@ func applyProposedFixes(
 	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
+	scratchSettle := time.Now()
 	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
 		relint := newRelinter(graph, rules).proposals
 		return fileSettler{
@@ -456,6 +477,7 @@ func applyProposedFixes(
 		}
 	})
 
+	fmt.Fprintf(os.Stderr, "CLOCK settled %d files: %s\n", len(fileNames), time.Since(scratchSettle).Round(time.Millisecond))
 	results := make([]edit.FileResult, 0, len(fileNames))
 	for index, fileName := range fileNames {
 		fileResult, processError := attempts[index].result, attempts[index].formatError
