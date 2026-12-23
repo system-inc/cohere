@@ -3,6 +3,7 @@ package recorded_reads
 import (
 	"context"
 	"go/types"
+	"maps"
 	"runtime/pprof"
 	"sync"
 	"unsafe"
@@ -88,6 +89,8 @@ type speaker interface {
 		Check(own *types.Package) unsafe.Pointer
 		Of(kind string, read types.Type, name string) unsafe.Pointer
 		Enter(why string, own *types.Package) unsafe.Pointer
+		Reader() *types.Package
+		ContextOf(shared *types.Context) *types.Context
 		Silence() unsafe.Pointer
 		Resume(labels unsafe.Pointer)
 	})
@@ -114,6 +117,10 @@ type listener struct {
 	// anyone was handed: who reads one may not be who asked for it.
 	origins sync.Map
 
+	// contexts are the context each package is heard over (ContextOf).
+	contextsLock sync.Mutex
+	contexts     map[contextOf]*types.Context
+
 	// keep is handed each collector whose reads are an action's, an answer's before its reads are made.
 	keep func(gathered *collector)
 
@@ -137,7 +144,7 @@ func newListener(keep func(gathered *collector)) (*listener, bool) {
 		return nil, false
 	}
 	heard := &listener{labels: labels, owners: map[types.Type][]*types.TypeName{}, keep: keep,
-		entered: map[string]int{}}
+		entered: map[string]int{}, contexts: map[contextOf]*types.Context{}}
 	speaks.ListenToReads(heard)
 	return heard, true
 }
@@ -369,6 +376,9 @@ func (heard *listener) forget(declaring map[*types.Package]bool) {
 		}
 		return true
 	})
+	heard.contextsLock.Lock()
+	maps.DeleteFunc(heard.contexts, func(of contextOf, _ *types.Context) bool { return declaring[of.reader] })
+	heard.contextsLock.Unlock()
 	heard.ownersLock.Lock()
 	defer heard.ownersLock.Unlock()
 	for each := range declaring {
@@ -406,7 +416,8 @@ func (heard *listener) release(spent ...*collector) {
 	}
 }
 
-// kept is how many collectors, underlying types and origins heard still holds: none once every tree is judged.
+// kept is how many collectors, underlying types, origins and contexts heard still holds: none once every tree is
+// judged.
 func (heard *listener) kept() int {
 	count := func(held *sync.Map) int {
 		entries := 0
@@ -418,7 +429,9 @@ func (heard *listener) kept() int {
 	}
 	heard.ownersLock.RLock()
 	defer heard.ownersLock.RUnlock()
-	return count(&heard.collectors) + count(&heard.origins) + len(heard.owners)
+	heard.contextsLock.Lock()
+	defer heard.contextsLock.Unlock()
+	return count(&heard.collectors) + count(&heard.origins) + len(heard.owners) + len(heard.contexts)
 }
 
 // hold gives the running goroutine labels of into's own, which each goroutine it starts inherits.

@@ -72,8 +72,10 @@ var silencings = map[string]silencing{
 	// Asked when a method is missing: whether an embedded field's type is invalid, which none is in a tree that
 	// type-checks.
 	"hasInvalidEmbeddedFields": {},
-	"lookupFieldOrMethod":      {instead: answeredWhole(`heardOf("lookup", T, name)`)},
-	"lookupFieldOrMethodImpl":  {instead: answeredWhole(`heardOf("lookup", T, name)`)},
+	// Hands back the first of two identical instances it made (ownProgramPlacings).
+	"Instantiate":             {instead: "if listener != nil { ctxt = listener.ContextOf(ctxt) }"},
+	"lookupFieldOrMethod":     {instead: answeredWhole(`heardOf("lookup", T, name)`)},
+	"lookupFieldOrMethodImpl": {instead: answeredWhole(`heardOf("lookup", T, name)`)},
 	// Each asks a type for a part of its own that only a type parameter could bring in: one of the package being
 	// checked, so that a type holds itself, or one whose size no build knows.
 	"Checker.validType":  {instead: walked("closed", "typ")},
@@ -227,6 +229,8 @@ type readListener interface {
 	Resume(unsafe.Pointer)
 	Of(kind string, read Type, name string) unsafe.Pointer
 	Enter(why string, own *Package) unsafe.Pointer
+	Reader() *Package
+	ContextOf(shared *Context) *Context
 }
 
 var listener readListener
@@ -251,6 +255,8 @@ func (*StdSizes) ListenToReads(heard interface {
 	Resume(unsafe.Pointer)
 	Of(kind string, read Type, name string) unsafe.Pointer
 	Enter(why string, own *Package) unsafe.Pointer
+	Reader() *Package
+	ContextOf(shared *Context) *Context
 }) {
 	listener = heard
 }
@@ -265,6 +271,14 @@ func EnterReads(why string, own *Package) func() {
 		return func() {}
 	}
 	return func() { listener.Resume(held) }
+}
+
+// Reader is the package whose reads the running goroutine makes, nil for none.
+func Reader() *Package {
+	if listener == nil {
+		return nil
+	}
+	return listener.Reader()
 }
 
 // EnterWalk has what the caller reads until the function it returns is called heard as the walk of asked.
@@ -483,6 +497,8 @@ func writeOverlay(root string, languageDirectory string, directory string) (stri
 		return "", total, placeError
 	}
 	addedError := errors.Join(
+		write(filepath.Join(languageDirectory, "intermediate_representation", "recorded_reads_own_program.go"),
+			"own_program.go", []byte(ownProgramSource)),
 		write(filepath.Join(root, "src", "go", "types", "recorded_reads_hearing.go"), "hearing.go",
 			[]byte(hearingSource)),
 		write(filepath.Join(root, "src", "runtime", "pprof", "recorded_reads_labels.go"), "labels.go",
@@ -653,7 +669,7 @@ func inserted(content []byte, insertions []insertion) []byte {
 // plantPlacings writes, by write, each file placings names under languageDirectory with its lines added.
 func plantPlacings(languageDirectory string, write func(path string, name string, content []byte) error) error {
 	contents := map[string]string{}
-	for _, each := range slices.Concat(placings, recordedLookups, walkPlacings, comparedPlacings) {
+	for _, each := range slices.Concat(placings, ownProgramPlacings, recordedLookups, walkPlacings, comparedPlacings) {
 		path := filepath.Join(languageDirectory, filepath.FromSlash(each.file))
 		content, held := contents[path]
 		if !held {
