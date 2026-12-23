@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -85,7 +86,7 @@ func (renaming *renaming) platformsReadingNames(needed map[workspace.Platform]bo
 // the name in a string, or, for a method, the new name, as an interface a value would start to satisfy does. A file
 // that spells the old one refuses the rename as text (outsideRefusal), so it need not be loaded to.
 func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachingName) bool {
-	set := renaming.textReaders(file, readers)
+	set, _ := renaming.textReaders(file, readers)
 	handed := renaming.outside.handed(file)
 	for key := range renaming.accepted {
 		candidate := renaming.candidates[key]
@@ -106,25 +107,43 @@ func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachi
 // workspace's own names that lead there (namesReaching) and that it can mean by what it spells. A function or variable
 // of another package is named only through an import of it, a field or method only by a selector or a literal's key on
 // a value of a package it reaches, and an unexported name only in its own package.
-func (renaming *renaming) textReaders(file *outsideFile, readers map[string][]reachingName) encoder {
+//
+// Its second result is, for each family a name of the workspace's leads to and no import of the file's own does, that
+// name, for a reason to say what in the file reads.
+func (renaming *renaming) textReaders(
+	file *outsideFile,
+	readers map[string][]reachingName,
+) (encoder, map[encoder]string) {
 	set := file.readers
+	through := map[encoder]string{}
 	reached := renaming.outside.reaches(file)
 	names := map[string]bool{}
 	for name := range file.spellings {
 		names[name] = true
 	}
 	maps.Copy(names, file.members)
-	for name := range names {
+	for _, name := range slices.Sorted(maps.Keys(names)) {
 		for _, reaching := range readers[name] {
-			switch own := reaching.path == file.packagePath; {
-			case !own && !token.IsExported(name):
-			case reaching.member && file.members[name] && reached[reaching.path],
-				!reaching.member && (own || file.imports[reaching.path]):
-				set |= reaching.readers
+			own := reaching.path == file.packagePath
+			if !own && !token.IsExported(name) {
+				continue
 			}
+			means := own || file.imports[reaching.path]
+			if reaching.member {
+				means = file.members[name] && reached[reaching.path]
+			}
+			if !means {
+				continue
+			}
+			for _, entry := range encoderNames {
+				if reaching.readers&^set&entry.encoder != 0 {
+					through[entry.encoder] = path.Base(reaching.path) + "'s " + name
+				}
+			}
+			set |= reaching.readers
 		}
 	}
-	return set
+	return set, through
 }
 
 // readUntyped asks the files no load type-checks what the guards ask the ones a load does: a file that holds what
@@ -138,7 +157,7 @@ func (renaming *renaming) readUntyped(outside *outsideFiles) {
 		if renaming.typed(file) {
 			continue
 		}
-		set := renaming.textReaders(file, readers)
+		set, through := renaming.textReaders(file, readers)
 		if set == 0 {
 			continue
 		}
@@ -146,6 +165,9 @@ func (renaming *renaming) readUntyped(outside *outsideFiles) {
 		reach := platformReach{set: set, built: why, at: map[encoder]string{}}
 		for _, entry := range encoderNames {
 			reach.at[entry.encoder] = relative
+			if name := through[entry.encoder]; name != "" {
+				reach.at[entry.encoder] = relative + " through " + name
+			}
 		}
 		handed := outside.handed(file)
 		owners := map[Key]bool{}

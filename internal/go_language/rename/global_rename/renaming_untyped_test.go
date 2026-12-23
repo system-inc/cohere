@@ -131,7 +131,7 @@ func TestAFileNoLoadTypeChecksRefusesTheRename(test *testing.T) {
 			},
 			target: ownerId,
 			class:  "encoding guard",
-			reason: []string{"json", "internal/a/write.go", "without a tag of its own"},
+			reason: []string{"json", "internal/a/write.go through log's Write", "without a tag of its own"},
 		},
 		{
 			name: "a file behind a tag prints a type's name",
