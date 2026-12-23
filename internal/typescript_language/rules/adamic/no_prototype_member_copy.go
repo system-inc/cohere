@@ -3,8 +3,10 @@ package adamic
 import (
 	"crypto/sha256"
 	"slices"
+	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
@@ -70,15 +72,21 @@ var (
  * One finding per copy, naming the first member in the source type's order that would be lost, and the class whose
  * accessor would lose it.
  *
- * # React's own callbacks in a JSX spread
+ * # What the element of a JSX spread takes
  *
- * A JSX spread isn't judged for a callable member every declaration of which is in React's own types, the installed
- * package `react` or `@types/react`, so `<div {...properties.noticeProperties} />` of a `ComponentProps<'div'>` is not
- * reported. React declares some 200 of them for an element, so building the props by name would be 200 attributes
- * written by hand, all to guard against a class that holds one of them on its prototype. The package is read from the
- * file a member is declared in, never from a type's name. A callable member the program or another package declares,
- * alone or beside React, is reported, and so is one of React's in an object literal's spread, a rest or an
- * `Object.assign`. A data member of React's is judged as any other is.
+ * A JSX spread isn't judged for a callable member the element's own props take: they have a member of that name, and
+ * every declaration of the spread's member is one of that member's. So `<Notice {...properties.noticeProperties} />` of
+ * a `ComponentProps<typeof Notice>` is not reported, whoever declared each callback. The way out would be a list of
+ * every callback by name, some 200 for a `div`, and the next one the component gains would be missing from it in
+ * silence, which is the harm this rule is for. A callable member the element doesn't take is reported, as is one of the
+ * same name declared elsewhere. An element whose props can't be read or are `any` takes nothing, nor does one whose
+ * function leaves its props to a type parameter of its own take more than the parameter's constraint has. A data member
+ * is judged as in any other copy, and an object literal's spread, a rest and an `Object.assign` leave nothing out.
+ *
+ * What this misses is a class that holds such a member on its prototype, seen as the element's props and handed to it
+ * whole. With `class Controller implements TableProps { onSort() {} }` and `const controller: TableProps = new
+ * Controller()`, `<Table {...controller} />` renders with no `onSort`, and nothing is reported. A getter that returns
+ * the callback is missed the same way.
  *
  * # A plain origin
  *
@@ -130,9 +138,8 @@ var (
  * its own class while the program has a function of its own in that global's place, `globalThis.fetch = stub`. A clone
  * of a platform object a package declares as a class, as workers-types does Blob and File, or of a DOMException: it
  * stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map seen as `{ size: number }`,
- * which shows none of Map's methods. A class that implements React's props with real methods, or holds a callback of
- * theirs by an accessor, seen as those props and handed to an element whole: with `class Handlers { onClick() {} }`
- * and `const handlers: HTMLAttributes = new Handlers()`, `<div {...handlers} />` renders with no `onClick`, unreported.
+ * which shows none of Map's methods. A class that implements a component's props with real methods, handed to that
+ * component whole, as said above.
  *
  * # No fix
  *
@@ -225,11 +232,15 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 				}
 			},
 			// React's runtime builds a component's props from the spread value's own enumerable keys, so a JSX spread
-			// is a copy as an object literal's is, but for React's own callbacks, which it isn't judged for.
+			// is a copy as an object literal's is, but it isn't judged for the callable members the element takes.
 			ast.KindJsxSpreadAttribute: func(node *ast.Node) {
 				attributes := node.Parent.AsJsxAttributes().Properties.Nodes
-				written := copies.writtenKeys(attributes[slices.Index(attributes, node)+1:])
-				unjudged := unjudgedMembers{named: written, reactCallbacks: true}
+				unjudged := unjudgedMembers{
+					named: copies.writtenKeys(attributes[slices.Index(attributes, node)+1:]),
+					elementProperties: sync.OnceValue(func() *checker.Type {
+						return copies.elementPropertiesOf(node)
+					}),
+				}
 				if lost, found := copies.lostFrom(node.Expression(), unjudged); found {
 					report(node, "JSX spread", lost)
 				}
