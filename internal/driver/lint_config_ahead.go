@@ -29,11 +29,13 @@ type lintConfigAhead struct {
 
 // startLintConfigAhead begins reading the config and returns at once, or returns nil when the config can only be
 // read with the program built.
-func startLintConfigAhead(location projectLocation) *lintConfigAhead {
+func startLintConfigAhead(invocation *cohereInvocation, location projectLocation) *lintConfigAhead {
 	if usesDetectedSets(location) {
 		return nil
 	}
 	ahead := &lintConfigAhead{done: make(chan struct{})}
+	// Taken here, since a build that fails lets the run's recording go while this still reads (abandonRunCache).
+	noteDirectory := directoryNoter(invocation)
 	go func() {
 		defer close(ahead.done)
 		// What loadLintConfiguration does for a project that names its sets.
@@ -41,7 +43,7 @@ func startLintConfigAhead(location projectLocation) *lintConfigAhead {
 		if ahead.loadError != nil {
 			return
 		}
-		base := optionsBase(ahead.configuration, location.Root)
+		base := optionsBase(noteDirectory, ahead.configuration, location.Root)
 		ahead.settingsError = registry.CheckSettings(base)
 		if ahead.settingsError == nil {
 			ahead.options = registry.OptionsAt(base)

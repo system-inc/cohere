@@ -133,6 +133,10 @@ func decodeImportRequirePathAliasOptions(raw []byte, base rule.OptionsBase) (Imp
 		)
 	}
 
+	// A run with the root gone is refused above, so one recorded while it was here can't stand in for it.
+	if base.NoteDirectory != nil {
+		base.NoteDirectory(root)
+	}
 	settings.RepositoryRoot = root
 	return settings, nil
 }

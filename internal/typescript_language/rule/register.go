@@ -143,6 +143,11 @@ type OptionsBase struct {
 	// not know, and for a run where no rule that reads them is on.
 	BaseModulesFolder string
 	BaseWorkersFolder string
+
+	// NoteDirectory is told each directory a decoder accepted options for only because it is there, so a run recorded
+	// as resting on it is not replayed once it is gone. Called from any goroutine a walk decodes on. Nil for a
+	// caller that records nothing.
+	NoteDirectory func(directory string)
 }
 
 // SettingsRegistration is how a rule package says it reads one plugin's `settings`, the way ESLint

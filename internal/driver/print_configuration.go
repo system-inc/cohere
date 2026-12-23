@@ -55,7 +55,7 @@ func writeResolvedConfiguration(
 	location projectLocation,
 	path string,
 ) error {
-	base := optionsBase(lintConfiguration, location.Root)
+	base := optionsBase(nil, lintConfiguration, location.Root)
 	if checkSettingsError := registry.CheckSettings(base); checkSettingsError != nil {
 		return fmt.Errorf("validating the lint config: %w", checkSettingsError)
 	}
