@@ -27,6 +27,8 @@ type outsideFile struct {
 	declarations map[string][]outsideDeclaration
 	// spellings counts each name's identifiers in the file, declarations included.
 	spellings map[string]int
+	// members are the names it selects of a value, or keys a literal by, the only ways to a field or a method.
+	members map[string]bool
 	// literals are the words its string literals hold, and linknames the names its directives fix: a local name as
 	// spelled, a target as "path/of/it.Name".
 	literals  map[string]bool
@@ -63,6 +65,14 @@ func (file *outsideFile) readText(syntax *ast.File) {
 		}
 	}
 	ast.Inspect(syntax, func(node ast.Node) bool {
+		switch typed := node.(type) {
+		case *ast.SelectorExpr:
+			file.members[typed.Sel.Name] = true
+		case *ast.KeyValueExpr:
+			if key, isIdentifier := typed.Key.(*ast.Ident); isIdentifier {
+				file.members[key.Name] = true
+			}
+		}
 		if _, isImport := node.(*ast.ImportSpec); isImport {
 			return false
 		}

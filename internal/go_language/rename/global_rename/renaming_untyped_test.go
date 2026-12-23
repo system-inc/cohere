@@ -294,6 +294,16 @@ func TestAFileNoLoadTypeChecksThatCannotReadANameRefusesNothing(test *testing.T)
 			"func encode() ([]byte, error) { return json.Marshal(Record{}) }\n",
 		"internal/a/same.go": "//go:build integration\n\npackage a\n\nimport \"reflect\"\n\n" +
 			"func same(left, right Record) bool { return reflect.DeepEqual(left, right) }\n",
+		// words spells, as its own locals and its own method, each kind of name that leads to json in package log: a
+		// function it does not import, a field it selects of nothing, and an unexported method.
+		"internal/log/log.go": "package log\n\nimport \"encoding/json\"\n\ntype Line struct{ Value any }\n\n" +
+			"var held Line\n\nfunc Write(given any) { _, _ = json.Marshal(given) }\n\n" +
+			"func (Line) send(given any) { _, _ = json.Marshal(given) }\n\nfunc Send() { _, _ = json.Marshal(held) }\n",
+		"internal/a/record.go": "package a\n\nimport \"fixture/internal/use\"\n\nvar _ = use.Used\n",
+		"internal/use/use.go":  "package use\n\nimport \"fixture/internal/log\"\n\nvar Used = log.Send\n",
+		"internal/a/words.go": "//go:build integration\n\npackage a\n\ntype sender struct{}\n\n" +
+			"func (sender) send(Value Record) Record { return Value }\n\n" +
+			"func Write() Record { return sender{}.send(Record{}) }\n",
 		"cmd/other/main.go": "package main\n\nfunc main() {}\n",
 		"cmd/other/encode.go": "//go:build integration\n\npackage main\n\nimport \"encoding/json\"\n\n" +
 			"var encoded, _ = json.Marshal(struct{ Other string }{})\n",

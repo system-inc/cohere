@@ -84,7 +84,7 @@ func (renaming *renaming) platformsReadingNames(needed map[workspace.Platform]bo
 // code a value to: it can hold a value of the candidate's type and spells what reads a name (textReaders), or it spells
 // the name in a string, or, for a method, the new name, as an interface a value would start to satisfy does. A file
 // that spells the old one refuses the rename as text (outsideRefusal), so it need not be loaded to.
-func (renaming *renaming) mayRead(file *outsideFile, readers map[string]map[string]encoder) bool {
+func (renaming *renaming) mayRead(file *outsideFile, readers map[string][]reachingName) bool {
 	set := renaming.textReaders(file, readers)
 	handed := renaming.outside.handed(file)
 	for key := range renaming.accepted {
@@ -103,14 +103,24 @@ func (renaming *renaming) mayRead(file *outsideFile, readers map[string]map[stri
 }
 
 // textReaders is what a file, read as text, can hand a value to that reads a name: what it imports, and the
-// workspace's own names that lead there (namesReaching), of a package it can reach.
-func (renaming *renaming) textReaders(file *outsideFile, readers map[string]map[string]encoder) encoder {
+// workspace's own names that lead there (namesReaching) and that it can mean by what it spells. A function or variable
+// of another package is named only through an import of it, a field or method only by a selector or a literal's key on
+// a value of a package it reaches, and an unexported name only in its own package.
+func (renaming *renaming) textReaders(file *outsideFile, readers map[string][]reachingName) encoder {
 	set := file.readers
 	reached := renaming.outside.reaches(file)
+	names := map[string]bool{}
 	for name := range file.spellings {
-		for path, reads := range readers[name] {
-			if reached[path] {
-				set |= reads
+		names[name] = true
+	}
+	maps.Copy(names, file.members)
+	for name := range names {
+		for _, reaching := range readers[name] {
+			switch own := reaching.path == file.packagePath; {
+			case !own && !token.IsExported(name):
+			case reaching.member && file.members[name] && reached[reaching.path],
+				!reaching.member && (own || file.imports[reaching.path]):
+				set |= reaching.readers
 			}
 		}
 	}
@@ -169,20 +179,16 @@ func (renaming *renaming) mayHold(file *outsideFile, handed map[string]bool, can
 	return handed[candidate.Key.PackagePath] || file.directory == filepath.Dir(candidate.Position.Filename)
 }
 
-// namesReaching are the workspace's names through which a value reaches what reads names, by name and package, each
-// with what reads it, as the host's encoding analysis found: a function handing a parameter there, one whose result
-// goes there, and a field or package variable of an interface type whose value does. A file that spells one of them can
-// put a value of a type of its own choosing in reach of json.Marshal as surely as one that calls it.
-func (renaming *renaming) namesReaching() map[string]map[string]encoder {
-	names := map[string]map[string]encoder{}
-	add := func(name string, path string, set encoder) {
-		if set == 0 {
-			return
+// namesReaching are the workspace's names through which a value reaches what reads names, by name, each with its
+// package and what reads it, as the host's encoding analysis found: a function handing a parameter there, one whose
+// result goes there, and a field or package variable of an interface type whose value does. A file that spells one
+// of them can put a value of a type of its own choosing in reach of json.Marshal as surely as one that calls it.
+func (renaming *renaming) namesReaching() map[string][]reachingName {
+	names := map[string][]reachingName{}
+	add := func(name string, reaching reachingName) {
+		if reaching.readers != 0 {
+			names[name] = append(names[name], reaching)
 		}
-		if names[name] == nil {
-			names[name] = map[string]encoder{}
-		}
-		names[name][path] |= set
 	}
 	for _, rootsPackage := range renaming.roots {
 		for identifier, object := range rootsPackage.TypesInfo.Defs {
@@ -203,14 +209,19 @@ func (renaming *renaming) namesReaching() map[string]map[string]encoder {
 						set |= renaming.encoded.visitedKeys[valueKey{key: key, result: index}]
 					}
 				}
-				add(identifier.Name, rootsPackage.PkgPath, set)
+				add(identifier.Name, reachingName{
+					path: rootsPackage.PkgPath, member: signature.Recv() != nil, readers: set,
+				})
 			case *types.Var:
 				if !typed.IsField() && typed.Parent() != rootsPackage.Types.Scope() {
 					continue
 				}
 				if holdsUnseenValues(typed.Type()) {
 					held := valueKey{key: renaming.keyer.key(typed)}
-					add(identifier.Name, rootsPackage.PkgPath, renaming.encoded.visitedKeys[held])
+					add(identifier.Name, reachingName{
+						path: rootsPackage.PkgPath, member: typed.IsField(),
+						readers: renaming.encoded.visitedKeys[held],
+					})
 				}
 			}
 		}
