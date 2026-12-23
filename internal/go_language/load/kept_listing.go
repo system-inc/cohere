@@ -32,6 +32,10 @@ import (
 // earlier cohere kept without a file is asked again.
 const listingFormatVersion = "go-language-listing-4"
 
+// cgoExtensions are the extensions of the sources only cgo compiles, C, C++, Objective-C and the wrapper generator
+// swig's, which go list leaves out of a package when cgo is off, as it leaves out a Go file that imports "C".
+var cgoExtensions = []string{".c", ".cc", ".cpp", ".cxx", ".m", ".swig", ".swigcxx"}
+
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
 type ListingStore interface {
@@ -316,10 +320,6 @@ func (kept keptListing) namesWhatIsThere(goEnvironment *GoEnvironment, held Held
 	}
 	return true
 }
-
-// cgoExtensions are the extensions of the sources only cgo compiles, C, C++, Objective-C and SWIG, which go list leaves
-// out of a package when cgo is off, as it leaves out a Go file that imports "C".
-var cgoExtensions = []string{".c", ".cc", ".cpp", ".cxx", ".m", ".swig", ".swigcxx"}
 
 // headerFilesOf are the names of the files go/build read a header of to list listedPackage (opensHeader), by the list
 // each is in: every file go list names but those its `//go:embed` lines match, with any `.syso` one its build leaves
