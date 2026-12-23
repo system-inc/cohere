@@ -71,7 +71,7 @@ func shapesClaimBreach(
 		editedRun := run(edited)
 		editedShapes, isShapeMoved := shapesOf(editedRun), false
 		for name, text := range others {
-			if editedShapes[filepath.ToSlash(name)] != writtenShapes[filepath.ToSlash(name)] {
+			if editedShapes[nameInFixture(name)] != writtenShapes[nameInFixture(name)] {
 				edited[name], isShapeMoved = text, true
 			}
 		}
@@ -84,7 +84,7 @@ func shapesClaimBreach(
 	want := findingLines(written, 0)
 	heldBy := func(texts map[string]string) func(name string, text string) string {
 		return func(name string, text string) string {
-			if held, isInProgram := texts[filepath.ToSlash(name)]; isInProgram {
+			if held, isInProgram := texts[nameInFixture(name)]; isInProgram {
 				return held
 			}
 			return text
@@ -142,6 +142,13 @@ func syntaxTexts(run fixtureRun, textOf func(sourceFile *ast.SourceFile) string)
 // fixtureName is a program's file named as the fixture names it, from its own folder.
 func fixtureName(run fixtureRun, fileName string) string {
 	return strings.TrimPrefix(filepath.ToSlash(fileName), run.directory+"/")
+}
+
+// nameInFixture is a name a fixture writes as fixtureName spells it. A fixture may name a file from the root,
+// `/repository/source/Order.ts`, which lands in the fixture's folder as any other does. Looked up as written, such a
+// file is in no program, so it would be left as it is and the checks that change it would hold nothing.
+func nameInFixture(name string) string {
+	return strings.TrimPrefix(filepath.ToSlash(filepath.Clean(name)), "/")
 }
 
 // movingComment is a plain comment longer than every file of the fixture together. It holds no `@`, since a

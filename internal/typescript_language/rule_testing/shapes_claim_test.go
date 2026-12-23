@@ -50,11 +50,22 @@ func shapesClaimFixture(beforeUse int, beforeDeclaration int) map[string]string 
 // breachOf runs a probe over the fixture and answers how it breaks its claim, as runTypedFiles does.
 func breachOf(test *testing.T, probe rule.Rule[rule.NoOptions], files map[string]string) string {
 	test.Helper()
-	bindAt := givenAt(probe, "Subject.ts", 1, fixedOptions(rule.Given[rule.NoOptions]{}))
+	return breachOver(test, probe, files, "Subject.ts")
+}
+
+// breachOver is breachOf for a fixture whose judged file is subject.
+func breachOver(
+	test *testing.T,
+	probe rule.Rule[rule.NoOptions],
+	files map[string]string,
+	subject string,
+) string {
+	test.Helper()
+	bindAt := givenAt(probe, subject, 1, fixedOptions(rule.Given[rule.NoOptions]{}))
 	run := func(files map[string]string) fixtureRun {
-		return runTypedFilesOnce(test, bindAt, files, "Subject.ts", nil, fixtureForm{verbatim: true}, nil)
+		return runTypedFilesOnce(test, bindAt, files, subject, nil, fixtureForm{verbatim: true}, nil)
 	}
-	return shapesClaimBreach(files, "Subject.ts", run(files), run)
+	return shapesClaimBreach(files, subject, run(files), run)
 }
 
 // TestARuleComparingPlacesAcrossFilesBreaksItsClaim holds the check in both orders: whichever of the two sits
@@ -103,6 +114,30 @@ func TestARuleReadingAnotherFilesCommentsBreaksItsClaim(test *testing.T) {
 	breach := breachOf(test, reads("shared by hand", true), files)
 	if !strings.Contains(breach, "reducing the other files") {
 		test.Errorf("a comment read by its words: expected taking it away to change it, got %q", breach)
+	}
+}
+
+// TestAFixtureNamedFromTheRootHoldsAClaimAsAnyOtherDoes covers the two checks that look a file up by its name: a
+// fixture may write `/Helper.ts`, and one that found no such file left it as it was and compared a run with itself.
+func TestAFixtureNamedFromTheRootHoldsAClaimAsAnyOtherDoes(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{}
+	for name, text := range shapesClaimFixture(3, 3) {
+		files["/"+name] = text
+	}
+	files["/Helper.ts"] = "// shared by hand\n" + files["/Helper.ts"]
+	for expected, judge := range map[string]func(use *ast.Node, declaration *ast.Node) bool{
+		"reducing the other files": func(_ *ast.Node, declaration *ast.Node) bool {
+			return strings.Contains(ast.GetSourceFileOfNode(declaration).Text(), "shared by hand")
+		},
+		"how long something in another file is": func(_ *ast.Node, declaration *ast.Node) bool {
+			return declaration.End()-declaration.Pos() > 40
+		},
+	} {
+		breach := breachOver(test, importedValueRule(judge), files, "/Subject.ts")
+		if !strings.Contains(breach, expected) {
+			test.Errorf("expected a breach saying %q, got %q", expected, breach)
+		}
 	}
 }
 
