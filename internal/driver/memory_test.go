@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -443,6 +444,7 @@ func TestARunWhoseNeighborGrewGoesBackUnderItsCeiling(test *testing.T) {
 		debug.SetMemoryLimit(limit)
 		debug.SetGCPercent(percent)
 		memoryLiftedRoom.Store(0)
+		memoryHighestRoom.Store(0)
 	})
 	policy := memoryPolicy{available: 64e9, share: 1, ceiling: 32e9}
 	for _, each := range []struct {
@@ -459,6 +461,12 @@ func TestARunWhoseNeighborGrewGoesBackUnderItsCeiling(test *testing.T) {
 		if got := debug.SetMemoryLimit(-1); got != int64(each.want) || collectorPercent() != each.percent {
 			test.Errorf("%s: a limit of %d at %d%%, want %d at %d%%", each.name, got, collectorPercent(), each.want,
 				each.percent)
+		}
+		// Put back under its ceiling or lifted again by less, a run was once raised this far, and says so.
+		if used := policy.use(true, memoryHighestRoom.Load()); used.RaisedToBytes != stopWithin(64e9) ||
+			used.LimitBytes != policy.ceiling || used.AvailableBytes != policy.available {
+			test.Errorf("%s: the run says %+v of its memory, want its limit, what was free and the highest it had",
+				each.name, *used)
 		}
 	}
 	policy.choose(1e9, func() uint64 {
@@ -505,6 +513,7 @@ func TestALiftedBatchKeepsItsOwnCollectorPercent(test *testing.T) {
 		debug.SetGCPercent(percent)
 		memoryCollecting.Store(false)
 		memoryLiftedRoom.Store(0)
+		memoryHighestRoom.Store(0)
 	})
 	memoryCollecting.Store(true)
 	policy := memoryPolicy{available: 64e9, share: 1, ceiling: 32e9}
@@ -520,5 +529,69 @@ func TestALiftedBatchKeepsItsOwnCollectorPercent(test *testing.T) {
 			test.Errorf("a batch keeping %d bytes collects at %d%%, want its own %d%%", each.live, got,
 				batchCollectorPercent)
 		}
+	}
+}
+
+// TestARunSaysNothingOfAMemoryPolicyItNeverHad: a host that embeds a run decides a policy and never applies it, and a
+// process whose environment sets the collector has none to apply.
+func TestARunSaysNothingOfAMemoryPolicyItNeverHad(test *testing.T) {
+	test.Parallel()
+	policy := memoryPolicy{available: 64e9, share: 1, ceiling: 32e9}
+	if used := policy.use(false, 0); used != nil {
+		test.Errorf("a run in a host with its own collector says %+v", *used)
+	}
+	if used := (memoryPolicy{environment: "GOGC=100"}).use(true, 0); used != nil {
+		test.Errorf("a run whose environment sets the collector says %+v", *used)
+	}
+	if used := policy.use(true, 0); used == nil || *used != (memoryUse{LimitBytes: 32e9, AvailableBytes: 64e9}) {
+		test.Errorf("a run under the policy says %+v, want its limit and what was free", used)
+	}
+}
+
+// TestAJsonSummarySaysWhatMemoryItsRunHad: a cold run, one that replays part of it and one that replays all of it each
+// say the limit they started under and what was free, and leave out a raise that never came. A run whose environment
+// sets the collector says nothing, and so does one started in a test's process, which has no policy of cohere's.
+func TestAJsonSummarySaysWhatMemoryItsRunHad(test *testing.T) {
+	test.Parallel()
+	binary, root := buildCohere(test), test.TempDir()
+	writeTree(test, root, map[string]string{
+		".gitignore":    ".cache/\n",
+		"tsconfig.json": fixScopeTsconfig,
+		"Tidy.ts":       "export const tidy = 1;\n",
+	})
+	memoryOf := func(output string) *memoryUse {
+		test.Helper()
+		return summaryOfRun(test, output).Memory
+	}
+	arguments := []string{"--no-fix", "--no-format", "--json"}
+	// A test may run under a collector of its own, which a run it starts would inherit.
+	policed := func(more ...string) string {
+		test.Helper()
+		command := exec.Command(binary, append(slices.Clone(arguments), more...)...)
+		command.Dir = root
+		command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool {
+			return strings.HasPrefix(variable, "GOGC=") || strings.HasPrefix(variable, "GOMEMLIMIT=")
+		})
+		// Ignored: an exit code says what the run found, and the summary is what is asked here.
+		output, _ := command.Output()
+		return string(output)
+	}
+	for _, each := range []struct{ name, output string }{
+		{"cold", policed("--no-cache")}, {"recording", policed()}, {"replayed whole", policed()},
+	} {
+		used := memoryOf(each.output)
+		if used == nil || used.AvailableBytes == 0 || used.LimitBytes == 0 || used.LimitBytes >= used.AvailableBytes ||
+			used.RaisedToBytes != 0 {
+			test.Errorf("%s: the run says %+v of its memory, want a limit under what was free and no raise:\n%s",
+				each.name, used, each.output)
+		}
+	}
+	collected, _ := runCohereWithEnvironment(test, binary, root, []string{"GOGC=100"}, arguments...)
+	if used := memoryOf(collected); used != nil {
+		test.Errorf("a run whose environment sets the collector says %+v of a policy it never had", *used)
+	}
+	inProcess, _ := runInProcess(test, root, nil, arguments...)
+	if used := memoryOf(inProcess); used != nil {
+		test.Errorf("a run in a host with a collector of its own says %+v of a policy it never had", *used)
 	}
 }
