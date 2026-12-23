@@ -18,6 +18,9 @@ type askedDateCase struct {
 }
 
 // runAskedDateCases runs each case under both rules, over the program nexus/correctness-no-date's own tests judge.
+//
+// The shortest source a rule is silent on is its published example, so one that only nexus/correctness-no-date reports
+// is written longer than the unitless rule's own `+count` row, or the docs would call clean what its sister refuses.
 func runAskedDateCases(test *testing.T, cases []askedDateCase) {
 	test.Helper()
 	for _, row := range cases {
@@ -194,9 +197,9 @@ func TestAskingAValueDeclaredADateIsReported(test *testing.T) {
 			"(flag ? value : 0) instanceof Date;\n", wantDates: []string{noDateValue}},
 		{name: "a type that doesn't resolve", source: askedDateReader("MissingType",
 			"return value instanceof Date;\n"), wantDates: []string{noDateValue}},
-		{name: "Date on the left", source: "export const isFunction = Date instanceof Function;\n",
+		{name: "Date on the left", source: "export const isDateAFunction: boolean = Date instanceof Function;\n",
 			wantDates: []string{noDateValue}},
-		{name: "a key asked of Date", source: "export const has = (key: any): boolean => key in Date;\n",
+		{name: "a key asked of Date", source: "export const isKeyOfDate = (key: any): boolean => key in Date;\n",
 			wantDates: []string{noDateValue}},
 	})
 }
@@ -383,7 +386,7 @@ func TestAskingWhetherATypeExtendsDate(test *testing.T) {
 		{name: "in a branch's own question", source: "export type KeyType<Value> = Value extends readonly unknown[]\n" +
 			"    ? 'List'\n    : Value extends\n          | Date\n          | RegExp\n" +
 			"      ? never\n      : keyof Value;\n"},
-		{name: "the type asked about", source: "export type KeyType = Date extends object ? 1 : 2;\n",
+		{name: "the type asked about", source: "export type KeyType = Date extends object ? 'Whole' : 'Keyed';\n",
 			wantDates: reported},
 		{name: "a branch", source: "export type HeldType<Value> = Value extends string ? Date : Value;\n",
 			wantDates: reported},
@@ -396,7 +399,7 @@ func TestAskingWhetherATypeExtendsDate(test *testing.T) {
 			"Value extends Date & { lap: 1 } ? 1 : 2;\n", wantDates: reported},
 		{name: "typeof Date", source: "export type MakerType<Value> = Value extends typeof Date ? 1 : 2;\n",
 			wantDates: reported},
-		{name: "a type parameter's bound", source: "export type BoundType<Value extends Date> = Value;\n",
+		{name: "a type parameter's bound", source: "export type BoundType<Value extends Date> = readonly Value[];\n",
 			wantDates: reported},
 		{name: "through an alias", source: alias + asks},
 		{name: "through an alias in a union, twice", source: alias + asks +
