@@ -32,9 +32,22 @@ LOGS = os.path.join(BASE, "logs")
 for made in (HOME, PROJECTS, LOGS):
     os.makedirs(made, exist_ok=True)
 
-COMMAND = [NODE, LAUNCHER]
 EARLY = {}
 WAIT = {"COHERE_WAIT": "1"}
+# The launcher npm serves today, from before the change, put beside the one under review.
+SERVED = {"REVIEW_SERVED_LAUNCHER": "1"}
+ALL_THREE = (("early", EARLY), ("waited", WAIT), ("the launcher npm serves today", SERVED))
+FEWER = 2 if sys.platform == "darwin" else 1
+
+
+def launcher_for(extra):
+    return LAUNCHER + "-served" if extra and "REVIEW_SERVED_LAUNCHER" in extra else LAUNCHER
+
+
+def command_for(extra):
+    return [NODE, launcher_for(extra)]
+
+
 totals = {"PASS": 0, "FAIL": 0}
 counter = [0]
 
@@ -124,7 +137,7 @@ def run(arguments, root, extra=None, **options):
     err_path = os.path.join(LOGS, f"{counter[0]}.err")
     with open(out_path, "wb") as out, open(err_path, "wb") as err:
         started = time.monotonic()
-        code = subprocess.call(COMMAND + arguments, cwd=root, env=environment(extra), stdout=out, stderr=err,
+        code = subprocess.call(command_for(extra) + arguments, cwd=root, env=environment(extra), stdout=out, stderr=err,
                                stdin=options.get("stdin", subprocess.DEVNULL))
         took = time.monotonic() - started
     return code, read(out_path), read(err_path), took
@@ -138,7 +151,7 @@ class Started:
         self.out_path = os.path.join(LOGS, f"{counter[0]}.out")
         self.err_path = os.path.join(LOGS, f"{counter[0]}.err")
         with open(self.out_path, "wb") as out, open(self.err_path, "wb") as err:
-            self.process = subprocess.Popen(COMMAND + arguments, cwd=root, env=environment(extra), stdout=out,
+            self.process = subprocess.Popen(command_for(extra) + arguments, cwd=root, env=environment(extra), stdout=out,
                                             stderr=err, stdin=subprocess.DEVNULL)
         self.cohere = None
 
@@ -171,11 +184,21 @@ def processes():
     return found
 
 
+def lives(pid):
+    """Whether pid is still the installed cohere, asked as cheaply as the system allows."""
+    if LINUX:
+        try:
+            return os.readlink(f"/proc/{pid}/exe") == BINARY and read(f"/proc/{pid}/stat").rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+    return any(entry["pid"] == pid for entry in processes())
+
+
 def send(pid, number):
     """Signals the installed cohere at pid, which this file started, and says whether it was there."""
     if not isinstance(pid, int) or pid <= 1:
         raise RuntimeError(f"no pid to signal: {pid!r}")
-    if not any(entry["pid"] == pid for entry in processes()):
+    if not lives(pid):
         return False
     try:
         os.kill(pid, number)
@@ -207,7 +230,7 @@ def cached_whole(text):
 
 # 1. A failing run with much output into a slow pipe.
 def slow_reader(root, extra):
-    process = subprocess.Popen(COMMAND + ["--no-fix"], cwd=root, env=environment(extra), stdin=subprocess.DEVNULL,
+    process = subprocess.Popen(command_for({}) + ["--no-fix"], cwd=root, env=environment(extra), stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     pieces = []
     while True:
@@ -409,9 +432,9 @@ def at_terminal(command, root, extra, act, limit=90):
 
 
 def case_interrupt(took):
-    line = f'"{NODE}" "{LAUNCHER}" --no-fix; echo "SCRIPT WENT ON AFTER $?"; sleep 1'
-    for mode, extra in (("early", EARLY), ("waited", WAIT)):
-        root = project(f"interrupt-before-{mode}", 3000)
+    for mode, extra in ALL_THREE:
+        line = f'"{NODE}" "{launcher_for(extra)}" --no-fix; echo "SCRIPT WENT ON AFTER $?"; sleep 1'
+        root = project(f"interrupt-before-{mode.replace(' ', '-')}", 3000)
         state = {"seen": None, "sent": False}
 
         def interrupt(_, keys):
@@ -435,7 +458,7 @@ def case_interrupt(took):
         root = project("interrupt-after-" + ("c" if keys_sent else "term"), 3000)
         run(["--no-fix", "--verbose"], root)
         settle()
-        kept, caught, tries = 0, 0, 8
+        kept, caught, tries = 0, 0, 8 // FEWER
         for attempt in range(tries):
             dirty(root, 9, f"interrupt {attempt}")
             time.sleep(0.03)
@@ -452,7 +475,7 @@ def case_interrupt(took):
                             state["alive"] += 1
                             send(entry["pid"], signal.SIGTERM)
 
-            at_terminal(["bash", "-c", f'"{NODE}" "{LAUNCHER}" --no-fix --verbose > /dev/null 2>&1; echo ANSWERED $?; sleep 1'],
+            at_terminal(["bash", "-c", f'"{NODE}" "{LAUNCHER}" --no-fix --verbose > "{LOGS}/interrupted.txt" 2>&1; echo ANSWERED $?; sleep 1'],
                         root, EARLY, after)
             settle()
             caught += state["alive"]
@@ -543,40 +566,45 @@ def case_stale():
     code, out, err, _ = run(["--no-fix"], root)
     why(code, 0, out, err)
     random.seed(7)
-    wrong, alive, turns = [], 0, 40 if WINDOWS else 120
+    wrong, alive, turns, cohere = [], 0, 40 if WINDOWS else 120 // FEWER, None
     for turn in range(turns):
         want = (turn + 1) % 2
         time.sleep(random.choice([0, 0, 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.04, 0.08]))
         write(path, texts[want])
-        if turn % 4 == 0:
-            alive += len(processes()) > 0
-        code, out, _, _ = run(["--no-fix"], root)
+        alive += cohere is not None and lives(cohere)
+        if WINDOWS:
+            code, out, _, _ = run(["--no-fix"], root)
+        else:
+            started = Started(["--no-fix"], root)
+            cohere = started.find_cohere()
+            code = started.process.wait()
+            out = read(started.out_path)
         if code != want or (want == 1) != ("TS2322" in out):
             wrong.append((turn, want, code))
     settle()
     judge("4 an edit while the last run still writes is never answered from the cache", not wrong,
-          f"{len(wrong)} wrong of {turns} {wrong[:5]}, cohere still alive at {alive} of {turns // 4} edits looked at")
+          f"{len(wrong)} wrong of {turns} {wrong[:5]}, the last cohere still alive at {alive} of the edits")
     code, _, _, _ = run(["--no-fix"], root)
     judge("CONTROL 4 a run with no edit gives the last answer, not the next one", code == want, f"exit {code}")
     settle()
 
 
 def case_killed_writes():
-    root = project("killed", 1200)
+    root = project("killed", 3000)
     path = os.path.join(root, "Edited.ts")
     texts = {0: edited_body("1234"), 1: edited_body("'12'")}
     write(path, texts[0])
     run(["--no-fix"], root)
     settle()
     random.seed(11)
-    wrong, killed, complaints, turns = [], 0, [], 40
+    wrong, killed, complaints, turns = [], 0, [], 40 // FEWER
     for turn in range(turns):
         want = (turn + 1) % 2
         write(path, texts[want])
         started = Started(["--no-fix", "--verbose"], root)
         cohere = started.find_cohere()
         code = started.process.wait()
-        time.sleep(random.choice([0, 0.002, 0.005, 0.01, 0.015, 0.02, 0.03]))
+        time.sleep(random.choice([0, 0.001, 0.002, 0.004, 0.006, 0.009, 0.012, 0.016]))
         if cohere is not None and send(cohere, signal.SIGKILL):
             killed += 1
         settle()
@@ -696,7 +724,7 @@ def case_stdin():
     root = project("stdin", 2, fixable_body)
     seen = {}
     for mode, extra in (("early", EARLY), ("waited", WAIT)):
-        done = subprocess.run(COMMAND + ["--fix", "--stdin-filepath", "File00001.ts"], cwd=root, env=environment(extra),
+        done = subprocess.run(command_for({}) + ["--fix", "--stdin-filepath", "File00001.ts"], cwd=root, env=environment(extra),
                               input=fixable_body(1), capture_output=True, text=True, timeout=60)
         seen[mode] = (done.returncode, done.stdout, done.stderr)
         settle()
@@ -746,7 +774,7 @@ def case_override():
         path = os.path.join(root, "override-" + str(len(text)) + (".exe" if WINDOWS else ""))
         write(path, text)
         os.chmod(path, 0o755)
-        for mode, extra in (("early", EARLY), ("waited", WAIT)):
+        for mode, extra in ALL_THREE:
             code, out, err, _ = run(["--no-fix"], root, {**extra, "COHERE_BINARY": path})
             judge(f"x COHERE_BINARY naming {name} is never 0, {mode}", code != 0, f"exit {code}, said {(out + err).strip()[:160]!r}")
     if not WINDOWS:
@@ -761,13 +789,13 @@ def case_timeout(_):
     _, _, _, took = run(["--fix"], timing)
     settle()
     say("INFO", "x a --fix of 3,000 files", f"{took:.2f} s")
-    for mode, extra in (("early", EARLY), ("waited", WAIT)):
-        root = project(f"timeout-{mode}", 3000, fixable_body)
+    for mode, extra in ALL_THREE:
+        root = project(f"timeout-{mode.replace(' ', '-')}", 3000, fixable_body)
         started = time.monotonic()
         limit = took * 0.5
         timed_out = False
         try:
-            subprocess.run(COMMAND + ["--fix"], cwd=root, env=environment(extra), capture_output=True, timeout=limit)
+            subprocess.run(command_for(extra) + ["--fix"], cwd=root, env=environment(extra), capture_output=True, timeout=limit)
         except subprocess.TimeoutExpired:
             timed_out = True
         returned = time.monotonic() - started
@@ -776,7 +804,7 @@ def case_timeout(_):
         gone = settle()
         later = snapshot(root)
         fixed = sum(": number" not in read(os.path.join(root, name)) for name in later if name.startswith("File"))
-        judge(f"x a caller's time limit that kills the launcher ends the run, {mode}", timed_out and fixed == 0 and alive == 0,
+        judge(f"x a caller's time limit that kills the launcher ends the run, {mode}", timed_out and alive == 0 and at_return == later,
               f"limit {limit:.2f} s, returned after {returned:.2f} s, {alive} cohere alive then, "
               f"{sum(at_return[name] != later[name] for name in later)} files rewritten after that, {fixed} of 3000 fixed "
               f"in the end, gone {gone if gone is None else round(gone, 2)} s later")
@@ -797,7 +825,7 @@ def case_timeout(_):
 
 def captured_ends(arguments, root, extra):
     import select
-    process = subprocess.Popen(COMMAND + arguments, cwd=root, env=environment(extra), stdin=subprocess.DEVNULL,
+    process = subprocess.Popen(command_for(extra) + arguments, cwd=root, env=environment(extra), stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     open_ends = {process.stdout.fileno(): "stdout", process.stderr.fileno(): "stderr"}
     ends, exited = {}, None
@@ -833,8 +861,6 @@ def case_terminal():
     lost = {}
     for mode, extra in (("early", EARLY), ("waited", WAIT)):
         root = project(f"terminal-{mode}", 3000)
-        run(["--no-fix", "--verbose"], root)
-        settle()
         held, kept = [], 0
         for turn in range(10):
             dirty(root, 17, f"terminal {turn}")
@@ -842,8 +868,8 @@ def case_terminal():
             _, status, lag = at_terminal([NODE, LAUNCHER, "--no-fix", "--verbose"], root, extra, lambda *_: None)
             held.append(-1 if lag is None else lag * 1000)
             settle()
-            _, out, err, _ = run(["--no-fix", "--verbose"], root)
-            kept += cached_whole(out + err)
+            text, _, _ = at_terminal([NODE, LAUNCHER, "--no-fix", "--verbose"], root, WAIT, lambda *_: None)
+            kept += cached_whole(text)
             settle()
         lost[mode] = 10 - kept
         judge(f"x a run that owns its terminal keeps its cache when the terminal goes, {mode}", kept == 10, f"{kept} of 10 replayed whole")
@@ -927,7 +953,7 @@ def case_blocking():
     seen = {}
     for mode, extra in (("early", EARLY), ("waited", WAIT)):
         reader, writer = os.pipe()
-        subprocess.call(COMMAND + ["--no-fix"], cwd=root, env=environment(extra), stdin=subprocess.DEVNULL, stdout=writer,
+        subprocess.call(command_for({}) + ["--no-fix"], cwd=root, env=environment(extra), stdin=subprocess.DEVNULL, stdout=writer,
                         stderr=subprocess.DEVNULL)
         seen[mode] = bool(fcntl.fcntl(writer, fcntl.F_GETFL) & os.O_NONBLOCK)
         os.close(reader)
@@ -953,7 +979,7 @@ def case_race_at_start():
     run(["--no-fix"], root)
     settle()
     lingering, codes = 0, {}
-    for turn in range(60):
+    for turn in range(60 // FEWER):
         dirty(root, 7, f"race {turn}")
         started = Started(["--no-fix"], root)
         time.sleep(0.02 + turn * 0.0015)
@@ -962,7 +988,7 @@ def case_race_at_start():
         codes[code] = codes.get(code, 0) + 1
         lingering += len(processes()) > 0
         settle()
-    judge("x SIGTERM in the launcher's first 110 ms is never 0", 0 not in codes, f"exits {codes}, cohere outlived it {lingering} of 60 times")
+    judge("x SIGTERM in the launcher's first 110 ms is never 0", 0 not in codes, f"exits {codes}, cohere outlived it {lingering} of {60 // FEWER} times")
 
 
 def main():

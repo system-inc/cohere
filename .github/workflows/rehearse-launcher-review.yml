@@ -17,6 +17,7 @@ jobs:
                     - { only: linux/amd64, package: cohere-linux-x64 }
                     - { only: linux/arm64, package: cohere-linux-arm64 }
                     - { only: windows/amd64, package: cohere-win32-x64 }
+                    - { only: darwin/amd64, package: cohere-darwin-x64 }
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
@@ -32,16 +33,30 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                   node-version: 24
-            - name: Stage the package
+            # cohere-swift builds on a Mac alone, so the Mac package is the one npm serves with this commit's cohere in it.
+            - name: Put this commit's cohere in the Mac package npm serves
+              if: matrix.only == 'darwin/amd64'
               run: |
-                  go run ./command/steward release --stage build --only "${{ matrix.only }}" --version 0.2.9999 --output dist
+                  mkdir -p served-mac dist
+                  npm pack --silent --pack-destination served-mac @system-inc/cohere-darwin-x64@latest
+                  tar -xzf served-mac/*.tgz -C served-mac
+                  mv served-mac/package dist/cohere-darwin-x64
+                  GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/cohere-darwin-x64/bin/cohere ./command/cohere
+            - name: Stage the platform package
+              if: matrix.only != 'darwin/amd64'
+              run: go run ./command/steward release --stage build --only "${{ matrix.only }}" --version 0.2.9999 --output dist
+            - name: Stage the launcher beside it
+              run: |
                   mkdir -p served
                   npm pack --silent --pack-destination served @system-inc/cohere@latest
                   tar -xzf served/*.tgz -C served
                   mv served/package dist/cohere
+                  cp dist/cohere/bin/cohere served/launcher
                   # This commit's launcher, manifest and checksums, over npm's configuration types.
                   go run ./internal/release/tools/build_dispatcher_package dist
                   grep -c runUntilVerdict dist/cohere/bin/cohere
+                  cp served/launcher dist/cohere/bin/cohere-served
+                  ! grep -q runUntilVerdict dist/cohere/bin/cohere-served
                   tar -cf packages.tar dist
             - uses: actions/upload-artifact@v4
               with:
