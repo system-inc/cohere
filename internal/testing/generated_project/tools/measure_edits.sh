@@ -97,10 +97,11 @@ run() {
 	fi
 }
 
-# broken <log>: why a run says nothing about a cost, and nothing when it is sound.
+# broken <log> [phase]: why a run says nothing about a cost, and nothing when it is sound. Lint's walk is what says how
+# many checkers there are, so a run of another phase alone, built with as many, doesn't.
 broken() {
 	grep -q '"kind":"summary"' "$1" || { echo "it printed no summary: $(tail -2 "$1.err" | cut -c1-200)"; return; }
-	grep -q 'checkers: 1, under' "$1.err" || { echo "it wasn't on one checker"; return; }
+	[ -n "${2:-}" ] || grep -q 'checkers: 1, under' "$1.err" || { echo "it wasn't on one checker"; return; }
 	[ "$(field typeErrors "$1")" = 0 ] || { echo "it found type errors, so it never linted"; return; }
 	awk '{exit !($1 > 0)}' "$1.took" || echo "its cost wasn't counted"
 }
@@ -151,7 +152,7 @@ lane() {
 	types=0
 	if [ $lintShare != 0 ]; then
 		run base "$at/base" "$at/cache-types" $first "$at/types" --types >"$at/types.took"
-		why=$(broken "$at/types")
+		why=$(broken "$at/types" --types)
 		[ -z "$why" ] || { echo "GAP $edit: the run of types alone: $why"; return; }
 		types=$(cat "$at/types.took")
 	fi
