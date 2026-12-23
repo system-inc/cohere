@@ -92,6 +92,11 @@ files to fix and 28% with all 400, and `cohere --fix` 65 to 87% more, about what
 each land a fix it stops, names the files still changing and the rules at work, under `fixUnsettled` in `--json`, and
 says it is incomplete. A run that only checks still counts the first round's fixes.
 
+In an Xcode project, a file edited since the last build is judged however slow the disk is (#fqr4fex). To judge one, cohere
+reads how to compile it from a file its own `xcodebuild` leaves behind. Xcode writes that file in the background, so a
+build could end before it was there. The edited file was then named as one cohere-swift could not finish, and the run
+failed. cohere now has Xcode write it before the build ends.
+
 A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
 `// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the
 file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong
