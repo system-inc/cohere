@@ -18,7 +18,8 @@ import (
 var keptPartsMethods = map[string]string{
 	"Moved": "files of the project, so asking it is reaching other files (otherFileProgramMethods), and what a rule " +
 		"then reads of one is a read the scan follows",
-	"Part": "the rule's own bytes, kept under a key that holds every file they came from by shape",
+	"Part": "the rule's own bytes, kept under a key that holds the file it is for and all that file's types can " +
+		"depend on, by shape",
 	"Outside": "the rule's own bytes, kept under a key that holds every file outside the project, and all that one " +
 		"can depend on",
 	"Index":       "the rule's own value, made by a function the scan reads where the rule hands it over",
@@ -127,42 +128,67 @@ func TestEveryMethodOfKeptPartsIsAnsweredFor(test *testing.T) {
 
 // TestAPartMadeOfAnotherFilesTextIsRefused: a part counts while shapes hold, and no shape holds a file's text. The
 // fixture's rule keeps how many statements each moved file has and is admitted, and one that keeps such a file's text,
-// or gives it as a question or a joined index, is refused. The judged file's own text is the one the scan can't tell,
-// since it leaves a rule's own file out of every question, so that row holds what the scan says of itself.
+// or gives it as a question, the outside's part or a joined index, is refused. So is one whose AnswerKept reads it,
+// which runs outside Run and is followed as part of the rule's literal.
+//
+// Two rows are admitted for what the scan says it can't see: the judged file's own text, since it leaves a rule's own
+// file out of every question, and the nodes of a file other than the one the part is kept for.
 func TestAPartMadeOfAnotherFilesTextIsRefused(test *testing.T) {
 	test.Parallel()
 
 	const name = "guard-overlay/keeps-parts"
 	const read = "part := []byte(strconv.Itoa(len(sourceFile.Statements.Nodes)))"
+	const answer = "AnswerKept: func(_ rule.Context, _ rule.Given[rule.NoOptions], asked []byte) " +
+		"([sha256.Size]byte, bool) {"
 	target := overlayFixturePath(test, "keeps_parts.go")
 	original, readError := os.ReadFile(target)
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	for row, plant := range map[string]struct{ planted, want string }{
-		"how many statements a file has": {planted: read},
+	// Each row puts planted where the fixture holds replaced.
+	for row, plant := range map[string]struct{ replaced, planted, want string }{
+		"how many statements a file has": {replaced: read, planted: read},
 		"a file's text": {
-			planted: "part := []byte(strconv.Quote(sourceFile.Text()))", want: "text: ",
+			replaced: read, planted: "part := []byte(strconv.Quote(sourceFile.Text()))", want: "text: ",
 		},
 		"a file's text, as a question": {
+			replaced: read,
 			planted: read + "\nkept.WhenJudged(ruleContext.SourceFile, func() ([]byte, [sha256.Size]byte) {\n" +
 				"\treturn []byte(sourceFile.Text()), [sha256.Size]byte{1}\n})",
 			want: "text: ",
 		},
 		"a file's text, in the outside's part": {
-			planted: read + "\nkept.KeepOutside([]byte(sourceFile.Text()))", want: "text: ",
+			replaced: read, planted: read + "\nkept.KeepOutside([]byte(sourceFile.Text()))", want: "text: ",
+		},
+		"a file's text, in the joined index": {
+			replaced: read,
+			planted: read + "\nkept.Index(func() rule.KeptIndex {\n" +
+				"\ttype joined struct {\n\t\trule.KeptIndex\n\t\ttext string\n\t}\n" +
+				"\treturn joined{text: sourceFile.Text()}\n})",
+			want: "text: ",
+		},
+		"a file's text, read by AnswerKept": {
+			replaced: answer,
+			planted: strings.Replace(answer, "_ rule.Context", "ruleContext rule.Context", 1) +
+				"\nfor _, sourceFile := range ruleContext.KeptParts.Moved() {\n" +
+				"\tasked = append(asked, sourceFile.Text()...)\n}",
+			want: "text: ",
 		},
 		"the judged file's own text, which the scan can't tell": {
-			planted: "part := []byte(strconv.Quote(ruleContext.SourceFile.Text()))",
+			replaced: read, planted: "part := []byte(strconv.Quote(ruleContext.SourceFile.Text()))",
+		},
+		"another file's nodes, which the scan can't tell": {
+			replaced: read, planted: "part := []byte(strconv.Itoa(len(kept.Moved()[0].Statements.Nodes)))",
 		},
 	} {
 		test.Run(row, func(test *testing.T) {
 			test.Parallel()
-			if strings.Count(string(original), read) != 1 {
-				test.Fatalf("the fixture no longer holds %q once, so no plant would land; update the probe", read)
+			if strings.Count(string(original), plant.replaced) != 1 {
+				test.Fatalf("the fixture no longer holds %q once, so no plant would land; update the probe",
+					plant.replaced)
 			}
 			scan := scanTypeReach(test, overlayFixtureTree, lintPackages(test, overlayFixtureTree, map[string][]byte{
-				target: []byte(strings.Replace(string(original), read, plant.planted, 1)),
+				target: []byte(strings.Replace(string(original), plant.replaced, plant.planted, 1)),
 			}))
 			if !slices.Contains(scan.claims, name) {
 				test.Fatalf("the scan found no Shapes claim on %s, so it judged nothing: %v", name, scan.claims)
