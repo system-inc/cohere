@@ -73,7 +73,8 @@ var (
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
 //
 // A key no type can name is left alone too: one of a value a test file hands to a parameter typed `unknown` or to a
-// type parameter with no constraint, `age` in `serialize({ age: 25 })` (isMadeUpTestKey).
+// type parameter with no constraint, `age` in `serialize({ age: 25 })`, straight or by a const only ever handed over
+// (isMadeUpTestKey).
 //
 // What it can't judge: a name whose type is any or unknown, since nothing says it is a number, and a `let` with no
 // annotation and no initializer, whose type the checker reads off each later assignment rather than at its

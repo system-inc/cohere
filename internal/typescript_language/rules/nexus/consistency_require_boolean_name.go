@@ -166,7 +166,8 @@ const (
 // still met by this rule, which reads no other rule's options. Data under test is judged
 // too, since a test's payload is typed from the shape it stands for and a case table's column is a name of ours, but
 // for a key no type can name: one of a value a test file hands to a parameter typed `unknown` or to a type parameter
-// with no constraint, `extra` in `frame.isValid({ extra: true })` (isMadeUpTestKey).
+// with no constraint, `extra` in `frame.isValid({ extra: true })`, straight or by a const only ever handed over
+// (isMadeUpTestKey).
 //
 // Two members' names are no words about their container. One named exactly `value` holds whatever the container holds,
 // as a JSON node's does; `defaultValue` is judged. One that opens with a capital, `Boolean` in a map of scalars or a

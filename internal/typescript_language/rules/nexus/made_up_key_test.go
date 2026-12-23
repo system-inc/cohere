@@ -44,6 +44,64 @@ sendFrames(tick);`,
 			want: []string{"stateQuestion extra", "stateQuestion stray", "stateQuestion loose"},
 		},
 		{
+			name: "in a value given a name and handed whole, untyped or as unknown",
+			source: madeUpKeyCalls + `const frame = { kind: 'tick', nested: { extra: true } };
+guard.isValid(frame);
+const given: unknown = { extra: true };
+guard.isValid(given);`,
+		},
+		{
+			name: "in a value given a name, handed whole twice",
+			source: madeUpKeyCalls + `const frame = { kind: 'tick', extra: true };
+guard.isValid(frame);
+new Holder(frame);`,
+		},
+		{
+			name: "in a value given a name, handed whole and then read another way",
+			source: madeUpKeyCalls + `const keyed = { extra: true };
+guard.isValid(keyed);
+hold(keyed.extra);
+const spread = { stray: true };
+guard.isValid(spread);
+hold({ ...spread });
+const short = { loose: true };
+guard.isValid(short);
+hold({ short });
+const shaped = { kind: 'tick', spare: true };
+guard.isValid(shaped);
+holdFrame(shaped);`,
+			want: []string{"stateQuestion extra", "stateQuestion stray", "stateQuestion loose", "stateQuestion spare"},
+		},
+		{
+			name: "in a value another file may read",
+			source: madeUpKeyCalls + `export const frame = { extra: true };
+guard.isValid(frame);
+const listed = { stray: true };
+guard.isValid(listed);
+export { listed };`,
+			want: []string{"stateQuestion extra", "stateQuestion stray"},
+		},
+		{
+			name: "in a value given a name that is not handed whole",
+			source: madeUpKeyCalls + `const frame = { kind: 'tick', extra: true };
+guard.isValid(frame.kind);
+guard.isValid({ ...frame });
+const unused = { stray: true };
+{
+	const unused = { kind: 'tick' };
+	guard.isValid(unused);
+}`,
+			want: []string{"stateQuestion extra", "stateQuestion stray"},
+		},
+		{
+			name: "in a variable that can change, and in a const whose type declares the key",
+			source: madeUpKeyCalls + `let frame = { extra: true };
+guard.isValid(frame);
+const typed: { stray: boolean } = { stray: true };
+guard.isValid(typed);`,
+			want: []string{"stateQuestion extra", "stateQuestion stray"},
+		},
+		{
 			name: "that its test declares, handed to nothing",
 			source: madeUpKeyCalls + `export interface RowInterface { extra: boolean }
 export const row = { extra: true };`,
@@ -69,8 +127,10 @@ func TestConsistencyRequireTimeUnitLeavesATestsMadeUpKey(test *testing.T) {
 	test.Parallel()
 	runFieldNameCasesIn(test, ConsistencyRequireTimeUnit, "Subject.Test.ts", []fieldNameCase{
 		{
-			name:   "handed to unknown",
-			source: madeUpKeyCalls + `guard.isValid({ timeout: 5 });`,
+			name: "handed to unknown, straight and by its name",
+			source: madeUpKeyCalls + `guard.isValid({ timeout: 5 });
+const user = { name: 'Ada', age: 36 };
+guard.isValid(user);`,
 		},
 		{
 			name:   "handed to a parameter that declares something of it",

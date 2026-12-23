@@ -11,8 +11,9 @@ import (
 
 // isMadeUpTestKey reports a key, node, of a value a test makes up for a parameter that declares nothing of it,
 // `extra` in `frame.isValid({ kind: 'tick', extra: true })`. No type can name such a key, so its name is the test's
-// data. A key of an object or a list nested in the value is the value's own. Outside a test file an object sent off as
-// `unknown` is one nobody typed, and is judged.
+// data. A key of an object or a list nested in the value is the value's own, and a value first given a name,
+// `const frame = { extra: true }`, is handed over where every use of the name is. Outside a test file an object sent
+// off as `unknown` is one nobody typed, and is judged.
 func isMadeUpTestKey(ruleContext rule.Context, node *ast.Node) bool {
 	member := objectLiteralMember(node)
 	if member == nil || !test_material.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
@@ -26,8 +27,26 @@ func isMadeUpTestKey(ruleContext rule.Context, node *ast.Node) bool {
 			value = value.Parent
 			continue
 		}
-		return isHandedToUndeclared(ruleContext.TypeChecker, value)
+		return isHandedToUndeclared(ruleContext.TypeChecker, value) || isNamedAndHandedToUndeclared(ruleContext, value)
 	}
+}
+
+// isNamedAndHandedToUndeclared reports a value that a const holds, where every use of the const hands it whole to a
+// parameter that declares nothing of it. A const read by one of its keys, spread, or exported has readers of its names,
+// so its keys are judged, and a key the const's own type declares is judged at that type before this is asked.
+func isNamedAndHandedToUndeclared(ruleContext rule.Context, value *ast.Node) bool {
+	declaration := value.Parent
+	if !ast.IsVariableDeclaration(declaration) {
+		return false
+	}
+	held := heldConstDeclaredBy(ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name()), declaration)
+	if held == nil || held.isExported() {
+		return false
+	}
+	uses := held.uses(ruleContext)
+	return len(uses) > 0 && !slices.ContainsFunc(uses, func(use *ast.Node) bool {
+		return !isHandedToUndeclared(ruleContext.TypeChecker, use)
+	})
 }
 
 // isHandedToUndeclared reports an expression that is an argument whose parameter, as the function it is handed to
