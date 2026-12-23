@@ -90,11 +90,21 @@ func restatedSettingsOf(
 	return files, nil
 }
 
+// current is what the file holds by now, or what it held when the run began where it can't be read.
+func (file restatedSettings) current() string {
+	contents, readError := os.ReadFile(file.path)
+	if readError != nil {
+		return file.text
+	}
+	return string(contents)
+}
+
 // repair is the edit that takes every restated row and departure out of the file, and whether there is one. A JSON
 // file has none, since EntryRemovals reads a Cohere.ts alone: taking the last entry out of JSON would leave the comma
-// before it, which JSON's other readers refuse.
+// before it, which JSON's other readers refuse. It is measured on what the file holds as it is asked, so each round of
+// fixes asks it and one after the round that made it finds nothing to take out.
 func (file restatedSettings) repair() (edit.Proposal, bool) {
-	entries := map[string][]string{}
+	text, entries := file.current(), map[string][]string{}
 	for _, restated := range file.rules {
 		if restated.HasRow {
 			entries["rules"] = append(entries["rules"], restated.Name)
@@ -104,13 +114,13 @@ func (file restatedSettings) repair() (edit.Proposal, bool) {
 		}
 	}
 	var fixes []rule.Fix
-	for _, removal := range typescript_literal.EntryRemovals(file.text, entries) {
+	for _, removal := range typescript_literal.EntryRemovals(text, entries) {
 		fixes = append(fixes, rule.Fix{Range: core.NewTextRange(removal.Start, removal.End)})
 	}
 	return edit.Proposal{
 		RuleName:   restatedSettingsRule,
 		Fixes:      fixes,
-		MeasuredOn: edit.DigestOf(file.text),
+		MeasuredOn: edit.DigestOf(text),
 	}, len(fixes) > 0
 }
 
@@ -165,12 +175,7 @@ func restatedMessage(restated settings.RestatedRule) string {
 func reportRestatedSettings(invocation *cohereInvocation, out *bufio.Writer, files []restatedSettings) int {
 	reported := 0
 	for _, file := range files {
-		text := file.text
-		// A file that can't be read by now is reported as the run found it.
-		if contents, readError := os.ReadFile(file.path); readError == nil {
-			text = string(contents)
-		}
-		for _, finding := range file.restatedFindings(text) {
+		for _, finding := range file.restatedFindings(file.current()) {
 			printFinding(invocation, out, finding, fmt.Sprintf("%s:%d:%d - %s [%s/%s]\n",
 				finding.Path, finding.Line, finding.Column, finding.Message, finding.Rule, finding.MessageId))
 			reported++

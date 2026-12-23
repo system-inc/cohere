@@ -30,9 +30,14 @@ const (
 )
 
 // requireSettingsFindings fails unless the findings about settings a `--json` run printed are want, in order, each as
-// path:line:column and its message, with the path relative to root.
+// path:line:column and its message, with the path relative to root. A temporary directory can be reached through a link,
+// as macOS's is, and a run names a file above its own project by the real path, so either spelling of root will do.
 func requireSettingsFindings(test *testing.T, root string, output string, want ...string) {
 	test.Helper()
+	realRoot, realPathError := filepath.EvalSymlinks(root)
+	if realPathError != nil {
+		test.Fatal(realPathError)
+	}
 	var found []string
 	for line := range strings.SplitSeq(output, "\n") {
 		if !strings.HasPrefix(line, `{"kind":"finding"`) {
@@ -56,8 +61,8 @@ func requireSettingsFindings(test *testing.T, root string, output string, want .
 		if finding.Severity != "error" || finding.MessageId != restatedRuleId {
 			test.Errorf("reported as %s %s, want error %s", finding.Severity, finding.MessageId, restatedRuleId)
 		}
-		found = append(found, fmt.Sprintf("%s:%d:%d %s", relativeWhereBelow(root, finding.Path), finding.Line,
-			finding.Column, finding.Message))
+		path := relativeWhereBelow(realRoot, relativeWhereBelow(root, finding.Path))
+		found = append(found, fmt.Sprintf("%s:%d:%d %s", path, finding.Line, finding.Column, finding.Message))
 	}
 	if !slices.Equal(found, want) {
 		test.Errorf("found\n%s\nwant\n%s\nin\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"), output)
