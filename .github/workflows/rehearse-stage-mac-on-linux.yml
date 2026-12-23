@@ -1,0 +1,134 @@
+# A rehearsal on a branch alone, never merged: the sign-mac job's own scripts, with a certificate made here and thrown
+# away (#hhxxbsy). It holds no secret, sends Apple nothing it accepts, publishes nothing, and asks for one Intel Mac for
+# a minute, to try check-mac-signature.sh there.
+name: rehearse-stage-mac-on-linux
+
+on:
+    push:
+        branches: ['rehearse/stage-mac-on-linux-hhxxbsy*']
+
+permissions:
+    contents: read
+
+jobs:
+    sign:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: darwin-arm64
+                      target: darwin/arm64
+                      other: darwin/amd64
+                    - platform: darwin-x64
+                      target: darwin/amd64
+                      other: darwin/arm64
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+            - run: bash .github/scripts/check-out-compiler.sh
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: 1.27.5
+                  cache: false
+            - name: Build steward, as the gate does
+              run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/steward" ./command/steward
+            - name: Fetch rcodesign
+              id: signer
+              run: |
+                  bash .github/scripts/fetch-rcodesign.sh check
+                  signer=$(bash .github/scripts/fetch-rcodesign.sh "$RUNNER_TEMP/rcodesign")
+                  echo "path=$signer" >> "$GITHUB_OUTPUT"
+            - name: Lay the cohere-swift npm serves as a Mac's swift stage leaves it
+              run: |
+                  tar=$(cd "$RUNNER_TEMP" && npm pack --silent @system-inc/cohere-${{ matrix.platform }}@latest)
+                  into=$RUNNER_TEMP/built/dist/cohere-${{ matrix.platform }}/bin
+                  mkdir -p "$into" "$RUNNER_TEMP/served"
+                  tar -xzf "$RUNNER_TEMP/$tar" -C "$RUNNER_TEMP/served" --strip-components 1
+                  cp "$RUNNER_TEMP/served/bin/cohere-swift" "$into/"
+            - name: Stage and sign, as sign-mac does
+              run: |
+                  signer=${{ steps.signer.outputs.path }}
+                  "$signer" generate-self-signed-certificate --profile developer-id-application --team-id ABCDE12345 \
+                      --person-name Rehearsal --p12-file "$RUNNER_TEMP/throwaway.p12" --p12-password rehearsal
+                  export MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD=rehearsal
+                  MACOS_CERTIFICATE=$(base64 -w0 "$RUNNER_TEMP/throwaway.p12")
+                  time bash .github/scripts/stage-mac-on-linux.sh "$RUNNER_TEMP/steward" "$signer" ${{ matrix.target }} \
+                      0.2.9999 "$RUNNER_TEMP/built/dist"
+                  find dist -type f -exec ls -l {} +
+                  test -z "$(git status --porcelain)"
+            - name: Refuse what must be refused
+              run: |
+                  signer=${{ steps.signer.outputs.path }}
+                  failed=0
+                  stage() { (cd . && bash .github/scripts/stage-mac-on-linux.sh "$RUNNER_TEMP/steward" "$signer" "$@") > "$RUNNER_TEMP/said" 2>&1; }
+                  # refused <what> <words> <command...>
+                  refused() {
+                      local what=$1 words=$2 status=0
+                      shift 2
+                      "$@" || status=$?
+                      if [ "$status" -ne 0 ] && grep -qF -- "$words" "$RUNNER_TEMP/said"; then
+                          echo "PASS $what is refused: $words"
+                      else
+                          echo "FAIL $what: exit $status, wanted a refusal saying $words"
+                          tail -20 "$RUNNER_TEMP/said"
+                          failed=1
+                      fi
+                  }
+                  before=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'tmp.*' | wc -l)
+                  refused "no certificate" "no certificate and password" stage ${{ matrix.target }} 0.2.9999 "$RUNNER_TEMP/built/dist"
+                  export MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD=rehearsal
+                  MACOS_CERTIFICATE=$(base64 -w0 "$RUNNER_TEMP/throwaway.p12")
+                  mkdir -p "$RUNNER_TEMP/crossed/dist"
+                  other=$([ ${{ matrix.other }} = darwin/amd64 ] && echo cohere-darwin-x64 || echo cohere-darwin-arm64)
+                  cp -R "$RUNNER_TEMP/built/dist/cohere-${{ matrix.platform }}" "$RUNNER_TEMP/crossed/dist/$other"
+                  refused "the other Mac's cohere-swift" "and its package is for" stage ${{ matrix.other }} 0.2.9999 "$RUNNER_TEMP/crossed/dist"
+                  openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out "$RUNNER_TEMP/key.p8"
+                  APPLE_API_KEY=$(cat "$RUNNER_TEMP/key.p8") APPLE_API_KEY_ID=ABCDEF1234 APPLE_API_ISSUER=00000000-0000-0000-0000-000000000000 \
+                      refused "a notary key Apple doesn't know" "Unauthenticated" stage ${{ matrix.target }} 0.2.9999 "$RUNNER_TEMP/built/dist"
+                  "$signer" generate-self-signed-certificate --profile apple-development --team-id ABCDE12345 \
+                      --person-name Rehearsal --p12-file "$RUNNER_TEMP/development.p12" --p12-password rehearsal
+                  MACOS_CERTIFICATE=$(base64 -w0 "$RUNNER_TEMP/development.p12")
+                  refused "an Apple Development certificate" "not signed by a Developer ID Application certificate" stage ${{ matrix.target }} 0.2.9999 "$RUNNER_TEMP/built/dist"
+                  after=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'tmp.*' | wc -l)
+                  if [ "$before" -eq "$after" ]; then echo "PASS nothing is left of the secrets"; else echo "FAIL $((after - before)) folders are left"; failed=1; fi
+                  exit "$failed"
+            - name: Stage it once more, for the Mac
+              run: |
+                  export MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD=rehearsal
+                  MACOS_CERTIFICATE=$(base64 -w0 "$RUNNER_TEMP/throwaway.p12")
+                  bash .github/scripts/stage-mac-on-linux.sh "$RUNNER_TEMP/steward" "${{ steps.signer.outputs.path }}" \
+                      ${{ matrix.target }} 0.2.9999 "$RUNNER_TEMP/built/dist"
+                  tar -cf platform-${{ matrix.platform }}.tar dist/cohere-${{ matrix.platform }}
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: rehearsed-${{ matrix.platform }}
+                  path: platform-${{ matrix.platform }}.tar
+                  retention-days: 1
+
+    read-on-a-mac:
+        needs: sign
+        runs-on: macos-26-intel
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+            - uses: actions/download-artifact@v4
+              with:
+                  name: rehearsed-darwin-x64
+            - name: The package npm serves passes, and the one signed by nobody doesn't
+              run: |
+                  mkdir -p served/dist/cohere-darwin-x64 && cd served
+                  tar -xzf "$(npm pack --silent @system-inc/cohere-darwin-x64@latest)" -C dist/cohere-darwin-x64 --strip-components 1
+                  bash ../.github/scripts/check-mac-signature.sh darwin-x64
+                  cd .. && tar -xf platform-darwin-x64.tar
+                  codesign --verify --strict --verbose=2 dist/cohere-darwin-x64/bin/cohere
+                  ./dist/cohere-darwin-x64/bin/cohere --version
+                  if bash .github/scripts/check-mac-signature.sh darwin-x64; then
+                      echo "a package signed by nobody passed"
+                      exit 1
+                  fi
