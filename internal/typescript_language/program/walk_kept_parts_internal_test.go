@@ -59,8 +59,8 @@ func TestOptionsAreSpelledWithoutTheRoot(test *testing.T) {
 	}
 }
 
-// A part is found again only under the settings and the program fingerprint it was read under, whatever the options.
-func TestPartsRestOnTheSettingsAndTheProgramFingerprint(test *testing.T) {
+// A part is found again only under the findings key, the settings and the program fingerprint it was read under.
+func TestPartsRestOnWhatFindingsDo(test *testing.T) {
 	test.Parallel()
 	keep := rule.Bind(rule.Rule[rule.NoOptions]{
 		Name: "test/kept",
@@ -68,20 +68,23 @@ func TestPartsRestOnTheSettingsAndTheProgramFingerprint(test *testing.T) {
 			return [sha256.Size]byte{}, false
 		},
 	}, rule.Given[rule.NoOptions]{})
-	keyUnder := func(settings byte, programFingerprint byte) [sha256.Size]byte {
+	keyUnder := func(findingsKey byte, settings byte, programFingerprint byte) [sha256.Size]byte {
 		parts := &walkKeptParts{
-			reuse:    &FindingsReuse{loadParts: func() *KeptPartsSection { return nil }},
+			reuse: &FindingsReuse{
+				key:       [sha256.Size]byte{findingsKey},
+				loadParts: func() *KeptPartsSection { return nil },
+			},
 			settings: [sha256.Size]byte{settings},
 			rules:    map[string][]*keptRuleParts{},
 		}
 		return parts.of(keep, [sha256.Size]byte{programFingerprint}).key
 	}
-	first, again := keyUnder(1, 1), keyUnder(1, 1)
+	first, again := keyUnder(1, 1, 1), keyUnder(1, 1, 1)
 	if first != again {
 		test.Error("a rule's key differs between two runs alike")
 	}
-	if first == keyUnder(2, 1) || first == keyUnder(1, 2) {
-		test.Error("a rule's key holds under other settings or another program fingerprint")
+	if first == keyUnder(2, 1, 1) || first == keyUnder(1, 2, 1) || first == keyUnder(1, 1, 2) {
+		test.Error("a rule's key holds under another findings key, other settings or another program fingerprint")
 	}
 }
 
@@ -105,5 +108,19 @@ func TestAnIndexThatPanicsPanicsForEveryFile(test *testing.T) {
 	}
 	if joins != 1 {
 		test.Errorf("joined %d times, want once", joins)
+	}
+}
+
+// A rule that keeps parts and has none this walk, as on a runtime's program, has nobody to ask, so nothing it was
+// answered holds.
+func TestAnswersHoldOnlyWhereThePartsAre(test *testing.T) {
+	test.Parallel()
+	entry := LintCacheEntry{Answers: []LintCacheAnswer{{Rule: "test/kept", Digest: askedNothing}}}
+	keys := cacheKeys{keepsParts: map[string]bool{"test/kept": true}}
+	if keys.answersHold("test/kept", entry) {
+		test.Error("answers hold for a rule with no parts this walk")
+	}
+	if !keys.answersHold("test/other", entry) {
+		test.Error("a rule that keeps no parts is held to answers")
 	}
 }

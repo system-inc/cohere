@@ -148,6 +148,7 @@ func (reuse *FindingsReuse) RecordedParts() *KeptPartsSection {
 		}
 	}
 	if previous := reuse.loadParts(); previous != nil {
+		recorded.Packs = previous.Packs
 		for _, kept := range previous.Rules {
 			if len(reuse.parts.rules[kept.Rule]) == 0 {
 				recorded.Rules = append(recorded.Rules, kept)
