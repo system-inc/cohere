@@ -89,7 +89,7 @@ var localizationNoUntranslatedValueIdenticalToSourceText = policy.MessageOf(
 func messageIdenticalToSource(key string, locale string, value string) rule.Message {
 	preview := value
 	if len(preview) > untranslatedValuePreviewLength {
-		preview = preview[:untranslatedValuePreviewLength] + "..."
+		preview = text.Shorten(preview, untranslatedValuePreviewLength) + "..."
 	}
 	return rule.Message{
 		Id: "identicalToSource",
@@ -111,7 +111,7 @@ var localizationNoUntranslatedValueStaleSameAsEnglishText = policy.MessageOf(
 func messageStaleSameAsEnglish(key string, locale string, englishValue string) rule.Message {
 	preview := englishValue
 	if len(preview) > untranslatedValuePreviewLength {
-		preview = preview[:untranslatedValuePreviewLength] + "..."
+		preview = text.Shorten(preview, untranslatedValuePreviewLength) + "..."
 	}
 	return rule.Message{
 		Id: "staleSameAsEnglish",

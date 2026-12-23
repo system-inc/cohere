@@ -1870,3 +1870,12 @@ func TestASwiftRunUnderNoCacheSaysItsCacheWasOff(test *testing.T) {
 		}
 	}
 }
+
+// TestARefusedLineIsCutAtAWholeCharacter: a line quoted in an error ends before the character its limit falls in.
+func TestARefusedLineIsCutAtAWholeCharacter(test *testing.T) {
+	test.Parallel()
+	start := strings.Repeat("a", 199)
+	if got := truncateForError([]byte(start + "語")); got != start+"…" {
+		test.Errorf("got %q", got)
+	}
+}

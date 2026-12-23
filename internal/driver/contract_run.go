@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -1867,7 +1868,7 @@ func truncateForError(line []byte) string {
 	if len(line) <= limit {
 		return string(line)
 	}
-	return string(line[:limit]) + "…"
+	return text.Shorten(string(line), limit) + "…"
 }
 
 // contractUncheckedFiles says, for the footer, how many files nothing checked and why, since the notes naming

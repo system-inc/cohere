@@ -150,6 +150,7 @@ func runParsed(
 
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
+	expectMessagesInWholeCharacters(test, diagnostics)
 	return Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes, capture: captured}
 }
 

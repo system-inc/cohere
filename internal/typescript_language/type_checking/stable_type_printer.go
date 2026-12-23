@@ -39,7 +39,7 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 	if slices.Contains(printer.stack, subjectType) || depth > printer.maximumDepth {
 		if symbol := subjectType.Symbol(); symbol != nil &&
 			subjectType.ObjectFlags()&checker.ObjectFlagsAnonymous == 0 {
-			return symbol.Name()
+			return stableTypeName(symbol)
 		}
 		return "..."
 	}
@@ -70,12 +70,28 @@ func (printer *stableTypePrinter) print(subjectType *checker.Type, depth int) st
 			len(target.TypeParameters()) <= len(arguments) {
 			arguments = arguments[:len(target.TypeParameters())]
 		}
-		return printer.named(subjectType.Target().Symbol().Name(), arguments, depth)
+		return printer.named(stableTypeName(subjectType.Target().Symbol()), arguments, depth)
 	}
 	if subjectType.ObjectFlags()&checker.ObjectFlagsAnonymous == 0 && subjectType.Symbol() != nil {
 		return printer.typeChecker.TypeToString(subjectType)
 	}
 	return printer.anonymous(subjectType, depth)
+}
+
+// stableTypeName is a type's name as it's written, and for a type with none, the words TypeToString uses.
+//
+// typescript-go still gives such a type's symbol a name, `\xfeclass` or a mapped type's `\xfetype`, starting with a
+// byte that is not UTF-8. A mapped type past the depth limit is that case, and prints `...` as an object literal's type
+// does there.
+func stableTypeName(symbol *ast.Symbol) string {
+	switch name := symbol.Name(); {
+	case name == ast.InternalSymbolNameClass:
+		return "(Anonymous class)"
+	case strings.HasPrefix(name, ast.InternalSymbolNamePrefix):
+		return "..."
+	default:
+		return name
+	}
 }
 
 // named prints a name with its type arguments, each by these rules.

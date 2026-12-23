@@ -13,3 +13,12 @@ func TestFirstDifferenceQuotesWhitespace(test *testing.T) {
 		test.Fatalf("FirstDifference = %q", got)
 	}
 }
+
+// TestALongLineIsCutAtAWholeCharacter: a line quoted in a difference ends before the character its limit falls in.
+func TestALongLineIsCutAtAWholeCharacter(test *testing.T) {
+	test.Parallel()
+	start := strings.Repeat("a", 119)
+	if got := truncate(start + "語"); got != start+"…" {
+		test.Errorf("got %q", got)
+	}
+}

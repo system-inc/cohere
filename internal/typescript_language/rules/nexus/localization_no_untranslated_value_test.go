@@ -468,3 +468,18 @@ func TestLocalizationNoUntranslatedValueDeclinesOrdinaryFiles(test *testing.T) {
 
 	rule_testing.ExpectClean(test, result)
 }
+
+// TestAnUntranslatedValueIsQuotedInWholeCharacters: a long value's quote ends before the character the limit falls in.
+func TestAnUntranslatedValueIsQuotedInWholeCharacters(test *testing.T) {
+	test.Parallel()
+	value := strings.Repeat("a", untranslatedValuePreviewLength-1) + "語 and more"
+	want := strings.Repeat("a", untranslatedValuePreviewLength-1) + "..."
+	for _, message := range []rule.Message{
+		messageIdenticalToSource("Greeting", "es", value),
+		messageStaleSameAsEnglish("Greeting", "es", value),
+	} {
+		if !strings.Contains(message.Description, want) {
+			test.Errorf("%s quotes the value another way: %q", message.Id, message.Description)
+		}
+	}
+}

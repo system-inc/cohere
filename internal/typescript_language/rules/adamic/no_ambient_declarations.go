@@ -165,7 +165,7 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 					ruleContext.ReportNode(
 						node.Name(),
 						rule.Message{Id: "ambientField", Description: ambientFieldText.Render(map[string]string{
-							"declaration": node.Symbol().Name(),
+							"declaration": scanner.GetTextOfNode(node.Name()),
 							"type": ruleContext.TypeChecker.TypeToString(
 								ruleContext.TypeChecker.GetTypeAtLocation(node),
 							),
