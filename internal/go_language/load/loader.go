@@ -842,8 +842,10 @@ func (loader *loader) languageVersion(listedPackage *listedPackage) string {
 // recordReads marks current, just checked, never restorable when the load knows it can never be (see build_reads). A
 // package checked for its types alone has no maps to read its reads from. One with cgo files, or whose types import
 // runtime/cgo, as cgo's translation makes them, is one vet's cgocall type-checks a second time from its raw cgo files,
-// a check nothing records. Every other package's type reads are walked by the rules' run, off the load's chain, once
-// its last action has finished (see checker.Options.Reads), or after the rules for a package no action reached.
+// a check nothing records. One that dot-imports a package reads every name it exports in any build, one the host's
+// lacks among them, which the importer may declare too. Every other package's type reads are walked by the rules' run,
+// off the load's chain, once its last action has finished (see checker.Options.Reads), or after the rules for a package
+// no action reached.
 func (loader *loader) recordReads(current *node) {
 	reads := loader.reads[current.loaded]
 	if reads == nil {
@@ -859,7 +861,18 @@ func (loader *loader) recordReads(current *node) {
 	// restore leave cgocall's property out of a foreign field's rendering.
 	case type_predicates.UsesCgo(loaded.Types):
 		reads.MarkNever("it imports runtime/cgo, so vet's cgocall type-checks its cgo files again, unrecorded")
+	case dotImports(loaded.Syntax):
+		reads.MarkNever("it dot-imports a package, so it reads every name that package exports in any build")
 	}
+}
+
+// dotImports reports whether any of files imports a package's names into its own scope.
+func dotImports(files []*ast.File) bool {
+	return slices.ContainsFunc(files, func(file *ast.File) bool {
+		return slices.ContainsFunc(file.Imports, func(imported *ast.ImportSpec) bool {
+			return imported.Name != nil && imported.Name.Name == "."
+		})
+	})
 }
 
 // appendError adds one parse or type error to a package's Errors, in go/packages' words.

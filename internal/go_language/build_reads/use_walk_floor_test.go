@@ -30,12 +30,14 @@ const floorDependency = "package dependency\n\n" +
 	"func InterfaceMethod() interface{ Take(Part) } { return nil }\n\n" +
 	"func InterfaceEmbedded() interface {\n\tShape\n\tClose()\n} {\n\treturn nil\n}\n\n" +
 	"type Parts []Part\n\ntype Pointers []*Part\n\ntype Shapes []Shape\n\n" +
-	"func Each[Values ~[]Element, Element any](values Values) {}\n"
+	"func Each[Values ~[]Element, Element any](values Values) {}\n\n" +
+	"type Small interface{ ~int }\n\ntype Limited[Element Small] struct{}\n\ntype Few[Element Small] = []Element\n\n" +
+	"type Handler func()\n\ntype Handlers []Handler\n\nfunc Queue() chan<- Handler { return nil }\n"
 
 // floorUsers are users of floorDependency by what each does, each with every use of dependency it must record and no
 // other. One of several results is taken as going where the walk can't see, so its use is whole too. A call that infers
 // a type argument from what a named slice holds has it nowhere in an expression's type, only in the instance's own
-// record (useWalk.instance).
+// record (useWalk.instance), and neither a generic's constraint nor where a nil goes is any expression's type.
 var floorUsers = map[string]struct {
 	body string
 	want []string
@@ -68,8 +70,86 @@ var floorUsers = map[string]struct {
 		"Shapes Declared", "Shapes Name", "Shapes Whole"}},
 	"an inferred pointer": {"dependency.Each(dependency.Pointers(nil))", []string{"Each Member", "Part Declared",
 		"Pointers Declared", "Pointers Name", "Pointers Whole"}},
+	"a generic's constraint": {"var _ *dependency.Limited[int]", []string{"Limited Declared", "Limited Name",
+		"Small Whole"}},
+	"a generic alias's constraint": {"var _ *dependency.Few[int]", []string{"Few Name", "Small Whole"}},
+	"a nil put in a slice": {"_ = len(dependency.Handlers{nil})", []string{"Handler Declared", "Handlers Declared",
+		"Handlers Name"}},
 	"an inferred type": {"dependency.Each(dependency.Parts(nil))", []string{"Each Member", "Part Whole",
 		"Parts Declared", "Parts Name", "Parts Whole"}},
+}
+
+// rangeDependency is the range fixture's dependency: a function for each kind of type a range goes over, named, so what
+// it hands a variable is named in that type's declaration alone.
+const rangeDependency = "package dependency\n\n" +
+	"type Part struct{ Count int }\n\ntype Size int\n\n" +
+	"type Parts []Part\n\ntype Pair [2]Part\n\ntype PairLink *Pair\n\n" +
+	"type ByPart map[Part]int\n\ntype BySize map[int]Part\n\ntype Stream chan Part\n\n" +
+	"type First func(yield Take)\n\ntype Take func(part Part, count int) bool\n\n" +
+	"type Second func(yield func(count int, part Part) bool)\n\n" +
+	"func Integer() Size { return 0 }\n\n" +
+	"func Slice() Parts { return nil }\n\n" +
+	"func Array() Pair { return Pair{} }\n\n" +
+	"func Pointer() PairLink { return nil }\n\n" +
+	"func Key() ByPart { return nil }\n\n" +
+	"func Value() BySize { return nil }\n\n" +
+	"func Channel() Stream { return nil }\n\n" +
+	"func Yielded() First { return nil }\n\n" +
+	"func YieldedSecond() Second { return nil }\n"
+
+// rangeUsers are the clauses of a range over what each function of rangeDependency returns, by what it goes over, each
+// with every use of dependency it must record and no other.
+var rangeUsers = map[string]struct {
+	clause string
+	want   []string
+}{
+	"an integer": {"held = range dependency.Integer()", []string{"Integer Member", "Size Declared", "Size Whole"}},
+	"a slice": {"_, held = range dependency.Slice()", []string{"Part Declared", "Part Whole", "Parts Declared",
+		"Slice Member"}},
+	"an array": {"_, held = range dependency.Array()", []string{"Array Member", "Pair Declared", "Part Declared",
+		"Part Whole"}},
+	"a pointer to an array": {"_, held = range dependency.Pointer()", []string{"Pair Declared", "PairLink Declared",
+		"Part Declared", "Part Whole", "Pointer Member"}},
+	"a map's keys": {"held = range dependency.Key()", []string{"ByPart Declared", "Key Member", "Part Declared",
+		"Part Whole"}},
+	"a map's values": {"_, held = range dependency.Value()", []string{"BySize Declared", "Part Declared",
+		"Part Whole", "Value Member"}},
+	"a channel": {"held = range dependency.Channel()", []string{"Channel Member", "Part Declared", "Part Whole",
+		"Stream Declared"}},
+	"a function's first value": {"held = range dependency.Yielded()", []string{"First Declared", "Part Declared",
+		"Part Whole", "Take Declared", "Yielded Member"}},
+	"a function's second value": {"_, held = range dependency.YieldedSecond()", []string{"Part Declared",
+		"Part Whole", "Second Declared", "YieldedSecond Member"}},
+	"nothing it keeps": {"range dependency.Slice()", []string{"Parts Declared", "Slice Member"}},
+}
+
+// What a range hands its variables is no expression's type, so a range over a named type of another package records it
+// from that type's declaration: what its type declares, and, moved here to an empty interface, the type whole.
+func TestARangeRecordsWhatItHandsItsVariables(test *testing.T) {
+	test.Parallel()
+
+	for over, ranged := range rangeUsers {
+		test.Run(over, func(test *testing.T) {
+			test.Parallel()
+
+			requireUses(test, readsOver(test, rangeDependency, "package user\n\nimport \""+unplacedDependency+
+				"\"\n\nvar held any\n\nfunc use() {\n\tfor "+ranged.clause+" {\n\t}\n}\n"), ranged.want)
+		})
+	}
+}
+
+// requireUses fails the test unless collected holds the uses want names, each an object and its kind, and no other.
+func requireUses(test *testing.T, collected typeReads, want []string) {
+	test.Helper()
+
+	var got []string
+	for use := range collected.uses {
+		got = append(got, use.Object.Name()+" "+string(use.Kind))
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		test.Errorf("recorded %q, want %q", got, want)
+	}
 }
 
 // The floor under every role enters each kind of type an expression can have, so what a call hands back is read
@@ -82,16 +162,8 @@ func TestTheFloorEntersEachKindOfType(test *testing.T) {
 		test.Run(user, func(test *testing.T) {
 			test.Parallel()
 
-			collected := readsOver(test, floorDependency, "package user\n\nimport \""+unplacedDependency+"\"\n\n"+
-				"func use() { "+floor.body+" }\n")
-			var got []string
-			for use := range collected.uses {
-				got = append(got, use.Object.Name()+" "+string(use.Kind))
-			}
-			slices.Sort(got)
-			if !slices.Equal(got, floor.want) {
-				test.Errorf("recorded %q, want %q", got, floor.want)
-			}
+			requireUses(test, readsOver(test, floorDependency, "package user\n\nimport \""+unplacedDependency+
+				"\"\n\nfunc use() { "+floor.body+" }\n"), floor.want)
 		})
 	}
 }

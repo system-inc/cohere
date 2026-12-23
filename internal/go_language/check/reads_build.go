@@ -276,10 +276,12 @@ func (build *ReadsBuild) declaredLines(typeName *types.TypeName) []string {
 		build.methodSetLines(typeName))
 }
 
-// embeddedLines are what a type that embeds others reads of each, at any depth: its name and kind (typeNameLine) and
-// the own line of each exported field, then what each alias those lines write stands for. An unexported field is left
-// out, since no importer can select it, so a struct such as os.File's own, unexported whole and laid out by target,
-// reads alike.
+// embeddedLines are what a type that embeds others reads of each, at any depth: its name and kind (typeNameLine), the
+// own line of each field an importer selects or selects through, exported or embedded, and the name of each exported
+// method, then what each alias those lines write stands for. The embedded fields say how deep and how often each type
+// is embedded, and the methods which names it declares, since a name two types embedded at one depth both have is
+// promoted from neither. Every other unexported field is left out, since no importer can select it, so a struct such
+// as os.File's own, unexported but for what it embeds and laid out by target, reads alike.
 func (build *ReadsBuild) embeddedLines(typeName *types.TypeName) []string {
 	var lines []string
 	var aliases []*types.TypeName
@@ -308,12 +310,13 @@ func (build *ReadsBuild) embeddedRead(embedded *types.TypeName) embeddedRead {
 		var written []types.Type
 		if structure, isStruct := embedded.Type().Underlying().(*types.Struct); isStruct && !embedded.IsAlias() {
 			for field := range structure.Fields() {
-				if field.Exported() {
+				if field.Exported() || field.Embedded() {
 					read.lines = append(read.lines, ownRendering(field))
 					written = append(written, field.Type())
 				}
 			}
 		}
+		read.lines = append(read.lines, "methods "+strings.Join(exportedMethodNames(embedded), " "))
 		read.aliases = aliasesWritten(written)
 		known, _ = build.embeddedReads.LoadOrStore(embedded, read)
 	}
@@ -323,6 +326,31 @@ func (build *ReadsBuild) embeddedRead(embedded *types.TypeName) embeddedRead {
 		panic(fmt.Sprintf("check: the embedded read of %s is a %T", embedded.Name(), known))
 	}
 	return read
+}
+
+// exportedMethodNames are the names of the exported methods typeName's type declares, sorted: an interface's own and
+// those it embeds, a defined type's of either receiver, and none for an alias, whose type is embedded by its own name.
+func exportedMethodNames(typeName *types.TypeName) []string {
+	var names []string
+	add := func(method *types.Func) {
+		if method.Exported() {
+			names = append(names, method.Name())
+		}
+	}
+	named, isNamed := typeName.Type().(*types.Named)
+	if !isNamed {
+		return nil
+	}
+	if declared, isInterface := named.Underlying().(*types.Interface); isInterface {
+		for method := range declared.Methods() {
+			add(method)
+		}
+	}
+	for method := range named.Methods() {
+		add(method)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // withEach is aliases with each of added it does not hold yet.

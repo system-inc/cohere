@@ -110,9 +110,10 @@ func (judged verdict) find(ownerPath string, path objectpath.Path) (types.Object
 }
 
 // counterpart is the build's object at the place of hostObject, the host's, by its package's path and objectpath, and
-// why not when there is none. unsafe's objects are the type checker's own, and the universe's, of no package, the same
-// in every build: a selection of Error through another package's interface that embeds error selects the universe's,
-// which a package judged by closure alone reads whole.
+// why not when there is none, or when its package has another name in the build, which an import that gives none binds:
+// what a file writes before the dot is then undeclared there. unsafe's objects are the type checker's own, and the
+// universe's, of no package, the same in every build: a selection of Error through another package's interface that
+// embeds error selects the universe's, which a package judged by closure alone reads whole.
 func (judged verdict) counterpart(hostObject types.Object) (types.Object, string) {
 	if hostObject.Pkg() == nil || hostObject.Pkg() == types.Unsafe {
 		return hostObject, ""
@@ -121,7 +122,12 @@ func (judged verdict) counterpart(hostObject types.Object) (types.Object, string
 	if !hasPath {
 		return nil, "object " + objectName(hostObject) + " has no objectpath"
 	}
-	return judged.find(hostObject.Pkg().Path(), path)
+	found, why := judged.find(hostObject.Pkg().Path(), path)
+	if found != nil && found.Pkg().Name() != hostObject.Pkg().Name() {
+		return nil, "the build's " + hostObject.Pkg().Path() + " is named " + found.Pkg().Name() + ", not " +
+			hostObject.Pkg().Name()
+	}
+	return found, why
 }
 
 // useHolds reports whether use, a read of the host's object, reads the same in the build, judged by its kind of use
