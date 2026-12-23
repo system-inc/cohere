@@ -129,7 +129,8 @@ func TestTheZeroWriteRootRefusesEveryWrite(test *testing.T) {
 		test.Fatalf("want the file withheld and not written, got %+v", result)
 	}
 	var outside *write_root.OutsideRootError
-	writeError := WriteAtomically(write_root.WriteRoot{}, file, []byte(formattedSource))
+	writeError := WriteAtomically(write_root.WriteRoot{}, file,
+		Rewrite{From: []byte(unformattedSource), To: []byte(formattedSource)})
 	if !errors.As(writeError, &outside) {
 		test.Fatalf("want an OutsideRootError, got %v", writeError)
 	}
@@ -144,8 +145,9 @@ func TestASetWithAFileOutsideTheRootWritesNone(test *testing.T) {
 	tree := newLinkedTree(test)
 	inside := filepath.Join(tree.project, "real", "unformatted.go")
 	outside := filepath.Join(tree.project, "shared", "unformatted.go")
+	rewrite := Rewrite{From: []byte(unformattedSource), To: []byte(formattedSource)}
 	partlyWritten, writeError := WriteAllAtomically(rootOf(test, tree.project),
-		map[string][]byte{inside: []byte(formattedSource), outside: []byte(formattedSource)})
+		map[string]Rewrite{inside: rewrite, outside: rewrite})
 	var refused *write_root.OutsideRootError
 	if !errors.As(writeError, &refused) || refused.RealPath != filepath.Join(tree.shared, "unformatted.go") ||
 		len(partlyWritten) != 0 {
