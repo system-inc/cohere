@@ -193,7 +193,6 @@ func (renaming *renaming) pendingEdits() []local_rename.Edit {
 				local_rename.Edit{Filename: site.filename, Offset: site.offset, OldText: oldName, NewText: newName},
 			)
 		}
-		edits = append(edits, renaming.tagEdits[key]...)
 		edits = append(edits, renaming.twinEdits[key]...)
 	}
 	edits = append(edits, renaming.commentEdits()...)

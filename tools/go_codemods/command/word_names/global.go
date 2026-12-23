@@ -543,10 +543,9 @@ func reportGlobal(
 	}
 	fmt.Fprintf(
 		streams.Output,
-		"edits: %d identifiers in %d files, %d tags added, %d comment respellings, %d in platform twins outside the load\n",
+		"edits: %d identifiers in %d files, %d comment respellings, %d in platform twins outside the load\n",
 		len(result.Edits),
 		len(editFiles),
-		len(result.TagEdits),
 		len(result.CommentEdits),
 		len(result.TwinEdits),
 	)
@@ -575,20 +574,6 @@ func reportGlobal(
 			respelling.oldName,
 			respelling.newName,
 			respelling.outcome,
-		)
-	}
-	fmt.Fprintln(streams.Output, "\nencoding guard fields:")
-	for _, field := range result.EncodedFields {
-		fmt.Fprintf(
-			streams.Output,
-			"  %s: %s %s -> %s [%s] (%s): %s\n",
-			relative(field.Position),
-			field.Kind,
-			field.OldName,
-			field.NewName,
-			strings.Join(field.Encoders, ", "),
-			field.Tag,
-			field.Outcome,
 		)
 	}
 	fmt.Fprintln(streams.Output, "\nrefused:")
@@ -622,11 +607,6 @@ func reportGlobal(
 			accepted.OldName,
 			accepted.NewName,
 		)
-	}
-	fmt.Fprintln(streams.Output, "\ntags added:")
-	for _, edit := range result.TagEdits {
-		path, _ := loaded.Relative(edit.Filename)
-		fmt.Fprintf(streams.Output, "  %s offset %d:%s\n", path, edit.Offset, edit.NewText)
 	}
 	fmt.Fprintln(streams.Output, "\nnotes:")
 	for _, note := range result.Notes {

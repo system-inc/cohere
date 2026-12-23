@@ -379,22 +379,6 @@ func main() {
 `,
 }
 
-// runShow is what the fixture's show command prints on stdout, the program's own output. Its stderr is go's as well,
-// and a go command may print there what has nothing to do with the program, as a cache program's count line, so it
-// is kept for a failure's message alone (#mebtakg).
-func runShow(test *testing.T, fixture fixture) string {
-	test.Helper()
-	command := exec.Command("go", "run", "./cmd/show")
-	command.Dir = build_inputs.OutsideModule(test, fixture.root)
-	var standardError bytes.Buffer
-	command.Stderr = &standardError
-	output, runError := command.Output()
-	if runError != nil {
-		test.Fatalf("go run: %v\n%s%s", runError, output, standardError.Bytes())
-	}
-	return string(output)
-}
-
 func TestEncodedFieldRefusedUntagged(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, encodedFixture)
@@ -405,36 +389,6 @@ func TestEncodedFieldRefusedUntagged(test *testing.T) {
 	), Options{})
 	requireRefused(test, result, "UserID", "encoding guard")
 	requireRefused(test, result, "GroupID", "encoding guard")
-	if len(result.EncodedFields) != 2 {
-		test.Fatalf("encoded fields reported: %+v", result.EncodedFields)
-	}
-}
-
-func TestEncodedFieldTaggedKeepsItsKey(test *testing.T) {
-	test.Parallel()
-	fixture := newFixture(test, encodedFixture)
-	before := runShow(test, fixture)
-	loaded := fixture.load(test)
-	result := Plan(loaded, propose(test, loaded,
-		target{PackageSuffix: "internal/a", Name: "UserID", Kind: KindField, NewName: "UserId"},
-		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
-	), Options{RenameUnproven: true, TagEncodedFields: true})
-	requireAccepted(test, result, 2)
-	if len(result.TagEdits) != 2 {
-		test.Fatalf("tag edits: %+v", result.TagEdits)
-	}
-	applyClean(test, fixture, loaded, result)
-	source := fixture.read(test, "internal/a/a.go")
-	if !strings.Contains(source, "UserId string `json:\"UserID\"`") ||
-		!strings.Contains(source, "GroupId string `json:\"GroupID\"`") {
-		test.Fatalf("tags not added:\n%s", source)
-	}
-	if after := runShow(test, fixture); after != before {
-		test.Fatalf("the encoded output changed:\nbefore %safter  %s", before, after)
-	}
-	if !strings.Contains(before, `"UserID":"u"`) || !strings.Contains(before, `"GroupID":"g"`) {
-		test.Fatalf("the fixture does not encode what it should: %s", before)
-	}
 }
 
 // A pinned library's export is renamed with its readers; another library's export is still refused, and that
@@ -805,7 +759,7 @@ func Run() []byte {
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "ReportID", Kind: KindField, NewName: "ReportId"},
 		target{PackageSuffix: "internal/a", Name: "OwnerURL", Kind: KindField, NewName: "OwnerUrl"},
-	), Options{TagEncodedFields: true})
+	), Options{})
 	requireRefused(test, result, "ReportID", "encoding guard")
 	requireRefused(test, result, "OwnerURL", "encoding guard")
 }
@@ -881,9 +835,9 @@ func Run() int { return one() }
 	}
 }
 
-// A reflect call reads a Go name only where its package reads one through reflect. Here package a asks reflect
-// only whether a value is nil, so a's field is renamed; package b reads a field's name, so b's is refused.
-func TestReflectWithoutNamesLeavesFieldsRenamable(test *testing.T) {
+// A field a reflect call is handed keeps its name, whether its package reads the name, as b does, or asks only whether
+// a value is nil, as a does: what is behind an interface is out of sight.
+func TestAFieldHandedToReflectKeepsItsName(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
 		"internal/a/a.go": `package a
@@ -912,16 +866,9 @@ func FirstField(record Record) string { return reflect.TypeOf(record).Field(0).N
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
 		target{PackageSuffix: "internal/b", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
-	), Options{RenameUnproven: true})
+	), Options{})
 	requireRefused(test, result, "OwnerID", "encoding guard")
-	requireAccepted(test, result, 1)
-	applyClean(test, fixture, loaded, result)
-	if source := fixture.read(
-		test,
-		"internal/a/a.go",
-	); !strings.Contains(source, "type Record struct{ GroupId *string }") {
-		test.Fatalf("a.go not renamed:\n%s", source)
-	}
+	requireRefused(test, result, "GroupID", "encoding guard")
 }
 
 // A reflect.Type handed to another package may have its names read there, out of sight, so the package that
@@ -1176,9 +1123,9 @@ func Separators() string {
 // A string literal refuses a rename only where something reading Go names at run time can reach the declaration.
 // "t", "T" and the dotted "div.p" as CSS do not, nor "props" there, nor "u" and "Count" in a test that reads no
 // source, nor "w" in a reflect reader that cannot see package a, nor "Limit" in one that can, since reflect reads
-// no constant. "v" in the reflect reader that sees package a does; "size" anywhere does, since Probed reaches
-// reflect and reflect may call its method by name; "*a.config" does, the shape %T prints; and "Sum" in a test that
-// reads a.go does. Probed's field is refused by the encoding guard whatever the literals say.
+// no constant. "v" in the reflect reader that sees package a does; "*a.config" does, the shape %T prints; and
+// "Sum" in a test that reads a.go does. "size" does not, though Probed reaches reflect: reflect calls no unexported
+// method, and an exported one is the method guard's to keep.
 func TestStringLiteralRefusesOnlyWhereANameReaderCanReachTheName(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
@@ -1279,11 +1226,9 @@ func Describe(value any) string { return reflect.TypeOf(value).Name() + reflect.
 		target{PackageSuffix: "internal/a", Name: "Count", Kind: KindFunction, NewName: "Tally"},
 	), Options{RenameUnproven: true})
 	requireRefused(test, result, "v", "string literal")
-	requireRefused(test, result, "q", "encoding guard")
-	requireRefused(test, result, "size", "string literal")
 	requireRefused(test, result, "config", "string literal")
 	requireRefused(test, result, "Sum", "string literal")
-	requireAccepted(test, result, 8)
+	requireAccepted(test, result, 10)
 	requireModelClean(test, result)
 	applyClean(test, fixture, loaded, result)
 	want := `package a
@@ -1303,11 +1248,11 @@ func Sum(record Record) int {
 	return record.total + record.part + record.unit + record.v + record.width + record.Total
 }
 
-type Probed struct{ q int }
+type Probed struct{ quantity int }
 
-func (probed Probed) size() int { return probed.q }
+func (probed Probed) measure() int { return probed.quantity }
 
-func Probe(probed Probed) bool { return reader.Has(probed, "other") && probed.size() > 0 }
+func Probe(probed Probed) bool { return reader.Has(probed, "other") && probed.measure() > 0 }
 
 type config struct{ depth int }
 
@@ -1454,20 +1399,19 @@ func Use() int { return newConfig().depth + read(properties{}) + later() }
 	}
 }
 
-// typeNameCase is one shape of code a type's values reach, and whether it reads the type's name.
+// typeNameCase is one shape of code a type's values reach.
 type typeNameCase struct {
-	name    string
-	source  string
-	refused bool
+	name   string
+	source string
 }
 
-// A type's name is read only by what reads a type's name: reflect.Type's Name or String, reflect values leaving
-// for code the workspace does not hold, fmt's %T and %#v, gob.Register. Walking a type's fields through reflect,
-// even handing the fields' types out of the package, and encoding it to json or gob, read no type's name.
-func TestTypeNameGuardRefusesOnlyWhatReadsATypesName(test *testing.T) {
+// A type's name is kept wherever a value of it is handed to something that could read the name: reflect.Type's Name or
+// String, fmt's %T and %#v, gob.Register, and what reads none today, as a walk of its fields or fmt's %v, since each is
+// handed it through an interface or a type argument, and nothing says what is done with it there.
+func TestATypesNameIsKeptWhereSomethingIsHandedAValueOfIt(test *testing.T) {
 	test.Parallel()
 	cases := []typeNameCase{
-		{name: "fields walked, their types handed out", refused: false, source: `package a
+		{name: "fields walked, their types handed out", source: `package a
 
 import (
 	"encoding/gob"
@@ -1503,7 +1447,7 @@ func Encode(writer io.Writer) error {
 	return gob.NewEncoder(writer).Encode(rawConfig{})
 }
 `},
-		{name: "reflect.Type's Name", refused: true, source: `package a
+		{name: "reflect.Type's Name", source: `package a
 
 import "reflect"
 
@@ -1518,7 +1462,7 @@ func describe(goType reflect.Type) string {
 	return goType.Name()
 }
 `},
-		{name: "reflect.TypeFor's String", refused: true, source: `package a
+		{name: "reflect.TypeFor's String", source: `package a
 
 import "reflect"
 
@@ -1526,7 +1470,7 @@ type rawConfig struct{ Rules int }
 
 func Name() string { return reflect.TypeFor[*rawConfig]().String() }
 `},
-		{name: "a reflect.Type printed", refused: true, source: `package a
+		{name: "a reflect.Type printed", source: `package a
 
 import (
 	"fmt"
@@ -1537,7 +1481,7 @@ type rawConfig struct{ Rules int }
 
 func Name() string { return fmt.Sprint(reflect.TypeOf(rawConfig{})) }
 `},
-		{name: "a reflect.Type kept in a map and read later", refused: true, source: `package a
+		{name: "a reflect.Type kept in a map and read later", source: `package a
 
 import "reflect"
 
@@ -1553,7 +1497,7 @@ func Names() []string {
 	return names
 }
 `},
-		{name: "fmt's %T", refused: true, source: `package a
+		{name: "fmt's %T", source: `package a
 
 import "fmt"
 
@@ -1561,7 +1505,7 @@ type rawConfig struct{ Rules int }
 
 func Describe() error { return fmt.Errorf("cannot use %d of %T", 1, rawConfig{}) }
 `},
-		{name: "fmt's %#v through an interface", refused: true, source: `package a
+		{name: "fmt's %#v through an interface", source: `package a
 
 import "fmt"
 
@@ -1572,7 +1516,7 @@ func Describe() string {
 	return fmt.Sprintf("%#v", held)
 }
 `},
-		{name: "fmt's %v and %+v", refused: false, source: `package a
+		{name: "fmt's %v and %+v", source: `package a
 
 import "fmt"
 
@@ -1580,7 +1524,7 @@ type rawConfig struct{ Rules int }
 
 func Describe() string { return fmt.Sprintf("%v %+v %T", rawConfig{}, rawConfig{}, 1) }
 `},
-		{name: "a format that is no constant", refused: true, source: `package a
+		{name: "a format that is no constant", source: `package a
 
 import "fmt"
 
@@ -1590,7 +1534,7 @@ func describe(format string, arguments ...any) string { return fmt.Sprintf(forma
 
 func Describe() string { return describe("%v", rawConfig{}) }
 `},
-		{name: "gob.Register", refused: true, source: `package a
+		{name: "gob.Register", source: `package a
 
 import "encoding/gob"
 
@@ -1608,25 +1552,14 @@ func init() { gob.Register(rawConfig{}) }
 				test,
 				loaded,
 				target{PackageSuffix: "internal/a", Name: "rawConfig", Kind: KindType, NewName: "rawConfiguration"},
-			), Options{RenameUnproven: true})
-			if !each.refused {
-				if len(result.Accepted) != 1 {
-					test.Fatalf("refused, want renamed: %+v", result.Rejections)
-				}
-				applyClean(test, fixture, loaded, result)
-				return
-			}
-			if len(result.Accepted) != 0 {
-				test.Fatal("renamed, want refused")
-			}
+			), Options{})
 			requireRefused(test, result, "rawConfig", "encoding guard")
 		})
 	}
 }
 
-// A reflect value of a type a value holds, reached through Field, reads the held type's name and not the holder's:
-// the holder is renamed and the held type keeps its name.
-func TestHeldTypeNameReadRefusesOnlyTheHeldType(test *testing.T) {
+// A type a value holds is reached through Field, so it keeps its name with its holder.
+func TestATypeHeldByOneHandedToReflectKeepsItsName(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
 		"internal/a/a.go": `package a
@@ -1651,35 +1584,7 @@ func FieldTypeNames() []string {
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "rawConfig", Kind: KindType, NewName: "rawConfiguration"},
 		target{PackageSuffix: "internal/a", Name: "ruleValue", Kind: KindType, NewName: "ruleSetting"},
-	), Options{RenameUnproven: true})
-	requireAccepted(test, result, 1)
-	if result.Accepted[0].OldName != "rawConfig" {
-		test.Fatalf("accepted %+v, want the holder", result.Accepted)
-	}
+	), Options{})
+	requireRefused(test, result, "rawConfig", "encoding guard")
 	requireRefused(test, result, "ruleValue", "encoding guard")
-	applyClean(test, fixture, loaded, result)
-}
-
-func TestFormatTypeNameOperands(test *testing.T) {
-	test.Parallel()
-	for format, want := range map[string]map[int]encoder{
-		"%d of %T":        {1: encoderFormatType},
-		"%#v and %v":      {0: encoderFormatGoSyntax},
-		"%*d %T":          {2: encoderFormatType},
-		"%[2]T %[1]v":     {1: encoderFormatType},
-		"100%% %T":        {0: encoderFormatType},
-		"%-8s|%+v|%x":     {},
-		"%.*f then %#v":   {2: encoderFormatGoSyntax},
-		"%[1]T is %#[1]v": {0: encoderFormatType | encoderFormatGoSyntax},
-	} {
-		got := formatTypeNameOperands(format)
-		if len(got) != len(want) {
-			test.Fatalf("%q: got %v, want %v", format, got, want)
-		}
-		for operand, set := range want {
-			if got[operand] != set {
-				test.Fatalf("%q: got %v, want %v", format, got, want)
-			}
-		}
-	}
 }

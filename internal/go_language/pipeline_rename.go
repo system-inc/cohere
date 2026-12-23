@@ -449,14 +449,13 @@ func (pipeline *pipeline) renameOnce(current *load.Loaded, overlay map[string][]
 	space := workspace.FromLoaded(pipeline.described.workspace.Root, current.Roots, current.Packages, writable)
 	proposals, askedBy := pipeline.proposals(current, asked)
 	// Types can't prove a name nothing spells but a string: an encoder reading a field by its name, a template or
-	// reflect calling a member by it, a literal spelling it. So an untagged encoded field is declined rather than given
-	// a tag that keeps the old key (TagEncodedFields), and the string-literal guard reviews no literal away.
+	// reflect calling a member by it, a literal spelling it. So a name something may read that way is declined, and the
+	// string-literal guard reviews no literal away.
 	// A rename that reaches a package holding a file only another platform builds is read and proven under that
 	// platform, through cohere-go's own load of it (platformLoad), and refused, naming the platform, when that load
 	// fails or the package does not type-check there. Only a platform a planned rename reaches is loaded.
 	options := global_rename.Options{
 		RenameImplementations: true,
-		TagEncodedFields:      false,
 		ReviewedLiterals:      nil,
 		PinnedLibraries:       map[string]string{},
 		LoadPlatform:          pipeline.platformLoad(space, overlay),
@@ -813,7 +812,7 @@ func renamesIn(
 	result *global_rename.Result, file string, reason string, everyRename func(string) map[[2]string]string,
 ) map[[2]string]string {
 	named := map[[2]string]string{}
-	for _, edit := range slices.Concat(result.Edits, result.TagEdits, result.CommentEdits, result.TwinEdits) {
+	for _, edit := range slices.Concat(result.Edits, result.CommentEdits, result.TwinEdits) {
 		if edit.Filename == file {
 			named[[2]string{edit.OldText, edit.NewText}] = reason
 		}

@@ -48,11 +48,6 @@ func finishedExitCode() int {
 func runCommandLine() int {
 	dryRun := flag.Bool("dry-run", false, "print the plan, write nothing")
 	root := flag.String("root", ".", "the worktree root, holding go.work")
-	tagEncodedFields := flag.Bool(
-		"tag-encoded-fields",
-		false,
-		"keep an encoded field's key by adding a tag that spells its old name",
-	)
 	limitLineLength := flag.Bool(
 		"limit-line-length",
 		false,
@@ -67,7 +62,6 @@ func runCommandLine() int {
 	flag.Var(&skips, "skip", "a path prefix, relative to the root, never edited (repeatable)")
 	flag.Parse()
 	return run(*root, skips, *dryRun, global_rename.Options{
-		TagEncodedFields:      *tagEncodedFields,
 		LimitLineLength:       *limitLineLength,
 		RenameImplementations: *renameImplementations,
 	})
@@ -307,10 +301,9 @@ func report(loaded *workspace.Workspace, guards []guard, result *global_rename.R
 	}
 	fmt.Fprintf(
 		streams.Output,
-		"edits: %d identifiers in %d files, %d tags added, %d comment respellings, %d in platform twins outside the load\n",
+		"edits: %d identifiers in %d files, %d comment respellings, %d in platform twins outside the load\n",
 		len(result.Edits),
 		len(editFiles),
-		len(result.TagEdits),
 		len(result.CommentEdits),
 		len(result.TwinEdits),
 	)
@@ -321,31 +314,6 @@ func report(loaded *workspace.Workspace, guards []guard, result *global_rename.R
 		len(result.SelectionModelMismatches),
 		len(result.SatisfactionModelMismatches),
 	)
-	fmt.Fprintf(
-		streams.Output,
-		"encoding guard: %d proposed fields reachable by an encoder or reflection; %d encoder arguments the analysis could not follow\n",
-		len(result.EncodedFields),
-		len(result.OpaqueEncoderArguments),
-	)
-
-	fmt.Fprintln(streams.Output, "\nencoding guard fields:")
-	for _, field := range result.EncodedFields {
-		tag := field.Tag
-		if tag == "" {
-			tag = "no tag"
-		}
-		fmt.Fprintf(
-			streams.Output,
-			"  %s: %s %s -> %s [%s] (%s): %s\n",
-			relative(field.Position),
-			field.Kind,
-			field.OldName,
-			field.NewName,
-			strings.Join(field.Encoders, ", "),
-			tag,
-			field.Outcome,
-		)
-	}
 	fmt.Fprintln(streams.Output, "\nrefused:")
 	for _, rejection := range result.Rejections {
 		fmt.Fprintf(
@@ -383,11 +351,6 @@ func report(loaded *workspace.Workspace, guards []guard, result *global_rename.R
 		path, _ := loaded.Relative(edit.Filename)
 		fmt.Fprintf(streams.Output, "  %s offset %d: %s -> %s\n", path, edit.Offset, edit.OldText, edit.NewText)
 	}
-	fmt.Fprintln(streams.Output, "\ntags added:")
-	for _, edit := range result.TagEdits {
-		path, _ := loaded.Relative(edit.Filename)
-		fmt.Fprintf(streams.Output, "  %s offset %d:%s\n", path, edit.Offset, edit.NewText)
-	}
 	for _, section := range []struct {
 		title   string
 		entries []string
@@ -395,7 +358,6 @@ func report(loaded *workspace.Workspace, guards []guard, result *global_rename.R
 		{"unresolved scope walks", result.Unresolved},
 		{"selection model mismatches", result.SelectionModelMismatches},
 		{"satisfaction model mismatches", result.SatisfactionModelMismatches},
-		{"encoder arguments the analysis could not follow", result.OpaqueEncoderArguments},
 		{"notes", result.Notes},
 	} {
 		fmt.Fprintf(streams.Output, "\n%s:\n", section.title)

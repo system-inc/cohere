@@ -11,23 +11,18 @@ import (
 type Result struct {
 	Accepted   []Rename
 	Rejections []Rejection
-	// Edits rename identifiers; TagEdits add the tags -tag-encoded-fields asked for; CommentEdits respell the
+	// Edits rename identifiers; CommentEdits respell the
 	// old name in the renamed declaration's own doc and line comments; TwinEdits rename a platform twin's
 	// declarations, and respell their doc comments, in a build-constrained file the load does not check.
 	Edits        []local_rename.Edit
-	TagEdits     []local_rename.Edit
 	CommentEdits []local_rename.Edit
 	TwinEdits    []local_rename.Edit
-	// EncodedFields lists every proposed field the encoding guard found reachable.
-	EncodedFields []EncodedField
 	// The model checks: any entry means the renaming's model of Go disagreed with go/types somewhere, and every
 	// rename the disagreement touched was refused.
 	Unresolved                  []string
 	SelectionModelMismatches    []string
 	SatisfactionModelMismatches []string
-	// OpaqueEncoderArguments are values handed to an encoder whose concrete types the guard could not follow.
-	OpaqueEncoderArguments []string
-	Notes                  []string
+	Notes                       []string
 	// KeptBy are the files that stamp a name a rejection keeps (buildStamps), each by its path. Nothing else a run
 	// reads names one, so a run that may be replayed names it among its inputs.
 	KeptBy []string
