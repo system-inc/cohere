@@ -105,48 +105,59 @@ func (renaming *renaming) refuseUpfront() {
 			)
 			continue
 		}
-		wholeSites := renaming.nameReadingSites(candidate, literals.whole[candidate.OldName])
-		if where := renaming.unreviewedLiteral(wholeSites); where != "" {
-			renaming.reject(
-				key,
-				"string literal",
-				fmt.Sprintf("appears as the string literal %q at %s", candidate.OldName, where),
-			)
+		if refused := renaming.spelledRefusal(candidate, literals, directed); refused.reason != "" {
+			renaming.reject(key, refused.class, refused.reason)
 			continue
 		}
-		partSites := renaming.nameReadingSites(candidate, literals.parts[candidate.OldName])
-		if where := renaming.unreviewedLiteral(partSites); where != "" {
-			renaming.reject(
-				key,
-				"string literal",
-				fmt.Sprintf("appears as a dotted part of a string literal at %s", where),
-			)
+		if refused, guarded := renaming.guards.refusals[key]; guarded {
+			renaming.reject(key, refused.class, refused.reason)
 			continue
 		}
-		if isTestRunnerFunction(candidate) {
-			if where := renaming.unreviewedLiteral(literals.testNames[candidate.OldName]); where != "" {
-				renaming.reject(
-					key,
-					"string literal",
-					fmt.Sprintf("a test run by name: it appears as a word of the string literal at %s", where),
-				)
-				continue
-			}
-		}
-		if reason := directed[key]; reason != "" {
-			renaming.reject(key, "directive", reason)
-			continue
-		}
-		if reason := directed[Key{
-			PackagePath: strings.TrimSuffix(key.PackagePath, "_test"),
-			Name:        "example " + candidate.OldName,
-		}]; reason != "" {
-			renaming.reject(key, "directive", reason)
+		if readByName(candidate) && renaming.options.RequireSoundPlatforms && renaming.guards.unloaded != "" {
+			renaming.reject(key, "platform", "what reads the name there is not known: "+renaming.guards.unloaded)
 			continue
 		}
 	}
 	renaming.refuseForeignInterfaces()
 	renaming.refuseEncoded()
+}
+
+// spelledRefusal is why text the program or a tool reads keeps a candidate's name, with the reason empty when none
+// does: a string literal that could name it, or a directive that does.
+func (renaming *renaming) spelledRefusal(
+	candidate *candidate,
+	literals stringLiterals,
+	directed map[Key]string,
+) drop {
+	wholeSites := renaming.nameReadingSites(candidate, literals.whole[candidate.OldName])
+	if where := renaming.unreviewedLiteral(wholeSites); where != "" {
+		return drop{
+			class:  "string literal",
+			reason: fmt.Sprintf("appears as the string literal %q at %s", candidate.OldName, where),
+		}
+	}
+	partSites := renaming.nameReadingSites(candidate, literals.parts[candidate.OldName])
+	if where := renaming.unreviewedLiteral(partSites); where != "" {
+		return drop{
+			class:  "string literal",
+			reason: fmt.Sprintf("appears as a dotted part of a string literal at %s", where),
+		}
+	}
+	if isTestRunnerFunction(candidate) {
+		if where := renaming.unreviewedLiteral(literals.testNames[candidate.OldName]); where != "" {
+			return drop{
+				class:  "string literal",
+				reason: fmt.Sprintf("a test run by name: it appears as a word of the string literal at %s", where),
+			}
+		}
+	}
+	if reason := directed[candidate.Key]; reason != "" {
+		return drop{class: "directive", reason: reason}
+	}
+	return drop{class: "directive", reason: directed[Key{
+		PackagePath: strings.TrimSuffix(candidate.Key.PackagePath, "_test"),
+		Name:        "example " + candidate.OldName,
+	}]}
 }
 
 func (renaming *renaming) sortedCandidateKeys() []Key {

@@ -1,6 +1,7 @@
 package global_rename
 
 import (
+	"cmp"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -32,13 +33,19 @@ func (renaming *renaming) methodReaderRefusal(candidate *candidate) string {
 	if !isNamed {
 		return ""
 	}
-	reached := renaming.encoded.types[renaming.keyer.key(named.Origin().Obj())]
+	owner := renaming.keyer.key(named.Origin().Obj())
+	reached, where := readersOf(
+		renaming.encoded.types,
+		renaming.guards.types,
+		owner,
+		encoderTemplate|encoderReflect,
+	)
 	if reached&encoderTemplate != 0 {
 		return "its receiver reaches a template, which calls a method by the name its text spells, wherever the " +
-			"text lives"
+			"text lives" + where
 	}
 	if reached&encoderReflect != 0 {
-		if where := renaming.computedMethodLookup(); where != "" {
+		if where := cmp.Or(renaming.computedMethodLookup(), renaming.guards.methodLookup); where != "" {
 			return "its receiver reaches reflect, and " + where + " looks a method up with MethodByName by a name " +
 				"it computes"
 		}

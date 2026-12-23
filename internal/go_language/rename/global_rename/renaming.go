@@ -137,6 +137,8 @@ type renaming struct {
 	tagEdits map[Key][]local_rename.Edit
 	// platforms is what the files only another platform builds name, read with types under that platform.
 	platforms *platformReading
+	// guards is what those platforms' loads say a rename would change that no identifier there shows.
+	guards *platformGuards
 	// unbuilt is, under HostOnly, each directory of a root package holding a Go file the host does not build, with
 	// the first such file, relative to the root.
 	unbuilt map[string]string
@@ -150,37 +152,10 @@ type renaming struct {
 
 // Plan verifies proposals against the loaded workspace and returns what survived and why the rest did not.
 func Plan(loaded *workspace.Workspace, proposals []Proposal, options Options) *Result {
-	renaming := &renaming{
-		workspace:       loaded,
-		options:         options,
-		roots:           loaded.Roots,
-		workspacePaths:  map[string]bool{},
-		editableFiles:   map[string]bool{},
-		variantsOfFile:  map[string][]*packages.Package{},
-		candidates:      map[Key]*candidate{},
-		accepted:        map[Key]string{},
-		implied:         map[Key][]Key{},
-		sites:           map[Key][]site{},
-		result:          &Result{},
-		usedReviews:     map[string]bool{},
-		twinEdits:       map[Key][]local_rename.Edit{},
-		tagEdits:        map[Key][]local_rename.Edit{},
-		templateRunners: map[*packages.Package]bool{},
-		importedPaths:   map[*packages.Package]map[string]bool{},
-	}
 	if len(loaded.Roots) == 0 {
-		return renaming.result
+		return &Result{}
 	}
-	renaming.keyer = newKeyer(loaded.Roots[0].Fset)
-	renaming.platforms = newPlatformReading()
-	for _, rootsPackage := range renaming.roots {
-		renaming.workspacePaths[rootsPackage.PkgPath] = true
-		for _, file := range rootsPackage.Syntax {
-			filename := rootsPackage.Fset.PositionFor(file.Pos(), false).Filename
-			renaming.editableFiles[filename] = loaded.Editable(rootsPackage, file)
-			renaming.variantsOfFile[filename] = append(renaming.variantsOfFile[filename], rootsPackage)
-		}
-	}
+	renaming := newRenaming(loaded, options)
 	renaming.register(proposals)
 	renaming.addImpliedImplementations()
 	renaming.addImpliedEmbeddedFields()
@@ -202,6 +177,40 @@ func Plan(loaded *workspace.Workspace, proposals []Proposal, options Options) *R
 	renaming.noteUnusedReviews()
 	renaming.finish()
 	return renaming.result
+}
+
+// newRenaming is a renaming over loaded, which has a root package, with nothing proposed yet.
+func newRenaming(loaded *workspace.Workspace, options Options) *renaming {
+	created := &renaming{
+		workspace:       loaded,
+		options:         options,
+		keyer:           newKeyer(loaded.Roots[0].Fset),
+		roots:           loaded.Roots,
+		workspacePaths:  map[string]bool{},
+		editableFiles:   map[string]bool{},
+		variantsOfFile:  map[string][]*packages.Package{},
+		candidates:      map[Key]*candidate{},
+		accepted:        map[Key]string{},
+		implied:         map[Key][]Key{},
+		sites:           map[Key][]site{},
+		result:          &Result{},
+		usedReviews:     map[string]bool{},
+		twinEdits:       map[Key][]local_rename.Edit{},
+		tagEdits:        map[Key][]local_rename.Edit{},
+		templateRunners: map[*packages.Package]bool{},
+		importedPaths:   map[*packages.Package]map[string]bool{},
+		platforms:       newPlatformReading(),
+		guards:          newPlatformGuards(),
+	}
+	for _, rootsPackage := range created.roots {
+		created.workspacePaths[rootsPackage.PkgPath] = true
+		for _, file := range rootsPackage.Syntax {
+			filename := rootsPackage.Fset.PositionFor(file.Pos(), false).Filename
+			created.editableFiles[filename] = loaded.Editable(rootsPackage, file)
+			created.variantsOfFile[filename] = append(created.variantsOfFile[filename], rootsPackage)
+		}
+	}
+	return created
 }
 
 // register turns proposals into candidates, refusing a declaration proposed under two names.
@@ -620,6 +629,7 @@ func (renaming *renaming) analyzeEncoding() *encodingAnalysis {
 		visitedKeys:         map[valueKey]encoder{},
 		opaque:              map[string]bool{},
 		reflectNameReaders:  map[*packages.Package]bool{},
+		causes:              map[causeKey]token.Pos{},
 	}
 	analysis.typeNames = newTypeNameFlow(analysis)
 	for _, analyzedPackage := range renaming.workspace.Analyzed {
@@ -718,12 +728,12 @@ func (renaming *renaming) refuseEncoded() {
 		}
 		switch candidate.Kind {
 		case KindType:
-			set := renaming.encoded.types[key] & typeNameReaders
+			set, where := readersOf(renaming.encoded.types, renaming.guards.types, key, typeNameReaders)
 			if set != 0 {
 				renaming.reject(
 					key,
 					"encoding guard",
-					fmt.Sprintf("the type's name is read at run time by %s", strings.Join(set.names(), ", ")),
+					fmt.Sprintf("the type's name is read at run time by %s%s", strings.Join(set.names(), ", "), where),
 				)
 			}
 			continue
@@ -736,7 +746,7 @@ func (renaming *renaming) refuseEncoded() {
 		default:
 			continue
 		}
-		set := renaming.encoded.fields[key] &^ typeNameFamilies
+		set, where := readersOf(renaming.encoded.fields, renaming.guards.fields, key, ^typeNameFamilies)
 		if set == 0 {
 			continue
 		}
@@ -790,28 +800,28 @@ func (renaming *renaming) refuseEncoded() {
 			renaming.reject(
 				key,
 				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+"; "+strings.Join(unmet, ", ")+" read the Go name",
+				"reached by "+strings.Join(set.names(), ", ")+"; "+strings.Join(unmet, ", ")+" read the Go name"+where,
 			)
 		case !renaming.options.TagEncodedFields:
 			record.Outcome = "refused: no tag names its key"
 			renaming.reject(
 				key,
 				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+" with no tag naming its key",
+				"reached by "+strings.Join(set.names(), ", ")+" with no tag naming its key"+where,
 			)
 		case declaration.field.Tag != nil:
 			record.Outcome = "refused: it has a tag without that key, which is edited by hand"
 			renaming.reject(
 				key,
 				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+"; it has a tag without that key, edit by hand",
+				"reached by "+strings.Join(set.names(), ", ")+"; it has a tag without that key, edit by hand"+where,
 			)
 		case candidate.Kind == KindEmbeddedField || len(declaration.field.Names) != 1:
 			record.Outcome = "refused: a tag here would name more than this field, or an embedded one"
 			renaming.reject(
 				key,
 				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+"; a tag cannot be added to this declaration alone",
+				"reached by "+strings.Join(set.names(), ", ")+"; a tag cannot be added to this declaration alone"+where,
 			)
 		default:
 			tagText := renaming.keepingTag(candidate.OldName, set, declaration.structure)
@@ -877,6 +887,9 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 		}
 	}
 	needed := map[workspace.Platform]bool{}
+	// guarded are the platforms asked only what reads a candidate's name, for a file no candidate is known to reach.
+	guarded := map[workspace.Platform]bool{}
+	readByName := renaming.anyReadByName()
 	unbuilt := map[string]bool{}
 	seen := map[string]bool{}
 	for _, rootsPackage := range renaming.roots {
@@ -889,10 +902,14 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 			}
 			seen[filename] = true
 			directory := filepath.Dir(filename)
-			if len(reached[directory]) == 0 {
+			if len(reached[directory]) == 0 && !readByName {
 				continue
 			}
 			platform, builds := workspace.PlatformFor(filename)
+			if len(reached[directory]) == 0 {
+				guarded[platform] = guarded[platform] || builds
+				continue
+			}
 			if !builds {
 				unbuilt[relative] = true
 				continue
@@ -916,16 +933,25 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 		)
 	}
 	for _, platform := range workspace.Platforms {
-		if !needed[platform] {
+		if !needed[platform] && !guarded[platform] {
 			continue
 		}
 		load, loadError := renaming.loadPlatform(platform, nil)
 		if loadError != nil {
+			if renaming.guards.unloaded == "" {
+				renaming.guards.unloaded = fmt.Sprintf("the tree does not load as %s: %v", platform, loadError)
+			}
 			renaming.platformFailures[platform] = platformFailure{load: loadError.Error()}
 			renaming.result.Notes = append(
 				renaming.result.Notes,
 				fmt.Sprintf("platform %s: %v; its files are read as text", platform, loadError),
 			)
+			continue
+		}
+		renaming.guards.read(renaming, load)
+		if !needed[platform] {
+			// No candidate has a use in a file only this platform builds, so the rewrite edits none and needs no proof
+			// there: the load answered what it was made for.
 			continue
 		}
 		reading.loaded = append(reading.loaded, platform)

@@ -1,11 +1,13 @@
 package global_rename
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"reflect"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -148,6 +150,50 @@ type encodingAnalysis struct {
 	reflectNameReaders map[*packages.Package]bool
 	// typeNames follows reflect values forward to what reads their type's name.
 	typeNames *typeNameFlow
+
+	// causes holds where each family that reads a field, type or parameter is first called, for a reason to name.
+	causes map[causeKey]token.Pos
+	// site is the call being visited, and through the parameter it hands a value to, whose own causes are the
+	// call's: a value given to a wrapper of json.Marshal is read where the wrapper calls it.
+	site    token.Pos
+	through Key
+}
+
+// causeKey is one family reading one field, type or parameter.
+type causeKey struct {
+	key     Key
+	encoder encoder
+}
+
+// note keeps the call that each family of set reaches key through, for the families prior does not hold.
+func (analysis *encodingAnalysis) note(key Key, prior encoder, set encoder) {
+	if set&^prior == 0 {
+		return
+	}
+	for _, entry := range encoderNames {
+		if set&^prior&entry.encoder == 0 {
+			continue
+		}
+		at, known := analysis.causes[causeKey{key: analysis.through, encoder: entry.encoder}]
+		if !known {
+			at = analysis.site
+		}
+		analysis.causes[causeKey{key: key, encoder: entry.encoder}] = at
+	}
+}
+
+// causesOf is where each family of set that reads key is first called, relative to the root.
+func (analysis *encodingAnalysis) causesOf(key Key, set encoder) map[encoder]string {
+	at := map[encoder]string{}
+	for _, entry := range encoderNames {
+		position, known := analysis.causes[causeKey{key: key, encoder: entry.encoder}]
+		if set&entry.encoder == 0 || !known || !position.IsValid() {
+			continue
+		}
+		at[entry.encoder] = analysis.renaming.relativePosition(
+			positionString(analysis.renaming.keyer.fileSet.PositionFor(position, false)))
+	}
+	return at
 }
 
 type methodParameter struct {
@@ -228,12 +274,17 @@ func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 			}
 		}
 	}
+	first := len(analysis.instances)
 	for identifier, instance := range typeInformation.Instances {
 		analysis.instances = append(
 			analysis.instances,
 			instanceSite{goPackage: goPackage, identifier: identifier, instance: instance},
 		)
 	}
+	// In source order, so the call a reason names is the same one every run.
+	slices.SortFunc(analysis.instances[first:], func(left, right instanceSite) int {
+		return cmp.Compare(left.identifier.Pos(), right.identifier.Pos())
+	})
 	for _, object := range typeInformation.Defs {
 		switch typed := object.(type) {
 		case *types.Func:
@@ -520,6 +571,7 @@ func (analysis *encodingAnalysis) indexCompositeFields(goPackage *packages.Packa
 func (analysis *encodingAnalysis) visitCall(site callSite) {
 	typeInformation := site.goPackage.TypesInfo
 	call := site.call
+	analysis.site, analysis.through = call.Pos(), Key{}
 	if value, found := typeInformation.Types[call.Fun]; found && value.IsType() {
 		return
 	}
@@ -595,6 +647,7 @@ func (analysis *encodingAnalysis) visitCall(site callSite) {
 			set |= analysis.methodSinks[interfaceMethod][parameterIndex]
 		}
 		if set != 0 {
+			analysis.through = parameterKeys[parameterIndex]
 			analysis.reach(site.goPackage, argument, set)
 		}
 	}
@@ -826,6 +879,7 @@ func (analysis *encodingAnalysis) visitInstance(site instanceSite) {
 	if object == nil {
 		return
 	}
+	analysis.site, analysis.through = site.identifier.Pos(), Key{}
 	arguments := site.instance.TypeArgs
 	if function, isFunction := object.(*types.Func); isFunction {
 		library := analysis.encoderOf(function.Origin(), site.goPackage)
@@ -847,6 +901,7 @@ func (analysis *encodingAnalysis) visitInstance(site instanceSite) {
 	parameters := analysis.typeParametersOf[analysis.renaming.keyer.key(origin(object))]
 	for index := range min(len(parameters), arguments.Len()) {
 		if set := analysis.typeParameters[parameters[index]]; set != 0 {
+			analysis.through = parameters[index]
 			analysis.markType(arguments.At(index), set)
 		}
 	}
@@ -957,6 +1012,7 @@ func (analysis *encodingAnalysis) reachResult(
 		}
 		key := analysis.renaming.keyer.key(variable)
 		if analysis.parameterKeys[key] {
+			analysis.note(key, analysis.parameters[key], set)
 			analysis.parameters[key] |= set
 		}
 		analysis.reachValues(valueKey{key: key}, analysis.assignments[key], set)
@@ -1090,7 +1146,9 @@ func (analysis *encodingAnalysis) markType(goType types.Type, set encoder) {
 		analysis.markType(types.Unalias(typed), set)
 	case *types.Named:
 		// A held type's name is not its own; %T of a named type spells its name and nothing it holds.
-		analysis.types[analysis.renaming.keyer.key(typed.Origin().Obj())] |= set &^ encoderHeldTypeName
+		typeKey := analysis.renaming.keyer.key(typed.Origin().Obj())
+		analysis.note(typeKey, analysis.types[typeKey], set&^encoderHeldTypeName)
+		analysis.types[typeKey] |= set &^ encoderHeldTypeName
 		analysis.markType(typed.Underlying(), set&^encoderFormatType)
 	case *types.Pointer:
 		analysis.markType(typed.Elem(), set)
@@ -1107,6 +1165,7 @@ func (analysis *encodingAnalysis) markType(goType types.Type, set encoder) {
 		for index := range typed.NumFields() {
 			field := typed.Field(index)
 			key := analysis.renaming.keyer.key(field)
+			analysis.note(key, analysis.fields[key], set)
 			analysis.fields[key] |= set
 			analysis.markType(field.Type(), heldLevel(set))
 			if holdsUnseenValues(field.Type()) {
@@ -1120,8 +1179,10 @@ func (analysis *encodingAnalysis) markType(goType types.Type, set encoder) {
 		}
 	case *types.TypeParam:
 		key := analysis.renaming.keyer.key(typed.Obj())
+		analysis.note(key, analysis.typeParameters[key], set)
 		analysis.typeParameters[key] |= set
 		if declared, isReceiver := analysis.receiverTypeAliases[key]; isReceiver {
+			analysis.note(declared, analysis.typeParameters[declared], set)
 			analysis.typeParameters[declared] |= set
 		}
 	}
