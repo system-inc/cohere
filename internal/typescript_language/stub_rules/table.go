@@ -336,6 +336,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/correctness-no-process-exit-after-output"},
 		{Name: "nexus/correctness-no-raw-json"},
 		{Name: "nexus/correctness-no-test-on-global-regex"},
+		{Name: "nexus/correctness-no-time-round-trip"},
 		{Name: "nexus/correctness-no-uncleared-race-timeout"},
 		{Name: "nexus/correctness-no-unitless-instant-number"},
 		{Name: "nexus/correctness-no-write-only-collection"},

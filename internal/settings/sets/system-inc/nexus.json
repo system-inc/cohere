@@ -100,6 +100,7 @@
         "nexus/correctness-no-load-time-import-meta-path": "error",
         "nexus/correctness-no-load-time-work": "off",
         "nexus/correctness-no-raw-json": "off",
+        "nexus/correctness-no-time-round-trip": "error",
         "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
