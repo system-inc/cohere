@@ -406,6 +406,160 @@ export class Server {
 	})
 }
 
+// TestZzHuntCallables is copies whose callable member a person can see is the value's own.
+func TestZzHuntCallables(test *testing.T) {
+	form := `
+=== node_modules/react-hook-form/package.json
+{ "name": "react-hook-form", "types": "index.d.ts", "peerDependencies": { "react": "*" } }
+=== node_modules/react-hook-form/index.d.ts
+export type ChangeHandler = (event: { target: any; type?: any }) => Promise<void | boolean>;
+export type RefCallBack = (instance: any) => void;
+export interface UseFormRegisterReturn { onChange: ChangeHandler; onBlur: ChangeHandler; ref: RefCallBack; name: string; disabled?: boolean; }
+export declare function useForm(): { register: (name: string) => UseFormRegisterReturn };
+`
+	vitest := `
+=== node_modules/vitest/package.json
+{ "name": "vitest", "types": "index.d.ts" }
+=== node_modules/vitest/index.d.ts
+export declare const vi: { fn(): () => void; importActual<T = Record<string, unknown>>(path: string): Promise<T>; mock(path: string, factory?: (importOriginal: <T = unknown>() => Promise<T>) => unknown): void };
+=== src/api.ts
+export function fetchUser(id: string): string { return id; }
+export function fetchPosts(): string[] { return []; }
+export const limit = 3;
+`
+	runHunt(test, []huntProgram{huntControl,
+		{name: "a conditional member by &&", text: `
+=== Options.ts
+export function options(enabled: boolean, save: () => void) { return { name: 'a', ...(enabled && { onSave: save }) }; }
+`},
+		{name: "a conditional member by a ternary and an empty literal", text: `
+=== Options.ts
+export function options(enabled: boolean, save: () => void) { return { name: 'a', ...(enabled ? { onSave: save } : {}) }; }
+`},
+		{name: "a conditional member by a ternary and undefined", text: `
+=== Options.ts
+export function options(enabled: boolean, save: () => void) { return { name: 'a', ...(enabled ? { onSave: save } : undefined) }; }
+`},
+		{name: "a conditional member by a ternary and null", text: `
+=== Options.ts
+export function options(enabled: boolean, save: () => void) { return { name: 'a', ...(enabled ? { onSave: save } : null) }; }
+`},
+		{name: "a conditional attribute by &&", text: `
+=== Row.tsx
+export function Row({ open, enabled }: { open: () => void; enabled: boolean }) { return <div {...(enabled && { onClick: open })}>a</div>; }
+export const page = <Row open={() => undefined} enabled />;
+`},
+		{name: "a literal list mapped to elements", text: `
+=== Toolbar.tsx
+import type { ReactNode } from 'react';
+interface ActionProps { label: string; onPress: () => void; children?: ReactNode }
+function Action(props: ActionProps) { return <button onClick={props.onPress}>{props.label}</button>; }
+const actions = [{ label: 'Save', onPress: () => undefined }, { label: 'Undo', onPress: () => undefined }];
+export const toolbar = <div>{actions.map((action) => <Action key={action.label} {...action} />)}</div>;
+`},
+		{name: "a literal list mapped to objects", text: `
+=== Menu.ts
+const items = [{ label: 'Save', run: () => 1 }, { label: 'Undo', run: () => 2 }];
+export const active = items.map((item) => ({ ...item, active: item.label === 'Save' }));
+`},
+		{name: "react-hook-form's register", text: form + `
+=== Form.tsx
+import { useForm } from 'react-hook-form';
+export function Form() { const { register } = useForm(); return <button {...register('name')} />; }
+`},
+		{name: "vitest's importActual of a module", text: vitest + `
+=== src/api.test.ts
+import { vi } from 'vitest';
+vi.mock('./api', async () => {
+	const actual = await vi.importActual<typeof import('./api')>('./api');
+	return { ...actual, fetchUser: vi.fn() };
+});
+`},
+		{name: "vitest's importOriginal of a module", text: vitest + `
+=== src/api.test.ts
+import { vi } from 'vitest';
+vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<typeof import('./api')>()), fetchUser: vi.fn() }));
+`},
+		{name: "a namespace import spread", text: vitest + `
+=== src/all.ts
+import * as api from './api';
+export const client = { ...api, fetchUser: () => 'stub' };
+`},
+		{name: "a dynamic import spread", text: vitest + `
+=== src/all.ts
+export async function client() { return { ...(await import('./api')), limit: 4 }; }
+`},
+		{name: "a useMemo of a literal", text: `
+=== Use.tsx
+import { useMemo } from 'react';
+export function Use({ save }: { save: () => void }) { const handlers = useMemo(() => ({ onSave: save }), [save]); const all = { ...handlers, name: 'a' }; return <div>{all.name}</div>; }
+export const page = <Use save={() => undefined} />;
+`},
+		{name: "a helper that returns early with undefined", text: `
+=== Helper.ts
+function handlers(enabled: boolean, save: () => void) { if (!enabled) return undefined; return { onSave: save }; }
+export const all = { name: 'a', ...handlers(true, () => undefined) };
+`},
+		{name: "a component named in a route table", text: `
+=== Routes.tsx
+import type { HTMLAttributes } from 'react';
+function Home({ title, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div title={title} {...rest} />; }
+export const routes = [{ path: '/', component: Home }];
+export const page = <Home title="a" />;
+`},
+	})
+}
+
+// TestZzHuntSchemas is a schema package's inferred types, whose classes the package declares beside them.
+func TestZzHuntSchemas(test *testing.T) {
+	zod := `
+=== node_modules/zod/package.json
+{ "name": "zod", "version": "3.25.0", "types": "index.d.ts" }
+=== node_modules/zod/index.d.ts
+export type ZodRawShape = { [k: string]: ZodType<any> };
+export type identity<T> = T;
+export type optionalKeys<T extends object> = { [k in keyof T]: undefined extends T[k] ? k : never }[keyof T];
+export type requiredKeys<T extends object> = { [k in keyof T]: undefined extends T[k] ? never : k }[keyof T];
+export type addQuestionMarks<T extends object> = { [K in requiredKeys<T>]: T[K] } & { [K in optionalKeys<T>]?: T[K] } & { [k in keyof T]?: unknown };
+export type flatten<T> = identity<{ [k in keyof T]: T[k] }>;
+export type baseObjectOutputType<Shape extends ZodRawShape> = { [k in keyof Shape]: Shape[k]['_output'] };
+export type objectOutputType<Shape extends ZodRawShape> = flatten<addQuestionMarks<baseObjectOutputType<Shape>>>;
+export declare abstract class ZodType<Output = any> { readonly _output: Output; get description(): string | undefined; parse(data: unknown): Output; optional(): ZodOptional<this>; }
+export declare class ZodString extends ZodType<string> { get minLength(): number | null; }
+export declare class ZodOptional<T extends ZodType> extends ZodType<T['_output'] | undefined> { unwrap(): T; }
+export declare class ZodObject<T extends ZodRawShape> extends ZodType<objectOutputType<T>> { get shape(): T; }
+export declare function string(): ZodString;
+export declare function object<T extends ZodRawShape>(shape: T): ZodObject<T>;
+export type infer<T extends ZodType> = T['_output'];
+`
+	runHunt(test, []huntProgram{huntControl,
+		{name: "a patch schema's fields, all optional", text: zod + `
+=== Patch.ts
+import * as z from 'zod';
+export const patchSchema = z.object({ title: z.string().optional(), description: z.string().optional() });
+export type Patch = z.infer<typeof patchSchema>;
+export function stamped(patch: Patch) { return { ...patch, updatedAt: 1 }; }
+export const saved = stamped(patchSchema.parse(JSON.parse('{}')));
+`},
+		{name: "a schema with a required field no class of the package has", text: zod + `
+=== Create.ts
+import * as z from 'zod';
+export const createSchema = z.object({ title: z.string(), description: z.string().optional() });
+export type Create = z.infer<typeof createSchema>;
+export function stamped(input: Create) { return { ...input, createdAt: 1 }; }
+export const saved = stamped(createSchema.parse(JSON.parse('{}')));
+`},
+		{name: "a patch written as the program's own interface", text: zod + `
+=== Patch.ts
+import * as z from 'zod';
+export interface Patch { title?: string | undefined; description?: string | undefined }
+export const patchSchema = z.object({ title: z.string().optional(), description: z.string().optional() });
+export function stamped(patch: Patch) { return { ...patch, updatedAt: 1 }; }
+export const saved = stamped(patchSchema.parse(JSON.parse('{}')));
+`},
+	})
+}
+
 // TestZzHuntContrasts is a found shape beside the same one with its supposed cause taken out.
 func TestZzHuntContrasts(test *testing.T) {
 	workers := `
