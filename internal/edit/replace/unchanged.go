@@ -18,6 +18,9 @@ const (
 	Already
 	// Changed is the target left holding what somebody saved, or gone where somebody removed it.
 	Changed
+	// Unsettled comes only with an error, one after the swap: the target may hold the new contents, and temporary, which
+	// the error names, what came out of it. A caller that writes several files as one has this one to put back too.
+	Unsettled
 )
 
 // swapBackLimit bounds how many saves in a row Unchanged follows while it puts one back. Each takes a save landing
@@ -37,7 +40,8 @@ const swapBackLimit = 16
 // One save still escapes, and those 7 were all of it: a program that opened the file before the swap and writes into it
 // after what came out was read is writing into a file no name reaches any more. A save through a rename never is.
 //
-// An error after the swap leaves temporary where it is and names it, since it may hold the only copy of a save.
+// An error after the swap leaves temporary where it is and names it, since it may hold the only copy of a save, and
+// the answer beside it is Unsettled.
 func Unchanged(temporary string, target string, from []byte, to []byte) (Outcome, error) {
 	return unchanged(swap, temporary, target, from, to)
 }
@@ -82,13 +86,16 @@ func unchanged(
 	cameOut, cameOutError := os.ReadFile(temporary)
 	switch {
 	case cameOutError != nil:
-		return Changed, fmt.Errorf("reading what %s held, now in %s: %w", target, temporary, cameOutError)
+		return Unsettled, fmt.Errorf("reading what %s held, now in %s: %w", target, temporary, cameOutError)
 	case bytes.Equal(cameOut, from):
 		return discard(Written, nil)
 	case bytes.Equal(cameOut, to):
 		return discard(Already, nil)
 	}
-	return Changed, putBack(swapFiles, temporary, target, to, cameOut)
+	if putBackError := putBack(swapFiles, temporary, target, to, cameOut); putBackError != nil {
+		return Unsettled, putBackError
+	}
+	return Changed, nil
 }
 
 // putBack gives target the save that came out of it into temporary, and removes temporary. placed is what the swap put

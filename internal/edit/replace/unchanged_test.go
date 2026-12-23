@@ -197,7 +197,7 @@ func TestUnchangedKeepsASaveItCannotPutBack(test *testing.T) {
 		save(test, files.target, "mine")
 		return exchange(one, other)
 	}, files.temporary, files.target, []byte("old"), []byte("new"))
-	if outcome != Changed || !errors.Is(unchangedError, refused) ||
+	if outcome != Unsettled || !errors.Is(unchangedError, refused) ||
 		!strings.Contains(unchangedError.Error(), files.temporary) {
 		test.Fatalf("answered %d and %v, want the refusal naming %s", outcome, unchangedError, files.temporary)
 	}
