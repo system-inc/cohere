@@ -2,6 +2,7 @@ package go_types
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -59,7 +60,7 @@ func (product Product) state() (*productState, error) {
 	if moduleAtError != nil {
 		return nil, moduleAtError
 	}
-	listed, listError := list(product.Directory, product.Environment, product.Patterns)
+	listed, listError := list(context.Background(), product.Directory, product.Environment, product.Patterns)
 	if listError != nil {
 		return nil, listError
 	}
@@ -73,7 +74,8 @@ func (product Product) state() (*productState, error) {
 			)
 		}
 	}
-	environment, goEnvironmentValuesError := goEnvironmentValues(product.Directory, product.Environment)
+	environment, goEnvironmentValuesError := goEnvironmentValues(context.Background(), product.Directory,
+		product.Environment)
 	if goEnvironmentValuesError != nil {
 		return nil, goEnvironmentValuesError
 	}
@@ -324,6 +326,7 @@ func (product Product) compile(state *productState, directory string) (map[strin
 	// -trimpath, so the export data's positions name no checkout path and the product's bytes are the same
 	// from any checkout.
 	output, goCommandError := goCommand(
+		context.Background(),
 		product.Directory,
 		product.Environment,
 		append([]string{"list", "-export", "-trimpath", "-deps", "-json=ImportPath,Export,Error"}, patterns...)...,

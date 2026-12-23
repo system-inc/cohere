@@ -1,6 +1,7 @@
 package go_types
 
 import (
+	"context"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -36,6 +37,10 @@ type Configuration struct {
 	// it, from a product's export data (Product.Find). Unset, every package is type-checked from source,
 	// which needs no product and reads every file of the whole program.
 	Exports *Exports
+
+	// Width is how many packages are type-checked at once, every core the process has when it is 0: a load beside
+	// other work is held to its part of the box here, without narrowing the rest of the process.
+	Width int
 }
 
 // Package is one loaded package. Syntax and TypeInformation are kept for the packages the patterns name; a
@@ -60,11 +65,26 @@ type Package struct {
 // returns an error only when it cannot load at all; what the packages themselves get wrong is each
 // package's Errors.
 func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
+	return LoadUntil(context.Background(), configuration, patterns...)
+}
+
+// LoadUntil is Load, stopped when stopping ends: the go command it is running is killed, no package is begun after,
+// and once those being checked are done it returns why it stopped, leaving nothing of it running.
+func LoadUntil(stopping context.Context, configuration Configuration, patterns ...string) (*Loaded, error) {
+	prepared, prepareError := prepare(stopping, configuration, patterns)
+	if prepareError != nil {
+		return nil, prepareError
+	}
+	return prepared.load(stopping)
+}
+
+// prepare lists what a load of patterns reads and makes the loader that type-checks it, or says why it can't.
+func prepare(stopping context.Context, configuration Configuration, patterns []string) (*loader, error) {
 	root, sourceModule, moduleAtError := moduleAt(configuration.Directory)
 	if moduleAtError != nil {
 		return nil, moduleAtError
 	}
-	listed, listError := list(configuration.Directory, configuration.Environment, patterns)
+	listed, listError := list(stopping, configuration.Directory, configuration.Environment, patterns)
 	if listError != nil {
 		return nil, listError
 	}
@@ -101,6 +121,7 @@ func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
 			}
 			sort.Strings(extended[len(patterns):])
 			if listed, listError = list(
+				stopping,
 				configuration.Directory,
 				configuration.Environment,
 				extended,
@@ -114,7 +135,8 @@ func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
 			return nil, openError
 		}
 	}
-	environment, goEnvironmentValuesError := goEnvironmentValues(configuration.Directory, configuration.Environment)
+	environment, goEnvironmentValuesError := goEnvironmentValues(stopping, configuration.Directory,
+		configuration.Environment)
 	if goEnvironmentValuesError != nil {
 		return nil, goEnvironmentValuesError
 	}
@@ -189,14 +211,14 @@ func Load(configuration Configuration, patterns ...string) (*Loaded, error) {
 	if configuration.Exports != nil {
 		loader.exportImporter = configuration.Exports.importer(fileSet)
 	}
-	return loader.load()
+	return loader, nil
 }
 
 // Parse lists the packages the patterns name and parses their files, with any overlay read in place of the
 // files it names, and type-checks nothing: for a test that reads syntax alone. Each package's Errors are what
 // go list and the parser reported for it.
 func Parse(configuration Configuration, patterns ...string) ([]*Package, error) {
-	listed, listError := list(configuration.Directory, configuration.Environment, patterns)
+	listed, listError := list(context.Background(), configuration.Directory, configuration.Environment, patterns)
 	if listError != nil {
 		return nil, listError
 	}

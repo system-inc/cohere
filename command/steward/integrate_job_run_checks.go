@@ -16,37 +16,40 @@ import (
 // runs at.
 const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
 
-// goVerdictsOnly is why a fill or a proof leaves out the documentation, cohere on the tree and the Swift package's
-// tests (#macprove): each exists for the Go tests' verdicts, which Shackler's integration replays, and none of the
-// three is in the verdict cache, while the integration still runs all three. A cold Swift suite on a pool Mac ran past
-// its own 45 minutes, and a red verify keeps nothing, so Sun2's seed J-24xtm8v kept none of 10,436 Go passes.
+// goVerdictsOnly is why a fill or a proof leaves out the Linux types, the documentation, cohere on the tree and the
+// Swift package's tests (#macprove): each exists for the Go tests' verdicts, which Shackler's integration replays, and
+// none of the four is in the verdict cache, while the integration still runs all four. A cold Swift suite on a pool Mac
+// ran past its own 45 minutes, and a red verify keeps nothing, so Sun2's seed J-24xtm8v kept none of 10,436 Go passes.
 const goVerdictsOnly = "a fill or a proof records the Go tests' verdicts alone, and the integration runs it"
 
 // integrateJobCheckNames are the checks the job runs, each a step of its own (cohereProject, checkStep), by the name
-// its account lines say: go vet, the rule CPU budget, the unit isolation of the rules the landing changes and cohere
-// on the tree before the tests, which read nothing the tests leave (#1j7qd09), and the documentation and the Swift
-// package's tests after them. Those two read nothing the Go tests write either, and are minutes of their own whenever
-// their keys move, so each runs on a goroutine of its own that its step after the tests waits for (besideCheckNames):
-// the documentation beside the tests from the moment the tests step starts, and the Swift tests at their own step,
-// since the Go tests went red beside them (J-q8kt0sg, besideStartedNames).
-var integrateJobCheckNames = []string{"vet", "rule-cpu", "isolation", "self-check", "documentation", "swift-tests"}
+// its account lines say: go vet, the rule CPU budget, the unit isolation of the rules the landing changes, cohere on
+// the tree and the types for Linux before the tests, which read nothing the tests leave (#1j7qd09), and the
+// documentation and the Swift package's tests after them. Those two read nothing the Go tests write either, and are
+// minutes of their own whenever their keys move, and the types for Linux are a minute of CPU, so each of the three runs
+// on a goroutine of its own that its step waits for (besideCheckNames): the types for Linux beside the checks before
+// them, from the moment go vet starts, the documentation beside the tests from the moment the tests step starts, and
+// the Swift tests at their own step, since the Go tests went red beside them (J-q8kt0sg, besideStartedNames).
+var integrateJobCheckNames = []string{"vet", "rule-cpu", "isolation", "self-check", "linux-types", "documentation",
+	"swift-tests"}
 
-// checkVerifyName is the check named name's name in verify, which schema 7's failedStep names a check that refused by
-// (reportFailedChecks), or the name its output is kept by for one verify has no part for, the Swift tests'
-// swiftTests.
+// checkVerifyName is the name the report has for the check named name, which schema 7's failedStep names a check that
+// refused by (reportFailedChecks) and its output is kept by (checkOutputs): its name in verify, or, for the two verify
+// has no part for, the Swift tests' swiftTests and the Linux types' linuxTypes.
 func checkVerifyName(name string) string {
-	return map[string]string{"vet": "vet", "rule-cpu": "ruleCpu", "isolation": "isolation", "self-check": "selfCheck",
-		"documentation": "documentation", "swift-tests": "swiftTests"}[name]
+	return map[string]string{"vet": "vet", "linux-types": "linuxTypes", "rule-cpu": "ruleCpu",
+		"isolation": "isolation", "self-check": "selfCheck", "documentation": "documentation",
+		"swift-tests": "swiftTests"}[name]
 }
 
 // checkSkipped is why the job skips the check named name, empty when it runs it: the unit isolation on a fill
-// (fillIsolatesNothing), and on a fill or a proof the documentation, cohere on the tree and the Swift package's tests
-// (goVerdictsOnly).
+// (fillIsolatesNothing), and on a fill or a proof the Linux types, the documentation, cohere on the tree and the Swift
+// package's tests (goVerdictsOnly).
 func (job *integrateJobRun) checkSkipped(name string) string {
 	switch {
 	case name == "isolation" && job.options.Fill:
 		return fillIsolatesNothing
-	case slices.Contains([]string{"documentation", "self-check", "swift-tests"}, name) &&
+	case slices.Contains([]string{"linux-types", "documentation", "self-check", "swift-tests"}, name) &&
 		(job.options.Fill || job.options.Proof != ""):
 		return goVerdictsOnly
 	}
@@ -55,12 +58,13 @@ func (job *integrateJobRun) checkSkipped(name string) string {
 
 // check runs the check named name here, through the gate's own function and in its environment: go vet, the rule CPU
 // budget, the unit isolation of the rules the landing changes, or cohere on the tree, on the cohere cache the runner
-// keeps when it declares one (linkCohereCache); the documentation, which ran beside the tests, and the Swift package's
-// tests, which start at their step, it collects (collectBeside). share is a step's environment, a pool token's or the
-// whole box's. It returns what the gate's account says of the check, empty when it checked nothing, and its exit code.
-// A check that says it ran here, passed or refused, keeps its seconds in part, schema 5's verify's; one the tree
-// lacks, or one the replay store replayed, leaves part unset, never 0. What the check printed and said is kept on the
-// job by its name in verify for the report once it ends (checkOutputs), which it writes to the terminal as well.
+// keeps when it declares one (linkCohereCache); the types for Linux, which ran beside those, the documentation, which
+// ran beside the tests, and the Swift package's tests, which start at their step, it collects (collectBeside). share is
+// a step's environment, a pool token's or the whole box's. It returns what the gate's account says of the check, empty
+// when it checked nothing, and its exit code. A check that says it ran here, passed or refused, keeps its seconds in
+// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0. What the
+// check printed and said is kept on the job by its name in verify for the report once it ends (checkOutputs), which it
+// writes to the terminal as well.
 func (job *integrateJobRun) check(name string, share func(string) []string) (string, int) {
 	if slices.Contains(besideCheckNames, name) {
 		return job.collectBeside(name, share)
@@ -142,8 +146,8 @@ func (job *integrateJobRun) checkEnded(name string, output *checkOutput, code in
 		job.heldCheck = verifyName
 	}
 	if code != 0 {
-		// Named here, where the check refused, so the step that ends the job never has to guess which. A check that
-		// Loom's reader takes no name for is said by its step alone, as schema 7 allows.
+		// Named here, where the check refused, so the step that ends the job never has to guess which. A check whose
+		// name isn't among the reader's words is said by its step alone, since any other word loses the whole report.
 		job.failedStep = &reportFailedStep{Step: "checks"}
 		if slices.Contains(reportFailedChecks, verifyName) {
 			job.failedStep.Check = verifyName

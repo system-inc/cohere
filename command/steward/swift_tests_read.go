@@ -122,7 +122,7 @@ func swiftReportTestName(name string) string {
 // readSwiftCheckFailures reads output, what the Swift tests check printed (its refusal, the issues swift test recorded
 // and its last lines, swiftTests), for the report (#20xf3gz): each failing test once, in the order its first line names
 // it, by swift_tests_read_paths.Package and its name, as the report's counts key a test; swift_tests_read_paths.Package
-// as a package that failed, which no part of failures names, since Loom's reader has no word for the Swift tests; and
+// as a package that failed, which no part of failures names, since Loom's reader has no part for the Swift tests; and
 // the first issue as the first failure, its file, line and message, with its lines, the issue's own and those that
 // carry it on, each one holding a machine path left out and counted. J-jnqnqh5's two issues in
 // aScriptsVerdictIsKeptAndMissesAfterAnEdit() were said as "0 tests failed", since the report read only the checks' go

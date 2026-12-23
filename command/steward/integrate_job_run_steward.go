@@ -138,6 +138,12 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Run:         func(*steward.Context) error { return job.checkStep("self-check") },
 				},
 				{
+					Name:        "LinuxTypes",
+					Phase:       report.PhaseCheck,
+					Description: checkDescription("linux-types"),
+					Run:         func(*steward.Context) error { return job.checkStep("linux-types") },
+				},
+				{
 					Name:  "Tests",
 					Phase: report.PhaseTest,
 					Description: "the module's tests as a gate box runs them, then the packages race_gated.go names " +
@@ -176,6 +182,10 @@ func checkDescription(name string) string {
 		"vet": "the box taken, whole on a Land or a Fill, which the runner gave the run, and through a pool token " +
 			"on a proof, then go vet of every module the gate covers, before the tests, which it reads nothing of, " +
 			"so a refusal costs seconds",
+		"linux-types": "every package and its tests type-checked for Linux from source, under each build tag a " +
+			"tagged job runs with and under race, since the landing's own tests run on a Mac alone, run beside the " +
+			"checks from the moment vet starts and collected before the tests, replayed when a pass keyed its " +
+			"inputs, and skipped on a fill or a proof",
 		"rule-cpu": "the rule CPU budget: no rule of cohere's own takes more than its share of the corpus's time, " +
 			"before the tests",
 		"isolation": "the unit isolation of the rules the merge changes against main, before the tests, and " +
@@ -325,20 +335,24 @@ func (job *integrateJobRun) takeBox() error {
 	return nil
 }
 
-// checkStep is the step of the check named name (integrateJobCheckNames): the first takes the box (takeBox), and each
-// runs its check on it, or collects the one that ran beside the tests (check), the account and the report naming the
-// check, and its seconds the report's checks step's, added (stepReportedAs). The checks that read nothing the tests
-// leave run before them, so a refusal there ends the job in seconds rather than after the tests' minutes (#1j7qd09),
-// with nothing yet started beside the tests: J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
-// one long line the self-check found. A check after the tests that refuses leaves any still beside unread
-// (stopBeside) and gives the box back, and the last gives it back whatever it did, so the measurement runs with it
-// free. A check the run leaves out (checkSkipped) is skipped, its report's step Skipped saying why.
+// checkStep is the step of the check named name (integrateJobCheckNames): the first takes the box (takeBox) and starts
+// the types for Linux beside the checks (besideFirstCheckNames), and each runs its check on it, or collects the one
+// that ran beside (check), the account and the report naming the check, and its seconds the report's checks step's,
+// added (stepReportedAs). The checks that read nothing the tests leave run before them, so a refusal there ends the job
+// in seconds rather than after the tests' minutes (#1j7qd09), with only the types for Linux beside them, which are
+// stopped: J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on one long line the self-check
+// found. A check that refuses leaves any still beside unread (stopBeside) and gives the box back, and the last gives it
+// back whatever it did, so the measurement runs with it free. A check the run leaves out (checkSkipped) is skipped, its
+// report's step Skipped saying why.
 func (job *integrateJobRun) checkStep(name string) error {
 	last := name == integrateJobCheckNames[len(integrateJobCheckNames)-1]
 	if name == integrateJobCheckNames[0] {
 		if takeError := job.takeBox(); takeError != nil {
 			return takeError
 		}
+		// In the token's own share, never one it borrowed: a later step may give the borrowed cores back while this
+		// still runs on them.
+		job.startBesideChecks(besideFirstCheckNames, func(string) []string { return job.token.ownShare() })
 	}
 	if skipped := job.checkSkipped(name); skipped != "" {
 		if last {
@@ -382,7 +396,7 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
 	}
-	job.startBesideChecks()
+	job.startBesideChecks(besideStartedNames, job.token.share)
 	code := job.step("tests", func() (string, int) { return job.tests(stepContext, job.token.share) })
 	if code != 0 {
 		job.stopBeside("the tests step refused")

@@ -47,9 +47,9 @@ import (
 //     Go cache, in their environment, so a run shows its compiling apart from its testing (#kyrtfvq).
 //  4. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
 //     are the gate box's, on the Go cache the runner shares or declared, or an empty one.
-//  5. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
-//     gate's own functions, then the Swift package's own tests (integrate_job_run_swift_tests.go), a step whose inputs
-//     a passed run keyed replaying it (integrateJobReplay).
+//  5. Checks: go vet, the rule CPU budget, the unit isolation, the types for Linux (linux_types.go), the documentation
+//     and cohere on the tree, through the gate's own functions, then the Swift package's own tests
+//     (integrate_job_run_swift_tests.go), a step whose inputs a passed run keyed replaying it (integrateJobReplay).
 //  6. Measure: performanceScript run here with bash, last, once every test and check has passed, handed the
 //     baseline's binary's sha256, so a merge that builds main's binary times nothing. A red never needs a performance
 //     number, so it pays nothing for one (Kirk's ruling on #1j7qd09, after #519 and #535 each spent about two minutes

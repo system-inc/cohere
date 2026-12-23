@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/testing/go_types"
 )
 
 // The checks that run beside the job's other steps (#51pncv9). The documentation reads nothing the Go tests write, and
@@ -19,21 +20,30 @@ import (
 // cores idle. So it starts on a goroutine of its own as the tests step starts (startBesideChecks), runs beside the
 // tests, and its own step, still where it was, waits for it and says what it said, in order, on the step's streams
 // (collectBeside). It starts no sooner, so a check before the tests that refuses ends the job in seconds with nothing
-// beside it to wait for or stop (#1j7qd09). The Swift package's tests are collected the same way but start at their
-// own step, after the Go tests, and run there whole: on J-q8kt0sg, the first landing where they ran beside the Go
-// tests, the Go tests went red twice in internal/go_language/load, an order test failing under the CPU the Swift tests
-// took and load's -race tests stat'ing `$HOME/go`, which the whole tree guard refused, two reds that came only with
-// Swift beside. The goroutine writes only into a record of its own, never a stream of the package's or a field of the
-// job: a bufio.Writer is safe from one goroutine alone, and each step swaps streams.Errors for a stream of its own
-// (keepingErrors). A step that refuses before a check is collected leaves it unread and interrupts the Swift tests
-// were they beside (stopBeside), which is kept so they can go beside again, and the job waits for each before it ends
+// beside it to wait for or stop (#1j7qd09). The Swift package's tests are collected the same way but start at their own
+// step, after the Go tests, and run there whole: on J-q8kt0sg, the first landing where they ran beside the Go tests,
+// the Go tests went red twice in internal/go_language/load, an order test failing under the CPU the Swift tests took
+// and load's -race tests stat'ing `$HOME/go`, which the whole tree guard refused, two reds that came only with Swift
+// beside. The goroutine writes only into a record of its own, never a stream of the package's or a field of the job: a
+// bufio.Writer is safe from one goroutine alone, and each step swaps streams.Errors for a stream of its own
+// (keepingErrors). A step that refuses before a check is collected leaves it unread and interrupts the Swift tests were
+// they beside (stopBeside), which is kept so they can go beside again, and the job waits for each before it ends
 // (awaitBeside), so nothing of the job runs after its steps, and says what each said, marked unread (sayBesideUnread).
-// The documentation is never interrupted: its go run ignores an interrupt once the generator runs, so stopping it
-// would kill the go alone and leave the generator and its go test running past the job, which is worse than the wait.
+// The documentation is never interrupted: its go run ignores an interrupt once the generator runs, so stopping it would
+// kill the go alone and leave the generator and its go test running past the job, which is worse than the wait.
+//
+// The types for Linux (linux_types.go) run beside the checks before the tests, from the moment go vet starts, since
+// they read the tree alone and in line they added their whole wall to every landing. Their step, the last before the
+// tests, waits for them, so a red there still ends the job before any test. They are stopped as soon as a check before
+// them refuses: the go they run is killed and no package is begun after, so the job never waits them out.
 
 // besideCheckNames are the checks run on a goroutine of their own and collected at their steps (collectBeside), in the
 // order their steps collect them.
-var besideCheckNames = []string{"documentation", "swift-tests"}
+var besideCheckNames = []string{"linux-types", "documentation", "swift-tests"}
+
+// besideFirstCheckNames are the checks of besideCheckNames that start beside the checks before the tests, as the first
+// of those starts (checkStep).
+var besideFirstCheckNames = []string{"linux-types"}
 
 // besideStartedNames are the checks of besideCheckNames that start beside the tests as the tests step starts
 // (startBesideChecks): the documentation alone, since the Go tests went red beside the Swift tests (J-q8kt0sg),
@@ -64,12 +74,13 @@ type besideRun struct {
 	endedFirst   bool
 }
 
-// startBesideChecks starts each check of besideStartedNames the run doesn't skip (checkSkipped) beside the tests, on
-// the box the checks before them took, as the tests step starts: a fill and a proof start none.
-func (job *integrateJobRun) startBesideChecks() {
-	for _, name := range besideStartedNames {
+// startBesideChecks starts each check of names the run doesn't skip (checkSkipped) beside the steps that follow, each
+// in share: besideFirstCheckNames as the first check starts, and besideStartedNames as the tests step does, on the box
+// the checks before them took. A fill and a proof start none.
+func (job *integrateJobRun) startBesideChecks(names []string, share func(string) []string) {
+	for _, name := range names {
 		if job.checkSkipped(name) == "" {
-			job.startBeside(name, job.token.share)
+			job.startBeside(name, share)
 		}
 	}
 }
@@ -100,6 +111,30 @@ func (job *integrateJobRun) startBeside(name string, share func(string) []string
 	tree := job.tree
 	var work func() (int, string, bool)
 	switch name {
+	case "linux-types":
+		stopping, stop := context.WithCancel(context.Background())
+		run.stop = stop
+		environment := gateEnvironment(share("the types for Linux"))
+		key := linuxTypesKey(func() (string, error) { return go_types.Toolchain(stopping, tree, environment) })
+		work = func() (int, string, bool) {
+			// Set only when the packages were read: a replay never reads them.
+			ran := false
+			code, said := store.run(errorStream, "linux-types", key, tree, func() (int, string) {
+				ran = true
+				covered, coveredError := readGatedWorkspace(tree)
+				if coveredError != nil {
+					fmt.Fprintf(errorStream, "steward: reading the modules to type-check: %v\n", coveredError)
+					return 1, ""
+				}
+				checked, refusedError := checkLinuxTypes(stopping, tree, covered, environment)
+				if refusedError != nil {
+					fmt.Fprintf(errorStream, "steward: %v\n", refusedError)
+					return 1, ""
+				}
+				return 0, checked
+			})
+			return code, said, ran
+		}
 	case "documentation":
 		environment, notes, notesError := verdictCountsApart(gateEnvironment(share("the documentation check")),
 			job.scratch)
@@ -223,11 +258,11 @@ func (job *integrateJobRun) sayBesideLines(name string, run *besideRun) {
 	streams.Show(job.errorStream)
 }
 
-// stopBeside leaves the result of every check still beside the steps unread, since refused, the step that refused,
-// `the tests step refused`, and interrupts the Swift tests were they beside, so the job never waits out a run whose
-// verdict can no longer matter. They start at their own step today (besideStartedNames), so none is beside to
-// interrupt. The documentation runs on to its own end (besideRun.stop), and one that had already ended is left as it
-// was.
+// stopBeside leaves the result of every check still beside the steps unread, since refused, the step that refused, `the
+// tests step refused`, and stops the types for Linux, and interrupts the Swift tests were they beside, so the job never
+// waits out a run whose verdict can no longer matter. The Swift tests start at their own step today
+// (besideStartedNames), so none is beside to interrupt. The documentation runs on to its own end (besideRun.stop), and
+// one that had already ended is left as it was.
 func (job *integrateJobRun) stopBeside(refused string) {
 	for _, name := range besideCheckNames {
 		run := job.beside[name]

@@ -15,8 +15,12 @@ import (
 )
 
 // The tests of the checks that run beside the job's steps (#51pncv9): the documentation starts as the tests step
-// starts, runs beside the Go tests, and is collected at its own step, and the Swift package's tests start and are
-// collected at their own step, after the Go tests.
+// starts, runs beside the Go tests, and is collected at its own step, the Swift package's tests start and are collected
+// at their own step, after the Go tests, and the types for Linux start as go vet does, run beside the checks before the
+// tests, and are collected just before them.
+
+// besideTheTests are the checks of besideCheckNames that start at the tests step or after it.
+var besideTheTests = []string{"documentation", "swift-tests"}
 
 // besideShellForm stands in for bash ahead of the fixture's own (integrateJobShell), whose path replaces
 // besideShellOwn: when the script it is handed is the tests', neither the measurement's nor the build's, it waits up
@@ -226,8 +230,8 @@ func TestARedGoTestWaitsForTheDocumentationBesideIt(test *testing.T) {
 	}
 }
 
-// A red Swift run after green Go tests refuses at its own step, failing the checks, and the log says swift's lines in
-// that step.
+// A red Swift run after green Go tests refuses at its own step, failing the checks' Swift tests, and the log says
+// swift's lines in that step.
 func TestARedSwiftRunAfterGreenGoTestsRefusesAtItsStep(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -238,10 +242,10 @@ func TestARedSwiftRunAfterGreenGoTestsRefusesAtItsStep(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 			ran.lastLine, ran.errors)
 	}
-	if said := failedStepSaid(test, ran.errors); said != (reportFailedStep{Step: "checks"}) ||
+	if said := failedStepSaid(test, ran.errors); said != (reportFailedStep{Step: "checks", Check: "swiftTests"}) ||
 		!fixture.stepPassed(ran, "Tests") || !fixture.stepFailed(ran, "SwiftTests") {
-		test.Errorf("the report says the failed step %+v, want the checks alone, with Tests Passed and SwiftTests "+
-			"Failed", said)
+		test.Errorf("the report says the failed step %+v, want the checks' swiftTests, with Tests Passed and "+
+			"SwiftTests Failed", said)
 	}
 	previous := -1
 	for _, said := range []string{integrateJobAccount + "start tests", integrateJobAccount + "start swift-tests",
@@ -281,7 +285,7 @@ func TestTheChecksBesideStillReplay(test *testing.T) {
 		test.Errorf("swift ran %d times and the documentation check %d over the two jobs, want once each:\n%s",
 			calls, checks, second.errors)
 	}
-	for _, name := range besideCheckNames {
+	for _, name := range besideTheTests {
 		step := second.errors[max(strings.Index(second.errors, integrateJobAccount+"start "+name), 0):]
 		step = step[:max(strings.Index(step, integrateJobMarker+"step "+name+" "), 0)]
 		if !strings.Contains(step, integrateJobAccount+"skipped "+name+": replayed") {
@@ -325,7 +329,7 @@ func TestAFillAndAProofStartNothingBeside(test *testing.T) {
 }
 
 // A check before the tests that refuses ends the job in seconds with nothing started beside the tests (#1j7qd09): a
-// red vet, beside a Swift package whose stand-in swift would sleep 60 s and a generator to document, never runs swift
+// red vet, before a Swift package whose stand-in swift would sleep 60 s and a generator to document, never runs swift
 // or the documentation, and the job never says either ran, stopped or ended beside.
 func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
 	test.Parallel()
@@ -344,7 +348,7 @@ func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
 		test.Errorf("swift ran %d times and the documentation check %d after vet refused, want neither:\n%s", calls,
 			checks, ran.errors)
 	}
-	for _, check := range besideCheckNames {
+	for _, check := range besideTheTests {
 		for _, said := range []string{check + " ran beside", check + " stopped", check + " ended beside"} {
 			if strings.Contains(ran.errors, integrateJobAccount+said) {
 				test.Errorf("the job says %q after vet refused:\n%s", said, ran.errors)

@@ -107,7 +107,7 @@ func TestJjnqnqh5sRedNamesItsSwiftFailure(test *testing.T) {
 	job := &integrateJobRun{tree: failuresModule(test, redsModule), account: bufio.NewWriter(&account),
 		testOutput:   append(tests, []byte(boxStepMarker+"tests 3\n")...),
 		stepSeconds:  map[string]float64{"tests": 3, "checks": 278.9},
-		failedStep:   &reportFailedStep{Step: "checks"},
+		failedStep:   &reportFailedStep{Step: "checks", Check: "swiftTests"},
 		checkOutputs: map[string][]byte{"documentation": nil, "swiftTests": swiftTestsRedOutput(test)},
 		errorStream:  discarded()}
 	report := job.report(1, 7)

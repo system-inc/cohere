@@ -34,13 +34,13 @@ func (fixture *integrateJobFixture) everyCheckRuns() {
 
 // A red in each check ends the job at that check's own step: the library's record reads that step Failed and every
 // step after it Skipped, which the log says in no line of its own, the report line says the failed step, `{step:
-// "checks", check}` in the words Loom's reader takes, or the checks step alone for the Swift tests, which it has no
-// word for, and the report line's steps are the six it takes, the checks among them.
+// "checks", check}` in the words Loom's reader takes, and the report line's steps are the six it takes, the checks
+// among them.
 func TestARedCheckNamesItsOwnStep(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name string
-		// step is the library's step that fails, and check what failedStep says of it, empty for none.
+		// step is the library's step that fails, and check what failedStep says of it.
 		step, check string
 		// red is the job's environment, beside its arguments, that makes the check red.
 		red func(fixture *integrateJobFixture) []string
@@ -58,15 +58,20 @@ func TestARedCheckNamesItsOwnStep(test *testing.T) {
 			return []string{`INTEGRATE_JOB_COHERE_FINDING={"kind":"finding","path":"command/long.go","line":3,` +
 				`"column":121,"rule":"max-line-length","message":"a line over 120 columns"}`}
 		}},
+		{name: "Linux types", step: "LinuxTypes", check: "linuxTypes",
+			red: func(fixture *integrateJobFixture) []string {
+				return []string{"INTEGRATE_JOB_GO_FAILS= -pgo=off "}
+			}},
 		{name: "documentation", step: "Documentation", check: "documentation",
 			red: func(fixture *integrateJobFixture) []string {
 				return []string{"INTEGRATE_JOB_DOCUMENTATION_FAILS=1"}
 			}},
-		{name: "Swift tests", step: "SwiftTests", red: func(fixture *integrateJobFixture) []string {
-			environment := fixture.withSwiftTests(true, swiftTestsFailing)
-			fixture.reply("swift.exit", "1")
-			return environment
-		}},
+		{name: "Swift tests", step: "SwiftTests", check: "swiftTests",
+			red: func(fixture *integrateJobFixture) []string {
+				environment := fixture.withSwiftTests(true, swiftTestsFailing)
+				fixture.reply("swift.exit", "1")
+				return environment
+			}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()

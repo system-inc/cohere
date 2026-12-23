@@ -9,13 +9,13 @@ import (
 	"github.com/system-inc/steward-go/source/report"
 )
 
-// A fill and a proof run the Go tests and the checks before them, and leave out the documentation, cohere on the tree
-// and the Swift package's tests (goVerdictsOnly, #macprove): each of the three ends Skipped in the report saying so,
-// which the log says in no line of its own. An integration of the same merge still runs the self-check, and skips
-// none of the three.
+// A fill and a proof run the Go tests and the checks before them, and leave out the types for Linux, the documentation,
+// cohere on the tree and the Swift package's tests (goVerdictsOnly, #macprove): each of the four ends Skipped in the
+// report saying so, which the log says in no line of its own. An integration of the same merge still runs the
+// self-check, and skips none of the four.
 func TestAFillAndAProofLeaveTheIntegrationsOwnChecksOut(test *testing.T) {
 	test.Parallel()
-	integrationOnly := []string{"Documentation", "SelfCheck", "SwiftTests"}
+	integrationOnly := []string{"LinuxTypes", "Documentation", "SelfCheck", "SwiftTests"}
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	merge := fixture.merged()

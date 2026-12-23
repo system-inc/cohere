@@ -88,8 +88,8 @@ func TestASelfCheckFindingEndsTheJobBeforeAnyTest(test *testing.T) {
 }
 
 // A green job runs the checks that read nothing the tests leave before them, go vet, the rule CPU budget, the unit
-// isolation and cohere on the tree, and the rest after them, the documentation and the Swift package's tests, each a
-// step of its own around its tests step (#1j7qd09); the measurement is still last.
+// isolation, cohere on the tree and the types for Linux, and the rest after them, the documentation and the Swift
+// package's tests, each a step of its own around its tests step (#1j7qd09); the measurement is still last.
 func TestAGreenJobRunsItsChecksAroundItsTests(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -100,7 +100,7 @@ func TestAGreenJobRunsItsChecksAroundItsTests(test *testing.T) {
 	}
 	previous := -1
 	for _, said := range []string{"start build", "start vet", "start rule-cpu", "start isolation", "start self-check",
-		"start tests", "start documentation", "start swift-tests", "start measure"} {
+		"start linux-types", "start tests", "start documentation", "start swift-tests", "start measure"} {
 		place := strings.Index(ran.errors, integrateJobAccount+said)
 		if place <= previous {
 			test.Fatalf("the job's account doesn't say %q after what it ran before it, at %d after %d:\n%s", said,

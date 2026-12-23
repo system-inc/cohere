@@ -151,8 +151,8 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	// A fill leaves out the library's FirstParent, since it judges no change, the measurement, the checks only an
 	// integration runs (goVerdictsOnly) and the isolation.
 	want := slices.DeleteFunc(fixture.ranSteps(integrated), func(step string) bool {
-		return slices.Contains([]string{steward.FirstParentStepName, "Measure", "Documentation", "SelfCheck",
-			"SwiftTests", "Isolation"}, step)
+		return slices.Contains([]string{steward.FirstParentStepName, "Measure", "LinuxTypes", "Documentation",
+			"SelfCheck", "SwiftTests", "Isolation"}, step)
 	})
 	if got := fixture.ranSteps(filled); !slices.Equal(got, want) || !slices.Contains(got, "Vet") ||
 		!slices.Contains(got, "Build") {
