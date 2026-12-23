@@ -1032,6 +1032,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// The lint config is loaded here because fixing needs to know which rules apply to which files,
 	// and loading it once serves both this phase and lint below.
 	var lintConfiguration *settings.Configuration
+	// The settings files with rules their projects no longer have to set, for the fix phase to mend.
+	var restated []restatedSettings
 
 	// The fix phase's walk, kept when it is still valid for the lint phase to reuse.
 	//
@@ -1051,6 +1053,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
+		found, restatedSettingsError := restatedSettingsOf(lintConfiguration, yield, writeScope, lintScope, repositoryRoot)
+		if restatedSettingsError != nil {
+			return runEnd{}, restatedSettingsError
+		}
+		restated = found
 		// What a library's run leaves of the test material rule, for the summary's gaps.
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
@@ -1331,6 +1338,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			early,
 			runtimeHoldOf,
 			guard,
+			restated,
 		)
 		fixDuration := time.Since(fixStart)
 		repairsHeld = heldRepairsOf(heldRepairs)
@@ -1527,6 +1535,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			reusableWalk = &fixWalk
 		}
 	}
+
+	// Before the types phase, whose errors would end the run with these unsaid.
+	findings += reportRestatedSettings(invocation, invocation.streams.output, restated)
 
 	// The files the type phase reported in, which no readiness can call ready. See readiness.go.
 	typeErrorFiles := map[string]bool{}

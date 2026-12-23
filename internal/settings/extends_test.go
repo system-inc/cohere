@@ -207,8 +207,8 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 			test.Errorf("departures %+v and the rule at %v, want none and error", loaded.Departures,
 				loaded.Rules["no-implied-eval"].Severity)
 		}
-		want := []RestatedRule{{File: filepath.Join(directory, "Cohere.ts"), Name: "no-implied-eval", HasRow: true,
-			HasDeparture: true}}
+		want := []RestatedRule{{File: filepath.Join(directory, "Cohere.ts"), Name: "no-implied-eval",
+			SaidBy: filepath.Join(directory, "base.json"), HasRow: true, HasDeparture: true}}
 		if !slices.Equal(loaded.Restated, want) {
 			test.Errorf("restated %+v, want %+v", loaded.Restated, want)
 		}
@@ -251,6 +251,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 			for index := range fixture.want {
 				fixture.want[index].File = filepath.Join(directory, "Cohere.ts")
+				fixture.want[index].SaidBy = filepath.Join(directory, "base.json")
 			}
 			if !slices.Equal(loaded.Restated, fixture.want) {
 				test.Errorf("restated %+v, want %+v", loaded.Restated, fixture.want)
@@ -617,7 +618,8 @@ func TestAWholeTreeOverrideDepartsLikeATopLevelRule(test *testing.T) {
 				"departures": {"no-const-assign": "checked by TypeScript", "no-var": "left over"}, ` + wholeTree + `}`),
 		})
 		path := filepath.Join(directory, "Cohere.ts")
-		want := []RestatedRule{{File: path, Name: "no-var", HasDeparture: true}}
+		want := []RestatedRule{{File: path, Name: "no-var", SaidBy: filepath.Join(directory, "base.json"),
+			HasDeparture: true}}
 		if loaded := loadOrFail(test, path); !slices.Equal(loaded.Restated, want) {
 			test.Errorf("restated %+v, want %+v", loaded.Restated, want)
 		}

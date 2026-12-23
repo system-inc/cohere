@@ -64,6 +64,9 @@ const slowFixNotice = 30 * time.Second
 // only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
 // with no program or no rules has nothing to judge.
 //
+// restated is the settings files whose restated rules are taken out with the rest (restatedSettings), each by the
+// limits every repair has: only in the repository the run writes, and only where the result still parses.
+//
 // Mutates: invocation the rules that crashed on rewritten text are the run's, for its end to name (nameFixCrashes)
 func applyProposedFixes(
 	invocation *cohereInvocation,
@@ -80,6 +83,7 @@ func applyProposedFixes(
 	early *earlyFormat,
 	runtimeHoldOf func() (runtimeFixHold, error),
 	guard *typeGuard,
+	restated []restatedSettings,
 ) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
@@ -282,6 +286,18 @@ func applyProposedFixes(
 			continue
 		}
 		collect(candidate.fileName, candidate.diagnostic)
+	}
+	for _, file := range restated {
+		repair, isRepairable := file.repair()
+		if !isRepairable {
+			continue
+		}
+		if elsewhere := unwritableRepository(repositoryRoot, file.path); elsewhere != "" {
+			outsideRepository[elsewhere]++
+			continue
+		}
+		fileName := filepath.Clean(file.path)
+		byFileName[fileName] = append(byFileName[fileName], repair)
 	}
 	reportWithheld(invocation, withheld, writable)
 	reportOutsideRepository(accountOutput(invocation, invocation.streams.errors), outsideRepository)

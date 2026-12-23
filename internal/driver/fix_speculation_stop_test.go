@@ -174,6 +174,7 @@ func TestARunWithNoWalkStopsItsSpeculation(test *testing.T) {
 			nil,
 			func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
 			nil,
+			nil,
 		)
 		if applyProposedFixesError != nil {
 			test.Fatal(applyProposedFixesError)

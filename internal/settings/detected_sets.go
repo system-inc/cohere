@@ -347,5 +347,10 @@ func loadDetectedSetsVariant(
 		ownLayer.Extended = append(append([]string(nil), ownLayer.Extended...), sets...)
 		layers = append(layers, ownLayer)
 	}
-	return loadLayers(layers, root, registeredNames)
+	loaded, loadLayersError := loadLayers(layers, root, registeredNames)
+	if loadLayersError != nil {
+		return nil, loadLayersError
+	}
+	loaded.Restated = restatedOverDetectedSets(loaded.Restated)
+	return loaded, nil
 }

@@ -370,6 +370,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 		// live map would let two spellings in this same file read as one inheriting from the other, in
 		// whichever order Go's map iteration happened to yield them.
 		fromBases := maps.Clone(loaded.Rules)
+		saidBy := maps.Clone(writtenBy)
 		departed := map[string]bool{}
 		restated := newRestatedRules(layer)
 		holdsToReasons := inOurTiers || settings_file.IsSet(layer.Path)
@@ -417,7 +418,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 					// counts in coverage as an off with no reason.
 				} else if name == inheritedName || replacesInherited && reach.reachesEvery(inheritedName, name) {
 					// A key that reaches a rule the inherited one doesn't says something of its own.
-					restated.rows[name] = true
+					restated.rows[name] = saidBy[inheritedName]
 				}
 				// The inherited key goes only when the new one reaches every rule it did: a respelling.
 				// A twin keeps its own key, or the rule only the inherited key reached would be left
@@ -489,7 +490,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				if !coversEverything {
 					continue
 				}
-				_, inherited, isInherited, _ := inheritedRuleSetting(fromBases, name, reach)
+				inheritedName, inherited, isInherited, _ := inheritedRuleSetting(fromBases, name, reach)
 				if !isInherited {
 					continue
 				}
@@ -498,7 +499,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 					compared.Options = inherited.Options
 				}
 				if sameRuleSetting(compared, inherited) {
-					restated.overrides[name] = true
+					restated.overrides[name] = saidBy[inheritedName]
 					continue
 				}
 				// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
