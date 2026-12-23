@@ -791,6 +791,24 @@ SHAPES = {
 }
 
 
+def busy_go_into(root, packages):
+    """A module whose check compiles much of the standard library, given an empty build cache."""
+    os.makedirs(root, exist_ok=True)
+    write(os.path.join(root, "go.mod"), "module example.com/busy\n\ngo 1.27\n")
+    for index in range(packages):
+        directory = os.path.join(root, f"part{index:03}")
+        os.makedirs(directory)
+        write(os.path.join(directory, "part.go"),
+              f"// Package part{index:03} is one of many.\npackage part{index:03}\n\nimport \"net/http\"\n\n"
+              f"// Status says the status of a response.\nfunc Status(response *http.Response) int {{\n\treturn response.StatusCode\n}}\n")
+
+
+SHAPES["a busy Go module"] = lambda root: busy_go_into(root, 30)
+SHAPES["busy several projects"] = lambda root: (typescript_into(os.path.join(root, "one"), 300),
+                                                busy_go_into(os.path.join(root, "two"), 30),
+                                                busy_go_into(os.path.join(root, "three"), 30))
+
+
 def shaped(name, shape):
     root = os.path.join(PROJECTS, name)
     os.makedirs(root)
@@ -820,14 +838,14 @@ def written_after(root, moment):
 SWEEP = []
 
 
-def stop_trial(shape, mode, extra, number, moment, arguments=("--fix",)):
+def stop_trial(shape, mode, extra, number, moment, arguments=("--fix",), settings=None):
     root = shaped(f"stop-{len(SWEEP)}", shape)
     temporary = os.path.join(BASE, "temporary", str(len(SWEEP)))
     os.makedirs(temporary)
     SWEEP.append(root)
     with open(os.path.join(LOGS, f"sweep-{len(SWEEP)}.txt"), "wb") as out:
         process = subprocess.Popen(command_for(extra) + list(arguments), cwd=root, stdin=subprocess.DEVNULL, stdout=out,
-                                   stderr=out, env=environment({**extra, "TMPDIR": temporary}))
+                                   stderr=out, env=environment({**extra, "TMPDIR": temporary, **(settings or {})}))
         time.sleep(moment)
         if process.poll() is not None:
             settle_strays()
@@ -835,11 +853,12 @@ def stop_trial(shape, mode, extra, number, moment, arguments=("--fix",)):
         process.send_signal(number)  # signal: own-child
         code = process.wait()
         moment_back = time.time_ns()
-    alive = len(strays())
+    before = strays()
+    alive = len(before)
     gone, left = settle_strays()
     late = written_after(root, moment_back)
     return {
-        "code": code, "alive": alive, "gone": gone, "left": left, "late": late,
+        "code": code, "alive": alive, "tools": sum(name in GO_TOOLS for name, _ in before), "gone": gone, "left": left, "late": late,
         "temporaries": sum(".cohere-" in os.path.basename(path) for path in files_of(root)),
         "directories": len(glob.glob(os.path.join(temporary, "cohere-*"))), "root": root,
     }
@@ -847,7 +866,7 @@ def stop_trial(shape, mode, extra, number, moment, arguments=("--fix",)):
 
 def full_times():
     times = {}
-    for shape in SHAPES:
+    for shape in list(SHAPES)[:3]:
         for turn in range(2):
             root = shaped(f"full-{shape.replace(' ', '-')}-{turn}", shape)
             before = time.time_ns()
@@ -866,7 +885,7 @@ def case_stopped(times):
     if not MAC:
         kinds += [("cohere-dispatch", DISPATCH, ("SIGKILL", "SIGTERM"), fewer + [0.6])]
         kinds += [("the launcher npm serves today", SERVED, ("SIGKILL", "SIGTERM"), fewer)]
-    for shape in SHAPES:
+    for shape in list(SHAPES)[:3]:
         for mode, extra, names, moments in kinds:
             for name in names:
                 if MAC and name == "SIGINT" and shape != "several projects":
@@ -895,6 +914,70 @@ def case_stopped(times):
                         code, _, _, _ = run(["--no-fix"], one["root"], WAIT)
                         right += code == (1 if unfixed else 0)
                     judge(f"stopped: the check after it is right, {name}", right == len(seen), f"{right} of {len(seen)}")
+
+
+def empty_build_cache():
+    made = os.path.join(BASE, "build-caches", str(time.monotonic_ns()))
+    os.makedirs(made)
+    return {"GOCACHE": made}
+
+
+def case_busy():
+    """Stopped while cohere-go has go commands and compilers running."""
+    root = shaped("busy-whole", "busy several projects")
+    code, out, err, took = run(["--no-fix"], root, empty_build_cache())
+    settle_strays()
+    say("INFO", "a whole --no-fix of busy several projects", f"{took:.1f} s, exit {code}, ends {(out + err).strip()[-200:]!r}")
+    seen_tools = False
+    moments = [took * part for part in ((0.3, 0.6) if MAC else (0.15, 0.3, 0.45, 0.6, 0.8))]
+    kinds = [("the npm launcher", EARLY, ("SIGKILL", "SIGTERM", "SIGINT"))]
+    if not MAC:
+        kinds += [("cohere-dispatch", DISPATCH, ("SIGKILL", "SIGTERM")), ("the launcher npm serves today", SERVED, ("SIGKILL", "SIGTERM"))]
+    for shape in ("a busy Go module", "busy several projects"):
+        for mode, extra, names in kinds:
+            for name in names:
+                seen = [stop_trial(shape, mode, extra, getattr(signal, name), moment, ("--no-fix",), empty_build_cache()) for moment in moments]
+                seen = [one for one in seen if one is not None]
+                stuck = [one["left"] for one in seen if one["left"]]
+                seen_tools = seen_tools or any(one["tools"] for one in seen)
+                gone = [round((one["gone"] or -1) * 1000) for one in seen]
+                numbers = (f"{len(seen)} runs, wait status {sorted({one['code'] for one in seen})}, processes at the return "
+                           f"{[one['alive'] for one in seen]}, go tools among them {[one['tools'] for one in seen]}, all gone after {gone} ms "
+                           f"(-1 is never in 20 s), still there {stuck[:1]}, temporary directories left {[one['directories'] for one in seen]}")
+                if extra is SERVED:
+                    say("INFO", f"busy: {shape}, {name} to {mode}", numbers)
+                else:
+                    judge(f"busy: {shape}, {name} to {mode}", bool(seen) and not stuck and max(gone) < 2500, numbers)
+    for shape in ("a busy Go module", "busy several projects"):
+        for mode, extra in (("early", EARLY),) if MAC else (("early", EARLY), ("waited", WAIT)):
+            for how in ("ctrl-C", "timeout"):
+                if how == "timeout" and not shutil.which("timeout"):
+                    continue
+                stuck, gone, most = [], [], []
+                for turn in range(2 if MAC else 6):
+                    root = shaped(f"busy-{how}-{mode}-{shape.replace(' ', '-')}-{turn}", shape)
+                    settings = {**extra, **empty_build_cache()}
+                    moment = took * (0.2 + 0.1 * turn)
+                    if how == "ctrl-C":
+                        state = {"seen": None, "sent": False}
+
+                        def interrupt(_, keys):
+                            state["seen"] = state["seen"] or time.monotonic()
+                            if not state["sent"] and time.monotonic() - state["seen"] > moment:
+                                state["sent"] = True
+                                keys(b"\x03")
+
+                        at_terminal(command_for(extra) + ["--no-fix"], root, settings, interrupt)
+                    else:
+                        subprocess.call(["timeout", "-s", "TERM", f"{moment:.2f}"] + command_for(extra) + ["--no-fix"], cwd=root,
+                                        env=environment(settings), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    most.append(len(strays()))
+                    ended, left = settle_strays()
+                    gone.append(-1 if ended is None else round(ended * 1000))
+                    stuck += left[:2]
+                judge(f"busy: {how}, {shape}, {mode}", not stuck and max(gone) < 2500,
+                      f"processes at the return {most}, all gone after {gone} ms (-1 is never in 20 s), still there {stuck[:2]}")
+    judge("CONTROL busy: go tools are seen running", seen_tools)
 
 
 def case_stopped_unlistened(times):
@@ -932,7 +1015,7 @@ def case_time_limit(times):
 
 def case_interrupted(times):
     modes = (("early", EARLY),) if MAC else ALL_THREE
-    for shape in SHAPES:
+    for shape in list(SHAPES)[:3]:
         for mode, extra in modes:
             went_on, stuck, slowest, late, sent = 0, [], 0, [], 0
             for turn, fraction in enumerate((0.35, 0.6) if MAC else (0.25, 0.45, 0.65)):
@@ -1089,6 +1172,14 @@ def case_many(count):
               ("a finding", ["--no-fix"], found, 1, "no-debugger"), ("nothing cached", ["--no-fix", "--no-cache"], found, 1, "no-debugger"))
     kinds = (("the npm launcher", EARLY),) + ((("cohere-dispatch", DISPATCH),) if not MAC else ())
 
+    busy = shaped("many-several", "busy several projects")
+    run(["--no-fix"], busy)
+    settle_strays()
+    several, out, err, _ = run(["--no-fix"], busy, WAIT)
+    settle_strays()
+    say("INFO", "many: several projects, waited for", f"exit {several}, {(out + err).strip()[-120:]!r}")
+    wanted += (("several projects", ["--no-fix"], busy, several, "\u2713" if several == 0 else "\u2717"),)
+
     def once(arguments, root, extra):
         done = subprocess.run(command_for(extra) + arguments, cwd=root, env=environment(extra), stdin=subprocess.DEVNULL,
                               capture_output=True)
@@ -1097,12 +1188,12 @@ def case_many(count):
     for mode, extra in kinds:
         for name, arguments, root, code, says in wanted:
             with ThreadPoolExecutor(8) as pool:
-                results = list(pool.map(lambda _: once(arguments, root, extra), range(count)))
+                results = list(pool.map(lambda _: once(arguments, root, extra), range(count // 4 if root == busy else count)))
             settle()
             odd = [result for result in results if result[0] != code or says not in result[1] + result[2]
                    or (code == 1 and result[1].count("no-debugger") != results[0][1].count("no-debugger"))]
             sizes = {len(result[1]) for result in results}
-            judge(f"many: {name} through {mode}", not odd, f"{len(odd)} odd of {count}, output sizes {sorted(sizes)[:6]} {repr(odd[:1])[:260]}")
+            judge(f"many: {name} through {mode}", not odd, f"{len(odd)} odd of {len(results)}, output sizes {sorted(sizes)[:6]} {repr(odd[:1])[:260]}")
 
 
 def case_preset():
@@ -1180,7 +1271,7 @@ def main():
         took = cold_time()
         times = full_times()
         cases = [case_small, case_after, lambda: case_listener(took), lambda: case_stopped(times), lambda: case_interrupted(times),
-                 lambda: case_stopped_unlistened(times), case_override, case_preset, lambda: case_many(60 if MAC else 400), case_fix]
+                 lambda: case_stopped_unlistened(times), case_busy, case_override, case_preset, lambda: case_many(60 if MAC else 400), case_fix]
         if not MAC:
             cases += [lambda: case_time_limit(times), case_output, case_stale, case_waited, case_left_behind, case_removed,
                       case_closed_output, case_stdin, case_descriptor, case_nested, case_captured, case_terminal, case_together,

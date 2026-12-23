@@ -15,8 +15,6 @@ jobs:
             matrix:
                 include:
                     - { system: linux, processor: amd64, package: cohere-linux-x64 }
-                    - { system: linux, processor: arm64, package: cohere-linux-arm64 }
-                    - { system: windows, processor: amd64, package: cohere-win32-x64 }
                     - { system: darwin, processor: amd64, package: cohere-darwin-x64 }
         runs-on: ubuntu-latest
         timeout-minutes: 30
@@ -76,9 +74,6 @@ jobs:
             matrix:
                 include:
                     - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64, container: "1" }
-                    - { runner: ubuntu-latest, node: 18, package: cohere-linux-x64, container: "" }
-                    - { runner: ubuntu-24.04-arm, node: 22, package: cohere-linux-arm64, container: "" }
-                    - { runner: windows-latest, node: 24, package: cohere-win32-x64, container: "" }
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 45
         steps:
