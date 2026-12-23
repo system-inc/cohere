@@ -69,6 +69,16 @@ var (
  * One finding per copy, naming the first member in the source type's order that would be lost, and the class whose
  * accessor would lose it.
  *
+ * # React's own callbacks in a JSX spread
+ *
+ * A JSX spread isn't judged for a callable member every declaration of which is in React's own types, the installed
+ * package `react` or `@types/react`, so `<div {...properties.noticeProperties} />` of a `ComponentProps<'div'>` is not
+ * reported. React declares some 200 of them for an element, so building the props by name would be 200 attributes
+ * written by hand, all to guard against a class that holds one of them on its prototype. The package is read from the
+ * file a member is declared in, never from a type's name. A callable member the program or another package declares,
+ * alone or beside React, is reported, and so is one of React's in an object literal's spread, a rest or an
+ * `Object.assign`. A data member of React's is judged as any other is.
+ *
  * # A plain origin
  *
  * A source proven plain is not reported, whatever its type (plainOrigin, prototype_member_copies.go):
@@ -118,7 +128,9 @@ var (
  * its own class while the program has a function of its own in that global's place, `globalThis.fetch = stub`. A clone
  * of a platform object a package declares as a class, as workers-types does Blob and File, or of a DOMException: it
  * stays what it was, so spreading the clone loses its `size` or `name`. A clone of a Map seen as `{ size: number }`,
- * which shows none of Map's methods.
+ * which shows none of Map's methods. A class that implements React's props with real methods, or holds a callback of
+ * theirs by an accessor, seen as those props and handed to an element whole: with `class Handlers { onClick() {} }`
+ * and `const handlers: HTMLAttributes = new Handlers()`, `<div {...handlers} />` renders with no `onClick`, unreported.
  *
  * # No fix
  *
@@ -165,7 +177,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 						continue
 					}
 					written := copies.writtenKeys(members[index+1:])
-					if lost, found := copies.lostFrom(member.Expression(), written); found {
+					if lost, found := copies.lostFrom(member.Expression(), unjudgedMembers{named: written}); found {
 						report(member, "spread", lost)
 					}
 				}
@@ -193,16 +205,17 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 				if node.Parent != nil && node.Parent.Kind == ast.KindParameter {
 					origin = node.Parent
 				}
-				if lost, found := copies.lostFromType(sourceType, origin, named); found {
+				if lost, found := copies.lostFromType(sourceType, origin, unjudgedMembers{named: named}); found {
 					report(rest, "rest copy", lost)
 				}
 			},
 			// React's runtime builds a component's props from the spread value's own enumerable keys, so a JSX spread
-			// is a copy as an object literal's is.
+			// is a copy as an object literal's is, but for React's own callbacks, which it isn't judged for.
 			ast.KindJsxSpreadAttribute: func(node *ast.Node) {
 				attributes := node.Parent.AsJsxAttributes().Properties.Nodes
 				written := copies.writtenKeys(attributes[slices.Index(attributes, node)+1:])
-				if lost, found := copies.lostFrom(node.Expression(), written); found {
+				unjudged := unjudgedMembers{named: written, reactCallbacks: true}
+				if lost, found := copies.lostFrom(node.Expression(), unjudged); found {
 					report(node, "JSX spread", lost)
 				}
 			},
@@ -216,7 +229,7 @@ var NoPrototypeMemberCopy = rule.Rule[rule.NoOptions]{
 					if index == 0 || argument.Kind == ast.KindSpreadElement {
 						continue
 					}
-					if lost, found := copies.lostFrom(argument, nil); found {
+					if lost, found := copies.lostFrom(argument, unjudgedMembers{}); found {
 						report(argument, "`Object.assign`", lost)
 					}
 				}
