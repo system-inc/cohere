@@ -297,15 +297,15 @@ func (walker *forbidPropTypesWalker) checkNode(node *ast.Node) {
 // Upstream asks its own variable index; the checker answers the same question. Only a variable
 // declaration with an object literal initializer qualifies, which is upstream's
 // `propTypesObject && propTypesObject.properties` test.
+//
+// Only this file's declarations are read, since each property found is reported where it is written, and a script's
+// `const` can be written in another file. Upstream reads one file and finds no variable there.
 func (walker *forbidPropTypesWalker) resolveToObjectLiteral(identifier *ast.Node) *ast.Node {
 	if walker.ruleContext.TypeChecker == nil {
 		return nil
 	}
 	symbol := walker.ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil {
-		return nil
-	}
-	for _, declaration := range symbol.Declarations() {
+	for _, declaration := range rule.DeclarationsIn(walker.ruleContext.SourceFile, symbol) {
 		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration {
 			continue
 		}
