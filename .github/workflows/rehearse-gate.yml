@@ -1,0 +1,86 @@
+# A rehearsal on a branch alone, never merged: release.yml's arm64-proven gate and publish's refusal, over the arm64
+# package npm serves (#wb3mv9z). The word it waits for is a commit status written by hand. It publishes nothing and holds
+# no secret.
+name: rehearse-arm64-gate
+
+on:
+    push:
+        branches: ['rehearse/arm64-gate-wb3mv9z*']
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - run: |
+                  mkdir -p dist/cohere-darwin-arm64
+                  tar=$(npm pack --silent @system-inc/cohere-darwin-arm64@latest)
+                  tar -xzf "$tar" -C dist/cohere-darwin-arm64 --strip-components 1
+                  tar -cf platform-darwin-arm64.tar dist
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: platform-darwin-arm64
+                  path: platform-darwin-arm64.tar
+                  retention-days: 1
+
+    arm64-proven:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        permissions:
+            contents: read
+            statuses: read
+        outputs:
+            sha256: ${{ steps.package.outputs.sha256 }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+            - uses: actions/download-artifact@v4
+              with:
+                  name: platform-darwin-arm64
+            - id: package
+              run: echo "sha256=$(shasum -a 256 platform-darwin-arm64.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  bash .github/scripts/arm64-proof.sh check
+                  bash .github/scripts/arm64-proof.sh wait platform-darwin-arm64.tar
+
+    # A status the run's own token writes must not count, since any workflow of the repository holds one.
+    not-the-prover:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            statuses: write
+        steps:
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=failure \
+                      -f context="arm64-proof/$GITHUB_RUN_ID" -f description="written by the run itself" --jq .creator.login
+
+    publish:
+        needs: arm64-proven
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: platform-darwin-arm64
+            - env:
+                  PROVEN: ${{ needs.arm64-proven.outputs.sha256 }}
+              run: |
+                  [ -n "$PROVEN" ]
+                  echo "$PROVEN  platform-darwin-arm64.tar" | shasum -a 256 -c
+                  echo "PASS the proven file is let through"
+                  printf x >> platform-darwin-arm64.tar
+                  if echo "$PROVEN  platform-darwin-arm64.tar" | shasum -a 256 -c; then
+                      echo "FAIL a file with a byte added was let through"
+                      exit 1
+                  fi
+                  echo "PASS a file with a byte added is refused"
