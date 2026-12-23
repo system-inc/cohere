@@ -28,19 +28,20 @@ func fixtureParts(test *testing.T, files map[string]string, build indexBuild) ma
 	build.checkers = 1
 	parts := map[string]copyPart{}
 	walkProbe(test, indexGraph(test, files, build), func(ruleContext rule.Context) {
-		index := newFlowAdmissionBuild(ruleContext.Program)
 		reading := newFlowReading(ruleContext.TypeChecker, ruleContext.Program)
+		sources := slices.Clone(ruleContext.Program.SourceFiles())
 		if build.reversed {
-			slices.Reverse(index.reads.Files)
-			slices.Reverse(index.outside)
-			parts[outsideName] = reading.outsidePart(index.outside)
+			slices.Reverse(sources)
 		}
-		for _, sourceFile := range index.reads.Files {
+		var outside []copyClass
+		for _, sourceFile := range sources {
+			if isOutsideProject(ruleContext.Program, sourceFile) {
+				outside = append(outside, reading.accessorClassesIn(sourceFile)...)
+				continue
+			}
 			parts[reading.names.declarations.of(ruleContext.Program, sourceFile.AsNode())] = reading.partOf(sourceFile)
 		}
-		if !build.reversed {
-			parts[outsideName] = reading.outsidePart(index.outside)
-		}
+		parts[outsideName] = outsidePart(outside)
 	})
 	return parts
 }
@@ -231,6 +232,48 @@ func TestTheClassesOfAnIndexAreInTheirFilesOrder(test *testing.T) {
 		}; !slices.Equal(names, want) {
 			test.Errorf("the classes stand as %q, want %q", names, want)
 		}
+	}
+}
+
+// TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame: a settled type's road to itself is left out of a part,
+// so an instantiation with no other road is none the index follows an open type to. Whether a class is admitted to it is
+// the same with that road and without, whether a class reaches the open type, every class does by a narrowing, or none.
+func TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame(test *testing.T) {
+	test.Parallel()
+	number := flowKey{declaration: "Case.ts#265:Box", text: "number"}
+	open := flowKey{declaration: number.declaration, open: true}
+	class := accessorClass{name: "Case.ts#264:Held", file: "Case.ts"}
+	for name, row := range map[string]struct {
+		part   copyPart
+		admits bool
+	}{
+		"a class reaches the open type": {
+			part: copyPart{seeds: []copySeed{{class: class.name, to: open}}}, admits: true,
+		},
+		"a narrowing carries every class to the open type": {
+			part: copyPart{narrowedFromAnything: []flowKey{open}}, admits: true,
+		},
+		"nothing reaches the open type": {},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			row.part.roads = []copyRoad{{from: number, to: number}}
+			whole := joinCopyParts([]copyPart{row.part})
+			row.part.settle()
+			settled := joinCopyParts([]copyPart{row.part})
+			if len(whole.instantiations) != 1 || len(settled.instantiations) != 0 {
+				test.Fatalf("the road is in the index whole as %v and settled as %v, so this compares nothing",
+					whole.instantiations, settled.instantiations)
+			}
+			for kind, index := range map[string]*flowAdmissions{"whole": whole, "settled": settled} {
+				index.declarations = &classDeclarations{}
+				packages := &packageReach{copies: &prototypeMemberCopies{}}
+				if admits := index.admits(class, []flowKey{number}, packages); admits != row.admits {
+					test.Errorf("the index of the part %s admits the class to Box<number>: %v, want %v", kind, admits,
+						row.admits)
+				}
+			}
+		})
 	}
 }
 
