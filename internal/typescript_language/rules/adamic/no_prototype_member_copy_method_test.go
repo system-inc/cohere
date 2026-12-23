@@ -88,6 +88,17 @@ func TestACopiedMethodNoClassHoldsIsQuiet(test *testing.T) {
 			"const clears: Clears = new Map<string, number>();\nexport const copy = { ...clears };\n",
 		"missed, a class inside a tuple": runner + "const one: [Runner] = [new Runner()];\n" +
 			"const taken: [Runs] = one;\nexport const copy = { ...taken[0] };\n",
+		"missed, a class inside a property carried whole": runner + "export interface Holds {\n\tinner: Runner;\n}\n" +
+			"export interface Shows {\n\tinner: Runs;\n}\nconst holds: Holds = { inner: new Runner() };\n" +
+			"const shows: Shows = holds;\nexport const copy = { ...shows.inner };\n",
+		"missed, written into a record whose type is inferred": runner +
+			"const handlers = { first: { run: (): void => {} } };\n" +
+			"const held: { handlers: { first: Runs } } = { handlers };\nheld.handlers.first = new Runner();\n" +
+			"export const copy = { ...handlers.first };\n",
+		"missed, a prototype given to Object.create": "const runs: Runs = Object.create({ run(): void {} });\n" +
+			"export const copy = { ...runs };\n",
+		"missed, a value typed unknown and cast": runner + "declare const loose: unknown;\n" +
+			"const runs = loose as Runs;\nexport const copy = { ...runs };\n",
 		"missed, a value typed any": runner + "declare const loose: any;\nconst runs: Runs = loose;\n" +
 			"export const copy = { ...runs };\n",
 	} {
