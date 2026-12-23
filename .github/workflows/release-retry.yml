@@ -16,8 +16,9 @@
 # has just run again reads as still going to the schedule. GitHub keeps one waiting run per group, so a waiting one may
 # be replaced by the next, which loses nothing: either reads the newest run, or an older one it then leaves to it.
 #
-# The install is consumer.yml's, which leaves a note on the release when it got no Mac. It is run again from the same
-# schedule, after the release has had its turn, so the two never ask for the same scarce Macs at once.
+# The install is consumer.yml's, which leaves a note on the release when it got no Mac. It is run again here, after the
+# release has had its turn, whenever a release ends and on the schedule, which GitHub runs far less often than it is
+# asked to: once in the two hours after it was first relied on for this.
 name: release-retry
 
 on:
@@ -38,9 +39,7 @@ jobs:
     retry:
         if: >-
             github.event_name == 'schedule' ||
-            (github.event.workflow_run.conclusion == 'failure' &&
-            github.event.workflow_run.head_branch == 'main' &&
-            github.event.workflow_run.event == 'push')
+            (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push')
         runs-on: ubuntu-latest
         timeout-minutes: 5
         # actions: write to run the failed jobs again; checks: read for GitHub's notice on a job no runner took.
@@ -59,9 +58,9 @@ jobs:
               run: bash .github/scripts/release-retry.sh "${{ github.event.workflow_run.id || 'newest' }}"
 
             - name: Run one install that waits for an Apple silicon Mac again
-              # On the schedule alone, whatever the step above made of the release: a release that needs a person is no
-              # reason to leave another one's install unchecked.
-              if: ${{ !cancelled() && github.event_name == 'schedule' }}
+              # Whatever the step above made of the release: one that needs a person is no reason to leave another one's
+              # install unchecked.
+              if: ${{ !cancelled() }}
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |

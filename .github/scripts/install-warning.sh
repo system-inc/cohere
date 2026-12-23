@@ -4,7 +4,7 @@
 # same version passes.
 #
 #     install-warning.sh add <version> <run> <registry> <installs> <apple silicon> <verification> <cached>
-#                                               prepends the warning
+#                                               leaves one warning, and no note
 #     install-warning.sh note <version> <run>   leaves one note that Apple silicon isn't checked yet, and no warning
 #     install-warning.sh clear <version>        takes every such warning and note off
 #     install-warning.sh never-ran <run> <job>  exits 0 when GitHub gave the run's job no runner, and 1 otherwise
@@ -46,6 +46,8 @@ write_notes() {
     gh release edit "v$1" --repo "$GITHUB_REPOSITORY" --notes-file "$2"
 }
 
+# add leaves the release with one warning naming this run, in place of any warning or note this script left before: a
+# note says the install waits for a Mac, and install-retry.sh runs it again for as long as the note stands.
 add() {
     local version=$1 run=$2 registry=$3 installs=$4 apple_silicon=$5 verification=$6 cached=$7 notes
     notes=$(mktemp)
@@ -53,7 +55,7 @@ add() {
         echo "$warning_opening"
         echo "$(warning_lead "$version") (registry $registry, installs $installs, Apple silicon $apple_silicon, verification $verification, cached runs held to cold ones $cached): $run"
         echo
-        read_notes "$version"
+        read_notes "$version" | without_warnings "$version"
     } > "$notes"
     write_notes "$version" "$notes"
     rm -f "$notes"
@@ -190,6 +192,10 @@ check() {
     expect "a second note takes the first one's place" "$note$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
     expect "a note takes a warning's place" "$warning$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
     expect "another version's warning stands beside a note" "$other$notes" "$note$other$notes" note 0.2.9 https://example.invalid/runs/2
+
+    local failure="> [!WARNING]\n> What npm serves of 0.2.9 did not pass every check (registry success, installs success, Apple silicon failure, verification success, cached runs held to cold ones success): https://example.invalid/runs/2\n\n"
+    expect "a warning takes a note's place" "$note$notes" "$failure$notes" add 0.2.9 https://example.invalid/runs/2 success success failure success success
+    expect "a warning takes an earlier one's place" "$warning$notes" "$failure$notes" add 0.2.9 https://example.invalid/runs/2 success success failure success success
 
     # expect_ran holds never_ran, over a job of $3's steps annotated with $4, to $2.
     expect_ran() {
