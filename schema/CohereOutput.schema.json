@@ -726,6 +726,20 @@
                     "type": "number",
                     "description": "The part of the fix phase's seconds with a format in flight; the fix phase's seconds include it. Absent when no formatter ran."
                 },
+                "memory": {
+                    "type": "object",
+                    "description": "What memory the run had. One near its limit spends CPU collecting that the same run with room does not. Absent when GOGC or GOMEMLIMIT is set, when free memory can't be read, inside a host with its own collector, and for a Go or Swift run.",
+                    "additionalProperties": false,
+                    "required": ["limitBytes", "availableBytes"],
+                    "properties": {
+                        "limitBytes": { "type": "integer", "description": "The limit the run started under." },
+                        "availableBytes": { "type": "integer", "description": "What was free as the run started." },
+                        "raisedToBytes": {
+                            "type": "integer",
+                            "description": "The highest limit the run was raised to, one it was put back from included. Absent when it never was."
+                        }
+                    }
+                },
                 "cache": {
                     "type": "object",
                     "additionalProperties": false,

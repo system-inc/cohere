@@ -65,6 +65,10 @@ var memoryCollecting atomic.Bool
 // (memoryPolicy.choose), as its last collection left it, and 0 while it is under its ceiling.
 var memoryLiftedRoom atomic.Uint64
 
+// memoryHighestRoom is the most room memoryLiftedRoom ever held, which putting the process back under its ceiling
+// leaves as it is, and 0 for a process that never outgrew its ceiling.
+var memoryHighestRoom atomic.Uint64
+
 // collectForManyRecords turns the collector on, at batchCollectorPercent, for a process that answers many records, and
 // only where cohere's own memory policy turned it off (ApplyMemoryPolicy): collection off buys nothing only while a
 // process dies seconds after it starts, and a batch lives for every record. Measured on #g6fdvd4's 27 files: 5.1 GB
@@ -89,6 +93,11 @@ func memoryLine() string {
 	policy.collecting = memoryCollecting.Load()
 	policy.lifted = memoryLiftedRoom.Load()
 	return policy.line()
+}
+
+// processMemory is what this process's run says of its memory (memoryPolicy.use).
+func processMemory() *memoryUse {
+	return activeMemoryPolicy.use(memoryPolicyApplied.Load(), memoryHighestRoom.Load())
 }
 
 // memoryCeilingFraction is the share of available memory one run may take before collecting.

@@ -78,6 +78,11 @@ references (#4xc7d6v). Its cached run could take the compiler's own build info a
 options, and pass a file that `--no-cache` reported. cohere keeps no such build info now. A runtime's unchanged files
 still replay from cohere's own cache. Only projects whose settings name `runtimes` were affected.
 
+`cohere --json` says what memory a run had (#4ykqnnc): `memory`, on the summary line, holds the limit it started
+under, what was free as it started, and the highest limit it was raised to if it was. A run near its limit spends CPU
+collecting that the same run with room doesn't, so compare two runs' times only when both had room. It is left out where
+cohere sets no limit, as when `GOGC` or `GOMEMLIMIT` is set, and for a Go or Swift run.
+
 A run over a project full of fixable findings no longer spends most of its time working out the fixes (#par687b). Each
 file that has one is asked its rules again once the fix is in, and cohere did that one file at a time, reading every
 rule's options from the settings again each time. It now reads them once and works on as many files at once as the
