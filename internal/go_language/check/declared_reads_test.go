@@ -2,6 +2,7 @@ package check
 
 import (
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/cache"
@@ -148,5 +149,32 @@ func TestAnEmbeddedTypesUnexportedFieldsAreNoPartOfWhatATypeDeclares(test *testi
 	}
 	if digest("descriptor int32") != digest("handle uintptr") {
 		test.Error("File reads apart by a field no importer can select")
+	}
+}
+
+// What a type whose methods have type parameters of their own declares (go 1.27) is written once, however each
+// instance's method leads to another: by a use of what it declares, of it whole, and of a type that embeds an instance
+// of it, whose methods are the instance's own. Two checks of one source read alike. A walk that doesn't end takes all
+// the stack or memory there is, so the process is stopped by its own words well before that.
+func TestATypeWithGenericMethodsIsReadOnce(test *testing.T) {
+	test.Parallel()
+
+	const source = "package declared\n\ntype Option[Value any] struct{ Values []Value }\n\n" +
+		"func (Option[Value]) Map[Changed any](func(Value) Changed) (option Option[Changed]) { return }\n\n" +
+		"func (Option[Value]) Group[Changed any](func(Value) Changed) (option Option[[]Changed]) { return }\n\n" +
+		"type Holder struct{ Option[int] }\n"
+	stopped := time.AfterFunc(10*time.Second, func() { panic("reading a type with generic methods doesn't end") })
+	defer stopped.Stop()
+	for _, name := range []string{"Option", "Holder"} {
+		for _, kind := range []build_reads.UseKind{build_reads.UseName, build_reads.UseDeclared, build_reads.UseWhole} {
+			digest := func() cache.Key {
+				checked := checkedInMemory(test, declaredPath, source, nil)
+				return measuredReadsBuild().useDigest(checked.Scope().Lookup(name), kind)
+			}
+			first, again := digest(), digest()
+			if first != again {
+				test.Errorf("%s reads apart from itself as a use of kind %s", name, kind)
+			}
+		}
 	}
 }

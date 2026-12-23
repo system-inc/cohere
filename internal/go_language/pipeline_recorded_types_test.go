@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // readerFindings are run's findings of rule in name's reader package, of the recorded types fixture, each by its file
@@ -163,5 +164,62 @@ func TestAnExtraBuildFindsAnErrorInWhereAValueGoes(test *testing.T) {
 	}
 	if got := messages(windowsRun(test, restoring)); !slices.Equal(got, want) {
 		test.Errorf("windows, restoring from the host, says %q, want %q", got, want)
+	}
+}
+
+// optionalFiles are a module whose Option has methods with a type parameter of their own (go 1.27), handing back
+// its own type, another generic that hands one back, and itself around a larger type, and a package that holds and
+// calls them, with a file windows alone compiles.
+var optionalFiles = map[string]string{
+	"go.mod": "module example.com/optional\n\ngo 1.27\n",
+	"option/option.go": "// Package option holds values that may be missing.\npackage option\n\n" +
+		"// Option is a value, or none.\ntype Option[Value any] struct{ values []Value }\n\n" +
+		"// Of is an option of value.\nfunc Of[Value any](value Value) Option[Value] {\n" +
+		"\treturn Option[Value]{values: []Value{value}}\n}\n\n" +
+		"// Map is the option's value changed.\n" +
+		"func (option Option[Value]) Map[Changed any](change func(Value) Changed) Option[Changed] {\n" +
+		"\tvar mapped Option[Changed]\n\tfor _, value := range option.values {\n" +
+		"\t\tmapped.values = append(mapped.values, change(value))\n\t}\n\treturn mapped\n}\n\n" +
+		"// Group is the option's value changed, in a slice.\n" +
+		"func (option Option[Value]) Group[Changed any](change func(Value) Changed) Option[[]Changed] {\n" +
+		"\treturn Of(option.Map(change).values)\n}\n\n" +
+		"// List is the option's value changed, in a list.\n" +
+		"func (option Option[Value]) List[Changed any](change func(Value) Changed) List[Changed] {\n" +
+		"\treturn List[Changed](option.Map(change).values)\n}\n",
+	"option/list.go": "package option\n\n// List is a list of values.\ntype List[Value any] []Value\n\n" +
+		"// Options are the list's values changed, each an option.\n" +
+		"func (list List[Value]) Options[Changed any](change func(Value) Changed) List[Option[Changed]] {\n" +
+		"\tvar options List[Option[Changed]]\n\tfor _, value := range list {\n" +
+		"\t\toptions = append(options, Of(change(value)))\n\t}\n\treturn options\n}\n",
+	"user/user.go": "// Package user changes options.\npackage user\n\nimport \"example.com/optional/option\"\n\n" +
+		"// Lengths are the lengths of a name.\nfunc Lengths(name option.Option[string]) int {\n" +
+		"\tlength := func(name string) int { return len(name) }\n" +
+		"\tisLong := func(length int) bool { return length > 9 }\n" +
+		"\tgrouped := name.Group(length)\n\tlisted := name.List(length).Options(isLong)\n" +
+		"\t_ = grouped\n\treturn len(listed)\n}\n",
+	"user/user_windows.go": "package user\n\n// Here is where windows is.\nconst Here = 1\n",
+}
+
+// A run ends on a package whose methods have type parameters of their own, and on one that calls them, cold and then
+// warm, in every build, with no rule stopped by it (#3y3vs57). A run that doesn't end takes all the stack or memory
+// there is, so the process is stopped by its own words well before that.
+func TestARunEndsOnAMethodWithATypeParameterOfItsOwn(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeFixtureFiles(test, root, optionalFiles)
+	stopped := time.AfterFunc(time.Minute, func() { panic("the run over a generic method doesn't end") })
+	defer stopped.Stop()
+	for _, run := range []string{"cold", "warm"} {
+		pipeline, stream := runOverWith(test, root, exitClean)
+		if len(pipeline.buildRuns) != 2 {
+			test.Fatalf("the %s run made %d builds, want the host's and windows'", run, len(pipeline.buildRuns))
+		}
+		for _, build := range pipeline.buildRuns {
+			if len(build.result.Crashes) > 0 || len(build.typeErrors) > 0 {
+				test.Errorf("the %s run stopped %d rules and found %d type errors:\n%s", run,
+					len(build.result.Crashes), len(build.typeErrors), stream)
+			}
+		}
 	}
 }
