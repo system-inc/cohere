@@ -121,10 +121,10 @@ func renamingAbove(name string) func(test *testing.T, root string) string {
 	}
 }
 
-// realTemporaryDirectory is a temporary directory by its real path, as a run makes its root one before anything is read
-// (projectLocation.resolveRoot in internal/driver). The compiler names an installed package's file by its real path, and
-// macOS's temporary directory is a link, so under the link such a file would sit outside the root, and what a rule kept
-// that names it would be refused.
+// realTemporaryDirectory is a temporary directory by its real path, as a run makes its root one before anything is
+// read (projectLocation.resolveRoot in internal/driver). The compiler names an installed package's file by its real
+// path, and macOS's temporary directory is a link, so under the link such a file would sit outside the root, and what a
+// rule kept that names it would be refused.
 func realTemporaryDirectory(test *testing.T) string {
 	test.Helper()
 	directory, linkError := filepath.EvalSymlinks(test.TempDir())
@@ -444,12 +444,13 @@ func walkFingerprintRow(
 	graph.Shapes, _ = graph.FileShapes(nil)
 	var reuse *program.FindingsReuse
 	if cached {
-		if previous == nil {
-			previous = program.NewCacheTable()
+		table := previous
+		if table == nil {
+			table = program.NewCacheTable()
 		}
-		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), previous.Findings,
+		reuse = program.NewFindingsReuse(program.HashRuleSet([]string{entry.Name}), table.Findings,
 			program.NewPathAnchor(root))
-		reuse.KeepParts(func() *program.KeptPartsSection { return previous.Parts })
+		reuse.KeepParts(func() *program.KeptPartsSection { return table.Parts })
 		graph.FindingsReuse = reuse
 	}
 	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), []rule.Entry{entry})
