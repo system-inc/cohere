@@ -74,10 +74,11 @@ func memberHome(declaration *ast.Node) *ast.Node {
 // it: `\xfe@name@id` for a unique symbol (getESSymbolLikeTypeForNode), whose id is the symbol's creation order and
 // moves from run to run, and `\xfe@name` for a known symbol the library doesn't declare. It is matched as bytes
 // (#z9jcxp1): a regexp reads the invalid byte as U+FFFD, and the pattern this replaced matched U+00FE, so no
-// name ever matched and the id was printed. A private member is `\xfe#id@#name`, its class's id moving the same way.
+// name ever matched and the id was printed. A private member is `\xfe#id@#name` (GetSymbolNameForPrivateIdentifier),
+// whose id is its class's and moves the same way.
 func StablePropertyName(name string) string {
-	if privateName, ok := strings.CutPrefix(name, ast.InternalSymbolNamePrefix+"#"); ok {
-		if _, written, hasId := strings.Cut(privateName, "@"); hasId {
+	if private, ok := strings.CutPrefix(name, ast.InternalSymbolNamePrefix+"#"); ok {
+		if _, written, found := strings.Cut(private, "@"); found {
 			return written
 		}
 	}
