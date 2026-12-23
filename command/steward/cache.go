@@ -261,7 +261,8 @@ func trimCache() int {
 func holdCacheTrimLock(lock *os.File, now time.Time) {
 	// Ignored: the lock holds without its line, and a trim that finds it taken says the line doesn't read.
 	_ = lock.Truncate(0)
-	_, _ = fmt.Fprintf(io.NewOffsetWriter(lock, 0), "%d %s\n", os.Getpid(), now.Format(time.RFC3339)) // Ignored: as above.
+	// Ignored: as above.
+	_, _ = fmt.Fprintf(io.NewOffsetWriter(lock, 0), "%d %s\n", os.Getpid(), now.Format(time.RFC3339))
 }
 
 // cacheTrimHolder says which trim holds the lock and for how long, by the line it wrote as it took it, or that the lock

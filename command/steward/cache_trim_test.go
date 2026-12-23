@@ -66,7 +66,8 @@ func TestACacheTrimSaysWhoHoldsTheLock(test *testing.T) {
 	}{
 		{name: "its line written", write: func(lock *os.File) {
 			holdCacheTrimLock(lock, time.Now().Add(-48*time.Minute))
-		}, want: "not looked at: another trim, process " + strconv.Itoa(os.Getpid()) + ", has held the trim's lock since "},
+		}, want: "not looked at: another trim, process " + strconv.Itoa(os.Getpid()) +
+			", has held the trim's lock since "},
 		{name: "no line yet", write: func(*os.File) { /* As it is before a trim has written its own. */ },
 			want: "not looked at: another trim holds the trim's lock, and its line in gocache-trim.lock doesn't say " +
 				"since when"},
@@ -78,6 +79,7 @@ func TestACacheTrimSaysWhoHoldsTheLock(test *testing.T) {
 			if openError != nil {
 				test.Fatal(openError)
 			}
+			// Ignored: the test reads the lock through the trim, and its descriptor holds nothing left to write.
 			defer lock.Close()
 			if taken, lockError := tryLockFile(lock); lockError != nil || !taken {
 				test.Fatalf("taking the trim's lock for the test: %t, %v", taken, lockError)
@@ -100,16 +102,16 @@ func TestACacheTrimSaysWhoHoldsTheLock(test *testing.T) {
 }
 
 // A window opened after the trim's first look at it, while the cache is found and measured, holds too: the trim looks
-// again before it removes anything. The go it asks for the cache opens the window. That go also names the trim and waits
-// while the test reads how nice it is: it runs beside a full pool, and so at the pool's niceness. The test reads it
-// itself, since a job on a landing Mac can't start `ps`.
+// again before it removes anything. The go it asks for the cache opens the window. That go also names the trim and
+// waits while the test reads how nice it is: it runs beside a full pool, and so at the pool's niceness. The test reads
+// it itself, since a job on a landing Mac can't start `ps`.
 func TestAQuietWindowOpenedDuringTheTrimHoldsToo(test *testing.T) {
 	test.Parallel()
 	pool := newQuietTrimCase(test)
 	tools := test.TempDir()
 	named, read := filepath.Join(tools, "named"), filepath.Join(tools, "read")
-	writeExecutableFixture(test, filepath.Join(tools, "go"), strings.NewReplacer("NAMED", named, "READ", read, "STEWARD",
-		pool.wrapper, "CACHE", pool.cache).Replace(`#!/bin/sh
+	writeExecutableFixture(test, filepath.Join(tools, "go"), strings.NewReplacer("NAMED", named, "READ", read,
+		"STEWARD", pool.wrapper, "CACHE", pool.cache).Replace(`#!/bin/sh
 echo "$PPID" > 'NAMED.writing' && mv 'NAMED.writing' 'NAMED'
 tries=0
 while [ ! -e 'READ' ] && [ $tries -lt 300 ]; do sleep 0.1; tries=$((tries + 1)); done
