@@ -12,18 +12,16 @@ import (
 // cache an earlier tree left must say what a run with none says.
 func TestAnImportOfRawJsonsHomeIsJudgedAgainWhenItsReasonMoves(test *testing.T) {
 	test.Parallel()
-	const (
-		home    = "libraries/nexus/source/serialization/NativeJson.ts"
-		early   = "libraries/nexus/source/system/runtime/Early.ts"
-		byPath  = "import { NativeJson } from '../../serialization/NativeJson';\nexport const native = NativeJson;\n"
-		byAlias = "import { NativeJson } from '@nexus/source/serialization/NativeJson';\n" +
-			"export const native = NativeJson;\n"
-		clock     = "import { Clock } from '@nexus/source/time/Clock';\nexport const at = Clock;\n"
-		clockType = "import type { Clock } from '@nexus/source/time/Clock';\nexport type At = typeof Clock;\n"
-		native    = "export const NativeJson = { parse: (text: string): unknown => text };\n"
-		pathRule  = `"nexus/import-require-path-alias"`
-		jsonRule  = `"nexus/correctness-no-raw-json"`
-	)
+	const home = "libraries/nexus/source/serialization/NativeJson.ts"
+	const early = "libraries/nexus/source/system/runtime/Early.ts"
+	const byPath = "import { NativeJson } from '../../serialization/NativeJson';\nexport const native = NativeJson;\n"
+	const byAlias = "import { NativeJson } from '@nexus/source/serialization/NativeJson';\n" +
+		"export const native = NativeJson;\n"
+	const clock = "import { Clock } from '@nexus/source/time/Clock';\nexport const at = Clock;\n"
+	const clockType = "import type { Clock } from '@nexus/source/time/Clock';\nexport type At = typeof Clock;\n"
+	const native = "export const NativeJson = { parse: (text: string): unknown => text };\n"
+	const pathRule = `"nexus/import-require-path-alias"`
+	const jsonRule = `"nexus/correctness-no-raw-json"`
 	for _, row := range []struct {
 		name string
 		// before is the early file's text, and edited what the edit writes, a name with no text being removed.
