@@ -133,9 +133,13 @@ var consistencyRequireFakeInTestsFolderText = policy.MessageOf(
 // file's among them, and the files of the folders it judges through the program's file system, which is
 // ReadsModuleResolution and ReadsOtherFiles; its fingerprint names the reported folders and files relative to the
 // run's directory, which is ReadsCompilerOptions. A test's verdict is its own reaches, from its bytes and its own
-// resolution, against the reported folders, and any other file's is whether it is a reported file, so the findings
-// cache replays it while its bytes and those sets hold, and walks it again once a folder or a file joins or leaves
-// them.
+// resolution, against the reported folders, and any other file's is whether it is a reported file.
+//
+// The findings cache replays a file while three things hold: its bytes, the fingerprint, and the contents of what it
+// imports. The fingerprint holds all that a finding takes from other files, so a file is walked again once a folder or
+// a file joins or leaves the reported ones. The third is there for where a test's own imports resolve: one can start
+// resolving into a folder already reported while the test's bytes and the fingerprint stay the same. It holds more
+// than that, so an edit to an imported file, even to a comment, walks its importers again.
 //
 // The fingerprint is the verdict, so a run that replays every file still builds it once. The build reads what the
 // judgment needs and no more: every file's resolved imports, which tell test support from the product and the
@@ -148,7 +152,7 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 	NoListener:         rule.NoListenerAnswersInRun,
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	TypeReach:          rule.TypeReachContents,
-	TypeReachReason:    "its survey reads the paths other files write in their text, and the submodules named in .gitmodules",
+	TypeReachReason:    "the guard can't see that what its survey reads of other files is all in the fingerprint",
 	ProgramFingerprint: testMaterialInTestsFolderFingerprint,
 	Run: func(
 		ruleContext rule.Context,
