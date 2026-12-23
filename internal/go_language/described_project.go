@@ -1,6 +1,7 @@
 package go_language
 
 import (
+	"maps"
 	"slices"
 
 	"golang.org/x/tools/go/packages"
@@ -95,6 +96,12 @@ type describedProject struct {
 	assemblyInScope     map[string]bool
 	assemblyConstrained map[string]bool
 	readableAssembly    []string
+
+	// foreignInScope are the readable C files, headers and other languages' sources that are ours and inside the paths
+	// (project.Census.Foreign), whose build lines vet's buildtag and directive judge from every build that checks the
+	// package, whether it compiles the file or not. A finding in one is the run's to write, and none is counted as
+	// checked, since no other rule reads it.
+	foreignInScope map[string]bool
 
 	// assemblyReads are the files that say which builds compile the project's assembly: each `.s` file of ours and the
 	// Go files beside it, the project's own or not. A build may load none of them, so the inputs record names them.
@@ -192,6 +199,29 @@ func (described *describedProject) constrainedFrom(file string) bool {
 // paths the host's build constraints leave out, which another build compiles.
 func (described *describedProject) inAnyBuildsScope(file string) bool {
 	return described.inHostScope(file) || described.constrainedFrom(file)
+}
+
+// writesFindingsIn reports whether a finding of any build in file is the run's to write: inAnyBuildsScope, or a file of
+// another language in the paths, whose build lines are judged.
+func (described *describedProject) writesFindingsIn(file string) bool {
+	return described.inAnyBuildsScope(file) || described.foreignInScope[file]
+}
+
+// foreignJudgedIn are the files of foreignInScope beside the Go of packages the rules analyze (hasFileInScope), each
+// once, in order: those whose build lines were judged, so whose //cohere:ignore comments the run holds to use.
+func (described *describedProject) foreignJudgedIn(analyzed []*packages.Package) []string {
+	judged := map[string]bool{}
+	for _, each := range analyzed {
+		if !described.hasFileInScope(each) {
+			continue
+		}
+		for _, file := range slices.Concat(each.OtherFiles, each.IgnoredFiles) {
+			if described.foreignInScope[file] {
+				judged[file] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(judged))
 }
 
 // readableWithAssembly are the files of the host's build whose //cohere:ignore comments the run reads: readable, and

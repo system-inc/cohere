@@ -10,9 +10,10 @@ import (
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
 
-// The census holds each `.s` file of a package apart from its Go files, judged by the same ignore rules: git's leaves
-// one out with the line that did, and an ignorePatterns entry another. One go never reads is counted nowhere: with a
-// name that starts with a dot or an underscore, below testdata, or in a directory with no Go file.
+// The census holds each `.s` file of a package, and each C file and header, apart from its Go files, judged by the same
+// ignore rules: git's leaves one out with the line that did, and an ignorePatterns entry another. One go never reads is
+// counted nowhere: with a name that starts with a dot or an underscore, below testdata, or in a directory with no Go
+// file.
 func TestTakeCensusHoldsAPackagesAssemblyApart(test *testing.T) {
 	test.Parallel()
 	root, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -20,9 +21,11 @@ func TestTakeCensusHoldsAPackagesAssemblyApart(test *testing.T) {
 		test.Fatal(resolveError)
 	}
 	if writeError := writeFiles(root, map[string]string{
-		"go.mod": "module example.com/assembly\n\ngo 1.25\n", ".gitignore": "scratch.s\n",
+		"go.mod": "module example.com/assembly\n\ngo 1.25\n", ".gitignore": "scratch.s\nscratch.c\n",
 		"frame/frame.go": "package frame\n", "frame/frame_arm64.s": "", "frame/frame_amd64.s": "",
 		"frame/scratch.s": "", "frame/_draft.s": "", "frame/.draft.s": "", "frame/native.S": "",
+		"frame/frame.h": "", "frame/scratch.c": "", "frame/_draft.h": "", "vendored/vendored.h": "",
+		"alone/alone.h":             "",
 		"frame/testdata/fixture.go": "package testdata\n", "frame/testdata/fixture.s": "",
 		"vendored/vendored.go": "package vendored\n", "vendored/vendored.s": "", "alone/alone.s": "",
 	}); writeError != nil {
@@ -37,7 +40,8 @@ func TestTakeCensusHoldsAPackagesAssemblyApart(test *testing.T) {
 	}
 	settingsFile := filepath.Join(root, "Cohere.ts")
 	census, censusError := TakeCensus(workspace, settings_file.IgnoreScope{From: root, File: settingsFile,
-		Entries: []settings_file.IgnoreEntry{{Pattern: "vendored/*.s", Kind: settings_file.IgnoreKindThirdParty}}})
+		Entries: []settings_file.IgnoreEntry{{Pattern: "vendored/*.s", Kind: settings_file.IgnoreKindThirdParty},
+			{Pattern: "vendored/*.h", Kind: settings_file.IgnoreKindThirdParty}}})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -68,6 +72,18 @@ func TestTakeCensusHoldsAPackagesAssemblyApart(test *testing.T) {
 	}
 	if !census.Assembly.Holds(want[2]) || census.Assembly.Holds(census.Files[0]) {
 		test.Error("the assembly census holds a Go file, or not a file it counts")
+	}
+	foreign := inRoot("frame/frame.h", "frame/native.S", "frame/scratch.c", "vendored/vendored.h")
+	if !slices.Equal(census.Foreign.Files, foreign) || !slices.Equal(census.Foreign.Ours, foreign[:2]) {
+		test.Errorf("the C files and headers are %q, ours %q, want %q, ours the first two", census.Foreign.Files,
+			census.Foreign.Ours, foreign)
+	}
+	foreignExcluded := []Exclusion{
+		{File: foreign[2], Reason: IgnoredByGit, Source: ".gitignore:2"},
+		{File: foreign[3], Reason: "excluded by ignorePatterns, ThirdParty", Source: `Cohere.ts "vendored/*.h"`},
+	}
+	if !slices.Equal(census.Foreign.Excluded, foreignExcluded) {
+		test.Errorf("the C files and headers left out are %v, want %v", census.Foreign.Excluded, foreignExcluded)
 	}
 }
 

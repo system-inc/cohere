@@ -48,6 +48,23 @@ func TestRoleOf(test *testing.T) {
 	}
 }
 
+// go hands each of these to another compiler, by the case of its extension as go/build reads it: `.S` is the C
+// compiler's and `.s` Go's own assembler's. An object holds no lines, and a name go reads nothing of is none of them.
+func TestReadsForeign(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{"a.c", "a.cc", "a.cpp", "a.cxx", "a.m", "a.h", "a.hh", "a.hpp", "a.hxx", "a.f", "a.F",
+		"a.for", "a.f90", "a.S", "a.sx", "a.swig", "a.swigcxx", "a_test.h"} {
+		if !ReadsForeign(name) {
+			test.Errorf("ReadsForeign(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"a.go", "a.s", "a.syso", "a.C", "a.H", "a.txt", "h", "_a.h", ".a.c"} {
+		if ReadsForeign(name) {
+			test.Errorf("ReadsForeign(%q) = true, want false", name)
+		}
+	}
+}
+
 // go reads a `.go` file as source unless its name starts with `_` or `.`.
 func TestReadsSource(test *testing.T) {
 	test.Parallel()

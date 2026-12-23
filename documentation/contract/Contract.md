@@ -197,6 +197,11 @@ exactly this record and nothing else.
   `asmdecl`, `framepointer`, `buildtag` and `directive` judge. The counts above are of Go files and leave them out, the
   lint record's `filesWalked` holds them, and one left out is in `excluded` with its reason as a Go file is. Absent
   when there are none. Additive within contract 4 (#s62p0az).
+- C files, headers and the other files go hands to another compiler (`.c`, `.h`, `.cc`, `.m`, `.S` and the rest of
+  go/build's list) are in no count of cohere-go's and never in `excluded`. Of all the rules only `buildtag` and
+  `directive` read one, and only the comments that open it, so calling it checked would claim more than was done. A
+  finding may name one all the same: one of the project's own, inside the named paths, beside Go that was checked. A
+  run narrowed to such files alone has nothing to check (#ytrxn0x).
 - `elapsedMilliseconds` is the time spent describing the package. The accounting line bills it as
   the graph, because it is the step nothing can skip.
 - Written on every run that checks anything, since every such run describes the package first.
