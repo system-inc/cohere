@@ -1,6 +1,8 @@
 package typescript_literal
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -10,9 +12,14 @@ import (
 )
 
 // topLevelProperty is the property named key in the object literal a Cohere.ts exports, or nil when the file holds no
-// such object or does not write the key. The object is read as `export default { ... }` with or without a `satisfies`
-// after it, the one place settings sit.
+// such object or does not write the key.
 func topLevelProperty(sourceFile *ast.SourceFile, key string) *ast.Node {
+	return propertyOf(settingsObject(sourceFile), key)
+}
+
+// settingsObject is the object literal a Cohere.ts exports, or nil when the file holds none. It is read as
+// `export default { ... }` with or without a `satisfies` after it, the one place settings sit.
+func settingsObject(sourceFile *ast.SourceFile) *ast.Node {
 	for _, statement := range sourceFile.Statements.Nodes {
 		if statement.Kind != ast.KindExportAssignment || statement.AsExportAssignment().IsExportEquals {
 			continue
@@ -24,17 +31,35 @@ func topLevelProperty(sourceFile *ast.SourceFile, key string) *ast.Node {
 		if expression.Kind != ast.KindObjectLiteralExpression {
 			return nil
 		}
-		for _, property := range expression.AsObjectLiteralExpression().Properties.Nodes {
-			if property.Kind != ast.KindPropertyAssignment {
-				continue
-			}
-			name := property.Name()
-			if (name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral) && name.Text() == key {
-				return property
-			}
+		return expression
+	}
+	return nil
+}
+
+// propertyOf is the property named key in object, or nil when object is nil or no object literal, or doesn't write it.
+func propertyOf(object *ast.Node, key string) *ast.Node {
+	if object == nil || object.Kind != ast.KindObjectLiteralExpression {
+		return nil
+	}
+	for _, property := range object.AsObjectLiteralExpression().Properties.Nodes {
+		if property.Kind != ast.KindPropertyAssignment {
+			continue
+		}
+		name := property.Name()
+		if (name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral) && name.Text() == key {
+			return property
 		}
 	}
 	return nil
+}
+
+// entryOf is the property named name inside the object the top-level key holds, `rules` and a rule's name say, or nil.
+func entryOf(sourceFile *ast.SourceFile, key string, name string) *ast.Node {
+	block := topLevelProperty(sourceFile, key)
+	if block == nil {
+		return nil
+	}
+	return propertyOf(block.AsPropertyAssignment().Initializer, name)
 }
 
 // KeyPosition is the one-based line and column of a top-level key's name in a Cohere.ts, and whether the file's
@@ -42,7 +67,17 @@ func topLevelProperty(sourceFile *ast.SourceFile, key string) *ast.Node {
 // only when it is about to refuse the key, and a clean run never pays for it.
 func KeyPosition(text string, key string) (int, int, bool) {
 	sourceFile := parseText(text)
-	property := topLevelProperty(sourceFile, key)
+	return positionOf(sourceFile, topLevelProperty(sourceFile, key))
+}
+
+// EntryPosition is KeyPosition for the entry named name inside the object the top-level key holds.
+func EntryPosition(text string, key string, name string) (int, int, bool) {
+	sourceFile := parseText(text)
+	return positionOf(sourceFile, entryOf(sourceFile, key, name))
+}
+
+// positionOf is the one-based line and column of property's name, and whether there is one.
+func positionOf(sourceFile *ast.SourceFile, property *ast.Node) (int, int, bool) {
 	if property == nil {
 		return 0, 0, false
 	}
@@ -64,6 +99,46 @@ func WithoutKey(text string, key string) string {
 	if property == nil {
 		return text
 	}
+	removed := removalOf(sourceFile, text, property)
+	return text[:removed.Start] + text[removed.End:]
+}
+
+// Removal is the bytes of a Cohere.ts that taking a property out takes with it, from Start up to End.
+type Removal struct {
+	Start int
+	End   int
+}
+
+// EntryRemovals is what taking entries out of a Cohere.ts takes with it, in the order they stand and none overlapping:
+// for each top-level key, the names inside its object. Each entry goes as WithoutKey takes a key out, and a key whose
+// every entry goes, goes whole. A name the file doesn't write is passed over.
+func EntryRemovals(text string, entries map[string][]string) []Removal {
+	sourceFile := parseText(text)
+	var removals []Removal
+	for key, names := range entries {
+		var taken []*ast.Node
+		for _, name := range names {
+			if entry := entryOf(sourceFile, key, name); entry != nil && !slices.Contains(taken, entry) {
+				taken = append(taken, entry)
+			}
+		}
+		if len(taken) == 0 {
+			continue
+		}
+		block := topLevelProperty(sourceFile, key)
+		if len(taken) == len(block.AsPropertyAssignment().Initializer.AsObjectLiteralExpression().Properties.Nodes) {
+			taken = []*ast.Node{block}
+		}
+		for _, property := range taken {
+			removals = append(removals, removalOf(sourceFile, text, property))
+		}
+	}
+	slices.SortFunc(removals, func(one Removal, other Removal) int { return cmp.Compare(one.Start, other.Start) })
+	return removals
+}
+
+// removalOf is the bytes that go with property, as WithoutKey says.
+func removalOf(sourceFile *ast.SourceFile, text string, property *ast.Node) Removal {
 	var factory ast.NodeFactory
 
 	start := scanner.GetTokenPosOfNode(property, sourceFile, false)
@@ -101,7 +176,7 @@ func WithoutKey(text string, key string) string {
 		// One that shares its line leaves the spaces around it as one run, not two.
 		end += len(text[end:]) - len(strings.TrimLeft(text[end:], " \t"))
 	}
-	return text[:start] + text[end:]
+	return Removal{Start: start, End: end}
 }
 
 // startsItsLine reports whether only whitespace sits before position on its line.

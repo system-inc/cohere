@@ -13,6 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/detected_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
@@ -107,6 +108,17 @@ func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration
 		return nil, refuseMissingNamedSettingsError
 	}
 	return settings.LoadFor(location.LintConfigFileName, location.Root, location.EnclosingRoot, registeredRuleNames())
+}
+
+// registeredRuleNames is every rule this binary runs, by name, which the config loader needs to tell a
+// key spelled differently from the one it inherits apart from a twin rule's key.
+func registeredRuleNames() []string {
+	all := registry.All()
+	names := make([]string, 0, len(all))
+	for _, registered := range all {
+		names = append(names, registered.Name)
+	}
+	return names
 }
 
 // refuseMissingNamedSettings is the error for a settings file --lint-configuration named that isn't there, nil when it

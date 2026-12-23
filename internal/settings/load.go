@@ -232,7 +232,9 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //     (cohere:system-inc/structure's better-tailwindcss). They merge by plugin namespace, as rules merge
 //     by name: a file's block for a namespace replaces the inherited one whole (settingsOf).
 //   - A rule set differently from the file it extends must be named under `departures` with a reason,
-//     and a `departures` entry that departs from nothing is refused, so the list cannot rot.
+//     and a `departures` entry for a rule the file doesn't set is refused, so the list cannot rot. One for a
+//     rule it sets to what the file it extends says loads, and the run reports it (RestatedRule): a set that
+//     turns the rule on later must not stop a project that already had it on. In a carried set it is refused.
 //   - A rule a file turns off at top level says why under `reasons`, unless the off departs from an
 //     inherited ruling, where the departure's reason already does. A `reasons` entry for a rule the file
 //     does not turn off at top level is refused, so that list cannot rot either. The reason follows the
@@ -368,7 +370,9 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 		// live map would let two spellings in this same file read as one inheriting from the other, in
 		// whichever order Go's map iteration happened to yield them.
 		fromBases := maps.Clone(loaded.Rules)
+		saidBy := maps.Clone(writtenBy)
 		departed := map[string]bool{}
+		restated := newRestatedRules(layer)
 		holdsToReasons := inOurTiers || settings_file.IsSet(layer.Path)
 		if checkReasonsError := checkReasons(layer); checkReasonsError != nil {
 			return nil, checkReasonsError
@@ -412,6 +416,9 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 					// Outside our tiers a departure with no reason is the project's own choice. It is not
 					// recorded as one, since a departure prints with its reason, and an off among them still
 					// counts in coverage as an off with no reason.
+				} else if name == inheritedName || replacesInherited && reach.reachesEvery(inheritedName, name) {
+					// A key that reaches a rule the inherited one doesn't says something of its own.
+					restated.rows[name] = saidBy[inheritedName]
 				}
 				// The inherited key goes only when the new one reaches every rule it did: a respelling.
 				// A twin keeps its own key, or the rule only the inherited key reached would be left
@@ -483,7 +490,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				if !coversEverything {
 					continue
 				}
-				_, inherited, isInherited, _ := inheritedRuleSetting(fromBases, name, reach)
+				inheritedName, inherited, isInherited, _ := inheritedRuleSetting(fromBases, name, reach)
 				if !isInherited {
 					continue
 				}
@@ -492,6 +499,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 					compared.Options = inherited.Options
 				}
 				if sameRuleSetting(compared, inherited) {
+					restated.overrides[name] = saidBy[inheritedName]
 					continue
 				}
 				// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
@@ -533,10 +541,13 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 		}
 
 		for name := range layer.Raw.Departures {
-			if !departed[name] {
+			if !departed[name] && (settings_file.IsSet(layer.Path) || !restated.holds(name)) {
 				return nil, fmt.Errorf("lint config %s names %q under \"departures\", but it sets that "+
 					"rule the same as the file it extends, or not at all: remove the entry", layer.Path, name)
 			}
+		}
+		if !settings_file.IsSet(layer.Path) {
+			loaded.Restated = append(loaded.Restated, restated.found(departed)...)
 		}
 	}
 

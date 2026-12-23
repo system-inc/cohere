@@ -46,3 +46,25 @@ func TestASettingsFileIsReadAsJsonWithComments(test *testing.T) {
 		test.Error("an unterminated comment was read as something")
 	}
 }
+
+// An entry of a JSON settings file is found where the file writes it, on its first line as on any other, as a
+// Cohere.ts's is (#mjh873q).
+func TestAnEntryIsFoundInEitherKindOfSettingsFile(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		path, text   string
+		line, column int
+		isWritten    bool
+	}{
+		{"base.json", `{"rules":{"no-var":"error"}}`, 1, 11, true},
+		{"base.jsonc", "// Ours.\n{\n  \"rules\": {\n    \"no-var\": \"error\", // kept\n  },\n}\n", 4, 5, true},
+		{"base.json", `{"departures":{"no-var":"Why."}}`, 0, 0, false},
+		{"Cohere.ts", "export default { rules: { 'no-var': 'error' } };\n", 1, 27, true},
+	} {
+		line, column, isWritten := EntryPosition(row.path, row.text, "rules", "no-var")
+		if line != row.line || column != row.column || isWritten != row.isWritten {
+			test.Errorf("%s: found at %d:%d (%t), want %d:%d (%t)", row.text, line, column, isWritten,
+				row.line, row.column, row.isWritten)
+		}
+	}
+}

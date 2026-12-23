@@ -1032,6 +1032,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// The lint config is loaded here because fixing needs to know which rules apply to which files,
 	// and loading it once serves both this phase and lint below.
 	var lintConfiguration *settings.Configuration
+	// The settings files with rules their projects no longer have to set, for the fix phase to mend.
+	var restated []restatedSettings
 
 	// The fix phase's walk, kept when it is still valid for the lint phase to reuse.
 	//
@@ -1053,6 +1055,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
+		found, restatedSettingsError := restatedSettingsOf(lintConfiguration, yield, writeScope, lintScope,
+			repositoryRoot)
+		if restatedSettingsError != nil {
+			return runEnd{}, restatedSettingsError
+		}
+		restated = found
 		// What a library's run leaves of the test material rule, for the summary's gaps.
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
@@ -1346,6 +1354,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 					speculated,
 					runtimeHoldOver(over.graph),
 					over.guard,
+					restated,
 				)
 			},
 			func(over fixedProgram, written int) (fixedProgram, error) {
@@ -1541,6 +1550,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 		}
 	}
+
+	// Before the types phase, whose errors would end the run with these unsaid.
+	findings += reportRestatedSettings(invocation, invocation.streams.output, restated)
 
 	// The files the type phase reported in, which no readiness can call ready. See readiness.go.
 	typeErrorFiles := map[string]bool{}
@@ -1973,17 +1985,6 @@ func optionsBase(
 		base.BaseWorkersFolder = lintConfiguration.BaseFolders.Workers
 	}
 	return base
-}
-
-// registeredRuleNames is every rule this binary runs, by name, which the config loader needs to tell a
-// key spelled differently from the one it inherits apart from a twin rule's key.
-func registeredRuleNames() []string {
-	all := registry.All()
-	names := make([]string, 0, len(all))
-	for _, registered := range all {
-		names = append(names, registered.Name)
-	}
-	return names
 }
 
 // round trims a duration to milliseconds, the resolution any of these numbers means anything at.

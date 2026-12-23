@@ -631,6 +631,7 @@ func runProjects(
 		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", note)
 	}
 	var launches []projectLaunch
+	reportsSettings := settingsReporter(found.Projects)
 	for index, project := range found.Projects {
 		label := projectLabel(project)
 		// A Swift project and a TypeScript project in one directory share a label, and what one yields is
@@ -647,6 +648,7 @@ func runProjects(
 		if project.Kind == projectKindTypeScriptProgram || project.Kind == projectKindFolder {
 			yield.LeftOutExtensions = found.Choice.leftOutExtensions()
 		}
+		yield.RootSettings = project.Kind == projectKindTypeScriptProgram && index != reportsSettings
 		yieldFile, writeProjectYieldError := writeProjectYield(yield, yieldDirectory)
 		if writeProjectYieldError != nil {
 			runs[index] = projectRun{

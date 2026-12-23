@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -84,6 +85,16 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 				Column: 28, Specifier: "thing", Target: string(rune('a' + len(missing)))})
 		}
 		printMissingInputs(invocation, missing)
+	},
+	"restatedFindings": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
+		path := filepath.Join(test.TempDir(), "Cohere.ts")
+		reportRestatedSettings(invocation, out, []restatedSettings{{path: path,
+			text: "export default {\n    rules: { 'a-rule': 'error' },\n    departures: { 'a-rule': 'Why.' },\n};\n",
+			rules: []settings.RestatedRule{
+				{File: path, Name: "a-rule", SaidBy: "cohere:typescript", HasRow: true},
+				{File: path, Name: "a-rule", SaidBy: "cohere:typescript"},
+				{File: path, Name: "another-rule", SaidBy: "cohere:typescript", HasRow: true},
+			}}})
 	},
 	"printUnchecked": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		printUnchecked(invocation, out, []uncheckedFile{

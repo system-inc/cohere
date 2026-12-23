@@ -21,6 +21,22 @@ func Read(path string) ([]byte, error) {
 	return settings_file_reader.Read(contents, path)
 }
 
+// EntryPosition is the one-based line and column of the entry named name inside the object the top-level key holds, a
+// rule under `rules` say, and whether text writes it, where text is what the settings file at path holds.
+func EntryPosition(path string, text string, key string, name string) (int, int, bool) {
+	if settings_file_reader.ReadsAsTypeScript(path) {
+		return typescript_literal.EntryPosition(text, key, name)
+	}
+	// JSON with comments is the object a Cohere.ts would export, so it is read as one, and what stands before it there
+	// is taken off its first line.
+	const opening = "export default "
+	line, column, isWritten := typescript_literal.EntryPosition(opening+text, key, name)
+	if isWritten && line == 1 {
+		column -= len(opening)
+	}
+	return line, column, isWritten
+}
+
 // keyPosition is the line and column a top-level key sits at in the settings file at path, when that file is a
 // Cohere.ts that can be read again and writes the key. A carried set and any other file give none: a set is ours and
 // holds no retired key, and a JSON file's offsets are not the positions a reader of the TypeScript gives. It reads the
