@@ -22,14 +22,18 @@ import (
 const outsideName = "outside"
 
 // fixtureParts is each of a program's own files' part, by the file's path, with the outside part beside them, all read
-// by one checker: last to first when build is reversed.
+// by one checker, in the order of their paths, last to first when build is reversed.
 func fixtureParts(test *testing.T, files map[string]string, build indexBuild) map[string]copyPart {
 	test.Helper()
 	build.checkers = 1
 	parts := map[string]copyPart{}
 	walkProbe(test, indexGraph(test, files, build), func(ruleContext rule.Context) {
 		reading := newFlowReading(ruleContext.TypeChecker, ruleContext.Program)
-		sources := slices.Clone(ruleContext.Program.SourceFiles())
+		// By path, since a program lists its files as they loaded, and one built last to first is reversed already.
+		sources := slices.SortedFunc(slices.Values(ruleContext.Program.SourceFiles()),
+			func(one *ast.SourceFile, other *ast.SourceFile) int {
+				return strings.Compare(one.FileName().AsString(), other.FileName().AsString())
+			})
 		if build.reversed {
 			slices.Reverse(sources)
 		}
@@ -117,14 +121,19 @@ func TestAdamicsProgramsGiveSteadyParts(test *testing.T) {
 	expectSteadyParts(test, NoPrototypeMemberCopy.Name, adamicPrograms(test), adamicConfiguration)
 }
 
-// TestAPartFollowsNoOrderItsFilesLoadIn: the compiler lists a type's members by the order the files declaring them
-// loaded in, which any other file's import can change, and a part says the same in each, of a union's members too.
+// TestAPartFollowsNoOrderItsFilesLoadIn: the compiler lists the members of a type two files declare by the order
+// the files loaded in, which any other file's import can change, and a part says the same in each, of a union of two
+// files' types too.
 func TestAPartFollowsNoOrderItsFilesLoadIn(test *testing.T) {
 	test.Parallel()
 	for name, files := range map[string]map[string]string{
 		"two declaration files' classes, one inheriting the other's accessor": {
 			"Apple.d.ts": "declare class Apple {\n\tget apple(): string;\n}\n",
 			"Zebra.d.ts": "declare class Zebra extends Apple {\n\tget zebra(): string;\n}\n",
+		},
+		"a class one file declares and another declares more of": {
+			"Apple.d.ts": "declare class Shared {\n\tget apple(): string;\n}\n",
+			"Zebra.d.ts": "interface Shared {\n\tget zebra(): string;\n}\n",
 		},
 		"a tuple of a union of two files' types": {
 			"Apple.d.ts": "interface Apple {\n\tapple: string;\n}\n",
