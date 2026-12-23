@@ -81,8 +81,8 @@ type Configuration struct {
 	// visible and never becomes a quiet allowance.
 	Departures map[string]Departure
 
-	// Restated are the departures of a project's own file that depart from nothing, by file and name. They change nothing
-	// about what a file is judged by, and the run reports each.
+	// Restated are the departures of a project's own file that depart from nothing, by file and name. They change
+	// nothing about what a file is judged by, and the run reports each.
 	Restated []RestatedRule
 
 	// OffReasons are why each rule the chain turns off at top level is off, keyed by rule name: the
