@@ -204,6 +204,7 @@ var LocalizationNoUntranslatedValue = rule.Rule[rule.NoOptions]{
 	// in Structure's or Nexus's localization folder, is covered by the findings key, so the fingerprint is
 	// unchanged.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	TypeReach:    rule.TypeReachShapes,
 	// A file's verdict reads its own bytes and path and its directory's English tables, so every English
 	// table in the program is the fingerprint (#31ffaaa). See localizationNoUntranslatedValueFingerprint.
 	ProgramFingerprint: localizationNoUntranslatedValueFingerprint,
@@ -636,14 +637,14 @@ var localizationNoUntranslatedValueFingerprints struct {
 
 // localizationNoUntranslatedValueFingerprint is the rule's program fingerprint (#31ffaaa): every English
 // table in the program, en.ts and en.a in a translations directory, each named relative to the current
-// directory and hashed by its text, sorted by name.
+// directory and hashed by its shape, sorted by name.
 //
 // A locale file's verdict reads, beyond its own bytes and path, which English tables sit in its directory
 // and what they hold. Both present report ambiguousEnglishSibling with their names, neither present
 // reports missingEnglishSibling, and one is read for its values. One value has to serve every file, and
 // each file reads its own directory's tables, so every table any locale file could read is in it.
 // Presence is in it as much as content: adding, deleting or renaming either name moves it. The text
-// stands in for a version, since the rule reads the text, so an edit to a comment in en.ts moves it too.
+// of a table with no shape stands in for it. The rule reads a table's nodes alone, so a comment there leaves it.
 // A table's name is matched as the program matches a file's: on a disk that ignores case, englishSibling's
 // lookup of en.ts finds an En.ts, and an en.ts in a folder spelled another way, so those are tables here too.
 // Nothing else outside the file reaches a verdict: recognizing locale data reads only the file's own name.
@@ -658,7 +659,7 @@ func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Giv
 
 	type englishTable struct {
 		name string
-		text [sha256.Size]byte
+		held [sha256.Size]byte
 	}
 	var tables []englishTable
 	projectRoot := rule.ProjectRoot(program)
@@ -676,9 +677,13 @@ func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Giv
 		if !isTranslationsDirectory(tspath.GetDirectoryPath(looked)) {
 			continue
 		}
+		held, isShaped := program.FileShape(sourceFile)
+		if !isShaped {
+			held = sourceFile.Text()
+		}
 		tables = append(
 			tables,
-			englishTable{name: rule.FingerprintPath(program, fileName), text: sha256.Sum256([]byte(sourceFile.Text()))},
+			englishTable{name: rule.FingerprintPath(program, fileName), held: sha256.Sum256([]byte(held))},
 		)
 	}
 	slices.SortFunc(
@@ -690,7 +695,7 @@ func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Giv
 	for _, table := range tables {
 		hash.Write([]byte(table.name))
 		hash.Write([]byte{0})
-		hash.Write(table.text[:])
+		hash.Write(table.held[:])
 	}
 	copy(cache.fingerprint[:], hash.Sum(nil))
 	cache.program, cache.made = program.Identity(), true

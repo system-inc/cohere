@@ -2,6 +2,23 @@ package rules
 
 // nexusShapesClaimRows are the nexus plugin's rows.
 var nexusShapesClaimRows = []shapesClaimRow{
+	// A module enters an environment by a call at its top level, read in the module's own file.
+	{
+		rule: "nexus/correctness-no-enter-module-outside-entry",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/environment/Environment.ts": "export const shop = 'corner';\n" +
+				"// Makes the environment the program's.\nexport function enterEnvironment(): void {}\n",
+			"EnterShop.ts": "import { enterEnvironment } from '@nexus/source/environment/Environment';\n" +
+				"// The shop's own.\nenterEnvironment();\nexport const isEntered = true;\n",
+			"Caller.ts": "import './EnterShop';\nexport const order = 1;\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"EnterShop.ts": "import { enterEnvironment } from '@nexus/source/environment/Environment';\n" +
+				"export const enterLater = (): void => enterEnvironment();\n",
+		},
+	},
 	// A key another file's type declares is named there, and one its type only allows is named here.
 	{
 		rule: "nexus/consistency-no-abbreviated-identifier",

@@ -45,7 +45,7 @@
 // The validators read the program under their own rules' declarations, not the caller's
 // (rule.ViewProgramUnder): only react-hooks/unsupported-syntax reads it, the compiler options and the default
 // library, which every findings key already holds, so the caller inherits nothing it must declare. Their
-// TypeReach is Shapes, so a caller's findings key, Contents by default, is never looser than theirs. Everything
+// TypeReach is Shapes, so a caller's findings key, on contents or on shapes, is never looser than theirs. Everything
 // else reads only the file, its comments and its checker, as ForFunction and CompilerBailoutsFor do, so the
 // verdict is cached per root in the file cache.
 package high_level_intermediate_representation

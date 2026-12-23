@@ -169,6 +169,7 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 	// program's directory.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: nominalClassFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NominalClassOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {

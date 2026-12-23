@@ -62,6 +62,7 @@ var NoVoidWidening = rule.Rule[NoVoidWideningOptions]{
 	NeedsTypeChecker:   true,
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: noVoidWideningFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoVoidWideningOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil

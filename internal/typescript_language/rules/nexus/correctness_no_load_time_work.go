@@ -136,6 +136,7 @@ var CorrectnessNoLoadTimeWork = rule.Rule[WorkersOptions]{
 	// read through the program's file system. The fingerprint holds the entries that reading finds.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: noLoadTimeWorkFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// A static block that only binds functions is admitted by the symbol each name it writes resolves to, and every
 	// other write in the file is counted by symbol too, so a namespace's `let` or a parameter of the same name is never

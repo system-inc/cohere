@@ -239,3 +239,25 @@ func TestASlotViewKeptPastItsFileFailsOnEveryRead(test *testing.T) {
 		test.Error("the second file's view still read after its own release")
 	}
 }
+
+// A file's shape leaves out its comments, so it is handed to a rule that claims to read none of them, and any other
+// falls back to the file's text, which holds everything it may read.
+func TestAFilesShapeIsHandedToARuleOnShapesAlone(test *testing.T) {
+	test.Parallel()
+	file := new(ast.SourceFile)
+	shapeOf := func(string) string { return "a shape" }
+	for reach, wantsShape := range map[TypeReach]bool{
+		TypeReachShapes:   true,
+		TypeReachContents: false,
+		TypeReachUnstated: false,
+	} {
+		view := ViewProgramToFingerprint(new(compiler.Program), shapeOf, Traits{
+			Name:         "probe",
+			ProgramReads: ReadsOtherFiles,
+			TypeReach:    reach,
+		})
+		if shape, isHanded := view.FileShape(file); isHanded != wantsShape || (shape != "") != wantsShape {
+			test.Errorf("a rule whose reach is %q was handed %q, %t, want %t", reach, shape, isHanded, wantsShape)
+		}
+	}
+}
