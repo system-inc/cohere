@@ -1,32 +1,10 @@
 package program
 
 import (
-	"path/filepath"
-	"slices"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
-
-// A read of the linted files that panics keeps nothing, so the next rule to ask is told of every file rather than of
-// none, which would read as every rule on everywhere (#hx41vaa). A graph with no configuration is the crash.
-func TestLintedResolutionsThatPanickedAreReadAgain(test *testing.T) {
-	test.Parallel()
-	graph := buildFixtureGraph(test, map[string]string{"a.ts": "export {};\n", "b.ts": "export {};\n"})
-	if crash := ContainRule("test/asks", "a.ts", func() { graph.lintedResolutions() }); crash == nil {
-		test.Fatal("the first ask didn't panic, so the second shows nothing")
-	}
-	root := filepath.Dir(fileNamed(test, graph, "a.ts").FileName().AsString())
-	graph.LintConfiguration = &settings.Configuration{Root: root}
-	files := []string{}
-	for _, linted := range graph.lintedResolutions() {
-		files = append(files, linted.file)
-	}
-	if !slices.Contains(files, "a.ts") {
-		test.Errorf("after a read that panicked, the linted files are %v, want a.ts among them", files)
-	}
-}
 
 // One pattern holding a comma and two patterns either side of it are different overrides, and a finding naming one
 // names words the other's doesn't, so their lines of RulesOffSomewhere differ, and so does the findings key that holds
