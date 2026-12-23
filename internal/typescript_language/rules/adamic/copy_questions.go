@@ -218,26 +218,3 @@ func answerAgain(asked []byte, answers copyAnswers) (digest [sha256.Size]byte, i
 	}
 	return digest, true
 }
-
-// withNames is lists after the table of the names they use, as copyPartReader reads them back.
-func (writer *copyPartWriter) withNames(lists []byte) []byte {
-	encoded := binary.AppendUvarint(nil, uint64(len(writer.names)))
-	for _, name := range writer.names {
-		encoded = binary.AppendUvarint(encoded, uint64(len(name)))
-		encoded = append(encoded, name...)
-	}
-	return append(encoded, lists...)
-}
-
-// readNames reads the table withNames writes, which every later read of a name looks in.
-func (reader *copyPartReader) readNames() {
-	reader.each(func() {
-		length := reader.number()
-		if length > len(reader.rest) {
-			reader.failed = true
-			return
-		}
-		reader.names = append(reader.names, string(reader.rest[:length]))
-		reader.rest = reader.rest[length:]
-	})
-}
