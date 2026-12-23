@@ -66,6 +66,15 @@ Go code that assigns to a blank in parentheses, as `for key, (_) = range values`
 many Go rules read a package through panicked on it, so none of those rules ran on that package and the run said it was
 incomplete (#qca0fjc).
 
+A Go run checks every platform the project's files name, and takes the machine's own findings for a package wherever
+nothing it reads differs there. Some of what a package reads went unseen, so a finding or a compile error only another
+platform has could be lost, and the run passed (#ecravkb, #bsr23vm). It now sees what a type alias stands for, the type
+of a result nobody uses, the types a pointer leads to, where a value or a `nil` goes, what a `range` hands its
+variables, a generic alias's constraint, what an embedded type promotes, and every name a dot import brings in. And a
+package that names itself differently on one platform, as `package desktop` in `platform_windows.go` beside `package
+platform`, now gets that platform checked, where its file was listed as not built. A project may see findings and type
+errors for another platform that it never saw before. A cold run of cohere's own repository takes about 1.6% longer.
+
 A run keeps every project's cache in one folder, its root's `.cache/cohere`: the root's own there, and each
 project below it under `projects/<its path>`, cohere-swift's build scratch included, so no project of a mixed
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.
