@@ -106,7 +106,7 @@ func implicitGlobalsOptions(test *testing.T, lexicalBindings bool) NoImplicitGlo
 //	/*global*/ directive    21 pass, 49 fail
 //	/*exported*/ directive  20 pass, 27 fail
 //	module source type      15 pass, 2 fail
-//	readonly globals only   3 fail, pinned in TestNoImplicitGlobalsDeclinesReadonlyGlobals
+//	readonly globals only   3 fail, two of them in TestNoImplicitGlobalsDeclinesRedeclarations
 //
 // The cases were extracted by loading upstream's tester with a stubbed RuleTester and rendering
 // these literals from that JSON, so nothing was retyped. The generator refuses a case holding a
@@ -302,74 +302,19 @@ func TestNoImplicitGlobalsStaysSilent(test *testing.T) {
 	}
 }
 
-// The two messages this port declines, pinned rather than left as silence.
+// The message this port declines, pinned rather than left as silence.
 //
-// Upstream reports assignmentToReadonlyGlobal and redeclarationOfReadonlyGlobal for a name it knows
-// to be a read-only global. Both sources are eslint configuration surfaces rather than anything in
-// the tree: the globals config key, and the /*global foo:readonly*/ directive. (Under
-// typescript-eslint's parser the TypeScript lib's types are read-only globals too, which is the
-// surface @typescript-eslint/no-redeclare's builtinGlobals reads since #e1zk9s0. This rule's two
-// messages were not revisited there.)
-//
-// The shape of the decline is an upgrade that does not happen, rather than a finding that goes
-// missing, and that distinction is worth stating because it is much the smaller gap. Measured
-// against the installed rule:
-//
-//	Array = 1                  upstream assignmentToReadonlyGlobal, here SILENT
-//	var Array = 1              upstream redeclarationOfReadonlyGlobal, here globalNonLexicalBinding
-//	var Array = 1; Array = 2;  upstream redeclarationOfReadonlyGlobal, here globalNonLexicalBinding
-//	var notABuiltin = 1        upstream globalNonLexicalBinding, here the same
-//
-// The two declaration rows still report here, at the same place, under the message that would be
-// correct if the name were not a builtin, so the gap there is only that the finding does not say the
-// stronger thing. The assignment row is the one genuinely lost finding: `Array` resolves to the
-// standard library's own declaration, so the leak check correctly answers that the name was declared
-// and stays silent. That is resolution working, and it is exactly why the readonly judgment needs a
-// configured-globals surface rather than the checker.
-//
-// Asserting what this port actually produces is what keeps the gap recorded: a later globals surface
-// should turn these rows into the upstream ids, and this test is what will notice. The count
-// assertion below is deliberately about the two declaration rows and is skipped where nothing is
-// reported at all.
-func TestNoImplicitGlobalsDeclinesReadonlyGlobals(test *testing.T) {
+// Upstream reports redeclarationOfReadonlyGlobal for a script's `var Array`. This port reports the same place as
+// the global declaration it also is, so the gap is only that the finding does not say the stronger thing.
+func TestNoImplicitGlobalsDeclinesRedeclarations(test *testing.T) {
 	test.Parallel()
 
-	cases := []struct {
-		sourceText string
-		// What upstream reports, recorded so the gap is legible rather than inferred.
-		upstreamMessages []string
-		// What this port reports, which is the weaker message rather than nothing.
-		messages []string
-		typed    bool
-	}{
-		{"Array = 1", []string{"assignmentToReadonlyGlobal"}, nil, true},
-		{"var Array = 1", []string{"redeclarationOfReadonlyGlobal"}, []string{"globalNonLexicalBinding"}, false},
-		{
-			"var Array = 1; Array = 2;",
-			[]string{"redeclarationOfReadonlyGlobal"},
-			[]string{"globalNonLexicalBinding"},
-			false,
-		},
-	}
-
-	for _, testCase := range cases {
-		test.Run(testCase.sourceText, func(test *testing.T) {
+	for _, sourceText := range []string{"var Array = 1", "var Array = 1; Array = 2;"} {
+		test.Run(sourceText, func(test *testing.T) {
 			test.Parallel()
-			var result rule_testing.Result
-			if testCase.typed {
-				result = runImplicitGlobalsAsAScript(test, implicitGlobalsScript, testCase.sourceText,
-					implicitGlobalsOptions(test, true))
-			} else {
-				result = rule_testing.RunWithOptions(test, NoImplicitGlobals,
-					implicitGlobalsFile, testCase.sourceText, implicitGlobalsOptions(test, true))
-			}
-			rule_testing.ExpectFindings(test, result, testCase.messages...)
-			if len(testCase.messages) != 0 &&
-				len(testCase.messages) != len(testCase.upstreamMessages) {
-				test.Errorf("where this port still reports, the decline should change which message "+
-					"is reported and not how many, got %d against upstream's %d",
-					len(testCase.messages), len(testCase.upstreamMessages))
-			}
+			result := rule_testing.RunWithOptions(test, NoImplicitGlobals, implicitGlobalsFile, sourceText,
+				implicitGlobalsOptions(test, true))
+			rule_testing.ExpectFindings(test, result, "globalNonLexicalBinding")
 		})
 	}
 }

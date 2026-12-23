@@ -280,7 +280,9 @@ func TestNoGlobalAssignRequiresTheTypedHarness(test *testing.T) {
 	}
 }
 
-// The five upstream cases this port does not carry, and exactly what each would need.
+// The five upstream cases this port does not carry in a project with the language's library alone, and exactly
+// what each would need. With the DOM library `top = 0;` reports and `onload = 0;` does not, as upstream has them
+// (TestAWriteToAGlobalReportsUnlessTheTypesLetItBeSet).
 //
 // Not deleted, because a divergence nobody wrote down is indistinguishable from a bug. Each of these
 // is a real upstream case whose verdict turns on a configuration surface this tree does not have:
