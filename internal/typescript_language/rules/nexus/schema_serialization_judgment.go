@@ -256,7 +256,7 @@ func (judgment *schemaSerializationJudgment) checkWrite(node *ast.Node) {
 		})
 		return
 	}
-	reportReplacement(ruleContext, judgment.program, node, message, edit, call,
+	reportReplacement(ruleContext, judgment.program, node, message, []rule.Fix{edit}, call,
 		memberReturnTypes(typeChecker, typeChecker.GetTypeAtLocation(encoded.receiver), schemaSerializationSerialize),
 		schemaSerializationReplacements)
 }
