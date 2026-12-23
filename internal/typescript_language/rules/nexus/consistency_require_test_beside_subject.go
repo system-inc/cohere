@@ -38,7 +38,7 @@ var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 // the test (`tests/Run.ts` beside `tests/Run.Test.ts`), and never a subject either.
 //
 // It reads only where this file's own imports resolve, ReadsModuleResolution, and the project root the run hands it,
-// so the findings cache replays its verdict on the file's bytes and type fingerprint alone. A file of the test's stem
+// so the findings cache replays its verdict on the file's bytes and shape fingerprint alone. A file of the test's stem
 // beside its subject's folder that the test does not import is not read: the test tests what it imports, so it
 // belongs beside that.
 var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
