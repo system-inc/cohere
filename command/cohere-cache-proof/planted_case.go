@@ -61,6 +61,11 @@ type plantedCase struct {
 	// once in each program that checks it, so one program's count would hide what another's cache lacked. Zero for a
 	// case of one program, whose files say it.
 	types int
+	// moved are the files whose types the last earlier edit moves without writing them, `moved`, one path a line: each
+	// imports what that edit wrote, so its types are checked afresh before the planted edit too. They are named and not
+	// worked out, since in another case the importer is the very file whose old answer the cache has to hold. A case
+	// whose caches held every type without them fails, so the names can't outlive their reason.
+	moved []string
 	// language is the language of a case that is no TypeScript project, `language`: it gets none of the files a
 	// TypeScript case is given beside its own.
 	language string
@@ -141,13 +146,15 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 				return plantedCase{}, fmt.Errorf("%s has %q for types, which is a count of files", name, value)
 			}
 			read.types = count
+		case "moved":
+			read.moved = append(read.moved, value)
 		case "language":
 			read.language = value
 		case "environment":
 			read.environment = append(read.environment, value)
 		default:
 			return plantedCase{}, fmt.Errorf("%s has the setting %q, and in, still, open, shows, empty, types, "+
-				"language and environment are the ones there are", name, setting)
+				"moved, language and environment are the ones there are", name, setting)
 		}
 	}
 	if (len(read.open) > 0) != (len(read.shows) > 0) {
@@ -181,6 +188,14 @@ func readPlantedCase(name string, contents []byte) (plantedCase, error) {
 		}
 	}
 	read.earlier = len(earlier)
+	for _, moved := range read.moved {
+		if read.earlier == 0 || !slices.ContainsFunc(archive.Files, func(file txtar.File) bool {
+			return file.Name == "before/"+moved
+		}) {
+			return plantedCase{}, fmt.Errorf("%s says %s is moved, and that is a before/ file an earlier edit moves",
+				name, moved)
+		}
+	}
 	if edits == 0 {
 		return plantedCase{}, fmt.Errorf("%s plants no edit: it holds no after/ or removed/ file", name)
 	}
@@ -534,6 +549,7 @@ func (planted plantedCase) judgeEmpty(made *step, by road, before account) {
 //
 // The findings are asked about only where lint ran before the edit and after it, since otherwise the answer that moved
 // is a type error. They aren't asked about on one checker, where cohere keeps none and only the types can go stale.
+// A file the case says an earlier edit moved is let off for its types alone (plantedCase.moved).
 func (planted plantedCase) emptiness(by road, before account, after account) string {
 	if before.ReplayedWhole {
 		return ""
@@ -543,6 +559,11 @@ func (planted plantedCase) emptiness(by road, before account, after account) str
 		types = before.FilesInScope
 	}
 	typesHeld := max(untouched, planted.types)
+	if len(planted.moved) > 0 && types >= typesHeld {
+		return fmt.Sprintf("it says %s moved, and every type was held without that: take the line off",
+			strings.Join(planted.moved, " and "))
+	}
+	typesHeld -= len(planted.moved)
 	isFindingsRoad := planted.language != "" || !by.cold.singleThreaded
 	switch {
 	case types < typesHeld:
