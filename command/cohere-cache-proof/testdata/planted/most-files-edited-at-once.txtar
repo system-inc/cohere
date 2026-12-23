@@ -1,0 +1,27 @@
+One edit touches most files of the project, a type among them, and `Consumer.ts`, which it leaves alone, should no longer type-check.
+-- before/Consumer.ts --
+import type { LibraryInterface } from './Library';
+
+export function doubled(given: LibraryInterface): number {
+    return given.made;
+}
+-- before/Library.ts --
+export interface LibraryInterface {
+    made: number;
+}
+-- after/Library.ts --
+export interface LibraryInterface {
+    made: string;
+}
+-- after/UnrelatedBirch.ts --
+export const unrelatedBirch = 3;
+-- after/UnrelatedCedar.ts --
+export const unrelatedCedar = 3;
+-- after/UnrelatedDaisy.ts --
+export const unrelatedDaisy = 3;
+-- after/UnrelatedElder.ts --
+export const unrelatedElder = 3;
+-- after/UnrelatedFern.ts --
+export const unrelatedFern = 3;
+-- after/UnrelatedGrass.ts --
+export const unrelatedGrass = 3;
