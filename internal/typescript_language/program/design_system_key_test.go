@@ -1,8 +1,10 @@
 package program
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -70,6 +72,50 @@ func TestDesignSystemKeyDeclinesAMovedFileAndHoldsUntilAChange(test *testing.T) 
 	var unset *DesignSystemKey
 	if unset.stillHolds(PathAnchor{}) || (&DesignSystemKey{}).stillHolds(PathAnchor{}) {
 		test.Error("a missing or zero key holds, which would replay findings produced under no design system")
+	}
+}
+
+// Two keys join into one over both their reads, whatever order either read them in, and never when they disagree on
+// what is at a path: a finding made under one of them would then be kept under bytes it never saw (#p6en9km).
+func TestDesignSystemKeysJoinOnlyWhereTheyAgree(test *testing.T) {
+	test.Parallel()
+	read := func(path string, contents string) DesignSystemKeyRead {
+		if contents == "" {
+			return DesignSystemKeyRead{Path: path}
+		}
+		return DesignSystemKeyRead{Path: path, Present: true, Hash: sha256.Sum256([]byte(contents))}
+	}
+	keyOver := func(reads ...DesignSystemKeyRead) *DesignSystemKey {
+		key, agrees := designSystemKeyOver(reads)
+		if !agrees {
+			test.Fatalf("the reads %v disagree with one another, so no key is made to join", reads)
+		}
+		return key
+	}
+	both := keyOver(read("a.css", "one"), read("b.css", "two"), read("missing.css", ""))
+	for name, row := range map[string]struct {
+		first, second *DesignSystemKey
+		want          *DesignSystemKey
+	}{
+		"apart": {
+			first:  keyOver(read("missing.css", ""), read("b.css", "two")),
+			second: keyOver(read("a.css", "one")),
+			want:   both,
+		},
+		"one within the other": {first: keyOver(read("b.css", "two")), second: both, want: both},
+		"other bytes at a path": {
+			first:  keyOver(read("b.css", "three")),
+			second: both,
+		},
+		"a path there and missing": {
+			first:  keyOver(read("missing.css", "now here")),
+			second: both,
+		},
+	} {
+		joined, agrees := row.first.joinedWith(row.second)
+		if agrees != (row.want != nil) || !reflect.DeepEqual(joined, row.want) {
+			test.Errorf("%s: joined into %v, %t, want %v", name, joined, agrees, row.want)
+		}
 	}
 }
 

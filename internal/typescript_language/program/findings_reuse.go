@@ -152,9 +152,10 @@ func (reuse *FindingsReuse) Replayed() int {
 // this run's key. Files this run did not reach are dropped, so the cache never outgrows the tree.
 //
 // The design system is settled here, once the walks are done. Entries whose design-system rules ran this run
-// carry a zero fingerprint until now; they take this run's. Every other entry keeps the previous one, unless this run
-// loaded a design system that differs from it, and then its design-system findings are dropped from replay, since
-// which design system they saw can no longer be told (untoldDesignSystem).
+// carry a zero fingerprint until now; they take this run's, and so does an entry replayed under the previous one, which
+// this run's holds whole (settleDesignSystem). When a stylesheet moved while the run was going, the replayed entries'
+// design-system findings are dropped from replay, since which design system they saw can no longer be told
+// (untoldDesignSystem).
 func (reuse *FindingsReuse) Recorded() *LintCache {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
@@ -171,6 +172,8 @@ func (reuse *FindingsReuse) Recorded() *LintCache {
 			entry.DesignFingerprint = design.Fingerprint
 		case !keepReplayed:
 			entry.DesignFingerprint = untoldDesignSystem
+		case entry.DesignFingerprint == reuse.designFingerprint && design != nil:
+			entry.DesignFingerprint = design.Fingerprint
 		}
 		cache.Entries = append(cache.Entries, entry)
 	}
@@ -185,9 +188,14 @@ func (reuse *FindingsReuse) Recorded() *LintCache {
 // replayed design-system findings under the previous one may keep them.
 //
 // A run that loaded the design system keys its reads, unless a path moved under it, and then nothing it
-// produced is replayable. A run that never loaded it produced design-system findings that read no stylesheet,
-// true under any; it carries the previous key when that still held, so the entries that replayed under it
-// stay valid, and otherwise records the empty key.
+// produced is replayable. A run that replays most files judges few, and may read one stylesheet of the two a project
+// has, so its reads are joined with the previous key's when that still held: keyed on its own reads alone, the
+// replayed entries would be dropped, and every second run would judge every file by the design-system rules again
+// (#p6en9km). The two disagree on a path only when it moved while the run was going.
+//
+// A run that never loaded it produced design-system findings that read no stylesheet, true under any; it carries the
+// previous key when that still held, so the entries that replayed under it stay valid, and otherwise records the empty
+// key.
 func (reuse *FindingsReuse) settleDesignSystem() (key *DesignSystemKey, keepReplayed bool) {
 	zero := [sha256.Size]byte{}
 	if reuse.designLoaded {
@@ -195,7 +203,13 @@ func (reuse *FindingsReuse) settleDesignSystem() (key *DesignSystemKey, keepRepl
 		if !held {
 			return nil, false
 		}
-		return key, reuse.designFingerprint == zero || reuse.designFingerprint == key.Fingerprint
+		if reuse.designFingerprint == zero {
+			return key, true
+		}
+		if joined, agrees := key.joinedWith(reuse.previous.DesignSystem); agrees {
+			return joined, true
+		}
+		return key, false
 	}
 	if reuse.designFingerprint != zero {
 		return reuse.previous.DesignSystem, true
