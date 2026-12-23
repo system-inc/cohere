@@ -64,7 +64,8 @@ const slowFixNotice = 30 * time.Second
 // only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
 // with no program or no rules has nothing to judge.
 //
-// Mutates: invocation the rules that crashed on rewritten text are the run's, for its end to name (nameFixCrashes)
+// Mutates: invocation the crashes of the walk and of the passes after it are the run's, for its end to name
+// (nameFixCrashes)
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -160,6 +161,9 @@ func applyProposedFixes(
 	}
 
 	var result program.Result
+	crashes := &fixCrashes{}
+	// Once the guard is done too, since it asks the rules again about each file it leaves a fix out of.
+	defer func() { invocation.fixCrashes = slices.Concat(crashesFrom(result.Coverage), crashes.sorted()) }()
 	if len(projectFiles) > 0 {
 		walked, walkError := graph.Walk(callerContext, projectFiles, rules)
 		if walkError != nil {
@@ -404,9 +408,6 @@ func applyProposedFixes(
 	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	judged := &judgedFiles{files: map[string]edit.SettledFile{}}
-	crashes := &fixCrashes{}
-	// Once the guard is done too, since it asks the rules again about each file it leaves a fix out of.
-	defer func() { invocation.fixCrashes = crashes.sorted() }()
 	attempts := settleInParallel(fileNames, speculated, write, func() fileSettler {
 		relint := newRelinter(graph, rules, crashes.add).proposals
 		return fileSettler{

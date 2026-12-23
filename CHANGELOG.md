@@ -27,6 +27,10 @@ file with the cause, says it's a bug in cohere and not in your code, and exits 1
 as the rule `format`. A file in a folder whose format options are refused is a finding that gives the refusal. A file
 that doesn't parse is still left to the type check.
 
+`cohere --fix`, alone or with `--types`, names a rule that crashed on a file and exits 1 (#51yf0eg). It exited 0 and
+never said so, though that rule's fixes for the file were missing. A run that a type error stops before lint names the
+crash too.
+
 Swift types are checked on Xcode 26.6 (Swift 6.3) again. From 0.2.515, `cohere` in a Swift package there never ran the
 Swift compiler: it reported a type error at the package's own Package.swift, "the build server's build/initialize exited
 before answering: error: Build server requires --build-system swiftbuild", and exited 1, whatever the package held. The
