@@ -67,10 +67,7 @@ func (reach *packageReach) namesType(class *ast.Node, part *checker.Type) bool {
 // either copy, so what each depends on counts, which leaves the answer to no order the files loaded in.
 func (reach *packageReach) dependencyClosure(name string, directory string) (map[string]bool, bool) {
 	program := reach.copies.program
-	if reach.directories == nil {
-		// The list the fingerprint hashes the manifests of (prototypeMemberCopyFingerprint), so none is read unhashed.
-		reach.directories = rule.InstalledPackageDirectories(program)
-	}
+	directories := reach.installedDirectories()
 	reachable := map[string]bool{name: true, strings.TrimPrefix(name, "@types/"): true}
 	queue := []string{directory}
 	for len(queue) > 0 {
@@ -86,9 +83,29 @@ func (reach *packageReach) dependencyClosure(name string, directory string) (map
 					continue
 				}
 				reachable[named] = true
-				queue = append(queue, reach.directories[named]...)
+				queue = append(queue, directories[named]...)
 			}
 		}
 	}
 	return reachable, true
+}
+
+// installedDirectories is each installed package's directories, by its name: the list the fingerprint hashes the
+// manifests of (prototypeMemberCopyFingerprint), so none is read unhashed.
+func (reach *packageReach) installedDirectories() map[string][]string {
+	if reach.directories == nil {
+		reach.directories = rule.InstalledPackageDirectories(reach.copies.program)
+	}
+	return reach.directories
+}
+
+// directoryOf is where the package the index calls from is installed, and "" for one the program loads no file of,
+// whose manifest then can't be read.
+func (reach *packageReach) directoryOf(from flowPackage) string {
+	for _, directory := range reach.installedDirectories()[from.name] {
+		if rule.FingerprintPath(reach.copies.program, directory) == from.directory {
+			return directory
+		}
+	}
+	return ""
 }
