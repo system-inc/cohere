@@ -1,6 +1,10 @@
 package global_rename
 
-import "github.com/system-inc/cohere/internal/go_language/rename/workspace"
+import (
+	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
+)
 
 // platformGuards is what the platforms a plan loads say a rename would change with no identifier there to show it: an
 // encoder, a string or a directive that reads the old name in a file the host does not build. The proof under a
@@ -18,6 +22,10 @@ type platformGuards struct {
 	// unloaded is why a platform that builds a file the host does not could say nothing, since it did not load or no
 	// package type-checks there, or "" when each could.
 	unloaded string
+	// asked are the platforms whose load was read here.
+	asked map[workspace.Platform]bool
+	// typed are the files each platform's load type-checked, by absolute path, which the guards above answer for.
+	typed map[string]bool
 }
 
 func newPlatformGuards() *platformGuards {
@@ -25,11 +33,14 @@ func newPlatformGuards() *platformGuards {
 		refusals: map[Key]drop{},
 		fields:   map[Key][]platformReach{},
 		types:    map[Key][]platformReach{},
+		typed:    map[string]bool{},
+		asked:    map[workspace.Platform]bool{},
 	}
 }
 
 // read runs the guards over the tree as load's platform builds it and keeps what they find of renaming's candidates.
 func (guards *platformGuards) read(renaming *renaming, load *workspace.PlatformLoad) {
+	guards.asked[load.Platform] = true
 	if len(load.Clean.Roots) == 0 {
 		if guards.unloaded == "" {
 			guards.unloaded = "nothing type-checks as " + load.Platform.String()
@@ -37,6 +48,9 @@ func (guards *platformGuards) read(renaming *renaming, load *workspace.PlatformL
 		return
 	}
 	view, candidateOf := renaming.viewOf(load.Clean)
+	for filename := range view.variantsOfFile {
+		guards.typed[filepath.Clean(filename)] = true
+	}
 	built := " as " + load.Platform.String() + " builds it"
 	literals := view.scanStringLiterals()
 	directed := view.scanDirectives()

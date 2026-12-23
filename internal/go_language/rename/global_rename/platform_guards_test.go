@@ -103,6 +103,47 @@ func TestAReaderOnlyAnotherPlatformBuildsRefusesTheRename(test *testing.T) {
 			reason: []string{"json", "internal/log/log_windows.go:5"},
 		},
 		{
+			name: "a windows test encodes what its package holds and it never names",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/get/get.go": "package get\n\nimport \"fixture/internal/a\"\n\n" +
+					"func Record() a.Record { return a.Record{} }\n",
+				"internal/b/b.go": "package b\n\nimport \"fixture/internal/get\"\n\nvar held = get.Record()\n",
+				"internal/b/b_windows_test.go": "package b\n\nimport \"encoding/json\"\n\n" +
+					"var encoded, _ = json.Marshal(held)\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "internal/b/b_windows_test.go:5"},
+		},
+		{
+			name: "windows puts a record in what the host encodes",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/b/b.go": "package b\n\nimport \"encoding/json\"\n\ntype Envelope struct{ Payload any }\n\n" +
+					"var Held Envelope\n\nfunc Send() ([]byte, error) { return json.Marshal(Held) }\n",
+				"internal/b/b_windows.go": "package b\n\nimport \"fixture/internal/a\"\n\n" +
+					"func init() { Held.Payload = a.Record{} }\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "internal/b/b.go:9"},
+		},
+		{
+			name: "windows returns a record to what the host encodes",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/b/b.go": "package b\n\nimport \"encoding/json\"\n\n" +
+					"func Send() ([]byte, error) { return json.Marshal(payload()) }\n",
+				"internal/b/other.go": "//go:build !windows\n\npackage b\n\nfunc payload() any { return nil }\n",
+				"internal/b/payload_windows.go": "package b\n\nimport \"fixture/internal/a\"\n\n" +
+					"func payload() any { return a.Record{} }\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+			class:  "encoding guard",
+			reason: []string{"json", "internal/b/b.go:5"},
+		},
+		{
 			name: "a type's name is printed",
 			files: map[string]string{
 				"internal/a/a.go": "package a\n\ntype pageURL struct{}\n\nvar _ = pageURL{}\n",
@@ -146,6 +187,18 @@ func TestAReaderOnlyAnotherPlatformBuildsRefusesTheRename(test *testing.T) {
 			target: target{PackageSuffix: "internal/a", Name: "ReadURL", Kind: KindMethod, NewName: "ReadUrl"},
 			class:  "encoding guard",
 			reason: []string{"template", "internal/a/page_windows.go:8"},
+		},
+		{
+			name: "a type is asserted to have the method's new name, in a package that never names it",
+			files: map[string]string{
+				"internal/a/a.go": recordFile,
+				"internal/b/ask_windows.go": "package b\n\nfunc Ask(given any) bool {\n" +
+					"\t_, reads := given.(interface{ ReadUrl() string })\n\treturn reads\n}\n",
+				"internal/b/b.go": "package b\n",
+			},
+			target: target{PackageSuffix: "internal/a", Name: "ReadURL", Kind: KindMethod, NewName: "ReadUrl"},
+			class:  "interface satisfaction",
+			reason: []string{"start satisfying", "internal/b/ask_windows.go:4"},
 		},
 		{
 			name: "a type is asserted to have a method",
@@ -225,6 +278,31 @@ func TestAPlatformThatReadsNoNameRefusesNothing(test *testing.T) {
 	}
 }
 
+// A load of a platform is the whole tree again, so none is made to ask what reads a name when no file the host leaves
+// out could: one that reads nothing by name, and one whose json no value of the type can reach.
+func TestAPlatformIsNotLoadedToAskWhatNoFileThereCouldRead(test *testing.T) {
+	test.Parallel()
+	loaded := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\ntype Record struct{ OwnerID string }\n",
+		"internal/b/b.go": "package b\n\nimport (\n\t\"fixture/internal/a\"\n\t\"fixture/internal/lock\"\n)\n\n" +
+			"func Run() a.Record {\n\tlock.Lock()\n\treturn a.Record{}\n}\n",
+		"internal/lock/lock_other.go":   "//go:build !windows\n\npackage lock\n\nfunc Lock() {}\n",
+		"internal/lock/lock_windows.go": "package lock\n\nfunc Lock() {}\n",
+		"internal/watch/watch_plan9.go": "package watch\n\nfunc Watch(name string) string { return name }\n",
+		"internal/c/c.go":               "package c\n",
+		"internal/c/encode_openbsd.go": "package c\n\nimport \"encoding/json\"\n\n" +
+			"var encoded, _ = json.Marshal(\"c\")\n",
+	}).load(test)
+	loader, counts := countingLoader(loaded)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "OwnerID", Kind: KindField, NewName: "OwnerId"},
+	), Options{RequireSoundPlatforms: true, LoadPlatform: loader})
+	requireAccepted(test, result, 1)
+	if len(counts) != 0 {
+		test.Errorf("no file could read the field by name, and %v were loaded to ask", counts)
+	}
+}
+
 // A field only another platform's json reads gains the tag that keeps its key, as one the host's reads does.
 func TestAFieldAnotherPlatformEncodesIsTagged(test *testing.T) {
 	test.Parallel()
@@ -249,9 +327,12 @@ func TestAFieldAnotherPlatformEncodesIsTagged(test *testing.T) {
 func TestAPlatformThatSaysNothingRefusesWhatCouldBeReadThere(test *testing.T) {
 	test.Parallel()
 	loaded := newFixture(test, map[string]string{
-		"internal/a/a.go":              "package a\n\ntype Record struct{ OwnerID string }\n\nfunc ParseURL() {}\n",
-		"internal/c/encode_windows.go": "package c\n\nfunc Encode(given any) {}\n",
-		"internal/c/c.go":              "package c\n",
+		"internal/a/a.go": "package a\n\ntype Record struct{ OwnerID string }\n\nfunc ParseURL() {}\n",
+		"internal/c/c.go": "package c\n",
+		"internal/c/encode_windows.go": "package c\n\nimport \"encoding/json\"\n\n" +
+			"func Encode(given any) ([]byte, error) { return json.Marshal(given) }\n",
+		"cmd/show/main.go": "package main\n\n" +
+			"import (\n\t\"fixture/internal/a\"\n\t_ \"fixture/internal/c\"\n)\n\nfunc main() { _ = a.Record{} }\n",
 	}).load(test)
 	doesNotLoad := func(workspace.Platform, map[string][]byte) (*workspace.PlatformLoad, error) {
 		return nil, errors.New("planted")

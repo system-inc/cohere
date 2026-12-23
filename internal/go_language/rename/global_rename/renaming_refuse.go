@@ -20,12 +20,13 @@ import (
 // refuseUpfront applies every refusal that depends on one candidate alone. Locals need only the first few:
 // nothing outside their function can name them.
 func (renaming *renaming) refuseUpfront() {
-	outside := renaming.scanOutside()
+	outside := renaming.outside
 	literals := renaming.scanStringLiterals()
 	directed := renaming.scanDirectives()
 	unkeyed := renaming.scanUnkeyedReferences()
-	renaming.encoded = renaming.analyzeEncoding()
 	renaming.sourceReadingTests = renaming.scanSourceReadingTests()
+	renaming.readUntyped(outside)
+	bodyless := renaming.bodylessParameters()
 
 	for _, key := range renaming.sortedCandidateKeys() {
 		candidate := renaming.candidates[key]
@@ -52,7 +53,14 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "kind", "not a renamable declaration")
 			continue
 		}
+		if reason := renaming.assemblyRefusal(candidate, outside, bodyless); reason != "" {
+			renaming.reject(key, "named in a file outside the load", reason)
+			continue
+		}
 		if candidate.local {
+			if reason := renaming.sharedFileRefusal(key, outside); reason != "" {
+				renaming.reject(key, "file", reason)
+			}
 			continue
 		}
 		if !renaming.editableFiles[candidate.Position.Filename] {
@@ -76,6 +84,10 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "platform", reason)
 			continue
 		}
+		if reason := renaming.sharedFileRefusal(key, outside); reason != "" {
+			renaming.reject(key, "file", reason)
+			continue
+		}
 		if !renaming.packageVisible(candidate) {
 			// A constant or type declared in a function is seen by nothing outside it, so its capital exports
 			// nothing and may come or go: LS reads lineSeparator.
@@ -89,12 +101,25 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "exported outside the workspace", reason)
 			continue
 		}
+		if reason := renaming.unreadRefusal(outside); reason != "" {
+			renaming.reject(key, "named in a file outside the load", reason)
+			continue
+		}
+		if refused := renaming.untypedRefusal(candidate, outside); refused.reason != "" {
+			renaming.reject(key, refused.class, refused.reason)
+			continue
+		}
 		if reason := renaming.outsideRefusal(candidate, outside); reason != "" {
 			renaming.reject(key, "named in a file outside the load", reason)
 			continue
 		}
 		if reason := renaming.platformRefusal(candidate); reason != "" {
 			renaming.reject(key, "named in a file only another platform builds", reason)
+			continue
+		}
+		if reason := renaming.sharedFileRefusal(key, outside); reason != "" {
+			// Asked again now that its platform twins' files are known.
+			renaming.reject(key, "file", reason)
 			continue
 		}
 		if example := unkeyed[candidate.OldName]; example != "" {
@@ -222,8 +247,9 @@ func (renaming *renaming) outsideRefusal(candidate *candidate, outside *outsideF
 	}
 	refusal := func(relative string) string {
 		return fmt.Sprintf(
-			"the name appears in %s, which the load does not type-check (build-constrained or outside the packages)",
+			"the name appears in %s, %s",
 			relative,
+			renaming.untypedBecause(outside.files[relative]),
 		)
 	}
 	directory := filepath.Dir(candidate.Position.Filename)
@@ -262,14 +288,6 @@ func (renaming *renaming) outsideRefusal(candidate *candidate, outside *outsideF
 		return ""
 	default:
 		return refusal(files[0])
-	}
-	for _, file := range outside.files {
-		if samePackage(file) && file.spellings[candidate.NewName] > 0 {
-			return fmt.Sprintf(
-				"the new name appears in %s, a file of its own package that no load type-checks",
-				renaming.relative(file.filename),
-			)
-		}
 	}
 	var twinEdits []local_rename.Edit
 	for _, relative := range files {

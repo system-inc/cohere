@@ -5,47 +5,16 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
-
-// outsideFiles is what the Go files the load does not type-check can name. A file excluded by a build
-// constraint (a _windows.go file, a //go:build tag) belongs to a loaded package yet is never checked, so any
-// identifier in it may name a declaration a rename would move; so may a file outside every package (testdata,
-// the compiler submodule) that imports a workspace package.
-type outsideFiles struct {
-	// names maps an identifier name to the files outside the load that spell it, relative to the root. A
-	// selector on a package the file imports from outside the workspace, `runtime.GOOS`, spells that package's
-	// name, not ours, and is not counted.
-	names map[string][]string
-	// files describes each file whose identifiers were read, by its relative name.
-	files map[string]*outsideFile
-	// fileSet positions the files read.
-	fileSet *token.FileSet
-	// seenFrom maps a workspace package path to a file outside the load that imports it, directly or through
-	// other workspace packages, when that file's identifiers were not read.
-	seenFrom map[string]string
-	// scanned counts the files read.
-	scanned int
-}
-
-// outsideFile is what one file outside the load holds, enough to tell whether it can see a package-level name
-// and whether its only spellings of that name are declarations of its own.
-type outsideFile struct {
-	filename    string
-	directory   string
-	packageName string
-	imports     map[string]bool
-	// declarations maps a name to the identifiers of the file's top-level declarations of it, by kind.
-	declarations map[string][]outsideDeclaration
-	// spellings counts each name's identifiers in the file, declarations included.
-	spellings map[string]int
-}
 
 // outsideDeclaration is one top-level declaration in a file outside the load.
 type outsideDeclaration struct {
@@ -56,10 +25,17 @@ type outsideDeclaration struct {
 
 func (renaming *renaming) scanOutside() *outsideFiles {
 	outside := &outsideFiles{
-		names:    map[string][]string{},
-		files:    map[string]*outsideFile{},
-		seenFrom: map[string]string{},
+		names:     map[string][]string{},
+		files:     map[string]*outsideFile{},
+		seenFrom:  map[string]string{},
+		assembly:  map[string][]*assemblyFile{},
+		importsOf: map[string]map[string]bool{},
+		closures:  map[string]map[string]bool{},
+		links:     map[string][]string{},
 	}
+	modules := newModuleFolders(renaming)
+	// read are the files whose identifiers were read, before it is known which can reach the workspace.
+	var read []*outsideFile
 	loaded := map[string]bool{}
 	ignored := map[string]bool{}
 	for _, rootsPackage := range renaming.roots {
@@ -95,11 +71,9 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			}
 		}
 		outside.scanned++
-		importsWorkspace := false
 		for _, spec := range file.Imports {
 			path, unquoteError := strconv.Unquote(spec.Path.Value)
 			if unquoteError == nil && renaming.workspacePaths[path] {
-				importsWorkspace = true
 				if !identifiers {
 					if _, recorded := directImporters[path]; !recorded {
 						directImporters[path] = renaming.relative(filename)
@@ -107,15 +81,17 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 				}
 			}
 		}
-		if !identifiers || (!importsWorkspace && !ignored[filename]) {
+		if !identifiers {
 			return
 		}
 		relative := renaming.relative(filename)
 		described := &outsideFile{
-			filename: filename, directory: filepath.Dir(filename), packageName: file.Name.Name,
+			filename: filename, relative: relative, directory: filepath.Dir(filename), packageName: file.Name.Name,
 			imports: map[string]bool{}, declarations: map[string][]outsideDeclaration{}, spellings: map[string]int{},
+			literals: map[string]bool{}, linknames: map[string]bool{}, unpackaged: isUnpackaged(relative),
 		}
-		outside.files[relative] = described
+		described.packagePath, described.module = modules.of(described.directory)
+		read = append(read, described)
 		foreignPackageNames := map[string]bool{}
 		for _, spec := range file.Imports {
 			path, unquoteError := strconv.Unquote(spec.Path.Value)
@@ -186,18 +162,17 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			if !isIdentifier || foreignSelections[identifier] {
 				return true
 			}
-			if described.spellings[identifier.Name] == 0 {
-				outside.names[identifier.Name] = append(outside.names[identifier.Name], relative)
-			}
 			described.spellings[identifier.Name]++
 			return true
 		})
+		described.readText(file)
 	}
 
 	root := renaming.workspace.Root
 	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
+			outside.noteUnread(renaming.relative(path), pathError)
 			return nil
 		}
 		if entry.IsDir() {
@@ -207,8 +182,23 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			}
 			return nil
 		}
+		if isAssembly(path) {
+			assembly, readError := readAssembly(path, renaming.relative(path))
+			if readError != nil {
+				outside.noteUnread(renaming.relative(path), readError)
+				return nil
+			}
+			directory := filepath.Dir(path)
+			outside.assembly[directory] = append(outside.assembly[directory], assembly)
+			return nil
+		}
 		if !strings.HasSuffix(path, ".go") {
 			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			if target, resolveError := filepath.EvalSymlinks(path); resolveError == nil {
+				outside.links[target] = append(outside.links[target], renaming.relative(path))
+			}
 		}
 		readFile(filepath.Clean(path), true)
 		return nil
@@ -245,10 +235,30 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 	}
 
 	// A package imported from outside makes everything it imports visible there too.
-	importsOf := map[string][]string{}
 	for _, rootsPackage := range renaming.roots {
 		for path := range rootsPackage.Imports {
-			importsOf[rootsPackage.PkgPath] = append(importsOf[rootsPackage.PkgPath], path)
+			outside.addImport(rootsPackage.PkgPath, path)
+		}
+	}
+	for _, described := range read {
+		for path := range described.imports {
+			// A test's imports are its own: nothing that imports the package sees them.
+			if described.packagePath != "" && !described.isTest() {
+				outside.addImport(described.packagePath, path)
+			}
+		}
+	}
+	for _, described := range read {
+		// A file of the workspace's own packages is kept whatever it imports, since a value reaches it as an interface
+		// from code that names the type. One no package pattern matches, or in a module the workspace does not use, can
+		// name what is ours only by importing it, directly or through a package of its own.
+		if !ignored[described.filename] && (described.unpackaged || described.module != "") &&
+			!outside.reachesAny(described, renaming.workspacePaths) {
+			continue
+		}
+		outside.files[described.relative] = described
+		for name := range described.spellings {
+			outside.names[name] = append(outside.names[name], described.relative)
 		}
 	}
 	paths := make([]string, 0, len(directImporters))
@@ -265,7 +275,7 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 				continue
 			}
 			outside.seenFrom[current] = directImporters[path]
-			pending = append(pending, importsOf[current]...)
+			pending = slices.AppendSeq(pending, maps.Keys(outside.importsOf[current]))
 		}
 	}
 	for name := range outside.names {

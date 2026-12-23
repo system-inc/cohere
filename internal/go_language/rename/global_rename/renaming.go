@@ -137,6 +137,8 @@ type renaming struct {
 	tagEdits map[Key][]local_rename.Edit
 	// platforms is what the files only another platform builds name, read with types under that platform.
 	platforms *platformReading
+	// outside is what the files the host's load does not hold can name and read.
+	outside *outsideFiles
 	// guards is what those platforms' loads say a rename would change that no identifier there shows.
 	guards *platformGuards
 	// unbuilt is, under HostOnly, each directory of a root package holding a Go file the host does not build, with
@@ -160,7 +162,10 @@ func Plan(loaded *workspace.Workspace, proposals []Proposal, options Options) *R
 	renaming.addImpliedImplementations()
 	renaming.addImpliedEmbeddedFields()
 	renaming.indexSites()
-	// The platforms are read once the sites are known, so only a platform whose files a candidate reaches is loaded.
+	renaming.outside = renaming.scanOutside()
+	renaming.encoded = renaming.analyzeEncoding()
+	// The platforms are read once the sites are known, and what the files no load holds can read, so only a platform
+	// whose files a candidate reaches, or could be read by name in, is loaded.
 	if options.HostOnly {
 		renaming.unbuilt = renaming.unbuiltDirectories()
 	} else {
@@ -920,14 +925,7 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 	}
 	sortedUnbuilt(renaming.unbuiltFiles)
 	// guarded are the platforms asked only what reads a candidate's name, for a file no candidate is known to reach.
-	guarded := map[workspace.Platform]bool{}
-	if renaming.anyReadByName() {
-		for _, filename := range renaming.unbuiltUnderRoot(hostBuilt) {
-			if platform, builds := workspace.PlatformFor(filename); builds {
-				guarded[platform] = true
-			}
-		}
-	}
+	guarded := renaming.platformsReadingNames(needed)
 	for _, relative := range sortedNames(unbuilt) {
 		renaming.result.Notes = append(
 			renaming.result.Notes,
