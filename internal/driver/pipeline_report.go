@@ -146,7 +146,7 @@ type pipelineReport struct {
 	cacheOff bool
 
 	// cacheOffDetail is what `--no-cache` kept this run from, said after it; empty is the TypeScript pipeline's
-	// cache table and incremental build info. A child run says what the child keeps instead.
+	// cache table. A child run says what the child keeps instead.
 	cacheOffDetail string
 
 	// rootNote says which project was checked when that is not the directory the run started in.
@@ -409,7 +409,7 @@ func (report *pipelineReport) Write(out *bufio.Writer) {
 	if report.cacheOff {
 		detail := report.cacheOffDetail
 		if detail == "" {
-			detail = "nothing was read from or written to this project's cache table or its incremental build info"
+			detail = "nothing was read from or written to this project's cache table"
 		}
 		if reason := report.invocation.cachesOffReason; reason != "" {
 			fmt.Fprintf(out,

@@ -283,13 +283,7 @@ func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) 
 		checked.trial = slot.types.Trial()
 		caches = &programCaches{types: checked.trial}
 	}
-	checked.check = startTypeCheck(
-		guard.invocation,
-		guard.callerContext,
-		built,
-		program.BuildInformationStore{},
-		caches,
-	)
+	checked.check = startTypeCheck(guard.callerContext, built, caches)
 	checked.check.wait()
 	return checked, nil
 }

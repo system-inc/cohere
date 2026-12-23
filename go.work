@@ -13,7 +13,6 @@ use (
 	./libraries/typescript_shim/compiler
 	./libraries/typescript_shim/core
 	./libraries/typescript_shim/format
-	./libraries/typescript_shim/incremental
 	./libraries/typescript_shim/locale
 	./libraries/typescript_shim/parser
 	./libraries/typescript_shim/scanner
