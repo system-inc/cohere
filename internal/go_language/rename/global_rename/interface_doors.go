@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/intermediate_representation"
 
 	"golang.org/x/tools/go/packages"
@@ -70,14 +69,10 @@ func readInterfaceDoors(renaming *renaming) *interfaceDoors {
 		})
 	}
 	group.Wait()
-	// Each type is spelled once, rather than at every comparison: a package and its test variant hold the same doors.
-	bounded.ForEach(len(doors.doors), false, func(index int) {
-		doors.doors[index].spelled = types.TypeString(doors.doors[index].goType, nil)
-	})
-	// In source order, so the door a reason names is the same one every run.
+	// In source order, so the door a reason names is the same one every run. A reason names a door by its place and
+	// what happens there, so two types at one place read alike in either order.
 	slices.SortFunc(doors.doors, func(left, right interfaceDoor) int {
-		return cmp.Or(cmp.Compare(left.where, right.where), cmp.Compare(left.how, right.how),
-			cmp.Compare(left.spelled, right.spelled))
+		return cmp.Or(cmp.Compare(left.where, right.where), cmp.Compare(left.how, right.how))
 	})
 	visited := map[types.Type]bool{}
 	for _, door := range doors.doors {

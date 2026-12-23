@@ -613,6 +613,27 @@ func Wrap(program a.Program) []a.Program { return []a.Program{counting{program},
 	return files
 }
 
+// A rename that would make a type start satisfying a dependency's interface is refused where the two meet only in a
+// third package, though each is read first for another: what a package adds to what a root sees is read once and given
+// to every root that imports it.
+func TestARenameThatSatisfiesAnInterfaceMetInAThirdPackageIsRefused(test *testing.T) {
+	test.Parallel()
+	fixture := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\ntype Account struct{}\n\nfunc (Account) Str() string { return \"\" }\n",
+		"internal/b/b.go": "package b\n\nimport \"fmt\"\n\nfunc Print() { fmt.Println() }\n",
+		"internal/c/c.go": "package c\n\nimport (\n\t\"fmt\"\n\n\t\"fixture/internal/a\"\n)\n\n" +
+			"func Print(account a.Account) { fmt.Println(account.Str()) }\n",
+	})
+	loaded := fixture.load(test)
+	result := Plan(loaded, propose(
+		test,
+		loaded,
+		target{PackageSuffix: "internal/a", Name: "Str", Kind: KindMethod, Owner: "Account", NewName: "String"},
+	), Options{RenameUnproven: true})
+	requireRefused(test, result, "Str", "interface satisfaction")
+	requireModelClean(test, result)
+}
+
 // An interface's method renamed without the override of a type embedding it would leave the type satisfying
 // the interface through the embedded method, so a call through the interface would skip the override: refused.
 // The override is the only implementation, since a plain one would stop satisfying the interface and be refused
