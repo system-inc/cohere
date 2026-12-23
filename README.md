@@ -339,7 +339,7 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
   🔷 the type check, 👑 lint.
 - `--json` prints newline-delimited JSON, one object per line, each with a `kind`: `finding`, `fixed`,
   `formatted`, `crash`, and a `summary` last. A finding's `suggestions` are the repairs its rule offers and cohere never
-  applies.
+  applies. A finding about a folder's name has no `line` or `column`.
   [schema/CohereOutput.schema.json](schema/CohereOutput.schema.json) describes every field. Read `--json`
   rather than the human view, whose layout can change.
 
