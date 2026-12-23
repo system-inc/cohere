@@ -38,8 +38,8 @@ import (
 // nothing outside can read would save 465 file checks of 88,959, over 60 commits of each of two large applications,
 // and every rule tried for which bodies those are let a stale answer through (#qbqfw0w).
 //
-// A rule can reach a plain comment in another file only by reading that file's text, which the guard counts as reading
-// into a body (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). Positions are not in a shape either: a comment moves
+// A rule can reach a plain comment in another file only by reading that file's text, which the guard refuses a rule
+// keyed on shapes (TestRulesClaimShapesOnlyWhereTheScanAllowsIt). Positions are not in a shape either: a comment moves
 // every declaration below it, and leaves their order in the file.
 
 // FileShape is one file's recorded shape, with the version of the bytes it was computed from. Syntax is the shape
@@ -110,7 +110,7 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 	if sourceFile.IsDeclarationFile || ast.IsJsonSourceFile(sourceFile) {
 		return syntaxDefinition + FileVersion(sourceFile.Text())
 	}
-	text, columns := reducedText(sourceFile)
+	text, columns := reducedText(sourceFile, "")
 	return syntaxDefinition + FileVersion(fmt.Sprintf("%v\x00%s", columns, text))
 }
 
@@ -122,11 +122,21 @@ func syntaxVersion(sourceFile *ast.SourceFile) string {
 //
 // It reads the flags of the file's nodes, so it is not to be called while something may be binding the file.
 func SyntaxText(sourceFile *ast.SourceFile) string {
-	text, _ := reducedText(sourceFile)
+	text, _ := reducedText(sourceFile, "")
 	return text
 }
 
-// reducedText is a file's SyntaxText, and the column of each doc comment whose words depend on it (docCommentColumn).
+// PaddedSyntaxText is a file's SyntaxText with comment, a plain one that holds no line break, in every stretch its
+// separators stand for. It has the file's own SyntaxText, and the same shape but where a doc comment moved sideways,
+// while every node after the first gap sits somewhere else and is longer by what is inside it. A rule that reads where
+// another file's nodes sit, or how long they are, answers differently.
+func PaddedSyntaxText(sourceFile *ast.SourceFile, comment string) string {
+	text, _ := reducedText(sourceFile, comment)
+	return text
+}
+
+// reducedText is a file's SyntaxText, padded with a comment when one is given (PaddedSyntaxText), and the column of
+// each doc comment whose words depend on it (docCommentColumn).
 //
 // Trivia is found from the parse, never by scanning the text on its own: each node's leading trivia runs from its
 // full start to its first token, which the parser fixed, so a regular expression or a string holding "//" cannot be
@@ -137,7 +147,7 @@ func SyntaxText(sourceFile *ast.SourceFile) string {
 //
 // The compiler prints a declaration's name as its file spells it, comments and spacing included, so whatever can be one
 // and is more than a token is kept as written inside (isSpelledOutName).
-func reducedText(sourceFile *ast.SourceFile) (string, []int) {
+func reducedText(sourceFile *ast.SourceFile, padding string) (string, []int) {
 	text := sourceFile.Text()
 	var syntax strings.Builder
 	columns := []int{}
@@ -155,7 +165,7 @@ func reducedText(sourceFile *ast.SourceFile) (string, []int) {
 		if start := node.Pos(); start >= kept && node.Kind != ast.KindJsxText {
 			if tokenStart := scanner.SkipTrivia(text, start); tokenStart > start && tokenStart <= len(text) {
 				syntax.WriteString(text[kept:start])
-				trivia, docColumns := keptTrivia(text, start, tokenStart)
+				trivia, docColumns := keptTrivia(text, start, tokenStart, padding)
 				syntax.WriteString(trivia)
 				columns = append(columns, docColumns...)
 				kept = tokenStart
@@ -213,7 +223,7 @@ func strongerSeparator(first string, second string) string {
 // The stretch is walked here rather than through the scanner's comment ranges, which follow the language's
 // convention that a comment on the same line as the token before it belongs to that token, and so never
 // list it. The stretch is known to be trivia, from the parse, so walking it alone is safe.
-func keptTrivia(text string, start int, end int) (string, []int) {
+func keptTrivia(text string, start int, end int, padding string) (string, []int) {
 	var trivia strings.Builder
 	columns := []int{}
 	separator := triviaSeparatorless
@@ -250,7 +260,7 @@ func keptTrivia(text string, start int, end int) (string, []int) {
 		switch {
 		case isReadableComment(comment):
 			if start > 0 || trivia.Len() > 0 {
-				trivia.WriteString(separator)
+				trivia.WriteString(padded(separator, padding))
 			}
 			trivia.WriteString(comment)
 			if column, matters := docCommentColumn(text, position, comment); matters {
@@ -265,9 +275,19 @@ func keptTrivia(text string, start int, end int) (string, []int) {
 		position += len(comment)
 	}
 	if end < len(text) && (start > 0 || trivia.Len() > 0) {
-		trivia.WriteString(separator)
+		trivia.WriteString(padded(separator, padding))
 	}
 	return trivia.String(), columns
+}
+
+// padded is separator with a plain comment beside it, which keptTrivia reduces to the same separator: between two of
+// it, so what follows a line break still starts its line. Where nothing separates two tokens nothing is put between
+// them.
+func padded(separator string, comment string) string {
+	if comment == "" || separator == triviaSeparatorless {
+		return separator
+	}
+	return separator + comment + separator
 }
 
 // docCommentColumn is where on its line a comment starts, and whether that changes what the compiler takes its words to

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -18,13 +19,15 @@ import (
 //
 // A rule that claims TypeReachShapes has its findings replayed while the shapes of the files it imports are
 // unchanged, and a shape leaves out plain comments, spacing and where anything sits. So a finding that turns on
-// one of those in another file is stale on a cached run. The fixture is run three times more, each a program a
+// one of those in another file is stale on a cached run. The fixture is run four times more, each a program a
 // cached run would take for the first:
 //
 //   - every other file is reduced to exactly what its shape holds (program.SyntaxText), so a rule reading
 //     another file's plain comments or spacing answers differently;
 //   - every other file gets a plain comment above it, longer than the whole fixture, so everything in them
 //     sits further down than anything in the subject;
+//   - every other file gets a plain comment in every gap between its nodes (program.PaddedSyntaxText), so a rule
+//     reading how long a node of another file is, or how far apart two are, answers differently;
 //   - the subject gets that comment instead, so everything in it sits further down than anything in them.
 //
 // A rule that compares places across files answers one of the last two differently, whichever way round the
@@ -55,7 +58,11 @@ func shapesClaimBreach(
 		return ""
 	}
 
-	writtenShapes, syntaxOf := shapesOf(written), syntaxTexts(written)
+	writtenShapes := shapesOf(written)
+	syntaxOf := syntaxTexts(written, program.SyntaxText)
+	paddedOf := syntaxTexts(written, func(sourceFile *ast.SourceFile) string {
+		return program.PaddedSyntaxText(sourceFile, "/* A plain comment, which no shape holds. */")
+	})
 	runWithOthers := func(edit func(name string, text string) string) fixtureRun {
 		edited := maps.Clone(files)
 		for name, text := range others {
@@ -75,12 +82,15 @@ func shapesClaimBreach(
 	}
 
 	want := findingLines(written, 0)
-	reduced := runWithOthers(func(name string, text string) string {
-		if syntax, isInProgram := syntaxOf[filepath.ToSlash(name)]; isInProgram {
-			return syntax
+	heldBy := func(texts map[string]string) func(name string, text string) string {
+		return func(name string, text string) string {
+			if held, isInProgram := texts[filepath.ToSlash(name)]; isInProgram {
+				return held
+			}
+			return text
 		}
-		return text
-	})
+	}
+	reduced := runWithOthers(heldBy(syntaxOf))
 	if got := findingLines(reduced, 0); got != want {
 		return fmt.Sprintf("it reads another file's plain comments or spacing: reducing the other files to what "+
 			"their shapes hold changed what it found.\nas written:\n%s\nreduced:\n%s", want, got)
@@ -90,7 +100,12 @@ func shapesClaimBreach(
 		return fmt.Sprintf("it reads where something sits in another file, or that file's text: a plain comment "+
 			"above the other files changed what it found.\nas written:\n%s\nwith the comment:\n%s", want, got)
 	}
-	// A subject that can't open with a comment has only the first two to be judged by.
+	padded := runWithOthers(heldBy(paddedOf))
+	if got := findingLines(padded, 0); got != want {
+		return fmt.Sprintf("it reads how long something in another file is, or how far apart two things are: plain "+
+			"comments between the other files' nodes changed what it found.\nas written:\n%s\npadded:\n%s", want, got)
+	}
+	// A subject that can't open with a comment has only the first three to be judged by.
 	if !takesAComment(subjectFileName, files[subjectFileName]) {
 		return ""
 	}
@@ -114,12 +129,12 @@ func shapesOf(run fixtureRun) map[string]string {
 	return shapes
 }
 
-// syntaxTexts is each file of a run's program reduced to what its shape holds, by the name the fixture gives it. It
-// reads what binding a file writes, so it is called once the run's checker has bound them all.
-func syntaxTexts(run fixtureRun) map[string]string {
+// syntaxTexts is what textOf makes of each file of a run's program, by the name the fixture gives it. textOf reads
+// what binding a file writes, so it is called once the run's checker has bound them all.
+func syntaxTexts(run fixtureRun, textOf func(sourceFile *ast.SourceFile) string) map[string]string {
 	texts := map[string]string{}
 	for _, sourceFile := range run.graph.ProjectFiles() {
-		texts[fixtureName(run, sourceFile.FileName().AsString())] = program.SyntaxText(sourceFile)
+		texts[fixtureName(run, sourceFile.FileName().AsString())] = textOf(sourceFile)
 	}
 	return texts
 }
