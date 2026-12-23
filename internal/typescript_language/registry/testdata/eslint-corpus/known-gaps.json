@@ -676,7 +676,6 @@
     "no-global-assign": {
         "0166882072a3": "missing",
         "41524933dba4": "missing",
-        "7ccd679e7386": "extra",
         "85c822367e27": "missing",
         "cc184c750870": "missing",
         "f5c55b0fb158": "globals"
@@ -730,7 +729,6 @@
         "70b0f3b267cb": "missing",
         "760ec89d2d0d": "id",
         "7b56da1a92ec": "id",
-        "7de1533766cc": "missing",
         "7ea6d4c2aa72": "missing",
         "808572f12b50": "extra",
         "820157dc76ae": "missing",
@@ -748,7 +746,6 @@
         "91c4102103f9": "missing",
         "922ad8258eb0": "extra",
         "9278caa844ed": "id",
-        "94eda3495984": "missing",
         "99b068f9d62d": "extra",
         "9a57b8fe377a": "extra",
         "a06b631c8235": "missing",
