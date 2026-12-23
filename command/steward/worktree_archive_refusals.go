@@ -260,8 +260,13 @@ func checkNothingStagedAlone(directory string) error {
 	return nil
 }
 
-// checkIgnoredAreCaches refuses a checkout holding a file git ignores that isn't one of unarchivedCaches: no archive
-// holds it, and the removal would take it.
+// checkIgnoredAreCaches refuses a checkout holding a file git ignores that isn't one of unarchivedCaches: it shows in
+// no status, no archive holds it, and the removal would take it. Every way out asks it, where the checkout stands and
+// in the last look, and says the first such file, how many there are, and what deletes it.
+//
+// git lists an ignored folder by its name without going into it, so what it costs is reading the tree and not what a
+// cache holds: up to seconds on a tree nothing has read yet, and 0.1 to 0.9 s once a status has. So it is asked last,
+// of a checkout the status and every other check has let go.
 func checkIgnoredAreCaches(directory string) error {
 	list := []string{"ls-files", "--others", "--ignored", "--exclude-standard", "-z"}
 	// Folders first, whole, so a cache's hundred thousand files aren't listed.
@@ -269,6 +274,7 @@ func checkIgnoredAreCaches(directory string) error {
 	if ignoredError != nil {
 		return ignoredError
 	}
+	held := []string{}
 	for _, listed := range ignored {
 		if inUnarchivedCache(listed) {
 			continue
@@ -283,9 +289,31 @@ func checkIgnoredAreCaches(directory string) error {
 		}
 		for _, file := range files {
 			if !inUnarchivedCache(file) {
-				return fmt.Errorf("it holds %s, which git ignores, so no archive would hold it; delete it or "+
-					"commit it", file)
+				held = append(held, file)
 			}
+		}
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	// git lists a folder holding nothing but ignored files, and each file in it as well.
+	slices.Sort(held)
+	held = slices.Compact(held)
+	what := held[0] + ", which git ignores, so it shows in no status and in no archive"
+	if len(held) > 1 {
+		what = fmt.Sprintf("%d files git ignores, first %s, which show in no status and in no archive", len(held),
+			held[0])
+	}
+	return fmt.Errorf("it holds %s; move it out, or delete it with rm %s", what,
+		shellQuoted(filepath.Join(directory, filepath.FromSlash(held[0]))))
+}
+
+// checkIgnoredIn is checkIgnoredAreCaches for each of checkouts, by its place beneath path: a worktree and its own
+// copies of submodules, or those copies alone.
+func checkIgnoredIn(path string, checkouts []registeredCheckout) error {
+	for _, checkout := range checkouts {
+		if ignoredError := checkIgnoredAreCaches(filepath.Join(path, checkout.place)); ignoredError != nil {
+			return ignoredError
 		}
 	}
 	return nil

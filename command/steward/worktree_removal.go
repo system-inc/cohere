@@ -199,6 +199,20 @@ func (removal worktreeRemoval) lastLook(moved string, stood string) (error, erro
 // standing in it isn't seen, nor one of another account, and what it writes through what it holds goes with the
 // worktree.
 //
+// Most who edit a worktree stand elsewhere and write by its whole path, so they are never seen here, and what they save
+// is kept otherwise. Saved and not committed, it shows in git's status, and committed and not landed, the commit shows:
+// a retirement and `remove` refuse either, and an archive holds both. Committed and landed, origin/main holds it, so
+// nothing is lost with the worktree. A make's retirement waits worktreeIdleAfter as well, counted from git's own files
+// and steward's marker, which a commit touches and a save alone doesn't. `remove`, asked for by name, doesn't wait.
+//
+// After the rename a write by the old path fails, or makes a new folder there, which no removal touches. A worktree
+// that is to go back then finds its place taken, and stays whole where it is, named by every steward until somebody
+// makes room.
+//
+// A file git ignores shows in no status, so it is asked for by itself (checkIgnoredAreCaches): one that isn't a cache
+// keeps its worktree on every way out, asked where the worktree stands and again in the last look, so one saved while
+// the first checks ran is found.
+//
 // Where it can't be told who stands where, a worktree that needsTold stands: an archive's, which holds somebody's
 // draft. Any other is landed, clean and out of its place by then, and on a machine that never tells (errorPlacesHidden)
 // keeping it would keep every one, until the ceiling stopped the makes: there it goes, saying it wasn't asked. On one
@@ -619,7 +633,8 @@ func takeOutCopy(repository string, worktree string, directory string, link proj
 }
 
 // copyHoldsNothing is why the copy of link's submodule at directory may hold something of somebody's: a change, a head
-// that isn't its pin, or a file git was told to pass by. It is nil when it holds nothing.
+// that isn't its pin, a file git was told to pass by, or one it ignores that isn't a cache. It is nil when it holds
+// nothing.
 func copyHoldsNothing(directory string, link project.Gitlink) error {
 	changes, statusError := gitOutput(directory, "--no-optional-locks", "status", "--porcelain")
 	if statusError != nil {
@@ -635,7 +650,10 @@ func copyHoldsNothing(directory string, link project.Gitlink) error {
 	if head != link.Pin {
 		return fmt.Errorf("%s is at %s, not its pin %s", directory, shortCommit(head), shortCommit(link.Pin))
 	}
-	return checkNothingPassedBy(directory)
+	if passedByError := checkNothingPassedBy(directory); passedByError != nil {
+		return passedByError
+	}
+	return checkIgnoredAreCaches(directory)
 }
 
 // finishCopy finishes taking out a submodule's own copy, whole at moved in attempt, when it holds nothing now either,

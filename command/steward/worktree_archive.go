@@ -48,8 +48,9 @@ import (
 //  8. Take it out in one step, its own copies of submodules with it (takeOutWorktree, worktreeRemoval). Once it is out
 //     of its place, where nobody reaches it by its path, ask again whether a program stands in it, and then look at it
 //     a last time (stillAsArchived): each head, the mode and bytes of every untracked file, that no other is there, the
-//     patch, and that git was told to pass nothing by. A program in it, one that can't be asked, or anything that isn't
-//     as archived puts it back whole, and the archive stays too. Only then is it deleted.
+//     patch, that git was told to pass nothing by, and that it ignores none but caches. A program in it, one that can't
+//     be asked, or anything that isn't as archived puts it back whole, and the archive stays too. Only then is it
+//     deleted.
 //
 // An archive leaves out what git ignores in the caches (unarchivedCaches), and two things more. A commit that only a
 // reflog names, one amended or reset away, isn't in it, and is lost once git lets go of it. And a program that holds a
