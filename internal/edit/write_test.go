@@ -72,13 +72,14 @@ func TestConcurrentReadersNeverSeeAPartialFile(test *testing.T) {
 
 	// Rewrite repeatedly while the readers run, alternating so both directions are exercised.
 	for round := range 40 {
-		body := newBody
+		held, body := oldBody, newBody
 		if round%2 == 1 {
-			body = oldBody
+			held, body = newBody, oldBody
 		}
 		if writeAtomicallyError := WriteAtomically(
 			rootOf(test, fileName),
 			fileName,
+			held,
 			body,
 		); writeAtomicallyError != nil {
 			close(stop)
@@ -155,7 +156,7 @@ func TestTemporaryFileIsCreatedBesideTheTarget(test *testing.T) {
 		test.Fatal(writeError)
 	}
 
-	writeAtomicallyError := WriteAtomically(rootOf(test, fileName), fileName, "const a = 2;\n")
+	writeAtomicallyError := WriteAtomically(rootOf(test, fileName), fileName, original, "const a = 2;\n")
 	if writeAtomicallyError == nil {
 		test.Fatal("the write succeeded though its temp file's name is too long, so no temp file was beside the target")
 	}
@@ -187,6 +188,7 @@ func TestNoTemporaryFileSurvivesAWrite(test *testing.T) {
 	if writeAtomicallyError := WriteAtomically(
 		rootOf(test, fileName),
 		fileName,
+		"const a = 1;\n",
 		"const a = 2;\n",
 	); writeAtomicallyError != nil {
 		test.Fatal(writeAtomicallyError)
@@ -217,6 +219,7 @@ func TestWriteIntoAMissingDirectoryFails(test *testing.T) {
 	if writeAtomicallyError := WriteAtomically(
 		rootOf(test, filepath.Dir(missing)),
 		missing,
+		"",
 		"const a = 1;\n",
 	); writeAtomicallyError == nil {
 		test.Fatalf("expected an error writing into a directory that does not exist")

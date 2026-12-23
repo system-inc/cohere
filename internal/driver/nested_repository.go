@@ -211,6 +211,9 @@ type nestedDriftCheck struct {
 	// put on its repository's record as formatted, so the library's own run finds it again.
 	Ignores []runFinding
 
+	// LeftAsSaved is each file a run that writes left as somebody saved it while it was being formatted.
+	LeftAsSaved []string
+
 	// Checked is how many of those files went through the formatter: under `--format-all` every one, and
 	// otherwise the ones not on their repository's record as formatted at their current bytes. The rest
 	// were taken on the record's word, and the summary says so rather than counting them as read.
@@ -326,7 +329,7 @@ func checkNestedRepositories(
 		// run that writes: it only formats, and the library's own run is the one that fixes.
 		ignores := newFormatIgnores(false)
 		transform := record.observe(
-			ignores.judging(formatTransform(formatter), formatter),
+			ignores.judging(savedDuringFormat(invocation, formatTransform(formatter)), formatter),
 			formatter.OptionsFingerprint,
 			ignores,
 		)
@@ -352,6 +355,9 @@ func checkNestedRepositories(
 					FileName:   unformatted[index],
 					NotWritten: outcome.notWritten,
 				})
+			}
+			if outcome.leftAsSaved {
+				check.LeftAsSaved = append(check.LeftAsSaved, unformatted[index])
 			}
 			if outcome.unchecked != "" {
 				check.Unchecked = append(
@@ -509,7 +515,7 @@ func takeNestedCheck(
 	}
 	showWarning(invocation)
 
-	findings := 0
+	findings := reportLeftAsSaved(invocation, invocation.streams.output, nested.LeftAsSaved)
 	if nested.Wrote {
 		var changed []changedFile
 		for _, drift := range nested.Drift {
@@ -537,7 +543,7 @@ func takeNestedCheck(
 			}
 		}
 		printNestedDrift(invocation, invocation.streams.output, unreported)
-		findings = len(unreported.Drift)
+		findings += len(unreported.Drift)
 		// In WouldChange, since each is a finding line, and apart in NestedWouldChange, so the footer sets it
 		// against the nested files read rather than this project's (#hb90yfp).
 		invocation.summary.WouldChange += len(unreported.Drift)
@@ -612,6 +618,9 @@ type nestedOutcome struct {
 	// notWritten is the file's real path when a run that writes left it because a link leads it outside the
 	// run's root.
 	notWritten string
+
+	// leftAsSaved is whether a run that writes left the file as somebody saved it while it was being formatted.
+	leftAsSaved bool
 }
 
 // noNestedProposals is the fix phase's question with nothing to ask: the nested pass formats, and the fix
@@ -671,6 +680,8 @@ func nestedOutcomeOf(result edit.FileResult, fileError error) nestedOutcome {
 		return nestedOutcome{unchecked: result.TransformSkipReason}
 	case len(result.Rejected) > 0:
 		return nestedOutcome{unchecked: result.Rejected[0].Reason}
+	case result.LeftAsSaved:
+		return nestedOutcome{leftAsSaved: true}
 	case result.NotWritten != "":
 		return nestedOutcome{drifted: true, notWritten: result.NotWritten, text: result.Text}
 	default:

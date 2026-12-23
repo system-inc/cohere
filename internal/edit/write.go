@@ -185,7 +185,17 @@ func guardScriptKind(fileName string) core.ScriptKind {
 // outside root is refused with a *write_root.OutsideRootError before anything is created, and the file
 // holds what it held. A file that cannot be resolved, a missing one included, is an error, never a new
 // file: the fix pass only rewrites files it has just read.
-func WriteAtomically(root write_root.WriteRoot, fileName string, text string) error {
+//
+// from is the text the new text was made from. A file that no longer holds it was saved by somebody while the run
+// worked, and is refused with a *ChangedFileError, keeping what it holds (#8x4e32d): formatting one large file takes
+// long enough that such saves were written over, and nothing said so. It is asked as the last step before the rename,
+// once the temp file is synced and ready, so what is left is the instant between that read and the rename, which no
+// rename can close since none asks what it replaces. This is the one write every fix and format makes, so no writer
+// goes round the question.
+//
+// A file that holds exactly the new text is written already, and is no error: two runs over one tree make the same
+// text from the same text, and the second must not take the first's write for somebody's save.
+func WriteAtomically(root write_root.WriteRoot, fileName string, from string, text string) error {
 	realPath, inside, resolveError := root.Inside(fileName)
 	if resolveError != nil {
 		return resolveError
@@ -242,6 +252,19 @@ func WriteAtomically(root write_root.WriteRoot, fileName string, text string) er
 		// Ignored: the failure that brought us here is the one returned, and a leftover dotfile must not mask it.
 		os.Remove(temporaryName)
 		return fmt.Errorf("setting the mode on %s: %w", temporaryName, changeModeError)
+	}
+	held, readError := os.ReadFile(realPath)
+	if readError != nil || string(held) != from {
+		// Ignored: what is returned below is what the caller hears, and a leftover dotfile must not mask it.
+		os.Remove(temporaryName)
+		switch {
+		case readError != nil:
+			// A file removed since is among these, and stays removed.
+			return fmt.Errorf("reading %s before writing it: %w", realPath, readError)
+		case string(held) == text:
+			return nil
+		}
+		return &ChangedFileError{File: fileName}
 	}
 	// replace.File rather than os.Rename: on Windows a rename over a file another process is reading is
 	// refused for as long as the read takes, and is retried through that.
