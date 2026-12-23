@@ -158,7 +158,8 @@ func InstalledPackageVersion(program Program, directory string) string {
 // InstalledPackageDependencies is every package an installed package's package.json (in PackageDeclaration.Directory)
 // names under `dependencies`, `peerDependencies` or `optionalDependencies`, sorted, and false when the file is
 // missing, unreadable or not a manifest, so a rule asking which packages one can name fails closed. A rule asking it
-// declares ReadsOtherFiles, and keys its findings on the manifests it read, since a package.json is in no import
+// declares ReadsOtherFiles, asks it only of a directory InstalledPackageOf or InstalledPackageDirectories gave, and
+// keys its findings on what it read through InstalledPackageManifestsFingerprint, since a package.json is in no import
 // closure.
 func InstalledPackageDependencies(program Program, directory string) ([]string, bool) {
 	if program == nil || directory == "" {
@@ -232,9 +233,40 @@ func InstalledPackageVersionsFingerprint(program Program, packageNames []string)
 	return fingerprint
 }
 
-// installedPackagePath names an installed package's directory for InstalledPackageVersionsFingerprint: from the
-// program's directory when it is under it, else from the real path of the program's directory when it is under that,
-// as a package reached through a link is, else as FingerprintPath names a path outside the tree.
+// InstalledPackageManifestsFingerprint hashes the package.json of every installed package the program loaded a file of
+// (InstalledPackageDirectories), each copy's whole text beside its directory, so a rule whose verdict reads
+// InstalledPackageDependencies replays its findings only while every manifest it could read holds. A missing one is
+// told from an empty one. A directory is named as InstalledPackageVersionsFingerprint names it. The rule declares
+// ReadsCompilerOptions, ReadsModuleResolution and ReadsOtherFiles.
+func InstalledPackageManifestsFingerprint(program Program) [sha256.Size]byte {
+	var manifests []string
+	for _, directories := range InstalledPackageDirectories(program) {
+		for _, directory := range directories {
+			held := "missing"
+			path, rooted := tspath.TryRootedFilePathFromAbsolute(tspath.CombinePaths(directory, "package.json"))
+			if rooted {
+				if contents, read := program.FileSystem().ReadFile(path); read {
+					sum := sha256.Sum256([]byte(contents))
+					held = string(sum[:])
+				}
+			}
+			manifests = append(manifests, installedPackagePath(program, directory)+"\x00"+held)
+		}
+	}
+	slices.Sort(manifests)
+	hash := sha256.New()
+	for _, manifest := range manifests {
+		hash.Write([]byte(manifest + "\x00"))
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
+}
+
+// installedPackagePath names an installed package's directory for InstalledPackageVersionsFingerprint and
+// InstalledPackageManifestsFingerprint: from the program's directory when it is under it, else from the real path of
+// the program's directory when it is under that, as a package reached through a link is, else as FingerprintPath names a
+// path outside the tree.
 func installedPackagePath(program Program, directory string) string {
 	if inside, relative := fingerprintPathFrom(
 		program.GetCurrentDirectory(),
