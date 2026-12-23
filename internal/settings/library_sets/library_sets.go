@@ -431,12 +431,10 @@ var Offs = []Off{
 	},
 	{
 		Rule:      "nexus/correctness-no-load-time-work",
-		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until phi's wave (#kxbck69) takes each library's statements " +
-			"that do work at its top level to 0: phi's Nexus holds one, in the test reporter node loads by " +
-			"`--test-reporter`, whose default export makes it no script, and the copies ahra vendors still hold " +
-			"work in modules. #jhcxsc3 turns it on here once the library reads 0. The library keeps no settings " +
-			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on.",
+		Libraries: []string{"cohere:system-inc/nexus"},
+		Reason: "Off in Nexus's set until phi's patch for its last two statements that do work at a module's top " +
+			"level (#kxbck69) is on main. #jhcxsc3 turns it on here then. Structure and Phi's nexus-project read " +
+			"0 and have it on.",
 	},
 	{
 		Rule:      "nexus/consistency-require-boolean-name",
@@ -455,14 +453,6 @@ var Offs = []Off{
 			"the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 	{
-		Rule:      "nexus/consistency-require-schema-field-by-reference",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until phi's field waves (#m38k0rn) take each library's inputs, outputs and " +
-			"forms to fields taken by reference from their entity or a named home. #m38k0rn turns it on here once " +
-			"the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it " +
-			"on and say their own debt in their Cohere.ts.",
-	},
-	{
 		Rule:      "nexus/correctness-no-raw-json",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
 		Reason: "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw " +
@@ -470,15 +460,6 @@ var Offs = []Off{
 			"in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the " +
 			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
 			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
-	},
-	{
-		Rule:      "nexus/correctness-require-schema-serialization",
-		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until each library's crossings between a schema and JSON text " +
-			"are written with the schema's own `serialize` and `deserialize` (#schtxt1): Nexus holds 5 in its source " +
-			"and 12 in its tests, and Structure 1 in its source and 1 in its tests. #schtxt1 turns it on here once " +
-			"the library reads 0. Phi's nexus-project reads 0 and has it on, and Base holds 3 in its tests, which " +
-			"are its own Cohere.ts's to say.",
 	},
 }
 
