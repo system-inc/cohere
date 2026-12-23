@@ -187,6 +187,9 @@ func TestTheSwiftTestsKeyHoldsForATypeScriptRuleAndMovesWithWhatTheyRead(test *t
 		"a rule added": edited("internal/typescript_language/rules/base/added.go", func(string) string {
 			return "package base\n\nvar Added = Rule{Name: \"base/added\"}\n"
 		}),
+		"a rule's Swift verdict": edited("internal/documentation_data/SwiftPortVerdicts.json", func(string) string {
+			return "[]\n"
+		}),
 	}
 	for name, changed := range held {
 		if changedKey := keyOf(changed, "swift 6.2"); changedKey.key != base.key {

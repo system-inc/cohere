@@ -46,7 +46,7 @@ func SourceInputs(root string) (Inputs, error) {
 	}
 	var readError error
 	if inputs.SwiftVerdicts, readError = os.ReadFile(
-		filepath.Join(root, "swift_language", "SwiftPortVerdicts.json"),
+		filepath.Join(root, "internal", "documentation_data", "SwiftPortVerdicts.json"),
 	); readError != nil {
 		return inputs, readError
 	}
