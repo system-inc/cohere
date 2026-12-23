@@ -21,7 +21,8 @@ type plainReferences struct {
  * export is a reference too, one no asker allows, so the file that declares it answers for the whole program, by the
  * one name it has there.
  *
- * A global script's name is the exception (globalName): any file may write it, so every file of the project is read.
+ * A global script's name is the exception (globalName): any file may write it, so every file of the project is read. No
+ * question covers what they write, so the judged file's findings are never kept (copyQuestions.cannotKeep).
  */
 func (copies plainReferences) referencesTo(declaration *ast.Node) []*ast.Node {
 	if references, known := copies.references[declaration]; known {
@@ -34,7 +35,13 @@ func (copies plainReferences) referencesTo(declaration *ast.Node) []*ast.Node {
 	}
 	files := []*ast.SourceFile{ast.GetSourceFileOfNode(declaration)}
 	if globalName(declaration) {
-		files = projectSourceFiles(copies.program)
+		copies.questions.cannotKeep()
+		files = nil
+		for _, sourceFile := range copies.program.SourceFiles() {
+			if projectSource(copies.program, sourceFile) {
+				files = append(files, sourceFile)
+			}
+		}
 	}
 	var references []*ast.Node
 	var visit func(node *ast.Node) bool
@@ -126,38 +133,44 @@ func referencedExpression(identifier *ast.Node) *ast.Node {
  * exports, or never names, is one any caller may call directly: with no rendering use, nothing says it is a component.
  *
  * A function written in place is used first as its own file writes it, and then as the const it initializes is. Every
- * other use is read from the files' joined uses (copyUses), by name, so a function its own file already uses otherwise
- * asks nothing of the others.
+ * other use is asked of the index by name (copyQuestions.usesOf), so a function its own file already uses otherwise asks
+ * nothing of the others.
  */
 func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 	if rendered, known := copies.rendered[function]; known {
 		return rendered
 	}
-	var used copyUsed
-	named := function.Name() != nil
+	allowed, rendering := true, false
+	var asked []*ast.Node
+	if function.Name() != nil {
+		asked = append(asked, function)
+	}
 	switch function.Kind {
 	case ast.KindFunctionDeclaration:
 	case ast.KindArrowFunction, ast.KindFunctionExpression:
 		for _, use := range usesOf(copies.typeChecker, copies.program, function) {
-			into := ""
-			if use.into != nil {
-				into = copies.names.declarations.of(copies.program, use.into)
+			switch use.way {
+			case copyUseRendered:
+				rendering = true
+			case copyUseHandedOn:
+				asked = append(asked, use.into)
+			default:
+				allowed = false
 			}
-			used.add(use.way, into)
 		}
 	default:
-		used.other = true
+		allowed = false
 	}
-	var uses copyUses
-	if !used.other && (named || len(used.into) != 0) {
-		uses = copyUsesOf(copies.program, copies.readEachFile)
-		if named {
-			used.addAll(uses[copies.names.declarations.of(copies.program, function)])
+	for _, declaration := range asked {
+		if !allowed {
+			break
 		}
+		var renders bool
+		allowed, renders = copies.questions.usesOf(copies.names.declarations.of(copies.program, declaration))
+		rendering = rendering || renders
 	}
-	rendered := uses.renderedOnly(used)
-	copies.rendered[function] = rendered
-	return rendered
+	copies.rendered[function] = allowed && rendering
+	return allowed && rendering
 }
 
 // functionHolder is the declaration that names a function for its references: a function declaration itself, or the

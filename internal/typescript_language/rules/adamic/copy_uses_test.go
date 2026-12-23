@@ -300,11 +300,12 @@ func TestJoinedUsesFollowNoOrder(test *testing.T) {
 			for _, file := range slices.Backward(row.files) {
 				backward.add(file)
 			}
-			if got := forward.renderedOnly(forward["Card"]); got != row.want {
-				test.Errorf("rendered only: %v, want %v", got, row.want)
+			if allowed, rendering := forward.usesOf("Card"); (allowed && rendering) != row.want {
+				test.Errorf("rendered only: %v and %v, want %v", allowed, rendering, row.want)
 			}
-			if got := backward.renderedOnly(backward["Card"]); got != row.want {
-				test.Errorf("rendered only with the files added last to first: %v, want %v", got, row.want)
+			if allowed, rendering := backward.usesOf("Card"); (allowed && rendering) != row.want {
+				test.Errorf("rendered only with the files added last to first: %v and %v, want %v",
+					allowed, rendering, row.want)
 			}
 		})
 	}

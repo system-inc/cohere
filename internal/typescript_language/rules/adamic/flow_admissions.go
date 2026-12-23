@@ -67,6 +67,8 @@ type flowAdmissions struct {
 	// classes is, for each accessor's name (accessorMemberName), the classes whose instances hold an accessor of that
 	// name, by their files' paths and then the order they are written in (sortByPath).
 	classes map[string][]accessorClass
+	// named is each of those classes by its own name.
+	named map[string]accessorClass
 	// declarations finds each class's declaration, nil until the index is a program's.
 	declarations *classDeclarations
 
@@ -119,7 +121,7 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 // dependencies can't be read may depend on any, so it fails closed.
 func (admissions *flowAdmissions) handedOver(class accessorClass, packages *packageReach) []flowKey {
 	classPackage, _, installed := rule.InstalledPackageOf(
-		packages.copies.program, admissions.declarations.files[class.file])
+		packages.program, admissions.declarations.files[class.file])
 	if !installed {
 		return nil
 	}

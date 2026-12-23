@@ -39,46 +39,43 @@ type plainFunction struct {
 // plainness, each declaration's references, each function's rendering, each record's reads and each type's name, all
 // kept for the file, and the declarations and functions plainOrigin is judging further out. A declaration is added
 // while its value is judged and taken back out after, so only a true cycle ends as unproven. clonesPlain is whether
-// that walk takes every `structuredClone` for plain (plainOrCloned), or only one plainClone proves. readEachFile is the
-// file's rule.Context.ReadEachFile, handed on without the context so each read of the program is named in the rule.
+// that walk takes every `structuredClone` for plain (plainOrCloned), or only one plainClone proves.
+//
+// Whatever another file has to say, the program's index says, and it is asked through questions alone, so each answer
+// the verdict rests on is kept with it. answers is that index, for what no answer holds: where a class is declared.
 type prototypeMemberCopies struct {
-	typeChecker  *checker.Checker
-	program      rule.Program
-	readEachFile func(reads *rule.FileReads)
-	names        *flowTypeNames
-	instances    map[*ast.Node]*checker.Type
-	assignable   map[[2]any]bool
-	plain        map[plainFunction]bool
-	clonesPlain  bool
-	judging      map[*ast.Node]bool
-	references   map[*ast.Node][]*ast.Node
-	rendered     map[*ast.Node]bool
-	recordsRead  map[*ast.Node]bool
-	packages     *packageReach
-	flow         *flowAdmissions
+	typeChecker *checker.Checker
+	program     rule.Program
+	questions   *copyQuestions
+	answers     *programCopyAnswers
+	names       *flowTypeNames
+	instances   map[*ast.Node]*checker.Type
+	assignable  map[[2]any]bool
+	plain       map[plainFunction]bool
+	clonesPlain bool
+	judging     map[*ast.Node]bool
+	references  map[*ast.Node][]*ast.Node
+	rendered    map[*ast.Node]bool
+	recordsRead map[*ast.Node]bool
 }
 
-// newPrototypeMemberCopies is a file's judgment with nothing kept yet.
-func newPrototypeMemberCopies(
-	typeChecker *checker.Checker,
-	program rule.Program,
-	readEachFile func(reads *rule.FileReads),
-) *prototypeMemberCopies {
-	copies := &prototypeMemberCopies{
-		typeChecker:  typeChecker,
-		program:      program,
-		readEachFile: readEachFile,
-		names:        newFlowTypeNames(typeChecker, program),
-		instances:    map[*ast.Node]*checker.Type{},
-		assignable:   map[[2]any]bool{},
-		plain:        map[plainFunction]bool{},
-		judging:      map[*ast.Node]bool{},
-		references:   map[*ast.Node][]*ast.Node{},
-		rendered:     map[*ast.Node]bool{},
-		recordsRead:  map[*ast.Node]bool{},
+// newPrototypeMemberCopies is the judgment of the file ruleContext is on, with nothing kept yet.
+func newPrototypeMemberCopies(ruleContext rule.Context) *prototypeMemberCopies {
+	answers := newProgramCopyAnswers(ruleContext)
+	return &prototypeMemberCopies{
+		typeChecker: ruleContext.TypeChecker,
+		program:     ruleContext.Program,
+		questions:   newCopyQuestions(answers, ruleContext.KeptParts != nil),
+		answers:     answers,
+		names:       newFlowTypeNames(ruleContext.TypeChecker, ruleContext.Program),
+		instances:   map[*ast.Node]*checker.Type{},
+		assignable:  map[[2]any]bool{},
+		plain:       map[plainFunction]bool{},
+		judging:     map[*ast.Node]bool{},
+		references:  map[*ast.Node][]*ast.Node{},
+		rendered:    map[*ast.Node]bool{},
+		recordsRead: map[*ast.Node]bool{},
 	}
-	copies.packages = &packageReach{copies: copies}
-	return copies
 }
 
 // judgeAssignedRest judges an object literal destructuring target written as an assignment's left side,
@@ -286,6 +283,9 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 	return false
 }
 
+// reactPackageNames are the packages declaring React's own types.
+var reactPackageNames = []string{"react", "@types/react"}
+
 // declaredByReact is whether every declaration of a member sits in a file of React's own types, the installed package
 // `react` or `@types/react` (reactPackageNames). One the program or another package declares too, by an intersection or
 // by adding to React's interface, isn't React's alone, and a member with no declaration is nobody's.
@@ -305,18 +305,22 @@ func (copies *prototypeMemberCopies) declaredByReact(property *ast.Symbol) bool 
 // does. A class the checker gives no instance type, and a part still generic past that, can't be decided, and is taken
 // as admitted, failing closed.
 func (copies *prototypeMemberCopies) accessorClassAdmitted(part *checker.Type, name string) string {
-	if copies.flow == nil {
-		copies.flow = flowAdmissionsOf(copies.program, copies.typeChecker, copies.readEachFile)
-	}
-	if len(copies.flow.classes[name]) == 0 {
+	classes := copies.questions.classesHolding(name)
+	if len(classes) == 0 {
 		return ""
 	}
 	keys := copies.names.keysOf(part)
-	for _, holding := range copies.flow.classes[name] {
-		class := copies.flow.declarations.of(copies.program, holding)
-		if !copies.flow.admits(holding, keys, copies.packages) && !copies.packages.namesType(class, part) {
+	flow := copies.answers.joined().flow
+	for _, className := range classes {
+		holding := flow.named[className]
+		// Whether the package can name the type is no question for the index: the manifests, which the rule's program
+		// fingerprint holds, and the judged file's own types say it.
+		if !copies.questions.reaches(className, keys) &&
+			!copies.answers.packages.namesType(copies.names, flow.declarations.files[holding.file], part) {
 			continue
 		}
+		copies.questions.asksFit(holding.file)
+		class := flow.declarations.of(copies.program, holding)
 		instance, known := copies.instances[class]
 		if !known {
 			instance = classInstanceAtConstraints(copies.typeChecker, class)

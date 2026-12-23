@@ -3,7 +3,6 @@ package adamic
 import (
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -206,15 +205,6 @@ func (used *copyUsed) add(way copyUseWay, into string) {
 	}
 }
 
-// addAll adds every use other holds, which it leaves as it is.
-func (used *copyUsed) addAll(other copyUsed) {
-	used.rendered = used.rendered || other.rendered
-	used.other = used.other || other.other
-	for _, into := range other.into {
-		used.add(copyUseHandedOn, into)
-	}
-}
-
 // copyUses is every file's uses joined, by the name (declarationNames) of the function or const used. Its answers follow
 // from the files' lists alone, in whatever order they are added, and nothing writes it once the last is.
 type copyUses map[string]copyUsed
@@ -228,11 +218,10 @@ func (uses copyUses) add(file []copyUse) {
 	}
 }
 
-// renderedOnly is whether a function used as used says is only ever rendered, and rendered at least once, the consts
-// it is handed on to followed.
-func (uses copyUses) renderedOnly(used copyUsed) bool {
-	allowed, rendering := uses.followed(used, map[string]bool{})
-	return allowed && rendering
+// usesOf is whether each use of the function or const of this name is one React rendering it allows, and whether one of
+// them renders it, the consts it is handed on to followed.
+func (uses copyUses) usesOf(name string) (allowed bool, rendering bool) {
+	return uses.followed(uses[name], map[string]bool{})
 }
 
 // followed is whether no use is of another kind, and whether one renders, in used and in each const it is handed on to.
@@ -258,55 +247,9 @@ func (uses copyUses) followed(used copyUsed, following map[string]bool) (bool, b
 	return true, rendering
 }
 
-// copyUseIndexes holds the joined uses for one program, made when the first function is asked about.
-var copyUseIndexes struct {
-	sync.Mutex
-	program rule.ProgramIdentity
-	build   *copyUseBuild
-}
-
-// copyUseBuild is the uses being joined for one program, and the reads that fill them.
-type copyUseBuild struct {
-	reads  rule.FileReads
-	adding sync.Mutex
-	uses   copyUses
-}
-
-// copyUsesOf is the program's joined uses, every file read by readEachFile, the asking file's
-// rule.Context.ReadEachFile.
-func copyUsesOf(program rule.Program, readEachFile func(reads *rule.FileReads)) copyUses {
-	cache := &copyUseIndexes
-	cache.Lock()
-	if cache.build == nil || cache.program != program.Identity() {
-		build := &copyUseBuild{uses: copyUses{}}
-		build.reads.Files = projectSourceFiles(program)
-		build.reads.NewReader = func(typeChecker *checker.Checker) func(sourceFile *ast.SourceFile) {
-			reading := &flowReading{typeChecker: typeChecker, program: program}
-			return func(sourceFile *ast.SourceFile) {
-				uses := reading.usesIn(sourceFile)
-				build.adding.Lock()
-				defer build.adding.Unlock()
-				build.uses.add(uses)
-			}
-		}
-		cache.program, cache.build = program.Identity(), build
-	}
-	build := cache.build
-	// Let go of before asking, since ReadEachFile waits on workers that may want this lock (flowAdmissionsOf).
-	cache.Unlock()
-	readEachFile(&build.reads)
-	return build.uses
-}
-
-// projectSourceFiles is each file of the project's own that holds code: no declaration file, and none of the default
+// projectSource is whether a file is the project's own and holds code: no declaration file, and none of the default
 // library's or an installed package's.
-func projectSourceFiles(program rule.Program) []*ast.SourceFile {
-	var files []*ast.SourceFile
-	for _, sourceFile := range program.SourceFiles() {
-		if !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
-			!program.IsSourceFileFromExternalLibrary(sourceFile) {
-			files = append(files, sourceFile)
-		}
-	}
-	return files
+func projectSource(program rule.Program, sourceFile *ast.SourceFile) bool {
+	return !sourceFile.IsDeclarationFile && !rule.IsSourceFileDefaultLibrary(program, sourceFile) &&
+		!program.IsSourceFileFromExternalLibrary(sourceFile)
 }
