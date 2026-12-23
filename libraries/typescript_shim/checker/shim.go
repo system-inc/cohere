@@ -276,6 +276,20 @@ func CheckerGetApplicableIndexInfo(*checker.Checker, *checker.Type, *checker.Typ
 //go:linkname CheckerGetBaseTypes github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getBaseTypes
 func CheckerGetBaseTypes(*checker.Checker, *checker.Type) []*checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getSignatureInstantiation, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: sig, typeArguments,
+// isJavaScript, inferredTypeParameters.
+//
+//go:linkname CheckerGetSignatureInstantiation github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getSignatureInstantiation
+func CheckerGetSignatureInstantiation(
+	*checker.Checker,
+	*checker.Signature,
+	[]*checker.Type,
+	bool,
+	[]*checker.Type,
+) *checker.Signature
+
 // Unsafe: binds upstream's unexported method Checker.getCanonicalSignature, which extra-shim.json lists under
 // ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
 // since a declaration with no body reads none. Upstream names them, after the receiver: signature.

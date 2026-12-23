@@ -66,7 +66,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				return
 			}
 			sourceRoot = site.Source
-			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{Methods: true})
+			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{Methods: true, IndexedAccessOnly: true})
 			if !wrong {
 				return
 			}

@@ -160,6 +160,13 @@ type WalkOptions struct {
 	// judge what a slot holds, its read type, and none of their judges reads Mutable or a write type, so they don't
 	// ask; TestOnlyAWalkAskingForWriteTypesSeesThem pins that a walk without it is offered neither.
 	WriteTypes bool
+
+	// IndexedAccessOnly says the judge can report nothing but a pair whose target is an indexed access (#v3jnc6w), so
+	// near the end of a large walk a pair whose types can lead to none in the steps left is passed by
+	// (leadsToNoIndexedAccess). no-indexed-access-write asks for it, and it takes two thirds off a walk through Zod's
+	// types. A judge that reports anything else would lose findings there, so no walk does it unasked:
+	// TestOnlyAWalkForIndexedAccessesLeavesALatePair pins that.
+	IndexedAccessOnly bool
 }
 
 // WalkWith is Walk with options.
@@ -173,6 +180,7 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.objectIntersections = options.ObjectIntersections
 	walker.methods = options.Methods
 	walker.writeTypes = options.WriteTypes
+	walker.indexedAccessOnly = options.IndexedAccessOnly
 	walker.overridden = site.Overridden
 	walker.visited, walker.path = walker.visited[:0], walker.path[:0]
 	if len(walker.visitedSet) > 0 {
@@ -203,13 +211,16 @@ type Walker struct {
 	objectIntersections bool
 	methods             bool
 	writeTypes          bool
+	indexedAccessOnly   bool
 	// overridden is the walk in progress's top-level target properties the value does not reach. See
 	// Site.Overridden.
 	overridden []string
 
 	// visited is the pairs this walk has met, in a slice while it is short and in visitedSet as well past
 	// visitedListLimit: most walks meet a handful, and a map made for each walk was a quarter of the rules'
-	// objects.
+	// objects. A pair is walked where it is first met and never again, so one first met near maximumDepth isn't walked
+	// again when it comes back with more steps left, and what a large walk finds depends on the order it meets pairs in
+	// (#y1hm78d).
 	visited    [][2]*checker.Type
 	visitedSet map[[2]*checker.Type]bool
 
@@ -219,6 +230,10 @@ type Walker struct {
 	// assignable is the checker's answer for each pair asked, since the three rules ask the same pairs and
 	// the checker builds a relation key for every ask, answered before or not.
 	assignable map[[2]*checker.Type]bool
+
+	// reach is what the walks of this file have worked out of each type they asked about: how many steps it is from an
+	// indexed access. See reachesIndexedAccess.
+	reach map[*checker.Type]reachKnown
 
 	// sitesNode is the node whose sites are in sites: the first rule to reach a node finds them, and the
 	// others listening there read them. See Listeners.
@@ -315,6 +330,9 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		return Pair{}, false
 	}
 	if !splitWrites && walker.meet([2]*checker.Type{pair.Source, pair.Target}) {
+		return Pair{}, false
+	}
+	if walker.indexedAccessOnly && walker.leadsToNoIndexedAccess(pair, depth) {
 		return Pair{}, false
 	}
 
@@ -857,6 +875,10 @@ func (walker *Walker) writeTypesOf(part Pair, sourceProperty *ast.Symbol, proper
  * `then<TResult1, TResult2>` seen under two promises was 3,287 findings on the consumers, the shape #53w68gt measured
  * for `clone<T>`, and a generic function's `Promise<RowType[]>` reached `then` with two unrelated `RowType`s. A
  * target alone with type parameters is compared as it stands, as tsc compares it.
+ *
+ * One declared method seen under two types is matched to itself instead, type parameter for type parameter
+ * (matchedTo), wherever its bounds allow. Inferring there can only guess at what the match knows, and was 70% of a
+ * walk through Zod's types (#v3jnc6w).
  */
 func (walker *Walker) inContextOf(
 	source *checker.Signature,
@@ -864,6 +886,9 @@ func (walker *Walker) inContextOf(
 ) (*checker.Signature, *checker.Signature) {
 	if len(source.TypeParameters()) == 0 || slices.Equal(source.TypeParameters(), target.TypeParameters()) {
 		return source, target
+	}
+	if matched := walker.matchedTo(source, target); matched != nil {
+		return matched, target
 	}
 	canonicalTarget := checker.CheckerGetCanonicalSignature(walker.typeChecker, target)
 	// No inference context and no comparer, as tsc's relater passes: the comparer is then assignability.
@@ -874,6 +899,58 @@ func (walker *Walker) inContextOf(
 		nil,
 		nil,
 	), canonicalTarget
+}
+
+/*
+ * matchedTo is source with its type parameters read as target's, one for one, or nil where the two aren't one
+ * declaration with as many type parameters each, or where a bound says the match would hide a hole (boundsHold). The
+ * caller then infers.
+ *
+ * Type arguments don't exist at run time, so a source's body already holds for every argument its bounds allow, the
+ * caller's own among them, and a part that differs only under some other argument is no hole. That is Adamic's ruling
+ * on #v3jnc6w, and the bounds are its condition.
+ */
+func (walker *Walker) matchedTo(source *checker.Signature, target *checker.Signature) *checker.Signature {
+	if source.Declaration() == nil ||
+		source.Declaration() != target.Declaration() ||
+		len(source.TypeParameters()) != len(target.TypeParameters()) ||
+		!walker.boundsHold(source, target) {
+		return nil
+	}
+	return checker.CheckerGetSignatureInstantiation(walker.typeChecker, source, target.TypeParameters(), false, nil)
+}
+
+/*
+ * boundsHold is whether every type argument target's bounds allow is one source's allow too: each of target's bounds
+ * is assignable to source's, both written in target's type parameters.
+ *
+ *	interface Filler<X extends Animal> { fill<T extends X>(box: { value: T }): string }
+ *	const dogs: Filler<Dog> = { fill: (box) => box.value.bark() };
+ *	const animals: Filler<Animal> = dogs;
+ *	animals.fill({ value: cat });
+ *
+ * There the two T's match and their bounds don't: a caller of animals may pick Animal, which dogs' body never allowed,
+ * and it throws in Node. tsc accepts it, since it compares two views of one method with every type parameter erased.
+ * Inferred, dogs' T falls back to its bound, Dog, and the parameter shows the hole.
+ */
+func (walker *Walker) boundsHold(source *checker.Signature, target *checker.Signature) bool {
+	inTarget := checker.NewTypeMapper(source.TypeParameters(), target.TypeParameters())
+	for index, parameter := range source.TypeParameters() {
+		sourceBound := checker.CheckerInstantiateType(walker.typeChecker, walker.boundOf(parameter), inTarget)
+		targetBound := walker.boundOf(target.TypeParameters()[index])
+		if targetBound != sourceBound && !walker.IsAssignable(targetBound, sourceBound) {
+			return false
+		}
+	}
+	return true
+}
+
+// boundOf is the type every argument of a type parameter is assignable to: its constraint, or `unknown` with none.
+func (walker *Walker) boundOf(parameter *checker.Type) *checker.Type {
+	if constraint := walker.typeChecker.GetConstraintOfTypeParameter(parameter); constraint != nil {
+		return constraint
+	}
+	return walker.typeChecker.GetUnknownType()
 }
 
 func (walker *Walker) typeArgument(subjectType *checker.Type, index int) *checker.Type {
