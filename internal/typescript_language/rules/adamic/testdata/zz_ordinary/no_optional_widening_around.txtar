@@ -1,0 +1,26 @@
+=== 01-spread.ts
+const labelled = { x: 1, y: 'text' };
+const narrow: { x: number } = labelled;
+const seen: { x: number; y?: number } = { ...narrow };
+console.log((seen.y ?? 0).toFixed());
+=== 02-jsx-prop.tsx
+import { renderToString } from 'react-dom/server';
+interface Member { name: string }
+interface Person { name: string; age?: number }
+function Age({ person }: { person: Person }) { return <span>{(person.age ?? 0).toFixed()}</span>; }
+function Row({ member }: { member: Member }) { return <Age person={member} />; }
+const parsed = { name: 'Ada', age: '36' };
+console.log(renderToString(<Row member={parsed} />));
+=== 03-jsx-spread.tsx
+import { renderToString } from 'react-dom/server';
+interface Member { name: string }
+interface Person { name: string; age?: number }
+function Age({ age }: Person) { return <span>{(age ?? 0).toFixed()}</span>; }
+function Row({ member }: { member: Member }) { return <Age {...member} />; }
+const parsed = { name: 'Ada', age: '36' };
+console.log(renderToString(<Row member={parsed} />));
+=== 04-misspelled-option.ts
+interface RetryOptions { attempts: number; delay?: number }
+function retry(options: RetryOptions) { return options.delay ?? 'the default delay'; }
+const slowly = { attempts: 3, dealy: 500 };
+console.log(retry(slowly));
