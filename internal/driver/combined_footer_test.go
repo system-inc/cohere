@@ -57,6 +57,18 @@ func TestTheCombinedFooterSumsProjectsAndNamesEachGap(test *testing.T) {
 		test.Errorf("a Go project whose versions differ reads %q, want %q", noted, wantNoted)
 	}
 
+	// A Go project whose sweep of its findings store met what no store writes: green too, and said with its name.
+	stray := &projectSummary{Summary: runSummary{Rules: 57, FilesInScope: 4, FilesChecked: 4,
+		StoreSweep: &storeSweep{Unrecognized: 1}}}
+	const wantStray = "✓ 💎 0.1s (485 rules • 4 checked • 4,900 cached) • ⚠ the findings cache holds 1 path no store " +
+		"writes (go)"
+	if strayed := combinedFooter([]projectRun{
+		{label: ".", summary: typeScript},
+		{label: "go", summary: stray},
+	}, overallFacts{}, total, textStyle{}); strayed != wantStray {
+		test.Errorf("a Go project whose store holds a stray path reads %q, want %q", strayed, wantStray)
+	}
+
 	// Two Go projects' placed packages sum, the checked and the cached each, as their file counts do (#qabzp0w).
 	firstPlaced := &projectSummary{Summary: runSummary{Rules: 57, FilesInScope: 4, FilesCached: 4,
 		PlacedPackages: &placedPackagesUse{Checked: 1, Cached: 2}}}

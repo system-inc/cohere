@@ -1053,7 +1053,6 @@ func (session *CacheSession) save(
 	}
 	// Once every entry of the run is written, the waves' and this save's, written through and rewritten.
 	session.writePacks()
-	session.sweepOtherIdentities()
 	if session.caching.Store == nil {
 		return
 	}

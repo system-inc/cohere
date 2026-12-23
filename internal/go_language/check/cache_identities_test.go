@@ -106,10 +106,11 @@ func TestAListingIsSharedByEveryIdentity(test *testing.T) {
 	}
 }
 
-// A session that keeps no pack, as the host's of a project with no extra build, sweeps the project's store at its save
-// (sweepOtherIdentities): four executables run over one tree in turn, each marking its identity used as a run does,
-// an hour apart, and the fourth's save removes the first's directory, keeping its own and the two run before it.
-func TestASaveWithNoPackSweepsOtherIdentities(test *testing.T) {
+// A session that keeps no pack, as the host's of a project with no extra build, sweeps the project's store when asked
+// (SweepOtherIdentities), and its save sweeps nothing: four executables run over one tree in turn, each marking its
+// identity used as a run does, an hour apart, and the fourth's sweep, not its save, removes the first's directory,
+// keeping its own and the two run before it.
+func TestASessionWithNoPackSweepsOtherIdentities(test *testing.T) {
 	test.Parallel()
 
 	root := test.TempDir()
@@ -119,6 +120,7 @@ func TestASaveWithNoPackSweepsOtherIdentities(test *testing.T) {
 	start := time.Now().Add(-24 * time.Hour)
 	executables := []string{"the first executable", "the second executable", "the third executable",
 		"the fourth executable"}
+	var last sessionRun
 	for turn, executable := range executables {
 		caching := cachingOf(directory, executable, rules)
 		if markError := caching.Store.MarkIdentityUsed(); markError != nil {
@@ -135,6 +137,13 @@ func TestASaveWithNoPackSweepsOtherIdentities(test *testing.T) {
 			test.Fatalf("%s's run kept packs %+v or said problems %v", executable, run.result.Cache.Packs,
 				run.result.Cache.Problems)
 		}
+		last = run
+	}
+	if _, statError := os.Stat(identityDirectory(directory, executables[0])); statError != nil {
+		test.Errorf("want a save to sweep nothing, and the first executable's directory there, got %v", statError)
+	}
+	if swept := last.session.SweepOtherIdentities(); swept.RemovedFiles == 0 || swept.IdentitiesLeft != 0 {
+		test.Errorf("want the last executable's sweep to remove the first's files and leave no set, got %+v", swept)
 	}
 	for index, executable := range executables {
 		_, statError := os.Stat(identityDirectory(directory, executable))

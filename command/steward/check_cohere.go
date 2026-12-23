@@ -63,6 +63,9 @@ type cohereRecord struct {
 	Cached       int                 `json:"cached"`
 	Cache        cohereCacheRecord   `json:"cache"`
 	PackageCache *coherePackageCache `json:"packageCache"`
+	// StoreSweep is a Go summary's account of the sweep of its findings store, absent when it did nothing and from
+	// every other summary (#6vbh4x0).
+	StoreSweep *cohereStoreSweep `json:"storeSweep"`
 }
 
 // coherePackageCache is a Go summary's `packageCache`, absent from every other: the packages cohere-go restored from
@@ -262,8 +265,8 @@ func cohereProblemsJudging(output []byte, judgeGaps bool) []string {
 // cohereAccount is what each summary of a run says of its own run, a line each, so a slow self-check says which project
 // spent the time and why its cache didn't answer (#gert6s0): `<label> replayed whole, <n> files`, or `<label> <n>
 // checked, <m> cached` with, for Go, `, <h> packages restored, <a> analyzed`; then its findings, its type errors when
-// it has any, and its seconds, then that the cache was off, or its reasons when it gave any, each cut to
-// cohereMissMost.
+// it has any, and its seconds, then what a Go run's sweep of its findings store did (cohereStoreSweep), then that the
+// cache was off, or its reasons when it gave any, each cut to cohereMissMost.
 //
 // A summary that names its language says its real counts whatever it replayed, 0 cached among them (#q5bqgkx). One
 // that names none is from a cohere older than that, whose Go or Swift summary kept its cached at 0 however many files
@@ -300,7 +303,7 @@ func cohereAccount(output []byte) []string {
 		if record.TypeErrors > 0 {
 			line += fmt.Sprintf(", %d type errors", record.TypeErrors)
 		}
-		line += fmt.Sprintf(", %.1fs", record.Seconds)
+		line += fmt.Sprintf(", %.1fs", record.Seconds) + record.StoreSweep.account()
 		if record.Cache.Off {
 			line += "; the cache was off"
 		}

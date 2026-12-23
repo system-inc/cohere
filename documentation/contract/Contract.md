@@ -1558,6 +1558,37 @@ the driver says these apart: the footer as `1 placed package checked`, a replay 
 }
 ```
 
+cohere-go's summary also carries `storeSweep`, additive within contract 3 (#6vbh4x0), only when the run's sweep of the
+project's findings store removed something or left something to remove. Every executable, a release or a rebuild, keeps
+entries of its own there, and a run removes those of every other executable but the two used most recently, once every
+finding is written and before the timing and timeline records. `removedFiles` is how many files it removed, at most
+twice the files of the run's own entries or 10,000, whichever is more, and past 2 s no more than the run's own entries
+hold, so a store that holds many sets comes down over several runs, and `milliseconds` is how long it took.
+`identitiesLeft` counts the executables' sets still to remove, and `flatLayoutLeft` is whether the files an older
+cohere kept in the store's own directory are, once no run uses them. `unrecognized` counts the paths it met and left
+since no store writes them, a link or a person's file, each named on stderr. It is neither a gap nor a failure:
+`complete` and `exitCode` do not move, and a run with no store, as under `--no-cache`, never writes it. The driver says
+it under `--verbose` in its account, as `store sweep: removed 26,800 files of other executables in 1.4s, 12 sets left`,
+marks the footer `⚠ the findings cache holds 1 path no store writes` when `unrecognized` is not zero, and carries it in
+`--json`'s summary as `storeSweep`. A replay of the whole run starts no child, so it sweeps nothing and says none of
+this.
+
+```json
+{
+    "kind": "summary",
+    "findings": 0,
+    "complete": true,
+    "exitCode": 0,
+    "storeSweep": {
+        "removedFiles": 26800,
+        "milliseconds": 1412,
+        "identitiesLeft": 12,
+        "flatLayoutLeft": false,
+        "unrecognized": 1
+    }
+}
+```
+
 ## Exit codes
 
 | Child exit       | Meaning                                                                                                              | Driver                                                                                              |

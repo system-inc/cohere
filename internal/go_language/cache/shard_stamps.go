@@ -30,10 +30,6 @@ type ShardStamps struct {
 
 	lock     sync.Mutex
 	readings map[shardInStore]ShardReading
-	// swept are the project stores' directories the run has swept of other executables' directories, all but the most
-	// recently used few's (Store.RemoveOtherIdentities), so the first build to write a pack sweeps it and no other
-	// build of the run reads the directory again.
-	swept map[string]bool
 }
 
 // shardInStore is one shard of one store, by the store's directory.
@@ -54,7 +50,7 @@ type ShardReading struct {
 
 // NewShardStamps is a run's stamps, none read yet, judged by clock, the system's when it is nil.
 func NewShardStamps(clock func() time.Time) *ShardStamps {
-	stamps := &ShardStamps{clock: clock, readings: map[shardInStore]ShardReading{}, swept: map[string]bool{}}
+	stamps := &ShardStamps{clock: clock, readings: map[shardInStore]ShardReading{}}
 	if clock == nil {
 		stamps.clock = time.Now
 	}
@@ -94,19 +90,4 @@ func (stamps *ShardStamps) moved(directory string, shard byte) {
 		reading.Moved = true
 		stamps.readings[asked] = reading
 	}
-}
-
-// firstSweep reports whether this is the run's first ask to sweep the store at directory, and records it, so one
-// build of the run sweeps it. A store with no stamps sweeps each time.
-func (stamps *ShardStamps) firstSweep(directory string) bool {
-	if stamps == nil {
-		return true
-	}
-	stamps.lock.Lock()
-	defer stamps.lock.Unlock()
-	if stamps.swept[directory] {
-		return false
-	}
-	stamps.swept[directory] = true
-	return true
 }

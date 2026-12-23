@@ -130,8 +130,12 @@ func combinedFooter(runs []projectRun, facts overallFacts, total time.Duration, 
 		for _, segment := range nestedPinsSegments(summary.NestedPins) {
 			named = append(named, segment+" ("+checked.label+")")
 		}
-		// Not summed into combined, which a project's own footer would say it from, so it is named here as a gap is.
+		// Not summed into combined, which a project's own footer would say it from, so it is named here as a gap is,
+		// and so is what a sweep of the project's findings store left.
 		if segment := summary.GoVersionsDiffer.segment(); segment != "" {
+			named = append(named, segment+" ("+checked.label+")")
+		}
+		if segment := summary.StoreSweep.segment(); segment != "" {
 			named = append(named, segment+" ("+checked.label+")")
 		}
 		for _, marker := range uncheckedMarkers(summary) {
