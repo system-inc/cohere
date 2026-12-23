@@ -695,7 +695,7 @@ func escapesWorkspace(object types.Object) bool {
 		return false
 	}
 	name := object.Pkg().Name()
-	return !isInternal(object.Pkg().Path()) && name != "main" && !strings.HasSuffix(name, "_test")
+	return !isInternalPath(object.Pkg().Path()) && name != "main" && !strings.HasSuffix(name, "_test")
 }
 
 // enclosingFunction is the function declaration or literal a node is in.

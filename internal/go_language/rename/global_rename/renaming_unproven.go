@@ -14,14 +14,14 @@ import (
 //   - an exported method's, in a workspace that uses a template, which calls it by name.
 //
 // Options.RenameUnproven renames them all the same, for a caller whose person reads the result.
-func (renaming *renaming) refuseUnproven() {
+func (renaming *renaming) refuseUnproven(outside *outsideFiles) {
 	if renaming.options.RenameUnproven {
 		return
 	}
 	var doors *interfaceDoors
 	behindADoor := func(candidate *candidate) string {
 		if doors == nil {
-			doors = readInterfaceDoors(renaming)
+			doors = readInterfaceDoors(renaming, importersOutside(outside))
 		}
 		return doors.refusal(candidate)
 	}

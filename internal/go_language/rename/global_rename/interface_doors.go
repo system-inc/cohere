@@ -21,10 +21,15 @@ import (
 // that ever goes through either door holds is read by nothing. It asks nothing of where a value goes from there: a
 // channel, a map of functions, a dependency. A name behind a door may be read, and the plan refuses it.
 //
+// A type an assertion or a type switch names is behind a door too: one that fails prints the name, and one spelled
+// with an unnamed struct matches only while the value's own struct, which is behind its door, spells its fields alike.
+//
 // The doors are read from cohere-go's own intermediate representation, which writes each conversion of a concrete value
 // to an interface, spelled or implied, as one MakeInterface, and from the instances go/types records.
 //
-// Not seen: a function's own name, which runtime.FuncForPC and a stack trace spell with its receiver's type.
+// Not seen: a function's own name, which runtime.FuncForPC, a stack trace, slog's AddSource and a nil pointer's panic
+// spell with its receiver's type, as they spell any function a rename moves; and what a command built as a plugin
+// exports.
 type interfaceDoors struct {
 	renaming *renaming
 	// mutex guards doors and unbuilt, which every package's reading adds to.
@@ -34,11 +39,15 @@ type interfaceDoors struct {
 	unbuilt map[string]string
 	// behind is the first door each field and type is behind, by key.
 	behind map[Key]interfaceDoor
+	// importers is a file no load holds that imports each package one does, by the package's path.
+	importers map[string]string
 }
 
-// readInterfaceDoors reads every door of the workspace and what is behind it.
-func readInterfaceDoors(renaming *renaming) *interfaceDoors {
-	doors := &interfaceDoors{renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{}}
+// readInterfaceDoors reads every door of the workspace and what is behind it. importers is importersOutside.
+func readInterfaceDoors(renaming *renaming, importers map[string]string) *interfaceDoors {
+	doors := &interfaceDoors{
+		renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{}, importers: importers,
+	}
 	var group sync.WaitGroup
 	running := make(chan struct{}, runtime.GOMAXPROCS(0))
 	for _, analyzedPackage := range renaming.workspace.Analyzed {
@@ -72,17 +81,27 @@ func (doors *interfaceDoors) add(goPackage *packages.Package, goType types.Type,
 	doors.doors = append(doors.doors, interfaceDoor{goType: goType, where: where, how: how})
 }
 
-// readPackage reads one package's doors. A package whose representation can't be built is kept in unbuilt.
+// readPackage reads one package's doors. A package whose representation can't be built, or that came without its syntax
+// or its types, is kept in unbuilt.
 func (doors *interfaceDoors) readPackage(goPackage *packages.Package) {
+	leaveUnbuilt := func(reason string) {
+		doors.mutex.Lock()
+		defer doors.mutex.Unlock()
+		doors.unbuilt[goPackage.PkgPath] = reason
+	}
 	defer func() {
 		// Recovered because a package the builder gives up on has doors nobody saw, which refuses a rename (unbuilt)
-		// and need not end the run that would have made it.
+		// and need not end the run that would have made it. One large enough to be built by several workers panics on
+		// theirs, which nothing here can recover, and does end it.
 		if failure := recover(); failure != nil {
-			doors.mutex.Lock()
-			defer doors.mutex.Unlock()
-			doors.unbuilt[goPackage.PkgPath] = fmt.Sprint(failure)
+			leaveUnbuilt(fmt.Sprint(failure))
 		}
 	}()
+	if goPackage.TypesInfo == nil || goPackage.TypesInfo.Instances == nil ||
+		len(goPackage.Syntax) < len(goPackage.CompiledGoFiles) {
+		leaveUnbuilt("it was loaded without its syntax or its types")
+		return
+	}
 	program := intermediate_representation.NewProgram(goPackage.Fset)
 	for _, imported := range goPackage.Types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
@@ -140,11 +159,20 @@ func (doors *interfaceDoors) readInstruction(
 			doors.add(goPackage, converted.X.Type(), position, "becomes an unsafe.Pointer")
 		}
 	}
+	if asserted, isAsserted := instruction.(*intermediate_representation.TypeAssert); isAsserted {
+		doors.add(goPackage, asserted.AssertedType, position, "is asserted of an interface")
+	}
+	if switched, isSwitched := instruction.(*intermediate_representation.TypeSwitch); isSwitched {
+		for _, condition := range switched.Conditions {
+			doors.add(goPackage, condition, position, "is a case of a type switch")
+		}
+	}
 }
 
-// readDeclarations records what a package hands to code no load holds: the signature of a function with no Go body,
-// and, from a library outside internal/, the type of each exported declaration, whose importers may do anything with
-// it.
+// readDeclarations records what a package hands to code no load holds: the receiver and signature of a function with no
+// Go body, and, from a library other modules can import or a package a file no load holds imports, the type of each
+// exported declaration, whose importers may do anything with it. That import need only be direct: what another
+// package's type reaches it by is held with the declaration that gives it.
 func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 	for _, file := range goPackage.Syntax {
 		for _, declaration := range file.Decls {
@@ -152,14 +180,22 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 			if !isFunction || function.Body != nil {
 				continue
 			}
-			if object := goPackage.TypesInfo.Defs[function.Name]; object != nil {
-				doors.add(goPackage, object.Type(), function.Pos(), "is taken by a function with no Go body")
+			if object, isDefined := goPackage.TypesInfo.Defs[function.Name].(*types.Func); isDefined {
+				const how = "is taken by a function with no Go body"
+				doors.add(goPackage, object.Type(), function.Pos(), how)
+				if receiver := object.Signature().Recv(); receiver != nil {
+					doors.add(goPackage, receiver.Type(), function.Pos(), how)
+				}
 			}
 		}
 	}
-	_, pinned := doors.renaming.options.PinnedLibraries[goPackage.PkgPath]
-	imported := goPackage.Name != "main" && !strings.HasSuffix(goPackage.Name, "_test")
-	if pinned || isInternal(goPackage.PkgPath) || !imported {
+	if goPackage.Name == "main" || strings.HasSuffix(goPackage.Name, "_test") {
+		return
+	}
+	how := "leaves the workspace through "
+	if importer := doors.importers[goPackage.PkgPath]; importer != "" {
+		how = "reaches " + importer + ", which no load holds, through "
+	} else if _, pinned := doors.renaming.options.PinnedLibraries[goPackage.PkgPath]; pinned || isInternal(goPackage) {
 		return
 	}
 	scope := goPackage.Types.Scope()
@@ -167,7 +203,7 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 		object := scope.Lookup(name)
 		filename := goPackage.Fset.PositionFor(object.Pos(), false).Filename
 		if token.IsExported(name) && !strings.HasSuffix(filename, "_test.go") {
-			doors.add(goPackage, object.Type(), object.Pos(), "leaves the workspace through "+name)
+			doors.add(goPackage, object.Type(), object.Pos(), how+name)
 		}
 	}
 }

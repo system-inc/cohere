@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // doorRow is one way a value of the type the row declares, `T` in its code, is used. The row's type and its one field,
@@ -86,6 +88,10 @@ var doorRows = []doorRow{
 	{name: "InAGenericsOwnConversion", code: "type box[Element any] struct{ T; more Element }\n" +
 		"func use() any { return box[int]{} }"},
 	{name: "Unsafely", code: "func use(held *T) unsafe.Pointer { return unsafe.Pointer(held) }"},
+	{name: "Asserted", code: "func use(from any) { _ = from.(T) }"},
+	{name: "AssertedWithOk", code: "func use(from any) bool { _, is := from.(T); return is }"},
+	{name: "ACaseOfATypeSwitch", code: "func use(from any) bool { switch from.(type) { case int, *T: return true }; " +
+		"return false }"},
 	{name: "InACallback", code: "func use(do func(func())) { do(func() { var held any = T{}; _ = held }) }"},
 	{name: "InAnIterator", code: "func use(each func(func(T) bool)) { " +
 		"var held any; for held = range each { _ = held } }"},
@@ -175,20 +181,97 @@ func TestEveryWayAValueBecomesAnInterfaceRefusesItsNames(test *testing.T) {
 func TestWhatAFunctionWithNoBodyTakesKeepsItsNames(test *testing.T) {
 	test.Parallel()
 	loaded := newFixture(test, map[string]string{
-		"internal/a/a.go": "package a\n\ntype srcTaken struct{ srcField int }\n\nfunc take(srcTaken)\n",
+		"internal/a/a.go": "package a\n\ntype srcTaken struct{ srcField int }\n\nfunc take(srcTaken)\n\n" +
+			"type srcMade struct{}\n\nfunc (srcMade) make()\n",
 		// Its presence is what lets the compiler accept a function with no body.
 		"internal/a/a.s": "// take is written here.\n",
 	}).load(test)
 	result := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "srcTaken", Kind: KindType, NewName: "sourceTaken"},
-		target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField, NewName: "sourceField"}), Options{})
+		target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField, NewName: "sourceField"},
+		target{PackageSuffix: "internal/a", Name: "srcMade", Kind: KindType, NewName: "sourceMade"}), Options{})
 	requireRefused(test, result, "srcTaken", "encoding guard")
+	requireRefused(test, result, "srcMade", "encoding guard")
 	requireRefused(test, result, "srcField", "encoding guard")
 	for _, rejection := range result.Rejections {
-		if !strings.Contains(rejection.Reason, "is taken by a function with no Go body at internal/a/a.go:5") {
+		if !strings.Contains(rejection.Reason, "is taken by a function with no Go body at internal/a/a.go:") {
 			test.Errorf("%s was refused as %q", rejection.OldName, rejection.Reason)
 		}
 	}
+}
+
+// An unnamed struct an assertion or a type switch spells matches only a value whose struct spells its fields alike, and
+// the two meet as the program runs, where no type check sees them part. The text of their fields' types may differ, by
+// an alias or a type parameter, so neither is renamed.
+func TestAStructAssertedOfAnInterfaceIsNotRenamedApart(test *testing.T) {
+	test.Parallel()
+	for name, code := range map[string]string{
+		"asserted through an alias": "type text = string\n\n" +
+			"func give() any { return struct{ srcField text }{} }\n\n" +
+			"func take() bool { _, same := give().(struct{ srcField string }); return same }\n",
+		"switched on through an alias": "type text = string\n\n" +
+			"func give() any { return struct{ srcField text }{} }\n\n" +
+			"func take() bool {\n\tswitch give().(type) {\n\tcase struct{ srcField string }:\n\t\treturn true\n\t}\n" +
+			"\treturn false\n}\n",
+		"asserted through a type parameter": "func give[Element any](given Element) any {\n" +
+			"\treturn struct{ srcField Element }{given}\n}\n\n" +
+			"func take() bool { _, same := give(1).(struct{ srcField int }); return same }\n",
+	} {
+		loaded := newFixture(test, map[string]string{"internal/a/a.go": "package a\n\n" + code}).load(test)
+		var proposals []Proposal
+		for _, analyzed := range loaded.Analyzed {
+			for identifier, object := range analyzed.TypesInfo.Defs {
+				if identifier.Name == "srcField" {
+					proposals = append(proposals, Proposal{Package: analyzed, Object: object, NewName: "sourceField"})
+				}
+			}
+		}
+		if len(proposals) != 2 {
+			test.Fatalf("%s: %d fields to propose, want 2", name, len(proposals))
+		}
+		if result := Plan(loaded, proposals, Options{}); len(result.Accepted) != 0 {
+			test.Errorf("%s: renamed %+v", name, result.Accepted)
+		}
+	}
+}
+
+// A file no load holds that imports a package may print whatever it gives, without spelling a name of it, so what an
+// internal package exports to one keeps its names: here a module of its own, which Go lets import the internal
+// packages beside it, in the tree and in the TypeScript submodule, whose files are read for their imports alone. What
+// only the package itself holds is still renamed.
+func TestWhatAFileNoLoadHoldsImportsKeepsItsNames(test *testing.T) {
+	test.Parallel()
+	for _, directory := range []string{"tools", typescript_submodule.Path} {
+		loaded := newFixture(test, map[string]string{
+			"internal/a/a.go": "package a\n\nimport \"fixture/internal/b\"\n\n" +
+				"type apart struct{ srcApart int }\n\nfunc Find() b.Held { return b.Held{} }\n",
+			"internal/b/b.go":     "package b\n\ntype Held struct{ srcField int }\n",
+			directory + "/go.mod": "module fixture/tools\n\ngo 1.27\n",
+			directory + "/main.go": "package main\n\nimport (\n\t\"fmt\"\n\n\t\"fixture/internal/a\"\n)\n\n" +
+				"func main() { fmt.Printf(\"%+v\", a.Find()) }\n",
+		}).load(test)
+		result := Plan(loaded, propose(test, loaded,
+			target{PackageSuffix: "internal/b", Name: "srcField", Kind: KindField, NewName: "sourceField"},
+			target{PackageSuffix: "internal/a", Name: "srcApart", Kind: KindField, NewName: "sourceApart"}), Options{})
+		requireAccepted(test, result, 1)
+		requireRefused(test, result, "srcField", "encoding guard")
+		want := "/main.go, which no load holds, through Find at internal/a/a.go:"
+		if !strings.Contains(result.Rejections[0].Reason, want) {
+			test.Errorf("refused as %q, want %q", result.Rejections[0].Reason, want)
+		}
+	}
+}
+
+// A module whose own path holds an internal element is imported by its neighbors, so its library's exports leave it.
+func TestAModuleWhosePathIsInternalStillExports(test *testing.T) {
+	test.Parallel()
+	loaded := newFixture(test, map[string]string{
+		"go.mod":     "module example.com/internal/library\n\ngo 1.27\n",
+		"library.go": "package library\n\ntype record struct{ srcField int }\n\nfunc Find() record { return record{} }\n",
+	}).load(test)
+	requireRefused(test, Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/library", Name: "srcField", Kind: KindField, NewName: "sourceField"},
+	), Options{}), "srcField", "encoding guard")
 }
 
 // An alias a struct embeds names a field of it, so where the struct goes through a door the alias keeps its name, and
@@ -266,7 +349,7 @@ func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 		"internal/b/b.go": "package b\n\nimport \"fixture/internal/a\"\n\nvar held a.Held\n",
 		"internal/c/c.go": "package c\n\ntype apart struct{ srcOther int }\n",
 	}).load(test)
-	doors := readInterfaceDoors(&renaming{workspace: loaded, keyer: newKeyer(loaded.Roots[0].Fset)})
+	doors := readInterfaceDoors(&renaming{workspace: loaded, keyer: newKeyer(loaded.Roots[0].Fset)}, nil)
 	doors.unbuilt["fixture/internal/b"] = "planted"
 	of := func(wanted target) *candidate {
 		proposal := propose(test, loaded, wanted)[0]
@@ -278,5 +361,15 @@ func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 	}
 	if apart := doors.refusal(of(target{PackageSuffix: "internal/c", Name: "srcOther", Kind: KindField})); apart != "" {
 		test.Errorf("a name the package can't reach is refused: %q", apart)
+	}
+	// One that came without its syntax is as unread.
+	for _, analyzed := range loaded.Analyzed {
+		if analyzed.PkgPath == "fixture/internal/c" {
+			analyzed.Syntax = nil
+		}
+	}
+	doors = readInterfaceDoors(doors.renaming, nil)
+	if reason := doors.unbuilt["fixture/internal/c"]; !strings.Contains(reason, "without its syntax") {
+		test.Errorf("a package with no syntax reads as %q", reason)
 	}
 }
