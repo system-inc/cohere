@@ -404,31 +404,8 @@ func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
 	return names
 }
 
-// libraryDebt closes the reason of each Off the time redo lifts.
-const libraryDebt = " #qj05hn2 turns it on here once the library reads 0. The library keeps no settings file, so the " +
-	"debt is said here; consumers, and Base in its own Cohere.ts, have it on and say their own debt there."
-
 // Offs are the rules the library sets turn off over the union, each with why, in order.
 var Offs = []Off{
-	{
-		Rule:      "nexus/correctness-no-date",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's Date reads behind " +
-			"Instant.fromDate and Instant.toDate, in the wave that holds Date to those two edges (#0wkgsae)." +
-			libraryDebt,
-	},
-	{
-		Rule:      "nexus/correctness-no-instant-operator",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's comparisons of two " +
-			"instants onto Instant's members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
-	},
-	{
-		Rule:      "nexus/correctness-no-unitless-instant-number",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time redo (#7hzpn92) moves this library's instant numbers onto " +
-			"Instant's unit-named members, in the wave that makes InstantType nanoseconds (#0wkgsae)." + libraryDebt,
-	},
 	{
 		Rule:      "nexus/consistency-require-boolean-name",
 		Libraries: librariesWithoutSettingsFile,
