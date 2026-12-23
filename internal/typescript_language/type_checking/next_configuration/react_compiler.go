@@ -848,10 +848,32 @@ func resolvedFile(
 	return target, ""
 }
 
-// exportedValue is the expression a file exports under exportName: `export default`, `export =` or
+// exportedValue is what a file exports under exportName (exportedExpression), or why it can't be read, a file that
+// might export another default once it has run (exportedAgain) among the reasons.
+func exportedValue(
+	program rule.Program,
+	reading *reactCompilerReading,
+	file *ast.SourceFile,
+	exportName string,
+	depth int,
+) (*ast.Node, string) {
+	value, reason := exportedExpression(program, reading, file, exportName, depth)
+	if reason != "" {
+		return nil, reason
+	}
+	if exportName == "default" {
+		if again := exportedAgain(program, file, value); again != nil {
+			return nil, "`module.exports` is set or reached again at " + location(program, again) +
+				", where the default export could be changed"
+		}
+	}
+	return value, ""
+}
+
+// exportedExpression is the expression a file exports under exportName: `export default`, `export =` or the first
 // `module.exports =` for the default, an exported `const` or function, or an export clause naming a binding of the file
 // or of a file it re-exports from.
-func exportedValue(
+func exportedExpression(
 	program rule.Program,
 	reading *reactCompilerReading,
 	file *ast.SourceFile,
