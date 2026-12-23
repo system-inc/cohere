@@ -1,0 +1,287 @@
+The files every generated project holds, whatever its size. In source/foundation are the hub, the middle and the leaf
+the modules import, and what their work is written with. In source/findings are two switches whose findings are known,
+each over a union declared two imports away:
+
+CompassHeading.ts handles every region the hub declares, until an edit of the hub adds one.
+
+TideChange.ts handles two of the three tides, so it is reported until an edit takes the third away.
+
+example-parts has two classes that hold accessors, and hands one of them over under a type of the default library's.
+There is as much of React's types as a component needs. No settings file for cohere is here, so a run takes the sets it
+detects.
+-- node_modules/@types/react/index.d.ts --
+export interface ReactElement {
+    readonly type: unknown;
+}
+export type ReactNode = ReactElement | string | number | boolean | null | undefined | Iterable<ReactNode>;
+export declare function memo<Properties>(
+    component: (properties: Properties) => ReactNode,
+): (properties: Properties) => ReactNode;
+-- node_modules/@types/react/jsx-runtime.d.ts --
+import type { ReactElement, ReactNode } from './index';
+export declare namespace JSX {
+    type ElementType = string | ((properties: never) => ReactNode);
+    type Element = ReactElement;
+    interface ElementChildrenAttribute {
+        children: unknown;
+    }
+    interface IntrinsicElements {
+        div: { readonly title?: string; readonly onOpen?: () => void; readonly children?: ReactNode };
+        section: { readonly title?: string; readonly children?: ReactNode };
+    }
+}
+export declare function jsx(type: unknown, properties: unknown): ReactElement;
+export declare function jsxs(type: unknown, properties: unknown): ReactElement;
+-- node_modules/@types/react/package.json --
+{ "name": "@types/react", "version": "19.0.0", "types": "index.d.ts" }
+-- node_modules/example-parts/index.d.ts --
+export declare class CarriedPart {
+    get status(): number;
+    get statusText(): string;
+}
+export declare class LedgerPart {
+    get weight(): number;
+    readonly pages: number;
+}
+export declare function defaultsOf(): ResponseInit;
+-- node_modules/example-parts/package.json --
+{ "name": "example-parts", "version": "1.0.0", "types": "index.d.ts" }
+-- package.json --
+{
+    "name": "generated-project",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module"
+}
+-- source/findings/CompassHeading.ts --
+import type { HubViewInterface } from '@project/source/foundation/HubView';
+
+export function headingOf(view: HubViewInterface): number {
+    let degrees = 0;
+    switch(view.hub.owner.region) {
+        case 'North':
+            degrees = 360;
+            break;
+        case 'East':
+            degrees = 90;
+            break;
+        case 'South':
+            degrees = 180;
+            break;
+        case 'West':
+            degrees = 270;
+            break;
+    }
+    return degrees;
+}
+-- source/findings/Tide.ts --
+export type TideType = 'Rising' | 'Falling' | 'Slack';
+-- source/findings/TideChange.ts --
+import type { TideReadingInterface } from '@project/source/findings/TideReading';
+
+export function changeOf(reading: TideReadingInterface): number {
+    let change = 0;
+    switch(reading.tide) {
+        case 'Rising':
+            change = reading.height;
+            break;
+        case 'Falling':
+            change = -reading.height;
+            break;
+    }
+    return change;
+}
+-- source/findings/TideReading.ts --
+import type { TideType } from '@project/source/findings/Tide';
+
+export interface TideReadingInterface {
+    readonly tide: TideType;
+    readonly height: number;
+}
+-- source/foundation/BaseGauge.ts --
+export class BaseGauge {
+    private readonly held: number;
+
+    constructor(held: number) {
+        this.held = held;
+    }
+
+    get weight(): number {
+        return this.held;
+    }
+}
+-- source/foundation/BaseWeight.ts --
+import { BaseGauge } from '@project/source/foundation/BaseGauge';
+import type { WeightShapeInterface } from '@project/source/foundation/Shapes';
+
+export function baseWeight(held: number): WeightShapeInterface {
+    return new BaseGauge(held);
+}
+-- source/foundation/Collections.ts --
+type PlainType = string | number | boolean | bigint | symbol | null | undefined;
+
+type DeeperType = [never, 0, 1, 2, 3, 4, 5, 6];
+
+export type PathOfType<Value, Depth extends number = 6> = Depth extends 0
+    ? never
+    : Value extends PlainType | readonly unknown[]
+      ? never
+      : {
+            [Key in keyof Value & string]: Value[Key] extends PlainType
+                ? Key
+                : Key | `${Key}.${PathOfType<Value[Key], DeeperType[Depth] & number>}`;
+        }[keyof Value & string];
+
+export type ValueAtType<Value, Path extends string> = Path extends `${infer Key}.${infer Rest}`
+    ? Key extends keyof Value
+        ? ValueAtType<Value[Key], Rest>
+        : never
+    : Path extends keyof Value
+      ? Value[Path]
+      : never;
+
+export type FlattenedType<Value> = { readonly [Path in PathOfType<Value>]: ValueAtType<Value, Path> };
+
+export function valueAt<Flat, Path extends keyof Flat>(flat: Flat, path: Path): Flat[Path] {
+    return flat[path];
+}
+
+export function gathered<Value, Key extends string>(
+    values: readonly Value[],
+    keyOf: (value: Value) => Key,
+): ReadonlyMap<Key, readonly Value[]> {
+    const groups = new Map<Key, Value[]>();
+    for(const value of values) {
+        const key = keyOf(value);
+        const group = groups.get(key) ?? [];
+        group.push(value);
+        groups.set(key, group);
+    }
+    return groups;
+}
+
+export function mapped<Key, Value, Result>(
+    values: ReadonlyMap<Key, Value>,
+    resultOf: (value: Value) => Result,
+): ReadonlyMap<Key, Result> {
+    return new Map(Array.from(values, ([key, value]) => [key, resultOf(value)] as const));
+}
+
+export type SettledType<Value> =
+    { readonly kind: 'Kept'; readonly value: Value } | { readonly kind: 'Lost'; readonly reason: string };
+
+export async function settled<Value>(pending: Promise<Value>): Promise<SettledType<Value>> {
+    try {
+        return { kind: 'Kept', value: await pending };
+    }
+    catch(error: unknown) {
+        return { kind: 'Lost', reason: String(error) };
+    }
+}
+
+export type ArrangementType<Values> = {
+    readonly [Key in keyof Values]: {
+        readonly value: Values[Key];
+        readonly order: number;
+        readonly weigh: (value: Values[Key]) => number;
+    };
+};
+
+export function arranged<Values extends object>(
+    arrangement: ArrangementType<Values>,
+): readonly { readonly key: string; readonly weight: number }[] {
+    return Object.keys(arrangement).map((key, order) => ({ key, weight: order }));
+}
+
+export type ChangesType<Value> = { readonly [Key in keyof Value]?: (value: Value[Key]) => Value[Key] };
+
+export function changed<Value extends object>(value: Value, changes: ChangesType<Value>): Value {
+    return Object.keys(changes).length === 0 ? value : structuredClone(value);
+}
+-- source/foundation/Hub.ts --
+export interface HubInterface {
+    readonly identifier: string;
+    readonly createdAt: number;
+    readonly owner: { readonly name: string; readonly region: 'North' | 'South' | 'East' | 'West' };
+    readonly measures: Readonly<Record<'height' | 'width' | 'depth', number>>;
+}
+-- source/foundation/HubEntry.ts --
+import type { HubViewInterface } from '@project/source/foundation/HubView';
+
+export interface HubEntryInterface {
+    readonly view: HubViewInterface;
+    readonly entry: string;
+}
+-- source/foundation/HubView.ts --
+import type { HubInterface } from '@project/source/foundation/Hub';
+
+export interface HubViewInterface {
+    readonly hub: HubInterface;
+    readonly seenAt: number;
+}
+-- source/foundation/Leaf.ts --
+import type { MiddleInterface } from '@project/source/foundation/Middle';
+
+export interface LeafInterface {
+    readonly middle: MiddleInterface;
+    readonly veins: readonly string[];
+}
+-- source/foundation/Middle.ts --
+import type { HubEntryInterface } from '@project/source/foundation/HubEntry';
+
+export interface MiddleInterface {
+    readonly entry: HubEntryInterface;
+    readonly step: number;
+    readonly bounds: { readonly low: number; readonly high: number };
+}
+-- source/foundation/Shapes.ts --
+export interface WeightShapeInterface {
+    readonly weight: number;
+}
+
+export interface LabelShapeInterface {
+    readonly label: string;
+}
+
+export interface ContentShapeInterface {
+    readonly content: string;
+}
+
+export interface AmountShapeInterface {
+    readonly amount: number;
+}
+
+export interface SignalShapeInterface {
+    readonly signal: string;
+}
+
+export interface ColorShapeInterface {
+    readonly color: string;
+}
+-- source/packages/HandedParts.ts --
+import { type CarriedPart, defaultsOf, type LedgerPart } from 'example-parts';
+
+export function handedStatus(): number | undefined {
+    return defaultsOf().status;
+}
+
+export function namedParts(parts: readonly (CarriedPart | LedgerPart)[]): number {
+    return parts.length;
+}
+-- tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2023",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "types": [],
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "react-jsx",
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "paths": { "@project/*": ["./*"] }
+    },
+    "include": ["source/**/*.ts", "source/**/*.tsx"]
+}
