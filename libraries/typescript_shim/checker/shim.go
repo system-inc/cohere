@@ -158,6 +158,13 @@ type Checker = checker.Checker
 //go:linkname CheckerGetImmediateAliasedSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getImmediateAliasedSymbol
 func CheckerGetImmediateAliasedSymbol(*checker.Checker, *ast.Symbol) *ast.Symbol
 
+// Unsafe: binds upstream's unexported method Checker.checkDeferredNode, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: node.
+//
+//go:linkname CheckerCheckDeferredNode github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).checkDeferredNode
+func CheckerCheckDeferredNode(*checker.Checker, *ast.Node)
+
 // Unsafe: binds upstream's unexported method Checker.isUnwrappedReturnTypeUndefinedVoidOrAny, which extra-shim.json
 // lists under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters
 // are unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: fn, returnType.
@@ -550,84 +557,85 @@ func CheckerIsSignatureAssignableTo(*checker.Checker, *checker.Signature, *check
 func CheckerSliceTupleType(*checker.Checker, *checker.Type, int, int) *checker.Type
 
 type mirrorChecker struct {
-	_       uint32                                 // id
-	_       checker.Program                        // program
-	_       *core.CompilerOptions                  // compilerOptions
-	_       []*ast.SourceFile                      // files
-	_       map[*ast.SourceFile]int                // fileIndexMap
-	_       func(*ast.Symbol, *ast.Symbol) int     // compareSymbols
-	_       func([]*ast.Symbol, []*ast.Symbol) int // compareSymbolChains
-	_       uint32                                 // TypeCount
-	_       uint32                                 // SymbolCount
-	_       uint32                                 // SignatureCount
-	_       uint32                                 // TotalInstantiationCount
-	_       uint32                                 // instantiationCount
-	_       uint32                                 // memberLayoutCount
-	_       []*checker.Type                        // instantiationStack
-	_       uint32                                 // conditionalConstraintDepth
-	_       int                                    // inlineLevel
-	_       int                                    // serializationLevel
-	_       *ast.Node                              // currentNode
-	_       *checker.Type                          // varianceTypeParameter
-	_       core.ScriptTarget                      // languageVersion
-	_       core.ModuleKind                        // moduleKind
-	_       core.ModuleResolutionKind              // moduleResolutionKind
-	_       bool                                   // isInferencePartiallyBlocked
-	_       bool                                   // legacyDecorators
-	_       bool                                   // emitStandardClassFields
-	_       bool                                   // strictNullChecks
-	_       bool                                   // strictFunctionTypes
-	_       bool                                   // strictBindCallApply
-	_       bool                                   // strictPropertyInitialization
-	_       bool                                   // strictBuiltinIteratorReturn
-	_       bool                                   // noImplicitAny
-	_       bool                                   // noImplicitThis
-	_       bool                                   // useUnknownInCatchVariables
-	_       bool                                   // exactOptionalPropertyTypes
-	_       bool                                   // canCollectSymbolAliasAccessibilityData
-	_       bool                                   // wasCanceled
-	_       []checker.VarianceFlags                // arrayVariances
-	globals ast.SymbolTable
-	_       evaluator.Evaluator                                      // evaluate
-	_       map[string]*checker.Type                                 // stringLiteralTypes
-	_       map[jsnum.Number]*checker.Type                           // numberLiteralTypes
-	_       *checker.Type                                            // nanType
-	_       map[jsnum.PseudoBigInt]*checker.Type                     // bigintLiteralTypes
-	_       map[checker.EnumLiteralKey]*checker.Type                 // enumLiteralTypes
-	_       map[*ast.Symbol]*checker.Type                            // enumNaNLiteralTypes
-	_       map[checker.CacheHashKey]*checker.Type                   // indexedAccessTypes
-	_       map[checker.CacheHashKey]*checker.Type                   // templateLiteralTypes
-	_       map[checker.StringMappingKey]*checker.Type               // stringMappingTypes
-	_       map[*ast.Symbol]*checker.Type                            // uniqueESSymbolTypes
-	_       map[*ast.Symbol]int32                                    // thisExpandoKinds
-	_       map[*ast.Symbol]*ast.Node                                // thisExpandoLocations
-	_       map[checker.CacheHashKey][]*checker.Type                 // subtypeReductionCache
-	_       map[checker.CachedTypeKey]*checker.Type                  // cachedTypes
-	_       map[checker.CachedSignatureKey]*checker.Signature        // cachedSignatures
-	_       map[*ast.Symbol]*ast.Symbol                              // undefinedProperties
-	_       map[checker.NarrowedTypeKey]*checker.Type                // narrowedTypes
-	_       map[checker.AssignmentReducedKey]*checker.Type           // assignmentReducedTypes
-	_       map[checker.DiscriminatedContextualTypeKey]*checker.Type // discriminatedContextualTypes
-	_       map[checker.InstantiationExpressionKey]*checker.Type     // instantiationExpressionTypes
-	_       map[checker.SubstitutionTypeKey]*checker.Type            // substitutionTypes
-	_       map[checker.ReverseMappedTypeKey]*checker.Type           // reverseMappedCache
-	_       map[checker.ReverseMappedTypeKey]*checker.Type           // reverseHomomorphicMappedCache
-	_       map[checker.IterationTypesKey]checker.IterationTypes     // iterationTypesCache
-	_       map[checker.CacheHashKey]*checker.MemberLayout           // memberLayoutCache
-	_       map[*checker.Type][]*ast.Symbol                          // markerTypes
-	_       collections.Set[*ast.Symbol]                             // resolvingExplicitTypeOfSymbol
-	_       collections.Set[*ast.Symbol]                             // constructorOrFunctionChecked
-	_       *ast.Symbol                                              // undefinedSymbol
-	_       *ast.Symbol                                              // argumentsSymbol
-	_       *ast.Symbol                                              // requireSymbol
-	_       *ast.Symbol                                              // unknownSymbol
-	_       map[string]*ast.Symbol                                   // unresolvedSymbols
-	_       map[checker.CacheHashKey]*checker.Type                   // errorTypes
-	_       map[*ast.Node]*ast.Symbol                                // moduleSymbols
-	_       *ast.Symbol                                              // globalThisSymbol
-	_       map[uint64][]*ast.Symbol                                 // symbolTableAliasCache
-	_       map[ast.NodeId]ast.SymbolTable                           // classExpressionNameTables
-	_       func(
+	_                  uint32                                 // id
+	_                  checker.Program                        // program
+	_                  *core.CompilerOptions                  // compilerOptions
+	_                  []*ast.SourceFile                      // files
+	_                  map[*ast.SourceFile]int                // fileIndexMap
+	_                  func(*ast.Symbol, *ast.Symbol) int     // compareSymbols
+	_                  func([]*ast.Symbol, []*ast.Symbol) int // compareSymbolChains
+	_                  uint32                                 // TypeCount
+	_                  uint32                                 // SymbolCount
+	_                  uint32                                 // SignatureCount
+	_                  uint32                                 // TotalInstantiationCount
+	instantiationCount uint32
+	_                  uint32                    // memberLayoutCount
+	_                  []*checker.Type           // instantiationStack
+	_                  uint32                    // conditionalConstraintDepth
+	_                  int                       // inlineLevel
+	_                  int                       // serializationLevel
+	_                  *ast.Node                 // currentNode
+	_                  *checker.Type             // varianceTypeParameter
+	_                  core.ScriptTarget         // languageVersion
+	_                  core.ModuleKind           // moduleKind
+	_                  core.ModuleResolutionKind // moduleResolutionKind
+	_                  bool                      // isInferencePartiallyBlocked
+	_                  bool                      // legacyDecorators
+	_                  bool                      // emitStandardClassFields
+	_                  bool                      // strictNullChecks
+	_                  bool                      // strictFunctionTypes
+	_                  bool                      // strictBindCallApply
+	_                  bool                      // strictPropertyInitialization
+	_                  bool                      // strictBuiltinIteratorReturn
+	_                  bool                      // noImplicitAny
+	_                  bool                      // noImplicitThis
+	_                  bool                      // useUnknownInCatchVariables
+	_                  bool                      // exactOptionalPropertyTypes
+	_                  bool                      // canCollectSymbolAliasAccessibilityData
+	_                  bool                      // wasCanceled
+	_                  []checker.VarianceFlags   // arrayVariances
+	globals            ast.SymbolTable
+	_                  evaluator.Evaluator                               // evaluate
+	_                  map[string]*checker.Type                          // stringLiteralTypes
+	_                  map[jsnum.Number]*checker.Type                    // numberLiteralTypes
+	_                  *checker.Type                                     // nanType
+	_                  map[jsnum.PseudoBigInt]*checker.Type              // bigintLiteralTypes
+	_                  map[checker.EnumLiteralKey]*checker.Type          // enumLiteralTypes
+	_                  map[*ast.Symbol]*checker.Type                     // enumNaNLiteralTypes
+	_                  map[checker.CacheHashKey]*checker.Type            // indexedAccessTypes
+	_                  map[checker.CacheHashKey]*checker.Type            // templateLiteralTypes
+	_                  map[checker.StringMappingKey]*checker.Type        // stringMappingTypes
+	_                  map[*ast.Symbol]*checker.Type                     // uniqueESSymbolTypes
+	_                  map[*ast.Symbol]int32                             // thisExpandoKinds
+	_                  map[*ast.Symbol]*ast.Node                         // thisExpandoLocations
+	_                  map[checker.CacheHashKey][]*checker.Type          // subtypeReductionCache
+	_                  map[checker.CachedTypeKey]*checker.Type           // cachedTypes
+	_                  map[checker.CachedSignatureKey]*checker.Signature // cachedSignatures
+	_                  map[*ast.Symbol]*ast.Symbol                       // undefinedProperties
+	_                  map[checker.NarrowedTypeKey]*checker.Type         // narrowedTypes
+	_                  map[checker.AssignmentReducedKey]*checker.Type    // assignmentReducedTypes
+
+	_ map[checker.DiscriminatedContextualTypeKey]*checker.Type // discriminatedContextualTypes
+	_ map[checker.InstantiationExpressionKey]*checker.Type     // instantiationExpressionTypes
+	_ map[checker.SubstitutionTypeKey]*checker.Type            // substitutionTypes
+	_ map[checker.ReverseMappedTypeKey]*checker.Type           // reverseMappedCache
+	_ map[checker.ReverseMappedTypeKey]*checker.Type           // reverseHomomorphicMappedCache
+	_ map[checker.IterationTypesKey]checker.IterationTypes     // iterationTypesCache
+	_ map[checker.CacheHashKey]*checker.MemberLayout           // memberLayoutCache
+	_ map[*checker.Type][]*ast.Symbol                          // markerTypes
+	_ collections.Set[*ast.Symbol]                             // resolvingExplicitTypeOfSymbol
+	_ collections.Set[*ast.Symbol]                             // constructorOrFunctionChecked
+	_ *ast.Symbol                                              // undefinedSymbol
+	_ *ast.Symbol                                              // argumentsSymbol
+	_ *ast.Symbol                                              // requireSymbol
+	_ *ast.Symbol                                              // unknownSymbol
+	_ map[string]*ast.Symbol                                   // unresolvedSymbols
+	_ map[checker.CacheHashKey]*checker.Type                   // errorTypes
+	_ map[*ast.Node]*ast.Symbol                                // moduleSymbols
+	_ *ast.Symbol                                              // globalThisSymbol
+	_ map[uint64][]*ast.Symbol                                 // symbolTableAliasCache
+	_ map[ast.NodeId]ast.SymbolTable                           // classExpressionNameTables
+	_ func(
 		location *ast.Node,
 		name string,
 		meaning ast.SymbolFlags,
@@ -979,6 +987,13 @@ func UndefinedTypeOfChecker(receiver *checker.Checker) *checker.Type {
 // holds the field.
 func GlobalsOfChecker(receiver *checker.Checker) ast.SymbolTable {
 	return ((*mirrorChecker)(unsafe.Pointer(receiver))).globals
+}
+
+// Unsafe: reads Checker.instantiationCount through mirrorChecker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/typescript_language/program/shim_layout_test.go
+// holds the field.
+func InstantiationCountOfChecker(receiver *checker.Checker) uint32 {
+	return ((*mirrorChecker)(unsafe.Pointer(receiver))).instantiationCount
 }
 
 var CompareTypes = checker.CompareTypes

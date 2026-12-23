@@ -118,6 +118,9 @@ func (dispatcher *fileDispatcher) slotFor(ruleName string) *ruleSlot {
 	slot := &ruleSlot{name: ruleName, timing: dispatcher.timings.forRule(ruleName)}
 	slot.report = func(diagnostic rule.Diagnostic) {
 		dispatcher.requireFile(ruleName, "Report")
+		if slot.stopIfTypesRanOut() {
+			return
+		}
 		diagnostic.RuleName = ruleName
 		if diagnostic.SourceFile == nil {
 			diagnostic.SourceFile = dispatcher.sourceFile
@@ -171,7 +174,11 @@ func (dispatcher *fileDispatcher) slotFor(ruleName string) *ruleSlot {
 	if dispatcher.reads != nil {
 		slot.readFiles = func(reads *rule.FileReads) {
 			dispatcher.requireFile(ruleName, "ReadEachFile")
+			// What this worker reads for any rule meanwhile spends the same checker's allowance, so the rule's own is
+			// settled before and begins again after.
+			slot.stopIfTypesRanOut()
 			dispatcher.reads.await(reads, ruleName, dispatcher.checker)
+			slot.allowance.renew()
 		}
 	}
 	dispatcher.slots[ruleName] = slot
@@ -345,6 +352,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 		offeredCounts[subject.Name]++
 
 		slot.containment = ruleContainment{ruleName: subject.Name, fileName: sourceFile.FileName().AsString()}
+		slot.allowance = newQuestionAllowance(subject, fileChecker, sourceFile)
 
 		// The rule runs bound to the options its selection decoded, to the type the rule declares rather than
 		// handed through as JSON.
@@ -352,6 +360,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 
 		// Branched rather than always passing a closure, which would allocate once per rule per file on
 		// every run to serve a flag most runs don't set.
+		slot.allowance.renew()
 		var listeners rule.Listeners
 		if meter == nil {
 			listeners = slot.containment.run(bound, context)
@@ -360,7 +369,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 				listeners = slot.containment.run(bound, context)
 			})
 		}
-		if slot.containment.crash != nil {
+		if slot.stopIfTypesRanOut() {
 			// Offered and crashed, so it neither declined nor listened.
 			continue
 		}

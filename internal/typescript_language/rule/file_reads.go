@@ -52,6 +52,10 @@ func (reads *FileReads) Ended() bool {
 func (reads *FileReads) requireWhole() {
 	reads.mutex.Lock()
 	defer reads.mutex.Unlock()
+	if reads.failure == any(ErrTypesRanOut) {
+		// Contained by the walk, which says it of each rule that waits, in its own words.
+		panic(ErrTypesRanOut)
+	}
 	if reads.failure != nil {
 		// Invariant: a reader reads any file the compiler parsed, so one that panicked is a bug in its rule.
 		panic(fmt.Sprintf("a read of the program's files this rule waits on panicked: %v", reads.failure))

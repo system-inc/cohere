@@ -88,7 +88,14 @@ func (part *readingWorker) read(asked *askedRead, files []*ast.SourceFile, typeC
 				asked.readers[part.worker] = asked.reads.NewReader(typeChecker)
 			}
 			for _, sourceFile := range files {
+				allowance := questionAllowance{typeChecker: typeChecker, quiet: sourceFile.EndOfFileToken}
+				allowance.renew()
 				asked.readers[part.worker](sourceFile)
+				if allowance.isSpent() {
+					// Recovered below as the read's failure. A reader answered `any` may have missed what the file
+					// holds, so each rule that waits on the read ends with these words.
+					panic(rule.ErrTypesRanOut)
+				}
 			}
 		})
 	}()

@@ -18,6 +18,9 @@ type ruleSlot struct {
 	recordNote func(key string)
 	readFiles  func(reads *rule.FileReads)
 
+	// allowance is what the rule may ask of the checker at each call on the file being dispatched.
+	allowance questionAllowance
+
 	// programView is the rule's view of the program, pointed at each file this worker dispatches and
 	// released when the file ends.
 	programView rule.ProgramViewSlot
@@ -30,5 +33,23 @@ func (slot *ruleSlot) hear(meter *workerMeter, listener func(node *ast.Node), no
 		return
 	}
 	defer slot.containment.recoverPanic()
+	slot.allowance.renew()
 	meter.call(slot.timing, listener, node)
+	slot.stopIfTypesRanOut()
+}
+
+// stopIfTypesRanOut ends the rule on this file, as a crash does, once one call has spent the checker's whole allowance,
+// and says whether the rule is over. From there the checker answers `any` for what it has not worked out, so what the
+// rule reports is judged by a type nobody wrote and is dropped, and since a true finding may be missing too, the run
+// names the rule and the file and fails. It hears nothing more of the file, so a type that never ends costs a run one
+// allowance and not one at every node.
+func (slot *ruleSlot) stopIfTypesRanOut() bool {
+	if slot.containment.crash == nil && slot.allowance.isSpent() {
+		slot.containment.crash = &RuleCrash{
+			RuleName: slot.containment.ruleName,
+			FileName: slot.containment.fileName,
+			Cause:    rule.ErrTypesRanOut,
+		}
+	}
+	return slot.containment.crash != nil
 }

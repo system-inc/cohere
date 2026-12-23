@@ -24,8 +24,8 @@ const layoutDriftAdvice = "\n" +
 // TestShimFieldAccessorsReadTheFieldsTheyName guards every shim accessor that is reached through an
 // unsafe pointer cast rather than through a method.
 //
-// `shim/checker/shim.go` mirrors five upstream structs and reads fifteen of their fields by casting
-// the real struct to that mirror. Those fifteen are the whole unsafe surface: every other accessor in
+// `shim/checker/shim.go` mirrors five upstream structs and reads sixteen of their fields by casting
+// the real struct to that mirror. Those sixteen are the whole unsafe surface: every other accessor in
 // the file is a `//go:linkname` to an upstream method and reads nothing by offset. The cast is only
 // correct while the mirror reproduces upstream's field offsets exactly, and nothing about it fails
 // loudly when it does not: the read returns whatever value happens to sit at the wrong offset, which
@@ -118,6 +118,25 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	if boxGlobal := globals.Get("Box"); boxGlobal != nil {
 		test.Fatalf("GlobalsOfChecker holds the module's own `Box`, so the table read is not the globals.%s",
 			layoutDriftAdvice)
+	}
+
+	// --- Checker: instantiationCount ---------------------------------------------------------------
+	//
+	// Upstream keeps this count beside TotalInstantiationCount, which it exports and never starts again, and raises
+	// both together. So from a fresh start, what the one gains the other holds. The first question about a member of
+	// a generic's instance has the checker work its type out, so neither side is a zero any field could hold.
+	checker.CheckerCheckDeferredNode(fileChecker, sourceFile.EndOfFileToken)
+	if got := checker.InstantiationCountOfChecker(fileChecker); got != 0 {
+		test.Fatalf("InstantiationCountOfChecker returned %d just after the checker started its count again.%s", got,
+			layoutDriftAdvice)
+	}
+	before := fileChecker.TotalInstantiationCount
+	for _, member := range checker.CheckerGetPropertiesOfType(fileChecker, valueTypes["boxValue"]) {
+		checker.CheckerGetTypeOfSymbol(fileChecker, member)
+	}
+	made := fileChecker.TotalInstantiationCount - before
+	if got := checker.InstantiationCountOfChecker(fileChecker); made == 0 || got != made {
+		test.Fatalf("InstantiationCountOfChecker returned %d after %d instantiations.%s", got, made, layoutDriftAdvice)
 	}
 
 	// --- Type: flags, objectFlags, symbol, alias -------------------------------------------------
