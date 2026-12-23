@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/build"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
 
 // submit's heavy checks run on a box Loom chooses, so opening a pull request never waits in line for this machine
@@ -265,40 +266,21 @@ func submitOpensGates(worktree string, onto string, head string) (bool, error) {
 }
 
 // submitLeftToTheJob names what of changed no Linux box checks, each kind with its files, so the pull request says it:
-// Swift files, which need a Mac, and test files that only compile on one, which a Linux run leaves out without a word.
+// Swift files, which need a Mac, and test files no run on Linux compiles, which it leaves out without a word.
 func submitLeftToTheJob(worktree string, changed []string) ([]string, error) {
-	linux, darwin := build.Default, build.Default
-	linux.GOOS, linux.GOARCH = "linux", "amd64"
-	darwin.GOOS, darwin.GOARCH = "darwin", "arm64"
-	swift := []string{}
-	tests := []string{}
-	for _, changedPath := range changed {
-		if strings.HasSuffix(changedPath, ".swift") {
-			swift = append(swift, changedPath)
-		}
-		if !strings.HasSuffix(changedPath, "_test.go") {
-			continue
-		}
-		directory, name := filepath.Split(filepath.Join(worktree, filepath.FromSlash(changedPath)))
-		onLinux, linuxError := linux.MatchFile(directory, name)
-		onDarwin, darwinError := darwin.MatchFile(directory, name)
-		// A test file the change deletes has nothing to run.
-		if errors.Is(linuxError, fs.ErrNotExist) {
-			continue
-		}
-		if matchError := errors.Join(linuxError, darwinError); matchError != nil {
-			return nil, fmt.Errorf("reading which machines run %s: %w", changedPath, matchError)
-		}
-		if onDarwin && !onLinux {
-			tests = append(tests, changedPath)
-		}
+	swift := slices.DeleteFunc(slices.Clone(changed), func(changedPath string) bool {
+		return !strings.HasSuffix(changedPath, ".swift")
+	})
+	tests, testsError := tagged_tests.Unbuilt(worktree, changed, tagged_tests.Rows, "linux", "amd64")
+	if testsError != nil {
+		return nil, testsError
 	}
 	left := []string{}
 	if len(swift) > 0 {
 		left = append(left, "its Swift files: "+strings.Join(swift, ", "))
 	}
 	if len(tests) > 0 {
-		left = append(left, "its tests that run on a Mac alone: "+strings.Join(tests, ", "))
+		left = append(left, "its test files that compile in no run on Linux: "+strings.Join(tests, ", "))
 	}
 	return left, nil
 }
