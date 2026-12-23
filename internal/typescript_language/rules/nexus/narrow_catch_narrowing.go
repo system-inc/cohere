@@ -129,11 +129,17 @@ func (narrowing *narrowCatchNarrowing) constantInitializer(identifier *ast.Node)
 	}
 	declaration := symbol.ValueDeclaration()
 	if declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) ||
-		declaration.Name().Kind != ast.KindIdentifier ||
-		declaration.Pos() < narrowing.block.Pos() || declaration.End() > narrowing.block.End() {
+		declaration.Name().Kind != ast.KindIdentifier || !narrowing.isInBlock(declaration) {
 		return nil
 	}
 	return declaration.Initializer()
+}
+
+// isInBlock says whether a declaration sits in the catch's block. A script's global can be declared in another file,
+// whose places say nothing of this one's, so the file is asked first.
+func (narrowing *narrowCatchNarrowing) isInBlock(declaration *ast.Node) bool {
+	return ast.GetSourceFileOfNode(declaration) == narrowing.judgment.ruleContext.SourceFile &&
+		declaration.Pos() >= narrowing.block.Pos() && declaration.End() <= narrowing.block.End()
 }
 
 // comparesPropertyWithLiteral says whether a comparison sets a property read off the binding against a literal,
@@ -165,8 +171,7 @@ func (narrowing *narrowCatchNarrowing) isParseOfBinding(expression *ast.Node) bo
 	}
 	declaration := symbol.ValueDeclaration()
 	if declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier ||
-		declaration.Pos() < narrowing.block.Pos() || declaration.End() > narrowing.block.End() ||
-		declaration.Initializer() == nil {
+		!narrowing.isInBlock(declaration) || declaration.Initializer() == nil {
 		return false
 	}
 	call := skipCasts(declaration.Initializer())
