@@ -74,6 +74,12 @@ type Fingerprints struct {
 	// asked for (onDisk).
 	ofDiskOnce sync.Once
 	ofDisk     *Fingerprints
+
+	// afterward is the last reading made of what these were read of, once a listing behind them had ended, and began
+	// when its first read did, under its lock, which a reading holds until it is whole (readsAgain).
+	afterwardLock  sync.Mutex
+	afterward      *Fingerprints
+	afterwardBegan *readMoment
 }
 
 // fingerprintedDirectory is one directory's fingerprint, read once, and when its read was done.
@@ -128,6 +134,29 @@ func (fingerprints *Fingerprints) onDisk() *Fingerprints {
 	}
 	fingerprints.ofDiskOnce.Do(func() { fingerprints.ofDisk = NewFingerprints() })
 	return fingerprints.ofDisk
+}
+
+// readsAgain reports whether fingerprint, kept's as these read it ahead of a listing that ended at ended, is what
+// kept's inputs read now, each file held holds from its held bytes: a file changed as the listing read it, and put back
+// before the next run, leaves the two readings ahead of both runs alike, and the listing of neither (#ybe1md5).
+//
+// The builds of a run share a reading: one whose first read began once a listing had ended answers for it too. A
+// reading is made under the lock, so the listings that end while one is made wait for it and take the next between
+// them.
+func (fingerprints *Fingerprints) readsAgain(
+	kept keptListing,
+	fingerprint [sha256.Size]byte,
+	held Held,
+	ended *readMoment,
+) bool {
+	fingerprints.afterwardLock.Lock()
+	defer fingerprints.afterwardLock.Unlock()
+	if fingerprints.afterward == nil || !ended.isBefore(fingerprints.afterwardBegan) {
+		fingerprints.afterward, fingerprints.afterwardBegan = NewFingerprints(), &readMoment{}
+		fingerprints.afterwardBegan.came()
+	}
+	again, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, fingerprints.afterward)
+	return certain && again == fingerprint
 }
 
 // DirectoriesFingerprinted is how many directories fingerprints holds and how many times one was fingerprinted, which

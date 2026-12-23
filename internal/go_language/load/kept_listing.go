@@ -28,9 +28,9 @@ import (
 // moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
 // less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
 // go-language where 1 said go-engine (#9gjmwgs), 3 is 2's naming every file go chooses versions by (readModuleGraph,
-// #hpz25fs), and 4 is 3's under a fingerprint read ahead of it (listingAhead, #ybe1md5), so a listing an earlier cohere
-// kept without a file is asked again.
-const listingFormatVersion = "go-language-listing-4"
+// #hpz25fs), and 5 is 3's under a fingerprint read ahead of it and again behind it (listingAhead, #ybe1md5), so a
+// listing an earlier cohere kept without a file is asked again. 4 was kept under less, by no release.
+const listingFormatVersion = "go-language-listing-5"
 
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
@@ -221,22 +221,26 @@ func listingKeyUnder(formatVersion string, goEnvironment *GoEnvironment, pattern
 // keepListing is listed under goEnvironment as the store keeps it: what it was read from (listingInputs), and their
 // fingerprint as ahead read it, before the listing was made. It reports whether anything may be kept at all: of a
 // listing with an error in it, an import that does not resolve, say, or of a fingerprint with anything unreadable,
-// nothing is, and nothing of one a module file moved under (moduleFilesMoved).
+// nothing is, and nothing of one a module file moved under (moduleFilesMoved) or whose inputs read otherwise once it
+// was made (Fingerprints.readsAgain).
 //
-// A listing that names a folder or a file ahead didn't read is kept without its answer. Nobody can say what was there
-// as it was listed, so the next run lists again, and reads what this one named ahead of it (readAhead).
+// A listing that names a folder or a file ahead didn't read is kept without its answer, one with an error in it too.
+// Nobody can say what was there as it was listed, so the next run lists again, and reads what this one named ahead of
+// it (readAhead). Were a broken build's folders not kept, it would read them unfingerprinted in every run, through the
+// reads the other builds share, and each of those that lists them after it would be kept without its answer for good.
 func keepListing(goEnvironment *GoEnvironment, listed *listing, ahead *listingAhead) (keptListing, bool) {
-	kept, keepable := listingInputs(goEnvironment, listed)
-	if !keepable {
-		return keptListing{}, false
-	}
+	kept := listingReads(goEnvironment, listed)
 	if !ahead.covers(kept) {
 		return keptListing{Roots: kept.Roots, Directories: kept.Directories, ModuleFiles: kept.ModuleFiles}, true
+	}
+	if listed.hasError() {
+		return keptListing{}, false
 	}
 	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, ahead.held,
 		ahead.fingerprints)
 	kept.Fingerprint = fingerprint
-	return kept, certain && !goEnvironment.moduleFilesMoved(ahead.fingerprints)
+	return kept, certain && !goEnvironment.moduleFilesMoved(ahead.fingerprints) &&
+		ahead.fingerprints.readsAgain(kept, fingerprint, ahead.held, &ahead.ended)
 }
 
 // listingInputs is listed as the store keeps it but for its fingerprint: the roots the patterns walk, every directory
@@ -251,10 +255,8 @@ func keepListing(goEnvironment *GoEnvironment, listed *listing, ahead *listingAh
 // standard library, which moves only with the toolchain's version the key hashes. Anything else there, a replace
 // into the module cache by path, say, is read like any directory of the workspace.
 func listingInputs(goEnvironment *GoEnvironment, listed *listing) (keptListing, bool) {
-	for _, listedPackage := range listed.packages {
-		if listedPackage.Error != nil {
-			return keptListing{}, false
-		}
+	if listed.hasError() {
+		return keptListing{}, false
 	}
 	return listingReads(goEnvironment, listed), true
 }

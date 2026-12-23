@@ -46,6 +46,7 @@ func (goEnvironment *GoEnvironment) ListEarly(patterns []string, listings Listin
 		printed = append(printed, printedList{patterns: slices.Clone(asked), output: output, listError: runError})
 		return output, runError
 	})
+	early.ahead.ended.came()
 	packagesListedHooks.called(goEnvironment.workspace)
 	early.printed = printed
 	// A go list that failed listed nothing to fingerprint, and is never taken (unmoved): each load runs its own and

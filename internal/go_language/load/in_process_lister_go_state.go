@@ -280,9 +280,7 @@ func (lister *inProcessLister) readMainModules(workspaceFile string) string {
 		if len(parsed.Ignore) > 0 || len(parsed.Godebug) > 0 {
 			return fmt.Sprintf("%s has an ignore or a godebug directive", main.GoMod)
 		}
-		if exists(filepath.Join(main.Dir, "vendor")) {
-			return fmt.Sprintf("%s has a vendor directory", main.Dir)
-		}
+		lister.vendorBeside = append(lister.vendorBeside, main.Dir)
 		for _, required := range parsed.Require {
 			lister.required[required.Mod.Path+"@"+required.Mod.Version] = true
 		}
@@ -301,8 +299,18 @@ func (lister *inProcessLister) readMainModules(workspaceFile string) string {
 	if len(parsed.Godebug) > 0 {
 		return fmt.Sprintf("%s has a godebug directive", workspaceFile)
 	}
-	if exists(filepath.Join(filepath.Dir(workspaceFile), "vendor")) {
-		return fmt.Sprintf("%s has a vendor directory beside it", workspaceFile)
+	lister.vendorBeside = append(lister.vendorBeside, filepath.Dir(workspaceFile))
+	return ""
+}
+
+// vendorDoubt is a doubt when a vendor directory is in one of vendorBeside, asked as the listing starts, once what it
+// may be kept under is read (listBehind): one made between the two would be in the fingerprint and not in the listing
+// (#ybe1md5).
+func (lister *inProcessLister) vendorDoubt() string {
+	for _, directory := range lister.vendorBeside {
+		if exists(filepath.Join(directory, "vendor")) {
+			return fmt.Sprintf("%s has a vendor directory", directory)
+		}
 	}
 	return ""
 }

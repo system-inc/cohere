@@ -6,10 +6,16 @@ import (
 )
 
 // listingAhead is what was fingerprinted ahead of a listing that may be kept: every folder and module file a kept
-// answer of its patterns is expected to name, each read before anything listed (#ybe1md5). A listing kept under those
-// reads needs nothing asked of it afterward: whatever moves once they are made, before the listing read it or after,
-// moves the next run's fingerprint too, so that run lists again. A fingerprint read after the listing would hold a
-// file the listing never saw, and the listing would be read as current from then on.
+// answer of its patterns is expected to name, each read before the packages were listed (#ybe1md5). A fingerprint read
+// after the listing alone would hold a file the listing never saw, and the listing would be read as current from then
+// on. Behind this one, whatever moves once it is read and stays moved moves the next run's fingerprint too, so that run
+// lists again.
+//
+// What moves and is put back by the next run doesn't, so the same is read again once the listing has ended, and only an
+// answer the two agree on is kept (Fingerprints.readsAgain). What neither tells is a change made and undone between
+// them, or, in a module file, while the build list was read. Two of a listing's inputs are read elsewhere: the module
+// files the build list comes of are read as go env answers, before it (moduleFilesMoved), and a go.work.sum, which
+// decides no version, by each ask as it is (rewritableByGo).
 type listingAhead struct {
 	// fingerprints hold the reads, and held the bytes they read a held file from: the run's own for the lister in
 	// process, which reads the same, and the disk's, with nothing held, for go list, which reads the disk alone.
@@ -24,6 +30,9 @@ type listingAhead struct {
 	roots       map[string]bool
 	directories map[string]bool
 	moduleFiles map[string]bool
+
+	// ended is when the listing did, which the second reading of what it is kept under comes after (keepListing).
+	ended readMoment
 }
 
 // readAhead reads what a listing of patterns under goEnvironment, through held and shared, can be expected to name,
@@ -61,6 +70,7 @@ func readAhead(
 	// Each walk's doubt and each folder's is the fingerprint's to tell, which reads the same ones (keepListing).
 	directories, _ := fingerprintedDirectories(sortedKeys(roots), earlier.Directories, through)
 	readDirectories(directories, held, through)
+	packagesReadAheadHooks.called(workspace)
 	return &listingAhead{
 		fingerprints: through,
 		held:         held,

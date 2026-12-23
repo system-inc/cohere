@@ -134,8 +134,9 @@ func listBehind(
 ) (*listing, *listingAhead, error) {
 	var ahead *listingAhead
 	var listed *listing
-	// Made before anything is read ahead, so a workspace the lister never answers for costs no reads here. Of the
-	// workspace it reads the module files alone, which goEnvironment read ahead of it (moduleFilesMoved).
+	// Made before anything is read ahead, so a workspace the lister's state or a module file leaves to go list costs no
+	// reads here. Of the workspace it reads the module files alone, which goEnvironment read ahead of it
+	// (moduleFilesMoved).
 	lister, doubt := newInProcessLister(goEnvironment, held, shared, collector)
 	if doubt == "" {
 		if earlier != nil {
@@ -145,6 +146,9 @@ func listBehind(
 		listed, doubt = lister.list(patterns)
 	}
 	if doubt == "" {
+		if ahead != nil {
+			ahead.ended.came()
+		}
 		packagesListedHooks.called(goEnvironment.workspace)
 		listed.inProcess = true
 		return listed, ahead, nil
@@ -153,7 +157,8 @@ func listBehind(
 	// go list this runs would print, started before the heap grew (ListEarly), and decoded here as this decodes its
 	// own.
 	goList := goListPrinter(goEnvironment.guard, goEnvironment.workspace, goEnvironment.fullEnvironment, collector)
-	if goEnvironment.early.taken(patterns, held, fingerprints) {
+	isTaken := goEnvironment.early.taken(patterns, held, fingerprints)
+	if isTaken {
 		goList = goEnvironment.early.answering(goList)
 		ahead = goEnvironment.early.ahead
 	} else if earlier != nil {
@@ -162,6 +167,10 @@ func listBehind(
 	listed, listError := listPrinted(goEnvironment.workspace, patterns, goList)
 	if listError != nil {
 		return nil, nil, listError
+	}
+	if ahead != nil && !isTaken {
+		// The batch's own ended in the batch (ListEarly).
+		ahead.ended.came()
 	}
 	packagesListedHooks.called(goEnvironment.workspace)
 	listed.goListReason = doubt
@@ -266,6 +275,11 @@ func (listing *listing) add(listed []*listedPackage) {
 		listing.packages = append(listing.packages, listedPackage)
 		listing.byPath[listedPackage.ImportPath] = listedPackage
 	}
+}
+
+// hasError reports whether a package of the listing has an error.
+func (listing *listing) hasError() bool {
+	return slices.ContainsFunc(listing.packages, func(listed *listedPackage) bool { return listed.Error != nil })
 }
 
 // runList runs go list once beside guard's copy of the go.work and returns what it printed, adding go list's CPU to
