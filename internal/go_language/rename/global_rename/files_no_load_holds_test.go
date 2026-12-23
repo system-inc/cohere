@@ -41,7 +41,8 @@ func TestAFileNoLoadHoldsKeepsWhatItSees(test *testing.T) {
 		"a script that imports the package, which exports it": {
 			files: map[string]string{
 				"internal/a/a.go": record + "func Make() srcRecord { return srcRecord{} }\n",
-				"script.go": "//go:build ignore\n\npackage main\n\nimport (\n\t\"fmt\"\n\n\t\"fixture/internal/a\"\n)\n\n" +
+				"script.go": "//go:build ignore\n\npackage main\n\n" +
+					"import (\n\t\"fmt\"\n\n\t\"fixture/internal/a\"\n)\n\n" +
 					"func main() { fmt.Println(a.Make()) }\n",
 			},
 			why: "reaches script.go, which no load holds, through Make at ",
@@ -102,7 +103,8 @@ func TestATypeAnotherPlatformsSignatureHidesKeepsItsNames(test *testing.T) {
 			"type Last struct{ srcLast int }\n",
 		"internal/write/here.go":  "//go:build !plan9\n\npackage write\n\nimport \"fixture/internal/a\"\n\nfunc Write(a.Record) {}\n\nfunc write(a.Other) {}\n",
 		"internal/write/plan9.go": "//go:build plan9\n\npackage write\n\nfunc Write(any) {}\n\nfunc write(any) {}\n",
-		"internal/write/write.go": "package write\n\nimport \"fixture/internal/a\"\n\nfunc Both() { write(a.Other{}) }\n\n" +
+		"internal/write/write.go": "package write\n\nimport \"fixture/internal/a\"\n\n" +
+			"func Both() { write(a.Other{}) }\n\n" +
 			"type maker struct{}\n\nfunc (maker) last() a.Last { return a.Last{} }\n",
 		"internal/caller/caller.go": "package caller\n\nimport (\n\t\"fixture/internal/a\"\n\t\"fixture/internal/write\"\n)\n\nfunc Call() { write.Write(a.Record{}) }\n",
 	}).load(test)
@@ -129,9 +131,12 @@ func TestAFileNoLoadHoldsMayLookAMethodUp(test *testing.T) {
 			reason: "spells MethodByName and may look a method up by its name",
 		},
 		"an import the load does not hold": {
-			file: "import \"text/template\"\n\nvar use = template.New\n", reason: "imports text/template, which this load does not hold",
+			file:   "import \"text/template\"\n\nvar use = template.New\n",
+			reason: "imports text/template, which this load does not hold",
 		},
-		"one that does not parse": {file: "func use( {\n", reason: "which does not parse, may look a method up by its name"},
+		"one that does not parse": {
+			file: "func use( {\n", reason: "which does not parse, may look a method up by its name",
+		},
 		"an interface that names it": {
 			file:   "func use(given any) { _, _ = given.(interface{ RunHTTP() }) }\n",
 			reason: "the name appears in internal/b/extra.go",

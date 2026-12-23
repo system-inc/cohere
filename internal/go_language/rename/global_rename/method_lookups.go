@@ -95,8 +95,9 @@ func (lookups *methodLookups) find() {
 	}
 }
 
-// inFilesOutside says what in the files no load holds may look any method up, or "": one that spells a lookup's name, or
-// imports what the load holds nothing of. An interface one writes spells its methods' names, which outsideRefusal keeps.
+// inFilesOutside says what in the files no load holds may look any method up, or "": one that spells a lookup's name,
+// or imports what the load holds nothing of. An interface one writes spells its methods' names, which outsideRefusal
+// keeps.
 func (lookups *methodLookups) inFilesOutside() string {
 	outside := lookups.renaming.outside
 	if outside == nil {
@@ -113,11 +114,12 @@ func (lookups *methodLookups) inFilesOutside() string {
 			}
 		}
 		for _, path := range slices.Sorted(maps.Keys(file.imports)) {
-			if path == "C" || path == "unsafe" || lookups.renaming.workspacePaths[path] || lookups.dependencies[path] != nil {
+			held := lookups.renaming.workspacePaths[path] || lookups.dependencies[path] != nil
+			if held || path == "C" || path == "unsafe" {
 				continue
 			}
-			return relative + ", " + file.why + ", imports " + path + ", which this load does not hold and may look a " +
-				"method up by its name"
+			return relative + ", " + file.why + ", imports " + path + ", which this load does not hold and may look " +
+				"a method up by its name"
 		}
 	}
 	return ""

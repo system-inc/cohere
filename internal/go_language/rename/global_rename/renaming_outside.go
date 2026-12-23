@@ -42,7 +42,8 @@ type outsideFiles struct {
 	scanned int
 }
 
-// whyOutside is what keeps file out of the load, as a clause: its own build constraint, its name, or the module it is in.
+// whyOutside is what keeps file out of the load, as a clause: its own build constraint, its name, or the module it is
+// in.
 func whyOutside(file *ast.File, isIgnored bool) string {
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
