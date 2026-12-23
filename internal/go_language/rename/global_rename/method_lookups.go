@@ -102,7 +102,7 @@ func (lookups *methodLookups) inFilesOutside() string {
 	if outside == nil {
 		return ""
 	}
-	for _, relative := range slices.Sorted(maps.Keys(outside.files)) {
+	for _, relative := range outside.ordered {
 		file := outside.files[relative]
 		if file.isBroken {
 			return relative + ", " + file.why + ", may look a method up by its name"

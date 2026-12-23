@@ -2,10 +2,13 @@ package global_rename
 
 import (
 	"cmp"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/cgo_testing"
 )
 
 // uncheckedFixture is a package a, with files over it, and a package b other files can add to.
@@ -319,6 +322,266 @@ func TestAFileOfAnotherPackageBehindATagKeepsTheNewName(test *testing.T) {
 			test.Errorf("%s: %+v, want it refused as %q", name, result, want)
 		}
 	}
+}
+
+// uncheckedKind is a package with one of each thing the rows below rename: a function, an unexported field, a method
+// with its type and an interface's method.
+const uncheckedKind = "package a\n\nfunc SrcName() int { return 1 }\n\nvar _ = SrcName\n\n" +
+	"type Client struct{ srcField int }\n\nvar _ = Client{}.srcField\n\n" +
+	"func (*Client) SrcCall() {}\n\nvar _ = (*Client).SrcCall\n\n" +
+	"type asked interface{ srcAsk() string }\n\nfunc Ask(given any) {\n\tif held, isHeld := given.(asked); isHeld {\n" +
+	"\t\theld.srcAsk()\n\t}\n}\n"
+
+// A file the load doesn't hold reaches the workspace's names by roads the load doesn't have either: through another
+// unread package, from a folder `./...` leaves out, or as a type of another platform's that a workspace interface asks
+// for. Each row's file is the only thing that keeps the name.
+func TestAnUnreadFileKeepsWhatItReaches(test *testing.T) {
+	test.Parallel()
+	function := target{Name: "SrcName", Kind: KindFunction, NewName: "SourceName"}
+	call := target{Name: "SrcCall", Kind: KindMethod, NewName: "SourceCall"}
+	ask := target{Name: "srcAsk", Kind: KindMethod, NewName: "sourceAsk"}
+	const tagged = "//go:build extra\n\n"
+	const harness = tagged + "package harness\n\nimport \"fixture/internal/a\"\n\nfunc New() *a.Client { return nil }\n"
+	const suite = tagged + "package suite\n\nimport \"fixture/e2e/harness\"\n\nfunc Run() { harness.New().SrcCall() }\n"
+	const script = "package main\n\nimport \"fixture/internal/a\"\n\nfunc main() { a.SrcName() }\n"
+	for name, row := range map[string]struct {
+		files  map[string]string
+		wanted target
+		// file is the one the refusal names, or "" where the name is renamed.
+		file string
+	}{
+		"nothing": {wanted: function},
+		"a script that imports the package": {
+			files:  map[string]string{"script.go": "//go:build ignore\n\n" + script},
+			wanted: function,
+			file:   "script.go",
+		},
+		"a suite over an unread harness": {
+			files:  map[string]string{"e2e/harness/harness.go": harness, "e2e/suite/suite.go": suite},
+			wanted: call, file: "e2e/suite/suite.go",
+		},
+		"a suite read before the harness it is over": {
+			files:  map[string]string{"e2e/harness/harness.go": harness, "e2e/first/suite.go": suite},
+			wanted: call, file: "e2e/first/suite.go",
+		},
+		"a file beside the unread harness": {
+			files: map[string]string{
+				"e2e/harness/harness.go": harness,
+				"e2e/harness/use.go":     tagged + "package harness\n\nfunc use() { New().SrcCall() }\n",
+			},
+			wanted: call, file: "e2e/harness/use.go",
+		},
+		"a module the workspace doesn't use, over another package of its own": {
+			files: map[string]string{
+				"examples/go.mod":         "module example.com/examples\n\ngo 1.27\n",
+				"examples/library/use.go": "package library\n\nimport \"fixture/internal/a\"\n\nfunc New() *a.Client { return nil }\n",
+				"examples/show/main.go": "package main\n\nimport \"example.com/examples/library\"\n\n" +
+					"func main() { library.New().SrcCall() }\n",
+			},
+			wanted: call, file: "examples/show/main.go",
+		},
+		"a suite that reaches nothing": {
+			files: map[string]string{
+				"e2e/suite/suite.go": tagged + "package suite\n\ntype other struct{}\n\nfunc (other) SrcCall() {}\n",
+			},
+			wanted: call,
+		},
+		"a script in a dot folder": {
+			files: map[string]string{".github/scripts/release.go": script}, wanted: function,
+			file: ".github/scripts/release.go",
+		},
+		"a script in a dot folder git ignores": {
+			files:  map[string]string{".git/HEAD": "", ".gitignore": ".cache/\n", ".cache/copy/release.go": script},
+			wanted: function,
+		},
+		"a script in a dot folder that is another checkout": {
+			files:  map[string]string{".trees/other/.git": "gitdir: elsewhere\n", ".trees/other/release.go": script},
+			wanted: function,
+		},
+		"a script in a dot folder with a repository of its own": {
+			files:  map[string]string{".other/.git": "gitdir: elsewhere\n", ".other/release.go": script},
+			wanted: function,
+		},
+		"another platform's type that an interface asks for": {
+			files: map[string]string{
+				"internal/a/a_plan9.go": "package a\n\ntype service struct{}\n\nfunc (service) srcAsk() string { return \"\" }\n",
+			},
+			wanted: ask, file: "internal/a/a_plan9.go",
+		},
+		"another platform's type that it would start to ask for": {
+			files: map[string]string{
+				"internal/a/a_plan9.go": "package a\n\ntype service struct{}\n\nfunc (service) sourceAsk() string { return \"\" }\n",
+			},
+			wanted: ask, file: "internal/a/a_plan9.go",
+		},
+		"another platform's method that no interface of ours has": {
+			files: map[string]string{
+				"internal/b/b_plan9.go": "package b\n\ntype service struct{}\n\nfunc (service) srcAsk() string { return \"\" }\n",
+			},
+			wanted: ask,
+		},
+		"another platform's method of the name, where ours is no interface's": {
+			files: map[string]string{
+				"internal/a/a_plan9.go": "package a\n\ntype service struct{}\n\nfunc (service) SrcCall() {}\n",
+			},
+			wanted: call,
+		},
+		"a struct with a method of its own and one it embeds": {
+			files: map[string]string{
+				"internal/b/b_plan9.go": "package b\n\nimport \"fixture/internal/a\"\n\ntype both struct{ *a.Client }\n",
+				"internal/b/c_plan9.go": "package b\n\nfunc (both) Other() {}\n",
+			},
+			wanted: call, file: "internal/b/b_plan9.go",
+		},
+		"a struct that embeds two types of nobody's here": {
+			files: map[string]string{
+				"internal/b/b.go":       "package b\n\nimport _ \"sync\"\n",
+				"internal/a/a_plan9.go": "package a\n\nimport \"sync\"\n\ntype both struct {\n\tsync.Mutex\n\tsync.WaitGroup\n}\n",
+			},
+			wanted: ask,
+		},
+		"a selection from its own variable, under an import's guessed name": {
+			files: map[string]string{
+				"internal/b/b.go":  "package b\n\nimport _ \"math/rand/v2\"\n",
+				"internal/a/v2.go": "package a\n\nvar v2 asked\n",
+				"internal/a/extra.go": tagged +
+					"package a\n\nimport \"math/rand/v2\"\n\nfunc use() { v2.srcAsk(); rand.Int() }\n",
+			},
+			wanted: ask, file: "internal/a/extra.go",
+		},
+	} {
+		files := map[string]string{"internal/a/a.go": uncheckedKind, "internal/b/b.go": "package b\n"}
+		maps.Copy(files, row.files)
+		loaded := newFixture(test, files).load(test)
+		row.wanted.PackageSuffix = "internal/a"
+		result := Plan(loaded, propose(test, loaded, row.wanted), Options{})
+		if row.file == "" {
+			if len(result.Accepted) != 1 {
+				test.Errorf("%s: refused %+v, want it renamed", name, result.Rejections)
+			}
+			continue
+		}
+		if len(result.Rejections) != 1 || !strings.Contains(result.Rejections[0].Reason, row.file) {
+			test.Errorf("%s: %+v, want it refused naming %s", name, result, row.file)
+		}
+	}
+}
+
+// An Example's name is held to the declaration it is for by go vet, which go test runs, whichever
+// platform builds it.
+func TestAnExampleKeepsTheName(test *testing.T) {
+	test.Parallel()
+	for _, filename := range []string{"example_test.go", "example_plan9_test.go"} {
+		loaded := newFixture(test, map[string]string{
+			"internal/a/a.go": "package a\n\nfunc SrcName() int { return 1 }\n\n" +
+				"func SrcOther() int { return SrcName() }\n",
+			"internal/a/" + filename: "package a_test\n\nimport \"fixture/internal/a\"\n\n" +
+				"func ExampleSrcName() { a.SrcName() }\n\nfunc Example_srcOther() {}\n",
+		}).load(test)
+		result := Plan(loaded, propose(test, loaded,
+			target{PackageSuffix: "internal/a", Name: "SrcName", Kind: KindFunction, NewName: "SourceName"},
+			target{PackageSuffix: "internal/a", Name: "SrcOther", Kind: KindFunction, NewName: "SourceOther"}),
+			Options{})
+		requireAccepted(test, result, 1)
+		requireRefused(test, result, "SrcName", "directive")
+	}
+}
+
+// cgo translates a file into the build cache's folder, and a directive in it is still of the package it is written in.
+func TestALinknameInACgoFileKeepsTheName(test *testing.T) {
+	test.Parallel()
+	cgo_testing.RequireTranslation(test)
+	loaded := newFixture(test, map[string]string{
+		"internal/a/a.go": "package a\n\nfunc srcName() int { return 1 }\n\nfunc Name() int { return srcName() }\n",
+		"internal/a/c.go": "package a\n\n/*\nstatic int one(void) { return 1; }\n*/\nimport \"C\"\n\n" +
+			"import _ \"unsafe\"\n\n//go:linkname srcName example.com/other.name\n\n" +
+			"func One() int { return int(C.one()) }\n",
+	}).load(test)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "srcName", Kind: KindFunction, NewName: "sourceName"}), Options{})
+	requireRefused(test, result, "srcName", "outside the load")
+}
+
+// A command is linked as main and tested as its import path, so a linkname by either is one to it.
+func TestALinknameNamesACommandByEitherPath(test *testing.T) {
+	test.Parallel()
+	for _, path := range []string{"main", "fixture/cmd/tool"} {
+		loaded := newFixture(test, map[string]string{
+			"cmd/tool/main.go": "package main\n\nfunc main() { println(srcName) }\n\nvar srcName = 1\n",
+			"cmd/tool/main_test.go": "package main_test\n\nimport (\n\t_ \"fixture/cmd/tool\"\n\t_ \"unsafe\"\n)\n\n" +
+				"//go:linkname held " + path + ".srcName\nvar held int\n",
+		}).load(test)
+		result := Plan(loaded, propose(test, loaded,
+			target{PackageSuffix: "cmd/tool", Name: "srcName", Kind: KindVariable, NewName: "sourceName"}), Options{})
+		requireRefused(test, result, "srcName", "outside the load")
+	}
+}
+
+// A platform's file the rename would edit is asked about links as the host's are.
+func TestAPlatformsFileUnderTwoNamesKeepsTheName(test *testing.T) {
+	test.Parallel()
+	fixture := newFixture(test, map[string]string{
+		"internal/a/a.go":       "package a\n\nvar srcName = 1\n\nfunc Name() int { return srcName }\n",
+		"internal/a/a_plan9.go": "package a\n\nfunc Wait() int { return srcName }\n",
+		"internal/b/b.go":       "// Code generated by x. DO NOT EDIT.\n\npackage a\n\nvar srcName = 1\n\nvar _ = srcName\n",
+	})
+	if linkError := os.Symlink(
+		"../a/a_plan9.go",
+		filepath.Join(fixture.root, "internal/b/a_plan9.go"),
+	); linkError != nil {
+		test.Fatal(linkError)
+	}
+	loaded := fixture.load(test)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "srcName", Kind: KindVariable, NewName: "sourceName"}), Options{})
+	requireRefused(test, result, "srcName", "file")
+}
+
+// The assembler takes a quoted string whole, so what opens a comment in one opens none, and it looks for a header from
+// the folder of the file it assembles, whichever header asks. What follows a comment that never closes isn't known.
+func TestAssemblyIsReadAsTheAssemblerReadsIt(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		text       string
+		isUnclosed bool
+		isUnnamed  bool
+	}{
+		"a comment opened in a string": {
+			text: "DATA a<>+0(SB)/8, $\"*/*\\\"\"\nDATA b<>+0(SB)/8, $const_srcName\n",
+		},
+		"one opened in a raw string":          {text: "#define A `/*`\nMOVQ $const_srcName, AX\n"},
+		"one opened by a quoted character":    {text: "MOVB $'\"', AX // \"\nMOVQ $const_srcName, AX\n"},
+		"a quote that nothing closes":         {text: "# don't\nMOVQ $const_srcName, AX\n"},
+		"a division":                          {text: "MOVQ $(8/const_srcName), AX\n"},
+		"a name between underscores":          {text: "MOVQ held_srcName_len+8(FP), AX\n"},
+		"a header's own header":               {text: "#include \"../shared/table.h\"\n"},
+		"a header beside the header":          {text: "#include \"../shared/beside.h\"\n"},
+		"a comment after a quote in a string": {text: "DATA a<>+0(SB)/8, $\"\\\"/*\"\nMOVQ $const_srcName, AX\n"},
+		"a comment between two lone quotes":   {text: "# don't\n/* srcName */\n# isn't\n", isUnnamed: true},
+		"a comment after a raw backslash":     {text: "#define A `\\` /* srcName */ `b`\n", isUnnamed: true},
+		"a name in a comment":                 {text: "/* srcName */ MOVQ AX, BX\n", isUnnamed: true},
+		"a comment that never closes":         {text: "MOVQ AX, BX /* the rest\n", isUnclosed: true},
+	} {
+		root := newFixture(test, map[string]string{
+			"internal/a/a.s": row.text, "internal/a/sizes.h": "#define SIZE const_srcName\n",
+			"internal/shared/table.h": "#include \"sizes.h\"\n", "internal/shared/beside.h": "#include \"more.h\"\n",
+			"internal/shared/more.h": "#define SIZE const_srcName\n",
+		}).root
+		file, readError := readAssembly(filepath.Join(root, "internal/a/a.s"), "internal/a/a.s")
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if isNamed := !row.isUnnamed &&
+			!row.isUnclosed; file.names["srcName"] != isNamed || file.isUnclosed != row.isUnclosed {
+			test.Errorf("%s: srcName named %t, unclosed %t", name, file.names["srcName"], file.isUnclosed)
+		}
+	}
+	loaded := newFixture(test, uncheckedFixture("var srcName = 1\n\nvar _ = srcName\n", map[string]string{
+		"internal/a/a_s390x.s": "/* never closed\n",
+	})).load(test)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "srcName", Kind: KindVariable, NewName: "sourceName"}), Options{})
+	requireRefused(test, result, "srcName", "outside the load")
 }
 
 // A folder reached by a link is a package of its own to what imports it by that path, and its files are the same ones.

@@ -5,10 +5,10 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
 )
 
 // uncheckedRefusal is why something no compiler holds to a declaration keeps a candidate's name, or takes its new one,
@@ -63,6 +63,9 @@ func (renaming *renaming) assemblyRefusal(candidate *candidate, bodyless map[Key
 		return ""
 	}
 	for _, file := range renaming.outside.assembly[filepath.Dir(candidate.Position.Filename)] {
+		if file.isUnclosed {
+			return file.relative + " holds a comment that never closes, so what it names after that is not known"
+		}
 		for _, name := range []string{candidate.OldName, candidate.NewName} {
 			if file.names[name] {
 				return fmt.Sprintf("%s names %s, and nothing type-checks assembly", file.relative, name)
@@ -99,10 +102,11 @@ func (renaming *renaming) bodylessParameters() map[Key]bool {
 // linkedRefusal is why a directive or a symbol the linker reads, in any file, keeps a candidate's name, or takes its
 // new one, or "".
 func (renaming *renaming) linkedRefusal(candidate *candidate) string {
-	path, packageName := candidate.Key.PackagePath, candidate.object.Pkg().Name()
+	packageName := candidate.object.Pkg().Name()
+	paths := []string{candidate.Key.PackagePath}
 	if packageName == "main" {
-		// The linker's own name for a command's package, whatever its path.
-		path = "main"
+		// The linker's own name for the package of the command it links. A test that imports one names it by its path.
+		paths = append(paths, "main")
 	}
 	switch candidate.Kind {
 	case KindField, KindEmbeddedField:
@@ -116,8 +120,10 @@ func (renaming *renaming) linkedRefusal(candidate *candidate) string {
 	}
 	for _, name := range []string{candidate.OldName, candidate.NewName} {
 		for _, use := range renaming.outside.symbols[name] {
-			if symbolNames(use.symbol, path, name) {
-				return use.symbol + " is " + use.clause
+			for _, path := range paths {
+				if symbolNames(use.symbol, path, name) {
+					return use.symbol + " is " + use.clause
+				}
 			}
 		}
 	}
@@ -125,26 +131,41 @@ func (renaming *renaming) linkedRefusal(candidate *candidate) string {
 }
 
 // wantedElsewhereRefusal is why a file the host does not build keeps a candidate's name, or takes its new one, or "",
-// where neither its text nor its types say so. An interface there may be asserted of a value that has the method, which
-// compiles whether or not it does, so a rename makes one stop matching, or start. A struct there that embeds two types
-// gives the nearer of two methods of one name, so a rename puts one in place of another, which nothing need spell. And
-// a file no platform builds may hold the new name with another meaning: in the candidate's own package, in one that has
-// the package's names among its own, or of an exported method anywhere. A platform's proof answers that for the rest.
+// where neither its text nor its types say so. Each of these compiles whether or not the name is there, and does
+// another thing where it is not:
+//   - an interface there, asserted of a value that has the method, stops matching, or starts;
+//   - a type there that has a method an interface of the workspace names stops being one of those, or starts;
+//   - a struct there whose methods come from two types gives the nearer of two of one name (isJoining).
+//
+// And a file no platform builds may hold the new name with another meaning: in the candidate's own package, in one that
+// has the package's names among its own, or of an exported method anywhere. A platform's proof answers that for the
+// rest.
 func (renaming *renaming) wantedElsewhereRefusal(candidate *candidate) string {
 	outside := renaming.outside
 	own := seerKey(filepath.Dir(candidate.Position.Filename), candidate.object.Pkg().Name())
-	for _, relative := range slices.Sorted(maps.Keys(outside.files)) {
+	isAbstract := false
+	if function, isFunction := candidate.object.(*types.Func); isFunction && function.Signature().Recv() != nil {
+		isAbstract = types.IsInterface(function.Signature().Recv().Type())
+	}
+	for _, relative := range outside.ordered {
 		file := outside.files[relative]
 		isOwn := seerKey(file.directory, file.packageName) == own
-		if candidate.Kind == KindMethod && (isOwn || token.IsExported(candidate.OldName)) {
-			if file.isJoining {
-				return fmt.Sprintf("a struct in %s, %s, embeds more than one type, and may give this method in "+
-					"place of another named %s", relative, file.why, candidate.NewName)
+		isMethodSeen := candidate.Kind == KindMethod && (isOwn || token.IsExported(candidate.OldName))
+		if isMethodSeen && file.isJoining {
+			return fmt.Sprintf(
+				"a struct in %s, %s, takes its methods from more than one type, and may give this one in "+
+					"place of another named %s",
+				relative,
+				file.why,
+				candidate.NewName,
+			)
+		}
+		for _, name := range []string{candidate.OldName, candidate.NewName} {
+			if isMethodSeen && file.wanted[name] {
+				return fmt.Sprintf("an interface in %s, %s, names %s", relative, file.why, name)
 			}
-			for _, name := range []string{candidate.OldName, candidate.NewName} {
-				if file.wanted[name] {
-					return fmt.Sprintf("an interface in %s, %s, names %s", relative, file.why, name)
-				}
+			if isMethodSeen && isAbstract && file.methods[name] {
+				return fmt.Sprintf("a type in %s, %s, has a method %s", relative, file.why, name)
 			}
 		}
 		isSeen := isOwn || file.dotImports[candidate.Key.PackagePath] ||
@@ -156,18 +177,39 @@ func (renaming *renaming) wantedElsewhereRefusal(candidate *candidate) string {
 	return ""
 }
 
-// sharedFileRefusal is why a file under more than one name, its own or a folder's above it, keeps a candidate's name,
-// or "". A link to a Go file is a file of its own to every load, in another package perhaps, and one to a folder is a
-// package of its own to what imports it by that path, while a write through either name changes both. So a rename
-// proved for one is made in the other unproved.
-func (renaming *renaming) sharedFileRefusal(key Key) string {
+// siteFiles is the file of each of sites, and editedFiles of each of edits.
+func siteFiles(sites []site) []string {
+	filenames := make([]string, 0, len(sites))
+	for _, each := range sites {
+		filenames = append(filenames, each.filename)
+	}
+	return filenames
+}
+
+func editedFiles(edits []local_rename.Edit) []string {
+	filenames := make([]string, 0, len(edits))
+	for _, edit := range edits {
+		filenames = append(filenames, edit.Filename)
+	}
+	return filenames
+}
+
+// sharedFileRefusal is why one of filenames that is under more than one name, its own or a folder's above it, keeps a
+// candidate's name, or "". A link to a Go file is a file of its own to every load, in another package perhaps, and one
+// to a folder is a package of its own to what imports it by that path, while a write through either name changes both.
+// So a rename proved for one is made in the other unproved.
+func (renaming *renaming) sharedFileRefusal(filenames []string) string {
 	if len(renaming.outside.links) == 0 {
 		return ""
 	}
-	for _, site := range renaming.sites[key] {
-		target, resolveError := filepath.EvalSymlinks(site.filename)
+	for _, filename := range filenames {
+		target, resolveError := renaming.outside.realPath(filename)
 		if resolveError != nil {
-			return renaming.relative(site.filename) + " could not be followed: " + resolveError.Error()
+			return renaming.relative(filename) + " could not be followed: " + resolveError.Error()
+		}
+		if _, isInside := renaming.workspace.Relative(target); !isInside {
+			// Never written, so nothing under its other name changes.
+			continue
 		}
 		what := "file"
 		for shared := target; ; shared = filepath.Dir(shared) {
