@@ -37,7 +37,7 @@ begin() {
 step() {
     local each name="$project/$1" log="$base/logs/$project-$1"; shift
     for each in $copies; do git -C "$base/$project-$each" add -A; done
-    echo; echo "=== $name $*"
+    echo; echo "=== $name $*"; echo "clock $(date +%T)"
     bounded "$log.json" "$base/$project-json" "$cohere" --no-fix --json "$@"; echo "json   exit=$code"
     python3 -I "$here/said.py" json "$base/$project-json" "$log.json"
     bounded "$log.engine" "$base/$project-engine" "$engine" --contract 4 --root "$base/$project-engine" --no-fix "$@"; echo "engine exit=$code"
@@ -419,7 +419,7 @@ xcodeNamed() {
     command -v xcodegen > /dev/null || { echo "no xcodegen, so no Xcode project"; return; }
     begin xcodeNamed; xcodeFiles '        PRODUCT_NAME: Capture
 '
-    step cold
+    step cold; taskStore
 }
 
 unresolvable() {
