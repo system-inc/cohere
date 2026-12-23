@@ -26,7 +26,7 @@ func proposeFromAStaleWalk() Propose {
 			asked = true
 			return []Proposal{{
 				RuleName:   "prefer-const",
-				Fix:        rule.Fix{Text: "const", Range: core.NewTextRange(0, 3)},
+				Fixes:      []rule.Fix{{Text: "const", Range: core.NewTextRange(0, 3)}},
 				MeasuredOn: DigestOf(measuredText),
 			}}, nil
 		}
@@ -36,7 +36,7 @@ func proposeFromAStaleWalk() Propose {
 		}
 		return []Proposal{{
 			RuleName: "prefer-const",
-			Fix:      rule.Fix{Text: "const", Range: core.NewTextRange(position, position+3)},
+			Fixes:    []rule.Fix{{Text: "const", Range: core.NewTextRange(position, position+3)}},
 		}}, nil
 	}
 }
@@ -94,7 +94,7 @@ func TestAProposalMeasuredAgainstTheTextInHandLands(test *testing.T) {
 		asked = true
 		return []Proposal{{
 			RuleName:   "prefer-const",
-			Fix:        rule.Fix{Text: "const", Range: core.NewTextRange(0, 3)},
+			Fixes:      []rule.Fix{{Text: "const", Range: core.NewTextRange(0, 3)}},
 			MeasuredOn: DigestOf(measuredText),
 		}}, nil
 	}

@@ -190,9 +190,7 @@ func stdinProposals(
 			diagnostic.SourceFile.FileName().AsString() != normalized {
 			continue
 		}
-		for _, proposed := range diagnostic.Fixes {
-			firstPass = append(firstPass, edit.Proposal{RuleName: diagnostic.RuleName, Fix: proposed})
-		}
+		firstPass = append(firstPass, edit.Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes})
 	}
 
 	used := false

@@ -460,13 +460,7 @@ func TestNonConvergenceNamesTheRule(test *testing.T) {
 	}
 }
 
-// siblingOverlapRule reports one diagnostic whose two fixes overlap each other.
-//
-// This is the constructed case for the last unobserved half of the fix contract. ProposalsFrom
-// flattens a diagnostic's fixes into independent proposals, so overlap resolution judges siblings
-// the same way it judges rivals. Nothing shipped can reach this: every ReportNodeWithFixes site
-// emits exactly one fix. It is built because the alternative is a documented property nobody has
-// watched happen, and a property stated by code and never observed is a claim, not a guarantee.
+// siblingOverlapRule reports one diagnostic whose two fixes overlap each other, a repair no pass can write whole.
 var siblingOverlapRule = rule.Rule[rule.NoOptions]{
 	Name: "probe-sibling-overlap",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -487,13 +481,9 @@ var siblingOverlapRule = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// Two fixes from one diagnostic are judged separately, and one can land while its sibling is refused.
-//
-// The fix pass documents this at ProposalsFrom and resolveOverlaps; this is the observation. The file
-// is written with half of an edit that no rule proposed as a whole, and it parses, so the refusal
-// guard has no reason to fire. That combination is the reason the multi-fix hazard is worth a
-// warning rather than a shrug: the failure is silent by construction.
-func TestSiblingFixesFromOneDiagnosticHalfApply(test *testing.T) {
+// A finding whose own two fixes overlap lands neither (#q9r5b28). With each judged alone the first landed without the
+// second, and the half parsed, so no guard after it could tell the file held an edit nobody proposed.
+func TestAFindingWhoseOwnFixesOverlapLandsNeither(test *testing.T) {
 	test.Parallel()
 	source := "const a = \"xy\";\n"
 
@@ -506,30 +496,11 @@ func TestSiblingFixesFromOneDiagnosticHalfApply(test *testing.T) {
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)
 	}
-
-	if len(result.Applied) != 1 {
-		test.Fatalf("expected exactly one sibling to land, got %d", len(result.Applied))
+	if result.Text != source || result.Changed || len(result.Applied) != 0 || !result.Converged {
+		test.Fatalf("the file ends as %q with %d repairs applied, want it left as it was", result.Text, len(result.Applied))
 	}
-
-	refusedAsOverlap := 0
-	for _, rejection := range result.Rejected {
-		if strings.Contains(rejection.Reason, ReasonOverlap) {
-			refusedAsOverlap++
-		}
-	}
-	if refusedAsOverlap == 0 {
-		test.Fatalf("no sibling was refused as an overlap: %+v", result.Rejected)
-	}
-
-	if !strings.Contains(result.Text, `"A"`) {
-		test.Fatalf("the surviving half did not land: %q", result.Text)
-	}
-	if strings.Contains(result.Text, `B"`) {
-		test.Fatalf("both siblings landed, so this no longer tests a half-application: %q", result.Text)
-	}
-
-	// The half that survived leaves valid syntax, which is exactly why the parse guard cannot help.
-	if parses, reason := Parses("p.ts", result.Text); !parses {
-		test.Fatalf("expected the half-applied result to parse, got %s", reason)
+	if len(result.Rejected) != 1 || result.Rejected[0].Reason != ReasonOverlap ||
+		result.Rejected[0].ConflictsWith != siblingOverlapRule.Name {
+		test.Fatalf("refused %+v, want one overlap, with the rule itself", result.Rejected)
 	}
 }

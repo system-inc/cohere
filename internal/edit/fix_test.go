@@ -36,7 +36,7 @@ func proposeWhileContains(needle string, replacement string, ruleName string) Pr
 		}
 		return []Proposal{{
 			RuleName: ruleName,
-			Fix:      rule.Fix{Range: core.NewTextRange(index, index+len(needle)), Text: replacement},
+			Fixes:    []rule.Fix{{Range: core.NewTextRange(index, index+len(needle)), Text: replacement}},
 		}}, nil
 	}
 }
@@ -149,13 +149,13 @@ func TestTwoRulesFightingTerminateOnTheBudget(test *testing.T) {
 		if index := strings.Index(text, "ping"); index >= 0 {
 			return []Proposal{{
 				RuleName: "prefer-pong",
-				Fix:      rule.Fix{Range: core.NewTextRange(index, index+4), Text: "pong"},
+				Fixes:    []rule.Fix{{Range: core.NewTextRange(index, index+4), Text: "pong"}},
 			}}, nil
 		}
 		if index := strings.Index(text, "pong"); index >= 0 {
 			return []Proposal{{
 				RuleName: "prefer-ping",
-				Fix:      rule.Fix{Range: core.NewTextRange(index, index+4), Text: "ping"},
+				Fixes:    []rule.Fix{{Range: core.NewTextRange(index, index+4), Text: "ping"}},
 			}}, nil
 		}
 		return nil, nil

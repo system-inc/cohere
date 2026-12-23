@@ -8,23 +8,18 @@ import (
 )
 
 // The fix pass applies every rule's fixes in one pass wherever their ranges do not overlap, and that is
-// right only while each fix means the same thing beside the others as it did alone. Two kinds of fix
-// break that, and ESLint answers both: a repair written as several edits, which the pass judges one edit
-// at a time, and a repair that is sound only while the code around it holds still. The helpers here are
-// ESLint's answers to each, ported so a rule can state them (#sxkq7wk).
-//
-// They are helpers a rule calls and nothing else. The fix pass is unchanged by them: it still sees one
-// proposal per Fix, and a rule that calls none of these proposes exactly what it did before.
+// right only while each fix means the same thing beside the others as it did alone. A repair that is sound
+// only while the code around it, or between its own edits, holds still breaks that, and the helpers here are
+// ESLint's answers, ported so a rule can state it (#sxkq7wk). A repair written as several edits needs no
+// helper to land whole: a diagnostic's fixes land together or not at all (edit.Proposal, #q9r5b28).
 
-// MergeFixes joins one repair's edits into a single fix, so the fix pass applies all of it or none.
+// MergeFixes joins one repair's edits into a single fix that also claims the source between them, so no other
+// fix changes that source in the same pass.
 //
-// ProposalsFrom flattens a diagnostic's fixes into independent proposals, so a repair spelled as several
-// edits can land in part: logical-assignment-operators wrote `if (a) { a = b }` as four edits, the fix pass
-// refused the semicolon it inserts where its own last removal ends, and the rest landed as `a &&= b` with
-// nothing to stop a next line's `(fn)()` joining it as a call. ESLint merges every report's fixes into one
-// before its fixer sees them (mergeFixes, lib/linter/file-report.js:241 at 10.8.1), and this is that merge:
-// one range from the first edit's start to the last edit's end, its text the edits with the source between
-// them carried through.
+// The edits of a repair land together without it. This is for a repair whose meaning rests on what lies between:
+// ESLint merges every report's fixes this way before its fixer sees them (mergeFixes, lib/linter/file-report.js:241
+// at 10.8.1), one range from the first edit's start to the last edit's end, its text the edits with the source
+// between them carried through.
 //
 // The edits are sorted by start, then end, as ESLint sorts them. Two that overlap cannot be joined into
 // one text, which ESLint asserts never happens, so here the repair is declined instead, as is an edit
