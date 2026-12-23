@@ -80,6 +80,7 @@ func TestTheParallelFormatPassMatchesTheSerialOne(test *testing.T) {
 			write,
 			nil,
 			func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
+			nil,
 		)
 		if applyProposedFixesError != nil {
 			test.Fatal(applyProposedFixesError)

@@ -1,0 +1,251 @@
+//go:build cohere_rules
+
+package driver
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+)
+
+// guardedCounter is a file prefer-const fixes and the formatter tidies, and nothing breaks.
+const (
+	guardedCounter      = "let   counter = 1;\nexport const count = counter;\n"
+	guardedCounterFixed = "const counter = 1;\nexport const count = counter;\n"
+)
+
+// guardedOwns is a file prefer-object-has-own fixes to Object.hasOwn, which the project's ES2021 lib doesn't declare,
+// and prefer-const fixes soundly. guardedOwnsFormatted is the file with its formatting alone.
+const (
+	guardedOwns = "export function owns(value: object, key: string): boolean {\n" +
+		"    return   Object.prototype.hasOwnProperty.call(value, key);\n}\n"
+	guardedOwnsFormatted = "export function owns(value: object, key: string): boolean {\n" +
+		"    return Object.prototype.hasOwnProperty.call(value, key);\n}\n"
+)
+
+// guardedHandler is an interface method-signature-style turns into a property, which TypeScript compares strictly, so
+// a caller that took a narrower argument stops fitting. guardedCaller is that caller, in a file of its own that
+// prefer-const fixes soundly.
+const (
+	guardedHandler    = "export interface HandlerInterface {\n    handle(value: string | number): void;\n}\n"
+	guardedCallerBody = "let words = ['one'];\nexport const handler: HandlerInterface = {\n" +
+		"    handle: function(value: string) {\n        words.push(value);\n    },\n};\n"
+	guardedCallerBodyFixed = "const words = ['one'];\nexport const handler: HandlerInterface = {\n" +
+		"    handle: function(value: string) {\n        words.push(value);\n    },\n};\n"
+	guardedCaller      = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBody
+	guardedCallerFixed = "import type { HandlerInterface } from './Handler';\n\n" + guardedCallerBodyFixed
+)
+
+// writeGuardedProject writes files as a project the guard's tests run in, its rules the three the fixtures need.
+func writeGuardedProject(test *testing.T, files map[string]string) string {
+	test.Helper()
+	root := realPathIn(test, test.TempDir(), ".")
+	project := map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
+			`"moduleResolution":"bundler","lib":["ES2021"],"types":[]},"include":["*.ts"],"exclude":["Cohere.ts"]}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"prefer-const":"error",` +
+			`"prefer-object-has-own":"error","@typescript-eslint/method-signature-style":"error"}}`),
+	}
+	for name, text := range files {
+		project[name] = text
+	}
+	writeTree(test, root, project)
+	return root
+}
+
+// A fix that would leave a type error is never written, and every sound one is, in each way a run fixes: a plain run
+// and `--fix` leave the same files, each held file formatted and its finding saying why, and `--no-fix` names exactly
+// the files they change and says the same (#a29cv84). No run leaves a type error the project didn't have.
+func TestAFixThatWouldLeaveATypeErrorIsHeld(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name  string
+		files map[string]string
+		// fixed is what a writing run leaves in each file it changes.
+		fixed map[string]string
+		// said is what the held findings say.
+		said []string
+		// held is how many repairs are held.
+		held int
+		// broken is the type errors the project starts with, and ends with.
+		broken []string
+	}{
+		{
+			name:  "in the file it fixes",
+			files: map[string]string{"Owns.ts": guardedOwns, "Counter.ts": guardedCounter},
+			fixed: map[string]string{"Owns.ts": guardedOwnsFormatted, "Counter.ts": guardedCounterFixed},
+			said: []string{
+				"prefer-object-has-own",
+				"not fixed: the rewrite leaves TS2550: Property 'hasOwn' does not exist on type 'ObjectConstructor'",
+			},
+			held: 1,
+		},
+		{
+			name:  "in a file two rules fix, both named",
+			files: map[string]string{"Both.ts": "let one = 1;\nexport const two = one;\n" + guardedOwnsFormatted},
+			said:  []string{"not fixed: this file's fixes (prefer-const, prefer-object-has-own) together leave TS2550"},
+			held:  2,
+		},
+		{
+			name: "in a file nobody fixed, which imports it",
+			files: map[string]string{
+				"Handler.ts": guardedHandler, "Caller.ts": guardedCallerFixed, "Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
+			held:  1,
+		},
+		{
+			name:  "in a file with a sound fix of its own, which it keeps",
+			files: map[string]string{"Handler.ts": guardedHandler, "Caller.ts": guardedCaller},
+			fixed: map[string]string{"Caller.ts": guardedCallerFixed},
+			said:  []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
+			held:  1,
+		},
+		{
+			name: "through a file between them",
+			files: map[string]string{
+				"Handler.ts": guardedHandler, "Between.ts": "export type { HandlerInterface } from './Handler';\n",
+				"Caller.ts":  strings.Replace(guardedCallerFixed, "./Handler", "./Between", 1),
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  []string{"not fixed: the rewrite leaves TS2322", "in Caller.ts"},
+			held:  1,
+		},
+		{
+			name: "several imports away, which costs what the file reaches and no more",
+			files: map[string]string{
+				"Handler.ts": guardedHandler,
+				"Between.ts": "import type { HandlerInterface } from './Handler';\n\nlet between = 1;\n" +
+					"export const steps = between;\nexport type NextInterface = HandlerInterface;\n",
+				"Caller.ts": strings.ReplaceAll(strings.Replace(guardedCaller, "./Handler", "./Between", 1),
+					"HandlerInterface", "NextInterface"),
+				"Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": guardedCounterFixed},
+			said:  []string{"not fixed: this run's fixes together leave TS2322", "in Caller.ts"},
+			held:  3,
+		},
+		{
+			name: "from a global no import leads to, so every fix is",
+			files: map[string]string{
+				"Handler.ts": strings.TrimPrefix(guardedHandler, "export "),
+				"Caller.ts":  guardedCallerBodyFixed, "Counter.ts": guardedCounter,
+			},
+			fixed: map[string]string{"Counter.ts": "let counter = 1;\nexport const count = counter;\n"},
+			said:  []string{"not fixed: this run's fixes together leave TS2322", "in Caller.ts"},
+			held:  2,
+		},
+		{
+			name: "beside an error that was there, which no fix is held for",
+			files: map[string]string{
+				"Broken.ts": "let first = 1;\n\nexport const wrong: string = first;\n",
+				"Owns.ts":   guardedOwnsFormatted,
+			},
+			fixed:  map[string]string{"Broken.ts": "const first = 1;\n\nexport const wrong: string = first;\n"},
+			held:   1,
+			broken: []string{"Broken.ts TS2322"},
+		},
+		{
+			name:   "in a project where another file doesn't parse",
+			files:  map[string]string{"Owns.ts": guardedOwns, "Half.ts": "export const half: number = ;\n"},
+			fixed:  map[string]string{"Owns.ts": guardedOwnsFormatted},
+			held:   1,
+			broken: []string{"Half.ts TS1109"},
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			var changing []string
+			for name := range testCase.fixed {
+				changing = append(changing, name)
+			}
+			slices.Sort(changing)
+			for _, mode := range []struct {
+				name      string
+				arguments []string
+				writes    bool
+			}{
+				{"a plain run", nil, true},
+				{"--fix", []string{"--fix", "--format"}, true},
+				{"--no-fix", []string{"--no-fix"}, false},
+			} {
+				test.Run(mode.name, func(test *testing.T) {
+					test.Parallel()
+					root := writeGuardedProject(test, testCase.files)
+					output, exitCode := runInProcess(test, root, nil, append(mode.arguments, "--verbose")...)
+					if exitCode != 1 {
+						test.Errorf("exit %d with a repair held, want 1\n%s", exitCode, output)
+					}
+					// A run that stops at its types says nothing of a finding, so its footer alone counts the held.
+					if len(testCase.broken) == 0 || mode.name == "--fix" {
+						for _, said := range testCase.said {
+							if !strings.Contains(output, said) {
+								test.Errorf("the run doesn't say %q\n%s", said, output)
+							}
+						}
+						if count := strings.Count(output, "· not fixed: "); count != testCase.held {
+							test.Errorf("%d findings say they weren't fixed, want %d\n%s", count, testCase.held, output)
+						}
+					}
+					var changed []string
+					for name, text := range testCase.files {
+						want, changes := testCase.fixed[name]
+						if !changes || !mode.writes {
+							want = text
+						}
+						if got := readForTest(test, filepath.Join(root, name)); got != want {
+							test.Errorf("%s holds:\n%s\nwant:\n%s\n%s", name, got, want, output)
+						}
+						if wouldRewrite(output, name) {
+							changed = append(changed, name)
+						}
+					}
+					slices.Sort(changed)
+					if !mode.writes && !slices.Equal(changed, changing) {
+						test.Errorf("--no-fix names %v as changing, want %v\n%s", changed, changing, output)
+					}
+					after, _ := runInProcess(test, root, nil, "--types", "--json", "--no-cache")
+					var broken []string
+					for line := range strings.Lines(after) {
+						_, code, isTypeError := strings.Cut(line, `"rule":"TS`)
+						for name := range testCase.files {
+							if isTypeError && strings.Contains(line, "/"+name+`"`) {
+								broken = append(broken, name+" TS"+code[:strings.Index(code, `"`)])
+							}
+						}
+					}
+					if !slices.Equal(broken, testCase.broken) {
+						test.Errorf("the project ends with the type errors %v, want %v\n%s",
+							broken, testCase.broken, output)
+					}
+				})
+			}
+		})
+	}
+}
+
+// The guard's type check is left for the next run to replay, by a plain run that reads it for its own types phase and
+// by `--fix` alone, which asks for no type check.
+func TestTheGuardsCheckIsKeptForTheNextRun(test *testing.T) {
+	test.Parallel()
+	// Formatting is left out, since it would rewrite the fixture's tsconfig, whose bytes the types are recorded
+	// under.
+	for _, arguments := range [][]string{{"--no-format"}, {"--fix", "--no-format"}} {
+		root := writeGuardedProject(test, map[string]string{
+			"Counter.ts": guardedCounter, "Handler.ts": guardedHandler, "Caller.ts": guardedCallerFixed,
+			"Plain.ts": "export const plain = 1;\n",
+		})
+		if held, exitCode := runInProcess(test, root, nil, arguments...); exitCode != 1 {
+			test.Fatalf("%v: exit %d with a repair held, want 1\n%s", arguments, exitCode, held)
+		}
+		next, _ := runInProcess(test, root, nil, "--types", "--verbose")
+		if !strings.Contains(next, "4 of 4 files' semantic diagnostics replayed from cache") {
+			test.Errorf("after %v the next type check doesn't replay all four files:\n%s", arguments, next)
+		}
+	}
+}

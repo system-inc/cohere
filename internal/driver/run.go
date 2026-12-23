@@ -1035,8 +1035,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// the graph was rebuilt underneath these diagnostics. Both cases are the same instruction, which
 	// is why one nil check covers them.
 	var reusableWalk *program.Result
-	// The repairs the fix phase held for the runtimes, for the lint phase to say beside their findings.
+	// The repairs the fix phase held, for the lint phase to say beside their findings.
 	var repairsHeld heldRepairs
+	// The type check the fix phase made over its fixes, for the types phase to read. See typeGuard.
+	var guard *typeGuard
 
 	// `--format-only` proposes no fixes, so it reads no rules and its verdict cannot hang on their config.
 	if (runFix && !*formatOnly) || runLint {
@@ -1308,6 +1310,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runtimeFixHoldBeforeFix(invocation, location, graph, lintConfiguration,
 				runTypes || runLint)
 		}
+		// The program over the fixes, checked before any is written. See typeGuard.
+		rebuild := func(overlay map[string]string) (*program.Graph, time.Duration, error) {
+			return rebuildGraph(invocation, location.ConfigurationFileName, location.Root, *singleThreaded,
+				lintConfiguration, yield.yieldedFiles(), overlay, runCacheInputs)
+		}
+		guard = newTypeGuard(invocation, backgroundContext, location, graph, rebuild)
 		fixSummary, fixWalk, lineEndings, heldRepairs, applyProposedFixesError := applyProposedFixes(
 			invocation,
 			backgroundContext, graph, fixFiles, fixRules,
@@ -1318,6 +1326,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			mutate,
 			early,
 			runtimeHoldOf,
+			guard,
 		)
 		fixDuration := time.Since(fixStart)
 		repairsHeld = heldRepairsOf(heldRepairs)
@@ -1344,6 +1353,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The files the fix phase rewrote, above the findings, and those it would have and did not.
 		recordFixedFiles(invocation, fixSummary, location.Root, mutate)
 		findings += reportLeftAsSaved(invocation, invocation.streams.output, fixSummary.LeftAsSaved)
+		if !runLint {
+			findings += reportHeldFixes(invocation, invocation.streams.output, heldRepairs, lintConfiguration)
+		}
 		// The fix phase's line is out before the format record's write.
 		streams.Show(invocation.streams.output)
 
@@ -1445,14 +1457,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// longer exists, which is the same stale-read corruption the fix pass refuses internally,
 		// one level up.
 		if mutate && filesChanged > 0 && (runTypes || runLint) {
-			rebuiltGraph, rebuildDuration, rebuildGraphError := rebuildGraph(
-				invocation,
-				location.ConfigurationFileName,
-				location.Root,
-				*singleThreaded,
-				lintConfiguration,
-				yield.yieldedFiles(),
-			)
+			rebuiltGraph, rebuildDuration, rebuildGraphError := guard.graphOr(
+				filesChanged-fixSummary.FilesChanged, rebuild)
 			if rebuildGraphError != nil {
 				report.markRemainingNotReachedFor(
 					phaseFix,
@@ -1534,8 +1540,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		typesStart := time.Now()
 		// The project's own program keeps no build info: its warm runs replay through the types section, and its
 		// check was done in the fix phase's walk, which the check here assembles. See program.FusedCheck.
-		check := startTypeCheck(invocation, backgroundContext, graph, program.BuildInformationStore{},
-			invocation.baseCaches())
+		check := guard.checkOr(graph, func() *typeCheck {
+			return startTypeCheck(invocation, backgroundContext, graph, program.BuildInformationStore{},
+				invocation.baseCaches())
+		})
 		typesSettings, typesSettingsError := typesPhaseSettings(graph, location, lintConfiguration)
 		if typesSettingsError != nil {
 			return runEnd{}, typesSettingsError

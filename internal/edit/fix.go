@@ -97,6 +97,13 @@ type FileResult struct {
 	// the run would have done.
 	LeftAsSaved bool
 
+	// Deferred is whether the file's new text was worked out and left for WriteDeferred to write, since the caller
+	// asked to see it first (FixAndTransformFileDeferring). Changed is then what the write will make true.
+	Deferred bool
+
+	// from is the text Text was made from, for a write or another try that comes later. Empty unless Changed.
+	from string
+
 	// NotWritten is the file's real path when a run that writes left it as it was because that path,
 	// every symbolic link resolved, is outside the run's root (#td3zta2). The fixes and the format were
 	// computed and checked as for any file, and Changed is false, since nothing reached the disk. Empty
@@ -414,9 +421,22 @@ func FixAndTransformFile(
 	transform Transform,
 	maximumPasses int,
 ) (FileResult, error) {
+	return FixAndTransformFileDeferring(root, fileName, propose, transform, maximumPasses, nil)
+}
+
+// FixAndTransformFileDeferring is FixAndTransformFile, except that a result deferred accepts is handed back unwritten,
+// with Deferred set, for WriteDeferred to write once the caller has judged it. A nil deferred writes every result.
+func FixAndTransformFileDeferring(
+	root write_root.WriteRoot,
+	fileName string,
+	propose Propose,
+	transform Transform,
+	maximumPasses int,
+	deferred func(FileResult) bool,
+) (FileResult, error) {
 	changedDuringRun := false
 	for range WriteAttemptLimit {
-		result, fixError := fixTransformAndWrite(root, fileName, propose, transform, maximumPasses)
+		result, fixError := fixTransformAndWrite(root, fileName, propose, transform, maximumPasses, deferred)
 		result.ChangedDuringRun = result.ChangedDuringRun || changedDuringRun
 		var changed *ChangedFileError
 		if !errors.As(fixError, &changed) {
@@ -425,8 +445,38 @@ func FixAndTransformFile(
 		}
 		changedDuringRun = true
 	}
-	// Left with nothing of the run's in it, so the result claims no fix: what each try computed was thrown away.
-	return FileResult{FileName: fileName, Converged: true, ChangedDuringRun: true, LeftAsSaved: true}, nil
+	return leftAsSaved(fileName), nil
+}
+
+// leftAsSaved is the result of a file left as somebody saved it during the run. It holds nothing of the run's, so it
+// claims no fix: what was computed for it was thrown away.
+func leftAsSaved(fileName string) FileResult {
+	return FileResult{FileName: fileName, Converged: true, ChangedDuringRun: true, LeftAsSaved: true}
+}
+
+// WriteDeferred writes a deferred result's text, only over the text it was made from. A file saved since then is left
+// as it was saved and named, rather than fixed again as FixAndTransformFile does: fixes to that new text would be ones
+// the caller never judged.
+func WriteDeferred(root write_root.WriteRoot, result FileResult) (FileResult, error) {
+	result.Deferred = false
+	if !result.Changed {
+		return result, nil
+	}
+	written, writeError := writeResult(root, result)
+	var changed *ChangedFileError
+	if errors.As(writeError, &changed) {
+		return leftAsSaved(result.FileName), nil
+	}
+	return written, writeError
+}
+
+// WithoutFixes is result as it would be had no rule proposed anything: the text it was made from, transformed alone,
+// and written nowhere. A deferred result stays deferred.
+func WithoutFixes(result FileResult, transform Transform, maximumPasses int) (FileResult, error) {
+	none := func(string, string) ([]Proposal, error) { return nil, nil }
+	plain, transformError := fixAndTransformText(result.FileName, result.from, nil, none, transform, maximumPasses)
+	plain.ChangedDuringRun, plain.Deferred, plain.from = result.ChangedDuringRun, result.Deferred, result.from
+	return plain, transformError
 }
 
 // fixTransformAndWrite is one try of FixAndTransformFile: the file read now, fixed, transformed, and written only over
@@ -440,6 +490,7 @@ func fixTransformAndWrite(
 	propose Propose,
 	transform Transform,
 	maximumPasses int,
+	deferred func(FileResult) bool,
 ) (FileResult, error) {
 	text, readFileError := readFile(fileName)
 	if readFileError != nil {
@@ -460,8 +511,18 @@ func fixTransformAndWrite(
 	if !result.Changed {
 		return result, nil
 	}
+	result.from = text
+	if deferred != nil && deferred(result) {
+		result.Deferred = true
+		return result, nil
+	}
+	return writeResult(root, result)
+}
 
-	writeAtomicallyError := WriteAtomically(root, fileName, text, result.Text)
+// writeResult writes a changed result's text over the text it was made from. A file that changed in between is a
+// *ChangedFileError, and nothing was written.
+func writeResult(root write_root.WriteRoot, result FileResult) (FileResult, error) {
+	writeAtomicallyError := WriteAtomically(root, result.FileName, result.from, result.Text)
 	var outside *write_root.OutsideRootError
 	if errors.As(writeAtomicallyError, &outside) {
 		// Refused before anything was created, so the file holds what it held. Not a failure: the
@@ -475,7 +536,7 @@ func fixTransformAndWrite(
 		// before it leaves the original intact. Report the fixes as not-applied rather than applied,
 		// so the count matches what a reader would find in the tree.
 		result.Changed = false
-		return result, fmt.Errorf("writing %s: %w", fileName, writeAtomicallyError)
+		return result, fmt.Errorf("writing %s: %w", result.FileName, writeAtomicallyError)
 	}
 
 	return result, nil
@@ -506,7 +567,11 @@ func CheckFileSeeded(
 	if readFileError != nil {
 		return FileResult{FileName: fileName}, readFileError
 	}
-	return fixAndTransformText(fileName, text, seed, propose, transform, maximumPasses)
+	result, fixError := fixAndTransformText(fileName, text, seed, propose, transform, maximumPasses)
+	if result.Changed {
+		result.from = text
+	}
+	return result, fixError
 }
 
 // FixAndTransformText is FixAndTransformFile on text in hand, writing nothing: the fixpoint, then the

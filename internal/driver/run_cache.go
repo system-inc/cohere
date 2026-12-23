@@ -1378,7 +1378,8 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 // Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
 	rebuilt.FindingsReuse = replaced.FindingsReuse
-	if replaced.Shapes == nil {
+	// A graph the type guard checked has its shapes, and the slot has them too (typeGuard.keep).
+	if replaced.Shapes == nil || rebuilt.Shapes != nil {
 		return
 	}
 	shapes, computed := rebuilt.FileShapes(replaced.Shapes)

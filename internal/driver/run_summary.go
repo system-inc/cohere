@@ -20,7 +20,8 @@ type runFinding struct {
 	// one the project's own program found, and for every other finding.
 	Runtimes runtimeNames `json:"runtimes,omitempty"`
 	// FixHeld is why the fix phase did not make this finding's repair: the runtimes that refused it and what they
-	// found (askRuntimes). Absent for a finding whose repair nobody held, and for every other finding.
+	// found (askRuntimes), or the type error it would have left (typeGuard). Absent for a finding whose repair nobody
+	// held, and for every other finding.
 	FixHeld fixHeld `json:"fixHeld,omitzero"`
 }
 
@@ -113,7 +114,8 @@ type runSummary struct {
 	NestedWouldChange           int
 	WouldChangeConsidered       int
 	NestedWouldChangeConsidered int
-	// RepairsHeld is the repairs the fix phase held because a runtime refused them (askRuntimes), counted as the
+	// RepairsHeld is the repairs the fix phase held, because a runtime refused them (askRuntimes) or because they would
+	// have left a type error (typeGuard), counted as the
 	// findings that say so when lint runs, and as the fix phase held them when it does not: not a finding of its own,
 	// and not a gap, since every finding is still reported.
 	RepairsHeld int
