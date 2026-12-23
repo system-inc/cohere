@@ -15,6 +15,38 @@ const nodeTypesTsconfig = `{
 
 // nexusFingerprintedShapesClaimRows are the rows of the nexus plugin's rules that have a program fingerprint.
 var nexusFingerprintedShapesClaimRows = []shapesClaimRow{
+	// A worker loads a file when an import on the way to it is used as a value, which the importing file says.
+	{
+		rule: "nexus/boundary-no-worker-translations-import",
+		files: map[string]string{
+			"translations/en.ts": "export const shop = 'corner';\n// An order's words.\n" +
+				"export const Words = 'Order';\n",
+			"WorkerMain.ts": "import { Region } from './Region';\n// Answers a request.\n" +
+				"export default { Region };\n",
+			"Region.ts": "import { Words } from './translations/en';\nexport const Region = Words;\n",
+		},
+		judged: "Region.ts",
+		worker: "WorkerMain.ts",
+		edited: map[string]string{
+			"WorkerMain.ts": "import { Region } from './Region';\nexport type RegionType = typeof Region;\n" +
+				"export default {};\n",
+		},
+	},
+	// Node's globals are missing in a file a worker loads, which the files on the way to it say as above.
+	{
+		rule: "nexus/correctness-no-node-global-on-workerd",
+		files: map[string]string{
+			"WorkerMain.ts": "import { Region } from './Region';\n// Answers a request.\n" +
+				"export default { Region };\n",
+			"Region.ts": "export const Region = process.env.REGION;\n",
+		},
+		judged: "Region.ts",
+		worker: "WorkerMain.ts",
+		edited: map[string]string{
+			"WorkerMain.ts": "import { Region } from './Region';\nexport type RegionType = typeof Region;\n" +
+				"export default {};\n",
+		},
+	},
 	// The call that replaces `Buffer.from` is named by the encoding it is given, whose type another file declares.
 	{
 		rule: "nexus/consistency-no-node-buffer",

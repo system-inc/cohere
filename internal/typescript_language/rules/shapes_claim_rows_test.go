@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -24,6 +25,8 @@ type shapesClaimRow struct {
 	// option is the rule's one option element as JSON, or the whole list for a rule that takes one, empty for a bare
 	// severity.
 	option string
+	// worker is the file a Cloudflare worker of the project starts from, empty for a project with none.
+	worker string
 	// edited is the files the edit writes, by name. The judged file is never one of them.
 	edited map[string]string
 }
@@ -63,19 +66,29 @@ func TestARuleOnShapesReadsOnlyWhatAShapeHolds(test *testing.T) {
 			if _, editsTheJudged := row.edited[row.judged]; editsTheJudged {
 				test.Fatal("the edit writes the judged file, so it says nothing of what the rule reads in another")
 			}
-			bound := entry.Unconfigured
-			if row.option != "" {
-				configured, bindError := entry.Bind([]byte(row.option), rule.OptionsBase{})
+			// A rule that reads where its project sits is bound there, a bare severity too, as a run binds it.
+			bindAt := func(directory string) rule.Bound {
+				if row.option == "" && entry.Arity != rule.OptionArityAt {
+					return entry.Unconfigured
+				}
+				base := rule.OptionsBase{ProjectRoot: directory}
+				if row.worker != "" {
+					base.Workers = []workerd.Worker{{
+						Configuration: directory + "/wrangler.toml",
+						Entry:         directory + "/" + row.worker,
+					}}
+				}
+				bound, bindError := entry.Bind([]byte(row.option), base)
 				if bindError != nil {
 					test.Fatal(bindError)
 				}
-				bound = configured
+				return bound
 			}
 
 			edited := maps.Clone(row.files)
 			maps.Copy(edited, row.edited)
-			before := findingsWritten(rule_testing.RunTypedVerbatimFilesBound(test, bound, row.files, row.judged))
-			after := findingsWritten(rule_testing.RunTypedVerbatimFilesBound(test, bound, edited, row.judged))
+			before := findingsWritten(rule_testing.RunTypedVerbatimFilesBoundAt(test, bindAt, row.files, row.judged))
+			after := findingsWritten(rule_testing.RunTypedVerbatimFilesBoundAt(test, bindAt, edited, row.judged))
 			if before == after {
 				test.Errorf("the edit to another file changed nothing it found, so the row never reached what the "+
 					"rule reads there:\n%s", before)
