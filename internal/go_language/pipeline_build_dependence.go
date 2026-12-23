@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -134,6 +135,31 @@ type standardLibraryDependence struct {
 	firstWriteFailure error
 }
 
+// holds waits for the graph and reports whether it holds every standard-library package a later load of the run
+// restored, restored and recorded by path. One the first load checked from source, for want of an entry in the system
+// cache, was in the host's graph then and never in this one, and the load after the rename restores it from the entry
+// that check wrote, so a graph that lacks it would answer for none of its objects and call every unit that reads one
+// dependent. A side load that failed holds nothing, and would fail again, so it is as good as another. A nil side holds
+// nothing.
+func (side *standardLibraryDependence) holds(
+	restored []string,
+	recorded map[string]*build_dependence.Record,
+) bool {
+	if side == nil {
+		return false
+	}
+	<-side.done
+	if side.problem != nil {
+		return true
+	}
+	for _, path := range slices.Concat(restored, slices.Collect(maps.Keys(recorded))) {
+		if _, isHeld := side.files[path]; !isHeld {
+			return false
+		}
+	}
+	return true
+}
+
 // buildDependenceGraph builds the host's graph from loaded, every package it checked from source, on the run's pool,
 // while their syntax and type information are whole: the rules let go of each package's as they finish with it, so
 // this runs between the load's end and the first rules' start, the rename's pass's or the lint phase's, which a run
@@ -146,9 +172,10 @@ type standardLibraryDependence struct {
 // checks with none from its syntax, its record then written beside its entry
 // (check.CacheSession.DependenceRecordsFrom). A package the host restored from export data with no record has no type
 // information and is absent from the graph; the standard library's among them are loaded from source onto a graph of
-// their own, beside the host's lint (standardLibraryGraph), once a run, since a rename never changes them. A record
-// that does not decode is the session's to say, and its package checked from source, so it has none here
-// (CacheSession.readDependenceRecords).
+// their own, beside the host's lint (standardLibraryGraph). A rename never changes the standard library, so the graph
+// made for the load before it serves the load after it too, unless it lacks a package this load restored
+// (standardLibraryDependence.holds). A record that does not decode is the session's to say, and its package checked
+// from source, so it has none here (CacheSession.readDependenceRecords).
 func (pipeline *pipeline) buildDependenceGraph(loaded *load.Loaded, loadError error) {
 	if !pipeline.request.judgesDependence() ||
 		!pipeline.keepsForBuilds() ||
@@ -225,7 +252,8 @@ func (pipeline *pipeline) buildDependenceGraph(loaded *load.Loaded, loadError er
 	}
 	host.elapsed = time.Since(started)
 	switch {
-	case pipeline.dependence != nil && pipeline.dependence.standardLibrary != nil:
+	case pipeline.dependence != nil &&
+		pipeline.dependence.standardLibrary.holds(restoredStandardLibrary, recordedStandardLibrary):
 		host.standardLibrary = pipeline.dependence.standardLibrary
 	case len(restoredStandardLibrary) > 0 || len(recordedStandardLibrary) > 0:
 		host.standardLibrary = pipeline.standardLibraryGraph(restoredStandardLibrary, recordedStandardLibrary,

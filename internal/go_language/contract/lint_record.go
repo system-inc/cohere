@@ -293,7 +293,7 @@ type BuildDependence struct {
 // source, which its graph does not hold: the system cache's standard-library table's packages, and a warm store's.
 // Packages counts them. The standard library's are judged on a graph of their own, loaded from source beside the host's
 // lint: StandardLibraryPackages counts the packages that load reached, LoadMilliseconds is its list, parse and type
-// check and GraphMilliseconds its graph, both once a run, and StandardLibraryUnits and StandardLibraryDependentUnits
+// check and GraphMilliseconds its graph, both once for every build, and StandardLibraryUnits and StandardLibraryDependentUnits
 // are this build's judgment of it, which the dependencies' counts include. Each object of a restored package a unit of
 // the host reads is answered by its counterpart in that graph: Answered counts those, WithoutCounterpart those whose
 // path names nothing alike there, and WithoutPackage those of a package the graph does not hold, a store's or every one
