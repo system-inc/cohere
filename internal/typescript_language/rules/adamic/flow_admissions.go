@@ -1,9 +1,9 @@
 package adamic
 
 import (
+	"slices"
 	"sync"
 
-	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -11,8 +11,8 @@ import (
  * A class admits a copy's source type only when a value of it can reach that type (Adamic's second ruling on
  * #bhn8acw, step 2). For a program's class, that is when the program carries one of its values there: some conversion
  * site takes a value whose type contains the class's instance type into a slot typed T, or into a slot whose type
- * reaches T through further sites. This is the index of those roads, read from every source file the program holds,
- * its own and not a package's, once per program.
+ * reaches T through further sites. This is the index of those roads, joined from the part each source file of the
+ * program's own gives (flowReading.partOf, joinCopyParts), once per program, with every class that holds an accessor.
  *
  * # The sites
  *
@@ -45,8 +45,9 @@ import (
  * type parameter in its arguments joins every instantiation: a value that reaches any of them reaches it, and one that
  * reaches it reaches them all (flowReached). A type with no declaration is named by its text.
  *
- * The index is made the first time a copy's source type has a data member an accessor class names, so a program with
- * no accessor class, or no such copy, never makes it. Each file is read by the checker that owns it, on the worker
+ * The index is made the first time a copy whose origin isn't plain has a source type with a data member, since which
+ * classes hold an accessor of that name is every file's to say, so a program with no such copy never makes it. Each
+ * file is read by the checker that owns it, on the worker
  * walking that checker's files, and a copy that asks waits until all are read (rule.Context.ReadEachFile), so no file
  * is checked a second time for the index. Each file is walked from the top as the checker's own check
  * does: each call's and each JSX element's signature is asked before its arguments, and a function or class written
@@ -63,14 +64,20 @@ import (
  * type or a subclass's (flowReading.classesIn), since a subclass's value is a value of each class it extends.
  */
 type flowAdmissions struct {
+	// classes is, for each accessor's name (accessorMemberName), the classes whose instances hold an accessor of that
+	// name, by their files' paths and then the order they are written in (sortByPath).
+	classes map[string][]accessorClass
+	// declarations finds each class's declaration, nil until the index is a program's.
+	declarations *classDeclarations
+
 	// mutex guards the roads each query reads and fills in, since every checker of the program asks.
 	mutex sync.Mutex
-	// bySource is each site under every type its value may hold.
-	bySource map[flowKey][]*flowSite
-	// instantiations is, for each generic type's declaration, by its name, every instantiation of it bySource names.
+	// roads is, for each type a value may hold, the types of the slots such a value goes into.
+	roads map[flowKey][]flowKey
+	// instantiations is, for each generic type's declaration, by its name, every instantiation of it a road starts at.
 	instantiations map[string][]flowKey
-	// seeds is each accessor class's sites, by the class's name, those whose value may hold one of its values.
-	seeds map[string][]*flowSite
+	// seeds is, for each class, by its name, the types of the slots a value of it goes into.
+	seeds map[string][]flowKey
 	// narrowedFromAnything is every type a narrowing from `unknown`, `object` or `{}` gives a value.
 	narrowedFromAnything []flowKey
 	// handed is, for each installed package, the default library's types the program takes a value of from it.
@@ -92,11 +99,11 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 	admissions.mutex.Lock()
 	defer admissions.mutex.Unlock()
 	if admissions.everyClass == nil {
-		admissions.everyClass = admissions.reach(nil, admissions.narrowedFromAnything)
+		admissions.everyClass = admissions.reach(admissions.narrowedFromAnything)
 	}
 	reached, known := admissions.reached[class.name]
 	if !known {
-		reached = admissions.reach(admissions.seeds[class.name], admissions.handedOver(class.declaration, packages))
+		reached = admissions.reach(slices.Concat(admissions.seeds[class.name], admissions.handedOver(class, packages)))
 		admissions.reached[class.name] = reached
 	}
 	for _, key := range keys {
@@ -110,8 +117,9 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 // handedOver is every type of the default library's a package may have handed the program a value of class under: the
 // types the program takes from the class's own package, and from each package that depends on it. A package whose
 // dependencies can't be read may depend on any, so it fails closed.
-func (admissions *flowAdmissions) handedOver(class *ast.Node, packages *packageReach) []flowKey {
-	classPackage, _, installed := rule.InstalledPackageOf(packages.copies.program, ast.GetSourceFileOfNode(class))
+func (admissions *flowAdmissions) handedOver(class accessorClass, packages *packageReach) []flowKey {
+	classPackage, _, installed := rule.InstalledPackageOf(
+		packages.copies.program, admissions.declarations.files[class.file])
 	if !installed {
 		return nil
 	}
@@ -130,18 +138,18 @@ func (admissions *flowAdmissions) handedOver(class *ast.Node, packages *packageR
 }
 
 /*
- * reach is every type a value starting at the sites in start, or at the types in from, can be carried to, the roads
- * followed through bySource. A value reaching a generic type goes on from each site whose value may be that
- * instantiation: from an open one's sites too, and from every instantiation's when it is open itself.
+ * reach is every type a value at the types in from can be carried to, those types among them, each road followed. A
+ * value reaching a generic type goes on from each road that starts at that instantiation: from an open one's roads too,
+ * and from every instantiation's when it is open itself.
  *
  * A type every class reaches (everyClass) is left out, with all it leads to, since everyClass holds those and a query
- * asks it too. Each site is taken once, though it is found under every type its value may hold, and each type's sites
- * are read once, though an open type's are found again from each of its instantiations. Having read an open type's
- * sites that way is not having reached it: only a value that reaches it goes on from every instantiation's.
+ * asks it too. Each type's roads are followed once, though an open type's are found again from each of its
+ * instantiations. Having followed an open type's roads that way is not having reached it: only a value that reaches it
+ * goes on from every instantiation's.
  */
-func (admissions *flowAdmissions) reach(start []*flowSite, from []flowKey) *flowReached {
+func (admissions *flowAdmissions) reach(from []flowKey) *flowReached {
 	reached := &flowReached{keys: map[flowKey]bool{}, generics: map[string]bool{}}
-	taken, followed := map[*flowSite]bool{}, map[flowKey]bool{}
+	followed := map[flowKey]bool{}
 	var queue []flowKey
 	add := func(keys []flowKey) {
 		for _, key := range keys {
@@ -155,22 +163,13 @@ func (admissions *flowAdmissions) reach(start []*flowSite, from []flowKey) *flow
 			}
 		}
 	}
-	take := func(sites []*flowSite) {
-		for _, site := range sites {
-			if !taken[site] {
-				taken[site] = true
-				add(site.targets)
-			}
-		}
-	}
 	follow := func(key flowKey) {
 		if !followed[key] {
 			followed[key] = true
-			take(admissions.bySource[key])
+			add(admissions.roads[key])
 		}
 	}
 	add(from)
-	take(start)
 	for len(queue) > 0 {
 		key := queue[0]
 		queue = queue[1:]
