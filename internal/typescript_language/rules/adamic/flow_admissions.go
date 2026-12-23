@@ -43,7 +43,7 @@ import (
  * reaches Style; naming the container would join every road through any of them. Any other generic type is named by its
  * declaration and its type arguments, so a road to one entity's `Flattened<…>` is no road to another's. One with a free
  * type parameter in its arguments joins every instantiation: a value that reaches any of them reaches it, and one that
- * reaches it reaches them all (flowReached). A type with no declaration is named by its text.
+ * reaches it reaches them all (flowReached). A type with no declaration, as a tuple is, is named by what it holds.
  *
  * The index is made the first time a copy whose origin isn't plain has a source type with a data member, since which
  * classes hold an accessor of that name is every file's to say. So a program with no such copy never makes it, and one

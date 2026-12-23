@@ -121,9 +121,19 @@ func TestAdamicsProgramsGiveSteadyParts(test *testing.T) {
 	expectSteadyParts(test, NoPrototypeMemberCopy.Name, adamicPrograms(test), adamicConfiguration)
 }
 
-// TestAPartFollowsNoOrderItsFilesLoadIn: the compiler lists the members of a type two files declare by the order
-// the files loaded in, which any other file's import can change, and a part says the same in each, of a union of two
-// files' types too.
+// namelessFiles are two files that each declare an object with a type that has no name.
+var namelessFiles = map[string]string{
+	"Apple.ts": "export const apple = { apple: 1 };\n",
+	"Zebra.ts": "export const zebra = { zebra: 1 };\n",
+}
+
+// namelessCase imports both of namelessFiles' objects, for a union of their types.
+const namelessCase = "import { apple } from './Apple.ts';\nimport { zebra } from './Zebra.ts';\n" +
+	"export interface Box<Value> {\n\theld?: Value;\n}\n"
+
+// TestAPartFollowsNoOrderItsFilesLoadIn: the compiler lists the members of a type two files declare, and of a
+// union of types with no name, by the order the files loaded in, which any other file's import can change. A part says
+// the same in each, of a union of two files' named types too.
 func TestAPartFollowsNoOrderItsFilesLoadIn(test *testing.T) {
 	test.Parallel()
 	for name, files := range map[string]map[string]string{
@@ -135,6 +145,21 @@ func TestAPartFollowsNoOrderItsFilesLoadIn(test *testing.T) {
 			"Apple.d.ts": "declare class Shared {\n\tget apple(): string;\n}\n",
 			"Zebra.d.ts": "interface Shared {\n\tget zebra(): string;\n}\n",
 		},
+		"a tuple of a union of two files' types with no name": withFiles(namelessFiles, map[string]string{
+			"Case.ts": namelessCase + "declare const held: [typeof apple | typeof zebra];\n" +
+				"export const pair: readonly [typeof apple | typeof zebra] = held;\n",
+		}),
+		"a tuple of a union of two files' types with no name, as a type argument": withFiles(namelessFiles,
+			map[string]string{
+				"Case.ts": namelessCase + "export interface Seen {\n\theld?: unknown;\n}\n" +
+					"declare const held: Box<[typeof apple | typeof zebra]>;\nexport const seen: Seen = held;\n",
+			}),
+		"an object inferred from a mapped type, with a union of two files' types with no name": withFiles(namelessFiles,
+			map[string]string{
+				"Case.ts": namelessCase + "declare const either: Box<typeof apple | typeof zebra>;\n" +
+					"declare function opened<Held>(boxes: { [Key in keyof Held]: Box<Held[Key]> }): Held;\n" +
+					"const made = opened({ first: either });\nexport const seen: { first?: unknown } = made;\n",
+			}),
 		"a tuple of a union of two files' types": {
 			"Apple.d.ts": "interface Apple {\n\tapple: string;\n}\n",
 			"Zebra.d.ts": "interface Zebra {\n\tzebra: string;\n}\n",
