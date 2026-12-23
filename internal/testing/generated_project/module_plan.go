@@ -1,8 +1,8 @@
 package generated_project
 
 import (
-	"fmt"
 	"math/rand/v2"
+	"slices"
 )
 
 // reach is how much of the project a module can see, each reach seeing all the ones before it do. A module imports only
@@ -36,9 +36,6 @@ const (
 // fewestClasses is the classes a small project has all the same: one of each kind classKindAt gives, and a few plain.
 const fewestClasses = 10
 
-// modulesInArea is how many modules share a folder.
-const modulesInArea = 25
-
 // importedModules is how many modules written before it a module imports, when there are as many it may.
 const importedModules = 3
 
@@ -46,44 +43,10 @@ const importedModules = 3
 // project and no one early module gathers every importer.
 const nearbyModules = 60
 
-// nouns are what modules are named for, with their number. They are of one length, so a line is as long in one module as
-// in another and every module breaks it where the formatter would.
+// nouns are what modules are named for, with their number. They are of one length, so a line is as long in one module
+// as in another and every module breaks it where the formatter would.
 var nouns = []string{"Lantern", "Orchard", "Foundry", "Granary", "Cottage", "Station", "Pasture", "Thicket", "Library",
 	"Kitchen"}
-
-// classKind is what a module's class is.
-type classKind int
-
-const (
-	classNone classKind = iota
-	classPlain
-	// classInheriting extends the project's BaseGauge and holds the accessor only through it.
-	classInheriting
-	classGeneric
-	// classTagged holds its accessor under `Symbol.toStringTag`.
-	classTagged
-)
-
-// module is one numbered module: where it stands in the project and what is in it.
-type module struct {
-	number  int
-	noun    string
-	reach   reach
-	imports []*module
-	class   classKind
-	// accessor is the accessor of its class, and the member its copy's interface declares.
-	accessor accessorName
-	// carries is the module whose class this one carries to an interface, nil for none.
-	carries *module
-	// copies is whether it spreads a value of an interface with an accessor's name.
-	copies bool
-	// component is whether it declares a component that spreads its props.
-	component bool
-	// renders is the module whose component this one renders beside its own, nil for none.
-	renders *module
-	// sections is the type work written in it, by the number of a section in sectionTexts.
-	sections []int
-}
 
 // planModules is count modules planned from seed, in the order they are numbered. Every choice is taken from the
 // generator's own numbers and never from a map's order.
@@ -122,11 +85,9 @@ func planModules(count int, seed uint64) []*module {
 		}
 		// Every kind of section twice, then up to six more, so files differ in weight as a project's do. With less in a
 		// file, a run has so little to do that any rule's own work looks dear beside it.
-		for section := range 2 * len(sectionTexts) {
-			each.sections = append(each.sections, section%len(sectionTexts))
-		}
+		each.sections = slices.Concat(sections, sections)
 		for range pick(7) {
-			each.sections = append(each.sections, pick(len(sectionTexts)))
+			each.sections = append(each.sections, sections[pick(len(sections))])
 		}
 	}
 	return modules
@@ -177,14 +138,14 @@ func before(modules []*module, one *module, accepts func(other *module) bool) []
 
 // choose is up to count of the last nearbyModules of from, each once, in the order they are numbered.
 func choose(from []*module, count int, pick func(limit int) int) []*module {
-	from = from[max(0, len(from)-nearbyModules):]
-	if len(from) <= count {
-		return from
+	nearby := from[max(0, len(from)-nearbyModules):]
+	if len(nearby) <= count {
+		return nearby
 	}
 	var chosen []*module
-	for index, each := range from {
+	for index, each := range nearby {
 		// Each is taken with the chance that leaves every one as likely as the others.
-		if pick(len(from)-index) < count-len(chosen) {
+		if pick(len(nearby)-index) < count-len(chosen) {
 			chosen = append(chosen, each)
 		}
 	}
@@ -199,23 +160,4 @@ func shuffled(count int, pick func(limit int) int) []int {
 		order[index], order[other] = order[other], index
 	}
 	return order
-}
-
-// name is what the module is named: its noun and its number, `Harbor0123`.
-func (one *module) name() string {
-	return fmt.Sprintf("%s%04d", one.noun, one.number)
-}
-
-// path is the module's file, a .tsx when it holds a component.
-func (one *module) path() string {
-	extension := "ts"
-	if one.component {
-		extension = "tsx"
-	}
-	return fmt.Sprintf("%s.%s", one.importPath(), extension)
-}
-
-// importPath is the module's path below the project with no extension.
-func (one *module) importPath() string {
-	return fmt.Sprintf("source/areas/area-%03d/%s", one.number/modulesInArea, one.name())
 }

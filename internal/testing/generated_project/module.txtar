@@ -1,0 +1,130 @@
+The parts of a module (module.text). NAME stands for the module's name and NUMBER for its number, and each part's other
+words in capitals are filled in where it's written.
+-- types --
+export interface NAMEInterface {
+    readonly identifier: string;
+    readonly measure: number;
+    readonly status: 'Open' | 'Closed' | 'Waiting';
+    readonly place: { readonly row: number; readonly column: number; readonly region: string };
+MEMBERS}
+
+export type NAMEStateType =
+    | { readonly kind: 'Waiting'; readonly since: number }
+    | { readonly kind: 'Moving'; readonly record: NAMEInterface; readonly speed: number }
+    | { readonly kind: 'Settled'; readonly totals: Readonly<Record<string, number>> };
+-- gather --
+export function gatherNAMETurnTURN(
+    records: readonly NAMEInterface[],
+): ReadonlyMap<NAMEInterface['status'], readonly number[]> {
+    const groups = gathered(records, (record) => record.status);
+    return mapped(groups, (group) => group.map((record) => record.measure + record.place.row + TURN));
+}
+-- describe --
+export function describeNAMETurnTURN(state: NAMEStateType): string {
+    switch(state.kind) {
+        case 'Waiting':
+            return `waiting since ${state.since + TURN}`;
+        case 'Moving':
+            return `${state.record.identifier} at ${state.speed}`;
+        case 'Settled':
+            return Object.keys(state.totals).join(', ');
+    }
+}
+-- load --
+export async function loadNAMETurnTURN(
+    records: readonly NAMEInterface[],
+): Promise<readonly SettledType<NAMEInterface>[]> {
+    const loaded = await Promise.all(records.map((record) => settled(Promise.resolve(record))));
+    return loaded.filter((each) => each.kind === 'Kept' && each.value.measure > TURN);
+}
+-- flat --
+export type NAMEFlatTurnTURNType = FlattenedType<{ readonly turnTURN: NAMEInterface }>;
+
+export function flatNAMETurnTURN(flat: NAMEFlatTurnTURNType): number {
+    return valueAt(flat, 'turnTURN.measure') + valueAt(flat, 'turnTURN.place.row');
+}
+-- arrange --
+export function arrangeNAMETurnTURN(record: NAMEInterface): string {
+    const arrangement = arranged({
+        first: { value: record.identifier, order: TURN, weigh: (value: string) => value.length },
+        second: { value: record.place, order: NUMBER, weigh: (value: NAMEInterface['place']) => value.row },
+        third: { value: [record.measure, TURN], order: 3, weigh: (value: readonly number[]) => value.length },
+    });
+    return arrangement.map((each) => `${each.key} ${each.weight}`).join(' ');
+}
+-- change --
+export function changeNAMETurnTURN(record: NAMEInterface, measure: number): NAMEInterface {
+    const changes: ChangesType<NAMEInterface> = {
+        measure: (value) => value + measure,
+        status: (value) => (value === 'Open' ? 'Closed' : 'Waiting'),
+        place: (value) => ({ row: value.row + TURN, column: value.column, region: value.region }),
+    };
+    return changed(record, changes);
+}
+-- class-plain --
+export class NAMEGauge {
+    private readonly held: number;
+
+    constructor(held: number) {
+        this.held = held;
+    }
+
+    get ACCESSOR(): HELD {
+        return VALUE;
+    }
+}
+-- class-inheriting --
+export class NAMEGauge extends BaseGauge {
+    readonly steps: number = NUMBER;
+}
+-- class-generic --
+export class NAMEGauge<Value> {
+    readonly kept: readonly Value[];
+    private readonly held: number;
+
+    constructor(kept: readonly Value[]) {
+        this.kept = kept;
+        this.held = kept.length;
+    }
+
+    get ACCESSOR(): HELD {
+        return VALUE;
+    }
+}
+-- class-tagged --
+export class NAMEGauge {
+    readonly steps: number = NUMBER;
+
+    get [Symbol.toStringTag](): string {
+        return `gauge of ${this.steps}`;
+    }
+}
+-- road --
+export function carryNAME(held: number): SHAPE {
+    return new CARRIED(held);
+}
+-- copy --
+export interface NAMESampleInterface {
+    readonly ACCESSOR: HELD;
+    readonly taken: number;
+}
+
+export function copyNAME(sample: NAMESampleInterface): NAMESampleInterface {
+    return { ...sample, taken: NUMBER };
+}
+-- component --
+export interface NAMEProperties {
+    readonly title: string;
+    readonly onOpen?: () => void;
+}
+
+export function NAME(properties: NAMEProperties) {
+    return <div {...properties} />;
+}
+-- page --
+export const shownNAME = (
+    <section>
+        <NAME title="own" />
+        <SHOWN title="other" />
+    </section>
+);

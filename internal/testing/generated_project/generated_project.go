@@ -1,6 +1,6 @@
 /*
-Package generated_project makes a TypeScript project as big as it is asked for, from a seed, with named edits to it. What
-an edit costs, and what a cache holds, is measured on a project the size of a real one without reading or copying
+Package generated_project makes a TypeScript project as big as it is asked for, from a seed, with named edits to it.
+What an edit costs, and what a cache holds, is measured on a project the size of a real one without reading or copying
 anyone's.
 
 The project type-checks, as it stands and after every edit, since a type error ends a run before lint. The same size and
@@ -21,21 +21,35 @@ Every number below is a share of the size, so nothing depends on how big it is:
 
 # States and commits
 
-An edit is the whole text of each file it changes (Edit.Files) and touches no file another edit does, except the two
-of one file, so any set of them that takes one of each such pair is a state of the project too, and type-checks. A series
-of commits is a series of such sets, and one commit may hold several edits in files that don't import each other. An
-edit names the findings it brings (Edit.Finds), each in a file it doesn't change, so a caller can tell a stale answer
-from a fresh one.
+An edit is the whole text of each file it changes (Edit.Files), and only the two edits of one file touch the same one.
+So any set of edits with one of each such pair is a state of the project too, and type-checks. A series of commits is a
+series of such sets, and one commit may hold several edits in files that don't import each other. An edit names the
+findings it brings (Edit.Finds), each in a file it doesn't change, so a caller can tell a stale answer from a fresh one.
 */
 package generated_project
 
 import (
 	"cmp"
+	_ "embed" // for go:embed
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+
+	"golang.org/x/tools/txtar"
 )
+
+// fixedText is every file each project holds, whatever its size, and moduleText the parts its modules are made of.
+//
+//go:embed fixed.txtar
+var fixedText []byte
+
+//go:embed module.txtar
+var moduleText []byte
+
+// projectSource is the folder a project's own TypeScript is in.
+const projectSource = "source/"
 
 // SmallestSize is the fewest files a project is made with: enough for a file of every kind.
 const SmallestSize = 60
@@ -76,18 +90,29 @@ func Generate(size int, seed uint64) (Project, error) {
 		return Project{}, fmt.Errorf("a generated project has at least %d files, and %d were asked for", SmallestSize,
 			size)
 	}
-	fixed := fixedFiles()
-	written := map[string]string{}
-	for _, file := range fixed {
-		written[file.Path] = file.Text
+	var files []File
+	fixed, modules := filesOf(fixedText), size
+	for path, text := range fixed {
+		files = append(files, File{Path: path, Text: text})
+		if strings.HasPrefix(path, projectSource) {
+			modules--
+		}
 	}
-	files := append(fixed, installedFiles()...)
-	for _, module := range planModules(size-len(fixed), seed) {
-		files = append(files, File{Path: module.path(), Text: module.text()})
+	parts := filesOf(moduleText)
+	for _, module := range planModules(modules, seed) {
+		files = append(files, File{Path: module.path(), Text: module.text(parts)})
 	}
-	files = append(files, settingsFiles()...)
 	slices.SortFunc(files, func(one File, other File) int { return cmp.Compare(one.Path, other.Path) })
-	return Project{Files: files, Edits: editsOf(written), Finds: []string{glowCopyPath}}, nil
+	return Project{Files: files, Edits: editsOf(fixed), Finds: []string{glowCopyPath}}, nil
+}
+
+// filesOf is each file of a txtar archive, by name.
+func filesOf(archive []byte) map[string]string {
+	byName := map[string]string{}
+	for _, file := range txtar.Parse(archive).Files {
+		byName[file.Name] = string(file.Data)
+	}
+	return byName
 }
 
 // Write writes files below folder, making the folders each needs.

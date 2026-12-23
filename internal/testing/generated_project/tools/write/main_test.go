@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +13,8 @@ import (
 func TestTheProjectAndItsEditsAreWritten(test *testing.T) {
 	test.Parallel()
 	folder := filepath.Join(test.TempDir(), "written")
-	var output, errorOutput bytes.Buffer
-	if code := run([]string{"--folder", folder, "--size", "60", "--seed", "3"}, &output, &errorOutput); code != 0 {
+	var errorOutput bytes.Buffer
+	if code := run([]string{"--folder", folder, "--size", "60", "--seed", "3"}, io.Discard, &errorOutput); code != 0 {
 		test.Fatalf("exit %d: %s", code, errorOutput.String())
 	}
 	if _, statError := os.Stat(filepath.Join(folder, "project", "tsconfig.json")); statError != nil {
@@ -50,8 +51,7 @@ func TestAFolderInUseIsRefused(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	for _, arguments := range [][]string{{"--folder", folder}, {}} {
-		var output, errorOutput bytes.Buffer
-		if code := run(arguments, &output, &errorOutput); code != 1 {
+		if code := run(arguments, io.Discard, io.Discard); code != 1 {
 			test.Errorf("write %v exited %d, want 1", arguments, code)
 		}
 	}

@@ -60,7 +60,8 @@ func writeProject(folder string, size int, seed uint64) error {
 	}
 	var listed strings.Builder
 	for _, edit := range project.Edits {
-		if editError := generated_project.Write(filepath.Join(folder, "edits", edit.Name), edit.Files); editError != nil {
+		editError := generated_project.Write(filepath.Join(folder, "edits", edit.Name), edit.Files)
+		if editError != nil {
 			return editError
 		}
 		fmt.Fprintf(&listed, "%s %d", edit.Name, len(project.Finds)+len(edit.Finds))
