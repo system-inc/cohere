@@ -268,7 +268,10 @@ export const other: MenuInterface = { openTimeout: 5000 };`,
 		},
 		{
 			name: "one spelling in two functions, a handle in one and a length in the other",
-			source: timerSource + `export function open(): void { let timeout = 0; timeout = window.setTimeout(work, 5); }
+			source: timerSource + `export function open(): void {
+    let timeout = 0;
+    timeout = window.setTimeout(work, 5);
+}
 export function wait(timeout: number): void { window.setTimeout(work, timeout); }`,
 			want: []string{"duration timeout"},
 		},

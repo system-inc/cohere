@@ -19,8 +19,10 @@ var timerClears = map[string]bool{
 
 // timerHandles tells a timer's handle from a time, both of which a browser's types write `number`. Whether a function
 // is the default library's is told by its symbol, so one of the program's own named setTimeout answers no handle.
+// program is the rule's own, handed in so the rule declares what is read of it.
 type timerHandles struct {
 	ruleContext rule.Context
+	program     rule.Program
 }
 
 // isNameOfOne reports the name of a declaration that holds a timer's handle and never a length, by what its file does
@@ -33,7 +35,7 @@ func (handles timerHandles) isNameOfOne(node *ast.Node) bool {
 // isType reports a handle's type as TypeScript writes one, `ReturnType<typeof setTimeout>`, alone or beside undefined
 // or null (typeAlone). Both ReturnType and the function are the default library's.
 func (handles timerHandles) isType(annotation *ast.Node) bool {
-	alone := typeAlone(handles.ruleContext.Program, handles.ruleContext.TypeChecker, annotation)
+	alone := typeAlone(handles.program, handles.ruleContext.TypeChecker, annotation)
 	if alone == nil || alone.Kind != ast.KindTypeReference || len(alone.TypeArguments()) != 1 {
 		return false
 	}
@@ -67,7 +69,7 @@ func (handles timerHandles) isClear(function *ast.Node) bool {
 // isLibrary reports a name of the default library's.
 func (handles timerHandles) isLibrary(name *ast.Node) bool {
 	return rule.IsSymbolFromDefaultLibrary(
-		handles.ruleContext.Program,
+		handles.program,
 		handles.ruleContext.TypeChecker.GetSymbolAtLocation(name),
 	)
 }

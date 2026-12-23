@@ -295,18 +295,17 @@ func isKeyOfLiteral(node *ast.Node) bool {
 		node.Parent.Kind == ast.KindObjectLiteralExpression
 }
 
-// spelledAs is each identifier in the file spelled as source's name is, but that name itself. A private name is looked
+// spelledAs is each identifier in the file spelled as source's name is, that name among them. A private name is looked
 // for in its class, and any other in the file's index of identifiers.
 func (search *timerHandleSearch) spelledAs(source *ast.Node) []*ast.Node {
 	name := source.Name()
 	if name.Kind == ast.KindComputedPropertyName {
 		name = name.AsComputedPropertyName().Expression
 	}
-	spelled := reference.IdentifiersNamed(search.handles.ruleContext, name.Text())
 	if name.Kind == ast.KindPrivateIdentifier {
-		spelled = privateNamesIn(source.Parent, name.Text())
+		return privateNamesIn(source.Parent, name.Text())
 	}
-	return slices.DeleteFunc(slices.Clone(spelled), func(use *ast.Node) bool { return use == name })
+	return reference.IdentifiersNamed(search.handles.ruleContext, name.Text())
 }
 
 // isOf reports a symbol that source declares.

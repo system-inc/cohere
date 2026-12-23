@@ -104,7 +104,7 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		}
 		fromRoot := ruleContext.FilePathFromRoot()
 		fields := newSchemaFieldReader(ruleContext.Program, ruleContext.TypeChecker)
-		handles := timerHandles{ruleContext: ruleContext}
+		handles := timerHandles{ruleContext: ruleContext, program: ruleContext.Program}
 		return declaredTimeNameListeners(ruleContext, ruleContext.Program, fromRoot, declaredTimeName{
 			saysTime: func(name string) bool {
 				_, found := timeWordOfName(name)
