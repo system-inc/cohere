@@ -1,0 +1,108 @@
+package rules
+
+// structureShapesClaimRows are the structure plugin's rows, each in a project that reaches Nexus and Structure by their
+// aliases.
+var structureShapesClaimRows = []shapesClaimRow{
+	// A call shows a notification when the member it names is the one Structure's provider declares.
+	{
+		rule: "structure/localization-no-literal-text",
+		files: map[string]string{
+			"tsconfig.json":                fingerprintRowConfiguration,
+			fingerprintRowTranslationsHook: fingerprintRowTranslates,
+			fingerprintRowNotifications:    fingerprintRowNotifies,
+			"source/Hooks.ts": "export const shop = 'corner';\n// How a page tells a person something.\n" +
+				"export { useNotifications } from " +
+				"'@structure/source/components/notifications/NotificationsProvider';\n",
+			"source/pages/Page.tsx": "import { useNotifications } from '../Hooks';\n" +
+				"export function save(): void {\n\tconst notifications = useNotifications();\n" +
+				"\tnotifications.addNotification({ title: 'Saved' });\n}\n",
+		},
+		judged: "source/pages/Page.tsx",
+		edited: map[string]string{
+			"source/Hooks.ts": "export const shop = 'corner';\nexport declare function useNotifications(): {\n" +
+				"\taddNotification(notification: { title?: unknown }): void;\n};\n",
+		},
+	},
+	// A result is a section when its type is an object, which the file that holds a page's words gives.
+	{
+		rule: "structure/localization-require-translations-reach",
+		files: map[string]string{
+			"tsconfig.json": fingerprintRowConfiguration,
+			fingerprintRowTranslationsHook: "export const shop = 'corner';\n// Reads a page's words.\n" +
+				"export function useTranslations<T extends object>(defaultTranslations: T): T {\n" +
+				"\treturn defaultTranslations;\n}\n",
+			"source/pages/translations/PageTranslations.ts": "export const shop = 'corner';\n// A page's words.\n" +
+				"export const PageTranslations = { Page: { title: 'Welcome' } };\n",
+			"source/pages/usePage.ts": "import { useTranslations } from " +
+				"'@structure/source/localization/hooks/useTranslations';\n" +
+				"import { PageTranslations } from './translations/PageTranslations';\n" +
+				"export function usePage(): unknown {\n\tconst translations = useTranslations(PageTranslations);\n" +
+				"\tconst page = translations.Page;\n\treturn page;\n}\n",
+		},
+		judged: "source/pages/usePage.ts",
+		edited: map[string]string{
+			"source/pages/translations/PageTranslations.ts": "export const shop = 'corner';\n" +
+				"export const PageTranslations = { Page: 'Welcome' };\n",
+		},
+	},
+	// A file is told to use NetworkService only where the module its settings name exports one.
+	{
+		rule: "structure/network-no-direct-fetch",
+		files: map[string]string{
+			"tsconfig.json": fingerprintRowConfiguration,
+			fingerprintRowNetwork: "export const shop = 'corner';\n// How a page asks the server for something.\n" +
+				"export class NetworkService {}\n",
+			"source/orders/Orders.ts": "export const load = () => fetch('/orders');\n",
+		},
+		judged: "source/orders/Orders.ts",
+		option: `{"networkServiceModule": "@structure/source/services/network/NetworkService"}`,
+		edited: map[string]string{
+			fingerprintRowNetwork: "export const shop = 'corner';\nexport type NetworkService = string;\n",
+		},
+	},
+	// A variables type is its document's own when nexus's module declares it, which the file it is imported from says.
+	{
+		rule: "structure/network-require-hook-variables-type",
+		files: map[string]string{
+			"tsconfig.json": fingerprintRowConfiguration,
+			"libraries/nexus/source/protocols/graphql/GraphQlDocument.ts": "export const shop = 'corner';\n" +
+				"// The variables a document takes.\n" +
+				"export type GraphQlDocumentVariablesType<Document> = { readonly of: Document };\n",
+			"source/api/NetworkService.ts": "export const shop = 'corner';\n// Asks the server.\n" +
+				"export declare const networkService: {\n" +
+				"\tuseGraphQlQuery(document: unknown, variables?: unknown, options?: unknown): unknown;\n};\n",
+			"source/api/Variables.ts": "export const shop = 'corner';\n// What a request is sent with.\n" +
+				"export type { GraphQlDocumentVariablesType } from " +
+				"'@nexus/source/protocols/graphql/GraphQlDocument';\n",
+			"source/api/PostsRequest.ts": "import { networkService } from './NetworkService';\n" +
+				"import type { GraphQlDocumentVariablesType } from './Variables';\n" +
+				"declare const PostsDocument: { readonly kind: 'Posts' };\n" +
+				"export function usePostsRequest(\n" +
+				"\tvariables: GraphQlDocumentVariablesType<typeof PostsDocument>,\n): unknown {\n" +
+				"\treturn networkService.useGraphQlQuery(PostsDocument, variables);\n}\n",
+		},
+		judged: "source/api/PostsRequest.ts",
+		edited: map[string]string{
+			"source/api/Variables.ts": "export const shop = 'corner';\n" +
+				"export type GraphQlDocumentVariablesType<Document> = { readonly of: Document };\n",
+		},
+	},
+	// A properties type that is a schema's value is the schema's to name, which the alias says where it is declared.
+	{
+		rule: "structure/react-component-require-properties-type-suffix",
+		files: map[string]string{
+			"tsconfig.json": fingerprintRowConfiguration,
+			fingerprintRowSchemaInterface: "export const shop = 'corner';\n// The value a schema describes.\n" +
+				"export type SchemaOutputType<Schema> = { readonly name: string; of: Schema };\n",
+			"source/emails/Types.ts": "import type { SchemaOutputType } from " +
+				"'@nexus/source/schema/SchemaInterface';\n// What the email says.\n" +
+				"export type WelcomeEmailType = SchemaOutputType<string>;\n",
+			"source/emails/WelcomeEmail.tsx": "import type { WelcomeEmailType } from './Types';\n" +
+				"export function WelcomeEmail(properties: WelcomeEmailType) {\n\treturn properties.name;\n}\n",
+		},
+		judged: "source/emails/WelcomeEmail.tsx",
+		edited: map[string]string{
+			"source/emails/Types.ts": "export type WelcomeEmailType = { readonly name: string };\n",
+		},
+	},
+}
