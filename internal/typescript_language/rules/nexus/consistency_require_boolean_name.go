@@ -163,8 +163,10 @@ const (
 // declaration may give the name once it exists. A result envelope's flag, `success` beside `error`, is
 // nexus/consistency-no-boolean-outcome's, whose repair is a named outcome rather than a better name, so it is left to
 // that rule (booleanOutcomeFlagOf). That rule's allowedTypeNames option is its own: a type a consumer lists there is
-// still met by this rule, which reads no other rule's options. Data under test gets no exemption: a test's payload is
-// typed from the shape it stands for, and a case table's column is a name of ours.
+// still met by this rule, which reads no other rule's options. Data under test is judged
+// too, since a test's payload is typed from the shape it stands for and a case table's column is a name of ours, but
+// for a key no type can name: one of a value a test file hands to a parameter typed `unknown` or to a type parameter
+// with no constraint, `extra` in `frame.isValid({ extra: true })` (isMadeUpTestKey).
 //
 // Two members' names are no words about their container. One named exactly `value` holds whatever the container holds,
 // as a JSON node's does; `defaultValue` is judged. One that opens with a capital, `Boolean` in a map of scalars or a
@@ -236,7 +238,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			// The builders take a field's object as a record of schemas, whose index signature gives every key, so a
 			// field's name is no record entry's.
 			if isBooleanOutcomeFlag(node) || repeatsJudgedDeclaration(ruleContext, ruleContext.Program, node) ||
-				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) {
+				(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) ||
+				isMadeUpTestKey(ruleContext, node) {
 				return
 			}
 			text := finding.text

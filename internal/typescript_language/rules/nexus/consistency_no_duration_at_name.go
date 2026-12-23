@@ -62,7 +62,8 @@ const momentWord = "at"
 // parameter, a `const` or `let`, a renaming or array binding, and a key of a literal. A name that repeats one declared
 // elsewhere, a setter beside its getter, a member its base declares, a key its contextual type gives, a member typed
 // `RowInterface['createdAt']` under that same name, is judged there, once, and one a library or an External type
-// declares is never ours, nor is a member that opens with a capital, another vocabulary's word.
+// declares is never ours, nor is a member that opens with a capital, another vocabulary's word, or a
+// key of a value a test makes up for a parameter that declares nothing of it (isMadeUpTestKey).
 //
 // Duration is the class the program's `@nexus/source/time/Duration` exports, known by its symbol, so a class of that
 // name declared anywhere else is none, and an alias of it, a subclass, a type parameter it bounds and an intersection

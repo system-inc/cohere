@@ -72,10 +72,25 @@ type fieldNameCase struct {
 // runFieldNameCases runs each row through judged, each finding as its message id and the text of its range.
 func runFieldNameCases(test *testing.T, judged rule.Rule[rule.NoOptions], cases []fieldNameCase) {
 	test.Helper()
+	runFieldNameCasesIn(test, judged, "subject.ts", cases)
+}
+
+// runFieldNameCasesIn is runFieldNameCases with each row's source in a file of the given name.
+func runFieldNameCasesIn(
+	test *testing.T,
+	judged rule.Rule[rule.NoOptions],
+	fileName string,
+	cases []fieldNameCase,
+) {
+	test.Helper()
 	for _, row := range cases {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedFiles(test, judged, fieldNameFixture(row.source), "subject.ts")
+			files := fieldNameFixture(row.source)
+			source := files["subject.ts"]
+			delete(files, "subject.ts")
+			files[fileName] = source
+			result := rule_testing.RunTypedFiles(test, judged, files, fileName)
 			reported := []string{}
 			wantIds := []string{}
 			for _, diagnostic := range result.Diagnostics {
