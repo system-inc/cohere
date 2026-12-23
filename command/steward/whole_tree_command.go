@@ -42,10 +42,10 @@ const testExecFdVariable = "LOOM_TEST_EXEC_FD"
 // settings (wholeTreeValue), so the binary must run with exactly them.
 //
 // loom-node's half, its test-exec: it takes a binary from the stage's build folder and a working directory inside the
-// checkout; it keeps that working directory, the wrapper's environment, the arguments in their order with `-test.run`
-// last, and the binary's exit; it copies the log the binary wrote back to the path `-test.testlogfile` asked for; and
-// it unsets testExecFdVariable and closes that descriptor before it starts the binary as the other account, so the
-// binary, the merge's own code, never holds the end.
+// checkout; it keeps that working directory, the variables above and no other the wrapper was handed, the arguments in
+// their order with `-test.run` last, and the binary's exit; it copies the log the binary wrote back to the path
+// `-test.testlogfile` asked for; and it unsets testExecFdVariable and closes that descriptor before it starts the
+// binary as the other account, so the binary, the merge's own code, never holds the end.
 //
 // Until loom-node's half ships, every reader run through the flag is refused and comes out red, and the command exits
 // 1, never green: today's test-exec takes only a binary go built under its own gotmp/ and a directory inside the
