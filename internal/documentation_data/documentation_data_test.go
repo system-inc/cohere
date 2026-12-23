@@ -492,7 +492,7 @@ func TestTheChangelogParsesEveryRelease(test *testing.T) {
 		test.Errorf("%d entries for %d release headings", len(entries), want)
 	}
 	for _, entry := range entries {
-		if strings.TrimSpace(entry.Body) == "" {
+		if strings.TrimSpace(strings.Join(entry.Lines, "\n")) == "" {
 			test.Errorf("%s has an empty body", entry.Version)
 		}
 	}
@@ -508,7 +508,8 @@ func TestTheChangelogParsesEveryRelease(test *testing.T) {
 		test.Fatal(parseSeriesError)
 	}
 	if len(series) != 2 || series[0].Version != "0.2" || !series[0].Series || series[0].Date != "" ||
-		series[0].Unreleased || series[0].Anchor != "02" || series[0].Body != "Built with go1.27.4.\n" ||
+		series[0].Unreleased || series[0].Anchor != "02" ||
+		!slices.Equal(series[0].Lines, []string{"Built with go1.27.4.", ""}) ||
 		series[1].Series || series[1].Version != "0.1.1" {
 		test.Errorf("a series heading beside a release parsed as %+v", series)
 	}

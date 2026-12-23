@@ -438,7 +438,7 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "documentation/generated/changelog.json",
-		ceilingKilobytes: 60,
+		ceilingKilobytes: 80,
 		reason: "CHANGELOG.md rendered for the documentation site, regenerated from it by documentation_data's " +
 			"generator and held current by TestTheRenderedFilesAreCurrent, so it grows with each release's notes.",
 	},
