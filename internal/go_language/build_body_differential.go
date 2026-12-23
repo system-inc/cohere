@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
+	"go/token"
 	"go/types"
 	"maps"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/packages"
+	"honnef.co/go/tools/analysis/facts/deprecated"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/check"
@@ -50,8 +52,9 @@ import (
 // the build lints whole today, so every answer its own run holds is real, and of each body the facts' fixed point left
 // standing, every answer the build holds about the function declared there, or about one of its parameters, must be
 // the host's, byte for byte, and so must the function's no-return fact and its other pushed facts. So must the wrapper
-// fact of each interface method and variable a standing body uses (fact_reach.PushedObject, #zqx7gke), which no body
-// declares, so no standing function's comparison meets it.
+// fact of each interface method and variable a standing body uses (fact_reach.PushedObject, #zqx7gke), and the
+// deprecation of each object of any kind a standing body or its signature names (fact_reach.Host.Deprecations,
+// #wzrvyyh), which no body declares, so no standing function's comparison meets it.
 //
 // An answer about a standing function the build holds and the host's side holds none of is judged by who asked it in
 // the build (#5vbs1np, must 5). A finding reads an answer only through a rule's question, whose asker, the body the
@@ -402,9 +405,8 @@ func takenOutByFacts(sides *factReachSides, settled map[string]any) map[string]m
 			takenOut[identifier][removal.Place] = true
 		}
 		// A package is settled only from its host's side, so sides holds one wherever the walk reaches here.
-		if hosted := sides.packages[identifier]; hosted != nil &&
-			hosted.initializers.leaveFor(packageSettled.Settlement.Named) {
-			for _, place := range hosted.initializers.places {
+		if hosted := sides.packages[identifier]; hosted != nil {
+			for _, place := range hosted.askersLeft(packageSettled.Settlement.Named) {
 				takenOut[identifier][place] = true
 			}
 		}
@@ -667,15 +669,17 @@ func (differential *buildBodyDifferential) compareStandingPackage(
 		}
 	}
 	differential.compareStandingPushed(hosted, standing, capturedPackage, builtPackage, renderer, fail)
+	differential.compareStandingUnnamed(hosted, standing, capturedPackage, builtPackage.Types, builtPackage.Fset, fail)
 }
 
-// compareStandingPushed is the second leg over the objects only a wrapper fact is compared on that a body of the
-// package uses (fact_reach.Host.PushedObjects), an interface method or a variable no standing body declares: each with
-// a user that still stands, whose findings are the host's, must hold the host's fact in the build too, wherever both
-// runs held printf's facts of the package. The build's object is the one among those its capture holds a fact of that
-// the build renders an identity of naming the host's (sameStandingObject); an object the build holds no fact of reads
-// empty, as the host's capture writes one. A difference fails at the first standing user, in the order the host
-// declares them, under the analyzer's name.
+// compareStandingPushed is the second leg over the objects no standing body declares that a pushed fact is compared
+// on: those only a wrapper fact is (fact_reach.Host.PushedObjects), an interface method or a variable a body uses,
+// and those only a deprecation is (fact_reach.Host.Deprecations), whose users are the bodies whose signature names
+// one too. Each with a user that still stands, whose findings are the host's, must hold the host's fact in the build
+// too, wherever both runs held the analyzer's facts of the package. The build's object is the one among those its
+// capture holds a fact of that the build renders an identity of naming the host's (sameStandingObject); an object
+// the build holds no fact of reads empty, as the host's capture writes one. A difference fails at the first standing
+// user, in the order the host declares them, under the analyzer's name.
 //
 // Two of the build's objects can name one identity only where two packages of one path are in its closure, which
 // standing_facts' finder reads as no package (packageAt), so the object unknown and its users gone. Then no one of
@@ -691,15 +695,14 @@ func (differential *buildBodyDifferential) compareStandingPushed(
 	renderer *build_reads.IdentityRenderer,
 	fail func(place fact_reach.Place, name string, kind string, host string, built string),
 ) {
-	// The build's facts of each analyzer by the identity it renders each object by, rendered once, at the first
-	// object that needs them.
-	builtWords := map[string][]standingWords{}
-	for _, object := range hosted.PushedObjects() {
-		users := slices.DeleteFunc(slices.Clone(hosted.Users(object.Object)), func(place fact_reach.Place) bool {
-			return !standing[place]
-		})
+	// The build's facts of each analyzer about each package's objects, by the identity it renders each by, rendered
+	// once, at the first object of the package that needs them: the deprecations are the whole import closure's, and
+	// the objects compared are of few of its packages.
+	builtWords := map[string]map[string][]standingWords{}
+	compare := func(object fact_reach.PushedObject, using []fact_reach.Place) {
+		users := slices.DeleteFunc(using, func(place fact_reach.Place) bool { return !standing[place] })
 		if len(users) == 0 {
-			continue
+			return
 		}
 		if object.Local {
 			differential.standingCompared[standingLocalWrapper]++
@@ -710,16 +713,23 @@ func (differential *buildBodyDifferential) compareStandingPushed(
 			if !isHeld {
 				continue
 			}
-			if _, isRendered := builtWords[analyzer]; !isRendered {
-				rendered := make([]standingWords, 0, len(builtFacts))
+			if builtWords[analyzer] == nil {
+				builtWords[analyzer] = map[string][]standingWords{}
+			}
+			path := object.Identity.PackagePath
+			if _, isRendered := builtWords[analyzer][path]; !isRendered {
+				rendered := []standingWords{}
 				for builtObject, words := range builtFacts {
-					rendered = append(rendered, standingWords{identity: renderer.Object(builtObject), words: words})
+					if builtObject.Pkg() != nil && builtObject.Pkg().Path() == path {
+						rendered = append(rendered,
+							standingWords{identity: renderer.Object(builtObject), words: words})
+					}
 				}
-				builtWords[analyzer] = rendered
+				builtWords[analyzer][path] = rendered
 			}
 			differential.standingCompared[analyzer]++
 			built, matched := "", 0
-			for _, each := range builtWords[analyzer] {
+			for _, each := range builtWords[analyzer][path] {
 				if sameStandingObject(each.identity, object.Identity, builtPackage.PkgPath) {
 					built = each.words
 					matched++
@@ -732,6 +742,40 @@ func (differential *buildBodyDifferential) compareStandingPushed(
 				fail(users[0], object.Identity.String(), analyzer, strconv.Quote(object.Pushed[analyzer]),
 					strconv.Quote(built))
 			}
+		}
+	}
+	for _, object := range hosted.PushedObjects() {
+		compare(object, slices.Clone(hosted.Users(object.Object)))
+	}
+	for _, object := range hosted.Deprecations() {
+		compare(object, slices.Concat(hosted.Users(object.Object), hosted.SignatureUsers(object.Object)))
+	}
+}
+
+// compareStandingUnnamed is the second leg over the package's functions no identity names that stand, an init function
+// or one named `_`: each holds the host's deprecation in the build too, wherever both runs held the package's.
+func (differential *buildBodyDifferential) compareStandingUnnamed(
+	hosted *factReachPackage,
+	standing map[fact_reach.Place]bool,
+	capturedPackage *check.FactReachPackage,
+	own *types.Package,
+	fileSet *token.FileSet,
+	fail func(place fact_reach.Place, name string, kind string, host string, built string),
+) {
+	analyzer := deprecated.Analyzer.Name
+	builtFacts, isHeld := capturedPackage.Pushed[analyzer]
+	if !isHeld || len(hosted.unnamed) == 0 {
+		return
+	}
+	built := deprecationsByPlace(own, fileSet, builtFacts, hosted.starts)
+	for _, unnamed := range hosted.unnamed {
+		if !standing[unnamed.Place] {
+			continue
+		}
+		differential.standingCompared[analyzer]++
+		if built[unnamed.Place] != unnamed.Deprecation {
+			fail(unnamed.Place, "an unnamed function", analyzer, strconv.Quote(unnamed.Deprecation),
+				strconv.Quote(built[unnamed.Place]))
 		}
 	}
 }

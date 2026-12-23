@@ -101,8 +101,9 @@ func run(pass *analysis.Pass) (any, error) {
 	functions := &functionFinder{pass: pass}
 	// A copy, since the host's own list is not this pass's to append to.
 	named := slices.Clone(host.OrderBound())
-	// The package's own functions named for their deprecation, by key.
-	ownDeprecations := map[fact_reach.Object]bool{}
+	// The host's side with the users a deprecation alone has (deprecationUsers), its named filled as each is named.
+	source := deprecationUsers{Host: host, named: map[fact_reach.Object]bool{},
+		declaring: map[fact_reach.Object][]fact_reach.Place{}}
 
 	// The no-return fact of each function a body's findings can turn on, the host's beside ctrlflow's here. For a
 	// function of this package CFGs.NoReturn is the fact itself. For another package's it is the fact only where
@@ -118,6 +119,7 @@ func run(pass *analysis.Pass) (any, error) {
 		switch {
 		case !found:
 			named = append(named, fact_reach.Named{Object: function.Object, Reason: unknownNoReturnReason})
+			source.named[function.Object] = true
 			result.FunctionsNamed++
 			continue
 		case graphs.NoReturn(own) != function.NoReturn:
@@ -128,11 +130,7 @@ func run(pass *analysis.Pass) (any, error) {
 		result.PushedCompared += compared
 		result.PushedNamed += len(differing)
 		named = append(named, differing...)
-		for _, each := range differing {
-			if each.Reason == pushedReasons[deprecated.Analyzer.Name] && own.Pkg() == pass.Pkg {
-				ownDeprecations[function.Object] = true
-			}
-		}
+		source.keepNamed(differing)
 	}
 	// The wrapper fact of each interface method and variable a body uses whose shape lets it hold one, the host's
 	// beside the build's printf's, as a function's is compared above (#zqx7gke): printf finds an interface method a
@@ -158,12 +156,28 @@ func run(pass *analysis.Pass) (any, error) {
 		result.PushedNamed += len(differing)
 		named = append(named, differing...)
 	}
-	// Each function of the package named for its own deprecation is a user of it at the place that declares it
-	// (ownDeprecationUsers).
-	source := ownDeprecationUsers{Host: host, declaring: map[fact_reach.Object][]fact_reach.Place{}}
+	// The deprecation of every other object the package names, of whatever kind, the host's beside the build's, as a
+	// function's is compared above (#wzrvyyh). One the build has no own object of reads unknown.
+	for _, object := range host.Deprecations() {
+		own, found := functions.pushedObject(object.Identity)
+		if !found {
+			own = nil
+		}
+		compared, differing := pushed.differing(object.Object, object.Pushed, own, false)
+		result.PushedCompared += compared
+		result.PushedNamed += len(differing)
+		named = append(named, differing...)
+		source.keepNamed(differing)
+	}
+	// And of each declaration no identity names, by its place, which SA1019 reads of the one a use sits in.
+	compared, differing := pushed.unnamed(pass, host.Unnamed())
+	result.PushedCompared += compared
+	result.PushedNamed += len(differing)
+	named = append(named, differing...)
+	// Each function of the package named for its own deprecation is a user of it at the place that declares it.
 	for _, place := range host.Places() {
 		for _, object := range host.Declared(place) {
-			if ownDeprecations[object] {
+			if source.named[object] {
 				source.declaring[object] = append(source.declaring[object], place)
 			}
 		}

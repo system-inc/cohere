@@ -28,8 +28,9 @@ type Result struct {
 	FunctionsCompared int
 	FunctionsNamed    int
 
-	// PushedCompared is how many of the functions' other pushed facts, a wrapper's and a deprecation, and of the
-	// wrapper facts of the interface methods and variables a body uses (fact_reach.Host.PushedObjects), were compared
+	// PushedCompared is how many of the functions' other pushed facts, a wrapper's and a deprecation, of the wrapper
+	// facts of the interface methods and variables a body uses (fact_reach.Host.PushedObjects), and of the deprecations
+	// of every other object the package names (fact_reach.Host.Deprecations), were compared
 	// with the host's, and PushedNamed how many of them named their object: the fact differed, or the build could not
 	// read it. A variable or a field of another package counts once in each, its facts unread, for the kind printf may
 	// hold of it that no fact carries (fact_reach.PushedObject.Local), which names it in every build.

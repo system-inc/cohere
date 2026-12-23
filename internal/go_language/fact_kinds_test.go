@@ -34,8 +34,14 @@ func settleFactKinds(test *testing.T) *factKindsSettled {
 // and reads what windows's build settled of its package at packagePath.
 func settleFactFixture(test *testing.T, fixture string, packagePath string) *factKindsSettled {
 	test.Helper()
+	return settleFactTree(test, copyFixture(test, filepath.Join("testdata", fixture)), packagePath)
+}
+
+// settleFactTree is settleFactFixture over the module at root, a tree of the test's own.
+func settleFactTree(test *testing.T, root string, packagePath string) *factKindsSettled {
+	test.Helper()
 	censusFile := filepath.Join(test.TempDir(), "reach.txt")
-	on, _ := runOverConfigured(test, copyFixture(test, filepath.Join("testdata", fixture)), exitFindings,
+	on, _ := runOverConfigured(test, root, exitFindings,
 		func(pipeline *pipeline) {
 			pipeline.bodyReachCensus = censusFile
 			pipeline.bodyDifferential = true
