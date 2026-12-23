@@ -27,6 +27,11 @@ file with the cause, says it's a bug in cohere and not in your code, and exits 1
 as the rule `format`. A file in a folder whose format options are refused is a finding that gives the refusal. A file
 that doesn't parse is still left to the type check.
 
+A rule that crashes while cohere prepares its cache is now named (#hx41vaa). Its findings were right, since the rule
+then runs on every file, but nothing said why every run was slower. The run names the rule and the cause as a bug in
+cohere, a replay says the same, the footer marks it, and `--json` lists it under `gaps.cacheCrashes`. The run passes or
+fails as it would have, with a cache or without one.
+
 Swift types are checked on Xcode 26.6 (Swift 6.3) again. From 0.2.515, `cohere` in a Swift package there never ran the
 Swift compiler: it reported a type error at the package's own Package.swift, "the build server's build/initialize exited
 before answering: error: Build server requires --build-system swiftbuild", and exited 1, whatever the package held. The

@@ -747,6 +747,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.Gaps.CrashedFiles = len(summary.Crashes)
 	invocation.summary.Gaps.RuleCrashes = len(summary.RuleCrashes)
 	invocation.summary.Gaps.Crashes = crashes
+	nameCacheCrashes(invocation, out, coverage)
 	invocation.summary.Skips = rulesSkippingEveryFile(summary.Notes, coverage.RulesOffered)
 	// With runtimes, no one walk's coverage says what lint judged, so the counts are over every program's files.
 	if counts := report.Counts; counts != nil {
