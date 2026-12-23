@@ -8,7 +8,7 @@
 # each condition and why it holds the line where it does.
 #
 # A re-run started with this workflow's token starts this workflow again when it ends (run 47907149975's second
-# attempt did, on Dec 7), and the script stops at the third attempt.
+# attempt did, on Dec 7), and the script stops at the sixth attempt.
 #
 # GitHub can also drop the event: run 47896459204 failed on Dec 7 with a job no runner took, and no run of this
 # workflow started for it. So a schedule reads the newest release run on main every fifteen minutes and applies the
