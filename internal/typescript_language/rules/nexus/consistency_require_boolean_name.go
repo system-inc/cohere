@@ -230,8 +230,8 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			switch {
 			case text.Id == booleanOptionPlainText.Id && declaration.isInstruction:
 				text = booleanInstructionPlainText
-			case text.Id == booleanStateQuestionText.Id && isTypedMember(node.Parent) &&
-				instructions.fieldCanBeMarked(node.Parent.Type()):
+			case text.Id == booleanStateQuestionText.Id && isTypedMember(namedDeclaration(node)) &&
+				instructions.fieldCanBeMarked(namedDeclaration(node).Type()):
 				text = booleanFieldQuestionText
 			}
 			// Each message takes the values its text names and no others.
@@ -296,10 +296,7 @@ func booleanDeclarationOf(node *ast.Node, isComponentFile bool) (booleanDeclarat
 // objectLiteralMember is the member of an object literal a key, node, names, written out or a shorthand, and nil for
 // any other name.
 func objectLiteralMember(node *ast.Node) *ast.Node {
-	member := node.Parent
-	if member.Kind == ast.KindComputedPropertyName {
-		member = member.Parent
-	}
+	member := namedDeclaration(node)
 	if member.Kind == ast.KindPropertyAssignment || member.Kind == ast.KindShorthandPropertyAssignment {
 		return member
 	}
@@ -374,7 +371,7 @@ func booleanReferenceOf(
 	node *ast.Node,
 	name string,
 ) (booleanDeclaration, booleanReference) {
-	member := node.Parent
+	member := namedDeclaration(node)
 	if !isTypedMember(member) {
 		return booleanDeclaration{}, booleanReferenceNone
 	}
@@ -483,7 +480,7 @@ func isBooleanNameType(valueType *checker.Type) bool {
 // flow reaches it, so its type is the assignments' it holds: a boolean when every `found = ...` in its scope assigns a
 // boolean, undefined or null, and one of them a boolean.
 func isBooleanName(ruleContext rule.Context, node *ast.Node) bool {
-	if isBooleanNameType(ruleContext.TypeChecker.GetTypeAtLocation(node)) {
+	if isBooleanNameType(declaredNameType(ruleContext, node)) {
 		return true
 	}
 	declaration := node.Parent
@@ -524,12 +521,10 @@ func isBooleanName(ruleContext rule.Context, node *ast.Node) bool {
 }
 
 // isBooleanOutcomeFlag reports a result envelope's flag, `success` beside `error`, which
-// nexus/consistency-no-boolean-outcome judges, since its repair is a named outcome rather than a better name.
+// nexus/consistency-no-boolean-outcome judges, since its repair is a named outcome rather than a better name. That rule
+// reads plain keys only, so a flag written in quotes or brackets is none of its and stays this rule's.
 func isBooleanOutcomeFlag(node *ast.Node) bool {
 	member := node.Parent
-	if member.Kind == ast.KindComputedPropertyName {
-		member = member.Parent
-	}
 	if member.Kind != ast.KindPropertySignature {
 		return false
 	}

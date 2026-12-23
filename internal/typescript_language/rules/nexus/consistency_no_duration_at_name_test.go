@@ -98,6 +98,11 @@ export function read(row: { span: Duration }, pair: [Duration]): Duration[] {
 		{"a key of an untyped literal, quoted or not",
 			"const age = Duration.fromSeconds(1);\nexport const row = { startedAt: age, 'endedAt': age };\n",
 			[]string{"startedAt", "'endedAt'"}},
+		{"a key in brackets of a literal, an interface and a class", `const age = Duration.fromSeconds(1);
+export const row = { ['startedAt']: age, ['age']: age };
+export interface RowInterface { ['createdAt']?: Duration; ['updatedAt']: string }
+export class Row { ['seenAt'] = age; ['endedAt'](): Duration { return age; } }
+`, []string{"'startedAt'", "'createdAt'", "'seenAt'"}},
 		{"a name in capitals", "export const STARTED_AT = Duration.fromSeconds(1);\n", []string{"STARTED_AT"}},
 		{"an alias of Duration", "type SpanType = Duration;\nexport interface RowInterface { createdAt: SpanType }\n",
 			[]string{"createdAt"}},
@@ -180,6 +185,11 @@ export interface CopyInterface { createdAt: NonNullable<RowInterface['age']> }
 `, []string{"createdAt"}},
 		{"a record's entry",
 			"export const spans: Record<string, Duration> = { startedAt: Duration.fromSeconds(1) };\n", nil},
+		{"a key in brackets that names a record's entry, or repeats its source",
+			`export const spans: Record<string, Duration> = { ['startedAt']: Duration.fromSeconds(1) };
+export interface RowInterface { createdAt: Duration }
+export interface CopyInterface { ['createdAt']: RowInterface['createdAt'] }
+`, []string{"createdAt"}},
 		{"an External type's member", "export interface RowExternalInterface { createdAt: Duration }\n" +
 			"export const row: RowExternalInterface = { createdAt: Duration.fromSeconds(1) };\n", nil},
 		{"a library's member", "import type { BoxInterface } from 'box-kit';\n" +

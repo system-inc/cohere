@@ -161,11 +161,24 @@ func (judgment *timeValueJudgment) classOf(kind timeKinds) *foundTimeClass {
 // kindsOf is the kinds of time value an expression is by its type, and none where its type may be something else. A
 // program with no time value at all is asked about no expression's type.
 func (judgment *timeValueJudgment) kindsOf(expression *ast.Node) timeKinds {
-	judgment.readTypes()
-	if len(judgment.classes) == 0 && judgment.instantType == nil {
+	if !judgment.hasTimeValues() {
 		return 0
 	}
 	return judgment.kindsOfType(judgment.capability.ruleContext.TypeChecker.GetTypeAtLocation(expression), 0)
+}
+
+// kindsOfName is the kinds of time value the declaration a name is of holds, a key's in brackets as any other's.
+func (judgment *timeValueJudgment) kindsOfName(name *ast.Node) timeKinds {
+	if !judgment.hasTimeValues() {
+		return 0
+	}
+	return judgment.kindsOfType(declaredNameType(judgment.capability.ruleContext, name), 0)
+}
+
+// hasTimeValues reports whether the program has a type for any of the kinds the judgment was asked about.
+func (judgment *timeValueJudgment) hasTimeValues() bool {
+	judgment.readTypes()
+	return len(judgment.classes) != 0 || judgment.instantType != nil
 }
 
 // kindsOfType is the kinds of time value a type is, none where it may be something else. `null` and `undefined` are
