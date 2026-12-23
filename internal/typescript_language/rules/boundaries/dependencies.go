@@ -411,8 +411,9 @@ func selectorsMatch(selectors entitySelectors, subject element) bool {
 // so the divergence reaches nothing there today.
 var Dependencies = rule.Rule[DependenciesOptions]{
 	Name: "boundaries/dependencies",
-	// The project root, and where this file's imports resolve.
+	// The project root, and where this file's imports resolve. Of an imported file it reads the path alone.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution,
+	TypeReach:    rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[DependenciesOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil || ruleContext.Program == nil {
 			return nil

@@ -96,6 +96,7 @@ func messageConsistentTypeExportsMultipleExportsAreTypes(names string) rule.Mess
 var ConsistentTypeExports = rule.Rule[ConsistentTypeExportsOptions]{
 	Name:             "@typescript-eslint/consistent-type-exports",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistentTypeExportsOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {

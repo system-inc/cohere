@@ -129,6 +129,7 @@ var ClassLiteralPropertyStyle = rule.Rule[ClassLiteralPropertyStyleOptions]{
 	// For classLiteralConversionBreaksAnOverride alone. The base class is usually in another file
 	// (StringSchema.ts against BaseSchema.ts), so the verdict reads the program as well.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[ClassLiteralPropertyStyleOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {

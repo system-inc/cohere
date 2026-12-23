@@ -229,13 +229,10 @@ var NoRedeclare = rule.Rule[NoRedeclareOptions]{
 
 	// See the doc above: the scope partition comes from the binder, which the program builds.
 	NeedsTypeChecker: true,
-	// Contents, not Shapes: builtinGlobals reads a global symbol's declarations, and the rule walks its
-	// own file's bodies, which is the pair TestRulesClaimShapesOnlyWhereTheScanAllowsIt refuses. The
-	// declarations it reads are the lib's, by kind and file only, but the scan cannot tell them from an
-	// imported one, and a refused claim costs re-runs where a wrong one costs a stale verdict.
-	//
-	// builtinGlobals asks whether a global's declarations live in a lib file.
+	// builtinGlobals asks whether a global's declarations live in a lib file. It reads each one's kind and
+	// which file holds it, and nothing of that file's text or places.
 	ProgramReads: rule.ReadsDefaultLibrary,
+	TypeReach:    rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoRedeclareOptions]) rule.Listeners {
 		settings, ok := options.Read()

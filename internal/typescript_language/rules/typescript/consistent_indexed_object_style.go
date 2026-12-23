@@ -147,6 +147,7 @@ var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions
 	// whether an interface's merged symbol has a declaration in a lib file or an installed package.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistentIndexedObjectStyleOptions]) rule.Listeners {
 		settings, isSettings := options.Read()
