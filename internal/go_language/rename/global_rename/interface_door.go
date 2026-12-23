@@ -9,4 +9,6 @@ type interfaceDoor struct {
 	// where is the place, relative to the root, and how what happens there, for a reason to say.
 	where string
 	how   string
+	// spelled is goType in words, which orders the doors of one place.
+	spelled string
 }
