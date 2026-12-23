@@ -280,3 +280,26 @@ func TestASetThatStopsLeavesWhatAnotherRunWrote(test *testing.T) {
 	requireContents(test, files[1], formattedSource)
 	requireContents(test, files[2], savedSource)
 }
+
+// A run that writes reads each file from disk, and names the ones whose bytes there are not the ones its caller holds,
+// one it formats and one it finds formatted alike, and never one held as it is. A check reads what its caller holds, so
+// it names none.
+func TestARunNamesTheFilesItsCallerHoldsOtherwise(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	files := []string{}
+	disk := map[string]string{"alike.go": formattedSource, "found.go": reformattedSource, "saved.go": unformattedSource}
+	for _, name := range []string{"alike.go", "found.go", "saved.go"} {
+		save(test, filepath.Join(root, name), disk[name])
+		files = append(files, filepath.Join(root, name))
+	}
+	held := func(string) ([]byte, bool) { return []byte(formattedSource), true }
+	if checked := Run(files, Options{Held: held}); len(checked.HeldOtherwise) != 0 {
+		test.Fatalf("a check, which reads what is held, names %v", checked.HeldOtherwise)
+	}
+	written := Run(files, Options{Write: true, Root: rootOf(test, root), Held: held})
+	if !slices.Equal(written.HeldOtherwise, files[1:]) {
+		test.Fatalf("want the two files held otherwise named, got %v", written.HeldOtherwise)
+	}
+}

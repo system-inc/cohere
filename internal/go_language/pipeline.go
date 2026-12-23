@@ -880,6 +880,12 @@ func (pipeline *pipeline) runFix(wraps bool) {
 		Held:           pipeline.held,
 	})
 	held.formatKnown = result.Known
+	// Another run over the tree may have formatted a file since this one read it, and gofmt, which reads the disk, then
+	// finds nothing to do. What follows starts from the bytes the run holds, so it holds what gofmt found: a wrap made
+	// from the older bytes would be refused as made from a file that changed.
+	for _, file := range result.HeldOtherwise {
+		pipeline.reread(file)
+	}
 	// Neither a file gofmt could not format nor a generated one is the wrap's to change.
 	skipped := map[string]bool{}
 	for _, generated := range result.Generated {
