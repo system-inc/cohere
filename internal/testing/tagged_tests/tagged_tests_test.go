@@ -127,3 +127,33 @@ func TestNamesAreSortedTestFunctionsOnly(test *testing.T) {
 		test.Errorf("the names are %v, want %v", names, want)
 	}
 }
+
+// A test file is unbuilt on a machine when neither its package's untagged run nor one under a tag the package has a row
+// for compiles it there: another system's, one needing the tag and another system, one under a tag another package has,
+// and one for -race alone. A file that is gone is no test left out.
+func TestAnUnbuiltTestFileIsOneNoRunCompiles(test *testing.T) {
+	test.Parallel()
+	root, directory := planted(test, map[string]string{
+		"plain_test.go":         testFile("", "TestPlain"),
+		"tagged_test.go":        testFile("mytag", "TestTagged"),
+		"tagged_darwin_test.go": testFile("mytag", "TestTaggedDarwin"),
+		"other_test.go":         testFile("othertag", "TestOther"),
+		"race_test.go":          testFile("race", "TestRace"),
+		"code_darwin.go":        "package probe\n",
+	})
+	files := []string{}
+	for _, name := range []string{"plain_test.go", "tagged_test.go", "tagged_darwin_test.go", "other_test.go",
+		"race_test.go", "code_darwin.go", "gone_darwin_test.go"} {
+		files = append(files, directory+"/"+name)
+	}
+	rows := []Row{{Directory: directory, Tag: "mytag"}, {Directory: "elsewhere", Tag: "othertag"}}
+	for system, want := range map[string][]string{
+		"linux":  {"probe/tagged_darwin_test.go", "probe/other_test.go", "probe/race_test.go"},
+		"darwin": {"probe/other_test.go", "probe/race_test.go"},
+	} {
+		unbuilt, unbuiltError := Unbuilt(root, files, rows, system, "arm64")
+		if unbuiltError != nil || !slices.Equal(unbuilt, want) {
+			test.Errorf("on %s, %v (%v) compile in no run, want %v", system, unbuilt, unbuiltError, want)
+		}
+	}
+}

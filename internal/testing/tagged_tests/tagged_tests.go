@@ -4,11 +4,15 @@
 package tagged_tests
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/build"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -141,6 +145,50 @@ func builds(directory string, name string, tag string, race bool, withTag bool) 
 		context.BuildTags = append(context.BuildTags, "race")
 	}
 	return context.MatchFile(directory, name)
+}
+
+// Unbuilt are the _test.go files among files, named from root with slashes, that no plain run compiles on a machine of
+// the operating system and architecture: neither the untagged run nor one under a tag its directory has in rows. No
+// test in one runs there, and go test says nothing of it. A file that isn't there is no file to run.
+func Unbuilt(root string, files []string, rows []Row, system string, architecture string) ([]string, error) {
+	context := build.Default
+	context.GOOS, context.GOARCH = system, architecture
+	unbuilt := []string{}
+	for _, file := range files {
+		if !strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		place := filepath.Join(root, filepath.FromSlash(file))
+		// Asked first, since go/build judges a name such as a_darwin_test.go without opening the file.
+		if _, statError := os.Lstat(place); errors.Is(statError, fs.ErrNotExist) {
+			continue
+		}
+		directory, name := filepath.Split(place)
+		isBuilt := false
+		for _, tags := range tagsOf(rows, path.Dir(file)) {
+			context.BuildTags = tags
+			matches, matchError := context.MatchFile(directory, name)
+			if matchError != nil {
+				return nil, fmt.Errorf("reading what builds %s: %w", file, matchError)
+			}
+			isBuilt = isBuilt || matches
+		}
+		if !isBuilt {
+			unbuilt = append(unbuilt, file)
+		}
+	}
+	return unbuilt, nil
+}
+
+// tagsOf are the build tags of each plain run of directory's tests: none, and then each row's.
+func tagsOf(rows []Row, directory string) [][]string {
+	runs := [][]string{nil}
+	for _, row := range rows {
+		if row.Directory == directory {
+			runs = append(runs, []string{row.Tag})
+		}
+	}
+	return runs
 }
 
 // NeedsTag reports whether the _test.go file builds with tag and not without it on this machine, in the plain job or in

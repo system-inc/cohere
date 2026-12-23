@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
 
 // What a box runs for submit (submit_box.go), at the root of a tree of the merge, with no history: the module sums and
@@ -66,7 +67,7 @@ func submitOnBox(arguments []string) int {
 		return submitBoxRefused(coveredError.Error())
 	}
 	environment := preflightOnlyGoEnvironment(os.Environ())
-	testing := startSubmitBoxTests(tree, covered, environment, len(arguments) == 2)
+	testing := startSubmitBoxTests(tree, covered, environment, len(arguments) == 2, tagged_tests.Rows)
 	failed := false
 	for _, check := range []submitCheck{
 		{"the module sums and go vet of every package", func() (int, string) {
@@ -79,7 +80,12 @@ func submitOnBox(arguments []string) int {
 			code, _ := checkDocumentation(tree, func() []string { return environment }, nil)
 			return code, ""
 		}},
-		{"every test, and what each reads", testing.end},
+		{"every test, and what each reads", func() (int, string) {
+			var said strings.Builder
+			code, note := testing.end(&said)
+			fmt.Fprint(streams.Output, said.String())
+			return code, note
+		}},
 	} {
 		started := time.Now()
 		code, note := check.run()

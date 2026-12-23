@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
 
 // steward submit's checks on a box (submit_box.go, #zg9frgh): the job asked once for a head and read by the same line
@@ -306,7 +308,7 @@ func TestSubmitNamesWhatNoLinuxBoxChecks(test *testing.T) {
 	left, leftError := submitLeftToTheJob(root, []string{"a_darwin_test.go", "tagged_test.go", "both_test.go",
 		"a_darwin.go", "deleted_test.go", "swift/Rule.swift"})
 	want := []string{"its Swift files: swift/Rule.swift",
-		"its tests that run on a Mac alone: a_darwin_test.go, tagged_test.go"}
+		"its test files that compile in no run on Linux: a_darwin_test.go, tagged_test.go"}
 	if leftError != nil || !slices.Equal(left, want) {
 		test.Errorf("%q (%v), want %q", left, leftError, want)
 	}
@@ -367,7 +369,7 @@ func TestABoxesTestsPassOnlyWhenEverythingSaysSo(test *testing.T) {
 func TestABoxRefusesATestThatReadsTheRoot(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)
-	testing := &submitBoxTests{tree: fixture.worktree("a")}
+	testing := &submitBoxTests{tree: fixture.worktree("a"), runs: []*submitBoxTestRun{{}, {}}}
 	kept, keptError := os.MkdirTemp("", "go-build")
 	if keptError != nil {
 		test.Fatal(keptError)
@@ -377,7 +379,8 @@ func TestABoxRefusesATestThatReadsTheRoot(test *testing.T) {
 			test.Error(removeError)
 		}
 	})
-	testing.output.WriteString(`{"ImportPath":"a","Action":"build-output","Output":"WORK=` + kept + `\n"}` + "\n")
+	testing.runs[1].output.WriteString(`{"ImportPath":"a","Action":"build-output",` +
+		`"Output":"WORK=` + kept + `\n"}` + "\n")
 	work, workError := testing.keptWork()
 	if workError != nil {
 		test.Fatal(workError)
@@ -412,6 +415,69 @@ func TestABoxRefusesATestThatReadsTheRoot(test *testing.T) {
 	if readError != nil || !strings.Contains(said, "example.com/fixture/alpha reads `stat ") ||
 		strings.Contains(said, "example.com/fixture/beta") {
 		test.Errorf("the reads are refused as %q (%v), want alpha's alone", said, readError)
+	}
+}
+
+// TestABoxRunsTheTestsBehindATag: a test that compiles only under a row's tag runs, and its red is the box's. A tagged
+// run whose selection never ran is a red too, and a test file no run compiles is named beside a green, so nothing that
+// didn't run is left out without a word.
+func TestABoxRunsTheTestsBehindATag(test *testing.T) {
+	test.Parallel()
+	row := tagged_tests.Row{Directory: "probe", Tag: "mytag"}
+	// Each case's test says the folder it is planted in, which no run before had, since go answers for a binary it has
+	// run already from its cache, and leaves no log of what the test read.
+	const plain = "package probe\n\nimport \"testing\"\n\n" +
+		"func TestPlain(test *testing.T) { test.Log(%q) }\n"
+	const main = "package probe\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\n" +
+		"func TestMain(suite *testing.M) { os.Exit(0) }\n"
+	behind := func(constraint string, body string) string {
+		return "//go:build " + constraint + "\n\npackage probe\n\nimport \"testing\"\n\n" +
+			"func TestTagged(test *testing.T) {" + body + "}\n"
+	}
+	for name, planted := range map[string]struct {
+		files map[string]string
+		rows  []tagged_tests.Row
+		code  int
+		note  string
+	}{
+		"a green behind the tag": {map[string]string{"tagged_test.go": behind("mytag", "")}, []tagged_tests.Row{row}, 0,
+			"1 of probe behind mytag"},
+		"a red behind the tag": {map[string]string{"tagged_test.go": behind("mytag", ` test.Fatal("planted") `)},
+			[]tagged_tests.Row{row}, 1, "1 of 2 runs of go test failed"},
+		"a tagged test that never ran": {map[string]string{"tagged_test.go": behind("mytag", ""), "main_test.go": main},
+			[]tagged_tests.Row{row}, 1, "1 of 2 runs of go test failed"},
+		"a row that selects nothing": {map[string]string{}, []tagged_tests.Row{row}, 1,
+			"1 of 2 runs of go test failed"},
+		"a tag no row has": {map[string]string{"tagged_test.go": behind("mytag", "")}, nil, 0,
+			"no run there compiles probe/tagged_test.go"},
+	} {
+		tree := test.TempDir()
+		planted.files["plain_test.go"] = fmt.Sprintf(plain, tree)
+		planted.files["../go.mod"] = "module example.com/fixture\n\ngo 1.27\n"
+		for file, contents := range planted.files {
+			place := filepath.Join(tree, "probe", file)
+			if writeError := errors.Join(os.MkdirAll(filepath.Dir(place), 0o755),
+				os.WriteFile(place, []byte(contents), 0o644)); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+		for _, arguments := range [][]string{{"init", "--quiet"}, {"add", "."}, {"-c", "user.name=test", "-c",
+			"user.email=test@test.invalid", "commit", "--quiet", "--message", "planted"}} {
+			if _, gitError := gitOutput(tree, arguments...); gitError != nil {
+				test.Fatal(gitError)
+			}
+		}
+		covered, coveredError := submitBoxWorkspace(tree)
+		if coveredError != nil {
+			test.Fatal(coveredError)
+		}
+		var said strings.Builder
+		code, note := startSubmitBoxTests(tree, covered, os.Environ(), false, planted.rows).end(&said)
+		if code != planted.code || !strings.Contains(note, planted.note) ||
+			strings.Contains(said.String(), "FAIL") != (code != 0) {
+			test.Errorf("%s: exit %d saying %q, want %d saying %q:\n%s", name, code, note, planted.code, planted.note,
+				said.String())
+		}
 	}
 }
 

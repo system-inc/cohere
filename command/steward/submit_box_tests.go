@@ -1,9 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,115 +13,150 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
-// submitBoxTests is the run of every test, started beside the other checks. It writes nothing until it is asked for its
-// end, since the checks beside it write the streams meanwhile.
+// submitBoxTests is every test's run, started beside the other checks: one go test of every package, and one of each
+// tagged_tests row, whose tests compile only under its tag. They write nothing until they are asked for their end,
+// since the checks beside them write the streams meanwhile.
 type submitBoxTests struct {
-	tree       string
-	run        *exec.Cmd
-	output     bytes.Buffer
-	startError error
-	started    time.Time
-	openGates  bool
+	tree      string
+	runs      []*submitBoxTestRun
+	rows      []tagged_tests.Row
+	started   time.Time
+	openGates bool
 }
 
-// startSubmitBoxTests starts go test of every package of covered in tree, each gated tree test's gate open with
-// openGates.
-func startSubmitBoxTests(tree string, covered project.Workspace, environment []string, openGates bool) *submitBoxTests {
-	testing := &submitBoxTests{tree: tree, openGates: openGates, started: time.Now()}
-	testing.run = exec.Command("go", slices.Concat([]string{"test", "-json", "-work", "-timeout", submitBoxTestsMost},
-		covered.Patterns())...)
-	testing.run.Dir, testing.run.Env = tree, slices.Clone(environment)
+// startSubmitBoxTests starts go test of every package of covered in tree and of each of rows, each gated tree test's
+// gate open with openGates.
+func startSubmitBoxTests(
+	tree string,
+	covered project.Workspace,
+	environment []string,
+	openGates bool,
+	rows []tagged_tests.Row,
+) *submitBoxTests {
+	testing := &submitBoxTests{tree: tree, openGates: openGates, rows: rows, started: time.Now()}
+	opened := slices.Clone(environment)
 	if openGates {
 		for _, reader := range whole_tree_readers.Readers {
 			if reader.Gate != "" {
-				testing.run.Env = append(testing.run.Env, reader.Gate+"=1")
+				opened = append(opened, reader.Gate+"=1")
 			}
 		}
 	}
-	testing.run.Stdout, testing.run.Stderr = &testing.output, &testing.output
-	testing.startError = testing.run.Start()
+	start := func(run *submitBoxTestRun, arguments ...string) {
+		testing.runs = append(testing.runs, run)
+		if run.startError != nil {
+			return
+		}
+		run.command = exec.Command("go", slices.Concat([]string{"test", "-json", "-work", "-timeout",
+			submitBoxTestsMost}, arguments)...)
+		run.command.Dir, run.command.Env = tree, opened
+		run.command.Stdout, run.command.Stderr = &run.output, &run.output
+		run.startError = run.command.Start()
+	}
+	start(&submitBoxTestRun{}, covered.Patterns()...)
+	for _, row := range rows {
+		run := &submitBoxTestRun{tagged: &row}
+		selection, selectionError := tagged_tests.Run(tree, row, false)
+		names, namesError := tagged_tests.Names(filepath.Join(tree, filepath.FromSlash(row.Directory)), row.Tag, false)
+		run.selected, run.startError = names, errors.Join(selectionError, namesError)
+		start(run, "-tags", row.Tag, "-run", selection, "./"+row.Directory)
+	}
 	return testing
 }
 
-// end waits for the tests and says what failed, whole, and each test that skipped itself, by name.
-func (testing *submitBoxTests) end() (int, string) {
-	runError := testing.startError
-	if runError == nil {
-		runError = testing.run.Wait()
+// end waits for the tests and returns their exit code and note, each test file no run compiled named in it. It writes
+// to said what failed, whole, and each test that skipped itself, by name.
+//
+// Mutates: said what the runs have to say is written to it
+func (testing *submitBoxTests) end(said *strings.Builder) (int, string) {
+	packages, failed, skips, tagged := 0, 0, 0, []string{}
+	for _, run := range testing.runs {
+		verdict, passed := run.end(said)
+		if !passed {
+			failed++
+		}
+		skips += len(testsNamed(verdict.skipped))
+		if run.tagged == nil {
+			packages = verdict.packagesPassed
+			continue
+		}
+		tagged = append(tagged, fmt.Sprintf("%d of %s behind %s", len(run.selected), run.tagged.Directory,
+			run.tagged.Tag))
 	}
-	verdict := readTestJson(testing.output.Bytes())
-	for _, skipped := range testsNamed(verdict.skipped) {
-		fmt.Fprintf(streams.Output, "skipped itself: %s\n", skipped)
+	if failed > 0 {
+		return 1, fmt.Sprintf("%d packages passed, and %d of %d runs of go test failed", packages, failed,
+			len(testing.runs))
 	}
-	note := fmt.Sprintf("%d packages on %s/%s in %s beside the checks above, %d tests skipped themselves there, "+
-		"named in the job's log", verdict.packagesPassed, runtime.GOOS, runtime.GOARCH,
-		submitSeconds(time.Since(testing.started)), len(testsNamed(verdict.skipped)))
+	note := fmt.Sprintf("%d packages on %s/%s in %s beside the checks above", packages, runtime.GOOS, runtime.GOARCH,
+		submitSeconds(time.Since(testing.started)))
+	if len(tagged) > 0 {
+		note += ", and the tests a build tag holds, " + strings.Join(tagged, ", ")
+	}
+	note += fmt.Sprintf(", %d tests skipped themselves there, named in the job's log", skips)
 	if !testing.openGates {
 		note += ", the tree tests behind a gate among them, since the change adds no package and moves no rule"
 	}
-	if submitBoxTestsPassed(verdict, runError) {
-		work, readError := testing.keptWork()
-		refusals := []string{}
-		if readError == nil {
+	refusals := []string{}
+	unbuilt, readError := testing.unbuilt()
+	if readError == nil {
+		var work string
+		if work, readError = testing.keptWork(); readError == nil {
 			refusals, readError = testing.rootReads(work)
 		}
-		if readError != nil {
-			refusals = append(refusals, "what the tests read couldn't be read: "+readError.Error())
-		}
-		if len(refusals) == 0 {
-			return 0, note
-		}
-		fmt.Fprintf(streams.Output, "every test passed, and the integrate job would refuse them:\n%s\n",
-			strings.Join(refusals, "\n"))
-		return 1, note
 	}
-	if verdict.unread != nil {
-		fmt.Fprintf(streams.Output, "the tests' output couldn't be read whole: %v\n", verdict.unread)
+	if len(unbuilt) > 0 {
+		note += ", and no run there compiles " + strings.Join(unbuilt, ", ")
 	}
-	for _, failed := range verdict.failedTests {
-		fmt.Fprintf(streams.Output, "FAIL %s\n%s", failed, strings.Join(verdict.failedOutput[failed], ""))
+	if readError != nil {
+		refusals = append(refusals, "what the tests read couldn't be read: "+readError.Error())
 	}
-	for _, failed := range verdict.packagesFailed {
-		fmt.Fprintf(streams.Output, "FAIL %s\n%s%s", failed, strings.Join(verdict.failedOutput[failed+" "], ""),
-			strings.Join(verdict.timeouts[failed], ""))
+	if len(refusals) == 0 {
+		return 0, note
 	}
-	// A package that didn't build says why outside any event, so what isn't one is said too.
-	for line := range bytes.Lines(testing.output.Bytes()) {
-		if !bytes.HasPrefix(line, []byte("{")) {
-			fmt.Fprintf(streams.Output, "%s", line)
-		}
+	fmt.Fprintf(said, "every test passed, and the integrate job would refuse them:\n%s\n",
+		strings.Join(refusals, "\n"))
+	return 1, note
+}
+
+// unbuilt is each test file of the tree that no run here compiles (tagged_tests.Unbuilt). Files go test never reads,
+// under a testdata folder, aren't tests.
+func (testing *submitBoxTests) unbuilt() ([]string, error) {
+	listing, listError := readTreeListing(testing.tree, "HEAD")
+	if listError != nil {
+		return nil, listError
 	}
-	var exited *exec.ExitError
-	if runError != nil && !errors.As(runError, &exited) {
-		fmt.Fprintf(streams.Output, "go test didn't run: %v\n", runError)
-	}
-	return 1, fmt.Sprintf("%d packages passed and %d failed", verdict.packagesPassed, len(verdict.packagesFailed))
+	files := slices.DeleteFunc(slices.Sorted(maps.Keys(listing.modes)), func(file string) bool {
+		return slices.Contains(strings.Split(file, "/"), "testdata")
+	})
+	return tagged_tests.Unbuilt(testing.tree, files, testing.rows, runtime.GOOS, runtime.GOARCH)
 }
 
 // keptWork is a folder holding a link to each work directory go said it kept, as gotest.TestReads reads them. They are
 // found by the names go printed and never by a `GOTMPDIR` of the run's own, which every test would take for its own
 // temporary directory too.
 func (testing *submitBoxTests) keptWork() (string, error) {
-	runs, splitError := gotest.SplitRuns(testing.output.Bytes())
-	if splitError != nil {
-		return "", splitError
-	}
 	folder, folderError := os.MkdirTemp("", "steward-submit-tests-")
 	if folderError != nil {
 		return "", folderError
 	}
-	for _, run := range runs {
-		if run.Work == "" {
-			continue
+	for _, each := range testing.runs {
+		runs, splitError := gotest.SplitRuns(each.output.Bytes())
+		if splitError != nil {
+			return "", splitError
 		}
-		linkError := os.Symlink(filepath.Join(os.TempDir(), run.Work), filepath.Join(folder, run.Work))
-		if linkError != nil {
-			return "", linkError
+		for _, run := range runs {
+			if run.Work == "" {
+				continue
+			}
+			linkError := os.Symlink(filepath.Join(os.TempDir(), run.Work), filepath.Join(folder, run.Work))
+			if linkError != nil {
+				return "", linkError
+			}
 		}
 	}
 	return folder, nil
