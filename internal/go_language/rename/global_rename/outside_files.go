@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"io/fs"
+	"slices"
 	"strings"
 )
 
@@ -33,6 +34,8 @@ type outsideFiles struct {
 	// directed says which directive names a declaration of its own file's package, in the files the load holds too, by
 	// the package's seerKey and the name.
 	directed map[string]string
+	// generated says which //go:generate directive spells each word, in the files the load holds too.
+	generated map[string]string
 	// symbols holds each symbol a directive or assembly names, in the files the load holds too, by every word of it.
 	symbols map[string][]symbolUse
 	// links holds, by the real path of a Go file or a folder, each link under the root that leads to it.
@@ -57,16 +60,23 @@ func (outside *outsideFiles) addSymbol(symbol string, clause string) {
 }
 
 // addDirectives records what the directives of file, in directory, name: the declaration of its own a //go:linkname or
-// a cgo //export is for, and the symbol the first links it to.
+// a cgo //export is for, the symbol the first links it to, and each word a //go:generate hands its generator.
 func (outside *outsideFiles) addDirectives(file *ast.File, relative string, directory string) {
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
 			fields := strings.Fields(comment.Text)
-			if len(fields) < 2 || fields[0] != "//go:linkname" && fields[0] != "//export" {
+			if len(fields) < 2 || !slices.Contains([]string{"//go:linkname", "//export", "//go:generate"}, fields[0]) {
 				continue
 			}
 			where := "a " + fields[0] + " directive at " + relative
-			outside.directed[seerKey(directory, file.Name.Name)+"\x00"+fields[1]] = "named by " + where
+			own := seerKey(directory, file.Name.Name) + "\x00"
+			if fields[0] == "//go:generate" {
+				for _, word := range identifierWords(comment.Text) {
+					outside.directed[own+word], outside.generated[word] = "named by "+where, "named by "+where
+				}
+				continue
+			}
+			outside.directed[own+fields[1]] = "named by " + where
 			if fields[0] == "//go:linkname" && len(fields) > 2 {
 				outside.addSymbol(fields[2], "the target of "+where)
 			}

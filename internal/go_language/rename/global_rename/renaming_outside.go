@@ -95,14 +95,15 @@ type outsideDeclaration struct {
 
 func (renaming *renaming) scanOutside() *outsideFiles {
 	outside := &outsideFiles{
-		names:    map[string][]string{},
-		files:    map[string]*outsideFile{},
-		seenFrom: map[string]string{},
-		direct:   map[string]string{},
-		assembly: map[string][]*assemblyFile{},
-		directed: map[string]string{},
-		symbols:  map[string][]symbolUse{},
-		links:    map[string][]string{},
+		names:     map[string][]string{},
+		files:     map[string]*outsideFile{},
+		seenFrom:  map[string]string{},
+		direct:    map[string]string{},
+		assembly:  map[string][]*assemblyFile{},
+		directed:  map[string]string{},
+		generated: map[string]string{},
+		symbols:   map[string][]symbolUse{},
+		links:     map[string][]string{},
 	}
 	loaded := map[string]bool{}
 	ignored := map[string]bool{}

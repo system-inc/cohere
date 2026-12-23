@@ -321,6 +321,59 @@ func TestAFileOfAnotherPackageBehindATagKeepsTheNewName(test *testing.T) {
 	}
 }
 
+// A //go:generate line hands its generator names as text, a type's most often, and the next `go generate` fails, or
+// generates nothing, where one is gone. The line keeps what it names in its own package, and an exported name of any.
+func TestAGenerateLineKeepsTheNamesItSpells(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		line       string
+		where      string
+		wanted     target
+		isAccepted bool
+	}{
+		"its own package's type": {
+			line: "stringer -type=other,srcKind", where: "internal/a/generate.go",
+			wanted: target{Name: "srcKind", Kind: KindType, NewName: "sourceKind"},
+		},
+		"another package's exported type": {
+			line: "mockgen fixture/internal/a SrcStore", where: "internal/b/generate.go",
+			wanted: target{Name: "SrcStore", Kind: KindType, NewName: "SourceStore"},
+		},
+		"another package's own word": {
+			line: "stringer -type=srcKind", where: "internal/b/generate.go", isAccepted: true,
+			wanted: target{Name: "srcKind", Kind: KindType, NewName: "sourceKind"},
+		},
+		"part of a longer word": {
+			line: "stringer -type=other -output=srcKind_string.go", where: "internal/a/generate.go", isAccepted: true,
+			wanted: target{Name: "srcKind", Kind: KindType, NewName: "sourceKind"},
+		},
+		"a field, which no generator is given": {
+			line: "stringer -type=srcHeld", where: "internal/a/generate.go", isAccepted: true,
+			wanted: target{Name: "srcHeld", Kind: KindField, NewName: "sourceHeld"},
+		},
+	} {
+		packageName := filepath.Base(filepath.Dir(row.where))
+		loaded := newFixture(test, map[string]string{
+			"internal/a/a.go": "package a\n\ntype srcKind int\n\ntype other struct{ srcHeld srcKind }\n\n" +
+				"var _ = other{}.srcHeld\n\ntype SrcStore interface{ Close() }\n",
+			"internal/b/b.go": "package b\n",
+			row.where:         "package " + packageName + "\n\n//go:generate " + row.line + "\n",
+		}).load(test)
+		row.wanted.PackageSuffix = "internal/a"
+		result := Plan(loaded, propose(test, loaded, row.wanted), Options{})
+		if row.isAccepted {
+			if len(result.Accepted) != 1 {
+				test.Errorf("%s: refused %+v, want it renamed", name, result.Rejections)
+			}
+			continue
+		}
+		want := "named by a //go:generate directive at " + row.where
+		if len(result.Rejections) != 1 || !strings.Contains(result.Rejections[0].Reason, want) {
+			test.Errorf("%s: %+v, want it refused as %q", name, result, want)
+		}
+	}
+}
+
 // A folder reached by a link is a package of its own to what imports it by that path, and its files are the same ones.
 // One that is a link to nothing of ours refuses nothing.
 func TestARenameInOneFolderUnderTwoNamesIsRefused(test *testing.T) {

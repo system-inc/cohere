@@ -96,7 +96,7 @@ func (renaming *renaming) bodylessParameters() map[Key]bool {
 	return parameters
 }
 
-// linkedRefusal is why a directive or a symbol the linker reads, in any file, keeps a candidate's name, or takes its
+// linkedRefusal is why a directive, or a symbol the linker reads, in any file, keeps a candidate's name, or takes its
 // new one, or "".
 func (renaming *renaming) linkedRefusal(candidate *candidate) string {
 	path, packageName := candidate.Key.PackagePath, candidate.object.Pkg().Name()
@@ -111,6 +111,9 @@ func (renaming *renaming) linkedRefusal(candidate *candidate) string {
 	default:
 		own := seerKey(filepath.Dir(candidate.Position.Filename), packageName)
 		if clause := renaming.outside.directed[own+"\x00"+candidate.OldName]; clause != "" {
+			return clause
+		}
+		if clause := renaming.outside.generated[candidate.OldName]; clause != "" && token.IsExported(candidate.OldName) {
 			return clause
 		}
 	}
