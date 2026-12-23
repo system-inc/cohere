@@ -129,6 +129,12 @@ func TestCorrectnessRequireNarrowCatchReadsAGuardOrAParse(test *testing.T) {
 			kind: narrowCatchDrops,
 		},
 		{
+			name: "a local written through a cast between the parse and the test",
+			body: "let failure = failureOf(error);\n(failure as unknown) = failureOf(path);\n" +
+				"if(failure === undefined) {\n    throw error;\n}\nreturn failure.message;\n",
+			kind: narrowCatchDrops,
+		},
+		{
 			name: "a local written by a destructuring assignment between the parse and the test",
 			body: "let failure = failureOf(error);\nconst other = { failure: failureOf(path) };\n" +
 				"({ failure } = other);\nif(failure === undefined) {\n    throw error;\n}\nreturn failure.message;\n",

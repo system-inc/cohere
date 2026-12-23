@@ -231,11 +231,13 @@ func (asked *askedDate) answers(condition *ast.Node, binding *ast.Symbol, outcom
 
 // isWritten says whether a binding may hold another value than the one it was asked about. It holds one value for good
 // where this file declares it once, as a parameter, a `const` or a `let`, or a name taken out of one, and nothing in
-// the file writes it. A `var` is one binding for every turn of a loop, so it is taken as written.
+// the file writes it, through a cast or not (type_checking.SymbolWrittenUnder). A `var` is one binding for every turn
+// of a loop, so it is taken as written.
 func (asked *askedDate) isWritten(binding *ast.Symbol) bool {
 	written, known := asked.written[binding]
 	if !known {
-		written = !asked.isDeclaredOnce(binding) || asked.hasWrite(binding)
+		written = !asked.isDeclaredOnce(binding) || type_checking.SymbolWrittenUnder(asked.ruleContext.TypeChecker,
+			asked.ruleContext.SourceFile.AsNode(), binding)
 		asked.written[binding] = written
 	}
 	return written
@@ -250,27 +252,6 @@ func (asked *askedDate) isDeclaredOnce(binding *ast.Symbol) bool {
 	return ast.GetSourceFileOfNode(declaration) == asked.ruleContext.SourceFile &&
 		(ast.GetRootDeclaration(declaration).Kind == ast.KindParameter ||
 			ast.GetCombinedNodeFlags(declaration)&ast.NodeFlagsBlockScoped != 0)
-}
-
-// hasWrite says whether anything in the file writes a binding, by its name or through a cast of it,
-// `(value as unknown) = other`, which TypeScript allows and its narrowing doesn't see.
-func (asked *askedDate) hasWrite(binding *ast.Symbol) bool {
-	name := binding.Name()
-	hasWrite := false
-	var visit ast.Visitor
-	visit = func(node *ast.Node) bool {
-		if node.Kind == ast.KindIdentifier && node.Text() == name {
-			target := node
-			for ast.IsOuterExpression(target.Parent, valueKeepers) {
-				target = target.Parent
-			}
-			hasWrite = ast.IsAssignmentTarget(target) &&
-				reference.ReadSymbol(asked.ruleContext.TypeChecker, node) == binding
-		}
-		return hasWrite || node.ForEachChild(visit)
-	}
-	asked.ruleContext.SourceFile.AsNode().ForEachChild(visit)
-	return hasWrite
 }
 
 // isTypeQuestion says whether the global Date's name, written as a type, is only what a type is asked against: the
