@@ -69,8 +69,9 @@ var (
  *     reaches one of its types by a site, or where the program takes a value of that type from the package, or from
  *     one depending on it, `defaults(): ResponseInit` returning a class of its own (package_handover.go).
  *
- * One finding per copy, naming the first member in the source type's order that would be lost, and the class whose
- * accessor would lose it.
+ * One finding per copy, naming one member that would be lost: a callable member before a data member, and the first of
+ * its kind in the source type's order. For a data member it names the class whose accessor would lose it. A union
+ * is read one type at a time, and the first type with a loss gives the finding.
  *
  * # What the element of a JSX spread takes
  *
@@ -128,6 +129,9 @@ var (
  * `unknown`, which declares nothing: upstream's rules report those.
  *
  * # What it can't judge
+ *
+ * A copy of an Error, which loses its `message`, an own property that isn't enumerable, and its `name`, which is on the
+ * prototype. lib declares Error as an interface, so no class is seen to hold either by an accessor.
  *
  * A member an index signature types, which no name declares. A class's accessor a declaration file writes as a plain
  * property, as TypeScript before 3.6 emitted getters, and a lib value declared as an interface and a `declare var` with
