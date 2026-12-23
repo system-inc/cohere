@@ -184,6 +184,12 @@ exactly this record and nothing else.
   A folder that could not be listed is excluded itself, `file` naming the folder, with a reason that is a gap too.
   Outside a git repository, a `git archive` copy say, "git would list" reads the package's own ignore files as git
   would were its root a repository's, so a script there is checked and every other such file named, as in a checkout.
+- A Swift file of a target the platform this run checks for never builds (#19c4rxr) is excluded, neither checked nor
+  linted, with a reason the driver counts as a gap, in `gaps.unchecked`, which doesn't fail the run:
+  `not built on macOS, the platform this run checks: every dependency on its target is only for Linux`. The manifests say
+  so, by the conditions on the dependencies that name the target. A target SwiftPM leaves out for any other reason is
+  not excluded: its files are ours, have no compiler record, and make the run incomplete. If SwiftPM's build server
+  lists an excluded file after all, the types phase writes a `buildFailed` finding at it.
 - An excluded entry's `source` names the rule that excluded the file, as `path:line` with the line counted from 1: the
   ignore file's line that decided, or the line that excluded a directory above the file. The path is relative to the
   project's root (`.gitignore:3`, `Sources/.gitignore:1`, `../.gitignore:2` for a repository whose root is above the

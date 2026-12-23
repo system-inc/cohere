@@ -63,6 +63,14 @@ public struct FileSet: Equatable, Sendable {
      */
     public var filesRead: [String] = []
 
+    /*
+     The files of targets the platform this run checks for never builds (`TargetReach`), each excluded with that reason:
+     neither checked nor linted, since no build here compiles them. The types phase holds the reading to what the build
+     server lists (`TypesPhase.filesNotBuilt`), and the unused report reads their names, since they may use what a file
+     of ours declares.
+     */
+    var filesNotBuilt: [OwnedFile] = []
+
     /* The files of ours a target other than a plugin compiles, which the package's or the Xcode project's types phase checks. */
     public var targetFiles: [OwnedFile] {
         owned.filter { $0.scriptPlatform == nil && $0.targetKind != PluginTypesPhase.targetKind }
@@ -91,7 +99,9 @@ public struct FileSet: Equatable, Sendable {
         var filesInPackage: [URL] = []
         var owned: [OwnedFile] = []
         var excluded: [ProjectRecord.ExcludedFile] = []
+        var filesNotBuilt: [OwnedFile] = []
         var seen = Set<String>()
+        let reach = TargetReach(package: package)
 
         for member in package.allPackages {
             let vendored = member.root != package.root && package.isVendored(member)
@@ -118,9 +128,18 @@ public struct FileSet: Equatable, Sendable {
                         )
                         continue
                     }
-                    owned.append(
-                        OwnedFile(url: source, targetName: target.name, targetKind: kind, packageRoot: member.root)
+                    let file = OwnedFile(
+                        url: source,
+                        targetName: target.name,
+                        targetKind: kind,
+                        packageRoot: member.root,
                     )
+                    if let reason = reach.reasonNotBuilt(target: target.name, of: member) {
+                        excluded.append(.init(file: source.path, reason: reason))
+                        filesNotBuilt.append(file)
+                        continue
+                    }
+                    owned.append(file)
                 }
             }
         }
@@ -274,6 +293,7 @@ public struct FileSet: Equatable, Sendable {
             InputsRecord.TrackedIgnored(index: $0.index, root: walkRules.repository.root.path, scope: $0.scope)
         }
         fileSet.filesRead = filesRead
+        fileSet.filesNotBuilt = filesNotBuilt
         return fileSet
     }
 

@@ -463,6 +463,7 @@ public struct Pipeline {
                     parsed.files.map { ($0.url.path, $0.tree) },
                     uniquingKeysWith: { first, _ in first },
                 )
+                typesPhase.filesNotBuilt = fileSet.filesNotBuilt
                 begun.package = (typesPhase, typesPhase.start())
             }
             if overlapsPhases, let plugins = pluginTypesPhase() {
@@ -1293,10 +1294,11 @@ public struct Pipeline {
         }
         /*
          Every file of ours, the out-of-scope ones parsed here: an `@_exported import` anywhere decides what a module
-         re-exports. One that cannot be read is unchecked in both reports, and what it may use is not known to either.
+         re-exports. One that cannot be read is unchecked in both reports, and what it may use is not known to either. The
+         files no build here compiles are among them, unchecked too, so what only they use is never reported.
          */
         let parsedPaths = Set(parsed.map(\.url.path))
-        let missing = fileSet.owned.filter { !parsedPaths.contains($0.url.path) }
+        let missing = fileSet.owned.filter { !parsedPaths.contains($0.url.path) } + fileSet.filesNotBuilt
         var unread: [String: String] = [:]
         let files = parsed + (await SourceParser().parse(missing, unreadable: { unread[$0.file] = $0.error })).files
         let imports = UnusedImports(stores: stores, demangler: demangler).run(files: files, unread: unread)

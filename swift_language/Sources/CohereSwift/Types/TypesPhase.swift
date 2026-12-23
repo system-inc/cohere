@@ -66,6 +66,12 @@ struct TypesPhase {
     /* The platform to check for when it is not the macOS host (`PlatformPackageTypesPhase`), nil for the host. */
     var platform: Platform?
 
+    /*
+     The files the project record says no build here compiles (`TargetReach`), which the build server must agree with: one
+     it lists after all is a finding, since it was neither checked nor linted.
+     */
+    var filesNotBuilt: [FileSet.OwnedFile] = []
+
     /* A platform the build server is started for: `--triple` and `--sdk`. */
     struct Platform: Equatable {
         var triple: String
@@ -193,6 +199,7 @@ struct TypesPhase {
                 resolutionAllowed: resolutionAllowed,
                 toolchain: toolchain,
                 runner: runner,
+                filesNotBuilt: filesNotBuilt,
             )
             .run()
         }
@@ -581,6 +588,9 @@ struct TypesPhase {
                         "the check of \(session.root.path) failed before compiling anything, so the compiler never ran: \(error)\(unresolvableWords(error.description))"
                 )
             }
+            run.findings += Self.builtAfterAll(filesNotBuilt, by: description).filter {
+                checkedTargets.insert("built after all/\($0.file)").inserted
+            }
             /* The root's server lists the whole graph, local packages' targets among them, so it places edited C files. */
             if sessionIndex == 0 {
                 scope = scope?.widened(by: description)
@@ -915,6 +925,33 @@ struct TypesPhase {
             }
         }
         return fresh
+    }
+
+    /*
+     A finding at each of these files the build server lists, though the manifests read as building its target on other
+     platforms alone. The run neither checked nor linted it, so it is said as a failure and never left to stand as a
+     file no build compiles. Any finding here also keeps the next run from reusing this one's records.
+     */
+    static func builtAfterAll(
+        _ files: [FileSet.OwnedFile],
+        by description: BuildServerClient.Description,
+    ) -> [FindingRecord] {
+        let listed = Set(description.targets.flatMap(\.sources).map { $0.url.resolvingSymlinksInPath().path })
+        return files.compactMap { file in
+            let path = file.url.resolvingSymlinksInPath().path
+            guard listed.contains(path) else { return nil }
+            return FindingRecord(
+                source: .compiler,
+                file: path,
+                line: 1,
+                column: 1,
+                severity: .error,
+                rule: "",
+                messageId: "buildFailed",
+                message:
+                    "this run didn't check this file: the package's manifest reads as building \(file.targetName) only on other platforms, and SwiftPM builds it here",
+            )
+        }
     }
 
     /* The owned Swift modules the server's options compile, one per target, named by the target, those checked by an earlier session left out. */
