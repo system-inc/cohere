@@ -64,6 +64,10 @@ const slowFixNotice = 30 * time.Second
 // why, for the lint phase to say beside its finding. A later pass, which no runtime is asked about, holds what the
 // first pass would have asked. Decided alike when writing and when checking, so `--no-fix` names no change `--fix`
 // won't make.
+//
+// guard judges every file a rule fixed before any of them is written, and one whose fixes would leave a type error is
+// only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
+// with no program or no rules has nothing to judge.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -78,6 +82,7 @@ func applyProposedFixes(
 	write bool,
 	early *earlyFormat,
 	runtimeHoldOf func() (runtimeFixHold, error),
+	guard *typeGuard,
 ) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
@@ -202,6 +207,8 @@ func applyProposedFixes(
 	// reported; only the write is withheld, and counted per repository so the run says what it did not
 	// apply. A run that names a path has asked for it, and its stated scope admits the file as before.
 	byFileName := map[string][]edit.Proposal{}
+	// proposedBy is the findings those proposals are the repairs of, for the guard to say which it held.
+	proposedBy := map[string][]rule.Diagnostic{}
 	// measuredOn is each file's digest of the text the walk read, which its proposals carry, so the child
 	// refuses them against any other text (#bxmcf34). Hashed once per file with proposals.
 	measuredOn := map[string]edit.Digest{}
@@ -218,6 +225,7 @@ func applyProposedFixes(
 			Fixes:      diagnostic.Fixes,
 			MeasuredOn: digest,
 		})
+		proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
 	}
 	if slices.ContainsFunc(result.Diagnostics, func(diagnostic rule.Diagnostic) bool {
 		return diagnostic.SourceFile != nil && len(diagnostic.Fixes) > 0 &&
@@ -324,7 +332,8 @@ func applyProposedFixes(
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	process := func(fileName string, propose edit.Propose, transform edit.Transform, maximumPasses int) (
 		edit.FileResult, error) {
-		return edit.FixAndTransformFile(writeRoot, fileName, propose, transform, maximumPasses)
+		// A file a rule fixed waits for the guard. One only formatted is written now.
+		return edit.FixAndTransformFileDeferring(writeRoot, fileName, propose, transform, maximumPasses, guard.guards)
 	}
 	if !write {
 		process = edit.CheckFile
@@ -336,7 +345,7 @@ func applyProposedFixes(
 		fileNames = append(fileNames, fileName)
 	}
 	sort.Strings(fileNames)
-	fileNames = oneNamePerRealFile(fileNames, writeRoot)
+	fileNames, aliases := oneNamePerRealFile(fileNames, writeRoot)
 
 	// linted is every file the walk ran the rules over, in the form the candidates are keyed by.
 	linted := make(map[string]bool, len(projectFiles))
@@ -450,6 +459,32 @@ func applyProposedFixes(
 			fileResult.ChangedDuringRun = false
 		}
 		results = append(results, fileResult)
+	}
+
+	if guard != nil {
+		holds, judgeError := guard.judge(results, aliases, func(fixed edit.FileResult) (edit.FileResult, error) {
+			return edit.WithoutFixes(fixed, transform, maximumPasses)
+		}, write)
+		if judgeError != nil {
+			return edit.Summary{}, program.Result{}, nil, nil, judgeError
+		}
+		held = append(held, guard.heldRepairs(holds, proposedBy)...)
+	}
+	for index, result := range results {
+		if !result.Deferred {
+			continue
+		}
+		written, writeError := edit.WriteDeferred(writeRoot, result)
+		if writeError != nil {
+			// As above: one file failing doesn't abandon the rest.
+			fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(writeError))
+			showWarning(invocation)
+			written.Failed, written.Changed = true, false
+		}
+		results[index] = written
+	}
+	if write {
+		guard.keepWhenLanded(results)
 	}
 
 	invocation.formatIgnores.settle(results)
@@ -662,10 +697,11 @@ func fixWriteRoot(invocation *cohereInvocation, root string, write bool) write_r
 // would have been written. Both names hold the same text, so their proposals are the same, and one name's are
 // all the file needs. The name kept is one that is not itself a link where there is one, so the real file is
 // named, and otherwise the first in order. A name that cannot be resolved is kept as its own file, and the fix
-// phase reports it as it always has.
-func oneNamePerRealFile(fileNames []string, writeRoot write_root.WriteRoot) []string {
+// phase reports it as it always has. The names let go come back beside them, each with the name kept for its file.
+func oneNamePerRealFile(fileNames []string, writeRoot write_root.WriteRoot) ([]string, map[string]string) {
 	keptByRealPath := make(map[string]int, len(fileNames))
 	kept := make([]string, 0, len(fileNames))
+	placeOf := map[string]int{}
 	for _, fileName := range fileNames {
 		realPath, _, resolveError := writeRoot.Inside(fileName)
 		if resolveError != nil {
@@ -679,10 +715,17 @@ func oneNamePerRealFile(fileNames []string, writeRoot write_root.WriteRoot) []st
 			continue
 		}
 		if isLink(kept[index]) && !isLink(fileName) {
+			placeOf[kept[index]] = index
 			kept[index] = fileName
+			continue
 		}
+		placeOf[fileName] = index
 	}
-	return kept
+	aliases := make(map[string]string, len(placeOf))
+	for fileName, index := range placeOf {
+		aliases[fileName] = kept[index]
+	}
+	return kept, aliases
 }
 
 // isLink is whether fileName is itself a symbolic link, as distinct from a file reached through a linked directory.

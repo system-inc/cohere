@@ -29,6 +29,10 @@ type typeCheck struct {
 	globals      []*ast.Diagnostic
 	globalsClean bool
 
+	// stoppedAtSyntax is whether some file didn't parse, so checked is the syntax errors alone and says nothing of any
+	// file's types.
+	stoppedAtSyntax bool
+
 	// reuse is the types section of the run cache's table, nil when this run is not recorded. replayed is
 	// how many files' semantic diagnostics the check took from it rather than checking.
 	reuse    *program.TypeDiagnosticsReuse
@@ -121,6 +125,7 @@ func startTypeCheck(
 // take keeps what a check found.
 func (check *typeCheck) take(parts program.TypeDiagnosticParts) {
 	check.checked, check.globals, check.globalsClean = parts.All(), parts.Global, parts.GlobalsClean()
+	check.stoppedAtSyntax = len(parts.Syntactic) > 0
 }
 
 // wait returns once the check is done.
