@@ -77,6 +77,10 @@ type Summary struct {
 	// proposals were refused and its fixes asked for again against the text in hand (#bxmcf34).
 	ChangedDuringRun []string
 
+	// LeftAsSaved names every file a run that writes left as somebody saved it while the run worked on it, sorted
+	// (FileResult.LeftAsSaved, #8x4e32d). Each still needs what the run would have done, so the run fails.
+	LeftAsSaved []string
+
 	// NotWritten names every file a run that writes left as it was because its real path is outside the
 	// run's root, with that path, sorted by name. Each was checked as any other file and its fixes are
 	// withheld, so the run is incomplete and says where (#td3zta2).
@@ -204,6 +208,11 @@ func (summary Summary) String() string {
 	// describe bytes that are gone. Said, never folded into the refusal count alone.
 	if len(summary.ChangedDuringRun) > 0 {
 		line += fmt.Sprintf(", %d changed during the run (fixes measured again)", len(summary.ChangedDuringRun))
+	}
+
+	// A file somebody saved under the run, and left as they saved it, is one the run did not fix.
+	if len(summary.LeftAsSaved) > 0 {
+		line += fmt.Sprintf(", %d left as saved during the run", len(summary.LeftAsSaved))
 	}
 
 	// A file the run would have written and did not, since it lies outside the root through a link, is

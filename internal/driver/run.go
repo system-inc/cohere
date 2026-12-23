@@ -1296,7 +1296,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		formatPlan := func() (edit.Transform, []string) {
 			drawScope()
 			judged := record.observe(
-				invocation.formatIgnores.judging(formatTransform(formatter), formatter),
+				invocation.formatIgnores.judging(savedDuringFormat(invocation, formatTransform(formatter)), formatter),
 				optionsFingerprintOf(formatter),
 				invocation.formatIgnores,
 			)
@@ -1343,6 +1343,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		// The files the fix phase rewrote, above the findings, and those it would have and did not.
 		recordFixedFiles(invocation, fixSummary, location.Root, mutate)
+		findings += reportLeftAsSaved(invocation, invocation.streams.output, fixSummary.LeftAsSaved)
 		// The fix phase's line is out before the format record's write.
 		streams.Show(invocation.streams.output)
 

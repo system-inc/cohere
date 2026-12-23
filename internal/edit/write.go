@@ -1,7 +1,9 @@
 package edit
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -185,7 +187,14 @@ func guardScriptKind(fileName string) core.ScriptKind {
 // outside root is refused with a *write_root.OutsideRootError before anything is created, and the file
 // holds what it held. A file that cannot be resolved, a missing one included, is an error, never a new
 // file: the fix pass only rewrites files it has just read.
-func WriteAtomically(root write_root.WriteRoot, fileName string, text string) error {
+//
+// from is the text the new text was made from. A file that no longer holds it was saved by somebody while the run
+// worked, and is refused with a *ChangedFileError, keeping what it holds (#8x4e32d): formatting one large file takes
+// long enough that such saves were written over, and nothing said so. It is asked as the last step before the rename,
+// once the temp file is synced and ready, so what is left is the instant between that read and the rename, which no
+// rename can close since none asks what it replaces. This is the one write every fix and format makes, so no writer
+// goes round the question.
+func WriteAtomically(root write_root.WriteRoot, fileName string, from string, text string) error {
 	realPath, inside, resolveError := root.Inside(fileName)
 	if resolveError != nil {
 		return resolveError
@@ -243,6 +252,11 @@ func WriteAtomically(root write_root.WriteRoot, fileName string, text string) er
 		os.Remove(temporaryName)
 		return fmt.Errorf("setting the mode on %s: %w", temporaryName, changeModeError)
 	}
+	if unchangedError := stillHolds(fileName, realPath, from); unchangedError != nil {
+		// Ignored: the refusal is what the caller hears, and a leftover dotfile must not mask it.
+		os.Remove(temporaryName)
+		return unchangedError
+	}
 	// replace.File rather than os.Rename: on Windows a rename over a file another process is reading is
 	// refused for as long as the read takes, and is retried through that.
 	if fileError := replace.File(temporaryName, realPath); fileError != nil {
@@ -251,5 +265,18 @@ func WriteAtomically(root write_root.WriteRoot, fileName string, text string) er
 		return fmt.Errorf("renaming %s over %s: %w", temporaryName, realPath, fileError)
 	}
 
+	return nil
+}
+
+// stillHolds is nil while the file at realPath holds from, and otherwise the *ChangedFileError naming it as fileName, or
+// why it could not be read. A file removed since is one that changed: writing it would bring back what somebody deleted.
+func stillHolds(fileName string, realPath string, from string) error {
+	held, readError := os.ReadFile(realPath)
+	if errors.Is(readError, fs.ErrNotExist) || readError == nil && string(held) != from {
+		return &ChangedFileError{File: fileName}
+	}
+	if readError != nil {
+		return fmt.Errorf("reading %s before writing it: %w", realPath, readError)
+	}
 	return nil
 }

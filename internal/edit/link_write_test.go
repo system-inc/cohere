@@ -245,7 +245,7 @@ func TestWriteAtomicallyRefusesOutsideTheRootAndCreatesNothing(test *testing.T) 
 	link(test, tree.outside, filepath.Join(tree.root, "linked"))
 	reached := filepath.Join(tree.root, "linked", "Outside.ts")
 
-	writeError := WriteAtomically(tree.writeRoot(test), reached, "const changed = 1;\n")
+	writeError := WriteAtomically(tree.writeRoot(test), reached, linkedSource, "const changed = 1;\n")
 	var outside *write_root.OutsideRootError
 	if !errors.As(writeError, &outside) {
 		test.Fatalf("want an *OutsideRootError, got %v", writeError)
@@ -263,8 +263,8 @@ func TestWriteAtomicallyRefusesOutsideTheRootAndCreatesNothing(test *testing.T) 
 	}
 
 	plain := filepath.Join(tree.root, "real", "Real.ts")
-	if zeroError := WriteAtomically(write_root.WriteRoot{}, plain, "const changed = 1;\n"); !errors.As(zeroError,
-		&outside) {
+	if zeroError := WriteAtomically(write_root.WriteRoot{}, plain, linkedSource,
+		"const changed = 1;\n"); !errors.As(zeroError, &outside) {
 		test.Fatalf("the zero WriteRoot wrote %s: %v", plain, zeroError)
 	}
 	if got := readText(test, plain); got != linkedSource {

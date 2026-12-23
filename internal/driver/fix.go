@@ -447,6 +447,10 @@ func applyProposedFixes(
 			fileResult.Failed = true
 			fileResult.Changed = false
 		}
+		// The walk found nothing in a file it never linted, so a save during its fix leaves no finding stale.
+		if !linted[fileName] {
+			fileResult.ChangedDuringRun = false
+		}
 		results = append(results, fileResult)
 	}
 

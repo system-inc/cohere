@@ -82,7 +82,15 @@ type FileResult struct {
 	// refused and the fixes asked for again against the text in hand, so what was written is right for
 	// the bytes it was written over, but the walk's findings for the file, and any fix only the walk could
 	// make, describe bytes that are gone.
+	//
+	// Set as well when the file changed between that read and the write, and was fixed again from what it held then.
 	ChangedDuringRun bool
+
+	// LeftAsSaved is whether a run that writes left the file as somebody saved it during the run: it changed again
+	// before each of WriteAttemptLimit writes, or what it holds now could not be fixed, as a file saved half typed
+	// does not parse (#8x4e32d). Changed is false: nothing of the run's reached the disk, so the file still needs what
+	// the run would have done.
+	LeftAsSaved bool
 
 	// NotWritten is the file's real path when a run that writes left it as it was because that path,
 	// every symbolic link resolved, is outside the run's root (#td3zta2). The fixes and the format were
@@ -390,6 +398,10 @@ func skipReasonOf(transformError error) string {
 // root is where the run may write. A file whose real path is outside it is fixed and formatted in memory
 // as any other and never written: the result names its real path in NotWritten, and it is not an error,
 // since nothing failed and the run goes on to say so as a gap (#td3zta2).
+//
+// A file somebody saves while it is being fixed keeps what they saved: the write is refused (WriteAtomically), and the
+// file is read and fixed again from the text it holds now, up to WriteAttemptLimit tries, after which it is left as it
+// is and named in LeftAsSaved (#8x4e32d).
 func FixAndTransformFile(
 	root write_root.WriteRoot,
 	fileName string,
@@ -397,9 +409,45 @@ func FixAndTransformFile(
 	transform Transform,
 	maximumPasses int,
 ) (FileResult, error) {
-	result, checkFileError := CheckFile(fileName, propose, transform, maximumPasses)
-	if checkFileError != nil {
-		return result, checkFileError
+	changedDuringRun := false
+	for range WriteAttemptLimit {
+		result, fixError := fixTransformAndWrite(root, fileName, propose, transform, maximumPasses)
+		result.ChangedDuringRun = result.ChangedDuringRun || changedDuringRun
+		var changed *ChangedFileError
+		if !errors.As(fixError, &changed) {
+			result.LeftAsSaved = changedDuringRun && fixError != nil
+			return result, fixError
+		}
+		changedDuringRun = true
+	}
+	// Left with nothing of the run's in it, so the result claims no fix: what each try computed was thrown away.
+	return FileResult{FileName: fileName, Converged: true, ChangedDuringRun: true, LeftAsSaved: true}, nil
+}
+
+// WriteAttemptLimit is how many times a file is fixed and formatted afresh because somebody saved it before the write.
+// One save costs one more try. A file saved again under every one of them is being worked on, and is left to whoever
+// that is and named, rather than raced for as long as they type.
+const WriteAttemptLimit = 3
+
+// fixTransformAndWrite is one try of FixAndTransformFile: the file read now, fixed, transformed, and written only over
+// the text that was read. A file that changed in between is a *ChangedFileError, and nothing was written.
+//
+// propose is the same one on every try. What it answered first was for a text now gone, and it answers each later
+// ask for the text it is handed, as it does for a later pass.
+func fixTransformAndWrite(
+	root write_root.WriteRoot,
+	fileName string,
+	propose Propose,
+	transform Transform,
+	maximumPasses int,
+) (FileResult, error) {
+	text, readFileError := readFile(fileName)
+	if readFileError != nil {
+		return FileResult{FileName: fileName}, readFileError
+	}
+	result, fixError := fixAndTransformText(fileName, text, nil, propose, transform, maximumPasses)
+	if fixError != nil {
+		return result, fixError
 	}
 
 	// Changed alone is the right condition here, and it is deliberately not joined by Converged.
@@ -413,7 +461,7 @@ func FixAndTransformFile(
 		return result, nil
 	}
 
-	writeAtomicallyError := WriteAtomically(root, fileName, result.Text)
+	writeAtomicallyError := WriteAtomically(root, fileName, text, result.Text)
 	var outside *write_root.OutsideRootError
 	if errors.As(writeAtomicallyError, &outside) {
 		// Refused before anything was created, so the file holds what it held. Not a failure: the
@@ -761,6 +809,9 @@ func Summarize(results []FileResult) Summary {
 		if result.ChangedDuringRun {
 			summary.ChangedDuringRun = append(summary.ChangedDuringRun, result.FileName)
 		}
+		if result.LeftAsSaved {
+			summary.LeftAsSaved = append(summary.LeftAsSaved, result.FileName)
+		}
 		if result.NotWritten != "" {
 			summary.NotWritten = append(
 				summary.NotWritten,
@@ -821,6 +872,7 @@ func Summarize(results []FileResult) Summary {
 	})
 	sort.Strings(summary.FilesFailed)
 	sort.Strings(summary.ChangedDuringRun)
+	sort.Strings(summary.LeftAsSaved)
 	sort.Slice(summary.NotWritten, func(first, second int) bool {
 		return summary.NotWritten[first].FileName < summary.NotWritten[second].FileName
 	})
