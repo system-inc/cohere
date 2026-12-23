@@ -45,6 +45,7 @@ func fixtureParts(test *testing.T, files map[string]string, build indexBuild) ma
 			}
 			parts[reading.names.declarations.of(ruleContext.Program, sourceFile.AsNode())] = reading.partOf(sourceFile)
 			expectPackageNamesAsked(test, reading, sourceFile)
+			expectLiteralsNamedAsTyped(test, reading, sourceFile)
 		}
 		parts[outsideName] = outsidePart(outside)
 	})

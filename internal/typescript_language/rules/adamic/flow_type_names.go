@@ -128,6 +128,26 @@ func (names *flowTypeNames) keysOf(valueType *checker.Type) []flowKey {
 }
 
 /*
+ * literalKey is the one name keysOf gives an object literal's type, read from the literal alone, and whether node is a
+ * literal it can be read from. Typing a literal types every value in it, and the checker makes the type on the
+ * literal's own node whatever those are, so its name is the literal's own, open where a type parameter is in scope
+ * (keyOf).
+ *
+ * A literal with a spread may have another type, `any` or an intersection with a type parameter's among them, and
+ * nothing in a `with` statement is typed at all, so the checker is asked for those.
+ */
+func (names *flowTypeNames) literalKey(node *ast.Node) (flowKey, bool) {
+	if node.Kind != ast.KindObjectLiteralExpression || node.Flags&ast.NodeFlagsInWithStatement != 0 ||
+		slices.ContainsFunc(node.AsObjectLiteralExpression().Properties.Nodes, ast.IsSpreadAssignment) {
+		return flowKey{}, false
+	}
+	return flowKey{
+		declaration: names.declarations.of(names.program, node),
+		open:        len(names.scopeParameters(node)) != 0,
+	}, true
+}
+
+/*
  * constraintKeysOf names each type a value filling one of declared's type parameters is read as in the function that
  * declares it: the constraint of each type parameter, or of a type computed from one, that declared is or holds, a
  * union's and an intersection's members and a default library container's type arguments read through. The rest of

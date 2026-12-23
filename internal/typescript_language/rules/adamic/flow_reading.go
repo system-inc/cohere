@@ -68,7 +68,10 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 		if flowSlot(node) {
 			targets := reading.slotKeys(node)
 			readsName := node.Kind == ast.KindIdentifier || node.Kind == ast.KindPropertyAccessExpression
-			if len(targets) != 0 || readsName {
+			if key, isNamed := reading.names.literalKey(node); isNamed {
+				// A literal is no class's instance and reads no name, so its road is all there is to it.
+				carry([]flowKey{key}, targets)
+			} else if len(targets) != 0 || readsName {
 				valueType := typeChecker.GetTypeAtLocation(node)
 				sources := reading.names.keysOf(valueType)
 				if len(targets) != 0 {
