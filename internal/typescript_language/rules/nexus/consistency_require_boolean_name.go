@@ -368,7 +368,7 @@ func isInstructionFieldKey(instructions *booleanInstructionReader, node *ast.Nod
 		return false
 	}
 	// Most literals' values are booleans, so the value's type is asked before its chain is followed.
-	return (member.Kind == ast.KindShorthandPropertyAssignment || instructions.isBooleanSchema(member.Initializer())) &&
+	return (member.Kind == ast.KindShorthandPropertyAssignment || instructions.isMarkable(member.Initializer())) &&
 		fieldInstruction(instructions, node, name) == booleanInstructionMarked
 }
 
