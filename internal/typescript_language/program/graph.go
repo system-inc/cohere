@@ -753,6 +753,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	// The derived rules' program fingerprints depend on each rule's options, so they are made on first ask, once
 	// per rule and options for the whole walk, and every worker shares them. See programFingerprintMemo.
 	programFingerprints := newProgramFingerprintMemo(graph.Workers() > 1)
+	selections := newWalkSelections()
 	var fingerprints map[tspath.PathKey][sha256.Size]byte
 	var shapeFingerprints map[tspath.PathKey][sha256.Size]byte
 	if graph.FindingsReuse != nil && !graph.CollectTimings {
@@ -843,7 +844,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			localScopedOff := map[string]int{}
 			localUnconfigured := map[string]int{}
 			// The rule selection for each distinct resolution this worker has met. See rulesFor.
-			localSelections := map[*settings.ResolutionIdentity]*ruleSelection{}
+			localSelections := newWorkerSelections(selections)
 			localFailures := []error{}
 			localCrashes := []FileCrash{}
 			localRuleCrashes := []RuleCrash{}
@@ -1342,9 +1343,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 // cannot, so that permissive path is reachable only from a caller that chose it.
 //
 // A selection depends on the file's resolution alone, so it is made once per distinct resolution and
-// shared by every file that resolved the same way (see configuration.Resolved.Identity), through the
-// worker's selections. Made per file, the applicable slice, the decoded options and the cache classes
-// were about 1 GB of a cold ahra run's allocation, for a few dozen distinct answers (#9jpmqm9). The
+// shared by every file that resolved the same way (see configuration.Resolved.Identity), whichever worker
+// walks it (see walkSelections). Made per file, the applicable slice, the decoded options and the cache
+// classes were about 1 GB of a cold ahra run's allocation, for a few dozen distinct answers (#9jpmqm9). The
 // scoped-off and unconfigured counts are still counted per file, from the selection's names.
 //
 // Mutates: selections keeps each selection made here by its resolution, for later files that resolve the same way
@@ -1353,17 +1354,14 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 func (graph *Graph) rulesFor(
 	fileName string,
 	rules []rule.Entry,
-	selections map[*settings.ResolutionIdentity]*ruleSelection,
+	selections *workerSelections,
 	scopedOff map[string]int,
 	unconfigured map[string]int,
 ) (*ruleSelection, settings.Resolved) {
 	if graph.LintConfiguration == nil {
-		selection, made := selections[noConfiguration]
-		if !made {
-			selection = &ruleSelection{applicable: rules}
-			selections[noConfiguration] = selection
-		}
-		return selection, settings.Resolved{}
+		return selections.selectionOf(noConfiguration, func() *ruleSelection {
+			return &ruleSelection{applicable: rules}
+		}), settings.Resolved{}
 	}
 
 	resolution := graph.LintConfiguration.Resolve(fileName)
@@ -1371,14 +1369,9 @@ func (graph *Graph) rulesFor(
 		return nil, resolution
 	}
 
-	identity := resolution.Identity()
-	selection, made := selections[identity]
-	if identity == nil || !made {
-		selection = graph.selectRules(rules, resolution)
-		if identity != nil {
-			selections[identity] = selection
-		}
-	}
+	selection := selections.selectionOf(resolution.Identity(), func() *ruleSelection {
+		return graph.selectRules(rules, resolution)
+	})
 	if selection.decodeError != nil {
 		return selection, resolution
 	}
@@ -1570,8 +1563,7 @@ func (graph *Graph) programFingerprints(
 // is made once per distinct resolution and the function is safe for concurrent use. A configuration that fails to
 // decode a rule's options answers true, since Walk then fails for the run and the file is not skipped.
 func (graph *Graph) RulesApplyTo(rules []rule.Entry) func(fileName string) bool {
-	var mutex sync.Mutex
-	selections := map[*settings.ResolutionIdentity]*ruleSelection{}
+	selections := newWalkSelections()
 	return func(fileName string) bool {
 		if len(rules) == 0 {
 			return false
@@ -1583,16 +1575,9 @@ func (graph *Graph) RulesApplyTo(rules []rule.Entry) func(fileName string) bool 
 		if resolution.Ignored {
 			return false
 		}
-		mutex.Lock()
-		defer mutex.Unlock()
-		identity := resolution.Identity()
-		selection, made := selections[identity]
-		if identity == nil || !made {
-			selection = graph.selectRules(rules, resolution)
-			if identity != nil {
-				selections[identity] = selection
-			}
-		}
+		selection := selections.selectionOf(resolution.Identity(), func() *ruleSelection {
+			return graph.selectRules(rules, resolution)
+		})
 		return selection.decodeError != nil || len(selection.applicable) > 0
 	}
 }
