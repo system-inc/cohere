@@ -72,6 +72,10 @@ type factReachPackage struct {
 	// initializers are the package's variable initializers, as one asker (factReachInitializers).
 	initializers factReachInitializers
 
+	// constants are the package's const specs with values, each an asker of its own (factReachBuilder.constant), which
+	// leaves for the deprecations it alone reads.
+	constants []factReachInitializers
+
 	// usedObjects are the objects the bodies' records use, each once, with its identity, in the order of their keys:
 	// each key of users, each object a body of everything uses that an identity names, and each the initializers use.
 	usedObjects []fact_reach.UsedObject
@@ -92,6 +96,17 @@ type factReachPackage struct {
 	// pushedObjects are the objects only printf's wrapper fact is compared on, each once, in the order the record first
 	// names them (fact_reach.Host.PushedObjects).
 	pushedObjects []fact_reach.PushedObject
+
+	// deprecations are the objects only a deprecation is compared on, each once, in the order the record first names
+	// them (fact_reach.Host.Deprecations), and signatureUsers, by an object's key, the bodies whose declaration's
+	// signature names it, in the order the record declares them (fact_reach.Host.SignatureUsers).
+	deprecations   []fact_reach.PushedObject
+	signatureUsers map[fact_reach.Object][]fact_reach.Place
+
+	// unnamed are the package's declarations with a body no identity names, whose own deprecation is compared by place
+	// (fact_reach.Host.Unnamed), and starts where every declaration of the package starts, which one is found by.
+	unnamed []fact_reach.UnnamedDeclaration
+	starts  declarationStarts
 
 	// recorded are, by a body's place, the questions the host's answers about its function and its parameters make,
 	// and imported the questions its answers about the functions of other packages the bodies and the variables'
@@ -199,6 +214,22 @@ func (hosted *factReachPackage) Functions() []fact_reach.Function {
 // bodies and its variables' initializers use, each once, with the host's wrapper fact.
 func (hosted *factReachPackage) PushedObjects() []fact_reach.PushedObject {
 	return hosted.pushedObjects
+}
+
+// Deprecations are the objects of any kind the package names that only a deprecation is compared on, each once, with
+// the host's deprecation of it.
+func (hosted *factReachPackage) Deprecations() []fact_reach.PushedObject {
+	return hosted.deprecations
+}
+
+// Unnamed are the package's declarations with a body that no identity names, each with the host's deprecation of it.
+func (hosted *factReachPackage) Unnamed() []fact_reach.UnnamedDeclaration {
+	return hosted.unnamed
+}
+
+// SignatureUsers are the bodies whose declaration's signature names object, another package's.
+func (hosted *factReachPackage) SignatureUsers(object fact_reach.Object) []fact_reach.Place {
+	return hosted.signatureUsers[object]
 }
 
 // Imported are the questions the host's answers about the functions of other packages the package's bodies and its
@@ -315,6 +346,27 @@ func (hosted *factReachPackage) FileDigest(packageId string, filename string) ([
 	}
 	digest, isDigested := hosted.bodyRecords.Digests[filename]
 	return digest, isDigested
+}
+
+// anyAskerAmong is whether any asker of the package's that never stands, its variable initializers or a constant of it,
+// is among unreached, so that a build has the package's settlement to read whether it leaves (factReachSides.inBuild).
+func (hosted *factReachPackage) anyAskerAmong(unreached map[fact_reach.Place]bool) bool {
+	return hosted.initializers.anyAmong(unreached) ||
+		slices.ContainsFunc(hosted.constants, func(constant factReachInitializers) bool {
+			return constant.anyAmong(unreached)
+		})
+}
+
+// askersLeft are the places of the askers of the package's that never stand and leave for named, the objects a
+// settlement of it named: its variable initializers together, and each constant alone.
+func (hosted *factReachPackage) askersLeft(named []fact_reach.Named) []fact_reach.Place {
+	var left []fact_reach.Place
+	for _, asker := range append(slices.Clone(hosted.constants), hosted.initializers) {
+		if asker.leaveFor(named) {
+			left = append(left, asker.places...)
+		}
+	}
+	return left
 }
 
 // inBuild is the package's side in a build whose reach leaves standing to the host, partial saying the build settles

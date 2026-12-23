@@ -16,6 +16,8 @@ type fakeHost struct {
 	places     []fact_reach.Place
 	functions  []fact_reach.Function
 	pushed     []fact_reach.PushedObject
+	deprecated []fact_reach.PushedObject
+	unnamed    []fact_reach.UnnamedDeclaration
 	imported   []fact_reach.Question
 	asking     map[string]fact_reach.Asking
 	orderBound []fact_reach.Named
@@ -23,6 +25,7 @@ type fakeHost struct {
 	presence   map[fact_reach.Place]fact_reach.PresenceRecord
 	markers    []string
 	users      map[fact_reach.Object][]fact_reach.Place
+	signatures map[fact_reach.Object][]fact_reach.Place
 	recorded   map[fact_reach.Place][]fact_reach.Question
 	declared   map[fact_reach.Place][]fact_reach.Object
 	kinds      []fact_reach.Kind
@@ -60,6 +63,21 @@ func (host *fakeHost) Functions() []fact_reach.Function {
 func (host *fakeHost) PushedObjects() []fact_reach.PushedObject {
 	host.count("PushedObjects")
 	return host.pushed
+}
+
+func (host *fakeHost) Deprecations() []fact_reach.PushedObject {
+	host.count("Deprecations")
+	return host.deprecated
+}
+
+func (host *fakeHost) Unnamed() []fact_reach.UnnamedDeclaration {
+	host.count("Unnamed")
+	return host.unnamed
+}
+
+func (host *fakeHost) SignatureUsers(object fact_reach.Object) []fact_reach.Place {
+	host.count("SignatureUsers")
+	return host.signatures[object]
 }
 
 func (host *fakeHost) Imported() []fact_reach.Question {

@@ -126,7 +126,7 @@ func (sides *factReachSides) inBuild(reach *buildBodyReach) map[string]fact_reac
 			}
 		}
 		hosts[identifier] = sides.packages[identifier].inBuild(standing,
-			len(standing) > 0 || sides.packages[identifier].initializers.anyAmong(bodies))
+			len(standing) > 0 || sides.packages[identifier].anyAskerAmong(bodies))
 	}
 	return hosts
 }

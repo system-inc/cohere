@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 
+	"honnef.co/go/tools/analysis/facts/deprecated"
+
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/fact_reach"
@@ -75,17 +77,19 @@ type factReachParameter struct {
 // declare, which the package's own answers are placed by, used the functions its bodies and its variables'
 // initializers use, which another package's answers are kept by, and parameters each parameter of either. met are the
 // functions a no-return fact is compared on already, by key, metPushed the objects only a wrapper fact is compared on
-// already (meetPushed), and usedKeys the objects of any kind the bodies and the initializers use, by key.
+// already (meetPushed), metDeprecations those only a deprecation is (meetDeprecation), and usedKeys the objects of any
+// kind the bodies and the initializers use, by key.
 type factReachBuilder struct {
-	inputs     factReachInputs
-	hosted     *factReachPackage
-	rendered   map[types.Object]factReachRendered
-	functions  map[*types.Func]factReachFunction
-	used       map[*types.Func]bool
-	parameters map[*types.Var]factReachParameter
-	met        map[fact_reach.Object]bool
-	metPushed  map[fact_reach.Object]bool
-	usedKeys   map[fact_reach.Object]bool
+	inputs          factReachInputs
+	hosted          *factReachPackage
+	rendered        map[types.Object]factReachRendered
+	functions       map[*types.Func]factReachFunction
+	used            map[*types.Func]bool
+	parameters      map[*types.Var]factReachParameter
+	met             map[fact_reach.Object]bool
+	metPushed       map[fact_reach.Object]bool
+	metDeprecations map[fact_reach.Object]bool
+	usedKeys        map[fact_reach.Object]bool
 }
 
 // newFactReachPackage is the host's side of the package inputs are of (factReachPackage).
@@ -95,23 +99,31 @@ func newFactReachPackage(inputs factReachInputs) *factReachPackage {
 		hosted: &factReachPackage{users: map[fact_reach.Object][]fact_reach.Place{},
 			recorded: map[fact_reach.Place][]fact_reach.Question{}, askings: map[string]fact_reach.Asking{},
 			declared: map[fact_reach.Place][]fact_reach.Object{}, parameters: map[fact_reach.Object]int{},
-			initializers: factReachInitializers{uses: map[fact_reach.Object]bool{}},
-			presence:     map[fact_reach.Place]fact_reach.PresenceRecord{}},
+			signatureUsers: map[fact_reach.Object][]fact_reach.Place{}, starts: declarationStarts{},
+			initializers: factReachInitializers{uses: map[fact_reach.Object]bool{},
+				deprecated: map[fact_reach.Object]bool{}},
+			presence: map[fact_reach.Place]fact_reach.PresenceRecord{}},
 		rendered: map[types.Object]factReachRendered{}, functions: map[*types.Func]factReachFunction{},
 		used: map[*types.Func]bool{}, parameters: map[*types.Var]factReachParameter{},
 		met: map[fact_reach.Object]bool{}, metPushed: map[fact_reach.Object]bool{},
-		usedKeys: map[fact_reach.Object]bool{},
+		metDeprecations: map[fact_reach.Object]bool{}, usedKeys: map[fact_reach.Object]bool{},
 	}
 	// The parsed files placing a body in each name a reader sees, so a name two of them share, by their //line
 	// directives, is known (factReachPackage.shared).
 	parsedFiles := map[string]map[string]bool{}
 	for declared := range inputs.record.Declarations() {
+		builder.startOf(declared)
 		// A variable's initializer is no function's body and so no place: the package's are one asker (initialize).
 		if declared.HasBody && isVariableInitializer(declared.Declaration) {
 			builder.initialize(declared)
 			continue
 		}
-		// A type has no body, and a const's value runs in no function: neither is a place.
+		// A const's value runs in no function, so it is no place either, and each is an asker of its own (constant).
+		if declared.HasBody && declared.Declaration.Kind == build_reads.DeclaredValue {
+			builder.constant(declared)
+			continue
+		}
+		// A type has no body, and a value without one has nothing to judge.
 		if declared.Declaration.Kind != build_reads.DeclaredFunction {
 			continue
 		}
@@ -120,10 +132,7 @@ func newFactReachPackage(inputs factReachInputs) *factReachPackage {
 			if tokenFile := inputs.fileSet.File(declared.Declaration.File); tokenFile != nil {
 				// The file a reader sees, past any //line directive, at the offset in the file as parsed: stage 1's
 				// rule (build_dependence's newUnit), so an answer is kept at the place it is looked up by.
-				place = fact_reach.Place{
-					File:   tokenFile.Position(tokenFile.Pos(declared.Declaration.Offset)).Filename,
-					Offset: declared.Declaration.Offset,
-				}
+				place = placeAt(tokenFile, declared.Declaration.Offset)
 				isPlaced = true
 				builder.hosted.places = append(builder.hosted.places, place)
 				if parsedFiles[place.File] == nil {
@@ -139,8 +148,10 @@ func newFactReachPackage(inputs factReachInputs) *factReachPackage {
 		builder.declare(declared, place, isPlaced)
 		if isPlaced {
 			builder.use(place, declared)
+			builder.useSignature(place, declared)
 		}
 	}
+	builder.readUnnamed()
 	builder.readPresence()
 	builder.hosted.markers = inputs.markers
 	for name, parsed := range parsedFiles {
@@ -313,14 +324,56 @@ func (builder *factReachBuilder) meetPushed(object types.Object) {
 		Local: isVariable && object.Pkg() != builder.inputs.own})
 }
 
+// meetDeprecation adds object to the objects only a deprecation is compared on (fact_reach.Host.Deprecations), with
+// the host's fact of it, the first time its key is met, where the host ran the deprecated facts analyzer on the
+// package. A function met already has its deprecation compared with its other facts (meet), and an object no
+// identity names is none a build could find its own of. The record names an instance's field or method by its
+// generic declaration, which the fact is about. The deprecated facts analyzer carries a paragraph above an empty
+// group on to the next declaration, whatever it declares, so any kind can be deprecated in one build alone
+// (#wzrvyyh). The fields and the interface methods among them take a deprecation from their own doc alone, and are
+// compared all the same, so nothing here rests on which kinds a paragraph reaches.
+func (builder *factReachBuilder) meetDeprecation(object types.Object) {
+	if !builder.comparesDeprecations() {
+		return
+	}
+	rendered := builder.render(object)
+	if !rendered.known || builder.met[rendered.key] || builder.metDeprecations[rendered.key] {
+		return
+	}
+	builder.metDeprecations[rendered.key] = true
+	builder.hosted.deprecations = append(builder.hosted.deprecations, fact_reach.PushedObject{Object: rendered.key,
+		Identity: rendered.identity,
+		Pushed:   map[string]string{deprecated.Analyzer.Name: builder.inputs.pushed[deprecated.Analyzer.Name][object]}})
+}
+
+// comparesDeprecations is whether the host ran the deprecated facts analyzer on the package, so a build compares its
+// deprecations. Where it didn't, no finding of the package read one, and nothing is a user for one.
+func (builder *factReachBuilder) comparesDeprecations() bool {
+	_, isRun := builder.inputs.pushed[deprecated.Analyzer.Name]
+	return isRun
+}
+
+// isForeign is whether object is another package's than the one the side is of, the only objects SA1019 judges a use
+// of: a package may use its own deprecated objects, and the universe has none.
+func (builder *factReachBuilder) isForeign(object types.Object) bool {
+	return object.Pkg() != nil && object.Pkg() != builder.inputs.own
+}
+
 // declare keeps each function declared declares, by its object, with the place of its body, and its parameters,
 // meets each declared with a body, and keeps the key of each placed one under its place. An init function and one
-// named `_` declare no object, and no answer or fact is about either.
+// named `_` declare no object the record holds, so no body uses one, but SA1019 reads the deprecation of the one a use
+// sits in, as of any function, and a paragraph above an empty group reaches it as it reaches any. So the body of either
+// is the one user of its own deprecation, compared by its place (fact_reach.Host.Unnamed). An answer about one finds
+// no function here, and is weighed as any other that doesn't (answer).
 func (builder *factReachBuilder) declare(
 	declared build_reads.DeclarationUses,
 	place fact_reach.Place,
 	isPlaced bool,
 ) {
+	if len(declared.Declaration.Objects) == 0 && isPlaced && builder.comparesDeprecations() {
+		key := builder.meetUnnamed(place)
+		builder.hosted.users[key] = append(builder.hosted.users[key], place)
+	}
 	for _, object := range declared.Declaration.Objects {
 		function, isFunction := object.(*types.Func)
 		if !isFunction {
@@ -351,8 +404,10 @@ func (builder *factReachBuilder) keepParameters(function *types.Func) {
 // selected for a selection, and whether every one of them could be followed. It meets each function among them, kept
 // as used with its parameters, and each object only a wrapper fact is compared on (meetPushed), and keeps each object
 // an identity names among the package's used objects (fact_reach.Host.Used), an initializer's too, so a build can judge
-// an object only an initializer uses and the initializers leave by it. The signature's uses are not the body's: a rule
-// reads a fact where a body names or selects its object. A body with a use no identity names is not followed, as one
+// an object only an initializer uses and the initializers leave by it. Each object of another package is met for its
+// deprecation too (meetDeprecation). The signature's uses are not the body's: a rule reads a fact where a body names or
+// selects its object, but for a deprecation, which SA1019 reads of a signature's objects too (useSignature). A body
+// with a use no identity names is not followed, as one
 // the record marks unknown is not. The recorder marks a body unknown wherever a use of it renders unknown, by the
 // renderer's own rule (build_reads.unplacedIdentity), so the second check finds nothing today, and stands for a record
 // made any other way.
@@ -367,6 +422,9 @@ func (builder *factReachBuilder) followUses(declared build_reads.DeclarationUses
 			builder.meet(function)
 		}
 		builder.meetPushed(object)
+		if builder.isForeign(object) {
+			builder.meetDeprecation(object)
+		}
 		rendered := builder.render(object)
 		isFollowed = isFollowed && rendered.known
 		keys = append(keys, rendered.key)
@@ -385,18 +443,17 @@ func (builder *factReachBuilder) followUses(declared build_reads.DeclarationUses
 // (factReachPackage.initializers): its place, as the census places it, and the objects its values use, so a function
 // only an initializer uses is met, its facts compared, and the host's answers about it asked (importedAnswer). One
 // that could not be followed makes the asker a user of every object. An initializer the file set places in no file
-// has no place to leave by, and is counted unplaced, as a body is.
+// has no place to leave by, and is counted unplaced, as a body is. SA1019 reads whether the objects of a
+// variable's written type are deprecated too, and the variable itself, since a deprecated one may use what is
+// deprecated (deprecated_use's enclosingDeclaration), so the asker leaves for the deprecation of each.
 func (builder *factReachBuilder) initialize(declared build_reads.DeclarationUses) {
 	tokenFile := builder.inputs.fileSet.File(declared.Declaration.File)
 	if tokenFile == nil {
 		builder.hosted.unplaced++
 		return
 	}
-	// The same rule as a body's place: the file a reader sees, at the offset in the file as parsed.
-	builder.hosted.initializers.places = append(builder.hosted.initializers.places, fact_reach.Place{
-		File:   tokenFile.Position(tokenFile.Pos(declared.Declaration.Offset)).Filename,
-		Offset: declared.Declaration.Offset,
-	})
+	place := placeAt(tokenFile, declared.Declaration.Offset)
+	builder.hosted.initializers.places = append(builder.hosted.initializers.places, place)
 	keys, isFollowed := builder.followUses(declared)
 	if !isFollowed {
 		builder.hosted.initializers.everything = true
@@ -404,6 +461,82 @@ func (builder *factReachBuilder) initialize(declared build_reads.DeclarationUses
 	}
 	for _, key := range keys {
 		builder.hosted.initializers.uses[key] = true
+	}
+	for _, key := range slices.Concat(builder.foreignKeys(declared.Signature), builder.ownKeys(declared, place)) {
+		builder.hosted.initializers.deprecated[key] = true
+	}
+}
+
+// constant makes declared, a const spec with values, an asker of the facts' reach of its own, as the package's
+// variable initializers are one (factReachInitializers): it stands in no build, so nothing is taken out for it, and
+// it leaves the body differential's comparison where a deprecation SA1019 reads of it differs, of what its values
+// name or of the constants themselves. Its written type is a basic one, which the record holds as the type of each
+// value, so it needs no reading of its own. No other fact is read of what a constant names. One the file set places
+// in no file is left out, since nothing rests on a constant and the reach calls such a one reached.
+func (builder *factReachBuilder) constant(declared build_reads.DeclarationUses) {
+	tokenFile := builder.inputs.fileSet.File(declared.Declaration.File)
+	if tokenFile == nil {
+		return
+	}
+	place := placeAt(tokenFile, declared.Declaration.Offset)
+	deprecations := map[fact_reach.Object]bool{}
+	for _, key := range slices.Concat(builder.foreignKeys(declared.Body), builder.ownKeys(declared, place)) {
+		deprecations[key] = true
+	}
+	builder.hosted.constants = append(builder.hosted.constants,
+		factReachInitializers{places: []fact_reach.Place{place}, deprecated: deprecations})
+}
+
+// ownKeys are the keys of what declared, a value spec at place, declares itself, each met for its own deprecation, by
+// its place where every name it declares is blank. A blank name beside another takes the deprecation the other does,
+// from the one doc they share. There is none where no deprecation is compared.
+func (builder *factReachBuilder) ownKeys(
+	declared build_reads.DeclarationUses,
+	place fact_reach.Place,
+) []fact_reach.Object {
+	if !builder.comparesDeprecations() {
+		return nil
+	}
+	if len(declared.Declaration.Objects) == 0 {
+		return []fact_reach.Object{builder.meetUnnamed(place)}
+	}
+	var keys []fact_reach.Object
+	for _, object := range declared.Declaration.Objects {
+		builder.meetDeprecation(object)
+		if rendered := builder.render(object); rendered.known {
+			keys = append(keys, rendered.key)
+		}
+	}
+	return keys
+}
+
+// foreignKeys are the keys of the objects of other packages uses, a part of a declaration's, name, each met for its
+// deprecation (meetDeprecation). One no identity names has no key: a part that holds one is unknown, and the reach
+// reaches its declaration in every build (bodyReacher), so nothing of it stands. There is none where no deprecation
+// is compared.
+func (builder *factReachBuilder) foreignKeys(uses []build_reads.PartUse) []fact_reach.Object {
+	if !builder.comparesDeprecations() {
+		return nil
+	}
+	var keys []fact_reach.Object
+	for _, use := range uses {
+		object := builder.inputs.record.Used(use).Object
+		if !builder.isForeign(object) {
+			continue
+		}
+		builder.meetDeprecation(object)
+		if rendered := builder.render(object); rendered.known && !slices.Contains(keys, rendered.key) {
+			keys = append(keys, rendered.key)
+		}
+	}
+	return keys
+}
+
+// useSignature makes the body at place, declared's, a user by its signature of each object of another package the
+// signature names (fact_reach.Host.SignatureUsers).
+func (builder *factReachBuilder) useSignature(place fact_reach.Place, declared build_reads.DeclarationUses) {
+	for _, key := range builder.foreignKeys(declared.Signature) {
+		builder.hosted.signatureUsers[key] = append(builder.hosted.signatureUsers[key], place)
 	}
 }
 

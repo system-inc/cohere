@@ -28,6 +28,24 @@ type Host interface {
 	// findings can turn on, each a body or a variable's initializer uses once, with the host's fact (PushedObject).
 	PushedObjects() []PushedObject
 
+	// Deprecations are the objects of any kind only a deprecation is compared on, each once, with the host's fact in
+	// its Pushed: each object of another package a body, a signature or a variable's initializer names that is none of
+	// Functions, and each variable of the package's own an initializer declares. SA1019 reports a use of any kind of
+	// deprecated object, but for one in a declaration that is itself deprecated (#wzrvyyh). There is none where the
+	// host never ran the deprecated facts analyzer on the package.
+	Deprecations() []PushedObject
+
+	// Unnamed are the package's declarations with a body that no identity names, an init function, or a function or a
+	// variable named `_`, each once, with the host's deprecation of it: what a build compares by place, since it has no
+	// name to look one up by. There is none where the host never ran the deprecated facts analyzer on the package.
+	Unnamed() []UnnamedDeclaration
+
+	// SignatureUsers are the bodies whose declaration's signature names object, another package's, in the order the
+	// package's files declare them. They are apart from Users since a deprecation is the one fact a rule reads of an
+	// object a signature names: any other that differs leaves them standing. There is none where Deprecations has none
+	// for want of the analyzer.
+	SignatureUsers(object Object) []Place
+
 	// Imported are the answers the host's analysis of the package read from other packages, each asked of the build
 	// before any body leaves: one that differs names the object it is about, whose users leave.
 	Imported() []Question
@@ -103,6 +121,15 @@ type PushedObject struct {
 	Identity build_reads.Identity
 	Pushed   map[string]string
 	Local    bool
+}
+
+// UnnamedDeclaration is one declaration no identity names whose own deprecation a build compares (#wzrvyyh): the key
+// its one user leaves by, its place, which is the same in every build that compiles its file, and the host's
+// deprecation of it in the fact's words, empty for none.
+type UnnamedDeclaration struct {
+	Object      Object
+	Place       Place
+	Deprecation string
 }
 
 // UsedObject is one object the package's bodies use: its key, the one Users is asked by, and the identity that names
