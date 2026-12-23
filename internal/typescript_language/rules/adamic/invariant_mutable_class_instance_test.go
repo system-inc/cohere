@@ -25,7 +25,7 @@ func runInvariantMutableBeside(
 		all[name] = contents
 	}
 	return rule_testing.RunTypedFilesGuarded(test, InvariantMutable, all, "Case.ts", rule.Given[rule.NoOptions]{},
-		rule_testing.Guards{invariantMutableClassGuard: classes, invariantMutableName: own})
+		rule_testing.Guards{classSitesGuard: classes, invariantMutableName: own})
 }
 
 // messagesOf is what each finding says, by its id.

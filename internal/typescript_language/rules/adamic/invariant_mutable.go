@@ -20,17 +20,19 @@ var (
 )
 
 // invariantMutableName is the rule's name for what its own value can't name: its Run, which asks whether
-// invariantMutableClassGuard is as severe as this rule. The registry reads the Name field as written, so it stays a
-// literal, and every guarded fixture panics if the two differ.
+// classSitesGuard is as severe as this rule. The registry reads the Name field as written, so it stays a literal, and
+// every guarded fixture panics if the two differ.
 const invariantMutableName = "adamic/invariant-mutable"
-
-// invariantMutableClassGuard is the rule that reports a class instance of other type arguments, where this one leaves
-// it.
-const invariantMutableClassGuard = "adamic/nominal-class"
 
 // invariantMutableWalk is how InvariantMutable walks a site, and how another rule asks what it finds there
 // (loosensAClosedBound). Object intersections are this rule's to pair, and no other's (#b9a0wgy).
 var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true}
+
+// invariantMutableSitesOf is the sites of ruleContext's file as InvariantMutable walks them. A rule that asks for this
+// names both that rule and classSitesGuard among its Guards.
+func invariantMutableSitesOf(ruleContext rule.Context, walker *flow.Walker) *classSites {
+	return classSitesOf(ruleContext, walker, invariantMutableName, invariantMutableWalk)
+}
 
 /*
  * InvariantMutable reports a value seen through a wider type at a place that type lets you write (#drbrp8c).
@@ -99,12 +101,12 @@ var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: 
  * `Dog[]` seen as `Animal[]` is still a cat written into the dogs, a TypeError in Node whether the animals are
  * interfaces or classes. Where nominal-class reports the pair itself, a value that is no instance or one with other
  * type arguments, this rule leaves it, so the two rules never report one hole twice. It leaves a pair only while
- * nominal-class finds the site wrong (invariantMutableSites.walk), and otherwise judges it itself: in a union, a
+ * nominal-class finds the site wrong (classSites.walk), and otherwise judges it itself: in a union, a
  * method's return, an object intersection or a spread. A finding there has this rule's severity.
  *
  * Where nominal-class is off for the file, nobody else reports that pair, and where it's less severe than this rule its
  * warning would stand in for this rule's error. So there this rule takes over the pairs nominal-class would report,
- * except in a value made in place (invariantMutableSites.goesInto): it judges the slot holding one, and goes into one
+ * except in a value made in place (classSites.goesInto): it judges the slot holding one, and goes into one
  * as into any object, beside nominal-class's warning if there is one. It reads the private, protected and `#` members
  * too, as Adamic ruled: a method of the class writes another instance's through its parameter, and `animals['held']`
  * reaches a private or protected one from outside. A `#` member only ever reached through `this` runs right and is
@@ -141,7 +143,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 	TypeReach:        rule.TypeReachShapes,
-	Guards:           []string{invariantMutableClassGuard},
+	Guards:           []string{classSitesGuard},
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -228,7 +230,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
  * reports no bound where it doesn't go, so a yes for one in there would leave the site to a rule that says nothing of
  * it.
  */
-func loosensAClosedBound(sites *invariantMutableSites, site flow.Site) bool {
+func loosensAClosedBound(sites *classSites, site flow.Site) bool {
 	_, loosened := sites.walk(site, func(pair flow.Pair) (bool, bool) {
 		return pair.Bound, !pair.MethodParameter && sites.goesInto(pair)
 	})

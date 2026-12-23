@@ -45,7 +45,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	// a line silences this one at the same site too: whoever wrote it said the widening there is meant. That rule
 	// reports a bound inside a class instance only where it takes the pair over from nominal-class, so this rule asks
 	// about that guard as that rule does (invariantMutableSitesOf).
-	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
+	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, classSitesGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil

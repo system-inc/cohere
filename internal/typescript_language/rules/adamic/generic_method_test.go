@@ -182,7 +182,7 @@ func runIndexedAccessWriteBesideBoth(
 	return rule_testing.RunTypedFilesGuarded(test, NoIndexedAccessWrite, files, "Case.ts",
 		rule.Given[rule.NoOptions]{}, rule_testing.Guards{
 			noIndexedAccessWriteGuard: rule_testing.GuardOffHere, noIndexedAccessWriteBoundGuard: setting,
-			invariantMutableClassGuard: classes,
+			classSitesGuard: classes,
 		})
 }
 
