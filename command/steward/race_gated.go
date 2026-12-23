@@ -170,6 +170,11 @@ var raceGated = []raceEntry{
 		reason:    "TestCopiesAskedAtOnceAgree asks for one copy from several goroutines",
 	},
 	{
+		directory: "internal/executable_file",
+		reason: "TestAProgramWrittenWhileOthersForkRunsAtOnce writes and runs programs while other goroutines fork " +
+			"(#xwx60nx)",
+	},
+	{
 		directory: "internal/driver",
 		reason: "TestFormatInParallelLeavesTheRulesToTheSerialPath formats files at once (fix_parallel_test.go). Its " +
 			"-race run is the whole package, which found two real races in three weeks in tests nobody would call " +

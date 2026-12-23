@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/executable_file"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
@@ -490,8 +491,8 @@ func (stage *wholeTreeStage) plan(
 	// comes before the exec prefix, so a prefix word spelling it stays as it is.
 	for place, text := range map[string]string{stage.wholeTreeWrapperPath(false): stage.wholeTreeWrapper(),
 		stage.wholeTreeWrapperPath(true): stage.wholeTreeRaceWrapper()} {
-		if writeError := os.WriteFile(place, []byte(strings.Replace(text, "BINARIES", stage.wholeTreeBinaries(), 1)),
-			0o755); writeError != nil {
+		contents := []byte(strings.Replace(text, "BINARIES", stage.wholeTreeBinaries(), 1))
+		if writeError := executable_file.Write(place, contents, 0o755); writeError != nil {
 			return nil, nil, nil, fmt.Errorf("writing the whole tree readers' wrapper: %w", writeError)
 		}
 	}
@@ -907,8 +908,8 @@ func (stage *wholeTreeStage) writeWholeTreeChildren(
 		}
 	}
 	for tool, script := range stage.wholeTreeTools(reader, race) {
-		if writeError := errors.Join(os.MkdirAll(filepath.Dir(tool), 0o755), os.WriteFile(tool, []byte(script),
-			0o755)); writeError != nil {
+		if writeError := errors.Join(os.MkdirAll(filepath.Dir(tool), 0o755),
+			executable_file.Write(tool, []byte(script), 0o755)); writeError != nil {
 			return writeError
 		}
 	}

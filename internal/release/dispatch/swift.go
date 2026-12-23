@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -19,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/system-inc/cohere/internal/executable_file"
 	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
@@ -442,37 +442,25 @@ func swiftBuildArguments(packageDirectory string, scratchDirectory string) []str
 // under a run already reading it, and that run, seeing an input change, refused its record (#p5ndwqa).
 // Keeping the first is safe because the name is swiftPackageHash's digest of everything that decides the
 // binary, so whatever is already there is the same binary.
+//
+// The binary is started soon after, so it is written with executable_file, which holds every fork in this process while
+// it writes. The source is read whole first, so a fork waits only for about 31 MB to be written, never for the read.
 func copyExecutable(source string, destination string) error {
-	input, openError := os.Open(source)
-	if openError != nil {
-		return openError
+	contents, readError := os.ReadFile(source)
+	if readError != nil {
+		return readError
 	}
-	defer input.Close() // Ignored: the source was only read, so a failed close loses nothing.
-
-	temporary, temporaryFileError := os.CreateTemp(filepath.Dir(destination), filepath.Base(destination)+".partial-*")
-	if temporaryFileError != nil {
-		return temporaryFileError
+	temporary, writeError := executable_file.WriteTemporary(filepath.Dir(destination),
+		filepath.Base(destination)+".partial-*", contents)
+	if writeError != nil {
+		return writeError
 	}
-	// Removed on every path below: once linked, the destination holds its own name for the same file, and
-	// otherwise the partial file is left over.
+	// Once linked, the destination holds its own name for the same file, and otherwise the partial file is left over.
 	// Ignored: on a failure path the error returned is the one that says what went wrong, and a leftover
 	// partial file is never read, only its destination.
-	defer os.Remove(temporary.Name())
+	defer os.Remove(temporary)
 
-	if _, copyError := io.Copy(temporary, input); copyError != nil {
-		// Ignored: the copy failed and its error is the one returned, and the partial file is removed above.
-		temporary.Close()
-		return copyError
-	}
-	if chmodError := temporary.Chmod(0o755); chmodError != nil {
-		// Ignored: the chmod failed and its error is the one returned, and the partial file is removed above.
-		temporary.Close()
-		return chmodError
-	}
-	if closeError := temporary.Close(); closeError != nil {
-		return closeError
-	}
-	linkError := os.Link(temporary.Name(), destination)
+	linkError := os.Link(temporary, destination)
 	if errors.Is(linkError, fs.ErrExist) {
 		// Another process installed the same binary first, and a run may already be reading it.
 		return nil
