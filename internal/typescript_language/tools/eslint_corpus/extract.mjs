@@ -9,9 +9,10 @@
  *
  * `--family` is `core` (the default), `eslint-plugin-react`, `eslint-plugin-react-hooks` or
  * `typescript-eslint`. `--eslint-home` is any directory whose node_modules resolves `eslint`,
- * `@typescript-eslint/parser` and, for a plugin family, the plugin. The tool reads the installed package's
- * version, fetches that version's tests from GitHub once into `--cache` (default: the system's temporary
- * directory), and writes `<out>/<rule>.json` per rule.
+ * `@typescript-eslint/parser` and the family's own package: the plugin, or for core `globals`, at the version
+ * ESLint's package.json asks for, which ESLint's tests take their sets of global names from. The tool reads
+ * the installed package's version, fetches that version's tests from GitHub once into `--cache` (default: the
+ * system's temporary directory), and writes `<out>/<rule>.json` per rule.
  *
  * For typescript-eslint, `--tests-version` reads another version's tests with the installed build: the
  * corpus's rows under an older build's verdicts, which is how testdata/typescript-eslint-corpus's
@@ -47,7 +48,9 @@
  * re-implementing the file's own construction of them: several build rows in loops or through
  * `unIndent`. Rows that configure ESLint globals are flagged, because cohere asks the checker what a
  * name is and has no counterpart for that configuration, and a plugin row's settings and parser options
- * are recorded with it for the same reason.
+ * are recorded with it for the same reason. A row given a browser's globals says so instead, because that
+ * set does have a counterpart: the DOM library, which cohere's replay gives those rows. One that sets names
+ * of its own as well is flagged too.
  *
  * # What a row records
  *
@@ -251,6 +254,8 @@ function coreFamily() {
     if(!existsSync(rulesDirectory)) {
         fetchArchive('eslint/eslint', `refs/tags/v${eslintVersion}`, `eslint-${eslintVersion}`, ['tests']);
     }
+    const globals = homeRequire('globals');
+    const browserNames = Object.keys(globals.browser);
     return {
         version: eslintVersion,
         prefix: '',
@@ -259,7 +264,6 @@ function coreFamily() {
         recordedRuns(ruleName, testPath) {
             const runs = [];
             const RuleTester = recordingRuleTester(runs);
-            const globalsStandIn = new Proxy({}, { get: () => ({}) });
             runModule(readFileSync(testPath, 'utf8'), testPath, function(name) {
                 if(typeof name !== 'string') return {};
                 // Required both as the module itself and as its named export, so the class carries itself
@@ -270,7 +274,7 @@ function coreFamily() {
                 if(name.includes('fixtures/parsers') || name.includes('fixture-parser'))
                     return () => ({ fixtureParser: true });
                 if(name === '@typescript-eslint/parser') return typeScriptParser;
-                if(name === 'globals') return globalsStandIn;
+                if(name === 'globals') return globals;
                 if(name === 'eslint-scope') return eslintRequire('eslint-scope');
                 if(name.startsWith('node:') || ['assert', 'fs', 'path'].includes(name)) return eslintRequire(name);
                 throw new Error(`${ruleName}.js requires ${name}, which this tool does not provide`);
@@ -296,6 +300,8 @@ function coreFamily() {
             // As ESLint's RuleTester serves it, under rule-to-test, so a row's directive naming
             // rule-to-test/<rule> silences it and one naming the core rule configures another instance
             const ruleId = `rule-to-test/${ruleName}`;
+            const rowGlobals = languageOptions.globals ?? {};
+            const isBrowser = browserNames.every((name) => name in rowGlobals);
             return {
                 filename: 'Case.ts',
                 sourceType: languageOptions.sourceType ?? 'module',
@@ -304,7 +310,7 @@ function coreFamily() {
                     plugins: { 'rule-to-test': { rules: { [ruleName]: builtinRules.get(ruleName) } } },
                     languageOptions: {
                         ecmaVersion: 'latest',
-                        globals: languageOptions.globals ?? {},
+                        globals: rowGlobals,
                         parser: typeScriptParser,
                         parserOptions: languageOptions.parserOptions ?? {},
                         sourceType: languageOptions.sourceType ?? 'module',
@@ -314,7 +320,10 @@ function coreFamily() {
                     rules: { [ruleId]: ['error', ...(row.options ?? [])] },
                 },
                 ruleId,
-                usesGlobals: Boolean(row.languageOptions?.globals || base.languageOptions?.globals),
+                usesGlobals: isBrowser
+                    ? Object.entries(rowGlobals).some(([name, access]) => globals.browser[name] !== access)
+                    : Boolean(row.languageOptions?.globals || base.languageOptions?.globals),
+                environment: isBrowser ? 'browser' : undefined,
             };
         },
     };
@@ -624,6 +633,13 @@ function reactHooksFamily() {
 // every `a` used
 const verdictHelperRules = new Set(['use-every-a']);
 
+// Rules whose rows lean on `console`, which upstream's fixtures take from @types/node and the vendored ones,
+// whose types are empty, do not have. Untyped, `console.log()` is an error type rather than void, and ESLint
+// said nothing on 55 of the 57 rows no-confusing-void-expression's authors call invalid. The DOM library
+// declares it as well, and upstream vendors a project with that library, which both linters can build.
+const consoleRules = new Set(['no-confusing-void-expression']);
+const consoleProject = './tsconfig.lib-dom.json';
+
 // typescript-eslint, whose tests are TypeScript run by its own RuleTester against a fixtures directory
 function typeScriptEslintFamily() {
     const pluginPackageDirectory = realpathSync(
@@ -805,6 +821,11 @@ function typeScriptEslintFamily() {
             );
             if(helperRule) return { skipped: `it turns on the tester's helper rule @rule-tester/${helperRule}` };
             const parserOptions = deepMerge(baseLanguage.parserOptions ?? {}, rowLanguage.parserOptions ?? {});
+            // A row that names its own project keeps it
+            if(consoleRules.has(ruleName) && !parserOptions.project) {
+                parserOptions.project = consoleProject;
+                parserOptions.projectService = false;
+            }
             const typed = Boolean(parserOptions.project || parserOptions.projectService);
             const rootDirectory = parserOptions.tsconfigRootDir ?? fixturesDirectory;
             const filename = row.filename ?? (parserOptions.ecmaFeatures?.jsx ? 'react.tsx' : 'file.ts');
@@ -922,6 +943,10 @@ const ruleNames = execFileSync(argumentValues.cohere, ['--rules'], { encoding: '
             : name.startsWith(familyDefinition.prefix) && !name.slice(familyDefinition.prefix.length).includes('/'),
     )
     .map((name) => name.slice(familyDefinition.prefix.length));
+if(ruleNames.length === 0) {
+    // `cohere --rules` answers for the project it is run from, so one of another language has none of these
+    throw new Error(`cohere --rules names no rule of ${family} from ${process.cwd()}: run this from another directory`);
+}
 
 // The authority's verdict on one row, as each finding's message id and source range, the row's source
 // after one pass of its fixes, and each finding's suggestions
@@ -988,6 +1013,7 @@ const summary = {
     skipped: 0,
     skippedFor: {},
     withoutTests: [],
+    mostlySilent: [],
     unreadable: [],
 };
 for(const ruleName of ruleNames) {
@@ -1008,6 +1034,7 @@ for(const ruleName of ruleNames) {
     }
     // One row per line, so a re-extract reads as a diff of the rows that changed
     const vendoredRows = [];
+    const invalidRows = [];
     const fixable = Boolean(familyDefinition.meta(ruleName)?.fixable);
     for(const { row, base, runRule } of familyDefinition.rows(ruleName, runs)) {
         if(row.code.length > largestVendoredRow) {
@@ -1036,6 +1063,7 @@ for(const ruleName of ruleNames) {
         if(input.sourceType && input.sourceType !== 'module') vendored.sourceType = input.sourceType;
         if(input.parserOptions) vendored.parserOptions = input.parserOptions;
         if(input.usesGlobals) vendored.usesGlobals = true;
+        if(input.environment) vendored.environment = input.environment;
         if(verdict.skipped) {
             vendored.skipped = verdict.skipped;
             summary.skipped += 1;
@@ -1048,9 +1076,19 @@ for(const ruleName of ruleNames) {
             if(verdict.findings.some((finding) => finding.suggestions.length > 0)) {
                 vendored.suggestions = verdict.findings.map((finding) => finding.suggestions);
             }
+            // A test's `errors` is its list of findings, or how many there are
+            if(row.errors?.length > 0 || row.errors > 0) invalidRows.push(vendored);
             summary.replayed += 1;
         }
         vendoredRows.push(vendored);
+    }
+    // A row ESLint's own test calls invalid and ESLint says nothing on leans on something the replay leaves
+    // out, a package's types for one. When most of a rule's do, the recording lacks what the rule looks for,
+    // and a port that never reported would agree with it, so the rule is not written.
+    const silent = invalidRows.filter((row) => row.eslint.length === 0).length;
+    if(silent > invalidRows.length / 2) {
+        summary.mostlySilent.push(`${ruleName}: silent on ${silent} of its ${invalidRows.length} invalid rows`);
+        continue;
     }
     const modeKeys = matrixRules[family]?.[ruleName];
     writeFileSync(
@@ -1063,4 +1101,4 @@ for(const ruleName of ruleNames) {
     summary.rows += vendoredRows.length;
 }
 console.log(JSON.stringify(summary, null, 1));
-if(summary.unreadable.length > 0) process.exitCode = 1;
+if(summary.unreadable.length > 0 || summary.mostlySilent.length > 0) process.exitCode = 1;

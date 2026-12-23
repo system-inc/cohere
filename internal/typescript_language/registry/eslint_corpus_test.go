@@ -89,6 +89,10 @@ type eslintCorpus struct {
 	// proven instead
 	withoutRows map[string]string
 
+	// gapReasons says why a known gap is one, by rule and row key, for the rows whose list cannot: what the
+	// row needs that its program lacks, the rule's comment that chose it, or the task that will close it
+	gapReasons map[string]map[string]string
+
 	// upstreamChangesFile lists the known gaps that are upstream's changes since an older version, or is
 	// empty for a corpus at the version its ports were measured against
 	upstreamChangesFile string
@@ -112,6 +116,24 @@ var eslintCorpora = []eslintCorpus{
 		gapsFile:        "testdata/eslint-corpus/known-gaps.json",
 		rowCount:        18588,
 		defaultFilename: "Case.ts",
+		gapReasons: map[string]map[string]string{
+			"no-global-assign": {
+				"7ccd679e7386": "`onload` is a global a page may set, and cohere reports it (#h4cwj2k)",
+			},
+			"no-implicit-globals": {
+				"94eda3495984": "`window` is read-only, a message NoImplicitGlobals' comment declines (#h4cwj2k)",
+			},
+			"no-implied-eval": {
+				"3a993ab1da58": "a constant's value, which NoImpliedEval's comment says the rule does not work out",
+				"e3d63ab71bc4": "a call's value, which NoImpliedEval's comment says the rule does not work out",
+				"6592839c63fd": "`execScript` is declared by no TypeScript library",
+				"e0d8fd9f5a45": "`global` is Node's, and the row's program has no Node types",
+				"fc9dff5ecb40": "`global` is Node's, and the row's program has no Node types",
+			},
+			"no-restricted-globals": {
+				"4c1473e747f6": "`myGlobal` is declared by the row's ESLint globals and by nothing else",
+			},
+		},
 	},
 	{
 		name:            "eslint-plugin-react-7.37.5",
@@ -208,10 +230,15 @@ type eslintCorpusRow struct {
 	// through the harness's script form, and a corpus with a fixture project runs it as a script too, since
 	// that project detects modules by their imports and exports.
 	SourceType string `json:"sourceType"`
+
+	// Environment is `browser` for a row the authority ran with a browser's globals declared, which are the
+	// names the DOM library declares, so the row runs with that library (corpusProgram.run). Empty for any
+	// other row.
+	Environment string `json:"environment"`
 }
 
-// key names a row by its code and options, and by its file, project, settings, parser options and source type
-// where it has any, so the gaps list survives a re-extract that reorders rows and two runs of one code stay
+// key names a row by its code and options, and by its file, project, settings, parser options, source type and
+// environment where it has any, so the gaps list survives a re-extract that reorders rows and two runs of one code stay
 // apart
 func (row eslintCorpusRow) key() string {
 	if row.Key != "" {
@@ -224,6 +251,9 @@ func (row eslintCorpusRow) key() string {
 	// Appended only where set, so a module row keeps the key it had before source types were recorded
 	if row.SourceType != "" {
 		extras = append(extras, row.SourceType)
+	}
+	if row.Environment != "" {
+		extras = append(extras, row.Environment)
 	}
 	if slices.ContainsFunc(extras, func(extra string) bool { return extra != "" }) {
 		identity += "\x00" + strings.Join(extras, "\x00")
@@ -721,6 +751,13 @@ func replayEsLintCorpus(test *testing.T, corpus eslintCorpus, registrations map[
 	for name := range knownGaps {
 		if _, hasRows := rowsByRule[name]; !hasRows {
 			test.Errorf("%s lists %s, which has no vendored rows", corpus.gapsFile, name)
+		}
+	}
+	for name, reasons := range corpus.gapReasons {
+		for key := range reasons {
+			if _, isGap := knownGaps[name][key]; !isGap {
+				test.Errorf("%s gives a reason for %s's row %s, which is not a known gap", corpus.name, name, key)
+			}
 		}
 	}
 	for name := range corpus.withoutRows {
