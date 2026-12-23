@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,79 +128,78 @@ func itoa(value int) string {
 // The temp file must be created beside the target rather than in the system temp directory. A
 // rename across filesystems is not atomic (it degrades to copy-and-delete), so a temp file on
 // another device silently removes the guarantee this function exists to provide.
+//
+// The target's name is as long as a file name may be, so the longer temp name built from it is refused
+// wherever it is created, and the error names the path the write tried. That shows where the temp file
+// goes without having to catch it there. A folder that refuses new files would not do: root and Windows
+// create files in it anyway.
+//
+// Confirmed to fail: a write straight to the target succeeds, and a temp file in os.TempDir is named by
+// the error in that folder.
 func TestTemporaryFileIsCreatedBesideTheTarget(test *testing.T) {
 	test.Parallel()
-	directory := test.TempDir()
+	// The error names the real path, so every symbolic link above the folder is resolved here too.
+	directory, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
 	nested := filepath.Join(directory, "nested")
 	if createDirectoryError := os.Mkdir(nested, 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	fileName := filepath.Join(nested, "target.ts")
-
-	if writeError := os.WriteFile(fileName, []byte("const a = 1;\n"), 0o644); writeError != nil {
+	// 255 characters, the longest name the usual file systems of Linux, macOS and Windows hold.
+	longestName := strings.Repeat("a", 252) + ".ts"
+	fileName := filepath.Join(nested, longestName)
+	original := "const a = 1;\n"
+	if writeError := os.WriteFile(fileName, []byte(original), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 
-	// Watch the directory during the write by racing a reader that records what it sees.
-	seen := map[string]bool{}
-	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			entries, readDirectoryError := os.ReadDir(nested)
-			if readDirectoryError != nil {
-				continue
-			}
-			for _, entry := range entries {
-				seen[entry.Name()] = true
-			}
-		}
-	}()
-
-	for range 200 {
-		if writeAtomicallyError := WriteAtomically(
-			rootOf(test, fileName),
-			fileName,
-			"const a = 2;\n",
-		); writeAtomicallyError != nil {
-			close(stop)
-			<-done
-			test.Fatal(writeAtomicallyError)
-		}
-		if writeAtomicallyError := WriteAtomically(
-			rootOf(test, fileName),
-			fileName,
-			"const a = 1;\n",
-		); writeAtomicallyError != nil {
-			close(stop)
-			<-done
-			test.Fatal(writeAtomicallyError)
-		}
+	writeAtomicallyError := WriteAtomically(rootOf(test, fileName), fileName, "const a = 2;\n")
+	if writeAtomicallyError == nil {
+		test.Fatal("the write succeeded though its temp file's name is too long, so no temp file was beside the target")
 	}
-	close(stop)
-	<-done
-
-	sawTemporary := false
-	for name := range seen {
-		if strings.HasPrefix(name, ".target.ts.cohere-") {
-			sawTemporary = true
-		}
+	var pathError *os.PathError
+	if !errors.As(writeAtomicallyError, &pathError) {
+		test.Fatalf("the write failed somewhere other than creating its temp file: %v", writeAtomicallyError)
 	}
-	if !sawTemporary {
-		test.Fatalf(
-			"no temp file was ever observed beside the target; writes may not be going through temp+rename (saw: %v)",
-			keysOf(seen),
-		)
+	if filepath.Dir(pathError.Path) != nested ||
+		!strings.HasPrefix(filepath.Base(pathError.Path), "."+longestName+".cohere-") {
+		test.Fatalf("the temp file was not created beside the target in %s: %v", nested, writeAtomicallyError)
+	}
+	contents, readError := os.ReadFile(fileName)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if string(contents) != original {
+		test.Fatalf("a write that failed changed the target to %q", contents)
+	}
+}
+
+// A write that succeeds leaves the target with its new text and no temp file beside it.
+func TestNoTemporaryFileSurvivesAWrite(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	fileName := filepath.Join(directory, "target.ts")
+	if writeError := os.WriteFile(fileName, []byte("const a = 1;\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if writeAtomicallyError := WriteAtomically(
+		rootOf(test, fileName),
+		fileName,
+		"const a = 2;\n",
+	); writeAtomicallyError != nil {
+		test.Fatal(writeAtomicallyError)
 	}
 
-	// And none may survive.
-	entries, readDirectoryError := os.ReadDir(nested)
+	contents, readError := os.ReadFile(fileName)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if string(contents) != "const a = 2;\n" {
+		test.Fatalf("the target holds %q after the write", contents)
+	}
+	entries, readDirectoryError := os.ReadDir(directory)
 	if readDirectoryError != nil {
 		test.Fatal(readDirectoryError)
 	}
@@ -208,14 +208,6 @@ func TestTemporaryFileIsCreatedBesideTheTarget(test *testing.T) {
 			test.Fatalf("a temp file survived the write: %s", entry.Name())
 		}
 	}
-}
-
-func keysOf(set map[string]bool) []string {
-	names := make([]string, 0, len(set))
-	for name := range set {
-		names = append(names, name)
-	}
-	return names
 }
 
 // A write into a directory that does not exist must fail loudly rather than silently doing nothing.
