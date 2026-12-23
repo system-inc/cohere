@@ -27,6 +27,8 @@ struct PlatformPackageTypesPhase {
     /* The toolchain `swift --version` named; an unknown one never reuses a check, as for a package. */
     let toolchain: String
     let runner: ProcessRunner
+    /* The files of targets the platform never builds, which the check holds to what the build server lists (`TypesPhase`). */
+    var filesNotBuilt: [FileSet.OwnedFile] = []
 
     /* A platform as SwiftPM names it, to the SDK its device uses (`XcodeTypesPhase.platforms` names its destination). */
     static let sdkRoots = ["ios": "iphoneos", "tvos": "appletvos", "watchos": "watchos", "visionos": "xros"]
@@ -45,6 +47,11 @@ struct PlatformPackageTypesPhase {
     /* Whether the package's platforms leave out macOS: it names some, and macOS is not one of them. */
     static func leavesOutHost(_ package: PackageModel) -> Bool {
         !package.platforms.isEmpty && !package.platforms.contains("macos")
+    }
+
+    /* The platform a package is checked for, as SwiftPM names it, or nil when it is checked for none. */
+    static func platformChecked(_ package: PackageModel) -> String? {
+        leavesOutHost(package) ? package.platforms.first { sdkRoots[$0] != nil } : "macos"
     }
 
     /* The first platform the package names that cohere-swift checks for, or nil when it names none. */
@@ -79,7 +86,7 @@ struct PlatformPackageTypesPhase {
                 start: start,
             )
         }
-        var result = try TypesPhase(
+        var phase = TypesPhase(
             package: package,
             files: files,
             scratchPath: scratchPath,
@@ -88,7 +95,8 @@ struct PlatformPackageTypesPhase {
             runner: runner,
             platform: TypesPhase.Platform(triple: destination.triple, sdk: sdkPath),
         )
-        .run()
+        phase.filesNotBuilt = filesNotBuilt
+        var result = try phase.run()
         result.record.build =
             "for \(destination.platform), the first platform the package names, since it names no macOS: \(result.record.build)"
         return result
