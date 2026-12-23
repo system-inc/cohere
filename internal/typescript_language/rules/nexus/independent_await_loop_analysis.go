@@ -129,7 +129,8 @@ func (analysis *independentAwaitLoopAnalysis) awaitsTheItemItself(operand *ast.N
 			return false
 		}
 		initializer := analysis.loop.AsForInOrOfStatement().Initializer
-		for _, declaration := range symbol.Declarations() {
+		// A global another script declares can sit at the same offsets there, and is no binding of this loop's.
+		for _, declaration := range rule.DeclarationsIn(analysis.ruleContext.SourceFile, symbol) {
 			if declaration.Pos() >= initializer.Pos() && declaration.End() <= initializer.End() {
 				return true
 			}

@@ -40,6 +40,7 @@ var shapesClaimRows = slices.Concat(
 	coreShapesClaimRows,
 	nexusShapesClaimRows,
 	nexusFingerprintedShapesClaimRows,
+	nexusLoopShapesClaimRows,
 	reactShapesClaimRows,
 	structureShapesClaimRows,
 	typescriptShapesClaimRows,
