@@ -7,6 +7,7 @@ import (
 	utilsreact "github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // messageGlobalReassignmentId is the finding's id, and messageGlobalReassignmentReason is
@@ -154,8 +155,9 @@ const messageGlobalReassignmentReason = "Render has to be able to run at any tim
 // report, it takes the **whole function** silent, control included. That is a lowering failure
 // rather than a decision, so it is reproduced here as silence on the write without reproducing the
 // whole-function bailout. Recorded as a stated divergence rather than smoothed over: a file with an
-// undeclared for-of loop variable and a separate global write reports here and not upstream. A target
-// inside a cast is the same lowering failure, and is answered the same way.
+// undeclared for-of loop variable and a separate global write reports here and not upstream. React
+// compiles no function that writes through a cast either, so it reports nothing there, and that write is
+// answered the same way.
 //
 // A property write is not this rule at all. `wat.test = 1` on a module-scope `wat` reports under
 // React's **immutability** rule with a different message ("This value cannot be modified"), which
@@ -317,7 +319,7 @@ var Globals = rule.Rule[CompilerRuleOptions]{
 // See the table on the rule for the full result set.
 func isGlobalStoreTarget(identifier *ast.Node) bool {
 	parent := utilsreact.SkipParenthesesUpward(identifier)
-	if parent == nil {
+	if parent == nil || isWrittenThroughACast(identifier) {
 		return false
 	}
 
@@ -352,12 +354,6 @@ func isGlobalStoreTarget(identifier *ast.Node) bool {
 		// decision about the write. Reproduced here as silence on the write alone; the divergence
 		// is stated on the rule.
 		return false
-
-	case ast.KindAsExpression, ast.KindTypeAssertionExpression, ast.KindSatisfiesExpression,
-		ast.KindNonNullExpression:
-		// `(g as T) = 1`, `(<T>g) = 1`, `(g satisfies T) = 1` and `g! = 1`, alone or in a pattern. Upstream can't
-		// lower a wrapped target either, and takes the whole function silent, so this is the loop head's answer.
-		return false
 	}
 
 	// A destructuring assignment target reaches here through the literal that spells it, because a
@@ -366,6 +362,24 @@ func isGlobalStoreTarget(identifier *ast.Node) bool {
 	// to the assignment is the test: if `WritesToBinding` said yes and the shape is not one of the
 	// non-reporting kinds above, it is a store.
 	return true
+}
+
+// isWrittenThroughACast reports whether a written name reaches its write through `as`, `<T>`, `satisfies`
+// or `!`, around the name itself or around the pattern it sits in. React compiles no function that writes
+// through one, so it reports nothing there. structure/react-component-no-compiler-bailout reports the
+// function instead, for the memoization it loses.
+func isWrittenThroughACast(identifier *ast.Node) bool {
+	current := identifier
+	// A default's `=` in a pattern is a write that is itself written, by the assignment around it.
+	for write := type_checking.WriteOf(current); write != nil; write = type_checking.WriteOf(current) {
+		for current != write {
+			current = current.Parent
+			if ast.IsOuterExpression(current, ast.OEKAssertions) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isGlobalStoreOperator reports whether an assignment operator lowers to a global store.

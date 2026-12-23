@@ -514,6 +514,19 @@ func globalsSilentCases() []globalsCase {
 			name:   "destructuringWriteThroughACast",
 			source: "let g: unknown = 0;\nfunction Component() {\n  [(g as unknown)] = [1];\n  return <div />;\n}\n",
 		},
+		// TypeScript refuses an assertion around a whole pattern, and upstream bails on it all the same
+		{
+			name:   "destructuringWriteInsideAnAssertedPattern",
+			source: "let g: unknown = 0;\nfunction Component() {\n  [g]! = [1];\n  return <div />;\n}\n",
+		},
+		{
+			name:   "propertyWriteInsideAnAssertedPattern",
+			source: "let g: unknown = 0;\nfunction Component() {\n  [{ k: g }]! = [{ k: 1 }];\n  return <div />;\n}\n",
+		},
+		{
+			name:   "defaultedWriteInsideAnAssertedPattern",
+			source: "let g: unknown = 0;\nfunction Component() {\n  [g = 5]! = [];\n  return <div />;\n}\n",
+		},
 		// a declaration is not an assignment
 		{
 			name:   "forOfHeadWithDeclaration",
