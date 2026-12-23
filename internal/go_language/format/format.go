@@ -584,8 +584,8 @@ func stage(root write_root.WriteRoot, file string, rewrite Rewrite) (stagedFile,
 
 // awaits is whether a staged file's target still holds the bytes its new contents were made from, so it waits to be
 // written. It is false with no error for one that holds the new contents already: another run over the same tree wrote
-// them first. Any other target changed, and the error is the *ChangedFileError naming it, or why it could not be read. A
-// target removed since is one that changed: putting the new contents there would bring back a file somebody deleted.
+// them first. Any other target changed, and the error is the *ChangedFileError naming it, or why it could not be read.
+// A target removed since is one that changed: putting the new contents there would bring back a file somebody deleted.
 func awaits(staged stagedFile) (bool, error) {
 	held, readError := os.ReadFile(staged.target)
 	switch {
