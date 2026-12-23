@@ -178,8 +178,9 @@ func TestCorrectnessNoDateReportsTheNameDate(test *testing.T) {
 		{name: "Date.parse", source: "export const read = Date.parse('2026-01-16T09:00:00Z');\n",
 			wantIds: []string{noDateValue}},
 		{name: "Date.UTC", source: "export const read = Date.UTC(2026, 0, 16);\n", wantIds: []string{noDateValue}},
-		{name: "instanceof Date", source: "export function isDate(value: unknown): boolean {\n" +
-			"    return value instanceof Date;\n}\n", wantIds: []string{noDateValue}},
+		{name: "instanceof Date of a value declared one", source: "export function isDate(value: Date | string): " +
+			"boolean {\n    return value instanceof Date;\n}\n",
+			wantIds: []string{noDateType, noDateHeld, noDateValue}},
 		{name: "extends Date", source: "export class Stamp extends Date {}\n", wantIds: []string{noDateValue}},
 		{name: "Date handed on as a value", source: "export const makers = [Date];\n",
 			wantIds: []string{noDateValue}},

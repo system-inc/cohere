@@ -71,12 +71,14 @@ var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
 // no `toDate` nothing makes one, and the messages say so rather than name it.
 //
 //	invalid: export function stamp(at: Date): string { ... }               (`Date` as a type)
-//	invalid: const isDate = value instanceof Date;                          (`Date` as a value)
+//	invalid: const makers = [Date];                                         (`Date` as a value)
 //	invalid: const uploadedAt = object.uploaded;                            (a library's Date held)
 //	invalid: const parts = formatter.formatToParts(createdAt);              (a Date held, handed on)
 //	invalid: const date = renewedAt.toDate();                               (toDate's Date kept)
 //	valid:   const uploadedAt = Instant.fromDate(object.uploaded);
 //	valid:   const parts = formatter.formatToParts(createdAt.toDate());
+//	valid:   if(value instanceof Date) { return value.toISOString(); }      (`value: unknown`, asked)
+//	valid:   type KeyType<Value> = Value extends Date | RegExp ? 'Whole' : keyof Value;
 //
 // # What it reports
 //
@@ -85,8 +87,9 @@ var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
 //   - The name `Date` written in our code, wherever it resolves to the global Date: the symbol the name resolves to
 //     with no scope around it, declared only in declaration files, so a local class named Date is someone else's.
 //     Written as a type, an annotation, a type argument, `Date[]` or `typeof Date`, it is reported as one (dateType),
-//     and anywhere else, `new Date(...)` of any arity, `Date.now()`, `Date.parse`, `Date.UTC`, `instanceof Date`,
-//     `extends Date`, Date handed on as a value, bare or through `globalThis`, as a value (dateValue).
+//     and anywhere else, `new Date(...)` of any arity, `Date.now()`, `Date.parse`, `Date.UTC`, a class that extends
+//     Date, Date handed on as a value, bare or through `globalThis`, as a value (dateValue). Where something is only
+//     asked against it, it is left alone (below).
 //   - Every expression that makes a value whose type, by the checker, is the global Date, or a union or intersection
 //     with it, or a class or interface that extends it (dateHeld): a name, a member or element read, a call, a `new`
 //     of anything but Date, an `await` and a tagged template. A choice between values, `?:`, `??` or `||`, is not
@@ -98,9 +101,30 @@ var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
 // slip through every generic function, `first(libraryDates)` or `libraryDates.map(...)`, so each use is judged where
 // it stands. Those findings go as the Dates they read become Instants.
 //
+// # Asking is not holding
+//
+// Code that must handle any value asks whether one is a Date, and neither makes one nor keeps one, so what only asks is
+// left alone (askedDate):
+//
+//   - `value instanceof Date`, kept in a const or not, where the value's declared type could be anything and names no
+//     Date: `unknown`, `any`, `object`, or a type parameter whose constraint is no Date.
+//   - A member read or called on that value where it is a Date because it was asked, `value.toISOString()`: a name the
+//     checker says is a Date there, with the question answered yes on every way to it, through `&&`, `||`, `?:`, `if`,
+//     an `if` before it that leaves, or a const the answer was kept in.
+//   - `Value extends Date` in a conditional type, alone or in a union, and Date in a module's own alias that is used
+//     for that alone: declared at its top, not exported, and every reference the `extends` of a conditional type.
+//
+// Everything else about such a value is judged as before. One declared a Date, or a union with one, is reported however
+// it is asked, and a value asked is reported once it is kept, returned, handed on or changed. So is one whose way to
+// being a Date can't be followed: a property's value, a name something in the file writes, a `var`, a `catch`'s error,
+// one narrowed by a predicate of the project's own, and one cast to `unknown` to be asked. A Date handed to a parameter
+// or an array typed `unknown` is reported where it is handed over, if it is named there, and not where it is asked. The
+// branches of a conditional type and the type it asks about are judged as any type is, and so are Date inside another
+// type, `Value extends Date[]`, and an exported alias, which another file may read.
+//
 // # The two edges
 //
-// A Date-typed value is left alone in exactly two places:
+// A Date-typed value nobody asked is left alone in exactly two places:
 //
 //   - In: the direct argument of `Instant.fromDate`, inside parentheses or a non-null assertion at most. The call is
 //     known by the symbol its callee resolves to, a member named fromDate declared in Instant's module, where

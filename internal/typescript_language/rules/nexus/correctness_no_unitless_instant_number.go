@@ -94,6 +94,7 @@ var unitlessInstantUncheckedOperators = map[ast.Kind]bool{
 //	valid:   const renewedAtInMilliseconds = renewedAt.toMillisecondsSinceUnixEpoch();
 //	valid:   const total = price.valueOf();
 //	valid:   const stamp = stopwatch.getTime();
+//	valid:   if(value instanceof Date) { return value.getTime(); }   (`value: unknown`, asked)
 //
 // # What it reports
 //
@@ -109,6 +110,13 @@ var unitlessInstantUncheckedOperators = map[ast.Kind]bool{
 // instant when every member is, so a `Date | number` may be no instant and is left alone, a type parameter when its
 // constraint is, an intersection when one of its parts is, and a class or an interface when it is Date or extends it.
 // `valueOf()` on a number, a string or anything else that isn't an instant is left alone.
+//
+// # A value only asked
+//
+// `value.getTime()` is left alone where `value` could be anything and is a Date only because `value instanceof Date`
+// was asked and answered yes on every way to the read, as nexus/correctness-no-date leaves it alone (askedDate). Code
+// that compares or prints any value holds no instant of ours, so it has none to read through Instant. A value declared
+// a Date is reported however it is asked, and so are `Number(value)` and `+value`, which hand the value on.
 //
 // # An Instant as a number
 //
@@ -175,20 +183,21 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 		if !judgment.judgesProgram() {
 			return nil
 		}
+		asked := newAskedDate(ruleContext, newGlobalDate(ruleContext))
 		return rule.Listeners{
 			ast.KindPropertyAccessExpression: func(node *ast.Node) {
 				name := node.Name()
 				if name.Kind != ast.KindIdentifier || !unitlessInstantNumberMethods[name.Text()] {
 					return
 				}
-				unitlessInstantNumberCheckRead(judgment, node, name.Text())
+				unitlessInstantNumberCheckRead(judgment, asked, node, name.Text())
 			},
 			ast.KindElementAccessExpression: func(node *ast.Node) {
 				key := ast.SkipParentheses(node.AsElementAccessExpression().ArgumentExpression)
 				if key == nil || !ast.IsStringLiteralLike(key) || !unitlessInstantNumberMethods[key.Text()] {
 					return
 				}
-				unitlessInstantNumberCheckRead(judgment, node, key.Text())
+				unitlessInstantNumberCheckRead(judgment, asked, node, key.Text())
 			},
 			ast.KindCallExpression: func(node *ast.Node) {
 				unitlessInstantNumberCheckNumberCall(judgment, node)
@@ -210,13 +219,19 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 
 // unitlessInstantNumberCheckRead reports a read of member, `getTime` or `valueOf`, off an instant through access, on
 // the call that calls it where one does, so the finding spans what reads the number, and on the access where the
-// member is taken uncalled. A write to the member is left alone, and so is an Instant of nexus's class, whose
-// `valueOf` is every object's and answers the instant itself.
-func unitlessInstantNumberCheckRead(judgment *timeValueJudgment, access *ast.Node, member string) {
+// member is taken uncalled. A write to the member is left alone, and so are an Instant of nexus's class, whose
+// `valueOf` is every object's and answers the instant itself, and a value that is a Date only because it was asked.
+func unitlessInstantNumberCheckRead(
+	judgment *timeValueJudgment,
+	asked *askedDate,
+	access *ast.Node,
+	member string,
+) {
 	if ast.IsAssignmentTarget(access) {
 		return
 	}
-	if kinds := judgment.kindsOf(access.Expression()); kinds == 0 || kinds&timeKindInstant != 0 {
+	if kinds := judgment.kindsOf(access.Expression()); kinds == 0 || kinds&timeKindInstant != 0 ||
+		asked.isReadOfAsked(passedOn(access.Expression())) {
 		return
 	}
 	parent := access.Parent
