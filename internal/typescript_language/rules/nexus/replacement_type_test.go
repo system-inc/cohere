@@ -41,6 +41,19 @@ func instantProgram(instant string, subject string, source string) map[string]st
 	return instantFiles(subject, source, map[string]string{instantCapabilityFile: instant})
 }
 
+// expectNoRewrite holds findings to offering no rewrite at all, neither a fix nor a suggestion. A rewrite that changes
+// a value's type is a suggestion (reportReplacement), so a finding with no fix may still write what a test says it
+// must not.
+func expectNoRewrite(test *testing.T, findings []rule.Diagnostic) {
+	test.Helper()
+	for index, finding := range findings {
+		if len(finding.Fixes) != 0 || len(finding.Suggestions) != 0 {
+			test.Errorf("finding %d, %s, offers a rewrite: fixes %+v, suggestions %+v", index, finding.Message.Id,
+				finding.Fixes, finding.Suggestions)
+		}
+	}
+}
+
 // expectSuggestedAlone runs the rule over files and holds its one finding, `instant`, to no fix and one suggestion,
 // which is returned with the source it writes. The fix pass, driven as a run with fixes on drives it, must leave the
 // subject as it was.

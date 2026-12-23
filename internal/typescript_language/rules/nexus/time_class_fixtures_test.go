@@ -202,11 +202,7 @@ func runTimeClassCases(test *testing.T, subject rule.Rule[rule.NoOptions], cases
 					return
 				}
 				rule_testing.ExpectFindings(test, result, classCase.wantIds...)
-				for index, diagnostic := range result.Diagnostics {
-					if len(diagnostic.Fixes) != 0 {
-						test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-					}
-				}
+				expectNoRewrite(test, result.Diagnostics)
 			})
 		}
 	}

@@ -318,11 +318,7 @@ func TestCorrectnessRequireRandomReportsWithNoFix(test *testing.T) {
 			files := randomFiles(unfixedCase.subject, unfixedCase.source, nil)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, unfixedCase.subject)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 0 {
-					test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
-				}
-			}
+			expectNoRewrite(test, result.Diagnostics)
 			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] != len(unfixedCase.wantIds) {
 				test.Fatalf("want the note %q on every finding, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -438,9 +434,7 @@ func TestCorrectnessRequireRandomReadsNodesGlobals(test *testing.T) {
 	files["tsconfig.json"] = strings.Replace(randomTsconfig, `["ES2022", "DOM"]`, `["ES2022"]`, 1)
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomSubject)
 	rule_testing.ExpectFindings(test, result, "getRandomValues", "randomUuid")
-	if len(result.Diagnostics[0].Fixes) != 0 {
-		test.Fatalf("getRandomValues carries a fix: %+v", result.Diagnostics[0].Fixes)
-	}
+	expectNoRewrite(test, result.Diagnostics[:1])
 	want := randomImport + "export function name(bytes: Uint8Array<ArrayBuffer>): string {\n" +
 		"    crypto.getRandomValues(bytes);\n    return Random.uuid();\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)

@@ -314,9 +314,7 @@ func TestCapabilityFixDeclinesTheImportInACommonJsFile(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, "log")
 			note := result.Notes["no fix: a CommonJS file by its extension"]
 			if formatCase.declined {
-				if len(result.Diagnostics[0].Fixes) != 0 {
-					test.Errorf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
-				}
+				expectNoRewrite(test, result.Diagnostics)
 				if note != 1 {
 					test.Errorf("want the note on the finding, got notes %v", result.Notes)
 				}
@@ -355,9 +353,7 @@ func TestCapabilityFixDeclinesTheImportInACommonJsFileForEveryCapability(test *t
 	files["tsconfig.json"] = strings.Replace(environmentVariableTsconfig, `"**/*.ts"`, `"**/*.ts", "**/*.cts"`, 1)
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireEnvironmentVariable, files, subject)
 	rule_testing.ExpectFindings(test, result, "environmentVariable")
-	if len(result.Diagnostics[0].Fixes) != 0 {
-		test.Errorf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
-	}
+	expectNoRewrite(test, result.Diagnostics)
 	if result.Notes["no fix: a CommonJS file by its extension"] != 1 {
 		test.Errorf("want the note on the finding, got notes %v", result.Notes)
 	}
