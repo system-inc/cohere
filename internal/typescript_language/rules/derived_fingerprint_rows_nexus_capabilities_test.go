@@ -13,11 +13,13 @@ const fingerprintRowNodeGlobals = "declare const process: { cwd(): string; exit(
 // The files the raw JSON and narrow catch rows share: nexus's modules, the bug check one of them declares, and a file
 // each rule reports.
 const (
-	fingerprintRowJson       = "libraries/nexus/source/serialization/Json.ts"
-	fingerprintRowParsesJson = "export const order: unknown = JSON.parse('{}');\n"
-	fingerprintRowBug        = "libraries/nexus/source/errors/Bug.ts"
-	fingerprintRowChecksBugs = "export function rethrowIfBug(error: unknown): void {\n    void error;\n}\n"
-	fingerprintRowCatchesAll = "export function read(load: () => string): string {\n" +
+	fingerprintRowJson              = "libraries/nexus/source/serialization/Json.ts"
+	fingerprintRowParsesJson        = "export const order: unknown = JSON.parse('{}');\n"
+	fingerprintRowNativeJson        = "libraries/nexus/source/serialization/NativeJson.ts"
+	fingerprintRowExportsNativeJson = "export declare const NativeJson: { parse(text: string): unknown };\n"
+	fingerprintRowBug               = "libraries/nexus/source/errors/Bug.ts"
+	fingerprintRowChecksBugs        = "export function rethrowIfBug(error: unknown): void {\n    void error;\n}\n"
+	fingerprintRowCatchesAll        = "export function read(load: () => string): string {\n" +
 		"    try {\n        return load();\n    } catch {\n        return '';\n    }\n}\n"
 )
 
@@ -321,6 +323,64 @@ var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities
 		judged: "source/orders/Orders.ts",
 		source: fingerprintRowParsesJson,
 		edit:   writing(fingerprintRowJson, "export declare const Json: object;\n"),
+	},
+	{
+		// A file with no alias import is told about raw JSON's home only where there is one.
+		rule:   "nexus/correctness-no-raw-json",
+		data:   "raw JSON's home, once it's there",
+		files:  map[string]string{fingerprintRowJson: "export declare const Json: object;\n"},
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowParsesJson,
+		edit:   writing(fingerprintRowNativeJson, fingerprintRowExportsNativeJson),
+	},
+	{
+		rule: "nexus/correctness-no-raw-json",
+		data: "raw JSON's home, once it's gone",
+		files: map[string]string{
+			fingerprintRowJson:       "export declare const Json: object;\n",
+			fingerprintRowNativeJson: fingerprintRowExportsNativeJson,
+		},
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowParsesJson,
+		edit:   removing(fingerprintRowNativeJson),
+	},
+	{
+		// The home is right in a file Json loads, and an import of types alone loads nothing.
+		rule: "nexus/correctness-no-raw-json",
+		data: "whether Json loads the judged file",
+		files: map[string]string{
+			fingerprintRowJson: "import type { order } from './Canonical';\nexport declare const Json: object;\n" +
+				"export type Order = typeof order;\n",
+			fingerprintRowNativeJson: fingerprintRowExportsNativeJson,
+		},
+		judged: "libraries/nexus/source/serialization/Canonical.ts",
+		source: fingerprintRowParsesJson,
+		edit: writing(fingerprintRowJson, "import { order } from './Canonical';\nexport declare const Json: object;\n"+
+			"export type Order = typeof order;\n"),
+	},
+	{
+		rule: "nexus/correctness-no-raw-json",
+		data: "whether a file Json loads loads the judged one",
+		files: map[string]string{
+			fingerprintRowJson: "import './Between';\nexport declare const Json: object;\n",
+			"libraries/nexus/source/serialization/Between.ts": "export const between = 1;\n",
+			fingerprintRowNativeJson:                          fingerprintRowExportsNativeJson,
+		},
+		judged: "libraries/nexus/source/serialization/Canonical.ts",
+		source: fingerprintRowParsesJson,
+		edit: writing("libraries/nexus/source/serialization/Between.ts",
+			"import './Canonical';\nexport const between = 1;\n"),
+	},
+	{
+		// An import of the home resolves only once it's there, and then the file could have imported Json.
+		rule:   "nexus/correctness-no-raw-json",
+		data:   "raw JSON's home, imported by the judged file",
+		files:  map[string]string{fingerprintRowJson: "export declare const Json: object;\n"},
+		judged: "source/orders/Orders.ts",
+		source: "import { NativeJson } from '@nexus/source/serialization/NativeJson';\n" +
+			"export const native = NativeJson;\n",
+		edit:       writing(fingerprintRowNativeJson, fingerprintRowExportsNativeJson),
+		movesTypes: true,
 	},
 	{
 		rule: "nexus/correctness-no-raw-json",
