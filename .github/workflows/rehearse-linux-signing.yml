@@ -1,0 +1,66 @@
+# A rehearsal on a branch alone, never merged: can a Linux machine build and sign cohere's Mac binaries (#hhxxbsy)? It
+# signs with a certificate made here and thrown away, never ours, so what it makes is trusted by nobody. It holds no
+# secret, publishes nothing, and asks for no Mac.
+name: rehearse-linux-signing
+
+on:
+    push:
+        branches: ['rehearse/linux-signing-hhxxbsy*']
+
+permissions:
+    contents: read
+
+jobs:
+    sign:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+            - run: bash .github/scripts/check-out-compiler.sh
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+            - name: Fetch the signer, held to its published sha256
+              run: |
+                  name=apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+                  base=https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0
+                  mkdir -p "$RUNNER_TEMP/signer" && cd "$RUNNER_TEMP/signer"
+                  curl -fsSLO "$base/$name" && curl -fsSLO "$base/$name.sha256"
+                  echo "$(cut -d' ' -f1 "$name.sha256")  $name" | sha256sum -c
+                  tar -xzf "$name" --strip-components 1
+                  ./rcodesign --version
+            - name: Build cohere for darwin/arm64 here, as a release builds it
+              run: |
+                  started=$(date +%s)
+                  mkdir -p out
+                  CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 GOARM64=v8.4 go build -trimpath -ldflags='-s -w' -o out/cohere ./command/cohere
+                  echo "cross-built in $(( $(date +%s) - started )) s, $(wc -c < out/cohere) bytes"
+            - name: Take the cohere-swift npm serves, which only a Mac builds
+              run: |
+                  tar=$(npm pack --silent @system-inc/cohere-darwin-arm64@latest)
+                  mkdir served && tar -xzf "$tar" -C served --strip-components 1
+                  cp served/bin/cohere-swift out/cohere-swift
+            - name: Make a certificate, sign both, and read what was signed
+              run: |
+                  signer=$RUNNER_TEMP/signer/rcodesign
+                  "$signer" generate-self-signed-certificate --person-name "Rehearsal, trusted by nobody" --pem-filename "$RUNNER_TEMP/throwaway" || "$signer" generate-self-signed-certificate --help
+                  ls "$RUNNER_TEMP" | grep throwaway
+                  pems=()
+                  for pem in "$RUNNER_TEMP"/throwaway*; do pems+=(--pem-file "$pem"); done
+                  for binary in cohere cohere-swift; do
+                      started=$(date +%s)
+                      "$signer" sign "${pems[@]}" --code-signature-flags runtime "out/$binary"
+                      echo "$binary signed in $(( $(date +%s) - started )) s"
+                      "$signer" print-signature-info "out/$binary" | grep -E "flags|identifier|time_stamp|signing_time|subject|digest_type" | sort -u | head -20
+                  done
+            - name: Ask for the notary command's help, since Apple is never called here
+              run: $RUNNER_TEMP/signer/rcodesign notary-submit --help | head -40
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: signed-on-linux
+                  path: out
+                  retention-days: 1
