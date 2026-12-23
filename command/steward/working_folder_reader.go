@@ -20,14 +20,14 @@ type workingFolder struct {
 // read fails: a setuid program of this account's, as ps is, can't be read and ends in moments.
 const workingFoldersWait = 10 * time.Second
 
-// workingFoldersWaitElsewhere is that wait where one that isn't told never will be (errPlacesHidden).
+// workingFoldersWaitElsewhere is that wait where one that isn't told never will be (errorPlacesHidden).
 const workingFoldersWaitElsewhere = time.Second
 
-// errPlacesHidden marks a read of the working folders that failed on a machine where it fails every time. macOS tells
+// errorPlacesHidden marks a read of the working folders that failed on a machine where it fails every time. macOS tells
 // the folder of every process of the account, so there a failure passes and the next read answers. Elsewhere it doesn't
 // pass: Linux hides processes altogether where /proc is mounted with `hidepid`, as on Loom's boxes, and refuses the
 // folder of one that isn't dumpable, as a login session's helper isn't, for as long as the session lasts.
-var errPlacesHidden = errors.New("this machine doesn't tell where every program stands")
+var errorPlacesHidden = errors.New("this machine doesn't tell where every program stands")
 
 // workingFoldersPause is how long the reader waits before it asks again.
 const workingFoldersPause = 50 * time.Millisecond
@@ -56,7 +56,7 @@ func workingFolders() ([]workingFolder, error) {
 		folders, readError = workingFolderReader{place: placeProcess, gone: tableSaysEnded, wait: wait}.of(processes)
 	}
 	if readError != nil && !passes {
-		readError = fmt.Errorf("%w: %w", errPlacesHidden, readError)
+		readError = fmt.Errorf("%w: %w", errorPlacesHidden, readError)
 	}
 	return folders, readError
 }
