@@ -210,7 +210,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			switch {
 			case text.Id == booleanOptionPlainText.Id && declaration.isInstruction:
 				text = booleanInstructionPlainText
-			case text.Id == booleanStateQuestionText.Id && isBooleanTypedMember(node.Parent) &&
+			case text.Id == booleanStateQuestionText.Id && isTypedMember(node.Parent) &&
 				instructions.fieldCanBeMarked(node.Parent.Type()):
 				text = booleanFieldQuestionText
 			}
@@ -353,11 +353,11 @@ func booleanReferenceOf(
 	name string,
 ) (booleanDeclaration, booleanReference) {
 	member := node.Parent
-	if !isBooleanTypedMember(member) {
+	if !isTypedMember(member) {
 		return booleanDeclaration{}, booleanReferenceNone
 	}
-	referenced := booleanTypeAlone(member.Type())
-	key, isIndexed := booleanIndexedName(referenced)
+	referenced := typeAlone(member.Type())
+	key, isIndexed := indexedAccessName(referenced)
 	if isIndexed && key == name {
 		return booleanDeclaration{}, booleanReferenceRepeats
 	}
@@ -390,55 +390,6 @@ func booleanReferenceOf(
 		}
 	}
 	return booleanDeclaration{}, booleanReferenceNone
-}
-
-// isBooleanTypedMember reports a member that may take another's type: a property signature, a class's property, a
-// getter or a parameter property. A lone parameter is a binding, which may be plain or a question whatever its type.
-func isBooleanTypedMember(member *ast.Node) bool {
-	return member.Kind == ast.KindPropertySignature || member.Kind == ast.KindPropertyDeclaration ||
-		member.Kind == ast.KindGetAccessor ||
-		(member.Kind == ast.KindParameter && ast.IsParameterPropertyDeclaration(member, member.Parent))
-}
-
-// booleanIndexedName is the key of an indexed access by a string literal, `Source['key']`, and false for any other
-// type, or none.
-func booleanIndexedName(typeNode *ast.Node) (string, bool) {
-	if typeNode == nil || typeNode.Kind != ast.KindIndexedAccessType {
-		return "", false
-	}
-	index := typeNode.AsIndexedAccessTypeNode().IndexType
-	if index.Kind != ast.KindLiteralType || index.AsLiteralTypeNode().Literal.Kind != ast.KindStringLiteral {
-		return "", false
-	}
-	return index.AsLiteralTypeNode().Literal.Text(), true
-}
-
-// booleanTypeAlone is the type a member's annotation is, through parentheses, alone or in a union whose other members
-// are undefined or null, and nil for no annotation or a union of more.
-func booleanTypeAlone(annotation *ast.Node) *ast.Node {
-	unwrapped := annotation
-	for unwrapped != nil && unwrapped.Kind == ast.KindParenthesizedType {
-		unwrapped = unwrapped.AsParenthesizedTypeNode().Type
-	}
-	if unwrapped == nil || unwrapped.Kind != ast.KindUnionType {
-		return unwrapped
-	}
-	var alone *ast.Node
-	for _, alternative := range unwrapped.AsUnionTypeNode().Types.Nodes {
-		switch {
-		case alternative.Kind == ast.KindUndefinedKeyword:
-		case alternative.Kind == ast.KindLiteralType &&
-			alternative.AsLiteralTypeNode().Literal.Kind == ast.KindNullKeyword:
-		case alone == nil:
-			alone = booleanTypeAlone(alternative)
-			if alone == nil {
-				return nil
-			}
-		default:
-			return nil
-		}
-	}
-	return alone
 }
 
 // isOptionBagName reports a type's name that ends in Options or Settings, alone or before a role suffix.

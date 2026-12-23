@@ -9,8 +9,8 @@ import (
 )
 
 // timeUnitFixture is the program every row runs in: lib, a library whose options and contract declare times of their
-// own spelling, and a time module declaring an Instant and a Duration as the design's classes, and a number brand as
-// Nexus's NumberIntegerType is.
+// own spelling, an interface of ours another file declares, and a time module declaring an Instant and a Duration as
+// the design's classes, and a number brand as Nexus's NumberIntegerType is.
 func timeUnitFixture(subjectFileName string, source string) map[string]string {
 	return map[string]string{
 		subjectFileName: source,
@@ -38,6 +38,14 @@ export class Duration {
     equals(other: Duration): boolean { return this.#nanoseconds === other.#nanoseconds; }
 }
 export type NumberIntegerType = number & { readonly NumberInteger: undefined };
+`,
+		"retry.ts": `export interface RetryInterface {
+    timeout: number;
+    createdAt: number;
+    age: number;
+    count: number;
+    waitInSeconds: number;
+}
 `,
 	}
 }
@@ -375,6 +383,120 @@ export function reportOf(text: string): StageReportInterface | string {
 			want: []string{"instant at"},
 		},
 	})
+}
+
+// A member typed by reference to another's, `Source['key']`, is left to its source under the source's name, and under
+// a time's name of its own is judged as the time its source's name says.
+func TestConsistencyRequireTimeUnitFollowsAMemberTakenByReference(test *testing.T) {
+	test.Parallel()
+	retry := `import type { RetryInterface } from './retry';
+`
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name: "a property signature under its source's name, alone or beside undefined and null",
+			source: retry + `export interface WaitInterface { timeout: RetryInterface['timeout'] }
+export interface MaybeWaitInterface { timeout: RetryInterface['timeout'] | undefined }
+export interface NullWaitInterface { timeout?: (RetryInterface['timeout']) | null }`,
+			want: []string{},
+		},
+		{
+			name: "a class's field under its source's name, alone or beside undefined and null",
+			source: retry + `export class Wait { timeout: RetryInterface['timeout'] = 5; }
+export class MaybeWait { timeout: RetryInterface['timeout'] | undefined; }
+export class NullWait { #timeout: RetryInterface['timeout'] | null = null; read() { return this.#timeout; } }`,
+			want: []string{},
+		},
+		{
+			name: "a parameter property under its source's name, alone or beside undefined and null",
+			source: retry + `export class Wait { constructor(readonly timeout: RetryInterface['timeout']) {} }
+export class MaybeWait { constructor(readonly timeout: RetryInterface['timeout'] | undefined) {} }
+export class NullWait { constructor(readonly timeout: RetryInterface['timeout'] | null) {} }`,
+			want: []string{},
+		},
+		{
+			name: "a getter under its source's name, alone or beside undefined and null",
+			source: retry + `export class Wait { get timeout(): RetryInterface['timeout'] { return 5; } }
+export class MaybeWait { get timeout(): RetryInterface['timeout'] | undefined { return undefined; } }
+export class NullWait { get timeout(): RetryInterface['timeout'] | null { return null; } }`,
+			want: []string{},
+		},
+		{
+			name: "a property signature under a name of its own, alone or beside undefined and null",
+			source: retry + `export interface WaitInterface { endTime: RetryInterface['timeout'] }
+export interface MaybeWaitInterface { endTime: RetryInterface['timeout'] | undefined }
+export interface NullWaitInterface { endTime?: (RetryInterface['timeout']) | null }`,
+			want: []string{"duration endTime", "duration endTime", "duration endTime"},
+		},
+		{
+			name: "a class's field under a name of its own, alone or beside undefined and null",
+			source: retry + `export class Wait { endTime: RetryInterface['timeout'] = 5; }
+export class MaybeWait { endTime: RetryInterface['timeout'] | undefined; }
+export class NullWait { #endTime: RetryInterface['timeout'] | null = null; read() { return this.#endTime; } }`,
+			want: []string{"duration endTime", "duration endTime", "duration #endTime"},
+		},
+		{
+			name: "a parameter property under a name of its own, alone or beside undefined and null",
+			source: retry + `export class Wait { constructor(readonly endTime: RetryInterface['timeout']) {} }
+export class MaybeWait { constructor(readonly endTime: RetryInterface['timeout'] | undefined) {} }
+export class NullWait { constructor(readonly endTime: RetryInterface['timeout'] | null) {} }`,
+			want: []string{"duration endTime", "duration endTime", "duration endTime"},
+		},
+		{
+			name: "a getter under a name of its own, alone or beside undefined and null",
+			source: retry + `export class Wait { get endTime(): RetryInterface['timeout'] { return 5; } }
+export class MaybeWait { get endTime(): RetryInterface['timeout'] | undefined { return undefined; } }
+export class NullWait { get endTime(): RetryInterface['timeout'] | null { return null; } }`,
+			want: []string{"duration endTime", "duration endTime", "duration endTime"},
+		},
+		{
+			name: "a source that says a moment, an age, no time, and its unit",
+			source: retry + `export interface WaitInterface {
+    openDuration: RetryInterface['createdAt'];
+    waitTime: RetryInterface['age'];
+    delay: RetryInterface['count'];
+    startedAt: RetryInterface['waitInSeconds'];
+}`,
+			want: []string{
+				"instant openDuration",
+				"unitOrDuration waitTime",
+				"duration delay",
+				"instant startedAt",
+			},
+		},
+		{
+			name: "a library's member, and a name that says no time",
+			source: `import type { RequestOptionsInterface } from 'request-kit';
+export interface WaitInterface {
+    timeout: RequestOptionsInterface['timeout'];
+    limit: RequestOptionsInterface['timeout'];
+    startTime: RequestOptionsInterface['retryDelay'];
+}`,
+			want: []string{"duration startTime"},
+		},
+		{
+			name: "a parameter, a variable, a union of more, and a key that is no literal choose their own name",
+			source: retry + `type TimeoutKeyType = 'timeout';
+export function wait(timeout: RetryInterface['timeout']): number { return timeout; }
+export const timeout: RetryInterface['timeout'] = 5;
+export interface WaitInterface { timeout: RetryInterface['timeout'] | RetryInterface['age'] }
+export interface KeyedWaitInterface { timeout: RetryInterface[TimeoutKeyType] }`,
+			want: []string{"duration timeout", "duration timeout", "duration timeout", "duration timeout"},
+		},
+	})
+}
+
+// A member that renames its source is a number where the source, in another file, is one, and a Duration where the
+// source becomes one, so the finding goes with it.
+func TestConsistencyRequireTimeUnitFollowsItsSourcesType(test *testing.T) {
+	test.Parallel()
+	files := timeUnitFixture("subject.ts", `import type { RetryInterface } from './retry';
+export interface WaitInterface { endTime: RetryInterface['timeout'] }`)
+	result := rule_testing.RunTypedFiles(test, ConsistencyRequireTimeUnit, files, "subject.ts")
+	rule_testing.ExpectFindings(test, result, "duration")
+	files["retry.ts"] = `import type { Duration } from './time';
+export interface RetryInterface { timeout: Duration }`
+	result = rule_testing.RunTypedFiles(test, ConsistencyRequireTimeUnit, files, "subject.ts")
+	rule_testing.ExpectClean(test, result)
 }
 
 // Each message names the name and what it should be, and says a number that stays names its unit.

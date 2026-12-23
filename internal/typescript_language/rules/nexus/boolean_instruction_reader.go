@@ -209,10 +209,10 @@ type booleanTypeSource struct {
 // `type NotifyUserType = JobType['notifyUser']`, each alone or beside undefined or null.
 func (reader *booleanInstructionReader) typeSourceOf(annotation *ast.Node) booleanTypeSource {
 	followed := map[*ast.Node]bool{}
-	for current := booleanTypeAlone(annotation); current != nil && !followed[current]; {
+	for current := typeAlone(annotation); current != nil && !followed[current]; {
 		followed[current] = true
 		if current.Kind == ast.KindIndexedAccessType {
-			name, named := booleanIndexedName(current)
+			name, named := indexedAccessName(current)
 			if !named {
 				return booleanTypeSource{}
 			}
@@ -231,7 +231,7 @@ func (reader *booleanInstructionReader) typeSourceOf(annotation *ast.Node) boole
 			mapped_module.IsDeclaredIn(reader.program, schemaInterfaceModule, declaration) {
 			return reader.queriedSource(current)
 		}
-		current = booleanTypeAlone(declaration.AsTypeAliasDeclaration().Type)
+		current = typeAlone(declaration.AsTypeAliasDeclaration().Type)
 	}
 	return booleanTypeSource{}
 }

@@ -59,8 +59,10 @@ var (
 // of an External mapped type, one implementing, overriding or intersected with such a member, and a key a declared
 // member types are each left to their declaration, as a library option `{ timeout: 5 }` is. A name that only repeats
 // one of ours declared elsewhere, a member its base declares or a key its literal's contextual type gives, is judged
-// there, once (declared_name_repeats.go). A key only an index signature gives, `Record<string, number>`, names an
-// entry rather than a time, and is left alone.
+// there, once (declared_name_repeats.go). A member typed by reference, `Source['key']`, is one: under its source's
+// name it is left to the source, and under a time's name of its own it is judged as the time its source's name says, a
+// Duration for `endTime: RetryInterface['timeout']`, or its own where the source's says none. A key only an index
+// signature gives, `Record<string, number>`, names an entry rather than a time, and is left alone.
 //
 // What it can't judge: a name whose type is any or unknown, since nothing says it is a number, and a `let` with no
 // annotation and no initializer, whose type the checker reads off each later assignment rather than at its
@@ -89,6 +91,12 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 				word, found := timeWordOfName(name)
 				if !found {
 					return
+				}
+				// A member that renames the one its type is taken from holds that one's time.
+				if source, isReference := referencedMemberName(node.Parent); isReference {
+					if sourceWord, isTime := timeWordOfName(source); isTime {
+						word = sourceWord
+					}
 				}
 				// Each message takes the values its text names and no others.
 				values := map[string]string{"name": name}
