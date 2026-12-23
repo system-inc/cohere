@@ -138,11 +138,10 @@ var instantOperatorIds = map[ast.Kind]string{
 //
 // Each class is judged in a program whose `paths` map its nexus module to a file in the program that exports it:
 // `@nexus/source/time/Duration`, `CalendarDate`, `CalendarMonth`, `CalendarDateTime` and `CalendarTimeOfDay` beside it,
-// and Instant at `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`. A Date is judged in a program
-// whose nexus has the Instant class, or an Instant module exporting a value named `Instant` and a type named
-// `InstantType`. The gate asks nothing of any class's members. Those files, and everything they import, are the rule's
-// program fingerprint. A class is read as its module exports it, so one declared in another file and exported through
-// the module is judged too.
+// and Instant at `@nexus/source/time/Instant`. A Date is judged in a program whose nexus has the Instant class, or an
+// Instant module exporting a value named `Instant` and a type named `InstantType`. The gate asks nothing of any class's
+// members. Those files, and everything they import, are the rule's program fingerprint. A class is read as its module
+// exports it, so one declared in another file and exported through the module is judged too.
 //
 // An Instant module that exports neither is a nexus the rule can't read, never one with no instants: a note says
 // Instant isn't judged, and each file is counted as skipped where the program has none of the other classes either.
@@ -150,7 +149,7 @@ var instantOperatorIds = map[ast.Kind]string{
 // # Which files
 //
 // Every file, tests and `tests` folders among them, but the modules that declare the classes, where two values are
-// compared as the members' own work: nexus's Instant modules whole, and each other class's module for that class alone.
+// compared as the members' own work: nexus's Instant module whole, and each other class's module for that class alone.
 // A module is told by the name the program's `paths` give its file, the module's whole name, never by a folder's name,
 // so Instant's siblings and a project's own `Instant.ts` are judged.
 var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
@@ -173,7 +172,7 @@ var CorrectnessNoInstantOperator = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		program := ruleContext.Program
-		if isModuleFile(program, instantModules, ruleContext.SourceFile.FileName().AsString()) {
+		if isModuleFile(program, []string{instantCapabilityModule}, ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 		judgment := newTimeValueJudgment(ruleContext, program, timeKindsOfClasses)

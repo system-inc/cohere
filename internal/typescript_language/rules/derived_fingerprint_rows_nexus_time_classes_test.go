@@ -16,17 +16,14 @@ func timeClassFingerprintRows() []fingerprintRow {
 		{"nexus/correctness-no-unitless-instant-number", fingerprintRowNumbersDate},
 		{"nexus/correctness-require-instant", fingerprintRowBuildsDate},
 	} {
-		for _, module := range []string{"time/Instant", "time/value/Instant"} {
-			path := "libraries/nexus/source/" + module + ".ts"
-			rows = append(rows, fingerprintRow{
-				rule:   reach.rule,
-				data:   "whether " + module + " exports the class Instant",
-				files:  map[string]string{path: "export const version = 1;\n"},
-				judged: "source/orders/Orders.ts",
-				source: reach.source,
-				edit:   writing(path, instantClass),
-			})
-		}
+		rows = append(rows, fingerprintRow{
+			rule:   reach.rule,
+			data:   "whether time/Instant exports the class Instant",
+			files:  map[string]string{fingerprintRowInstant: "export const version = 1;\n"},
+			judged: "source/orders/Orders.ts",
+			source: reach.source,
+			edit:   writing(fingerprintRowInstant, instantClass),
+		})
 	}
 	for _, class := range []string{
 		"Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "CalendarTimeOfDay",

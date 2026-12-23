@@ -19,7 +19,6 @@ import (
 
 // The files the fixtures' `paths` map each time class's module to.
 const (
-	instantClassFile      = "libraries/nexus/source/time/value/Instant.ts"
 	durationClassFile     = "libraries/nexus/source/time/Duration.ts"
 	calendarDateFile      = "libraries/nexus/source/time/CalendarDate.ts"
 	calendarMonthFile     = "libraries/nexus/source/time/CalendarMonth.ts"
@@ -51,26 +50,6 @@ export declare class Instant {
     toSecondsSinceUnixEpoch(): number;
     toDate(): Date;
 }
-`
-
-// instantFunctionsFixture is what nexus keeps at `@nexus/source/time/Instant` beside the class: `InstantType`, now a
-// name for the class, and the functions callers reached an instant through before it.
-const instantFunctionsFixture = `
-import { type ZonedDateTimeInterface, Instant as InstantValue } from './value/Instant';
-export type InstantType = InstantValue;
-export declare const Instant: {
-    fromRfc3339DateTime(text: string): InstantType;
-    fromMillisecondsSinceUnixEpoch(milliseconds: number): InstantType;
-    fromZonedDateTime(fields: ZonedDateTimeInterface): InstantType;
-    fromDate(date: Date): InstantType;
-    parse(value: string | number | null | undefined): InstantType | null;
-    compare(left: InstantType, right: InstantType): number;
-    isBefore(left: InstantType, right: InstantType): boolean;
-    isAfter(left: InstantType, right: InstantType): boolean;
-    toMillisecondsSinceUnixEpoch(instant: InstantType): number;
-    toSecondsSinceUnixEpoch(instant: InstantType): number;
-    toDate(instant: InstantType): Date;
-};
 `
 
 // durationClassFixture is nexus's Duration, which orders by `compare` alone and answers a sum and a difference.
@@ -106,12 +85,10 @@ func withoutMember(fixture string, member string) string {
 	return strings.Join(kept, "\n")
 }
 
-// timeClassShape is one shape of nexus with the Instant class: the files it adds to a program, and the module the
-// class is imported from there, which a message names and a fix imports.
+// timeClassShape is one shape of nexus with the Instant class: the files it adds to a program.
 type timeClassShape struct {
-	name   string
-	files  map[string]string
-	module string
+	name  string
+	files map[string]string
 	// makesNoDate is whether the shape's Instant has no `toDate`.
 	makesNoDate bool
 }
@@ -127,19 +104,12 @@ func otherTimeClassFiles() map[string]string {
 	}
 }
 
-// timeClassShapes are each shape of nexus a rule must judge: the class beside the functions that came before it, the
-// class alone in its own module, the class at `@nexus/source/time/Instant` with no `InstantType`, and the class there
-// under both names, whose `equals` takes any value, whose Instant makes no Date and whose Duration is read by
-// `toMilliseconds`.
+// timeClassShapes are each shape of nexus a rule must judge: the class with no `InstantType`, and the class under both
+// names, whose `equals` takes any value, whose Instant makes no Date and whose Duration is read by `toMilliseconds`.
 func timeClassShapes() []timeClassShape {
 	shapes := []timeClassShape{
-		{name: "the class beside the functions", module: instantClassModule, files: map[string]string{
-			instantClassFile: instantClassFixture, instantCapabilityFile: instantFunctionsFixture}},
-		{name: "the class at time/value/Instant alone", module: instantClassModule, files: map[string]string{
-			instantClassFile: instantClassFixture}},
-		{name: "the class at time/Instant", module: instantCapabilityModule, files: map[string]string{
-			instantCapabilityFile: instantClassFixture}},
-		{name: "the class at time/Instant under both names", module: instantCapabilityModule, makesNoDate: true,
+		{name: "the class", files: map[string]string{instantCapabilityFile: instantClassFixture}},
+		{name: "the class under both names", makesNoDate: true,
 			files: map[string]string{instantCapabilityFile: strings.Replace(
 				withoutMember(instantClassFixture, "toDate"), "static fromRfc3339DateTime(text: string)",
 				"static fromRfc3339DateTime<const Text extends string>(text: Text)", 1) +
@@ -150,7 +120,7 @@ func timeClassShapes() []timeClassShape {
 			shape.files[name] = contents
 		}
 	}
-	latest := shapes[3].files
+	latest := shapes[1].files
 	for name, contents := range latest {
 		latest[name] = regexp.MustCompile(`equals\(other: \w+\)`).ReplaceAllString(contents, "equals(other: unknown)")
 	}
@@ -169,17 +139,15 @@ func (shape timeClassShape) program(subject string, source string) map[string]st
 	return files
 }
 
-// timeClassImports import every time class, Instant from the module the shape has it in.
-func (shape timeClassShape) timeClassImports() string {
-	return "import { CalendarDate } from '@nexus/source/time/CalendarDate';\n" +
-		"import { CalendarDateTime } from '@nexus/source/time/CalendarDateTime';\n" +
-		"import { CalendarMonth } from '@nexus/source/time/CalendarMonth';\n" +
-		"import { CalendarTimeOfDay } from '@nexus/source/time/CalendarTimeOfDay';\n" +
-		"import { Duration } from '@nexus/source/time/Duration';\n" +
-		"import { Instant } from '" + shape.module + "';\n" +
-		"export const classes = [CalendarDate, CalendarDateTime, CalendarMonth, CalendarTimeOfDay, Duration, " +
-		"Instant];\n"
-}
+// timeClassImports import every time class.
+const timeClassImports = "import { CalendarDate } from '@nexus/source/time/CalendarDate';\n" +
+	"import { CalendarDateTime } from '@nexus/source/time/CalendarDateTime';\n" +
+	"import { CalendarMonth } from '@nexus/source/time/CalendarMonth';\n" +
+	"import { CalendarTimeOfDay } from '@nexus/source/time/CalendarTimeOfDay';\n" +
+	"import { Duration } from '@nexus/source/time/Duration';\n" +
+	"import { Instant } from '" + instantCapabilityModule + "';\n" +
+	"export const classes = [CalendarDate, CalendarDateTime, CalendarMonth, CalendarTimeOfDay, Duration, " +
+	"Instant];\n"
 
 // timeClassCase is one source judged below a shape's imports, and the message ids it gives, none where it is silent.
 type timeClassCase struct {
@@ -195,7 +163,7 @@ func runTimeClassCases(test *testing.T, subject rule.Rule[rule.NoOptions], cases
 		for _, classCase := range cases {
 			test.Run(shape.name+"/"+classCase.name, func(test *testing.T) {
 				test.Parallel()
-				files := shape.program(instantSubject, shape.timeClassImports()+classCase.source)
+				files := shape.program(instantSubject, timeClassImports+classCase.source)
 				result := rule_testing.RunTypedFiles(test, subject, files, instantSubject)
 				if len(classCase.wantIds) == 0 {
 					rule_testing.ExpectClean(test, result)
@@ -294,7 +262,7 @@ func programFingerprintOf(
 // verdict replays over it, and an edit to a file no rule reads moves none.
 func TestTimeRulesFingerprintTheModulesTheyRead(test *testing.T) {
 	test.Parallel()
-	instantFiles := []string{instantClassFile, instantCapabilityFile}
+	instantFiles := []string{instantCapabilityFile}
 	everyClassFile := append([]string{durationClassFile, calendarDateFile, calendarMonthFile, calendarDateTimeFile,
 		calendarTimeOfDayFile}, instantFiles...)
 	shape := timeClassShapes()[0]

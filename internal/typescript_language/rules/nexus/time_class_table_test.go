@@ -17,7 +17,7 @@ const timeFolder = "libraries/nexus/source/time/"
 // timeFolderFiles are every module of nexus's time folder that declares a class: the six time classes, and the three
 // that are none, an interval, which has `equals` and no order, and two that hold the time rather than being one.
 func timeFolderFiles() map[string]string {
-	files := timeClassShapes()[3].program(instantSubject, "export {};\n")
+	files := timeClassShapes()[1].program(instantSubject, "export {};\n")
 	maps.Copy(files, map[string]string{
 		timeFolder + "TimeInterval.ts": "export declare class TimeInterval {\n    private readonly start: bigint;\n" +
 			"    equals(other: unknown): boolean;\n    contains(other: TimeInterval): boolean;\n}\n",

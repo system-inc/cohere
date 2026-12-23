@@ -10,12 +10,9 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// noDateHomes are the modules the rule leaves alone: those Instant may live in, and each one's own test, where
+// noDateHomes are the modules the rule leaves alone: the one Instant lives in, and its own test, where
 // `Instant.fromDate` is shown refusing a Date that names no instant, which only `new Date(...)` can make.
-var noDateHomes = append([]string{
-	"@nexus/source/time/value/tests/Instant.Test",
-	"@nexus/source/time/tests/Instant.Test",
-}, instantModules...)
+var noDateHomes = []string{instantCapabilityModule, "@nexus/source/time/tests/Instant.Test"}
 
 // The members of nexus's Instant the rule's edges are, and its messages name: the member a library's Date comes in by,
 // and the one a Date leaves by for a library that demands one, a member of the instant itself where Instant is a class.
@@ -106,7 +103,7 @@ var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
 // A Date-typed value is left alone in exactly two places:
 //
 //   - In: the direct argument of `Instant.fromDate`, inside parentheses or a non-null assertion at most. The call is
-//     known by the symbol its callee resolves to, a member named fromDate declared in one of Instant's modules, where
+//     known by the symbol its callee resolves to, a member named fromDate declared in Instant's module, where
 //     the program's Instant has a member named fromDate.
 //   - Out: an `instant.toDate()` or `Instant.toDate(...)` call, known the same way, given straight to a library: an
 //     argument of a call or `new` whose resolved parameter, a rest one among them, an object literal's property whose
@@ -123,11 +120,11 @@ var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
 //
 // # Which programs
 //
-// Only one whose nexus has instants: its `paths` map `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`
-// to a file in the program that exports the class `Instant`, or the second to one that exports a value named `Instant`
-// and a type named `InstantType`, each read through the checker by name. The gate asks nothing of Instant's members, so
-// a program is judged on every nexus that has either, however its members are named. Those files, with Clock's module,
-// whose capability says which adapters are the clock's, and everything they import, are the rule's program fingerprint.
+// Only one whose nexus has instants: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
+// the class `Instant`, or a value named `Instant` and a type named `InstantType`, each read through the checker by
+// name. The gate asks nothing of Instant's members, so a program is judged on every nexus that has either, however its
+// members are named. Those files, with Clock's module, whose capability says which adapters are the clock's, and
+// everything they import, are the rule's program fingerprint.
 //
 // So a program on a nexus without either reads 0, and that 0 says nothing about its Dates. Where such a nexus has an
 // Instant module all the same, each file is counted as skipped, with why. cohere:system-inc/base and
@@ -137,10 +134,9 @@ var noDateWaysOut = func() map[string]map[bool]policy.MessageOption {
 //
 // # Which files
 //
-// Every file, tests among them, but Instant's homes: the modules Instant may live in,
-// `@nexus/source/time/value/Instant` and `@nexus/source/time/Instant`, and each one's own test, `tests/Instant.Test`
-// beside it, each told by the name the program's `paths` give its file, exactly, so a sibling `InstantHelpers.ts` or
-// another test of the time folder is judged.
+// Every file, tests among them, but Instant's homes: its module, `@nexus/source/time/Instant`, and that module's own
+// test, `tests/Instant.Test` beside it, each told by the name the program's `paths` give its file, exactly, so a
+// sibling `InstantHelpers.ts` or another test of the time folder is judged.
 //
 // # The clock's own edge
 //
@@ -194,9 +190,8 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// noDateFingerprint is the rule's program fingerprint: each file the names of Instant's modules and of Clock's map to,
+// noDateFingerprint is the rule's program fingerprint: each file the names of Instant's module and of Clock's map to,
 // and everything those files import.
 func noDateFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program,
-		append([]string{clockCapabilityModule}, instantModules...))
+	return mapped_module.FilesContentFingerprint(program, []string{clockCapabilityModule, instantCapabilityModule})
 }
