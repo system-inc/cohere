@@ -24,11 +24,17 @@ type corpusProgram struct {
 // A row alone runs as a script where its authority ran it as one, so its top-level names are global and it
 // is strict only if it says so. A CommonJS row runs as a module, as cohere reads a real CommonJS file: its
 // top-level names are its own, as in ESLint, and it is strict, which ESLint's CommonJS is not.
+//
+// A row alone that its authority ran with a browser's globals has the DOM library, which declares them.
 func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCorpusRow) rule_testing.Result {
 	test.Helper()
 	filename := program.defaultFilename
 	if row.Filename != "" {
 		filename = row.Filename
+	}
+	if program.fixtures == nil && row.Environment == "browser" {
+		files := map[string]string{filename: row.Code, "tsconfig.json": browserTsConfiguration(row.SourceType)}
+		return rule_testing.RunTypedVerbatimFilesBound(test, bound, files, filename)
 	}
 	if program.fixtures == nil {
 		if row.SourceType == "script" {
@@ -43,6 +49,25 @@ func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCo
 	files, subject := program.projectFiles(tsconfig, filename, row.Code)
 	files["tsconfig.json"] = withJsxParserOptions(files["tsconfig.json"], row.ParserOptions)
 	return rule_testing.RunTypedVerbatimFilesBound(test, bound, files, subject)
+}
+
+// browserTsConfiguration is the project a row alone runs in, with the DOM library beside the language's own. A
+// script is one by TypeScript's own detection, and every other row is a module.
+func browserTsConfiguration(sourceType string) string {
+	moduleDetection := "force"
+	if sourceType == "script" {
+		moduleDetection = "auto"
+	}
+	return `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM"],
+		"moduleDetection": "` + moduleDetection + `",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
 }
 
 // withJsxParserOptions writes a row's `jsxPragma` and `jsxFragmentName` parser options as the compiler

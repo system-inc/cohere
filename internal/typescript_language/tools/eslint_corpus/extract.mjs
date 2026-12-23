@@ -9,9 +9,10 @@
  *
  * `--family` is `core` (the default), `eslint-plugin-react`, `eslint-plugin-react-hooks` or
  * `typescript-eslint`. `--eslint-home` is any directory whose node_modules resolves `eslint`,
- * `@typescript-eslint/parser` and, for a plugin family, the plugin. The tool reads the installed package's
- * version, fetches that version's tests from GitHub once into `--cache` (default: the system's temporary
- * directory), and writes `<out>/<rule>.json` per rule.
+ * `@typescript-eslint/parser` and the family's own package: the plugin, or for core `globals`, at the version
+ * ESLint's package.json asks for, which ESLint's tests take their sets of global names from. The tool reads
+ * the installed package's version, fetches that version's tests from GitHub once into `--cache` (default: the
+ * system's temporary directory), and writes `<out>/<rule>.json` per rule.
  *
  * For typescript-eslint, `--tests-version` reads another version's tests with the installed build: the
  * corpus's rows under an older build's verdicts, which is how testdata/typescript-eslint-corpus's
@@ -47,7 +48,9 @@
  * re-implementing the file's own construction of them: several build rows in loops or through
  * `unIndent`. Rows that configure ESLint globals are flagged, because cohere asks the checker what a
  * name is and has no counterpart for that configuration, and a plugin row's settings and parser options
- * are recorded with it for the same reason.
+ * are recorded with it for the same reason. A row given a browser's globals says so instead, because that
+ * set does have a counterpart: the DOM library, which cohere's replay gives those rows. One that sets names
+ * of its own as well is flagged too.
  *
  * # What a row records
  *
@@ -251,6 +254,8 @@ function coreFamily() {
     if(!existsSync(rulesDirectory)) {
         fetchArchive('eslint/eslint', `refs/tags/v${eslintVersion}`, `eslint-${eslintVersion}`, ['tests']);
     }
+    const globals = homeRequire('globals');
+    const browserNames = Object.keys(globals.browser);
     return {
         version: eslintVersion,
         prefix: '',
@@ -259,7 +264,6 @@ function coreFamily() {
         recordedRuns(ruleName, testPath) {
             const runs = [];
             const RuleTester = recordingRuleTester(runs);
-            const globalsStandIn = new Proxy({}, { get: () => ({}) });
             runModule(readFileSync(testPath, 'utf8'), testPath, function(name) {
                 if(typeof name !== 'string') return {};
                 // Required both as the module itself and as its named export, so the class carries itself
@@ -270,7 +274,7 @@ function coreFamily() {
                 if(name.includes('fixtures/parsers') || name.includes('fixture-parser'))
                     return () => ({ fixtureParser: true });
                 if(name === '@typescript-eslint/parser') return typeScriptParser;
-                if(name === 'globals') return globalsStandIn;
+                if(name === 'globals') return globals;
                 if(name === 'eslint-scope') return eslintRequire('eslint-scope');
                 if(name.startsWith('node:') || ['assert', 'fs', 'path'].includes(name)) return eslintRequire(name);
                 throw new Error(`${ruleName}.js requires ${name}, which this tool does not provide`);
@@ -296,6 +300,8 @@ function coreFamily() {
             // As ESLint's RuleTester serves it, under rule-to-test, so a row's directive naming
             // rule-to-test/<rule> silences it and one naming the core rule configures another instance
             const ruleId = `rule-to-test/${ruleName}`;
+            const rowGlobals = languageOptions.globals ?? {};
+            const isBrowser = browserNames.every((name) => name in rowGlobals);
             return {
                 filename: 'Case.ts',
                 sourceType: languageOptions.sourceType ?? 'module',
@@ -304,7 +310,7 @@ function coreFamily() {
                     plugins: { 'rule-to-test': { rules: { [ruleName]: builtinRules.get(ruleName) } } },
                     languageOptions: {
                         ecmaVersion: 'latest',
-                        globals: languageOptions.globals ?? {},
+                        globals: rowGlobals,
                         parser: typeScriptParser,
                         parserOptions: languageOptions.parserOptions ?? {},
                         sourceType: languageOptions.sourceType ?? 'module',
@@ -314,7 +320,10 @@ function coreFamily() {
                     rules: { [ruleId]: ['error', ...(row.options ?? [])] },
                 },
                 ruleId,
-                usesGlobals: Boolean(row.languageOptions?.globals || base.languageOptions?.globals),
+                usesGlobals: isBrowser
+                    ? Object.entries(rowGlobals).some(([name, access]) => globals.browser[name] !== access)
+                    : Boolean(row.languageOptions?.globals || base.languageOptions?.globals),
+                environment: isBrowser ? 'browser' : undefined,
             };
         },
     };
@@ -1048,6 +1057,7 @@ for(const ruleName of ruleNames) {
         if(input.sourceType && input.sourceType !== 'module') vendored.sourceType = input.sourceType;
         if(input.parserOptions) vendored.parserOptions = input.parserOptions;
         if(input.usesGlobals) vendored.usesGlobals = true;
+        if(input.environment) vendored.environment = input.environment;
         if(verdict.skipped) {
             vendored.skipped = verdict.skipped;
             summary.skipped += 1;

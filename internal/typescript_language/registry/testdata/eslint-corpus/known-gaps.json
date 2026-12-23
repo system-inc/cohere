@@ -676,6 +676,7 @@
     "no-global-assign": {
         "0166882072a3": "missing",
         "41524933dba4": "missing",
+        "7ccd679e7386": "extra",
         "85c822367e27": "missing",
         "cc184c750870": "missing",
         "f5c55b0fb158": "globals"
@@ -716,7 +717,6 @@
         "53cacc4d862e": "extra",
         "5414f4f0b2fa": "missing",
         "59fec621f24b": "extra",
-        "5bc900c63d5a": "globals",
         "5cc0a39e147f": "extra",
         "60b69042b718": "missing",
         "660f3ee93e61": "missing",
@@ -748,6 +748,7 @@
         "91c4102103f9": "missing",
         "922ad8258eb0": "extra",
         "9278caa844ed": "id",
+        "94eda3495984": "missing",
         "99b068f9d62d": "extra",
         "9a57b8fe377a": "extra",
         "a06b631c8235": "missing",
@@ -796,15 +797,15 @@
     },
     "no-implied-eval": {
         "0c20ef0bc16d": "missing",
-        "152059ee50aa": "globals",
         "1c4d94faf29f": "globals",
         "26ee5472651b": "globals",
         "2e2048667286": "globals",
         "2e477c6e98ec": "missing",
         "335fbf964d5b": "globals",
+        "3a993ab1da58": "missing",
         "3d85bb069e69": "missing",
         "4a210084ab88": "globals",
-        "519ff9fd6903": "globals",
+        "6592839c63fd": "globals",
         "6bc741599f8e": "missing",
         "6f8aa70b1e23": "missing",
         "71db1d6a8ad2": "missing",
@@ -818,8 +819,11 @@
         "bdf7ac285208": "missing",
         "c00ab5e8461c": "missing",
         "d8daa735ee44": "missing",
+        "e0d8fd9f5a45": "globals",
         "e1474548134a": "missing",
+        "e3d63ab71bc4": "missing",
         "f79655711d37": "missing",
+        "fc9dff5ecb40": "missing",
         "fe037df21af6": "missing"
     },
     "no-import-assign": {
@@ -1037,14 +1041,8 @@
         "f71b859fe848": "suggestion"
     },
     "no-obj-calls": {
-        "15a664578f98": "globals",
         "40c47dce485c": "extra",
-        "923b7ede7f04": "globals",
-        "98c7c32ee531": "globals",
-        "c7739ef13fe3": "globals",
-        "d8944fc94103": "globals",
-        "f1ec1d818ed3": "extra",
-        "f20033cdb90a": "globals"
+        "f1ec1d818ed3": "extra"
     },
     "no-object-constructor": {
         "4bc03b81bcc6": "missing",
@@ -1113,8 +1111,8 @@
         "24d9571b2d0c": "globals",
         "32bed06cd659": "globals",
         "36371ed79459": "globals",
+        "4c1473e747f6": "globals",
         "64d0769f874d": "globals",
-        "b0f12e483b3d": "globals",
         "d145437354d7": "globals",
         "dbada46fb672": "globals"
     },

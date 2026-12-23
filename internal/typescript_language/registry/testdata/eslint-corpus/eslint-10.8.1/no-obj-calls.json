@@ -119,12 +119,12 @@
 {"code":"var foo = bar ? baz: globalThis.JSON; new foo();","sourceType":"script","eslint":[["unexpectedRefCall",38,47]]},
 {"code":"const foo = bar ? baz: globalThis.Temporal; foo();","sourceType":"script","usesGlobals":true,"eslint":[["unexpectedRefCall",44,49]]},
 {"code":"const foo = bar ? baz: globalThis.Temporal; new foo();","sourceType":"script","eslint":[["unexpectedRefCall",44,53]]},
-{"code":"var foo = window.Atomics; foo();","sourceType":"script","usesGlobals":true,"eslint":[]},
-{"code":"var foo = window.Atomics; new foo;","sourceType":"script","usesGlobals":true,"eslint":[]},
-{"code":"var foo = window.Intl; foo();","sourceType":"script","usesGlobals":true,"eslint":[]},
-{"code":"var foo = window.Intl; new foo;","sourceType":"script","usesGlobals":true,"eslint":[]},
-{"code":"const foo = window.Temporal; foo();","sourceType":"script","usesGlobals":true,"eslint":[]},
-{"code":"const foo = window.Temporal; new foo();","sourceType":"script","usesGlobals":true,"eslint":[]},
+{"code":"var foo = window.Atomics; foo();","sourceType":"script","environment":"browser","eslint":[["unexpectedRefCall",26,31]]},
+{"code":"var foo = window.Atomics; new foo;","sourceType":"script","environment":"browser","eslint":[["unexpectedRefCall",26,33]]},
+{"code":"var foo = window.Intl; foo();","sourceType":"script","environment":"browser","eslint":[["unexpectedRefCall",23,28]]},
+{"code":"var foo = window.Intl; new foo;","sourceType":"script","environment":"browser","eslint":[["unexpectedRefCall",23,30]]},
+{"code":"const foo = window.Temporal; foo();","sourceType":"script","environment":"browser","eslint":[["unexpectedRefCall",29,34]]},
+{"code":"const foo = window.Temporal; new foo();","sourceType":"script","environment":"browser","eslint":[["unexpectedRefCall",29,38]]},
 {"code":"var x = globalThis?.Reflect();","sourceType":"script","eslint":[["unexpectedCall",8,29]]},
 {"code":"var x = (globalThis?.Reflect)();","sourceType":"script","eslint":[["unexpectedCall",8,31]]}
 ]
