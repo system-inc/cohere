@@ -138,7 +138,8 @@ type Graph struct {
 	typeGraphOnce  sync.Once
 	typeGraphParts typeGraphParts
 
-	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask with shapeComponents, what it is made of.
+	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask with shapeComponents, which it adds each
+	// file's text to.
 	shapeFingerprintsOnce sync.Once
 	shapeFingerprints     map[tspath.PathKey][sha256.Size]byte
 	shapeComponents       ComponentFingerprints

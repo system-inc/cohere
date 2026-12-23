@@ -15,8 +15,8 @@ type componentState struct {
 	graph   *Graph
 }
 
-// components builds the tree and reads its component fingerprints, over shapes where withShapes says so.
-func (tree *shapeTree) components(withShapes bool) componentState {
+// componentsOf builds the tree and reads its component fingerprints, over shapes where withShapes says so.
+func componentsOf(tree *shapeTree, withShapes bool) componentState {
 	tree.test.Helper()
 	graph := tree.graph()
 	if withShapes {
@@ -68,9 +68,9 @@ func TestAComponentFingerprintMovesWithWhatTypesDependOn(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			tree := newShapeTree(test, files)
-			before := tree.components(true)
+			before := componentsOf(tree, true)
 			tree.write(map[string]string{row.edited: row.text})
-			names, outside := before.moved(tree.components(true))
+			names, outside := before.moved(componentsOf(tree, true))
 			if outside != row.outside || len(names) != len(row.moved) {
 				test.Errorf("moved %v and the outside: %t, not %v and %t", names, outside, row.moved, row.outside)
 			}
@@ -95,12 +95,12 @@ func TestTheOutsideHoldsItsLoadOrder(test *testing.T) {
 		"second.d.ts": "interface Merged { call(value: string): 2 }\n",
 	})
 	tree.write(configuration(`"first.d.ts","second.d.ts"`))
-	before := tree.components(true)
-	if _, outside := before.moved(tree.components(true)); outside {
+	before := componentsOf(tree, true)
+	if _, outside := before.moved(componentsOf(tree, true)); outside {
 		test.Fatal("the outside's fingerprint moved with nothing changed")
 	}
 	tree.write(configuration(`"second.d.ts","first.d.ts"`))
-	if _, outside := before.moved(tree.components(true)); !outside {
+	if _, outside := before.moved(componentsOf(tree, true)); !outside {
 		test.Error("two files that merge one global changed places and the outside's fingerprint held")
 	}
 }
@@ -114,7 +114,7 @@ func TestWhichFingerprintAFileHas(test *testing.T) {
 		"left.ts":  left,
 		"right.ts": "import type { Left } from \"./left\";\nexport type Right = { left?: Left };\n",
 	})
-	state := tree.components(true)
+	state := componentsOf(tree, true)
 	if state.byName["left.ts"] != state.byName["right.ts"] {
 		test.Error("two files that import each other have fingerprints of their own")
 	}
@@ -131,9 +131,9 @@ func TestWhichFingerprintAFileHas(test *testing.T) {
 		test.Error("a library file's fingerprint is not the outside's")
 	}
 
-	before := tree.components(false)
+	before := componentsOf(tree, false)
 	tree.write(map[string]string{"left.ts": "// a note\n" + left})
-	if names, _ := before.moved(tree.components(false)); !names["left.ts"] {
+	if names, _ := before.moved(componentsOf(tree, false)); !names["left.ts"] {
 		test.Error("with no shapes, an edit to a file's text left its fingerprint where it was")
 	}
 }

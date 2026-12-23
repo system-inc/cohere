@@ -139,7 +139,8 @@ func requireEachReadOnce(test *testing.T, graph *program.Graph, record *readingR
 			test.Errorf("%s was read %d times", sourceFile.FileName(), count)
 			continue
 		}
-		if byOwner := record.readOn[sourceFile][0] == ownerOf(graph, sourceFile); byOwner != record.ownerRead[sourceFile] {
+		byOwner := record.readOn[sourceFile][0] == ownerOf(graph, sourceFile)
+		if byOwner != record.ownerRead[sourceFile] {
 			test.Errorf("%s was read by its owner: %t, and the read said %t", sourceFile.FileName(), byOwner,
 				record.ownerRead[sourceFile])
 		}
