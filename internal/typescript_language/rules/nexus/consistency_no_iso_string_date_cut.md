@@ -12,8 +12,8 @@
 ## Name
 
 `consistency-` because the judgment is one spelling for one act: a calendar day is written with its
-zone, through `dateIso8601(date, timeZone)`. `no-iso-string-date-cut` because what is reported is the
-cut itself. The brief's working title was "`toISOString().slice(0, 10)` used as today".
+zone, through `Instant.toCalendarDate({ timeZone })`. `no-iso-string-date-cut` because what is reported
+is the cut itself. The brief's working title was "`toISOString().slice(0, 10)` used as today".
 
 ## What it checks
 
@@ -31,9 +31,10 @@ limit, negative or computed bounds, a `let`, another file's `const`, any other `
 (`toString` is local time), and a `toISOString` that is not the default library's (a local class,
 moment). The doc comment carries the precise rules.
 
-The fix it names: `dateIso8601(date, 'UTC')` from `@nexus/source/time/FormatTime` when the UTC day is
-meant, `dateIso8601(date, userTimeZone())` with `userTimeZone` from `@nexus/source/time/TimeZones` when
-the local day is meant.
+The fix it names: `Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date()`, with
+`Instant` from `@nexus/source/time/Instant`, when the UTC day is meant, and the same with
+`timeZone: TimeZone.current()`, with `TimeZone` from `@nexus/source/time/TimeZone`, when the local day is
+meant.
 
 ## Why a ban on the shape
 
@@ -41,7 +42,7 @@ A bare cut is the UTC day whether or not the author meant one, and in Utah the U
 pm in winter and 6 pm in summer. The code cannot tell an intended UTC day from a mistaken one, so a rule
 that tries to decide intent is either silent on the bugs or wrong on the correct sites. The ban sidesteps
 that: the cut is the violation everywhere, and the fix says the zone on the line. At a site that already
-meant UTC the fix is a rename to `dateIso8601(date, 'UTC')`.
+meant UTC the fix gives the same day and says `'UTC'`.
 
 ## The bugs behind it
 
@@ -77,13 +78,13 @@ exact definition is not recorded, so why it landed on 77 rather than 75 or 80 ca
 
 - **Local, 10**: the 4 windows and `today()` above, plus the 5 local pairings.
 - **UTC, 22**: provably UTC (`T00:00:00Z` or UTC-noon anchors with `setUTCDate`, `getUTCFullYear` on the
-  same Date, a UTC time from the same string) or documented UTC at the site. Fix: `dateIso8601(date,
-'UTC')`. Three of these, small view helpers, are documented UTC but fed `new Date()` and date-picker
-  ranges, so their end bound is worth a look in the fix pass.
+  same Date, a UTC time from the same string) or documented UTC at the site. Fix: the day in `'UTC'`.
+  Three of these, small view helpers, are documented UTC but fed `new Date()` and date-picker ranges, so
+  their end bound is worth a look in the fix pass.
 - **Unstated, 48**: the zone is never stated; 20 of them are `new Date()` as an as-of or today, the rest
   API timestamps and listing dates.
 
-`dateIso8601`'s own no-zone branch is one of the 22, reported like any site with no
+The no-zone branch of ahra's own calendar-day helper is one of the 22, reported like any site with no
 exemption: the fix gives that branch the zone through the same `Intl.DateTimeFormat` the zoned branch uses.
 
 ## Verification
@@ -92,12 +93,12 @@ exemption: the fix gives that branch the zone through the same `Intl.DateTimeFor
   in: a watering log's default day (`slice`, the local day meant), a rainfall window (`slice`, local
   arithmetic), a UTC calendar day (`substring`), a notice board line (`split('T')[0]`), the first of a
   month anchored at UTC noon (destructured split), and a snapshot name (`const`-held string; the fix keeps
-  its time-only slice). A small `dateIso8601` written for the test reports unfixed and is clean fixed.
-  `substr` has no site and is fixtured from the shape.
+  its time-only slice). A small calendar-day helper written for the test reports unfixed and is clean
+  fixed. `substr` has no site and is fixtured from the shape.
 - Silent: time-only, date-and-time, after-`replace`, the whole string, the time half, a split on another
   separator, a split with a limit, a rest, a hole, negative, one-argument, empty and computed bounds, a
-  non-ISO string, a `let`, `toString`, a local `Date` class, a moment object, both `dateIso8601` calls,
-  and another file's `const` (a two-script fixture whose same-file twin reports).
+  non-ISO string, a `let`, `toString`, a local `Date` class, a moment object, the message's fix in either
+  zone, and another file's `const` (a two-script fixture whose same-file twin reports).
 - Mutation check, each mutant a copy through `go test -overlay -count=1`, 15 run, 15 killed: no date-part
   end bound (time-only slice); empty range allowed; substring bounds not swapped; substr read as slice;
   no default-library member check (local `Date` class, moment); `const` not followed (snapshot name);

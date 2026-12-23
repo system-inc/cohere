@@ -16,9 +16,10 @@ const consistencyNoIsoStringDateCutCalendarDayFile = "/repository/source/calenda
 
 const consistencyNoIsoStringDateCutLocalZoneFile = "/repository/source/calendar/LocalZone.ts"
 
-// consistencyNoIsoStringDateCutCalendarDay is a small `dateIso8601`, the helper the rule's message names
-// as the fix, written for this test. Its no-zone branch cuts the ISO string itself, the shape the rule
-// was built to report wherever it sits, the helper included. `fixed` gives that branch the zone too.
+// consistencyNoIsoStringDateCutCalendarDay is a small calendar-day helper that takes the zone, as a
+// project may keep one of its own, written for this test. Its no-zone branch cuts the ISO string itself,
+// the shape the rule was built to report wherever it sits, the helper included. `fixed` gives that branch
+// the zone too.
 func consistencyNoIsoStringDateCutCalendarDay(fixed bool) string {
 	zoneless := "        return date.toISOString().split('T')[0] ?? '';"
 	if fixed {
@@ -35,8 +36,8 @@ func consistencyNoIsoStringDateCutCalendarDay(fixed bool) string {
 	}, "\n")
 }
 
-// consistencyNoIsoStringDateCutLocalZone is a small `userTimeZone`, the zone the message names for the
-// local day, written for this test.
+// consistencyNoIsoStringDateCutLocalZone is a small helper that answers the local zone, written for this
+// test.
 var consistencyNoIsoStringDateCutLocalZone = strings.Join([]string{
 	"export function userTimeZone(): string {",
 	"    const resolved = new Intl.DateTimeFormat().resolvedOptions();",
@@ -44,7 +45,14 @@ var consistencyNoIsoStringDateCutLocalZone = strings.Join([]string{
 	"}",
 }, "\n")
 
-// consistencyNoIsoStringDateCutPrelude imports the fix and declares every name the cases use, so the
+// consistencyNoIsoStringDateCutInstant declares as much of nexus's `Instant` as the message's fix calls.
+var consistencyNoIsoStringDateCutInstant = strings.Join([]string{
+	"interface CalendarDateInterface { toIso8601Date(): string }",
+	"interface InstantInterface { toCalendarDate(options: { timeZone: string }): CalendarDateInterface }",
+	"declare const Instant: { fromDate(date: Date): InstantInterface };",
+}, "\n")
+
+// consistencyNoIsoStringDateCutPrelude imports the helpers and declares every name the cases use, so the
 // checker resolves each one and no verdict rests on an unresolved identifier.
 var consistencyNoIsoStringDateCutPrelude = strings.Join([]string{
 	"import { dateIso8601 } from './calendar/CalendarDay';",
@@ -237,6 +245,27 @@ func TestConsistencyNoIsoStringDateCutFiresOnEachForm(test *testing.T) {
 	}
 }
 
+// The message says how to write each day with what nexus has for it: the UTC day whole, then what the local
+// day changes in it, each name with the module it comes from.
+func TestConsistencyNoIsoStringDateCutNamesTheWayToEachDay(test *testing.T) {
+	test.Parallel()
+
+	result := consistencyNoIsoStringDateCutRun(test, consistencyNoIsoStringDateCutSource(
+		"export const loggedDay = (): string => new Date().toISOString().slice(0, 10);",
+	))
+	rule_testing.ExpectFindings(test, result, consistencyNoIsoStringDateCutId)
+	for _, name := range []string{
+		"`Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date()`",
+		"`@nexus/source/time/Instant`",
+		"`timeZone: TimeZone.current()`",
+		"`@nexus/source/time/TimeZone`",
+	} {
+		if !strings.Contains(result.Diagnostics[0].Message.Description, name) {
+			test.Errorf("the message doesn't name %s: %q", name, result.Diagnostics[0].Message.Description)
+		}
+	}
+}
+
 func TestConsistencyNoIsoStringDateCutStaysSilentOnEachFixedForm(test *testing.T) {
 	test.Parallel()
 
@@ -252,8 +281,8 @@ func TestConsistencyNoIsoStringDateCutStaysSilentOnEachFixedForm(test *testing.T
 	}
 }
 
-// `dateIso8601` itself cuts the ISO string on its no-zone branch, and the rule reports it like any
-// other site; given the zone, the definition is clean.
+// The helper itself cuts the ISO string on its no-zone branch, and the rule reports it like any other
+// site; given the zone, the definition is clean.
 func TestConsistencyNoIsoStringDateCutReportsTheHelperDefinitionUntilItIsFixed(test *testing.T) {
 	test.Parallel()
 
@@ -396,12 +425,18 @@ func TestConsistencyNoIsoStringDateCutStaysSilent(test *testing.T) {
 			"export const day = moment().toISOString().slice(0, 10);",
 		}},
 
-		// The fix.
-		{"dateIso8601 with the UTC zone", []string{
-			"export const day = dateIso8601(new Date(), 'UTC');",
+		// The fix the message names.
+		{"an instant's calendar date in UTC", []string{
+			consistencyNoIsoStringDateCutInstant,
+			"declare const date: Date;",
+			"export const day = Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date();",
 		}},
-		{"dateIso8601 with the local zone", []string{
-			"export const day = dateIso8601(new Date(), userTimeZone());",
+		{"an instant's calendar date in the local zone", []string{
+			consistencyNoIsoStringDateCutInstant,
+			"declare const TimeZone: { current(): string };",
+			"declare const date: Date;",
+			"const timeZone = TimeZone.current();",
+			"export const day = Instant.fromDate(date).toCalendarDate({ timeZone }).toIso8601Date();",
 		}},
 	}
 
