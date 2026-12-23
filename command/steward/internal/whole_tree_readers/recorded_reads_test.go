@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/go_language/check/recorded_reads/tree_tests"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"github.com/system-inc/cohere/modules/go_listing"
@@ -35,8 +36,9 @@ func unjudgedWhole(reader Reader, files []string) []string {
 }
 
 // The reader that hears what every rule reads holds, by its whole content, every file of the tree its go child
-// compiles (#qca0fjc): the engine, the rules and each package of ours they import, by what go list says the child's
-// build reads, so a package added later can't slip out of the key. A key that missed a body would replay a pass over a
+// compiles (#qca0fjc), and every file of the engine's packages that child runs the rules over: the engine, the rules
+// and each package of ours they import, by what go list says a build reads, so a package added later can't slip out of
+// the key. A key that missed a body would replay a pass over a
 // rule that has come to read more, which is the one thing the reader is for. So a directory the reader judges by its
 // files' headers is one the child compiles nothing of, and this fails the day it compiles a file there. The key of a
 // reader that starts go holds each Go file whatever its judges say, so a header is how it could come to miss a body,
@@ -48,7 +50,8 @@ func TestTheRecordedReadsReaderJudgesWhatItsChildCompiles(test *testing.T) {
 		test.Fatal(absolutePathError)
 	}
 	var compiled []string
-	for _, listed := range build_inputs.Listing(test, root, readerListedFields, "-test", "./"+recordedReadsDirectory) {
+	arguments := append([]string{"-test", "./" + recordedReadsDirectory}, tree_tests.EnginePatterns...)
+	for _, listed := range build_inputs.Listing(test, root, readerListedFields, arguments...) {
 		if listed.Standard {
 			continue
 		}
