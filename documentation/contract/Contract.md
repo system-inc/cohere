@@ -14,7 +14,7 @@ checked rather than taking the driver down with it. One renderer serves both chi
 words differ (`contractLanguage` in command/cohere: "cohere-go", "Go files", a `go` label on a
 compiler finding with no rule).
 
-The fixtures in `fixtures/` are the agreement made executable. The Go renderer's tests, cohere-go's
+The fixtures in `testdata/` are the agreement made executable. The Go renderer's tests, cohere-go's
 record tests and the Swift encoder's tests all read them, so no side can drift without another's
 test failing.
 

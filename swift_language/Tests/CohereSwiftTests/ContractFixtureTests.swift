@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /*
- The contract fixtures in `documentation/contract/fixtures/` are read by this test and by the Go renderer's, so an
+ The contract fixtures in `documentation/contract/testdata/` are read by this test and by the Go renderer's, so an
  encoder change that would break the driver breaks here first.
 
  Every record in every fixture is decoded into cohere-swift's own type and encoded back, and the result must
@@ -16,7 +16,7 @@ struct ContractFixtureTests {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
-        .appendingPathComponent("documentation/contract/fixtures", isDirectory: true)
+        .appendingPathComponent("documentation/contract/testdata", isDirectory: true)
 
     static let fixtureNames = [
         "Clean", "Findings", "TypesBail", "CrashWithoutSummary", "Unreadable", "Unused", "LintOnly", "FormatOnly",
