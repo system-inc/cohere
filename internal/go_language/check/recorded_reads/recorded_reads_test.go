@@ -83,6 +83,15 @@ func fixtureTrees(test *testing.T, root string) []tree {
 		test.Fatal(walkError)
 	}
 	trees = slices.DeleteFunc(trees, func(each tree) bool { return goFiles[each.Root] == 0 })
+	// The child looks for a staticcheck.conf in each directory above a tree, and leaves no log of it either.
+	for directory := rulesDirectory; ; directory = filepath.Dir(directory) {
+		if openError := opened(directory); openError != nil {
+			test.Fatal(openError)
+		}
+		if directory == root {
+			break
+		}
+	}
 	for _, fixture := range wordFixtures {
 		source := filepath.Join(rulesDirectory, filepath.FromSlash(fixture))
 		if _, statError := os.Stat(source); statError != nil {
@@ -93,7 +102,7 @@ func fixtureTrees(test *testing.T, root string) []tree {
 	return trees
 }
 
-// opened opens the file at path and closes it, so the test's log holds it.
+// opened opens the file or directory at path and closes it, so the test's log holds it.
 func opened(path string) error {
 	file, openError := os.Open(path)
 	if openError != nil {
