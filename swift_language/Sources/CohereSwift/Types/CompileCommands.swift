@@ -57,11 +57,6 @@ struct CompileCommands {
         commandForFile[file.resolvingSymlinksInPath().path].map { commands[$0] }
     }
 
-    /* The modules these files were compiled into, as the compiler named them. */
-    func modules(compiling files: [URL]) -> Set<String> {
-        Set(files.compactMap { command(for: $0)?.moduleName })
-    }
-
     /* The folder holding the build descriptions an xcodebuild into this derived data writes. */
     static func buildData(derivedData: URL) -> URL {
         derivedData.appendingPathComponent("Build/Intermediates.noindex/XCBuildData", isDirectory: true)
@@ -75,6 +70,31 @@ struct CompileCommands {
             case .xcode(let derivedData):
                 return try readTaskStore(buildData: buildData(derivedData: derivedData))
         }
+    }
+
+    /*
+     Every layout's commands that can be read, and why each that a check or build left could not be. A layout nothing was
+     checked or built into is neither: a project with no scripts has no scripts' check.
+     */
+    static func readAll(layouts: [BuildLayout]) -> (tables: [CompileCommands], unread: [String]) {
+        var tables: [CompileCommands] = []
+        var unread: [String] = []
+        for layout in layouts {
+            do {
+                tables.append(try read(layout: layout))
+            }
+            catch {
+                let record =
+                    switch layout {
+                        case .check(let scratchPath): storeFile(scratchPath: scratchPath)
+                        case .xcode(let derivedData): buildData(derivedData: derivedData)
+                    }
+                if FileManager.default.fileExists(atPath: record.path) {
+                    unread.append("\(error)")
+                }
+            }
+        }
+        return (tables, unread)
     }
 
     /* Where a check keeps its modules' arguments, beside its records. */
@@ -194,24 +214,9 @@ struct CompileCommands {
         )
     }
 
-    /* The commands of the newest build description in this folder. */
+    /* The commands of the build description the last build used, of those in this folder. */
     static func readTaskStore(buildData: URL) throws -> CompileCommands {
-        let priors = buildData.appendingPathComponent("prior-build-descriptions.txt")
-        let listing: String
-        do {
-            listing = try String(contentsOf: priors, encoding: .utf8)
-        }
-        catch {
-            throw ReadFailure(
-                description:
-                    "the build left no \(priors.path), so cohere-swift cannot tell which build description holds the compile arguments"
-            )
-        }
-        /* The list is written oldest first; the newest is the build that just ran. */
-        guard let newest = listing.split(whereSeparator: \.isNewline).last else {
-            throw ReadFailure(description: "\(priors.path) names no build description")
-        }
-        let store = buildData.appendingPathComponent("\(newest).xcbuilddata/task-store.msgpack")
+        let store = try newestBuildDescription(in: buildData).appendingPathComponent("task-store.msgpack")
         let bytes: Data
         do {
             bytes = try Data(contentsOf: store)
@@ -219,7 +224,7 @@ struct CompileCommands {
         catch {
             throw ReadFailure(
                 description:
-                    "the newest build description has no task store at \(store.path), so the build system's layout has moved"
+                    "the build description the last build used has no task store at \(store.path), so the build system's layout has moved"
             )
         }
         let commands = try driverCommands(in: [UInt8](bytes)).map(command(from:))
@@ -230,6 +235,51 @@ struct CompileCommands {
             )
         }
         return CompileCommands(commands: deduplicated(commands))
+    }
+
+    /*
+     The build description the last build used. The build system keeps the last few, one folder each, and writes or
+     touches a folder's time when a build uses it, which is how it chooses the ones to remove (`purgeOld` in
+     swift-build's BuildDescriptionManager). Since Swift 6.4 it also lists the ones builds used in
+     `prior-build-descriptions.txt`, oldest first. That list is the better witness, since the touch is put off to the
+     background and an xcodebuild may end before it, so its last line is taken unless a folder was written after the
+     list was: a build by Xcode 26.6 (Swift 6.3), which writes no list and leaves an older one as it found it.
+     */
+    static func newestBuildDescription(in buildData: URL) throws -> URL {
+        let entries: [URL]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(
+                at: buildData,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+            )
+        }
+        catch {
+            throw ReadFailure(
+                description: "the build left no build description where cohere-swift looks, \(buildData.path): \(error)"
+            )
+        }
+        func modified(_ entry: URL) -> Date {
+            (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        }
+        let descriptions = entries.filter { $0.pathExtension == "xcbuilddata" }
+        guard let newest = descriptions.max(by: { modified($0) < modified($1) }) else {
+            throw ReadFailure(description: "\(buildData.path) holds no build description")
+        }
+        let list = buildData.appendingPathComponent("prior-build-descriptions.txt")
+        guard FileManager.default.fileExists(atPath: list.path), modified(newest) <= modified(list) else {
+            return newest
+        }
+        let names: String
+        do {
+            names = try String(contentsOf: list, encoding: .utf8)
+        }
+        catch {
+            throw ReadFailure(description: "\(list.path), the build descriptions in use, could not be read: \(error)")
+        }
+        guard let last = names.split(whereSeparator: \.isNewline).last else {
+            throw ReadFailure(description: "\(list.path) names no build description")
+        }
+        return buildData.appendingPathComponent("\(last).xcbuilddata", isDirectory: true)
     }
 
     /* Every `builtin-SwiftDriver` array in the store, as its strings, the three-element prefix removed. */

@@ -28,6 +28,8 @@ struct SymbolProvider {
          with that record. Their records were not read, and they have no symbols here.
          */
         var replayed: [String: IndexStore.FreshRecord.Identity] = [:]
+        /* Why a module of ours may be missing from what the symbols hold as ours, nil when none is. */
+        var ownershipUnknown: String?
     }
 
     /* Every build whose index and compile commands may describe a file (`Pipeline.symbolLayouts`). */
@@ -35,6 +37,10 @@ struct SymbolProvider {
     let runner: ProcessRunner
     /* Handed to every file's symbols, so a rule can tell our declarations from a dependency's. */
     var ownedModules: Set<String> = []
+    /* Why a module of ours may be missing from `ownedModules`, nil when none is (`OwnedModules`). */
+    var ownershipUnknown: String?
+    /* The index stores of `layouts` that open (`openStores`), nil to open them when they are first read. */
+    var stores: [IndexStore]?
     /*
      The names the types phase's in-process check recorded, by resolved path (`TypesPhase.Result.symbols`). Like
      `indexsource`'s, they come with no record of the build's, so no verdict is ever kept under them.
@@ -67,6 +73,17 @@ struct SymbolProvider {
         var read: [(file: ParsedFile, read: (symbols: FileSymbols, record: IndexStore.FreshRecord)?)] = []
     }
 
+    /*
+     The index stores of these builds that open. One that does not leaves its files to sourcekitd, and a file sourcekitd
+     cannot describe either says so.
+     */
+    static func openStores(layouts: [BuildLayout], runner: ProcessRunner) -> [IndexStore] {
+        guard let library = try? IndexStore.toolchainLibraryPath(runner: runner) else { return [] }
+        return layouts.compactMap {
+            try? IndexStore(libraryPath: library, storePath: IndexStore.storePath(layout: $0))
+        }
+    }
+
     /* What the index says of these files, nil for none, `replaying` asked as `symbols(for:replaying:)` asks it. */
     func indexed(
         for files: [ParsedFile],
@@ -81,12 +98,7 @@ struct SymbolProvider {
             return Indexed(demangler: .failure(error))
         }
         var indexed = Indexed(demangler: .success(demangler))
-        var stores: [IndexStore] = []
-        if let library = try? IndexStore.toolchainLibraryPath(runner: runner) {
-            stores = layouts.compactMap {
-                try? IndexStore(libraryPath: library, storePath: IndexStore.storePath(layout: $0))
-            }
-        }
+        let stores = stores ?? Self.openStores(layouts: layouts, runner: runner)
         var toRead: [(file: ParsedFile, candidates: [IndexStore.FreshRecord])] = []
         /*
          A kept verdict must name the record a read would answer from: the first fresh record whose reader opens, not
@@ -117,6 +129,7 @@ struct SymbolProvider {
     /* The symbols of the files `indexed` read, completed by the names the in-process check gave (`answered`) and by sourcekitd. */
     func symbols(for files: [ParsedFile], from indexed: Indexed?) -> Result {
         var result = Result(symbols: [:], unavailable: [:], fromIndex: 0, fromSourcekitd: 0)
+        result.ownershipUnknown = ownershipUnknown
         guard let indexed else { return result }
         /*
          The demangler tells the standard library's declarations from an extension of ours on its types
@@ -140,6 +153,7 @@ struct SymbolProvider {
             if let read {
                 var found = read.symbols
                 found.ownedModules = ownedModules
+                found.ownershipIsKnown = ownershipUnknown == nil
                 found.demangler = demangler
                 result.symbols[file.url.path] = found
                 result.records[file.url.path] = read.record.identity
@@ -147,6 +161,7 @@ struct SymbolProvider {
             }
             else if var found = answered[file.url.resolvingSymlinksInPath().path] {
                 found.ownedModules = ownedModules
+                found.ownershipIsKnown = ownershipUnknown == nil
                 found.demangler = demangler
                 result.symbols[file.url.path] = found
                 result.fromSourcekitd += 1
@@ -157,7 +172,7 @@ struct SymbolProvider {
         }
         guard !needSourcekitd.isEmpty else { return result }
 
-        let tables = layouts.compactMap { try? CompileCommands.read(layout: $0) }
+        let (tables, unread) = CompileCommands.readAll(layouts: layouts)
         let session: Sourcekitd
         do {
             session = try Sourcekitd.shared(runner: runner)
@@ -172,7 +187,7 @@ struct SymbolProvider {
         for file in needSourcekitd {
             guard let command = tables.lazy.compactMap({ $0.command(for: file.url) }).first else {
                 result.unavailable[file.url.path] =
-                    "the index does not describe it as it stands, and no check or build kept how to compile it"
+                    "the index does not describe it as it stands, and no check or build kept how to compile it\(unread.isEmpty ? "" : " (\(unread.joined(separator: "; ")))")"
                 continue
             }
             /*
@@ -193,6 +208,7 @@ struct SymbolProvider {
                     arguments: command.arguments,
                 )
                 found.ownedModules = ownedModules
+                found.ownershipIsKnown = ownershipUnknown == nil
                 found.demangler = demangler
                 result.symbols[file.url.path] = found
                 result.fromSourcekitd += 1

@@ -103,24 +103,51 @@ struct CompileCommandsTests {
         #expect(commands.command(for: URL(fileURLWithPath: "/App/Other.swift")) == nil)
     }
 
-    /* An Xcode target's module is named for its product (a target whose product is `Gallery` compiles into a module of that name), so the modules our files are in are the ones their compiles name. */
-    @Test func theModulesOfFilesAreTheOnesTheirCompilesName() {
-        let commands = CompileCommands(commands: [
-            CompileCommands.Command(
-                moduleName: "Gallery",
-                arguments: [],
-                files: ["/App/Viewer.swift"],
-                testable: false,
-            ),
-            CompileCommands.Command(
-                moduleName: "GalleryKit",
-                arguments: [],
-                files: ["/Kit/Kit.swift"],
-                testable: false,
-            ),
-        ])
-        let files = [URL(fileURLWithPath: "/App/Viewer.swift"), URL(fileURLWithPath: "/App/Uncompiled.swift")]
-        #expect(commands.modules(compiling: files) == ["Gallery"])
+    /*
+     Of the build descriptions a build system keeps, the one its last build used: the newest folder where no list says
+     (Xcode 26.6), the list's last line where one does, since the folder's time may not have been touched, and the newest
+     folder again when it was written after the list was, by a toolchain that writes none (#esapaab).
+     */
+    @Test func theDescriptionTheLastBuildUsedIsRead() throws {
+        let derivedData = TemporaryFolder.base.appendingPathComponent(
+            "cohere-swift-descriptions-\(UUID().uuidString)",
+            isDirectory: true,
+        )
+        defer { TemporaryFolder.remove(derivedData) }
+        let buildData = CompileCommands.buildData(derivedData: derivedData)
+        let list = buildData.appendingPathComponent("prior-build-descriptions.txt")
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        for name in ["First", "Second"] {
+            try Self.writeBuildDescription(
+                Self.array(["builtin-SwiftDriver", "--", Self.swiftc, "-module-name", name, "-DX"]),
+                named: name,
+                derivedData: derivedData,
+            )
+        }
+        func date(_ entry: URL, _ minutes: Double) throws {
+            try FileManager.default.setAttributes(
+                [.modificationDate: start.addingTimeInterval(minutes * 60)],
+                ofItemAtPath: entry.path,
+            )
+        }
+        func modules() throws -> [String] {
+            try CompileCommands.read(layout: .xcode(derivedData: derivedData)).commands.map(\.moduleName)
+        }
+        let first = buildData.appendingPathComponent("First.xcbuilddata")
+        let second = buildData.appendingPathComponent("Second.xcbuilddata")
+        try "First\nSecond\nFirst\n".write(to: list, atomically: true, encoding: .utf8)
+        try date(first, 1)
+        try date(second, 2)
+        try date(list, 3)
+        #expect(try modules() == ["First"], "the list was written last, and its last line is the build that just ran")
+
+        try date(list, 1)
+        #expect(try modules() == ["Second"], "a folder written after the list is a build the list does not hold")
+
+        try FileManager.default.removeItem(at: list)
+        #expect(try modules() == ["Second"], "with no list, the newest folder")
+        try date(first, 3)
+        #expect(try modules() == ["First"], "and the newest is by time, not by name")
     }
 
     /* A scratch no check kept commands in, and a derived data with no build description, are failures, never empty tables. */
