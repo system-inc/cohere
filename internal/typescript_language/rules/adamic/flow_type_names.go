@@ -3,12 +3,13 @@ package adamic
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -24,16 +25,17 @@ const flowNameDepth = 16
 const flowNameLength = 128
 
 /*
- * flowTypeNames names types for one checker, in names every checker of the program shares: a declaration is one node to
- * all of them, and a type argument is written with the same rules, so a road one worker reads joins a road another
- * reads. A name is a function of the type alone, never of what was named before it, so the index doesn't depend on
- * which worker read which file first.
+ * flowTypeNames names types for one checker, in names every checker of the program shares and every run over the same
+ * text gives again: a declaration has one name (declarationNames), and a type argument is written with the same rules,
+ * so a road one worker reads joins a road another reads. A name is a function of the type alone, never of what was
+ * named before it, so the index doesn't depend on which worker read which file first.
  */
 type flowTypeNames struct {
-	typeChecker *checker.Checker
-	program     rule.Program
-	keys        map[flowTypeAt]flowKey
-	outer       map[*ast.Node][]*checker.Type
+	typeChecker  *checker.Checker
+	program      rule.Program
+	declarations *declarationNames
+	keys         map[flowTypeAt]flowKey
+	outer        map[*ast.Node][]*checker.Type
 }
 
 // flowTypeAt is a type read at a depth, since a name stops at flowNameDepth and so differs by where it is read from.
@@ -45,10 +47,11 @@ type flowTypeAt struct {
 // newFlowTypeNames is the names of one checker's types, none made yet.
 func newFlowTypeNames(typeChecker *checker.Checker, program rule.Program) *flowTypeNames {
 	return &flowTypeNames{
-		typeChecker: typeChecker,
-		program:     program,
-		keys:        map[flowTypeAt]flowKey{},
-		outer:       map[*ast.Node][]*checker.Type{},
+		typeChecker:  typeChecker,
+		program:      program,
+		declarations: declarationNamesOf(program),
+		keys:         map[flowTypeAt]flowKey{},
+		outer:        map[*ast.Node][]*checker.Type{},
 	}
 }
 
@@ -165,7 +168,7 @@ func (names *flowTypeNames) declarationsOf(valueType *checker.Type) []*ast.Node 
 }
 
 // keyOf names an object type read at depth: by its alias's declaration or its own symbol's with its type arguments,
-// and by its text when it has neither.
+// and by its text when it has neither (printedType).
 func (names *flowTypeNames) keyOf(object *checker.Type, depth int) flowKey {
 	at := flowTypeAt{valueType: object, depth: depth}
 	if key, known := names.keys[at]; known {
@@ -174,9 +177,9 @@ func (names *flowTypeNames) keyOf(object *checker.Type, depth int) flowKey {
 	symbol := flowTypeSymbol(object)
 	var key flowKey
 	if symbol == nil || len(symbol.Declarations()) == 0 {
-		key.text = names.typeChecker.TypeToString(object)
+		key.text = names.printedType(object)
 	} else {
-		key.declaration = symbol.Declarations()[0]
+		key.declaration = names.declarations.ofSymbol(names.program, symbol)
 		text, settled := names.argumentNames(names.heldArguments(object), depth)
 		key.text, key.open = text, !settled
 	}
@@ -216,7 +219,7 @@ func (names *flowTypeNames) argumentName(argument *checker.Type, depth int) (str
 	case argument.Flags()&checker.TypeFlagsUnionOrIntersection != 0:
 		if arguments, aliased := names.aliasArguments(argument); aliased {
 			text, settled := names.argumentNames(arguments, depth)
-			return writtenFlowName(argument.Alias().Symbol().Declarations()[0], text), settled
+			return writtenFlowName(names.declarations.ofSymbol(names.program, argument.Alias().Symbol()), text), settled
 		}
 		written := make([]string, 0, len(argument.Types()))
 		for _, member := range argument.Types() {
@@ -237,17 +240,39 @@ func (names *flowTypeNames) argumentName(argument *checker.Type, depth int) (str
 		if key.open {
 			return "", false
 		}
-		if key.declaration == nil {
+		if key.declaration == "" {
 			return key.text, true
 		}
 		return writtenFlowName(key.declaration, key.text), true
 	}
-	return names.typeChecker.TypeToString(argument), true
+	return names.printedType(argument), true
 }
 
-// writtenFlowName writes a type by its declaration, whose id every checker of the program shares, and its arguments.
-func writtenFlowName(declaration *ast.Node, arguments string) string {
-	return strconv.FormatUint(uint64(ast.GetNodeId(declaration)), 10) + "<" + arguments + ">"
+// writtenFlowName writes a type by its declaration's name and its arguments.
+func writtenFlowName(declaration string, arguments string) string {
+	return declaration + "<" + arguments + ">"
+}
+
+// printedModule is a module in a type as the compiler prints it, `typeof import("/repository/Shapes")`.
+var printedModule = regexp.MustCompile(`import\("([^"]*)"`)
+
+// printedType is a type as the compiler prints it, for a tuple, a literal and any other type no declaration names. The
+// compiler prints a module by its file's absolute path, and cuts a long type short by a length that counts it, so a
+// type that holds one is printed whole, each path as rule.FingerprintPath spells it.
+func (names *flowTypeNames) printedType(valueType *checker.Type) string {
+	printed := names.typeChecker.TypeToString(valueType)
+	if !strings.Contains(printed, `import("`) {
+		return printed
+	}
+	whole := names.typeChecker.TypeToStringEx(valueType, nil, checker.TypeFormatFlagsAllowUniqueESSymbolType|
+		checker.TypeFormatFlagsUseAliasDefinedOutsideCurrentScope|checker.TypeFormatFlagsNoTruncation, nil)
+	return printedModule.ReplaceAllStringFunc(whole, func(module string) string {
+		path := printedModule.FindStringSubmatch(module)[1]
+		if !tspath.PathIsAbsolute(path) {
+			return module
+		}
+		return `import("` + rule.FingerprintPath(names.program, path) + `"`
+	})
 }
 
 // boundedFlowName is name, or its hash when it is longer than flowNameLength.
