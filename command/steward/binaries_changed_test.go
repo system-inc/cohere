@@ -14,14 +14,15 @@ import (
 )
 
 // binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
-// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, the rest on Ubuntu, the Intel
-// Mac's steward, then the assembly.
+// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, its signing, the rest on Ubuntu, the
+// Intel Mac's steward, then the assembly.
 const binariesFixtureReleaseJob = "    changed:\n        runs-on: ubuntu-latest\n" +
 	"    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
 	"            SIGNING: yes\n" +
+	"    sign-mac:\n        needs: [plan, build-mac]\n        runs-on: ubuntu-latest\n" +
 	"    build-other:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
 	"    steward-darwin-x64:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
-	"    assemble:\n        needs: [plan, build-mac, build-other]\n        runs-on: ubuntu-latest\n"
+	"    assemble:\n        needs: [plan, sign-mac, build-other]\n        runs-on: ubuntu-latest\n"
 
 // binariesFixtureFiles are a repository shaped as cohere's is for what its binaries are built from: command/cohere
 // reaching internal/rules, which embeds its policy, beside cohere's profile; internal/release/packaging, the driver
@@ -195,12 +196,12 @@ func TestThePinsAreReadFromTheirOwnPlaces(test *testing.T) {
 	}
 	if job := releaseJob(binariesFixtureFiles[".github/workflows/release.yml"]); job !=
 		strings.TrimRight(binariesFixtureReleaseJob, "\n") {
-		test.Errorf("release.yml's build jobs read %q, want the three jobs alone", job)
+		test.Errorf("release.yml's build jobs read %q, want the build jobs alone", job)
 	}
 	if job := releaseJob("jobs:\n    publish:\n        runs-on: macos-26\n"); job != "" {
 		test.Errorf("a release.yml with no build jobs reads %q, want none", job)
 	}
-	// One of the three missing is none at all, so a build job renamed or folded away refuses the answer.
+	// One of them missing is none at all, so a build job renamed or folded away refuses the answer.
 	if job := releaseJob("jobs:\n    build-mac:\n        runs-on: macos-26\n    assemble:\n" +
 		"        runs-on: ubuntu-latest\n"); job != "" {
 		test.Errorf("a release.yml missing build-other reads %q, want none", job)

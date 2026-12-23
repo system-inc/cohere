@@ -57,10 +57,10 @@ type releasePin struct {
 var releaseGoPin = releasePin{file: "CHANGELOG.md", what: "the Go it's built with", read: changelogBuiltWith}
 
 // releaseBuildJobs are the release.yml jobs that make what a release ships (#4arwt2s): each Mac package on a Mac of
-// its own, the Linux and Windows packages on Ubuntu, and the assembly of the checksums, the dispatcher and the
-// extension from them; and the two that build the steward those run (#dypwb4p), the gate's for Linux and the Intel
-// Mac's, since how a steward is compiled can change what it stages.
-var releaseBuildJobs = []string{"changed", "build-mac", "build-other", "steward-darwin-x64", "assemble"}
+// its own, or on Linux around the cohere-swift that Mac built (#hhxxbsy); the Linux and Windows packages on Ubuntu; and
+// the assembly of the checksums, the dispatcher and the extension from them; and the two that build the steward those
+// run (#dypwb4p), the gate's for Linux and the Intel Mac's, since how a steward is compiled can change what it stages.
+var releaseBuildJobs = []string{"changed", "build-mac", "sign-mac", "build-other", "steward-darwin-x64", "assemble"}
 
 // releaseJobPin is release.yml's build jobs, each one's whole definition: the runner images whose Xcode builds
 // cohere-swift, their environments, whose `GOFLAGS` or `GOEXPERIMENT` would change the bits, and every step that
@@ -75,6 +75,13 @@ const releaseDriver = "internal/release/packaging"
 
 // releaseVerbFile is `steward release`'s declaration, compared whole: the stages and flags it hands releaseDriver.
 const releaseVerbFile = "command/steward/release.go"
+
+// releaseMacSigner and releaseMacStaging are the scripts the sign-mac job makes a Mac package with, each compared whole:
+// the signer it fetches, by its sha256, and what it stages and signs a package from.
+const (
+	releaseMacSigner  = ".github/scripts/fetch-rcodesign.sh"
+	releaseMacStaging = ".github/scripts/stage-mac-on-linux.sh"
+)
 
 // releasedBinaries are the binaries a release ships, in the order the answer names them: cohere, which links
 // TypeScript's shims through the workspace and stamps the compiler's upstream from `.gitmodules`; and cohere-swift,
@@ -91,10 +98,13 @@ var releasedBinaries = []releasedBinary{
 			typescript_submodule.Path,
 			".gitmodules",
 			".github/scripts/release-go-version.sh",
+			releaseMacSigner,
+			releaseMacStaging,
 			releaseVerbFile,
 		},
 		pins: []releasePin{releaseGoPin, releaseJobPin}},
-	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language", releaseVerbFile},
+	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language", releaseMacSigner,
+		releaseMacStaging, releaseVerbFile},
 		pins: []releasePin{releaseJobPin}},
 	{name: "schemas", also: shippedSchemas(), pins: []releasePin{releaseJobPin}},
 	{name: "notices", also: release.LegalFileNames, pins: []releasePin{releaseJobPin}},
