@@ -49,7 +49,7 @@ func declaredTimeNameListeners(
 			return
 		}
 		property, declared := ownership.declares(node, name)
-		if !declared {
+		if !declared || (property && opensWithCapital(name)) {
 			return
 		}
 		// The builders take a field's object as a record of schemas, whose index signature gives every key, so a

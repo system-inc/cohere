@@ -54,6 +54,9 @@ var (
 	booleanRefusedWords  = map[string]bool{"should": true, "did": true, "was": true}
 )
 
+// booleanValueName is a member that holds whatever its container does, as a JSON node's does, and says nothing of it.
+const booleanValueName = "value"
+
 // booleanOptionBagSuffixes end the name of an option bag's type, before the role suffix the house's type names carry,
 // so `RpcCallOptionsInterface`, `ServingSettingsInterface`, `PoolOptionsType` and a class `PoolSettings` are bags.
 var (
@@ -107,6 +110,8 @@ const (
 //	valid:   const BillingFields = { pause: Schema.boolean().instruction() }
 //	invalid: const BillingFields = { isPaused: Schema.boolean().instruction() }
 //	invalid: const JobFields = { done: Schema.boolean() }
+//	valid:   interface JsonBooleanInterface { value: boolean }
+//	valid:   interface ScalarTypesInterface { Boolean: boolean }
 //
 // What a name is judged by is where it is declared. A property, a private field, a getter, a member of a type, and a
 // key of an object literal nothing types are state, and open with is, has or can as a whole word, read by the house's
@@ -161,6 +166,11 @@ const (
 // still met by this rule, which reads no other rule's options. Data under test gets no exemption: a test's payload is
 // typed from the shape it stands for, and a case table's column is a name of ours.
 //
+// Two members' names are no words about their container. One named exactly `value` holds whatever the container holds,
+// as a JSON node's does; `defaultValue` is judged. One that opens with a capital, `Boolean` in a map of scalars or a
+// validation rule's `ArrayUnique`, is another vocabulary's word. A schema's field under either name is left alone too,
+// and an exported const, which the house spells with a capital, is still judged.
+//
 // The type is the checker's, declared or inferred: boolean, true or false, alone or with undefined or null, and for a
 // `let` with no annotation and no initializer, the type its assignments give it (isBooleanName). A name whose words
 // already fit its kind is never asked for its type, so most declarations cost the checker nothing.
@@ -209,7 +219,7 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				return
 			}
 			property, declared := ownership.declares(node, name)
-			if !declared {
+			if !declared || (property && (name == booleanValueName || opensWithCapital(name))) {
 				return
 			}
 			isField := declaration.isInstruction && objectLiteralMember(node) != nil

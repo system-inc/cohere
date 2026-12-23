@@ -659,8 +659,8 @@ export interface WidePanelStateInterface extends PanelStateInterface { open: boo
 		},
 		{
 			name:   "a setter beside its getter",
-			source: `export class Toggle { #value = true; get on(): boolean { return this.#value; } set on(value: boolean) { this.#value = value; } }`,
-			want:   []string{"stateQuestion #value", "stateQuestion on"},
+			source: `export class Toggle { #held = true; get on(): boolean { return this.#held; } set on(value: boolean) { this.#held = value; } }`,
+			want:   []string{"stateQuestion #held", "stateQuestion on"},
 		},
 		{
 			name:   "a shorthand key reading a variable is the literal's",
