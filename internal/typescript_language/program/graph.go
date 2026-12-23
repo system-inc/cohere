@@ -979,33 +979,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				// owns checkerFile: the file itself, or for a file taken from another worker's group, a file of this
 				// worker's own, so a stolen file is walked on this worker's checker. See walkQueue.
 				//
-				// CheckerForFile hands out an exclusive lock held until release, and it is held across
-				// the whole dispatch below rather than around a single query.
-				//
-				// This comment used to say that acquiring it serializes this file's entire walk against
-				// every other file's, at about 50% of the lint phase. That was measured and is wrong,
-				// and the correction matters because the wrong version sends the next reader hunting a
-				// bottleneck that is not there. Instrumented on 2026-08-24, per worker against a 2.45s
-				// phase: 1,306ms waiting to acquire and 834ms holding and working, so 53% wait, which
-				// reads like confirmation of the old number and is not.
-				//
-				// High wait does not mean lost throughput, because while one worker waits the other
-				// fifteen work. The comparison that settles it is `--single-threaded`: 12.68-13.52s
-				// against 2.32-2.52s parallel, so parallel is 5.35x faster. If the lock serialized each
-				// file's walk against every other's, those would be nearly equal.
-				//
-				// The honest statement of the cost is that the lock is why this gets 5.35x rather than
-				// something closer to 16x. That lost headroom is real; it is not elapsed time.
-				//
-				// This is paid now. Measured against the live registry on 2026-08-25: 212 rules
-				// registered, 44 of them declaring NeedsTypeChecker, so the guard acquires on any file
-				// one of those 44 applies to rather than skipping every file. The comment here
-				// previously read "93 rules run and none reads the checker", which was true when the
-				// tsgolint adapter had not registered and became false the moment it did.
-				//
-				// Left as a measurement with its date rather than a standing claim: a count of rules
-				// is exactly the kind of number that decays silently, and the previous version of this
-				// sentence is the proof.
+				// CheckerForFile hands out an exclusive lock held until release, across the whole dispatch below
+				// and not around a single query. It costs little: each worker walks the files of one checker
+				// (assignFilesToWorkers), so no other worker wants the checker it holds.
 				//
 				// Declared rather than lazy on purpose. A getter that acquired on first use would work
 				// until two rules on one file both asked, and the second acquisition would happen inside
