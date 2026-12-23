@@ -29,7 +29,6 @@ package asm_decl
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -92,16 +91,10 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// readFile reads filename through the pass, falling back to the file system when the driver offers no reader, and
-// adds it to the pass's file set so a finding can be placed in it. x/tools' analyzerutil.ReadFile.
+// readFile reads filename through the pass and adds it to the pass's file set, so a finding can be placed in it.
+// x/tools' analyzerutil.ReadFile.
 func readFile(pass *analysis.Pass, filename string) ([]byte, *token.File, error) {
-	reader := pass.ReadFile
-	// The checker always offers a reader, so the fallback is kept only as the original's helper keeps it, for a
-	// driver that offers none.
-	if reader == nil {
-		reader = os.ReadFile
-	}
-	content, readError := reader(filename)
+	content, readError := pass.ReadFile(filename)
 	if readError != nil {
 		return nil, nil, readError
 	}

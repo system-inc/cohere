@@ -3,6 +3,7 @@ package unmarshal
 import (
 	"cmp"
 	"go/types"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -135,6 +136,7 @@ func findingsUnder(
 			TypesInfo:  fixture.TypesInfo,
 			TypesSizes: fixture.TypesSizes,
 			ResultOf:   resultOf,
+			ReadFile:   os.ReadFile,
 			Report:     report,
 		}
 		result, runError := running.Run(pass)

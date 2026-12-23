@@ -60,7 +60,7 @@ func staticcheckJudgments(test *testing.T, paths []string, ours scanner) (map[st
 		parsed[path] = true
 		files = append(files, file)
 	}
-	pass := &analysis.Pass{Fset: fileSet, Files: files}
+	pass := &analysis.Pass{Fset: fileSet, Files: files, ReadFile: os.ReadFile}
 	staticcheckResult, staticcheckError := staticcheckGeneratedRun(pass)
 	if staticcheckError != nil {
 		test.Fatalf("staticcheck's Run: %v", staticcheckError)

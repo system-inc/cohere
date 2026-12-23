@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -71,7 +72,8 @@ func fixturePackages(test *testing.T) []checkedPackage {
 	checked := []checkedPackage{}
 	for _, action := range actions.port {
 		loaded := action.Package
-		answer, generatedError := generated.Analyzer.Run(&analysis.Pass{Fset: loaded.Fset, Files: loaded.Syntax})
+		answer, generatedError := generated.Analyzer.Run(&analysis.Pass{Fset: loaded.Fset, Files: loaded.Syntax,
+			ReadFile: os.ReadFile})
 		if generatedError != nil {
 			test.Fatalf("reading the generated files of %s: %v", loaded, generatedError)
 		}

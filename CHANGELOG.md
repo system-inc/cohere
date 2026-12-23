@@ -26,6 +26,11 @@ a package with `func (option Option[Value]) Map[Changed any](change func(Value) 
 hands back another generic type that does, ended the whole run with a stack overflow, exit 2 and nothing checked, in
 code `go vet` takes. Such code is now checked like any other.
 
+A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
+`// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the
+file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong
+answer kept by an earlier release is never read by this one.
+
 Two flags spell their names out: `--lint-config` is now `--lint-configuration`, and `--print-config` is now
 `--print-configuration`. The old spellings are refused in every form the flag package reads, bare or with a value,
 with one dash or two, naming the new one, and the run exits 2 before it starts. Scripts, editor settings and CI that
