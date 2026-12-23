@@ -101,6 +101,9 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 			{FileName: "/repository/a.ts", Changers: []string{"format"}},
 		}, nil)
 	},
+	"reportLeftAsSaved": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
+		reportLeftAsSaved(invocation, out, []string{"/repository/a.ts"})
+	},
 	"unusedIgnoreFinding": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		account := ignoreAccount{File: "/repository/Cohere.ts", Pattern: "nowhere/**"}
 		printFinding(invocation, out, unusedIgnoreFinding(account, 0), "")
