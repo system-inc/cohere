@@ -78,7 +78,7 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 			return inner(fileName, text, parsed)
 		}
 
-		summary, _, _, _, applyProposedFixesError := applyProposedFixes(
+		fixed, applyProposedFixesError := applyProposedFixes(
 			testInvocation,
 			context.Background(),
 			graph,
@@ -97,6 +97,7 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 		if applyProposedFixesError != nil {
 			test.Fatal(applyProposedFixesError)
 		}
+		summary := fixed.report(testInvocation, wholeTreeScope(), write)
 		described := summary.String()
 		for _, changed := range summary.ChangedFiles {
 			described += fmt.Sprintf("\n%s: %v", relativeIn(test, directory, changed.FileName), changed.Changers)

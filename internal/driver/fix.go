@@ -31,7 +31,8 @@ import (
 // 26 minutes and 19 GB (#xn1k1gz).
 const slowFixNotice = 30 * time.Second
 
-// applyProposedFixes rewrites every file whose rules proposed a repair, and reports what it did.
+// applyProposedFixes rewrites every file whose rules proposed a repair, once over the project, and returns what it did.
+// A run that writes goes over the project again for what that uncovered, and says what all of it did (settleFixes).
 //
 // Each file converges on its own rather than the tree converging as a whole. A fix is local to the
 // file it edits, so a per-file fixpoint reaches the same result as a whole-tree loop while re-linting
@@ -64,8 +65,7 @@ const slowFixNotice = 30 * time.Second
 // only formatted (typeGuard). Its findings are returned with the runtimes' held ones. Nil judges nothing, and a run
 // with no program or no rules has nothing to judge.
 //
-// Mutates: invocation the crashes of the walk and of the passes after it are the run's, for its end to name
-// (nameFixCrashes)
+// done names every crash the round met, whether or not it failed.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -81,7 +81,7 @@ func applyProposedFixes(
 	early *earlyFormat,
 	runtimeHoldOf func() (runtimeFixHold, error),
 	guard *typeGuard,
-) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
+) (done fixOutcome, failure error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
 	typed := typedRules(rules)
@@ -164,7 +164,7 @@ func applyProposedFixes(
 	var result program.Result
 	crashes := &fixCrashes{}
 	// Once the guard is done too, since it asks the rules again about each file it leaves a fix out of.
-	defer func() { invocation.fixCrashes = slices.Concat(crashesFrom(result.Coverage), crashes.sorted()) }()
+	defer func() { done.crashes = slices.Concat(crashesFrom(result.Coverage), crashes.sorted()) }()
 	if len(projectFiles) > 0 {
 		walked, walkError := graph.Walk(callerContext, projectFiles, rules)
 		if walkError != nil {
@@ -172,7 +172,7 @@ func applyProposedFixes(
 				speculation = early.speculationOf()
 			}
 			speculation.wait()
-			return edit.Summary{}, program.Result{}, nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
+			return fixOutcome{}, fmt.Errorf("collecting proposals: %w", walkError)
 		}
 		// Before anything the walk prints, so the scope's own notes come where they always came.
 		takePlan()
@@ -237,10 +237,12 @@ func applyProposedFixes(
 		hold, holdError := runtimeHoldOf()
 		if holdError != nil {
 			speculation.wait()
-			return edit.Summary{}, program.Result{}, nil, nil, holdError
+			return fixOutcome{}, holdError
 		}
 		runtimeHold = hold
 	}
+	// The repairs the round before held for a type error, which this one leaves held.
+	var carried []heldRepair
 	// The repairs the runtimes are asked about, which land only if every one that judges them lets them.
 	var askable []repairCandidate
 	for _, diagnostic := range result.Diagnostics {
@@ -270,6 +272,12 @@ func applyProposedFixes(
 				continue
 			}
 		}
+		if stillHeld := guard.stillHeld(diagnostic); stillHeld != (fixHeld{}) {
+			carried = append(carried, heldRepairOf(
+				repairCandidate{fileName: fileName, diagnostic: diagnostic}, stillHeld))
+			proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
+			continue
+		}
 		if heldForRuntimes(fileName, diagnostic.RuleName) {
 			askable = append(askable, repairCandidate{fileName: fileName, diagnostic: diagnostic})
 			continue
@@ -279,7 +287,7 @@ func applyProposedFixes(
 	verdicts, askError := askRuntimes(callerContext, runtimeHold, askable, rules)
 	if askError != nil {
 		speculation.wait()
-		return edit.Summary{}, program.Result{}, nil, nil, askError
+		return fixOutcome{}, askError
 	}
 	var held []heldRepair
 	for index, candidate := range askable {
@@ -289,9 +297,14 @@ func applyProposedFixes(
 		}
 		collect(candidate.fileName, candidate.diagnostic)
 	}
-	reportWithheld(invocation, withheld, writable)
-	reportOutsideRepository(accountOutput(invocation, invocation.streams.errors), outsideRepository)
-	showWarning(invocation)
+	outcome := fixOutcome{
+		failures:          map[string]error{},
+		walk:              result,
+		lineEndings:       lineEndings,
+		held:              slices.Concat(held, carried),
+		withheld:          withheld,
+		outsideRepository: outsideRepository,
+	}
 
 	// The file set is the union of "something proposed a fix here" and "this file can be formatted",
 	// and the union rather than the intersection is the whole point. Fixing is driven by findings, so
@@ -323,11 +336,17 @@ func applyProposedFixes(
 
 	if len(candidates) == 0 {
 		speculation.wait()
-		// An empty run still reports its population, so "nothing proposed a fix" cannot be confused
-		// with "the fixer never ran".
-		summary := edit.Summarize(nil)
-		summary.Checked = !write
-		return summary, result, lineEndings, held, nil
+		return outcome, nil
+	}
+
+	// A file a round before found under several names is one under all of them here too, whichever of them has a
+	// repair, so the program over the fixes holds the same text under each.
+	for link, kept := range guard.linkNames() {
+		_, hasLink := candidates[link]
+		_, hasKept := candidates[kept]
+		if hasLink || hasKept {
+			candidates[link], candidates[kept] = struct{}{}, struct{}{}
+		}
 	}
 
 	// Sorted so a run is reproducible and a diff of two runs is readable.
@@ -337,6 +356,7 @@ func applyProposedFixes(
 	}
 	sort.Strings(fileNames)
 	fileNames, aliases := oneNamePerRealFile(fileNames, writeRoot)
+	guard.learnLinks(aliases)
 
 	// linted is every file the walk ran the rules over, in the form the candidates are keyed by.
 	linted := make(map[string]bool, len(projectFiles))
@@ -394,6 +414,9 @@ func applyProposedFixes(
 	// A speculative result stands for a file only where the parallel pass below would have computed the
 	// same one: no proposal, and the bytes the walk read. The rest are formatted here, as before.
 	speculated := speculation.keepable(byFileName, graph)
+	if early != nil {
+		early.programs.withdraw()
+	}
 	// A file's stall notice writes to the terminal itself, from a timer of its own, so what this run said first
 	// is delivered first. See watchedFile.
 	streams.Show(invocation.streams.errors)
@@ -444,8 +467,7 @@ func applyProposedFixes(
 		if processError != nil {
 			// One file failing must not abandon the rest. The failure is reported rather than
 			// swallowed, and the tree is left in a state where every other fix still landed.
-			fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(processError))
-			showWarning(invocation)
+			outcome.failures[fileName] = processError
 
 			// A failure is its own category rather than a flavor of "did not converge". The two send a
 			// reader somewhere different: not-converged means the pass budget ran out with work still
@@ -467,9 +489,13 @@ func applyProposedFixes(
 		guard.settleAgainWith(rules, crashes.add, propose)
 		holds, judgeError := guard.judge(results, judged, aliases, write)
 		if judgeError != nil {
-			return edit.Summary{}, program.Result{}, nil, nil, judgeError
+			return fixOutcome{}, judgeError
 		}
-		held = append(held, guard.heldRepairs(holds, proposedBy, aliases)...)
+		// One carried from the round before is said once, for the later reason, where this round held its rule again.
+		carried = slices.DeleteFunc(carried, func(repair heldRepair) bool {
+			return holdNaming(holds[repair.fileName], repair.ruleName) != nil
+		})
+		outcome.held = slices.Concat(held, carried, guard.heldRepairs(holds, proposedBy, aliases))
 		if write {
 			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
 				edit.FileResult, error) {
@@ -480,8 +506,7 @@ func applyProposedFixes(
 				written := attempt.result
 				if attempt.formatError != nil {
 					// As above: one file failing doesn't abandon the rest.
-					fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.FromError(attempt.formatError))
-					showWarning(invocation)
+					outcome.failures[fileName] = attempt.formatError
 					written.Failed, written.Changed = true, false
 				}
 				results[slices.Index(fileNames, fileName)] = written
@@ -492,16 +517,8 @@ func applyProposedFixes(
 		guard.keepWhenLanded(results)
 	}
 
-	invocation.formatIgnores.settle(results)
-	lineEndings.report(accountOutput(invocation, invocation.streams.errors), write)
-	showWarning(invocation)
-
-	summary := edit.Summarize(results)
-	reportNotWritten(accountOutput(invocation, invocation.streams.errors), summary.NotWritten)
-	reportChangedDuringRun(accountOutput(invocation, invocation.streams.errors), summary.ChangedDuringRun)
-	showWarning(invocation)
-	summary.Checked = !write
-	return summary, result, lineEndings, held, nil
+	outcome.results = results
+	return outcome, nil
 }
 
 // watchedFile runs one file's fix and format, and names the file on out if it is still running after after.

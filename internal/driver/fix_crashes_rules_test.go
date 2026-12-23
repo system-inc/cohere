@@ -126,6 +126,41 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 	}
 }
 
+// A rule that crashes on what the first round of fixes leaves, and on nothing a later round does, is named once and
+// fails the run (#51yf0eg). The rounds after it ask the rule about the file again and hear no crash, so a run that kept
+// only its last round's would end green.
+func TestARuleThatCrashesInTheFirstRoundOnlyIsNamed(test *testing.T) {
+	test.Parallel()
+	const planted = "cohere-test/panics-on-marked-file"
+	const marked = "// cohere-test: panic between two rounds\n"
+	binary := buildPlantedPanicCohere(test)
+	for _, arguments := range [][]string{{"--json"}, {"--json", "--fix"}} {
+		test.Run(strings.Join(arguments, " "), func(test *testing.T) {
+			test.Parallel()
+			root := roundsProject(test, map[string]string{
+				"crashes.ts": marked + uncoveredReturn,
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"` + planted + `":"error",` +
+					`"nexus/consistency-require-matching-return-type":"error","no-useless-return":"error"}}`),
+			})
+			command := exec.Command(binary, append([]string{"--no-cache"}, arguments...)...)
+			command.Dir = root
+			combined, runError := command.CombinedOutput()
+			var exitError *exec.ExitError
+			if !errors.As(runError, &exitError) || childExitCode(test, exitError) != 1 {
+				test.Fatalf("the run ended with %v, want exit 1:\n%s", runError, combined)
+			}
+			requireOneCrashInJson(test, string(combined), planted, filepath.Join(root, "crashes.ts"))
+			contents, readError := os.ReadFile(filepath.Join(root, "crashes.ts"))
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			if string(contents) != marked+uncoveredReturnFixed {
+				test.Errorf("the file is left as %q, want both rounds' fixes in it", contents)
+			}
+		})
+	}
+}
+
 // A rule that crashes only on a file as the type guard settles it again, with a fix held, is named as well (#2srp9gn).
 // Nothing is written, so lint never meets that text and only the guard can say it.
 func TestARuleThatCrashesOnceAFixIsHeldIsNamed(test *testing.T) {

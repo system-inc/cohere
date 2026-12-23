@@ -19,8 +19,13 @@ const plantedFixedPanicMarker = "cohere-test: panic once fixed"
 // prefer-object-has-own's left out, which it is only once the type guard holds the second.
 const plantedHeldPanicMarker = "cohere-test: panic with one fix held"
 
+// plantedBetweenPanicMarker is the text that makes the planted rule panic on a file whose last statement is a plain
+// return, which uncoveredReturn's is after one round of fixes and no longer is after the next.
+const plantedBetweenPanicMarker = "cohere-test: panic between two rounds"
+
 // A rule that panics on any file holding plantedPanicMarker, or on what the fixes make of one holding
-// plantedFixedPanicMarker or plantedHeldPanicMarker, so a test can watch a whole run survive a rule's crash and say so.
+// plantedFixedPanicMarker, plantedHeldPanicMarker or plantedBetweenPanicMarker, so a test can watch a whole run survive
+// a rule's crash and say so.
 // Compiled only under the cohere_planted_panic tag, which only the binary buildPlantedPanicCohere makes carries: no
 // shipped binary has it.
 func init() {
@@ -31,7 +36,8 @@ func init() {
 			if strings.Contains(text, plantedPanicMarker) ||
 				strings.Contains(text, plantedFixedPanicMarker) && !strings.Contains(text, "debugger;") ||
 				strings.Contains(text, plantedHeldPanicMarker) && strings.Contains(text, "const counter") &&
-					strings.Contains(text, "hasOwnProperty") {
+					strings.Contains(text, "hasOwnProperty") ||
+				strings.Contains(text, plantedBetweenPanicMarker) && strings.Contains(text, "return;\n}") {
 				//cohere:ignore correctness-require-invariant-reason this crash is the test's plant, meant to happen
 				panic("planted: Unhandled case in Node.Text: *ast.ComputedPropertyName")
 			}
