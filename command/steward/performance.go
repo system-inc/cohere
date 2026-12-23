@@ -410,6 +410,7 @@ counted() {
 # The TypeScript project is run as a person runs cohere, whose one summary record says all of that, and how many files
 # it judged and didn't take from its cache. The files a formatter would change are findings of the rule fix in its
 # records and in no count of its summary's, so they are left out of the count here.
+# Its input is empty, since bash reads this script from its own: a run that read any would take the script's next lines.
 run() {
   runMode=$1; runTree=$2; runRound=$3; shift 3
   where="$base/$runTree"; runNamed=$(named "$runTree")
@@ -425,7 +426,7 @@ run() {
   fi
   rm -f run.jsonl run.err
   if (cd "$where" && "${clean[@]}" PWD="$where" "${given[@]}" \
-    /usr/bin/time -l "$base/cohere" "${asked[@]}" "$@" > "$base/run.jsonl" 2> "$base/run.err"); then
+    /usr/bin/time -l "$base/cohere" "${asked[@]}" "$@" < /dev/null > "$base/run.jsonl" 2> "$base/run.err"); then
     runCode=0
   else
     runCode=$?

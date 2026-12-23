@@ -72,7 +72,8 @@ writeTypeScript() {
   rm -rf "${base:?}/typescript" "${base:?}/typescript-system" || return 1
   mkdir "$base/typescript-system" || return 1
   typeScriptWritten=$(cd root && GOCACHE="$base/gocache" go run -buildvcs=false \
-    ./command/steward/internal/typescript_timing_project/write "$base/typescript" 2>&1) || return 1
+    ./command/steward/internal/typescript_timing_project/write "$base/typescript" 2>&1 \
+    < /dev/null) || return 1
   cp "$typeScriptHub" typescript.generated || return 1
   { cat typescript.generated && printf '\n// An edit\n'; } > typescript.edit || return 1
   awk '{ print } /^export interface SuccessInterface</ { print "    readonly note?: string;" }' \

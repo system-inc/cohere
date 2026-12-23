@@ -48,7 +48,11 @@ const standInMemory = `"memory":{"limitBytes":17179869184,"source":"Available","
 // that didn't, and the memory it had, its limit raised to 24 GB for the hub's type edit. With PERFORMANCE_TYPESCRIPT
 // set to TypeErrors that edit leaves 2 type errors. The record of such a run ends with the hub it found: written,
 // comment or member.
+//
+// It reads its whole input first, as a program may, so a run handed the script's own input takes the rest of the
+// script.
 const standInCohere = `#!/bin/sh
+cat > /dev/null
 directory="${COHERE_CACHE_DIRECTORY:-$PWD/.cache/cohere}"
 store=none; [ ! -e "$directory/store" ] || store=kept
 file=source/foundation/Foundation.ts; hub=''
@@ -104,7 +108,8 @@ echo '{"kind":"summary","findings":0,"complete":true,"exitCode":0}'
 // standInGo is the fixture's toolchain's go: it answers what the script asks, records each go mod with the tree it ran
 // in, its module cache, its proxy and its checksum database, records each build, and builds `BINARY`, standInCohere.
 // Asked to run the TypeScript project's program, it writes a project of a hub alone and says its digest, with
-// PERFORMANCE_TYPESCRIPT set, and otherwise has no answer, so a test of the Go rows runs them without it.
+// PERFORMANCE_TYPESCRIPT set, and otherwise has no answer, so a test of the Go rows runs them without it. That program
+// too reads its whole input first.
 const standInGo = `#!/bin/sh
 case "$1" in
 mod)
@@ -116,6 +121,7 @@ build)
   while [ "$#" -gt 0 ]; do [ "$1" != -o ] || output="$2"; shift; done
   cp 'BINARY' "$output"; chmod +x "$output"; exit 0 ;;
 run)
+  cat > /dev/null
   [ -z "$PERFORMANCE_TYPESCRIPT" ] || {
     for project; do :; done
     mkdir -p "$project/source/foundation"
