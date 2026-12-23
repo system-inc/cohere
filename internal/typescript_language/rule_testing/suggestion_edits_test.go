@@ -2,6 +2,7 @@ package rule_testing
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -30,5 +31,21 @@ func TestASuggestionWithNoEditIsComplainedOf(test *testing.T) {
 	}
 	if got := suggestionsWithNoEdit(diagnostics); !slices.Equal(got, want) {
 		test.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestAFindingThatOffersARewriteIsNamed: a finding with a fix is named and so is one with a suggestion, by its place
+// and message, and one that offers nothing is not.
+func TestAFindingThatOffersARewriteIsNamed(test *testing.T) {
+	test.Parallel()
+	written := []rule.Fix{{Range: core.NewTextRange(0, 3), Text: "written"}}
+	complaints := rewritesOffered([]rule.Diagnostic{
+		{Message: rule.Message{Id: "bare"}},
+		{Message: rule.Message{Id: "fixed"}, Fixes: written},
+		{Message: rule.Message{Id: "suggested"}, Suggestions: []rule.Suggestion{{Fixes: written}}},
+	})
+	if len(complaints) != 2 || !strings.HasPrefix(complaints[0], "finding 1, fixed, offers a rewrite") ||
+		!strings.HasPrefix(complaints[1], "finding 2, suggested, offers a rewrite") {
+		test.Fatalf("want the fixed and the suggested finding named, got %q", complaints)
 	}
 }

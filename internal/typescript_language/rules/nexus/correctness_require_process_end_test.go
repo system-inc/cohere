@@ -115,7 +115,7 @@ func TestCorrectnessRequireProcessEndReportsEachExit(test *testing.T) {
 			files := processEndFiles(reportedCase.subject, reportedCase.source)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireProcessEnd, files, reportedCase.subject)
 			rule_testing.ExpectFindings(test, result, "exit")
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 		})
 	}
 }
