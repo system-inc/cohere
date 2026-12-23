@@ -180,6 +180,7 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 		own      int32
 	}{
 		{"a global type missed only on a checker no rule asks", generator, 4, 1, 2318},
+		{"a global type missed only once a file is checked", generator, 1, 4, 2318},
 		{"a clean project on one checker", deep, 1, 3, 0},
 		{"a clean project on several", deep, 4, 3, 0},
 		{"a clean project, one file walked", deep, 4, 1, 0},
