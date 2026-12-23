@@ -105,38 +105,9 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 		fmt.Fprintf(streams.Errors, "steward: reading the repository's directory: %v\n", directoryError)
 		return 1
 	}
-	merged, refusal, mergeError := preflightOnlyMerge(repository, options)
-	if code := preflightOnlyRefused(refusal, mergeError); code != 0 {
-		return code
-	}
-	fmt.Fprintf(streams.Errors, "steward: preflight-only merged %s onto main at %s (%s) as %s, as a merge group "+
-		"is made, in %s\n", shortCommit(merged.head), shortCommit(merged.onto), merged.ontoSaid,
-		shortCommit(merged.merge), integrateJobSeconds(time.Since(started)))
-	subject, unchecked, refusal, checkError := preflightOnlyChecks(repository, merged, options.Task)
-	if code := preflightOnlyRefused(refusal, checkError); code != 0 {
-		return code
-	}
-	messagesUnchecked, refusal, messagesError := preflightOnlyMessages(repository, merged, options.Title)
-	if code := preflightOnlyRefused(refusal, messagesError); code != 0 {
-		return code
-	}
-	if messagesUnchecked != "" {
-		fmt.Fprintf(streams.Errors, "steward: preflight-only messages: %s unchecked here\n", messagesUnchecked)
-		unchecked = strings.Join(slices.DeleteFunc([]string{unchecked, messagesUnchecked}, func(said string) bool {
-			return said == ""
-		}), "; ")
-	}
-	handed, refusal, variablesError := renamedJudgeVariable(repository, merged)
-	if variablesError == nil {
-		said := "nothing"
-		if len(handed) > 0 {
-			said = strings.Join(handed, ", ")
-		}
-		fmt.Fprintf(streams.Errors, "steward: main's integrate job at %s hands the candidate's tests %s\n",
-			shortCommit(merged.onto), said)
-	}
-	if code := preflightOnlyRefused(refusal, variablesError); code != 0 {
-		return code
+	merged, subject, unchecked, quickCode := preflightOnlyQuick(repository, options)
+	if quickCode != 0 {
+		return quickCode
 	}
 	streams.Show(streams.Errors)
 	documentationSaid := ""
@@ -173,6 +144,47 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 	fmt.Fprintf(streams.Output, "preflight clean onto %s (%s), %s, %s, documentation %s%s\n", shortCommit(merged.onto),
 		merged.ontoSaid, subject, integrateJobSeconds(time.Since(started)), documentationSaid, unchecked)
 	return 0
+}
+
+// preflightOnlyQuick makes the merge and runs every check of it that reads git and this machine alone, in seconds and
+// with no pool token: the preflight's steps 1 to 4. It returns the merge, the landing's subject and what this machine
+// couldn't check, or the exit code of the first refusal. submit runs these here and the rest on a box (submit_box.go).
+func preflightOnlyQuick(repository string, options integrateJobOptions) (preflightOnlyMerged, string, string, int) {
+	started := time.Now()
+	merged, refusal, mergeError := preflightOnlyMerge(repository, options)
+	if code := preflightOnlyRefused(refusal, mergeError); code != 0 {
+		return merged, "", "", code
+	}
+	fmt.Fprintf(streams.Errors, "steward: preflight-only merged %s onto main at %s (%s) as %s, as a merge group "+
+		"is made, in %s\n", shortCommit(merged.head), shortCommit(merged.onto), merged.ontoSaid,
+		shortCommit(merged.merge), integrateJobSeconds(time.Since(started)))
+	subject, unchecked, refusal, checkError := preflightOnlyChecks(repository, merged, options.Task)
+	if code := preflightOnlyRefused(refusal, checkError); code != 0 {
+		return merged, "", "", code
+	}
+	messagesUnchecked, refusal, messagesError := preflightOnlyMessages(repository, merged, options.Title)
+	if code := preflightOnlyRefused(refusal, messagesError); code != 0 {
+		return merged, "", "", code
+	}
+	if messagesUnchecked != "" {
+		fmt.Fprintf(streams.Errors, "steward: preflight-only messages: %s unchecked here\n", messagesUnchecked)
+		unchecked = strings.Join(slices.DeleteFunc([]string{unchecked, messagesUnchecked}, func(said string) bool {
+			return said == ""
+		}), "; ")
+	}
+	handed, refusal, variablesError := renamedJudgeVariable(repository, merged)
+	if variablesError == nil {
+		said := "nothing"
+		if len(handed) > 0 {
+			said = strings.Join(handed, ", ")
+		}
+		fmt.Fprintf(streams.Errors, "steward: main's integrate job at %s hands the candidate's tests %s\n",
+			shortCommit(merged.onto), said)
+	}
+	if code := preflightOnlyRefused(refusal, variablesError); code != 0 {
+		return merged, "", "", code
+	}
+	return merged, subject, unchecked, 0
 }
 
 // preflightOnlyRefused says refusal or failure, as the integrate job says each, and returns 1 when there was either.
