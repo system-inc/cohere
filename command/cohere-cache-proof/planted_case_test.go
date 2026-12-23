@@ -76,23 +76,22 @@ func TestEarlierEditsAreMadeInOrder(test *testing.T) {
 func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 	test.Parallel()
 	for contents, want := range map[string]string{
-		"About it.\nstil: a control\n-- after/A.ts --\n":                               `the setting "stil"`,
-		"About it.\nopen: #a on bare\n-- after/A.ts --\n":                              "needs open and shows together",
-		"About it.\nshows: exit code\n-- after/A.ts --\n":                              "needs open and shows together",
-		"About it.\nopen: #a\n-- after/A.ts --\n":                                      "needs the road it is so on",
-		"About it.\nopen: #a on mars\n-- after/A.ts --\n":                              "needs the road it is so on",
-		"About it.\nopen: #a on bare, sometimes\nshows: exit code\n-- after/A.ts --\n": "always shows",
-		"About it.\nempty: why on bare, sometimes\n-- after/A.ts --\n":                 "needs the road it is so on",
-		"About it.\ntypes: many\n-- after/A.ts --\n":                                   "a count of files",
-		"About it.\n-- before/Cohere.ts --\nruntimes: {}\n-- after/A.ts --\n":          "has a runtime and needs types",
-		"About it.\nempty: why\n-- after/A.ts --\n":                                    "needs the road it is so on",
-		"About it.\nempty: on bare\n-- after/A.ts --\n":                                "needs the road it is so on",
-		"About it.\n-- before/A.ts --\n":                                               "plants no edit",
-		"-- after/A.ts --\n":                                                           "says nothing",
-		"About it.\n-- later/A.ts --\n":                                                "no before/, earlier-1/, after/ or removed/",
-		"About it.\n-- after/../A.ts --\n":                                             "no before/, earlier-1/, after/ or removed/",
-		"About it.\n-- earlier-1/A.ts --\n":                                            "plants no edit",
-		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n":                          "none is earlier-1/",
+		"About it.\nstil: a control\n-- after/A.ts --\n":                      `the setting "stil"`,
+		"About it.\nopen: #a on bare\n-- after/A.ts --\n":                     "needs open and shows together",
+		"About it.\nshows: exit code\n-- after/A.ts --\n":                     "needs open and shows together",
+		"About it.\nopen: #a\n-- after/A.ts --\n":                             "needs the road it is so on",
+		"About it.\nopen: #a on mars\n-- after/A.ts --\n":                     "needs the road it is so on",
+		"About it.\nempty: why on bare, sometimes\n-- after/A.ts --\n":        "needs the road it is so on",
+		"About it.\ntypes: many\n-- after/A.ts --\n":                          "a count of files",
+		"About it.\n-- before/Cohere.ts --\nruntimes: {}\n-- after/A.ts --\n": "has a runtime and needs types",
+		"About it.\nempty: why\n-- after/A.ts --\n":                           "needs the road it is so on",
+		"About it.\nempty: on bare\n-- after/A.ts --\n":                       "needs the road it is so on",
+		"About it.\n-- before/A.ts --\n":                                      "plants no edit",
+		"-- after/A.ts --\n":                                                  "says nothing",
+		"About it.\n-- later/A.ts --\n":                                       "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- after/../A.ts --\n":                                    "no before/, earlier-1/, after/ or removed/",
+		"About it.\n-- earlier-1/A.ts --\n":                                   "plants no edit",
+		"About it.\n-- earlier-2/A.ts --\n-- after/A.ts --\n":                 "none is earlier-1/",
 	} {
 		_, readError := readPlantedCase("case", []byte(contents))
 		if readError == nil || !strings.Contains(readError.Error(), want) {
@@ -292,6 +291,38 @@ func TestACheckSaysWhatTheCacheHeldForTheFixAfterIt(test *testing.T) {
 			if made, isAsked := want[each.Road]; isAsked && each.Outcome != made {
 				test.Errorf("%s, %s: %s (%s), want %s", behavior, each.Road, each.Outcome, each.Explanation, made)
 			}
+		}
+	}
+}
+
+// TestAHoleThatComesAndGoesIsLookedForAgain: a case whose hole shows now and then on every road it names passes when it
+// shows, is run again when it doesn't, and fails once it has been missed in every run. A hole marked as always showing
+// on a road is judged by its first run, and one on a road that isn't run is not looked for.
+func TestAHoleThatComesAndGoesIsLookedForAgain(test *testing.T) {
+	test.Parallel()
+	const edited = "shows: exit code: cached 0, cold 1\nshows: cold only: finding stand-in answer.ts:0\n" +
+		"shows: summary \"\" verdict\n-- before/answer.ts --\nclean\n-- after/answer.ts --\nbroken\n"
+	for _, row := range []struct {
+		name, behavior, road string
+		steps                int
+		want                 outcome
+	}{
+		{"it shows at once", standInStale, "installed, sometimes", 1, outcomeOpen},
+		{"it shows the third time", standInThirdStale, "installed, sometimes", 3, outcomeOpen},
+		{"it never shows", standInHonest, "installed, sometimes", showingRuns + 1, outcomeDiffers},
+		{"its road isn't run", standInHonest, "bare, sometimes", 1, outcomeAgrees},
+		{"it always showed, and doesn't", standInHonest, "installed", 1, outcomeDiffers},
+	} {
+		planted, readError := readPlantedCase("case", []byte("About it.\nopen: #a on "+row.road+"\n"+edited))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		var shown strings.Builder
+		steps, runError := runUntilShown(options{cohere: standInCohere(test, row.behavior), work: test.TempDir()},
+			planted, io.Discard, &shown)
+		if runError != nil || len(steps) != row.steps || steps[len(steps)-1].Outcome != row.want {
+			test.Errorf("%s: %d steps ending %s (%v), want %d ending %s:\n%s", row.name, len(steps),
+				steps[len(steps)-1].Outcome, runError, row.steps, row.want, shown.String())
 		}
 	}
 }
