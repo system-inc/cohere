@@ -163,8 +163,8 @@ func TestSubmitsProofReaderNeedsACheckoutAndANumber(test *testing.T) {
 
 // With COHERE_PROOF_READER naming a checkout, submit runs the checkout's verb in it, handed the pull request's number
 // and the head, once the pull request is open; a Red naming a failing test is said before the address, which is still
-// the last line, the refusal follows in steward's words, and submit exits 1. The checkout is a stand-in whose verb
-// keeps where it ran and what it was handed and prints a recorded Red.
+// the last line, the refusal follows in steward's words, and submit exits 1. The checkout is a stand-in that refuses a
+// box, so the checks run here, and whose verb keeps where it ran and what it was handed and prints a recorded Red.
 func TestSubmitRefusesAProofRedAtItsHead(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)
@@ -180,7 +180,8 @@ func TestSubmitRefusesAProofRedAtItsHead(test *testing.T) {
 	answer := submitProofRecorded("Red", `"job":"J-4kq8z2m","testMerge":"`+submitProofMergeRecorded+`",`+
 		`"endedAt":"2026-12-06T10:15:00Z","failing":[{"package":"example.com/fixture/alpha","test":"TestAlpha"}],`+
 		`"failingMore":0,"step":"tests"`)
-	if writeError := executable_testing.WriteFile(verb, []byte("#!/bin/sh\n{ pwd -P; printf '%s\\n' \"$@\"; } > "+
+	if writeError := executable_testing.WriteFile(verb, []byte("#!/bin/sh\n"+
+		"[ \"$2\" != job ] || exit 210\n{ pwd -P; printf '%s\\n' \"$@\"; } > "+
 		shellQuoted(reads)+"\nprintf '%s' "+shellQuoted(string(answer))+"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}

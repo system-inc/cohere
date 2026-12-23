@@ -16,34 +16,34 @@ import (
 )
 
 // steward submit: the one way a cohere pull request opens (#xg8w9hk). Every change reaches main through GitHub's
-// merge queue, and each queue cycle is judged on Shackler in 10 to 40 minutes, so a red a few seconds here could have
-// said costs a whole cycle. Its job is to refuse in seconds what would waste one, never to be a second gate, so it runs
-// only the two cheap checks, whether the change merges onto the queue and whether cohere passes on what it touches, and
-// no test (#jtrxy7x, Kirk). Every test runs on a box: Loom's proof of the pull request's head is the early answer, and
-// the integrate job runs every package and the full self-check on Shackler's warm cache. A go test of every package
-// takes 12 to 27 minutes on the author's machine and proves nothing the job doesn't run again. It runs from the
-// author's own worktree, the pull request's head being its `HEAD`:
+// merge queue, and each queue cycle is judged on Shackler in 10 to 40 minutes, so a red submit could have said costs a
+// whole cycle. Its job is to refuse what would waste one. What reads git answers here in seconds, and everything heavy
+// runs on a box Loom chooses, never in line for this machine (submit_box.go, #zg9frgh). It runs from the author's own
+// worktree, the pull request's head being its `HEAD`:
 //
 //  1. Clean: a worktree with a change, staged or not, or a file git doesn't ignore and the head doesn't track, is
-//     refused naming its paths (submitDirtyPaths). A pull request carries commits, never the working tree, while
-//     cohere's check reads the working tree: a file left out of the commit would pass it here and fail the job.
+//     refused naming its paths (submitDirtyPaths). A pull request carries commits, never the working tree.
 //  2. Fetch: what the preflight merges onto, origin's main and the queue's merge groups (submitFetchArguments), and a
 //     fetch git refuses is refused in git's words. Then the branch is read on origin, and one origin already has is
 //     refused naming it, before any check runs, since a push never overwrites one.
-//  3. Checks, cheapest first, stopping at the first that fails, each said on a line of its own with its seconds, and
-//     the whole run's seconds last; one that failed exits 1 with nothing pushed (submitChecks): the preflight on the
-//     merge it makes onto the queue (integrateJobPreflightOnly), which itself stops at its first refusal, so a bad
-//     subject answers in seconds with nothing else run, then cohere on the packages and files the change touches
-//     (submitCohere, submit_selection.go). Once both pass, a line says no test has run yet, that every test runs in
-//     CI, and that Loom's proof is where the first test verdict appears (submitNoTestsSaid), so nothing submit says
-//     reads as a green test.
-//  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
-//     main with gh, its body each check's line and the line saying no test has run, so its reviewer reads what was
-//     checked and what wasn't. Its address is the last line said. With --dry-run it says what it would push and open,
-//     and pushes and opens nothing.
-//  5. Proof: the proof Loom keeps for the pull request at its head is read and said on a line before the address
+//  3. Quick checks, here: the merge onto the queue, the title, subjects and task, the commit messages and the Swift
+//     guard (preflightOnlyQuick). The first refusal exits 1, so a bad subject answers in seconds with nothing asked.
+//  4. The box: one job at that merge runs go vet, the module sums, cohere, the documentation check and every test. The
+//     first submit of a head asks for it, says its id and exits submitNotYet with nothing pushed. The job's ending
+//     lands on the task, and the same line run again reads it: still running exits submitNotYet, red exits 1 with the
+//     box's words, and green goes on. Where Loom can't take the job, submit says so and runs its checks here, in the
+//     pool: the whole preflight, then cohere on what the change touches (submitChecks), and no test.
+//  5. Green: the head is pushed to the branch on origin, never forced, and the pull request opened onto main with gh,
+//     its body each check's line, the main the box tested and what no box could check, so its reviewer reads what was
+//     checked and what wasn't. Its address is the last line said. With --dry-run it says what it would ask or open, and
+//     asks, pushes and opens nothing.
+//  6. Proof: the proof Loom keeps for the pull request at its head is read and said on a line before the address
 //     (submit_proof.go), and only a Red naming a failing package refuses, exit 1, the pull request open and its
 //     address said, since queueing it would spend a queue cycle on a test already known to fail.
+
+// submitNotYet is the exit of a submit whose checks are asked for or running on a box: nothing failed, and no pull
+// request is open.
+const submitNotYet = 3
 
 // submitRepository is the repository a pull request opens on, and submitBase the branch it opens onto.
 const (
@@ -84,7 +84,10 @@ const submitCohereSaid = "cohere on the packages and files the change touches, o
 const submitPreflightSaid = "the preflight: the merge onto the queue, the title, subjects and task, the commit " +
 	"messages, module sums, go vet and the documentation"
 
-// submitNoTestsSaid is said once the checks pass, on a line of its own and in the pull request's body: submit runs no
+// submitQuickSaid names the quick checks on their verdict line, when the rest run on a box.
+const submitQuickSaid = "the merge onto the queue, the title, subjects and task, and the commit messages"
+
+// submitNoTestsSaid is said once the checks pass here, on a line of its own and in the pull request's body: they run no
 // test, and this says where they run and where their first verdict appears, so nothing it says reads as a green test.
 const submitNoTestsSaid = "no test has run yet: every test runs in CI on a box, and Loom's proof of the pull " +
 	"request is where the first test verdict appears"
@@ -166,11 +169,14 @@ func submitBranch(title string, task string) string {
 	return branch
 }
 
-// submit runs the cheap checks on the worktree's head and, only when every one passes, pushes it and opens its pull
-// request, returning its exit code: 2 for a command line it refused, 1 for a refusal, a check that failed, or a pull
-// request opened whose proof is red at its head naming a failing package, and 0 once the pull request is open, or a
-// dry run's checks all passed.
+// submit has the worktree's head checked and, only when every check passes, pushes it and opens its pull request,
+// returning its exit code: 2 for a command line it refused, submitNotYet while a box runs the checks, 1 for a refusal,
+// a check that failed, or a pull request opened whose proof is red at its head naming a failing package, and 0 once the
+// pull request is open, or a dry run found nothing against it.
 func submit(arguments []string) int {
+	if len(arguments) > 0 && arguments[0] == submitOnBoxFlag {
+		return submitOnBox(arguments[1:])
+	}
 	// The worktree submitted from is in use (markStewardActive), so it isn't retired as idle.
 	markStewardActive()
 	options, parseError := parseSubmitOptions(arguments)
@@ -249,18 +255,10 @@ func submit(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: %v, so no check ran\n", changedError)
 		return 1
 	}
-	started := time.Now()
-	verdicts, failed := submitChecks(worktree, head, options.Task, title, changed)
-	for _, verdict := range verdicts {
-		fmt.Fprintf(streams.Output, "submit: %s\n", verdict)
+	body, code := submitChecked(worktree, head, options, title, changed)
+	if body == "" {
+		return code
 	}
-	fmt.Fprintf(streams.Output, "submit: the checks took %s\n", submitSeconds(time.Since(started)))
-	if failed != "" {
-		fmt.Fprintf(streams.Errors, "steward: %s failed, in its words above, and no check after it ran, so "+
-			"nothing was pushed and no pull request opened\n", failed)
-		return 1
-	}
-	fmt.Fprintf(streams.Output, "submit: %s\n", submitNoTestsSaid)
 	if options.DryRun {
 		fmt.Fprintf(streams.Output, "submit: a dry run, so nothing pushed: it would push %s to origin's %s and open "+
 			"a pull request onto %s titled %q\n", shortCommit(head), branch, submitBase, title)
@@ -276,7 +274,7 @@ func submit(arguments []string) int {
 		return 1
 	}
 	fmt.Fprintf(streams.Errors, "steward: pushed %s to origin's %s\n", shortCommit(head), branch)
-	address, openError := submitOpen(worktree, branch, title, submitBody(head, verdicts))
+	address, openError := submitOpen(worktree, branch, title, body)
 	if openError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %s is pushed to origin's %s, and its pull request didn't open: %v\n",
 			shortCommit(head), branch, openError)
@@ -290,6 +288,119 @@ func submit(arguments []string) int {
 		return 1
 	}
 	return 0
+}
+
+// submitChecked has head checked and returns its pull request's body, or an empty one and the exit code when no pull
+// request may open now. The checks run on a box when submitProofReaderVariable names the checkout Loom is asked through
+// and Loom takes them, and here otherwise.
+func submitChecked(worktree string, head string, options submitOptions, title string, changed []string) (string, int) {
+	if checkout := strings.TrimSpace(os.Getenv(submitProofReaderVariable)); checkout != "" {
+		body, code, isDecided := submitCheckedOnBox(submitLoom{checkout: checkout}, worktree, head, options, title,
+			changed)
+		if isDecided {
+			return body, code
+		}
+	}
+	return submitCheckedHere(worktree, head, options.Task, title, changed)
+}
+
+// submitCheckedOnBox runs the quick checks here and has a box run the rest (submitBox). It returns what submitChecked
+// does, and false when Loom can't take them.
+func submitCheckedOnBox(loom submitLoom, worktree string, head string, options submitOptions, title string,
+	changed []string,
+) (string, int, bool) {
+	started := time.Now()
+	merged, _, unchecked, code := preflightOnlyQuick(worktree, integrateJobOptions{PreflightOnly: true,
+		PullRequestHead: head, Task: options.Task, Title: title})
+	if code != 0 {
+		fmt.Fprintf(streams.Errors, "steward: %s failed, in its words above, so nothing was asked of a box, nothing "+
+			"was pushed and no pull request opened\n", submitQuickSaid)
+		return "", code, true
+	}
+	quick := submitQuickSaid + ": passed in " + submitSeconds(time.Since(started))
+	if unchecked != "" {
+		quick += ", unchecked here: " + unchecked
+	}
+	fmt.Fprintf(streams.Output, "submit: %s\n", quick)
+	left, leftError := submitLeftToTheJob(worktree, changed)
+	opensGates, gatesError := submitOpensGates(worktree, merged.onto, head)
+	kept, keptError := submitBoxRecords()
+	if readError := errors.Join(leftError, gatesError, keptError); readError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", readError)
+		return "", 1, true
+	}
+	streams.Show(streams.Output)
+	streams.Show(streams.Errors)
+	answer, answerError := submitBox(loom, kept, merged, options.Task, opensGates, options.DryRun)
+	if answerError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", answerError)
+		return "", 1, true
+	}
+	switch answer.state {
+	case submitBoxAsked:
+		if answer.job == "" {
+			fmt.Fprintf(streams.Output, "submit: a dry run, so nothing asked: it would have a box check %s merged "+
+				"with main at %s\n", shortCommit(head), shortCommit(answer.onto))
+			return "", 0, true
+		}
+		fmt.Fprintf(streams.Output, "submit: %s runs every other check on a box, over %s merged with main at %s. Its "+
+			"ending lands on #%s: run this same line again then, and it opens the pull request or says what failed\n",
+			answer.job, shortCommit(head), shortCommit(answer.onto), options.Task)
+		return "", submitNotYet, true
+	case submitBoxRunning:
+		fmt.Fprintf(streams.Output, "submit: %s is still checking %s: run this same line again when it ends\n",
+			answer.job, shortCommit(head))
+		return "", submitNotYet, true
+	case submitBoxRed:
+		fmt.Fprintf(streams.Errors, "%s\nsteward: %s failed on %s merged with main at %s, in its words above, so "+
+			"nothing was pushed and no pull request opened. Its whole log: ahra loom job %s --log\n",
+			strings.Join(answer.said, "\n"), answer.job, shortCommit(head), shortCommit(answer.onto), answer.job)
+		return "", 1, true
+	case submitBoxUnavailable:
+		fmt.Fprintf(streams.Errors, "steward: no box ran the checks, so they run here: %s\n", answer.why)
+		return "", 0, false
+	case submitBoxGreen:
+	}
+	for _, said := range answer.said {
+		fmt.Fprintf(streams.Output, "submit: %s\n", said)
+	}
+	for _, each := range left {
+		fmt.Fprintf(streams.Output, "submit: left to the integrate job, %s\n", each)
+	}
+	return submitBoxBody(merged, answer, quick, left), 0, true
+}
+
+// submitBoxBody is the body of a pull request a box checked: the main it was tested on, and the one it opens on when
+// main has moved, each check's verdict, and what was left to the integrate job.
+func submitBoxBody(merged preflightOnlyMerged, answer submitBoxAnswer, quick string, left []string) string {
+	body := "Opened by `steward submit`. " + answer.job + " ran the checks below on a box, over " +
+		shortCommit(merged.head) + " merged with main at " + shortCommit(answer.onto)
+	if answer.onto != merged.onto {
+		body += ". Main has moved to " + shortCommit(merged.onto) + " since, which it still merges onto and which " +
+			"no box has tested it with"
+	}
+	body += ".\n\n- " + quick + "\n- " + strings.Join(answer.said, "\n- ") + "\n"
+	for _, each := range left {
+		body += "- left to the integrate job, " + each + "\n"
+	}
+	return body
+}
+
+// submitCheckedHere runs submitChecks on this machine and returns what submitChecked does.
+func submitCheckedHere(worktree string, head string, task string, title string, changed []string) (string, int) {
+	started := time.Now()
+	verdicts, failed := submitChecks(worktree, head, task, title, changed)
+	for _, verdict := range verdicts {
+		fmt.Fprintf(streams.Output, "submit: %s\n", verdict)
+	}
+	fmt.Fprintf(streams.Output, "submit: the checks took %s\n", submitSeconds(time.Since(started)))
+	if failed != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s failed, in its words above, and no check after it ran, so "+
+			"nothing was pushed and no pull request opened\n", failed)
+		return "", 1
+	}
+	fmt.Fprintf(streams.Output, "submit: %s\n", submitNoTestsSaid)
+	return submitBody(head, verdicts), 0
 }
 
 // submitFetch runs submitFetchArguments at worktree in environment, and returns git's words when it fails.
@@ -348,11 +459,11 @@ type submitCheck struct {
 	run  func() (int, string)
 }
 
-// submitChecks runs the checks on head, at worktree, its pull request titled title for task and changed the files it
-// touches, cheapest first, and stops at the first that fails, so a refusal a check says in seconds is never kept
-// waiting on the ones after it. It returns each check's verdict, `<what it checks>: passed in <seconds>`, `failed
-// (exit <code>) in <seconds>, in its words above` or, after a failure, `not run`, and what failed, empty when nothing
-// did.
+// submitChecks runs the checks a box didn't (submitCheckedOnBox) on head, at worktree, its pull request titled title
+// for task and changed the files it touches, cheapest first, and stops at the first that fails, so a refusal a check
+// says in seconds is never kept waiting on the ones after it. It returns each check's verdict, `<what it checks>:
+// passed in <seconds>`, `failed (exit <code>) in <seconds>, in its words above` or, after a failure, `not run`, and
+// what failed, empty when nothing did.
 func submitChecks(worktree string, head string, task string, title string, changed []string) ([]string, string) {
 	checks := []submitCheck{
 		{submitPreflightSaid, func() (int, string) {
