@@ -36,7 +36,8 @@ func TestAFileTakesAPackagesValueByEachWayItIsNamed(test *testing.T) {
 	javaScript := strings.Replace(adamicConfiguration, `"noEmit": true,`, `"noEmit": true, "allowJs": true,`, 1)
 	exported := "export declare const standard: ErrorOptions;\nexport default standard;\n" +
 		"export interface Settings {\n\treadonly options: ErrorOptions;\n}\n" +
-		"export declare const settings: Settings;\nexport declare function each(callback: (options: ErrorOptions) => void): void;\n"
+		"export declare const settings: Settings;\n" +
+		"export declare function each(callback: (options: ErrorOptions) => void): void;\n"
 	for name, row := range map[string]struct {
 		// file is the reading file's name, Case.ts where there is none, and configuration adamicConfiguration.
 		file          string
