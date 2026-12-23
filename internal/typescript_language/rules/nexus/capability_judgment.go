@@ -50,16 +50,14 @@ type capabilityJudgment struct {
 	ruleContext rule.Context
 	// program is the rule's own, asked whether a type is the default library's.
 	program rule.Program
-	// module is the capability's module, as a file imports it: the first of homes, and once the program is read, the
-	// first that has the capability. name is the object it exports the capability as.
+	// module is the capability's module, as every file imports it, and name the object it exports the capability as.
 	module string
 	name   string
-	// homes are the modules the capability may live in, in the order they are asked, one for every capability but
-	// Instant.
-	homes []capabilityHome
-	// modulePaths is where the program's `paths` map every home's name, each without an extension, and empty when they
-	// map none.
+	// modulePaths is where the program's `paths` map the module's name, each without an extension, and empty when
+	// they don't map it.
 	modulePaths []string
+	// moduleFiles are the program's files the module's name maps to, whose exports say whether it has the capability.
+	moduleFiles []*ast.SourceFile
 	// caseSensitive is whether the program's host tells file names apart by case.
 	caseSensitive bool
 	// programRead is whether the program was read yet, and capabilityType the type of the capability its module
@@ -68,13 +66,6 @@ type capabilityJudgment struct {
 	capabilityType *checker.Type
 	// globals are the global symbols asked about so far.
 	globals *globalSymbols
-}
-
-// capabilityHome is one module a capability may live in, and the program's files its name maps to, whose exports say
-// whether it has the capability.
-type capabilityHome struct {
-	module string
-	files  []*ast.SourceFile
 }
 
 // newCapabilityJudgment is a file's judgment for the capability module exports as name, judged wherever it does.
@@ -86,34 +77,17 @@ func newCapabilityJudgment(
 	module string,
 	name string,
 ) *capabilityJudgment {
-	return newCapabilityJudgmentAmong(ruleContext, program, []string{module}, name)
-}
-
-// newCapabilityJudgmentAmong is newCapabilityJudgment for a capability that lives in one of modules, by the program's
-// nexus, the first that has it being its home.
-func newCapabilityJudgmentAmong(
-	ruleContext rule.Context,
-	program rule.Program,
-	modules []string,
-	name string,
-) *capabilityJudgment {
-	judgment := &capabilityJudgment{
+	modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module)
+	return &capabilityJudgment{
 		ruleContext:   ruleContext,
 		program:       program,
-		module:        modules[0],
+		module:        module,
 		name:          name,
+		modulePaths:   modulePaths,
+		moduleFiles:   mapped_module.Files(program, modulePaths),
 		caseSensitive: program.UseCaseSensitiveFileNames(),
 		globals:       newGlobalSymbols(),
 	}
-	for _, module := range modules {
-		modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module)
-		judgment.modulePaths = append(judgment.modulePaths, modulePaths...)
-		judgment.homes = append(judgment.homes, capabilityHome{
-			module: module,
-			files:  mapped_module.Files(program, modulePaths),
-		})
-	}
-	return judgment
 }
 
 // isGlobal says whether an expression, a name or a property read off `globalThis`, is the global of a name: its symbol
@@ -128,53 +102,27 @@ func (judgment *capabilityJudgment) isGlobal(expression *ast.Node, name string) 
 	return judgment.globals.isGlobal(judgment.ruleContext, nameNode, name)
 }
 
-// programHasCapability says whether the program's nexus has the capability, read once for the file: one of the files a
-// home's name maps to exports the capability's name as a value, read through the checker by name, whatever its members
-// are. A nexus that exports the capability's calls as plain functions alone has no capability object to call.
+// programHasCapability says whether the program's nexus has the capability, read once for the file: one of the files
+// the module's name maps to exports the capability's name as a value, read through the checker by name, whatever its
+// members are. A nexus that exports the capability's calls as plain functions alone has no capability object to call.
 func (judgment *capabilityJudgment) programHasCapability() bool {
-	if judgment.programRead {
-		return judgment.capabilityType != nil
-	}
-	judgment.programRead = true
-	for _, home := range judgment.homes {
+	if !judgment.programRead {
+		judgment.programRead = true
 		judgment.capabilityType = moduleFilesExportType(
 			judgment.ruleContext.TypeChecker,
-			home.files,
+			judgment.moduleFiles,
 			judgment.name,
 			nil,
 		)
-		if judgment.capabilityType != nil {
-			judgment.module = home.module
-			return true
-		}
 	}
-	return false
+	return judgment.capabilityType != nil
 }
 
-// programHasModule says whether the program holds a file one of the homes' names maps to, whatever it exports. With one
-// and no capability, the program's nexus has the module in a shape the rule can't read, which a run says, where with
+// programHasModule says whether the program holds a file the module's name maps to, whatever it exports. With one and
+// no capability, the program's nexus has the module in a shape the rule can't read, which a run says, where with
 // none the program is one the rule isn't about.
 func (judgment *capabilityJudgment) programHasModule() bool {
-	for _, home := range judgment.homes {
-		if len(home.files) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// capabilityTypeAt is the type of the capability as a fix at a node would call it: what its name already means there,
-// where a file imports it from any of its homes, and otherwise the type its home exports, which the fix imports.
-func (judgment *capabilityJudgment) capabilityTypeAt(at *ast.Node) *checker.Type {
-	if inScope, _, _ := judgment.capabilityNameAt(at); !inScope {
-		return judgment.capabilityType
-	}
-	typeChecker := judgment.ruleContext.TypeChecker
-	symbol := typeChecker.ResolveName(judgment.name, at, ast.SymbolFlagsValue, false)
-	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, typeChecker)
-	}
-	return typeChecker.GetTypeOfSymbol(symbol)
+	return len(judgment.moduleFiles) > 0
 }
 
 // hasMembers says whether the program's capability has every one of members, read through the checker by name. It is

@@ -9,8 +9,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// instantCapabilityModule is the module nexus's Instant lives in, as every file imports it, but where the Instant class
-// has a module of its own (instantClassModule).
+// instantCapabilityModule is the module nexus's Instant lives in, as every file imports it.
 const instantCapabilityModule = "@nexus/source/time/Instant"
 
 // instantCapabilityName is what the module exports as nexus's Instant, the class or an object of functions, and the
@@ -154,12 +153,11 @@ var instantOtherWays = map[bool]policy.MessageOption{
 //
 // # Which programs
 //
-// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`
-// to a file in the program that exports a value named `Instant`, read through the checker by name. The first of the two
-// that does is the one the fix imports and the message names, and an `Instant` a file imports from either is called as
-// it is. The gate asks nothing of Instant's members, so a program is judged on every nexus whose Instant module exports
-// it, whatever its members are named. Where the module is there and exports no such value, each file is counted as
-// skipped, with why. Both modules' files, and everything they import, are the rule's program fingerprint.
+// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
+// a value named `Instant`, read through the checker by name. The gate asks nothing of Instant's members, so a program
+// is judged on every nexus whose Instant module exports it, whatever its members are named. Where the module is there
+// and exports no such value, each file is counted as skipped, with why. Those files, and everything they import, are
+// the rule's program fingerprint.
 //
 // # Which files
 //
@@ -210,8 +208,8 @@ var CorrectnessRequireInstant = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// instantCapabilityFingerprint is the rule's program fingerprint: each file the names of the modules Instant may live
-// in map to, and everything those files import.
+// instantCapabilityFingerprint is the rule's program fingerprint: each file the module's name maps to, and everything
+// those files import.
 func instantCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program, instantModules)
+	return mapped_module.FilesContentFingerprint(program, []string{instantCapabilityModule})
 }

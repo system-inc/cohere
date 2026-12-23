@@ -136,13 +136,12 @@ var unitlessInstantUncheckedOperators = map[ast.Kind]bool{
 //
 // # Which programs
 //
-// Only one whose nexus has instants: its `paths` map `@nexus/source/time/value/Instant` or `@nexus/source/time/Instant`
-// to a file in the program that exports the class `Instant`, or the second to one that exports a value named `Instant`
-// and a type named `InstantType`, each read through the checker by name. The gate asks nothing of Instant's members,
-// and the message names a member only where the program's Instant has it. Those files, and everything they import, are
-// the rule's program fingerprint. `Instant` is read as the module exports it, so one declared in another file and
-// exported through Instant's module is judged too. Where the program has an Instant module that exports neither, each
-// file is counted as skipped, with why.
+// Only one whose nexus has instants: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
+// the class `Instant`, or a value named `Instant` and a type named `InstantType`, each read through the checker by
+// name. The gate asks nothing of Instant's members, and the message names a member only where the program's Instant has
+// it. Those files, and everything they import, are the rule's program fingerprint. `Instant` is read as the module
+// exports it, so one declared in another file and exported through Instant's module is judged too. Where the program
+// has an Instant module that exports neither, each file is counted as skipped, with why.
 //
 // # Which files
 //
@@ -169,7 +168,7 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		program := ruleContext.Program
-		if isModuleFile(program, instantModules, ruleContext.SourceFile.FileName().AsString()) {
+		if isModuleFile(program, []string{instantCapabilityModule}, ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 		judgment := newTimeValueJudgment(ruleContext, program, timeKindInstant)
@@ -305,7 +304,7 @@ func unitlessInstantNumberReport(judgment *timeValueJudgment, node *ast.Node, id
 		Description: unitlessInstantNumberTexts[id].Render(map[string]string{
 			key:       value,
 			"members": members,
-			"module":  judgment.instantModule(),
+			"module":  instantCapabilityModule,
 		}),
 	})
 }

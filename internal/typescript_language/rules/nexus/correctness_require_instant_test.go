@@ -558,9 +558,9 @@ func TestCorrectnessRequireInstantJudgesWhateverInstantsMembersAreNamed(test *te
 }
 
 // TestCorrectnessRequireInstantRewritesToTheInstantClass: on every shape of nexus with the class, each exact making is
-// rewritten as a call the class has, with the import of the module this program has it in, and the rewritten program
-// type-checks. A `new Date` becomes an instant, so its rewrite is a suggestion, and a `Date.parse` reads its
-// milliseconds off the instant, a number for a number, so its rewrite is a fix.
+// rewritten as a call the class has, with the import of its module, and the rewritten program type-checks. A `new Date`
+// becomes an instant, so its rewrite is a suggestion, and a `Date.parse` reads its milliseconds off the instant, a
+// number for a number, so its rewrite is a fix.
 func TestCorrectnessRequireInstantRewritesToTheInstantClass(test *testing.T) {
 	test.Parallel()
 	for _, shape := range timeClassShapes() {
@@ -579,7 +579,7 @@ func TestCorrectnessRequireInstantRewritesToTheInstantClass(test *testing.T) {
 			test.Run(shape.name+"/"+fixedCase.name, func(test *testing.T) {
 				test.Parallel()
 				files := shape.program(instantSubject, "export const made = "+fixedCase.made+";\n")
-				fixed := "// Dependencies - Nexus\nimport { Instant } from '" + shape.module + "';\n\n" +
+				fixed := "// Dependencies - Nexus\nimport { Instant } from '" + instantCapabilityModule + "';\n\n" +
 					"export const made = " + fixedCase.fixed + ";\n"
 				result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 				rule_testing.ExpectFindings(test, result, "instant")
@@ -595,32 +595,11 @@ func TestCorrectnessRequireInstantRewritesToTheInstantClass(test *testing.T) {
 				}
 				expectFixedProgramTypeChecks(test, files, instantSubject, fixed)
 				expectMessage(test, result.Diagnostics[0].Message.Description,
-					[]string{"'" + shape.module + "'", "`Instant.fromZonedDateTime({ ..., timeZone })`"},
+					[]string{"'" + instantCapabilityModule + "'", "`Instant.fromZonedDateTime({ ..., timeZone })`"},
 					[]string{"Instant.parse"})
 			})
 		}
 	}
-}
-
-// TestCorrectnessRequireInstantCallsTheInstantAFileImports: beside the class, a file that imports nexus's functions
-// from `@nexus/source/time/Instant` keeps that import, and the fix calls what the name already means there.
-func TestCorrectnessRequireInstantCallsTheInstantAFileImports(test *testing.T) {
-	test.Parallel()
-	shape := timeClassShapes()[0]
-	header := "import { Instant } from '@nexus/source/time/Instant';\nexport const read = Instant.parse('');\n"
-	files := shape.program(instantSubject, header+"export const made = Date.parse('2026-01-16T09:00:00Z');\n")
-	fixed := header +
-		"export const made = Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z').toMillisecondsSinceUnixEpoch();\n"
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
-	rule_testing.ExpectFindings(test, result, "instant")
-	rule_testing.ExpectFixedSource(test, result, fixed)
-	expectFixedProgramTypeChecks(test, files, instantSubject, fixed)
-
-	files = shape.program(instantSubject, header+"export const made = new Date(0);\n")
-	files[instantCapabilityFile] = withoutMember(instantFunctionsFixture, "fromMillisecondsSinceUnixEpoch")
-	result = rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
-	rule_testing.ExpectFindings(test, result, "instant")
-	rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 }
 
 // TestCorrectnessRequireInstantWritesNoCallTheClassLacks: a class without a member a fix writes keeps the finding and
@@ -628,17 +607,12 @@ func TestCorrectnessRequireInstantCallsTheInstantAFileImports(test *testing.T) {
 func TestCorrectnessRequireInstantWritesNoCallTheClassLacks(test *testing.T) {
 	test.Parallel()
 	source := "export const made = [new Date('2026-01-16T09:00:00Z'), Date.parse('2026-01-16T09:00:00Z')];\n"
-	for _, shape := range timeClassShapes()[1:] {
-		for name := range shape.files {
-			if name != instantClassFile && name != instantCapabilityFile {
-				continue
-			}
-			files := shape.program(instantSubject, source)
-			files[name] = withoutMember(instantClassFixture, "fromRfc3339DateTime")
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
-			rule_testing.ExpectFindings(test, result, "instant", "instant")
-			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
-		}
+	for _, shape := range timeClassShapes() {
+		files := shape.program(instantSubject, source)
+		files[instantCapabilityFile] = withoutMember(instantClassFixture, "fromRfc3339DateTime")
+		result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
+		rule_testing.ExpectFindings(test, result, "instant", "instant")
+		rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 	}
 	own := map[string]string{"tsconfig.json": instantTsconfig, "source/world/Instant.ts": instantClassFixture,
 		instantSubject: source}

@@ -210,7 +210,7 @@ func TestCorrectnessNoInstantOperatorJudgesEachTimeClass(test *testing.T) {
 // between a Date and an Instant, is a type error, so the rule's silence there leaves no form unreported.
 func TestCorrectnessNoInstantOperatorLeavesTwoClassesToTypeScript(test *testing.T) {
 	test.Parallel()
-	shape := timeClassShapes()[1]
+	shape := timeClassShapes()[0]
 	statements := []string{}
 	for operator := range timeOperators {
 		for _, pair := range [][2]string{{"instant", "duration"}, {"calendarDate", "calendarDateTime"},
@@ -218,7 +218,7 @@ func TestCorrectnessNoInstantOperatorLeavesTwoClassesToTypeScript(test *testing.
 			statements = append(statements, "export const answer = "+pair[0]+" "+operator+" "+pair[1])
 		}
 	}
-	header := shape.timeClassImports() + "declare const instant: Instant;\ndeclare const duration: Duration;\n" +
+	header := timeClassImports + "declare const instant: Instant;\ndeclare const duration: Duration;\n" +
 		"declare const calendarDate: CalendarDate;\ndeclare const calendarDateTime: CalendarDateTime;\n" +
 		"declare const calendarMonth: CalendarMonth;\ndeclare const date: Date;\n" +
 		"declare const calendarTimeOfDay: CalendarTimeOfDay;\n"
@@ -231,7 +231,7 @@ func TestCorrectnessNoInstantOperatorLeavesTwoClassesToTypeScript(test *testing.
 }
 
 // TestCorrectnessNoInstantOperatorNamesTheClassesMembers: a message names the members the class has, called on the
-// value, and the module this program has it in, and never one the class lacks.
+// value, and its module, and never one the class lacks.
 func TestCorrectnessNoInstantOperatorNamesTheClassesMembers(test *testing.T) {
 	test.Parallel()
 	order := []string{"`left.isBefore(right)`", "`left.isAfter(right)`", "`left.compare(right)`"}
@@ -245,7 +245,7 @@ func TestCorrectnessNoInstantOperatorNamesTheClassesMembers(test *testing.T) {
 			neverSays  []string
 		}{
 			{"Instants ordered", "Instant", "left < right", nil,
-				append([]string{"`Instant` values", "`[object Object]`", shape.module}, order...),
+				append([]string{"`Instant` values", "`[object Object]`", instantCapabilityModule}, order...),
 				[]string{"fromDate"}},
 			{"Instants subtracted", "Instant", "left - right", nil, append([]string{"answers NaN"}, order...), nil},
 			{"Instants added", "Instant", "left + right", nil, []string{"answers the text"}, nil},
@@ -272,14 +272,14 @@ func TestCorrectnessNoInstantOperatorNamesTheClassesMembers(test *testing.T) {
 			{"CalendarMonths ordered", "CalendarMonth", "left < right", nil,
 				append([]string{"`CalendarMonth` values", "@nexus/source/time/CalendarMonth"}, order...), nil},
 			{"Dates ordered", "Date", "left < right", nil,
-				append([]string{"two Dates", "`Instant.fromDate(...)`", shape.module}, order...),
+				append([]string{"two Dates", "`Instant.fromDate(...)`", instantCapabilityModule}, order...),
 				[]string{"object Object"}},
 			{"Dates compared", "Date", "left === right", nil,
 				[]string{"two Dates", "`Instant.fromDate(...)`", "`left.equals(right)`"}, nil},
 		} {
 			test.Run(shape.name+"/"+messageCase.name, func(test *testing.T) {
 				test.Parallel()
-				files := shape.program(instantSubject, shape.timeClassImports()+
+				files := shape.program(instantSubject, timeClassImports+
 					instantOperatorSource(messageCase.valueType, messageCase.expression))
 				for name, contents := range messageCase.edits {
 					files[name] = contents
@@ -295,10 +295,10 @@ func TestCorrectnessNoInstantOperatorNamesTheClassesMembers(test *testing.T) {
 }
 
 // TestCorrectnessNoInstantOperatorLeavesAClassesOwnModule: a class's module compares its own values as the members'
-// work, and judges every other class's; Instant's modules are left alone whole.
+// work, and judges every other class's; Instant's is left alone whole.
 func TestCorrectnessNoInstantOperatorLeavesAClassesOwnModule(test *testing.T) {
 	test.Parallel()
-	shape := timeClassShapes()[1]
+	shape := timeClassShapes()[0]
 	own := "export const same = (left: Duration, right: Duration): boolean => left === right;\n"
 	files := shape.program(durationClassFile, durationClassFixture+own)
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files,
@@ -311,14 +311,11 @@ func TestCorrectnessNoInstantOperatorLeavesAClassesOwnModule(test *testing.T) {
 		durationClassFile), instantIdentityId)
 
 	for _, instantShape := range timeClassShapes() {
-		home := instantClassFile
-		if instantShape.module == instantCapabilityModule {
-			home = instantCapabilityFile
-		}
-		files = instantShape.program(home, instantClassFixture+
+		files = instantShape.program(instantCapabilityFile, instantClassFixture+
 			"export const same = (left: Instant, right: Instant): boolean => left === right;\n"+
 			"export const first = (left: Date, right: Date): boolean => left < right;\n")
-		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files, home))
+		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files,
+			instantCapabilityFile))
 	}
 }
 
@@ -334,7 +331,7 @@ func TestCorrectnessNoInstantOperatorReadsNothingWithoutNexusTime(test *testing.
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files,
 		instantSubject))
 
-	files["libraries/nexus/source/time/value/Instant.ts"] = "export interface Instant {\n    readonly at: number;\n}\n"
+	files[instantCapabilityFile] = "export interface Instant {\n    readonly at: number;\n}\n"
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files,
 		instantSubject))
 }

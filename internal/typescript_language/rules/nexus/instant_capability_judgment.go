@@ -51,7 +51,7 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, "no fix: text that isn't RFC 3339 naming its zone")
 			return
 		}
-		if missing := judgment.missingMember(node, instantFromRfc3339DateTime); missing != "" {
+		if missing := judgment.missingMember(instantFromRfc3339DateTime); missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
@@ -63,7 +63,7 @@ func (judgment *instantCapabilityJudgment) checkNew(node *ast.Node) {
 			judgment.report(node, instantMade, nil, "no fix: a number that names no instant")
 			return
 		}
-		if missing := judgment.missingMember(node, instantFromMillisecondsSinceUnixEpoch); missing != "" {
+		if missing := judgment.missingMember(instantFromMillisecondsSinceUnixEpoch); missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
 		}
@@ -143,7 +143,7 @@ func (judgment *instantCapabilityJudgment) reportUtc(node *ast.Node, utcCall *as
 		judgment.report(node, instantWallClock, nil, refusal)
 		return
 	}
-	if missing := judgment.missingMember(node, instantFromRfc3339DateTime); missing != "" {
+	if missing := judgment.missingMember(instantFromRfc3339DateTime); missing != "" {
 		judgment.report(node, instantMade, nil, missing)
 		return
 	}
@@ -180,7 +180,8 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 		return
 	}
 	ruleContext := judgment.capability.ruleContext
-	instantType := judgment.capability.capabilityTypeAt(node)
+	// The program was read before anything is judged, so its Instant's type is known.
+	instantType := judgment.capability.capabilityType
 	made := instantCapabilityName + "." + instantFromRfc3339DateTime
 	callee := made
 	edits := []rule.Fix{ruleContext.InsertAfter(node, "."+instantToMillisecondsSinceUnixEpoch+"()")}
@@ -190,7 +191,7 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 			instantToMillisecondsSinceUnixEpoch),
 	}
 	if len(replacement.returnTypes) == 0 {
-		missing := judgment.missingMember(node, instantToMillisecondsSinceUnixEpoch, instantFromRfc3339DateTime)
+		missing := judgment.missingMember(instantToMillisecondsSinceUnixEpoch, instantFromRfc3339DateTime)
 		if missing != "" {
 			judgment.report(node, instantMade, nil, missing)
 			return
@@ -263,16 +264,15 @@ func (judgment *instantCapabilityJudgment) replacedWith(
 		edit: edit,
 		call: instantCapabilityName + "." + member,
 		returnTypes: memberReturnTypes(judgment.capability.ruleContext.TypeChecker,
-			judgment.capability.capabilityTypeAt(node), member),
+			judgment.capability.capabilityType, member),
 	}
 }
 
-// missingMember is the note for the first of members Instant has no property for, as a fix at node would call it
-// (capabilityTypeAt), read of its type through the checker by name, and empty when it has every one.
-func (judgment *instantCapabilityJudgment) missingMember(node *ast.Node, members ...string) string {
-	instantType := judgment.capability.capabilityTypeAt(node)
+// missingMember is the note for the first of members the program's Instant has no property for, read of its type
+// through the checker by name, and empty when it has every one.
+func (judgment *instantCapabilityJudgment) missingMember(members ...string) string {
 	for _, member := range members {
-		if judgment.capability.ruleContext.TypeChecker.GetPropertyOfType(instantType, member) == nil {
+		if !judgment.capability.hasMembers(member) {
 			return "no fix: Instant has no " + member
 		}
 	}
