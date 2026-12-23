@@ -804,6 +804,21 @@ and `APPLE_API_ISSUER`. A key reaches only that team. An Apple ID with an app-sp
 also work, and would carry the whole account's iCloud mail, contacts and calendars with it, so it isn't
 used. The certificate expires on 2027-12-03.
 
+**If the signer, a runner or either key is ever suspected,** stop first and find out after. Whoever holds the
+certificate can sign as us, and whoever holds the notary key can have Apple pass it.
+
+1. Stop releases: `gh variable set RELEASE_ON_MERGE --body false -R system-inc/cohere`, and cancel one that is running.
+2. Revoke the notary key, `APPLE_API_KEY_ID`, in App Store Connect: Users and Access, Integrations, Team Keys, Edit,
+   Revoke Key. It takes the account's holder or an admin, and can't be undone. Nothing already notarized changes.
+3. Look at what was notarized before deciding on the certificate: a submission in Apple's history that no release of ours
+   made is proof. Another key of the same team reads it, with `xcrun notarytool history`.
+4. If the certificate may have leaked, email product-security@apple.com to have it revoked, which is how Apple takes that
+   request for a Developer ID. It is in Kirk's name, so the request is Kirk's to send. Apple says software signed with a
+   revoked certificate can no longer be installed, so every cohere for Mac already published is affected, and a release
+   under a new certificate should follow at once.
+5. Make a new certificate and a new key, set the secrets above again, and delete the old ones. Only then turn
+   `RELEASE_ON_MERGE` back on, with `SIGN_ON_LINUX` off if rcodesign is what was suspected.
+
 Note that a notarization ticket cannot be stapled to a bare executable — only to a bundle, a disk
 image, or an installer package — so a notarized Mach-O is validated by an online check on first
 launch. A machine that is entirely offline the first time it runs a quarantined `cohere` is still
