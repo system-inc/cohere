@@ -49,7 +49,8 @@ func TestTheNamesReadFromPackagesAreFound(test *testing.T) {
 		"node_modules/pack/index.d.ts": "export declare const standard: ErrorOptions;\n" +
 			"declare global {\n\tvar usual: ErrorOptions;\n}\n",
 		"Case.ts": "import { standard } from 'pack';\nconst own = 'own';\n" +
-			"export const read = [standard, usual, own];\nexport function hidden(standard: string): string[] {\n\treturn [standard];\n}\n",
+			"export const read = [standard, usual, own];\n" +
+			"export function hidden(standard: string): string[] {\n\treturn [standard];\n}\n",
 	}, indexBuild{checkers: 1})
 	walkProbe(test, graph, func(ruleContext rule.Context) {
 		reading := newFlowReading(ruleContext.TypeChecker, ruleContext.Program)
