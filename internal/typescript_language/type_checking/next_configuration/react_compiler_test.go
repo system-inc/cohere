@@ -334,12 +334,12 @@ export default {
 			"a configuration made by a call",
 			compilerFiles("declare function wrap<Value>(value: Value): Value;\n"+
 				"export default wrap({ reactCompiler: true });\n", nil), "",
-			open, "next.config's default export is computed at next.config.ts:2",
+			open, "default export is made by a call, and wrap is a function with no body at next.config.ts:1",
 		},
 		{
-			"a configuration made by a function of the phase",
-			compilerFiles("export default (phase: string) => ({ reactCompiler: true });\n", nil), "",
-			open, "next.config's default export is computed at next.config.ts:1",
+			"a configuration made by a method",
+			compilerFiles("declare const maker: { make(): object };\nexport default maker.make();\n", nil), "",
+			open, "next.config's default export is computed at next.config.ts:2",
 		},
 		{
 			"an import that resolves to no file",

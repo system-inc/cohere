@@ -28,8 +28,9 @@ import (
 // holds the key, over a `reactCompiler` set beside it (warnOptionHasBeenMovedOutOfExperimental in config.js).
 //
 // The reader evaluates only what the syntax settles: next.config's default export, through parentheses, `as` and
-// `satisfies`, a `const` to its initializer, an import to the export it names in the file it resolves to, and an
-// object's spreads in order, a later key winning. A value it can't settle that way, a call, a condition, a `let`, a
+// `satisfies`, a `const` to its initializer, an import to the export it names in the file it resolves to, a function
+// Next calls, or one called where an object is wanted, to the one thing it can return, and an object's spreads in
+// order, a later key winning. A value it can't settle that way, any other call, a condition, a `let`, a parameter, a
 // binding changed or handed to a call in a file it read, a package's export, is Undecided, with the reason and where.
 // It never guesses.
 //
@@ -307,7 +308,7 @@ func readReactCompilerFrom(
 	if exportedReason != "" {
 		return undecided(exportedReason)
 	}
-	settings, settingsReason := objectOf(program, reading, exported, 0)
+	settings, settingsReason := objectOf(program, reading, exported, defaultExportPlace, 0)
 	if settingsReason != "" {
 		return undecided("next.config's default export " + settingsReason)
 	}
@@ -318,7 +319,7 @@ func readReactCompilerFrom(
 		return undecided(experimental.undecided)
 	}
 	if experimental.value != nil {
-		experimentalSettings, experimentalReason := objectOf(program, reading, experimental.value, 0)
+		experimentalSettings, experimentalReason := objectOf(program, reading, experimental.value, heldPlace, 0)
 		if experimentalReason != "" {
 			return undecided("experimental " + experimentalReason)
 		}
@@ -432,7 +433,7 @@ func reactCompilerOptions(
 
 	// Next passes the plugin only this flag of `environment`, so any other key in it changes nothing.
 	if environment := propertyOf(program, reading, options, "environment", depth); environment.value != nil {
-		environmentSettings, environmentReason := objectOf(program, reading, environment.value, depth)
+		environmentSettings, environmentReason := objectOf(program, reading, environment.value, heldPlace, depth)
 		if environmentReason != "" {
 			return undecided("reactCompiler's environment " + environmentReason)
 		}
@@ -469,7 +470,7 @@ func propertyOf(
 	depth int,
 ) found {
 	if depth > maximumDepth {
-		return found{undecided: "the object at " + location(program, object) + " spreads too many objects to read"}
+		return found{undecided: "the object " + tooDeep(program, object)}
 	}
 	members := object.Properties()
 	for index := len(members) - 1; index >= 0; index-- {
@@ -531,18 +532,25 @@ func spreadPropertyOf(
 		}
 		return found{}
 	}
-	object, objectReason := objectOf(program, reading, written, depth)
+	object, objectReason := objectOf(program, reading, written, heldPlace, depth)
 	if objectReason != "" {
 		return found{undecided: "the spread at " + location(program, written) + " can't be read: " + objectReason}
 	}
 	return propertyOf(program, reading, object, key, depth+1)
 }
 
-// objectOf is the object literal an expression evaluates to, through parentheses, `as`, `satisfies` and bindings, or
-// why it isn't one the syntax settles.
-func objectOf(program rule.Program, reading *reactCompilerReading, value *ast.Node, depth int) (*ast.Node, string) {
+// objectOf is the object literal an expression evaluates to, through parentheses, `as`, `satisfies`, bindings and
+// functions, or why it isn't one the syntax settles. place is what becomes of the value where next.config holds it: a
+// function is an object only where Next calls it, and an async function's call only where its promise is awaited.
+func objectOf(
+	program rule.Program,
+	reading *reactCompilerReading,
+	value *ast.Node,
+	place configurationPlace,
+	depth int,
+) (*ast.Node, string) {
 	if depth > maximumDepth {
-		return nil, "follows too many bindings at " + location(program, value) + " to read"
+		return nil, tooDeep(program, value)
 	}
 	written := ast.SkipOuterExpressions(value, ast.OEKAll)
 	switch written.Kind {
@@ -553,7 +561,14 @@ func objectOf(program rule.Program, reading *reactCompilerReading, value *ast.No
 		if boundReason != "" {
 			return nil, boundReason
 		}
-		return objectOf(program, reading, bound, depth+1)
+		return objectOf(program, reading, bound, place, depth+1)
+	case ast.KindCallExpression:
+		return calledObject(program, reading, written, place, depth)
+	case ast.KindFunctionDeclaration, ast.KindFunctionExpression, ast.KindArrowFunction:
+		if place != defaultExportPlace {
+			return nil, "is a function at " + location(program, written) + ", which nothing calls there"
+		}
+		return returnedObject(program, reading, written, place, depth)
 	}
 	return nil, "is computed at " + location(program, written)
 }
@@ -625,10 +640,40 @@ func booleanOf(program rule.Program, reading *reactCompilerReading, value *ast.N
 	return false, "is computed at " + location(program, written)
 }
 
-// bindingValue is the expression a module-scope binding holds: a `const`'s initializer, or the export an import
-// names, read from the file it resolves to. A binding changed or handed to a call in its file, a `let` or `var`, and
-// anything else is a reason instead.
+// bindingValue is the expression a name holds: a `const`'s initializer, a function, or the export an import names, read
+// from the file it resolves to. A name inside a function is the function's own where the function declares it
+// (localBinding), and the module's otherwise. A binding changed or handed to a call in its file, an object a function
+// hands on under another name (handedOn), a `let` or `var`, and anything else is a reason instead.
 func bindingValue(
+	program rule.Program,
+	reading *reactCompilerReading,
+	identifier *ast.Node,
+	depth int,
+) (*ast.Node, string) {
+	name := identifier.Text()
+	value, reason, isLocal := localBinding(program, identifier)
+	if !isLocal {
+		value, reason = moduleBindingValue(program, reading, identifier, depth)
+	} else if write := writeOf(ast.GetSourceFileOfNode(identifier), name); reason == "" && write != nil {
+		reason = changedAt(program, write)
+	}
+	if reason != "" {
+		return nil, reason
+	}
+	if handed := handedOn(identifier); handed != nil && canBeChanged(value) {
+		return nil, name + " is handed on at " + location(program, handed) +
+			", where it could be changed under another name"
+	}
+	return value, ""
+}
+
+// changedAt is the reason a binding with a write to it isn't read.
+func changedAt(program rule.Program, write *ast.Node) string {
+	return "is changed or handed to a call at " + location(program, write) + ", which cohere doesn't follow"
+}
+
+// moduleBindingValue is what a module-scope binding of identifier's file holds, whatever scope identifier is in.
+func moduleBindingValue(
 	program rule.Program,
 	reading *reactCompilerReading,
 	identifier *ast.Node,
@@ -637,8 +682,11 @@ func bindingValue(
 	file := ast.GetSourceFileOfNode(identifier)
 	name := identifier.Text()
 	if write := writeOf(file, name); write != nil {
-		return nil, "is changed or handed to a call at " + location(program, write) + ", which cohere doesn't follow"
+		return nil, changedAt(program, write)
 	}
+	// A function is read once every statement is, since JavaScript lets a later one or a `var` take its name.
+	var function *ast.Node
+	var bodiless *ast.Node
 	for _, statement := range file.Statements.Nodes {
 		switch statement.Kind {
 		case ast.KindVariableStatement:
@@ -670,11 +718,29 @@ func bindingValue(
 			if bindings.Namespace != nil && bindings.Namespace.Name().Text() == name {
 				return nil, name + " is a namespace import at " + location(program, statement)
 			}
-		case ast.KindFunctionDeclaration, ast.KindClassDeclaration:
+		case ast.KindFunctionDeclaration:
+			if declared := statement.Name(); declared == nil || declared.Text() != name {
+				continue
+			}
+			if statement.Body() == nil {
+				bodiless = statement
+				continue
+			}
+			if function != nil {
+				return nil, name + " is a function declared twice, the second time at " + location(program, statement)
+			}
+			function = statement
+		case ast.KindClassDeclaration:
 			if declared := statement.Name(); declared != nil && declared.Text() == name {
-				return nil, name + " is a function or class at " + location(program, statement)
+				return nil, name + " is a class at " + location(program, statement)
 			}
 		}
+	}
+	if function != nil {
+		return function, ""
+	}
+	if bodiless != nil {
+		return nil, name + " is a function with no body at " + location(program, bodiless)
 	}
 	return nil, name + " at " + location(program, identifier) + " is no module-scope binding cohere can read"
 }
@@ -727,8 +793,8 @@ func resolvedFile(
 }
 
 // exportedValue is the expression a file exports under exportName: `export default`, `export =` or
-// `module.exports =` for the default, an exported `const`, or an export clause naming a binding of the file or of a
-// file it re-exports from.
+// `module.exports =` for the default, an exported `const` or function, or an export clause naming a binding of the file
+// or of a file it re-exports from.
 func exportedValue(
 	program rule.Program,
 	reading *reactCompilerReading,
@@ -771,9 +837,16 @@ func exportedValue(
 			declared := statement.Name()
 			isDefault := ast.HasSyntacticModifier(statement, ast.ModifierFlagsDefault)
 			named := declared != nil && declared.Text() == exportName
-			if (isDefault && exportName == "default") || (!isDefault && named) {
-				return nil, "the export at " + location(program, statement) + " is a function or class"
+			if (!isDefault || exportName != "default") && (isDefault || !named) {
+				continue
 			}
+			if statement.Kind == ast.KindClassDeclaration {
+				return nil, "the export at " + location(program, statement) + " is a class"
+			}
+			if declared != nil {
+				return moduleBindingValue(program, reading, declared, depth)
+			}
+			return statement, ""
 		case ast.KindExportDeclaration:
 			declaration := statement.AsExportDeclaration()
 			if declaration.IsTypeOnly {
