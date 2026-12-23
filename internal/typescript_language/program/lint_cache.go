@@ -437,8 +437,8 @@ func (cache *LintCache) Store(entry LintCacheEntry) {
 // over both holds when both do.
 //
 // A rule that declares a program fingerprint without reading other files is derived as well: the fingerprint is
-// what it says its verdict reads beyond its file, such as a setting whose meaning depends on where the tree sits
-// (nexus/import-require-path-alias's repositoryRoot), so it is keyed rather than ignored.
+// what it says its verdict reads beyond its file, such as a setting whose meaning depends on where the tree sits,
+// so it is keyed rather than ignored.
 //
 // ReadsFileLocation is derived too, keyed on the project root's resolved path folded into its fingerprint
 // (programFingerprintMemo), whether or not the rule declares a fingerprint of its own: its verdict reads where the

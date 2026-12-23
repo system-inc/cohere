@@ -307,24 +307,30 @@ func TestImportRequirePathAliasRootDoesNotShadowASubdirectory(test *testing.T) {
 func TestImportRequirePathAliasFixesTheSpecifier(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectFixedSource(test,
-		rule_testing.RunWithOptions(test, ImportRequirePathAlias, aliasImporter,
-			"import { Thing } from '../../foundation/Thing';\n", pathAliasOptions),
-		"import { Thing } from '@project/source/foundation/Thing';\n")
-
-	// A double-quoted specifier keeps its quotes.
-	rule_testing.ExpectFixedSource(test,
-		rule_testing.RunWithOptions(test, ImportRequirePathAlias, aliasImporter,
-			"import { Thing } from \"../../foundation/Thing\";\n", pathAliasOptions),
-		"import { Thing } from \"@project/source/foundation/Thing\";\n")
-
-	// The root alias, which is the spelling that matched nothing before the directory fix.
-	rootOptions := ImportRequirePathAliasOptions{
-		RepositoryRoot: "/repository",
-		Aliases:        []PathAlias{{Directory: ".", Alias: "@project"}},
+	for _, row := range []struct {
+		subject string
+		alias   PathAlias
+		source  string
+		fixed   string
+	}{
+		{"source/features/orders/Thing.ts", PathAlias{Directory: "source", Alias: "@project/source"},
+			"import { Thing } from '../../foundation/Thing';\n",
+			"import { Thing } from '@project/source/foundation/Thing';\n"},
+		// A double-quoted specifier keeps its quotes.
+		{"source/features/orders/Thing.ts", PathAlias{Directory: "source", Alias: "@project/source"},
+			"import { Thing } from \"../../foundation/Thing\";\n",
+			"import { Thing } from \"@project/source/foundation/Thing\";\n"},
+		// The root alias, which is the spelling that matched nothing before the directory fix.
+		{"app/features/orders/Thing.ts", PathAlias{Directory: ".", Alias: "@project"},
+			"import { Helper } from '../../shared/Helper';\n",
+			"import { Helper } from '@project/app/shared/Helper';\n"},
+	} {
+		files := pathAliasProject(`"paths": { "@project/*": ["./*"] }`, map[string]string{row.subject: row.source})
+		rule_testing.ExpectFixedSource(test,
+			rule_testing.RunTypedFilesWithOptionsFor(test, ImportRequirePathAlias, files, row.subject,
+				func(directory string) ImportRequirePathAliasOptions {
+					return ImportRequirePathAliasOptions{RepositoryRoot: directory, Aliases: []PathAlias{row.alias}}
+				}),
+			row.fixed)
 	}
-	rule_testing.ExpectFixedSource(test,
-		rule_testing.RunWithOptions(test, ImportRequirePathAlias, "/repository/app/features/orders/Thing.ts",
-			"import { Helper } from '../../shared/Helper';\n", rootOptions),
-		"import { Helper } from '@project/app/shared/Helper';\n")
 }
