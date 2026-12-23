@@ -316,6 +316,14 @@ func isReadableComment(comment string) bool {
 		strings.Contains(comment, "@")
 }
 
+// OwnShapeFingerprints is ShapeFingerprints over the graph's own Shapes, made once: the type check's reuse, the walk
+// and the duplicates report each ask, and the first two at the same time. Asked only once Shapes is set, which
+// nothing sets again. The callers only read it.
+func (graph *Graph) OwnShapeFingerprints() map[tspath.PathKey][sha256.Size]byte {
+	graph.shapeFingerprintsOnce.Do(func() { graph.shapeFingerprints = graph.ShapeFingerprints(graph.Shapes) })
+	return graph.shapeFingerprints
+}
+
 // ShapeFingerprints gives each project file a hash of everything its types can depend on, like TypeFingerprints, except
 // that what it hashes of every other file in its import closure is that file's shape rather than its bytes. A comment
 // in a file imported by half the tree changes its own fingerprint and nobody else's.

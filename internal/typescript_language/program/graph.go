@@ -137,6 +137,10 @@ type Graph struct {
 	typeGraphOnce  sync.Once
 	typeGraphParts typeGraphParts
 
+	// shapeFingerprints is OwnShapeFingerprints' answer, made on the first ask.
+	shapeFingerprintsOnce sync.Once
+	shapeFingerprints     map[tspath.PathKey][sha256.Size]byte
+
 	// WalkOnForeignCheckers walks every file on a checker other than its own: a test instrument, for holding a
 	// stolen file's findings and type diagnostics to its home checker's. See walkQueue.
 	WalkOnForeignCheckers bool
@@ -536,7 +540,7 @@ func (graph *Graph) planTypesReuse(reuse *TypeDiagnosticsReuse) (*typesPlan, boo
 	}
 	projectFiles := graph.ProjectFiles()
 	plan := &typesPlan{
-		fingerprints:  graph.ShapeFingerprints(graph.Shapes),
+		fingerprints:  graph.OwnShapeFingerprints(),
 		entries:       make(map[string]TypesEntry, len(projectFiles)),
 		replayedFiles: map[string]struct{}{},
 	}
@@ -613,7 +617,7 @@ func (graph *Graph) RecordFull(callerContext context.Context, reuse *TypeDiagnos
 	if len(parts.Syntactic) > 0 || graph.Shapes == nil || callerContext.Err() != nil {
 		return
 	}
-	fingerprints := graph.ShapeFingerprints(graph.Shapes)
+	fingerprints := graph.OwnShapeFingerprints()
 	byFile := map[*ast.SourceFile][]*ast.Diagnostic{}
 	for _, diagnostic := range parts.Semantic {
 		byFile[diagnostic.File()] = append(byFile[diagnostic.File()], diagnostic)
@@ -711,7 +715,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		fingerprints = graph.TypeFingerprints()
 		shapeFingerprints = fingerprints
 		if graph.Shapes != nil {
-			shapeFingerprints = graph.ShapeFingerprints(graph.Shapes)
+			shapeFingerprints = graph.OwnShapeFingerprints()
 		}
 	}
 	listeningCounts := make(map[string]int, len(rules))
