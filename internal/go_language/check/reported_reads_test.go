@@ -95,8 +95,8 @@ func TestEveryPathTheReadersAskIsNamed(test *testing.T) {
 
 	log, answer := filepath.Join(test.TempDir(), "testlog"), filepath.Join(test.TempDir(), "named.json")
 	child := exec.Command(os.Args[0], "-test.run=^TestReportedReadsChild$", "-test.testlogfile="+log)
-	// `GO111MODULE=off` has test_log.Trim keep the log whole: it drops what go's cache never reads back, every path
-	// outside this module, which is all this test reads. The child runs no go command to be told by it.
+	// `GO111MODULE=off` has test_log.Trim keep the log whole: it would drop each repeated read of a path outside this
+	// module, which is all this test reads. The child runs no go command to be told by it.
 	child.Env = append(os.Environ(), "GO111MODULE=off",
 		reportedReadsChildVariable+"="+parent+string(os.PathListSeparator)+answer)
 	if output, childError := child.CombinedOutput(); childError != nil {

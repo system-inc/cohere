@@ -180,7 +180,7 @@ func TestAGoWorkAboveTheReadersRefusesTheJob(test *testing.T) {
 		test.Fatalf("with no go.work above it the first job ran %v apart (%v), want the corpus", due, wholeTreeError)
 	}
 	if proveError := first.proveWholeTree(fixture.readers, due,
-		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
+		wholeTreeRunsRead{reads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()

@@ -65,7 +65,7 @@ func TestTheKeptLinesAreTheOnesGoReadsBack(test *testing.T) {
 	want := strings.Join(append(kept, unterminated), "\n")
 	// The root read either way, go's own being either spelling.
 	for _, spelled := range []string{root, linkToRoot} {
-		if got := string(keptLines([]byte(log), spelled)); got != want {
+		if got := string(keptLines([]byte(log), spelled, false)); got != want {
 			test.Errorf("against %s the kept lines are\n%s\nwant\n%s", spelled, got, want)
 		}
 	}
@@ -98,10 +98,50 @@ func TestAFailedRunsKeptLinesAreTheOnesATrimLeaves(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	log := strings.Join(lines, "\n") + "\n"
-	trimmed := string(keptLines([]byte(log), root))
+	trimmed := string(keptLines([]byte(log), root, false))
 	kept := KeptLines(lines, directory)
 	if strings.Join(kept, "\n")+"\n" != trimmed || len(kept) != 4 {
 		test.Errorf("the kept lines are %q, want the 4 a trim of the log leaves:\n%s", kept, trimmed)
+	}
+}
+
+// In a log go never reads back, each open and each stat outside the module is kept where it was first made and dropped
+// after, so the proof that reads the log sees every path (#btmw4fe). An open and a stat of one path are two reads, a
+// line go reads is kept each time, and a log of go's own name drops them all.
+func TestALogGoNeverReadsKeepsEachOutsideReadOnce(test *testing.T) {
+	test.Parallel()
+	temporary := resolvedTemporaryDirectory(test)
+	root := filepath.Join(temporary, "module")
+	if makeError := os.MkdirAll(root, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/module\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	home := filepath.Join(temporary, "home")
+	inside := []string{"getenv HOME", "open data.txt", "getenv HOME", "open data.txt"}
+	log := strings.Join([]string{"# test log", inside[0], "stat " + home, inside[1], "open " + home, "stat " + home,
+		inside[2], "open " + home, inside[3], ""}, "\n")
+	for name, want := range map[string][]string{
+		"testlog.txt": {"# test log", inside[0], inside[1], inside[2], inside[3], ""},
+		"whole-tree-testlog.txt": {"# test log", inside[0], "stat " + home, inside[1], "open " + home, inside[2],
+			inside[3], ""},
+	} {
+		path := filepath.Join(test.TempDir(), name)
+		if writeError := os.WriteFile(path, []byte(log), 0o600); writeError != nil {
+			test.Fatal(writeError)
+		}
+		if trimError := trimFile(path, root); trimError != nil {
+			test.Fatal(trimError)
+		}
+		kept, readError := os.ReadFile(path)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if string(kept) != strings.Join(want, "\n") {
+			test.Errorf("%s was left as\n%s\nwant\n%s", name, kept, strings.Join(want, "\n"))
+		}
 	}
 }
 
@@ -231,7 +271,8 @@ func TestTheKeptLinesAreExactlyTheOnesGoHashes(test *testing.T) {
 				}
 			}
 		}
-		got := strings.Split(strings.TrimSuffix(string(keptLines([]byte(strings.Join(log, "\n")+"\n"), spelledRoot)),
+		got := strings.Split(strings.TrimSuffix(string(keptLines([]byte(strings.Join(log, "\n")+"\n"), spelledRoot,
+			false)),
 			"\n"), "\n")
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			test.Errorf("against %s the trim kept\n%s\nand go hashes\n%s", spelledRoot, strings.Join(got, "\n"),
@@ -355,6 +396,18 @@ func TestATrimmedLogKeepsGosKey(test *testing.T) {
 	if !bytes.HasPrefix(log, []byte(logHeader)) || !bytes.Contains(log, []byte("data.txt\n")) ||
 		bytes.Contains(log, []byte(outsideFile)) {
 		test.Errorf("the trimmed log is\n%s\nwant its header and the data file, and not %s", log, outsideFile)
+	}
+
+	// The same binary, handed a log of another name, keeps the read outside its module.
+	proofLog := filepath.Join(test.TempDir(), "whole-tree-testlog.txt")
+	proven := exec.Command(binary, "-test.testlogfile="+proofLog)
+	proven.Dir, proven.Env = run.Dir, run.Env
+	if output, runError := proven.CombinedOutput(); runError != nil {
+		test.Fatalf("the trimmed fixture's binary under another log: %v\n%s", runError, output)
+	}
+	if shown, shownError := os.ReadFile(proofLog); shownError != nil ||
+		bytes.Count(shown, []byte(outsideFile+"\n")) != 1 {
+		test.Errorf("a log go never reads is\n%s\n(%v), want %s in it once", shown, shownError, outsideFile)
 	}
 
 	if replayed := goTest("./trimmed"); !strings.Contains(replayed, "(cached)") {

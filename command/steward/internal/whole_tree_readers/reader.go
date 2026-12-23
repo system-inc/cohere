@@ -529,8 +529,8 @@ var Readers = []Reader{
 			"runs go env and go list there, and its -race run's tests load their fixtures' copies through go list",
 		RaceTree: "under -race its tests read their fixtures alone, each folder copied outside the tree " +
 			"(copiedFixture) and loaded there, so the go child starts in the copy, which the go witness holds, and " +
-			"the test's own reads of the tree are the copying's, of the folders RaceJudges name. Its gate is unset " +
-			"there, so its tree test, the one that reaches cohere's root, is skipped",
+			"the test's own reads of the tree are the copying's, of the folders RaceJudges name. Its -race " +
+			"run never names its tree test, the one that reaches cohere's root",
 		RaceJudges: []string{"internal/go_language/check/testdata/**",
 			"internal/go_language/build_dependence/testdata/**"},
 		Reason: "its tree test (check's tree_tests.Names) loads a package of cohere's own workspace with types, a " +

@@ -40,8 +40,7 @@ func Find() (string, error) {
 		return "", fmt.Errorf("go/build has no GOROOT and no go is on the path to find it by: %w", lookPathError)
 	}
 	// Looked at before its links are followed or a root is guessed from its folder: a script may lie in any folder, so
-	// the guess is no root's, and a whole tree reader's proof refuses its reads wherever the reader's test log keeps
-	// them (test_log.Trim drops them from a passing run's).
+	// the guess is no root's, and a whole tree reader's proof refuses its reads.
 	script, scriptError := isScript(goExecutable)
 	if scriptError != nil {
 		return "", fmt.Errorf("reading the go on the path, %s: %w", goExecutable, scriptError)

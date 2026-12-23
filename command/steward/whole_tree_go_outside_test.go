@@ -12,12 +12,17 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // The witness a raced-apart reader's -race run finds as go (wholeTreeGoOutside, #8036dsv), run as its wrapper's `PATH`
 // runs it, by /bin/sh with an empty `PATH`: a call outside the tree runs the real go, /bin/echo in its place, with its
-// arguments; and a call in the tree, an argument reaching the tree through `..`, a `-C=` naming it, a `-modfile=`
-// naming a file the tree doesn't hold, and a `GOWORK` in it are each refused, exit 97, before any go runs.
+// arguments, and one that may read the tree is refused, exit 97, before any go runs (#btmw4fe): a call in the tree,
+// any `-C`, and an argument or a variable that names the tree anywhere or holds a path leading there, by `..`, through
+// a link, as one of a list or behind a flag. Each path is read as go reads it, joined to the working directory as
+// `PWD` spells it and tidied as text, and as the kernel does, so a `..` after a folder that isn't there, or after a
+// link, is no way past.
 func TestTheGoWitnessHoldsGoOutOfTheTree(test *testing.T) {
 	test.Parallel()
 	needsTools(test, "sh")
@@ -28,6 +33,21 @@ func TestTheGoWitnessHoldsGoOutOfTheTree(test *testing.T) {
 			test.Fatal(makeError)
 		}
 	}
+	through, workLink := filepath.Join(outside, "through"), filepath.Join(outside, "linked.work")
+	temporary_links.Make(test, tree, through)
+	writeFixtureFile(test, filepath.Join(tree, "go.work"), "go 1.27\n")
+	temporary_links.Make(test, filepath.Join(tree, "go.work"), workLink)
+	// A folder whose real path lies at another depth than the link that names it, so `..` leads two ways from there.
+	away := filepath.Join(parent, "elsewhere", "deep", "deeper")
+	for _, directory := range []string{away, filepath.Join(outside, "sub")} {
+		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	_, upperError := os.Stat(filepath.Join(parent, "TREE"))
+	ignoresCase := upperError == nil
+	spelled := filepath.Join(outside, "spelled")
+	temporary_links.Make(test, away, spelled)
 	// The function's own script, its real go named once, as the stand-in root's go, and then made /bin/echo, which says
 	// the arguments it was run with.
 	script := wholeTreeGoOutside(tree, root)
@@ -54,8 +74,60 @@ func TestTheGoWitnessHoldsGoOutOfTheTree(test *testing.T) {
 			refused: true},
 		{name: "a -modfile= the tree doesn't hold", directory: outside, arguments: []string{"list",
 			"-modfile=" + filepath.Join(tree, "missing", "go.mod")}, refused: true},
+		{name: "an argument up from a folder that isn't there", directory: outside,
+			arguments: []string{"list", "./missing/../../tree/x"}, refused: true},
+		{name: "an argument up from a link", directory: outside,
+			arguments: []string{"list", "./spelled/../../tree/x"}, refused: true},
+		{name: "an argument up from the folder as PWD spells it", directory: spelled,
+			arguments: []string{"list", "../../tree/x"}, environment: []string{"PWD=" + spelled}, refused: true},
+		{name: "a -C beside a path read from there", directory: outside,
+			arguments: []string{"-C", "sub", "list", "../../tree/x"}, refused: true},
+		{name: "a -C= beside a path read from there", directory: outside,
+			arguments: []string{"-C=sub", "list", "../../tree/x"}, refused: true},
+		{name: "the tree after a flag's second =", directory: outside,
+			arguments: []string{"build", "-gcflags=all=-I=" + filepath.Join(tree, "x")}, refused: true},
+		{name: "a link to the tree after a flag's second =", directory: outside,
+			arguments: []string{"build", "-gcflags=all=-I=" + filepath.Join(through, "x")}, refused: true},
+		{name: "a link to the tree run into a flag's letter", directory: outside,
+			arguments: []string{"build", "-gcflags=-I" + filepath.Join(through, "x")}, refused: true},
+		{name: "a second word that names the tree", directory: outside,
+			arguments: []string{"build", "-toolexec=/bin/wrap " + filepath.Join(tree, "x")}, refused: true},
+		{name: "a pattern walked from above the tree", directory: outside, arguments: []string{"list", "../..."},
+			refused: true},
+		{name: "a pattern that begins the tree's name", directory: outside,
+			arguments: []string{"list", filepath.Join(parent, "tr...")}, refused: true},
+		{name: "the tree by its name alone", directory: parent, arguments: []string{"work", "use", "tree"},
+			refused: true},
+		{name: "the tree in another case, where the disk ignores case", directory: outside,
+			arguments: []string{"list", "../TREE/x"}, refused: ignoresCase},
+		{name: "the tree in the middle of a word", directory: outside,
+			arguments: []string{"build", "-ldflags=-X main.from=at/x@" + filepath.Join(tree, "x")}, refused: true},
+		{name: "arguments that lead elsewhere", directory: outside, arguments: []string{"list", "-e", "-json=Dir,Name",
+			"-f={{.Dir}} {{\"a b\"}}", "-gcflags=all=-N -l", "-tags=a,b", "-modfile=../elsewhere/go.mod", "./...",
+			"./sub/...", "std", "example.com/...", "example.com/tree/x@v1.2.3"}},
+		{name: "a GOFLAGS up from a folder that isn't there", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOFLAGS=-modfile=" + filepath.Join(parent, "none") + "/../tree/go.mod"},
+			refused:     true},
 		{name: "a GOWORK in the tree", directory: outside, arguments: []string{"list"},
 			environment: []string{"GOWORK=" + filepath.Join(tree, "go.work")}, refused: true},
+		{name: "a GOWORK given as a relative path", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOWORK=../tree/go.work"}, refused: true},
+		{name: "a GOWORK through a link to the tree", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOWORK=" + filepath.Join(through, "go.work")}, refused: true},
+		{name: "a GOWORK the tree doesn't hold, through a link", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOWORK=" + filepath.Join(through, "missing", "deeper", "go.work")}, refused: true},
+		{name: "a GOWORK that is a link to the tree's", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOWORK=" + workLink}, refused: true},
+		{name: "a GOPATH whose second folder is in the tree", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOPATH=" + outside + ":" + through}, refused: true},
+		{name: "a GOFLAGS whose -modfile= is a relative path", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOFLAGS=-trimpath -modfile=../tree/go.mod"}, refused: true},
+		{name: "a GOFLAGS holding a quote", directory: outside, arguments: []string{"list"},
+			environment: []string{"GOFLAGS='-modfile=../a b/go.mod'"}, refused: true},
+		{name: "variables that lead elsewhere", directory: outside, arguments: []string{"list"},
+			environment: own_go_cache.Environment([]string{"GOWORK=off", "GOENV=off",
+				"GOPATH=" + outside + ":" + root, "GOFLAGS=-trimpath -mod=mod -p=4",
+				"GOMODCACHE=" + filepath.Join(root, "missing", "modules")}, filepath.Join(outside, "cache"))},
 	} {
 		run := exec.Command("/bin/sh", append([]string{witness}, row.arguments...)...)
 		run.Dir = row.directory
