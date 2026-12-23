@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/edit"
 )
@@ -22,6 +24,7 @@ func TestEveryFileIsSettledBeforeAnyIsWritten(test *testing.T) {
 	}
 	const failing = "/file011.ts"
 	const unchanged = "/file012.ts"
+	const slowest = "/file014.ts"
 	const speculatedAt = 13
 	failure := errors.New("does not parse")
 	speculated := map[string]formatAttempt{
@@ -30,6 +33,10 @@ func TestEveryFileIsSettledBeforeAnyIsWritten(test *testing.T) {
 	var settledCount atomic.Int64
 	var writtenCount atomic.Int64
 	run := func(write bool) []formatAttempt {
+		// wrote is closed by the first write, which the slowest file waits for: with the other workers done long before
+		// it, a write that didn't wait for it lands in that time.
+		wrote := make(chan struct{})
+		var wroteOnce sync.Once
 		settledCount.Store(0)
 		writtenCount.Store(0)
 		return settleInParallel(fileNames, speculated, write, func() fileSettler {
@@ -37,6 +44,12 @@ func TestEveryFileIsSettledBeforeAnyIsWritten(test *testing.T) {
 			mine := []string{}
 			return fileSettler{
 				settle: func(fileName string) (edit.SettledFile, error) {
+					if fileName == slowest {
+						select {
+						case <-wrote:
+						case <-time.After(200 * time.Millisecond):
+						}
+					}
 					settledCount.Add(1)
 					mine = append(mine, fileName)
 					result := edit.FileResult{FileName: fileName, Changed: fileName != unchanged}
@@ -47,6 +60,7 @@ func TestEveryFileIsSettledBeforeAnyIsWritten(test *testing.T) {
 				},
 				write: func(settled edit.SettledFile) (edit.FileResult, error) {
 					writtenCount.Add(1)
+					wroteOnce.Do(func() { close(wrote) })
 					if got := settledCount.Load(); got != int64(len(fileNames)-1) {
 						test.Errorf("%s was written with %d of %d files settled", settled.Result.FileName, got,
 							len(fileNames)-1)

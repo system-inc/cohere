@@ -196,6 +196,45 @@ func TestAFileSavedHalfTypedIsLeftAsSaved(test *testing.T) {
 	}
 }
 
+// A file saved during the run whose next write fails keeps what was saved, and is named as left so beside the failure.
+func TestAFileSavedThenUnwritableIsLeftAsSaved(test *testing.T) {
+	test.Parallel()
+	if os.Geteuid() == 0 {
+		test.Skip("root writes into a folder that allows no writing")
+	}
+	fileName := fileHolding(test, "a.ts", "const  a = 1;\n")
+	directory := filepath.Dir(fileName)
+	test.Cleanup(func() {
+		if changeModeError := os.Chmod(directory, 0o755); changeModeError != nil {
+			test.Error(changeModeError)
+		}
+	})
+	result, fixError := FixAndTransformFile(
+		rootOf(test, fileName),
+		fileName,
+		func(string, string) ([]Proposal, error) { return nil, nil },
+		squeezed(func(ask int) {
+			if ask == 1 {
+				saveInto(test, fileName)
+				return
+			}
+			if changeModeError := os.Chmod(directory, 0o555); changeModeError != nil {
+				test.Fatal(changeModeError)
+			}
+		}),
+		0,
+	)
+	if fixError == nil || !strings.Contains(fixError.Error(), "writing") {
+		test.Fatalf("want the failed write said, got %v", fixError)
+	}
+	if held, want := readText(test, fileName), "const  a = 1;\n"+savedLine; held != want {
+		test.Fatalf("the file holds:\n%s\nwant what was saved:\n%s", held, want)
+	}
+	if result.Changed || !result.ChangedDuringRun || !result.LeftAsSaved {
+		test.Fatalf("want it named as left as saved, got %+v", result)
+	}
+}
+
 // A file that never parsed and nobody touched is not one somebody saved.
 func TestAFileThatNeverParsedIsNotLeftAsSaved(test *testing.T) {
 	test.Parallel()
