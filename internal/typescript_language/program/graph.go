@@ -774,10 +774,12 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		}
 	}
 	// Nil when no findings cache keeps parts, and then a rule that does reads every file itself.
-	graph.keptParts, graph.askedLast = nil, nil
+	graph.keptParts = nil
 	if fingerprints != nil {
 		graph.keptParts = graph.FindingsReuse.keptPartsFor(graph)
-		graph.askedLast = graph.FindingsReuse.askedLast()
+		if askedLast := graph.FindingsReuse.askedLast(); askedLast != nil {
+			graph.askedLast = askedLast
+		}
 	}
 	listeningCounts := make(map[string]int, len(rules))
 	reportingCounts := make(map[string]int, len(rules))
