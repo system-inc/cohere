@@ -207,6 +207,7 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	// To resolve an interface's one supertype to the AugmentationTargetInterface marker's declaration, through
 	// imports, and to tell each marker's own declaration by its symbol.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoEmptyObjectTypeOptions]) rule.Listeners {
 		settings, ok := options.Read()

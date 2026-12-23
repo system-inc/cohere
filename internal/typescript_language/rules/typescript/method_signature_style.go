@@ -193,6 +193,7 @@ var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 	// (methodSignatureParameterVerdictOf).
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[MethodSignatureStyleOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
