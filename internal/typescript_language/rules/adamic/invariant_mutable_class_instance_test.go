@@ -79,14 +79,7 @@ func expectTakenOver(test *testing.T, files map[string]string, id string, span s
 			}
 			continue
 		}
-		if got := result.MessageIds(); len(got) != 1 || got[0] != id {
-			test.Errorf("%s: the findings are %v, want one %s", name, got, id)
-			continue
-		}
-		expectSpans(test, source, result, span)
-		if message := result.Diagnostics[0].Message.Description; !strings.Contains(message, "`"+slot+"`") {
-			test.Errorf("%s: the message does not name `%s`: %s", name, slot, message)
-		}
+		expectOneFinding(test, name, source, result, id, span, slot)
 	}
 	if nominal := runAdamicIn(test, NominalClass, files, "Case.ts"); len(nominal.Diagnostics) == 0 {
 		test.Error("nominal-class reports nothing here, so there is nothing to take over")
@@ -303,6 +296,183 @@ func expectSilentAtEverySetting(test *testing.T, files map[string]string) {
 	}
 }
 
+// expectReportedAtEverySetting holds a row to one finding of this rule, id at span naming slot, however the two rules
+// are set, at whatever severity this rule has there, and to silence from nominal-class, so the finding is the site's
+// only one. With this rule off nothing reports the site.
+func expectReportedAtEverySetting(test *testing.T, source string, id string, span string, slot string) {
+	test.Helper()
+	files := map[string]string{"Case.ts": source}
+	expectNoTypeErrors(test, files)
+	for name, setting := range classSettings {
+		result := runInvariantMutableBeside(test, files, setting.classes, setting.own)
+		expectOneFinding(test, name, source, result, id, span, slot)
+	}
+	if nominal := runAdamic(test, NominalClass, source); len(nominal.Diagnostics) != 0 {
+		test.Errorf("nominal-class reports the site too:\n%s", messagesOf(nominal))
+	}
+}
+
+// expectOneFinding holds a result, under the setting name says, to one finding, id at span, naming slot.
+func expectOneFinding(
+	test *testing.T,
+	name string,
+	source string,
+	result rule_testing.Result,
+	id string,
+	span string,
+	slot string,
+) {
+	test.Helper()
+	if got := result.MessageIds(); len(got) != 1 || got[0] != id {
+		test.Errorf("%s: the findings are %v, want one %s", name, got, id)
+		return
+	}
+	expectSpans(test, source, result, span)
+	if message := result.Diagnostics[0].Message.Description; !strings.Contains(message, "`"+slot+"`") {
+		test.Errorf("%s: the message does not name `%s`: %s", name, slot, message)
+	}
+}
+
+// mixedUnion is a value that is wrong as either member of a union, as Kennel<Animal> for nominal-class and as an object
+// of pets for this rule.
+const mixedUnion = `class Both extends Kennel<Dog> { pets: Dog[] = [new Dog()]; }
+const both = new Both(new Dog());
+const seen: Kennel<Animal> | { pets: Animal[] } = both;
+`
+
+// TestInvariantMutableJudgesAPairNominalClassDoesNotReport: #cnyj0tx. nominal-class would report each class here, and
+// its walk clears the site or never goes there, so this rule judges the class itself. Each is accepted by tsc and
+// throws in Node. The first three are the task's.
+func TestInvariantMutableJudgesAPairNominalClassDoesNotReport(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		source, id, span, slot string
+	}{
+		"UnionTop, written through the class": {
+			pets + mixedUnion + `if('held' in seen) { seen.held = new Animal(); }`,
+			"mutableWidening", "both", "both.held",
+		},
+		"UnionPets, written through the other member": {
+			pets + mixedUnion + `if('pets' in seen) { seen.pets.unshift(new Animal()); }`,
+			"mutableWidening", "both", "both.held",
+		},
+		"UnionSlot, inside a readonly slot": {pets + `class Both extends Kennel<Dog> { pets: Dog[] = [new Dog()]; }
+const yard: { readonly one: Both } = { one: new Both(new Dog()) };
+const seen: { readonly one: Kennel<Animal> | { pets: Animal[] } } = yard;
+if('held' in seen.one) { seen.one.held = new Animal(); }`, "mutableWidening", "yard", "yard.one.held"},
+		"MethodReturn, a class a method hands back": {pets + `const kennel = new Kennel<Dog>(new Dog());
+const dogs: { sell(): Kennel<Dog> } = { sell() { return kennel; } };
+const all: { sell(): Kennel<Animal> } = dogs;
+all.sell().held = new Animal();`, "mutableWidening", "dogs", "dogs.sell().held"},
+		"a union of classes a method hands back": {pets + `const kennel = new Kennel<Dog>(new Dog());
+const dogs: { sell(): Kennel<Dog> | Kennel<Cat> } = { sell() { return kennel; } };
+const all: { sell(): Kennel<Animal> } = dogs;
+all.sell().held = new Animal();`, "mutableWidening", "dogs", "dogs.sell().held"},
+		"a bound in a class a method hands back": {pets + `class Barker<X extends Animal> {
+    readonly use: <T extends X>(value: T) => string;
+    constructor(use: <T extends X>(value: T) => string) { this.use = use; }
+}
+const barker = new Barker<Dog>((value) => value.bark());
+const dogs: { lend(): Barker<Dog> } = { lend() { return barker; } };
+const all: { lend(): Barker<Animal> } = dogs;
+all.lend().use(new Animal());`, "typeParameterNarrowed", "dogs", "dogs.lend().use<T>"},
+		"Tagged, a class in an object intersection": {pets +
+			`const dogs: { readonly home: Kennel<Dog> } & { readonly tag: string } = { home: new Kennel(new Dog()), tag: 't' };
+const all: { readonly home: Kennel<Animal> } & { readonly tag: string } = dogs;
+all.home.held = new Animal();`, "mutableWidening", "dogs", "dogs.home.held"},
+		"a class in a spread": {pets + `const box = new Kennel<Dog>(new Dog());
+const holder: { readonly box: Kennel<Dog> } = { box };
+const view: { readonly box: Kennel<Animal> } = { ...holder };
+view.box.held = new Animal();`, "mutableWidening", "holder", "holder.box.held"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectReportedAtEverySetting(test, row.source, row.id, row.span, row.slot)
+		})
+	}
+}
+
+// TestAUnionIsClearedByAMemberThatIsFine: a choice, #rp2kjeg, and not a proof that these are safe: each throws in Node,
+// since code can narrow to the member that isn't fine. One is fine to write through and one has nothing to write.
+func TestAUnionIsClearedByAMemberThatIsFine(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"a choice, #rp2kjeg: a readonly member beside an object": pets +
+			`const both: { held: Dog; pets: Dog[] } = { held: new Dog(), pets: [new Dog()] };
+const seen: { held: Animal } | { readonly pets: readonly Animal[] } = both;
+if('held' in seen) { seen.held = new Animal(); }`,
+		"a choice, #rp2kjeg: a readonly member beside a class": pets +
+			`class Both extends Kennel<Dog> { readonly pets: readonly Dog[] = [new Dog()]; }
+const both = new Both(new Dog());
+const seen: Kennel<Animal> | { readonly pets: readonly Animal[] } = both;
+if('held' in seen) { seen.held = new Animal(); }`,
+		"a choice, #rp2kjeg: a class with nothing to write": pets +
+			`class Tag<X> { readonly value: X; constructor(value: X) { this.value = value; } }
+class Both extends Tag<Dog> { pets: Dog[] = [new Dog()]; }
+const both = new Both(new Dog());
+const seen: Tag<Animal> | { pets: Animal[] } = both;
+if('pets' in seen) { seen.pets.unshift(new Animal()); }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Case.ts": source}
+			expectNoTypeErrors(test, files)
+			expectSilentAtEverySetting(test, files)
+			if nominal := runAdamic(test, NominalClass, source); len(nominal.Diagnostics) != 0 {
+				test.Errorf("nominal-class reports the site:\n%s", messagesOf(nominal))
+			}
+		})
+	}
+}
+
+// TestOneHoleStaysOneFindingWithNominalClassOn: what this rule's first walk finds stands, a site nominal-class reports
+// is left to it whole, and judging one site itself changes nothing for the next.
+func TestOneHoleStaysOneFindingWithNominalClassOn(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		source string
+		// span and slot are this rule's one finding, empty where the site is left, and nominal is how many
+		// nominal-class has.
+		span, slot string
+		nominal    int
+	}{
+		"a union nominal-class reports whole": {pets + `class Both extends Kennel<Dog> { readonly size = 1; }
+const both = new Both(new Dog());
+export const seen: Kennel<Animal> | Kennel<Animal | Cat> = both;`, "", "", 1},
+		"an array of this rule's beside a class of that one's": {pets +
+			`declare const yard: { readonly home: Kennel<Dog>; readonly pets: Dog[] };
+export const seen: { readonly home: Kennel<Animal>; readonly pets: Animal[] } = yard;`, "yard", "yard.pets[]", 1},
+		// The union would be found by a second walk, before the array the first one found.
+		"an array of this rule's after a mixed union": {pets +
+			`class Both extends Kennel<Dog> { pets: Dog[] = [new Dog()]; }
+declare const yard: { readonly one: Both; readonly pets: Dog[] };
+export const seen: { readonly one: Kennel<Animal> | { pets: Animal[] }; readonly pets: Animal[] } = yard;`,
+			"yard", "yard.pets[]", 0},
+		"a class left at the site after a mixed union": {pets + mixedUnion +
+			`declare const dogs: Kennel<Dog>;
+export const all: Kennel<Animal> = dogs; seen;`, "both", "both.held", 1},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Case.ts": row.source}
+			expectNoTypeErrors(test, files)
+			result := runInvariantMutableBeside(
+				test, files, rule_testing.GuardOnEverywhere, rule_testing.GuardOnEverywhere,
+			)
+			if row.span == "" {
+				if len(result.Diagnostics) != 0 {
+					test.Errorf("expected no findings, got\n%s", messagesOf(result))
+				}
+			} else {
+				expectOneFinding(test, name, row.source, result, "mutableWidening", row.span, row.slot)
+			}
+			if nominal := runAdamic(test, NominalClass, row.source); len(nominal.Diagnostics) != row.nominal {
+				test.Errorf("nominal-class found %d, want %d", len(nominal.Diagnostics), row.nominal)
+			}
+		})
+	}
+}
+
 // nodeTypes is the part of Node's types two rows need, as @types/node declares it: a Socket is a Duplex whose
 // destroyed is readonly in the one and writable in the other, and an AsyncLocalStorage takes what it gives.
 var nodeTypes = map[string]string{
@@ -448,21 +618,28 @@ export function* steps(): Generator<number, Kennel<Animal>> { yield 1; return do
 // slots of a `new` or a literal, since nobody else holds what was just built. A Closing holds itself, though, through a
 // function its constructor made. A literal's arrow is a function to this rule, whose parameters it leaves to tsc, and
 // tsc compares them both ways where a method is wanted. Each is a TypeError in Node, and with nominal-class off neither
-// rule reports it.
+// rule reports it. In a union nominal-class doesn't report it either, and the second walk that comes then (#cnyj0tx)
+// spares the slots as the first does.
 func TestInvariantMutableKnownGapInAValueMadeInPlace(test *testing.T) {
 	test.Parallel()
+	const closing = `class Closing<X> {
+    held: X;
+    readonly go: () => string;
+    constructor(held: X, use: (value: X) => string) { this.held = held; this.go = () => use(this.held); }
+}
+`
 	for name, row := range map[string]struct {
 		source string
 		// nominal is how many findings nominal-class has: the literal, and the parameter of its arrow.
 		nominal int
 	}{
-		"an instance that holds itself": {pets + `class Closing<X> {
-    held: X;
-    readonly go: () => string;
-    constructor(held: X, use: (value: X) => string) { this.held = held; this.go = () => use(this.held); }
-}
-const all: Closing<Animal> = new Closing<Dog>(new Dog(), (dog) => dog.bark());
+		"an instance that holds itself": {pets + closing +
+			`const all: Closing<Animal> = new Closing<Dog>(new Dog(), (dog) => dog.bark());
 all.held = new Animal(); all.go();`, 1},
+		"an instance that holds itself, seen as a union": {pets + closing +
+			`class Both extends Closing<Dog> { pets: Dog[] = [new Dog()]; }
+const all: Closing<Animal> | { pets: Animal[] } = new Both(new Dog(), (dog) => dog.bark());
+if('held' in all) { all.held = new Animal(); all.go(); }`, 0},
 		"a literal's arrow": {pets + `class AnimalShelter { admit(animal: Animal): string { return animal.name; } }
 const all: AnimalShelter = { admit: (dog: Dog) => dog.bark() };
 all.admit(new Animal());`, 2},
@@ -481,7 +658,8 @@ all.admit(new Animal());`, 2},
 
 // TestIndexedAccessWriteFollowsInvariantMutableIntoAClass: a site is left to invariant-mutable for a bound inside a
 // class instance only where that rule goes in and is as severe as this one. Where nominal-class accepts the instance it
-// goes in at no setting, so this rule reports the site at every one.
+// goes in at no setting, so this rule reports the site at every one. Where a method hands the instance back,
+// nominal-class doesn't report it and that rule goes in at every setting.
 func TestIndexedAccessWriteFollowsInvariantMutableIntoAClass(test *testing.T) {
 	test.Parallel()
 	const on = rule_testing.GuardOnEverywhere
@@ -495,6 +673,8 @@ export const seen: Maker<string> = held;`
 declare class Narrow extends Base { override readonly maker: Maker<'a'>; }
 declare const held: Narrow;
 export const seen: Base = held;`
+	handedBack := `declare class Maker` + maker + `declare const held: { lend(): Maker<'a'> };
+export const seen: { lend(): Maker<string> } = held;`
 	for name, row := range map[string]struct {
 		source         string
 		bound, classes rule_testing.GuardSetting
@@ -509,6 +689,9 @@ export const seen: Base = held;`
 		"accepted by nominal-class, which is off":              {accepted, on, off, true},
 		"accepted by nominal-class, which warns":               {accepted, on, warns, true},
 		"accepted by nominal-class, which reports as an error": {accepted, on, on, true},
+		"handed back by a method, nominal-class at an error":   {handedBack, on, on, false},
+		"handed back by a method, nominal-class off":           {handedBack, on, off, false},
+		"handed back by a method, taken over by a warning":     {handedBack, warns, on, true},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -525,4 +708,5 @@ export const seen: Base = held;`
 	// What this rule leaves, invariant-mutable reports, and what it accepts that rule never hears of.
 	expectTakenOver(test, map[string]string{"Case.ts": taken}, "typeParameterNarrowed", "held", "held.make<T>")
 	expectSilentAtEverySetting(test, map[string]string{"Case.ts": accepted})
+	expectReportedAtEverySetting(test, handedBack, "typeParameterNarrowed", "held", "held.lend().make<T>")
 }

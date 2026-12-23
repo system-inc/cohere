@@ -118,7 +118,7 @@ const (
  * The rule owns a class instance whole, so it does not descend into one, and invariant-mutable does not
  * either: one hole, one finding. A subclass is accepted, which is right for the value and not for a mutable
  * slot holding it: `Dog[]` seen as `Animal[]` is invariant-mutable's, which judges the slot and leaves a pair
- * this rule reports (nominalReports).
+ * this rule reports (nominalReports), so long as this rule's walk finds the site wrong too (nominalFinds).
  *
  * # An async function's or a generator's return (#smy9zjy, #1qjnv19)
  *
@@ -181,32 +181,20 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 		// site (#m6tyg79).
 		var handle policy.MessageHandle
 		judge := func(pair flow.Pair) (bool, bool) {
-			classes := classTargets(pair.Target)
-			if len(classes) == 0 {
-				return false, true
+			verdict, descend := judgeNominal(typeChecker, pair)
+			switch verdict {
+			case nominalTypeArgumentsDiffer:
+				handle = nominalClassTypeArgumentsDifferText
+			case nominalNotAnInstance:
+				handle = nominalClassNotAnInstanceText
+			default:
+				return false, descend
 			}
-			// Each class the target is must be one the source is an instance of: Adamic's Weak<A> is
-			// `(A & WeakBrand) | undefined`, so the A inside its intersection is a class like any (#sse0s6s).
-			for _, class := range classes {
-				switch nominalVerdict(typeChecker, pair.Source, class) {
-				case nominalAccepted:
-					continue
-				case nominalUndecided:
-					// A union or intersection source: the walk pairs its members one by one.
-					return false, true
-				case nominalTypeArgumentsDiffer:
-					handle = nominalClassTypeArgumentsDifferText
-				default:
-					handle = nominalClassNotAnInstanceText
-				}
-				return true, false
-			}
-			return false, false
+			return true, false
 		}
 		listening := flow.ListenOptions{AwaitedReturns: true, GeneratorReturns: true}
 		listeners := walker.ListenersWith(listening, func(site flow.Site) {
-			if site.Spread || site.Method {
-				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
+			if nominalPassesBy(site) {
 				return
 			}
 			if len(settings.UncheckedCalls) != 0 &&
@@ -266,6 +254,42 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 		}
 		return listeners
 	},
+}
+
+// judgeNominal is how NominalClass judges one pair: the verdict, and whether the walk goes on into its parts. It goes
+// on past a target that is no class, and past a union source, whose members the walk then pairs one by one.
+func judgeNominal(typeChecker *checker.Checker, pair flow.Pair) (nominal, bool) {
+	classes := classTargets(pair.Target)
+	if len(classes) == 0 {
+		return nominalAccepted, true
+	}
+	// Each class the target is must be one the source is an instance of: Adamic's Weak<A> is `(A & WeakBrand) |
+	// undefined`, so the A inside its intersection is a class like any (#sse0s6s).
+	for _, class := range classes {
+		if verdict := nominalVerdict(typeChecker, pair.Source, class); verdict != nominalAccepted {
+			return verdict, verdict == nominalUndecided
+		}
+	}
+	return nominalAccepted, false
+}
+
+// nominalPassesBy is a site NominalClass never judges: a spread into a literal and a literal's method are
+// invariant-mutable's; see flow.Site.
+func nominalPassesBy(site flow.Site) bool {
+	return site.Spread || site.Method
+}
+
+// nominalFinds is whether NominalClass's walk finds a site wrong, for a rule that leaves it a pair there (#cnyj0tx). It
+// answers from the types alone, so a call that rule's uncheckedCalls option names is one it finds all the same.
+func nominalFinds(walker *flow.Walker, typeChecker *checker.Checker, site flow.Site) bool {
+	if nominalPassesBy(site) {
+		return false
+	}
+	_, wrong := walkSite(walker, site, func(pair flow.Pair) (bool, bool) {
+		verdict, descend := judgeNominal(typeChecker, pair)
+		return isReported(verdict), descend
+	})
+	return wrong
 }
 
 // classTargets are the class instances a target is: the target itself, or each class instance member of an
@@ -364,11 +388,15 @@ func nominalVerdict(typeChecker *checker.Checker, source *checker.Type, target *
 	return nominalNotAnInstance
 }
 
-// nominalReports is a pair this rule reports: a source that is no instance of the target's class, or one with other
-// type arguments.
-func nominalReports(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool {
-	verdict := nominalVerdict(typeChecker, source, target)
+// isReported is a verdict this rule reports: a source that is no instance of the target's class, or one with other type
+// arguments.
+func isReported(verdict nominal) bool {
 	return verdict == nominalNotAnInstance || verdict == nominalTypeArgumentsDiffer
+}
+
+// nominalReports is a pair this rule reports.
+func nominalReports(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool {
+	return isReported(nominalVerdict(typeChecker, source, target))
 }
 
 // typeArgumentsVerdict judges an instance of the target's own class: every type argument identical.

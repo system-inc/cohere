@@ -32,21 +32,6 @@ const invariantMutableClassGuard = "adamic/nominal-class"
 // (loosensAClosedBound). Object intersections are this rule's to pair, and no other's (#b9a0wgy).
 var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true}
 
-// invariantMutableGoesInto answers, for ruleContext's file, which pairs InvariantMutable goes on into: any but a class
-// instance, and of those the ones it takes over. Where nominal-class isn't on for the file and at least as severe
-// there, that is each pair that rule would report (nominalReports), and a union it hasn't decided, whose members the
-// walk then asks of one by one, as that rule's own does. It's never a pair that rule accepts. A value made in place is
-// the exception: going into a `new`, the walk spares its own slots (flow.Site.NewContainer), and it never goes past the
-// top of a literal (flow.Site.Fresh). The severity is asked once per file, and a rule that asks for this answer names
-// both rules among its Guards.
-func invariantMutableGoesInto(ruleContext rule.Context) func(pair flow.Pair) bool {
-	leaves := ruleContext.RuleAsSevereFor(invariantMutableClassGuard, invariantMutableName)
-	return func(pair flow.Pair) bool {
-		return !flow.IsClassInstance(pair.Target) ||
-			!leaves && nominalVerdict(ruleContext.TypeChecker, pair.Source, pair.Target) != nominalAccepted
-	}
-}
-
 /*
  * InvariantMutable reports a value seen through a wider type at a place that type lets you write (#drbrp8c).
  *
@@ -113,15 +98,17 @@ func invariantMutableGoesInto(ruleContext rule.Context) func(pair flow.Pair) boo
  * holds one is this rule's (#5y54eyj): nominal-class rightly accepts a Dog as an Animal, which is the value, and
  * `Dog[]` seen as `Animal[]` is still a cat written into the dogs, a TypeError in Node whether the animals are
  * interfaces or classes. Where nominal-class reports the pair itself, a value that is no instance or one with other
- * type arguments, this rule leaves it, so the two rules never report one hole twice.
+ * type arguments, this rule leaves it, so the two rules never report one hole twice. It leaves a pair only while
+ * nominal-class finds the site wrong (invariantMutableSites.walk), and otherwise judges it itself: in a union, a
+ * method's return, an object intersection or a spread. A finding there has this rule's severity.
  *
  * Where nominal-class is off for the file, nobody else reports that pair, and where it's less severe than this rule its
  * warning would stand in for this rule's error. So there this rule takes over the pairs nominal-class would report,
- * except in a value made in place (invariantMutableGoesInto): it judges the slot holding one, and goes into one as into
- * any object, beside nominal-class's warning if there is one. It reads the private, protected and `#` members too, as
- * Adamic ruled: a method of the class writes another instance's through its parameter, and `animals['held']` reaches a
- * private or protected one from outside. A `#` member only ever reached through `this` runs right and is reported all
- * the same, as nominal-class reports it. A class instance inside is a pair of its own.
+ * except in a value made in place (invariantMutableSites.goesInto): it judges the slot holding one, and goes into one
+ * as into any object, beside nominal-class's warning if there is one. It reads the private, protected and `#` members
+ * too, as Adamic ruled: a method of the class writes another instance's through its parameter, and `animals['held']`
+ * reaches a private or protected one from outside. A `#` member only ever reached through `this` runs right and is
+ * reported all the same, as nominal-class reports it. A class instance inside is a pair of its own.
  *
  * A value made in place is a known gap there. The walk spares the slots of a `new` or a literal, since nobody else
  * holds what was just built. An instance can hold itself, though, through a function its constructor made, and no type
@@ -137,6 +124,12 @@ func invariantMutableGoesInto(ruleContext rule.Context) func(pair flow.Pair) boo
  * no finding there: Node's Socket is a Duplex, whose `destroyed` its types declare readonly in the one and writable in
  * the other, though a write lands in both. One with nothing in it to write, a class of readonly fields alone, is
  * nominal-class's to report and no hole of this rule's.
+ *
+ * # A union
+ *
+ * A value seen as a union passes when it's fine as one member, though code can narrow to another: `if('held' in seen)`
+ * reaches a member that isn't. That is a choice, kept for the noise the stricter reading makes, and not a proof that
+ * the site is safe (#rp2kjeg).
  *
  * # No fix
  *
@@ -156,12 +149,9 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 		}
 		typeChecker := ruleContext.TypeChecker
 		walker := flow.WalkerFor(ruleContext)
-		goesInto := invariantMutableGoesInto(ruleContext)
+		sites := invariantMutableSitesOf(ruleContext, walker)
 		// Made once per file, not per site: a judge made per site was a closure per site (#m6tyg79).
 		judge := func(pair flow.Pair) (bool, bool) {
-			// What a class instance is, is nominal-class's, so the walk goes only into one this rule takes over from
-			// it. The slot holding it is judged here either way, as any slot is (#5y54eyj).
-			descend := goesInto(pair)
 			// A method's parameter is written by the caller, so whatever the wider type passes must be something
 			// the method reads: the target's parameter type (the pair's Source) assignable to the source's. tsc
 			// compares a method's parameters both ways (#gvzdft9 shape 5); a function's it already checks one way
@@ -178,6 +168,10 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			if pair.MethodParameter {
 				return !walker.IsAssignableToParameter(pair.Source, pair.Target, pair.Defaulted), false
 			}
+			// What a class instance is, is nominal-class's, so the walk goes only into one this rule takes over from
+			// it. The slot holding it is judged here either way, as any slot is (#5y54eyj). A pair judged whole above
+			// is this rule's own and left to nobody, so it isn't asked of.
+			descend := sites.goesInto(pair)
 			if !pair.Mutable {
 				return false, descend
 			}
@@ -196,7 +190,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			return wrong, descend
 		}
 		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
-			found, wrong := walker.WalkWith(site, judge, invariantMutableWalk)
+			found, wrong := sites.walk(site, judge)
 			if !wrong {
 				return
 			}
@@ -229,14 +223,15 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
  * but such a bound. That rule finds each of those wrong too, so it reports every site this says yes of. Which part it
  * names may be another: it stops at the first it finds wrong, and in a Zod schema that is the mutable `def`.
  *
- * It goes no further than that rule into a class instance or a method's parameter: goesInto is that rule's own answer
- * for the file (invariantMutableGoesInto), which says which of the first it goes into. That rule reports no bound where
- * it doesn't go, so a yes for one in there would leave the site to a rule that says nothing of it.
+ * It goes no further than that rule into a class instance or a method's parameter: sites is that rule's own for the
+ * file, which says which of the first it goes into, and walks a site a second time where that rule does. That rule
+ * reports no bound where it doesn't go, so a yes for one in there would leave the site to a rule that says nothing of
+ * it.
  */
-func loosensAClosedBound(walker *flow.Walker, site flow.Site, goesInto func(pair flow.Pair) bool) bool {
-	_, loosened := walker.WalkWith(site, func(pair flow.Pair) (bool, bool) {
-		return pair.Bound, !pair.MethodParameter && goesInto(pair)
-	}, invariantMutableWalk)
+func loosensAClosedBound(sites *invariantMutableSites, site flow.Site) bool {
+	_, loosened := sites.walk(site, func(pair flow.Pair) (bool, bool) {
+		return pair.Bound, !pair.MethodParameter && sites.goesInto(pair)
+	})
 	return loosened
 }
 

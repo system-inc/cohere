@@ -43,7 +43,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	// rule's walk finds is reported. A comment that disables that rule on a line silences this one at the same site
 	// too: whoever wrote it said the widening there is meant. That rule reports a bound inside a class instance only
 	// where it takes the pair over from nominal-class, so this rule asks about that guard as that rule does
-	// (invariantMutableGoesInto).
+	// (invariantMutableSitesOf).
 	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -54,7 +54,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
 		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
 		boundsAreReported := ruleContext.RuleAsSevereFor(noIndexedAccessWriteBoundGuard, noIndexedAccessWriteName)
-		boundsGoInto := invariantMutableGoesInto(ruleContext)
+		boundSites := invariantMutableSitesOf(ruleContext, walker)
 		var sourceRoot *checker.Type
 		judge := func(pair flow.Pair) (bool, bool) {
 			if !flow.IsTypeParameterIndexedAccess(pair.Target) {
@@ -92,7 +92,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			// certain, and invariant-mutable reports it, so the site stays reported without the guess. It's asked
 			// last, as a walk of its own at the few sites with something to report. This rule's own walk asks for no
 			// bounds: passing by the member of a union that has one would clear the site whole (flow's matchedTo).
-			if boundsAreReported && loosensAClosedBound(walker, site, boundsGoInto) {
+			if boundsAreReported && loosensAClosedBound(boundSites, site) {
 				return
 			}
 			constraint := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, found.Target)
