@@ -140,7 +140,7 @@ func performanceMemoryGrown(record performanceFile, baseline performanceBaseline
 		if before <= 0 || float64(peak) <= float64(before)*(1+performanceGrownPercent/100.0) {
 			continue
 		}
-		said = append(said, fmt.Sprintf("%s %s holds %s where main's last held %s, %.0f%% more", row.mode,
+		said = append(said, fmt.Sprintf("%s %s holds %s where main's last held %s, %.1f%% more", row.mode,
 			performanceTreeNamed(row.tree, referenceTagOf(record)), gigabytes(peak), gigabytes(before),
 			percentChanged(peak, before)))
 	}
