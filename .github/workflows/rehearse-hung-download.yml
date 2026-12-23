@@ -1,0 +1,139 @@
+# A rehearsal on a branch of its own, never for main: what a hung download, a hung upload and a timed-out job look like
+# to release.yml's second tries and to release-retry.sh (#1pc6gwf). It holds no secret and publishes nothing.
+name: rehearse-hung-download
+
+on:
+    push:
+        branches: ['rehearse/hung-download-1pc6gwf*']
+
+permissions:
+    contents: read
+
+env:
+    SEGMENT_DOWNLOAD_TIMEOUT_MINS: 5
+
+jobs:
+    hung:
+        strategy:
+            fail-fast: false
+            matrix:
+                runner: [ubuntu-latest, macos-26-intel, windows-latest]
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 20
+        defaults:
+            run:
+                shell: bash
+        steps:
+            # A proxy that takes every connection and never answers, so a step sent through it hangs.
+            - name: Start a proxy that never answers
+              run: |
+                  cat > silent.js <<'JS'
+                  require('net').createServer((socket) => { socket.on('error', () => {}); }).listen(18080, '127.0.0.1');
+                  JS
+                  nohup node silent.js > silent.log 2>&1 &
+                  sleep 3
+                  echo "the file $RUNNER_OS sent" > sent.txt
+
+            - uses: actions/upload-artifact@v4
+              id: upload-first
+              continue-on-error: true
+              timeout-minutes: 1
+              env:
+                  https_proxy: http://127.0.0.1:18080
+              with:
+                  name: sent-${{ matrix.runner }}
+                  path: sent.txt
+
+            - name: Upload it again, since the first try did not finish
+              if: steps.upload-first.outcome != 'success'
+              uses: actions/upload-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: sent-${{ matrix.runner }}
+                  path: sent.txt
+                  overwrite: true
+
+            - name: Upload over the one that is there
+              uses: actions/upload-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: sent-${{ matrix.runner }}
+                  path: sent.txt
+                  overwrite: true
+
+            - uses: actions/download-artifact@v4
+              id: download-first
+              continue-on-error: true
+              timeout-minutes: 1
+              env:
+                  https_proxy: http://127.0.0.1:18080
+              with:
+                  name: sent-${{ matrix.runner }}
+                  path: received
+
+            - name: Download it again, since the first try did not finish
+              if: steps.download-first.outcome != 'success'
+              uses: actions/download-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: sent-${{ matrix.runner }}
+                  path: received
+
+            - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              timeout-minutes: 1
+              env:
+                  https_proxy: http://127.0.0.1:18080
+              with:
+                  path: tree
+
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
+              timeout-minutes: 5
+              with:
+                  path: tree
+
+            - name: Check out the compiler at its pin
+              id: compiler-first
+              continue-on-error: true
+              timeout-minutes: 1
+              env:
+                  https_proxy: http://127.0.0.1:18080
+              working-directory: tree
+              run: bash .github/scripts/check-out-compiler.sh
+
+            - name: Check out the compiler at its pin again, since the first try did not finish
+              if: steps.compiler-first.outcome != 'success'
+              timeout-minutes: 5
+              working-directory: tree
+              run: bash .github/scripts/check-out-compiler.sh
+
+            - uses: actions/cache@v4
+              id: missed
+              with:
+                  path: nothing
+                  key: rehearse-no-such-cache-${{ github.run_id }}-${{ matrix.runner }}
+
+            - name: Say how each ended
+              run: |
+                  echo "upload-first: ${{ steps.upload-first.outcome }}"
+                  echo "download-first: ${{ steps.download-first.outcome }}"
+                  echo "checkout: ${{ steps.checkout.outcome }}"
+                  echo "compiler-first: ${{ steps.compiler-first.outcome }}"
+                  echo "a miss's cache-hit: '${{ steps.missed.outputs.cache-hit }}'"
+                  cmp sent.txt received/sent.txt && echo "PASS what came down is what went up"
+                  git -C tree submodule status libraries/typescript_go
+                  for step in "${{ steps.upload-first.outcome }}" "${{ steps.download-first.outcome }}" "${{ steps.checkout.outcome }}" "${{ steps.compiler-first.outcome }}"; do
+                      [ "$step" = failure ] || { echo "FAIL a hung step ended $step, not failure"; exit 1; }
+                  done
+                  echo "PASS each hung step was cut at its limit, and its second try did the work"
+
+    # A job past its limit on a live runner, whose steps release-retry.sh must find closed.
+    out-of-time:
+        runs-on: ubuntu-latest
+        timeout-minutes: 1
+        steps:
+            - run: sleep 600
+            - run: echo never
