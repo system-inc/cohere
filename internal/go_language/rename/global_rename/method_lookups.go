@@ -2,12 +2,15 @@ package global_rename
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,9 +27,15 @@ var standardMethodLookups = map[string]bool{
 	"crypto/internal/cryptotest": true, "net/rpc": true, "text/template": true,
 }
 
-// methodLookups finds what in a workspace's import graph can look an exported method up by its name as the program
-// runs: any use of the Method, MethodByName or Methods of a reflect.Type or a reflect.Value, called or handed on.
-// Without one, nothing reads a method's name, whatever holds a value of its type.
+// looksUp is what every reason that names a lookup says of it.
+const looksUp = "can look a method up by its name"
+
+// methodLookups finds what in a workspace and in all it imports can look a method up by its name as the program runs:
+// any use of the Method, MethodByName or Methods of a reflect.Type or a reflect.Value, called or handed on, which may
+// read every name (any). A MethodByName of a constant in the workspace reads the one name it holds (named). Without
+// one, nothing reads a method's name, whatever holds a value of its type.
+//
+// Not seen: what reads a type's methods through unsafe or a linkname into the runtime, with nothing named Method.
 type methodLookups struct {
 	renaming *renaming
 	// dependencies is every package the workspace's own import, by path.
@@ -34,48 +43,68 @@ type methodLookups struct {
 	fileSet      *token.FileSet
 	// declared holds each dependency type-checked for its declarations alone, by path, nil while it is being checked.
 	declared map[string]*types.Package
+	// any says what may look any method up, or is "" where nothing does, and named says what looks one name up.
+	any   string
+	named map[string]string
 }
 
-// find says what looks a method up by its name, as the subject of a sentence, or "" where nothing does. What can't be
-// read or resolved is something that may.
-func (lookups *methodLookups) find() string {
-	var paths []string
-	for path := range lookups.dependencies {
-		if lookups.renaming.workspacePaths[path] {
-			continue
-		}
+// of says what can look the method name up, as a clause, or "" where nothing does.
+func (lookups *methodLookups) of(name string) string {
+	return cmp.Or(lookups.any, lookups.named[name])
+}
+
+// find fills any, and named, which is whole only where any is "". What can't be read or resolved may look one up.
+func (lookups *methodLookups) find() {
+	paths := slices.Sorted(maps.Keys(lookups.dependencies))
+	outside := slices.DeleteFunc(paths, func(path string) bool { return lookups.renaming.workspacePaths[path] })
+	for _, path := range outside {
 		if standardMethodLookups[path] {
-			// By path below, so the reason is the same every run.
-			paths = append(paths, path)
+			lookups.any = path + ", which this workspace uses, " + looksUp
+			return
 		}
 	}
-	if len(paths) > 0 {
-		return slices.Min(paths) + ", which this workspace uses,"
+	if lookups.any = lookups.inWorkspace(); lookups.any != "" {
+		return
 	}
-	if where := lookups.inWorkspace(); where != "" {
-		return where
-	}
-	for path, dependency := range lookups.dependencies {
-		// The standard library is in no module, and the list above is what it holds.
-		if dependency.Module != nil && !lookups.renaming.workspacePaths[path] {
-			paths = append(paths, path)
+	for _, path := range outside {
+		// The list above is what the standard library holds.
+		if dependency := lookups.dependencies[path]; !isStandard(dependency) {
+			if lookups.any = lookups.inDependency(dependency); lookups.any != "" {
+				return
+			}
 		}
 	}
-	slices.Sort(paths)
-	for _, path := range paths {
-		if reason := lookups.inDependency(lookups.dependencies[path]); reason != "" {
-			return reason
-		}
-	}
-	return ""
 }
 
-// inWorkspace is the first use of a lookup in the workspace's own files, or "". A MethodByName of a literal gives the
-// method the literal spells and no other, and the string-literal guard keeps that one.
+// isStandard is whether dependency is the standard library's, which is in no module and has no dot in the first element
+// of its path, as every module one can require has.
+func isStandard(dependency *packages.Package) bool {
+	first, _, _ := strings.Cut(dependency.PkgPath, "/")
+	return dependency.Module == nil && !strings.Contains(first, ".")
+}
+
+// unreadDependency says that dependency may look a method up, since problem kept it from being read.
+func unreadDependency(dependency *packages.Package, problem error) string {
+	return fmt.Sprintf("%s, which cohere could not read (%v), may look a method up by its name", dependency.PkgPath,
+		problem)
+}
+
+// where is identifier's place in dependency, by its package, its file and its line.
+func (lookups *methodLookups) where(dependency *packages.Package, identifier *ast.Ident) string {
+	position := lookups.fileSet.PositionFor(identifier.Pos(), false)
+	return fmt.Sprintf("%s/%s:%d", dependency.PkgPath, filepath.Base(position.Filename), position.Line)
+}
+
+// inWorkspace says what in the workspace's own files looks any method up, by the first use of one, or "". A
+// MethodByName of a constant gives the method of that name and no other, whatever spells the constant, so it is
+// recorded in named for that name alone.
 func (lookups *methodLookups) inWorkspace() string {
 	first := ""
 	for _, rootsPackage := range lookups.renaming.roots {
-		literal := map[*ast.Ident]bool{}
+		where := func(node ast.Node) string {
+			return lookups.renaming.relativePosition(positionString(rootsPackage.Fset.PositionFor(node.Pos(), false)))
+		}
+		held := map[*ast.Ident]string{}
 		for _, file := range rootsPackage.Syntax {
 			ast.Inspect(file, func(node ast.Node) bool {
 				call, isCall := node.(*ast.CallExpr)
@@ -83,40 +112,42 @@ func (lookups *methodLookups) inWorkspace() string {
 					return true
 				}
 				selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-				_, isLiteral := ast.Unparen(call.Args[0]).(*ast.BasicLit)
-				if isSelector && isLiteral && selector.Sel.Name == "MethodByName" {
-					literal[selector.Sel] = true
+				name := rootsPackage.TypesInfo.Types[call.Args[0]].Value
+				if isSelector && selector.Sel.Name == "MethodByName" && name != nil && name.Kind() == constant.String {
+					held[selector.Sel] = constant.StringVal(name)
 				}
 				return true
 			})
 		}
 		for identifier, object := range rootsPackage.TypesInfo.Uses {
-			if isMethodLookup(object) && !literal[identifier] {
-				where := lookups.renaming.relativePosition(
-					positionString(rootsPackage.Fset.PositionFor(identifier.Pos(), false)))
-				if first == "" || where < first {
-					first = where
+			if !isMethodLookup(object) {
+				continue
+			}
+			place := where(identifier)
+			if name, isConstant := held[identifier]; isConstant {
+				clause := "reflect, at " + place + ", looks this method up"
+				if known := lookups.named[name]; known == "" || clause < known {
+					lookups.named[name] = clause
 				}
+			} else if first == "" || place < first {
+				first = place
 			}
 		}
 	}
 	if first == "" {
 		return ""
 	}
-	return "reflect, at " + first + ","
+	return "reflect, at " + first + ", " + looksUp
 }
 
-// inDependency is why dependency may look a method up, or "". Its text chooses whether it is asked, by the names alone,
-// and its types answer, since go/types and a syntax tree have a Method and a Methods of their own.
+// inDependency says why dependency may look any method up, or "". Its text chooses whether it is asked, by the names
+// alone, and its types answer, since go/types and a syntax tree have a Method and a Methods of their own.
 func (lookups *methodLookups) inDependency(dependency *packages.Package) string {
-	unread := func(problem error) string {
-		return fmt.Sprintf("%s, which cohere could not read (%v),", dependency.PkgPath, problem)
-	}
 	says := false
 	for _, filename := range dependency.GoFiles {
 		contents, readError := os.ReadFile(filename)
 		if readError != nil {
-			return unread(readError)
+			return unreadDependency(dependency, readError)
 		}
 		says = says || bytes.Contains(contents, []byte("Method"))
 	}
@@ -125,7 +156,7 @@ func (lookups *methodLookups) inDependency(dependency *packages.Package) string 
 	}
 	files, parseError := lookups.parse(dependency)
 	if parseError != nil {
-		return unread(parseError)
+		return unreadDependency(dependency, parseError)
 	}
 	var chosen []*ast.Ident
 	for _, file := range files {
@@ -144,14 +175,14 @@ func (lookups *methodLookups) inDependency(dependency *packages.Package) string 
 	_, checkError := configuration.Check(dependency.PkgPath, lookups.fileSet, files, information)
 	for _, identifier := range chosen {
 		object := information.Uses[identifier]
-		position := lookups.fileSet.PositionFor(identifier.Pos(), false)
-		where := fmt.Sprintf("%s/%s:%d", dependency.PkgPath, filepath.Base(position.Filename), position.Line)
+		where := lookups.where(dependency, identifier)
 		if object == nil {
 			// The one error that matters here: any other leaves every chosen name resolved.
-			return unread(fmt.Errorf("%s has no type at %s: %w", identifier.Name, where, checkError))
+			return unreadDependency(dependency,
+				fmt.Errorf("%s has no type at %s: %w", identifier.Name, where, checkError))
 		}
 		if isMethodLookup(object) {
-			return "reflect, at " + where + ","
+			return "reflect, at " + where + ", " + looksUp
 		}
 	}
 	return ""
@@ -224,6 +255,47 @@ func isMethodLookup(object types.Object) bool {
 	if function.Pkg() != nil && function.Pkg().Path() == "reflect" {
 		return true
 	}
-	results := types.TypeString(function.Signature().Results(), nil)
-	return strings.Contains(results, "reflect.Method") || strings.Contains(results, "reflect.Value")
+	return givesReflected(function.Signature().Results())
+}
+
+// givesReflected is whether results hold a reflect.Method or a reflect.Value, by any alias and however deep, an
+// iterator's own parameters among them, or a type parameter, which may stand for either.
+func givesReflected(results *types.Tuple) bool {
+	var pending []types.Type
+	add := func(tuple *types.Tuple) {
+		for index := range tuple.Len() {
+			pending = append(pending, tuple.At(index).Type())
+		}
+	}
+	add(results)
+	visited := map[types.Type]bool{}
+	for len(pending) > 0 {
+		current := types.Unalias(pending[len(pending)-1])
+		pending = pending[:len(pending)-1]
+		if visited[current] {
+			continue
+		}
+		visited[current] = true
+		switch typed := current.(type) {
+		case *types.TypeParam:
+			return true
+		case *types.Named:
+			object := typed.Obj()
+			if object.Pkg() != nil && object.Pkg().Path() == "reflect" &&
+				(object.Name() == "Method" || object.Name() == "Value") {
+				return true
+			}
+			for argument := range typed.TypeArgs().Types() {
+				pending = append(pending, argument)
+			}
+		case *types.Signature:
+			add(typed.Params())
+			add(typed.Results())
+		case *types.Pointer:
+			pending = append(pending, typed.Elem())
+		case *types.Slice:
+			pending = append(pending, typed.Elem())
+		}
+	}
+	return false
 }

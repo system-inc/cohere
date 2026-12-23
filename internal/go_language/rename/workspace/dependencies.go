@@ -1,6 +1,11 @@
 package workspace
 
-import "golang.org/x/tools/go/packages"
+import (
+	"fmt"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
+)
 
 // Dependencies is every package workspace's roots import, directly or through others, by path, the workspace's own
 // among them, each with its files, its imports and its module. cohere-go's load gives a package's whole graph;
@@ -23,7 +28,16 @@ func Dependencies(workspace *Workspace) (map[string]*packages.Package, error) {
 	if listError != nil {
 		return nil, listError
 	}
-	reached, _ := reachedFrom(listed)
+	var problems []string
+	packages.Visit(listed, nil, func(each *packages.Package) {
+		for _, problem := range each.Errors {
+			problems = append(problems, problem.Error())
+		}
+	})
+	reached, isWhole := reachedFrom(listed)
+	if len(problems) > 0 || !isWhole {
+		return nil, fmt.Errorf("the packages could not all be listed: %s", strings.Join(problems, "; "))
+	}
 	return reached, nil
 }
 

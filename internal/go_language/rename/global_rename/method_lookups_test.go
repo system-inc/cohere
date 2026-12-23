@@ -62,13 +62,35 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 			code:   "import \"reflect\"\n\nfunc Use(given any, name string) { reflect.ValueOf(given).MethodByName(name) }\n",
 			reason: "reflect, at internal/b/b.go:5,",
 		},
-		"a constant, whose value another file may spell": {
+		"a constant that holds this name, however it is spelled": {
+			code: "import \"reflect\"\n\nconst name = \"Run\" + \"HTTP\"\n\n" +
+				"func Use(given any) { reflect.ValueOf(given).MethodByName(name) }\n",
+			reason: "reflect, at internal/b/b.go:7, looks this method up",
+		},
+		"a constant that holds another": {
 			code: "import \"reflect\"\n\nconst name = \"Other\"\n\n" +
 				"func Use(given any) { reflect.ValueOf(given).MethodByName(name) }\n",
-			reason: "reflect, at internal/b/b.go:7,",
 		},
-		"a literal": {
-			code: "import \"reflect\"\n\nfunc Use(given any) { reflect.ValueOf(given).MethodByName(\"Other\") }\n",
+		"a result written through an alias": {
+			code: "import \"reflect\"\n\ntype found = reflect.Value\n\n" +
+				"type finder interface{ MethodByName(string) found }\n\n" +
+				"func Use(from finder, name string) { from.MethodByName(name) }\n",
+			reason: "reflect, at internal/b/b.go:9,",
+		},
+		"a result that is a type parameter": {
+			code: "type finder[Found any] interface{ MethodByName(string) Found }\n\n" +
+				"func Use[Found any](from finder[Found], name string) { from.MethodByName(name) }\n",
+			reason: "reflect, at internal/b/b.go:5,",
+		},
+		"an iterator of its own over reflect's": {
+			code: "import (\n\t\"iter\"\n\t\"reflect\"\n)\n\n" +
+				"type walker interface{ Methods() iter.Seq[reflect.Method] }\n\n" +
+				"func Use(from walker) { for range from.Methods() {} }\n",
+			reason: "reflect, at internal/b/b.go:10,",
+		},
+		"a Method of its own that gives a word": {
+			code: "type route struct{ words []string }\n\nfunc (given *route) Method() (string, *route) " +
+				"{ return given.words[0], given }\n\nvar Use, _ = (&route{}).Method()\n",
 		},
 		"a lookup held and called later": {
 			code:   "import \"reflect\"\n\nfunc Use(given any) any { return reflect.ValueOf(given).MethodByName }\n",
@@ -125,39 +147,71 @@ func TestAMethodIsRefusedOnlyWhereSomethingCanLookItUp(test *testing.T) {
 				return
 			}
 			requireRefused(test, result, "RunHTTP", "encoding guard")
-			want := row.reason + " can look a method up by its name, a value with this one becomes an interface at " +
-				"internal/a/a.go:7"
-			if !strings.HasPrefix(result.Rejections[0].Reason, want) {
-				test.Errorf("refused as %q, want %q", result.Rejections[0].Reason, want)
+			reason := result.Rejections[0].Reason
+			const door = ", a type with this one becomes an interface at internal/a/a.go:7"
+			if !strings.HasPrefix(reason, row.reason) || !strings.Contains(reason, door) {
+				test.Errorf("refused as %q, want %q and %q", reason, row.reason, door)
 			}
 		})
 	}
 }
 
-// Where a lookup is there, a method no value of whose type goes through a door is renamed all the same, and an
-// interface's is refused with the method that gives it, or where the interface has no name to ask about.
-func TestAMethodNoLookupReachesIsRenamed(test *testing.T) {
+// What a door holds of a method is not only its receiver. Where a lookup is there, a method no value of whose type goes
+// through a door is renamed all the same, and one an interface's own type gives is refused, by whatever interface it
+// was written in, exported or not. Where none is, a type's text still spells the methods of an interface with no name.
+func TestAMethodIsRefusedWhereATypeBehindADoorHoldsIt(test *testing.T) {
 	test.Parallel()
-	const lookup = "package a\n\nimport \"reflect\"\n\n" +
+	const lookup = "import \"reflect\"\n\n" +
 		"func Use(given any, name string) { reflect.ValueOf(given).MethodByName(name) }\n\n"
 	for name, row := range map[string]struct {
 		code     string
+		method   string
 		accepted int
 	}{
-		"held by nobody": {code: "type handler struct{}\n\nfunc (handler) RunHTTP() {}\n", accepted: 1},
-		"promoted to one behind a door": {code: "type handler struct{}\n\nfunc (handler) RunHTTP() {}\n\n" +
-			"type outer struct{ handler }\n\nvar Held any = outer{}\n"},
-		"an interface's, whose method is behind one": {code: "type runner interface{ RunHTTP() }\n\n" +
-			"type handler struct{}\n\n" +
-			"func (handler) RunHTTP() {}\n\nvar Held runner = handler{}\n"},
-		"an unnamed interface's": {code: "func Run(from interface{ RunHTTP() }) { from.RunHTTP() }\n"},
+		"held by nobody": {
+			code: lookup + "type handler struct{}\n\nfunc (handler) RunHTTP() {}\n", method: "RunHTTP", accepted: 1,
+		},
+		"promoted to one behind a door": {code: lookup + "type handler struct{}\n\nfunc (handler) RunHTTP() {}\n\n" +
+			"type outer struct{ handler }\n\nvar Held any = outer{}\n", method: "RunHTTP"},
+		"an interface's, whose method is behind one": {code: lookup + "type runner interface{ RunHTTP() }\n\n" +
+			"type handler struct{}\n\nfunc (handler) RunHTTP() {}\n\nvar Held runner = handler{}\n", method: "RunHTTP"},
+		"an interface's own, nobody gives": {
+			code: lookup + "type runner interface{ RunHTTP() }\n\nvar Held any = []runner{}\n", method: "RunHTTP",
+		},
+		"one an interface behind a door embeds": {code: lookup + "type runner interface{ RunHTTP() }\n\n" +
+			"type both interface{ runner }\n\nvar Held any = []both{}\n", method: "RunHTTP"},
+		"one an interface behind a door is defined by": {code: lookup + "type runner interface{ RunHTTP() }\n\n" +
+			"type other runner\n\nvar Held any = []other{}\n", method: "RunHTTP"},
+		"an interface's own, unexported": {
+			code: lookup + "type runner interface{ runHTTP() }\n\nvar Held any = []runner{}\n", method: "runHTTP",
+		},
+		"a struct's, unexported": {code: lookup + "type handler struct{}\n\nfunc (handler) runHTTP() {}\n\n" +
+			"var Held any = handler{}\n", method: "runHTTP", accepted: 1},
+		"a named interface's, and nothing looks one up": {
+			code: "type runner interface{ RunHTTP() }\n\nvar Held any = []runner{}\n", method: "RunHTTP", accepted: 1,
+		},
+		"an unnamed interface's, and nothing looks one up": {
+			code: "var Held any = []interface{ RunHTTP() }{}\n", method: "RunHTTP",
+		},
+		"an unnamed interface's, unexported": {
+			code: "var Held any = []interface{ runHTTP() }{}\n", method: "runHTTP",
+		},
+		"one an unnamed interface embeds": {
+			code:   "type runner interface{ RunHTTP() }\n\nvar Held any = []interface{ runner; Other() }{}\n",
+			method: "RunHTTP",
+		},
+		"an unnamed interface's behind no door": {
+			code:   lookup + "func run(from interface{ RunHTTP() }) { from.RunHTTP() }\n",
+			method: "RunHTTP", accepted: 1,
+		},
 	} {
-		loaded := newFixture(test, map[string]string{"internal/a/a.go": lookup + row.code}).load(test)
+		loaded := newFixture(test, map[string]string{"internal/a/a.go": "package a\n\n" + row.code}).load(test)
 		var proposals []Proposal
 		for _, analyzed := range loaded.Analyzed {
 			for identifier, object := range analyzed.TypesInfo.Defs {
-				if identifier.Name == "RunHTTP" {
-					proposals = append(proposals, Proposal{Package: analyzed, Object: object, NewName: "RunHttp"})
+				if identifier.Name == row.method {
+					newName := strings.Replace(row.method, "HTTP", "Http", 1)
+					proposals = append(proposals, Proposal{Package: analyzed, Object: object, NewName: newName})
 				}
 			}
 		}
@@ -189,6 +243,22 @@ func TestADependencyThatCannotBeReadMayLookAMethodUp(test *testing.T) {
 		if want == "" && reason != "" || want != "" && !strings.Contains(reason, want) {
 			test.Errorf("%s: %q, want %q", name, reason, want)
 		}
+	}
+}
+
+// A package in no module is the standard library's only where its path could not be a module's, since every dependency
+// is in none where modules are off.
+func TestOnlyAStandardPackageIsTakenForOne(test *testing.T) {
+	test.Parallel()
+	for path, want := range map[string]bool{
+		"net/rpc": true, "vendor/golang.org/x/net/idna": true, "example.com/dependency": false,
+	} {
+		if got := isStandard(&packages.Package{PkgPath: path}); got != want {
+			test.Errorf("%s in no module: %t, want %t", path, got, want)
+		}
+	}
+	if isStandard(&packages.Package{PkgPath: "local", Module: &packages.Module{Path: "local"}}) {
+		test.Error("a package in a module is taken for a standard one")
 	}
 }
 

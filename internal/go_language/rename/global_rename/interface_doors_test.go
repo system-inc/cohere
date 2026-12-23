@@ -362,7 +362,7 @@ func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 		test.Errorf("a name the package can reach reads %q", reached)
 	}
 	method := of(target{PackageSuffix: "internal/a", Name: "RunHTTP", Kind: KindMethod})
-	if called := doors.methodRefusal(method, "net/rpc"); !strings.Contains(called, "planted") {
+	if called := doors.methodRefusal(method, nil); !strings.Contains(called, "planted") {
 		test.Errorf("a method the package can reach reads %q", called)
 	}
 	if apart := doors.refusal(of(target{PackageSuffix: "internal/c", Name: "srcOther", Kind: KindField})); apart != "" {

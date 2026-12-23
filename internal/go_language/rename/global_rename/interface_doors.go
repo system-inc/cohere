@@ -37,8 +37,12 @@ type interfaceDoors struct {
 	doors []interfaceDoor
 	// unbuilt is why each package no representation could be built of, by path: nothing says what it reads.
 	unbuilt map[string]string
-	// behind is the first door each field and type is behind, by key.
+	// behind is the first door each field and type is behind, by key, and each method of an interface with no name of
+	// its own, which the text of a type that holds the interface spells.
 	behind map[Key]interfaceDoor
+	// listed is the first door each method of a named interface is behind, by key: reflect lists an interface type's
+	// methods, unexported ones and those it embeds among them.
+	listed map[Key]interfaceDoor
 	// importers is a file no load holds that imports each package one does, by the package's path.
 	importers map[string]string
 }
@@ -46,7 +50,8 @@ type interfaceDoors struct {
 // readInterfaceDoors reads every door of the workspace and what is behind it. importers is importersOutside.
 func readInterfaceDoors(renaming *renaming, importers map[string]string) *interfaceDoors {
 	doors := &interfaceDoors{
-		renaming: renaming, unbuilt: map[string]string{}, behind: map[Key]interfaceDoor{}, importers: importers,
+		renaming: renaming, unbuilt: map[string]string{}, importers: importers,
+		behind: map[Key]interfaceDoor{}, listed: map[Key]interfaceDoor{},
 	}
 	var group sync.WaitGroup
 	running := make(chan struct{}, runtime.GOMAXPROCS(0))
@@ -215,12 +220,13 @@ func (doors *interfaceDoors) readDeclarations(goPackage *packages.Package) {
 // Mutates: visited gains each type entered, so a recursive one ends
 func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]bool) {
 	pending := []types.Type{door.goType}
-	mark := func(object types.Object) {
+	markIn := func(marked map[Key]interfaceDoor, object types.Object) {
 		key := doors.renaming.keyer.key(object)
-		if _, known := doors.behind[key]; !known {
-			doors.behind[key] = door
+		if _, known := marked[key]; !known {
+			marked[key] = door
 		}
 	}
+	mark := func(object types.Object) { markIn(doors.behind, object) }
 	signature := func(signature *types.Signature) {
 		for _, tuple := range []*types.Tuple{signature.Params(), signature.Results()} {
 			for index := range tuple.Len() {
@@ -244,6 +250,13 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 				continue
 			}
 			mark(typed.Obj())
+			if named, isInterface := typed.Underlying().(*types.Interface); isInterface {
+				for index := range named.NumMethods() {
+					markIn(doors.listed, named.Method(index))
+					signature(named.Method(index).Signature())
+				}
+				continue
+			}
 			pending = append(pending, typed.Underlying())
 			for index := range typed.NumMethods() {
 				if method := typed.Method(index); method.Exported() {
@@ -256,8 +269,9 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 				pending = append(pending, typed.Field(index).Type())
 			}
 		case *types.Interface:
-			// Its methods' signatures are part of the type's own spelling, unexported ones among them.
+			// It has no name of its own, so its methods are part of the type's spelling, unexported ones among them.
 			for index := range typed.NumMethods() {
+				mark(typed.Method(index))
 				signature(typed.Method(index).Signature())
 			}
 		case *types.Signature:
@@ -289,20 +303,27 @@ func (doors *interfaceDoors) refusal(candidate *candidate) string {
 	return doors.unreadRefusal(candidate)
 }
 
-// methodRefusal is why something may look an exported method up by its name, or "": lookup, what in the workspace can
-// look one up, is there, and a value of the method's receiver goes through a door on its way to it.
-func (doors *interfaceDoors) methodRefusal(candidate *candidate, lookup string) string {
-	const byHand = "cohere can't tell that it never does: rename it by hand"
-	receiver := namedReceiver(candidate.object)
-	if receiver == nil {
-		// An interface with no name of its own, whose doors are nobody's.
-		return fmt.Sprintf("%s can look a method up by its name, and %s", lookup, byHand)
+// methodRefusal is why something may read a method's name, or "". A type's text spells a method of an interface with no
+// name of its own, so such a one behind a door is refused whatever the program holds. Any other is read only by what
+// looks a method up: a named interface's, exported or not, and a concrete type's exported one, of a value of its
+// receiver.
+func (doors *interfaceDoors) methodRefusal(candidate *candidate, lookups func() *methodLookups) string {
+	const byHand = "cohere can't tell that nothing reads the name there: rename it by hand"
+	if door, spelled := doors.behind[candidate.Key]; spelled {
+		return fmt.Sprintf("a type that spells this method %s at %s, and %s", door.how, door.where, byHand)
 	}
-	if door, behind := doors.behind[doors.renaming.keyer.key(receiver.Origin().Obj())]; behind {
-		return fmt.Sprintf("%s can look a method up by its name, a value with this one %s at %s, and %s", lookup,
-			door.how, door.where, byHand)
+	door, reached := doors.listed[candidate.Key]
+	if receiver := namedReceiver(candidate.object); !reached && receiver != nil && token.IsExported(candidate.OldName) {
+		door, reached = doors.behind[doors.renaming.keyer.key(receiver.Origin().Obj())]
 	}
-	return doors.unreadRefusal(candidate)
+	if !reached {
+		return doors.unreadRefusal(candidate)
+	}
+	lookup := lookups().of(candidate.OldName)
+	if lookup == "" {
+		return doors.unreadRefusal(candidate)
+	}
+	return fmt.Sprintf("%s, a type with this one %s at %s, and %s", lookup, door.how, door.where, byHand)
 }
 
 // namedReceiver is the named type object is a method of, or nil for a method of an interface with no name.

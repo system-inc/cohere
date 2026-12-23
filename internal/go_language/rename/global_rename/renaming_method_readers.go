@@ -82,22 +82,23 @@ func (renaming *renaming) computedMethodLookup() string {
 	return found
 }
 
-// methodLookupAnywhere is methodLookups' answer for the workspace, asked once.
-func (renaming *renaming) methodLookupAnywhere() string {
-	if renaming.lookup != nil {
-		return *renaming.lookup
+// readMethodLookups finds what can look a method up by its name in the workspace and in what it imports, once.
+func (renaming *renaming) readMethodLookups() *methodLookups {
+	if renaming.lookups != nil {
+		return renaming.lookups
 	}
-	found := ""
+	lookups := &methodLookups{
+		renaming: renaming, fileSet: token.NewFileSet(), declared: map[string]*types.Package{},
+		named: map[string]string{},
+	}
 	dependencies, listError := workspace.Dependencies(renaming.workspace)
 	if listError != nil {
-		found = fmt.Sprintf("something this workspace imports, which cohere could not list (%v),", listError)
+		lookups.any = fmt.Sprintf("something this workspace imports, which cohere could not list (%v), may look a "+
+			"method up by its name", listError)
 	} else {
-		lookups := &methodLookups{
-			renaming: renaming, dependencies: dependencies, fileSet: token.NewFileSet(),
-			declared: map[string]*types.Package{},
-		}
-		found = lookups.find()
+		lookups.dependencies = dependencies
+		lookups.find()
 	}
-	renaming.lookup = &found
-	return found
+	renaming.lookups = lookups
+	return lookups
 }

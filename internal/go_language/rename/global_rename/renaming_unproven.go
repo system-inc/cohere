@@ -8,8 +8,8 @@ import "go/token"
 // So these are reported and a person renames them:
 //   - an exported field's, which every encoder reads. Four in five hold a value some door takes, so all are refused;
 //   - an unexported field's and a type's, where a value that holds it goes through a door (interfaceDoors);
-//   - an exported method's, where a value of its receiver goes through a door and something the workspace holds or
-//     imports can look a method up by its name (methodLookups).
+//   - a method's, where a value of its receiver goes through a door and something the workspace holds or imports can
+//     look it up by its name (methodLookups), or where the text of a type that goes through one spells it.
 //
 // Options.RenameUnproven renames them all the same, for a caller whose person reads the result.
 func (renaming *renaming) refuseUnproven(outside *outsideFiles) {
@@ -41,12 +41,7 @@ func (renaming *renaming) refuseUnproven(outside *outsideFiles) {
 		case KindType:
 			reason = readDoors().refusal(candidate)
 		case KindMethod:
-			if !token.IsExported(candidate.OldName) {
-				break
-			}
-			if lookup := renaming.methodLookupAnywhere(); lookup != "" {
-				reason = readDoors().methodRefusal(candidate, lookup)
-			}
+			reason = readDoors().methodRefusal(candidate, renaming.readMethodLookups)
 		}
 		if reason != "" {
 			renaming.reject(key, "encoding guard", reason)
