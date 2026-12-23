@@ -19,6 +19,10 @@ var (
 	typeParameterText        = policy.MessageOf("adamic/invariant-mutable", "typeParameterNarrowed")
 )
 
+// invariantMutableWalk is how InvariantMutable walks a site, and how another rule asks what it finds there
+// (loosensAClosedBound). Object intersections are this rule's to pair, and no other's (#b9a0wgy).
+var invariantMutableWalk = flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true}
+
 /*
  * InvariantMutable reports a value seen through a wider type at a place that type lets you write (#drbrp8c).
  *
@@ -141,12 +145,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			return wrong, descend
 		}
 		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
-			// Object intersections are this rule's to pair, and no other's (#b9a0wgy).
-			found, wrong := walker.WalkWith(
-				site,
-				judge,
-				flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true},
-			)
+			found, wrong := walker.WalkWith(site, judge, invariantMutableWalk)
 			if !wrong {
 				return
 			}
@@ -171,6 +170,22 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			})
 		})
 	},
+}
+
+/*
+ * loosensAClosedBound is whether InvariantMutable reports a site where the wider type loosens a generic function's
+ * bound, one with no type parameter left open (#3hqeabv). It walks the site as that rule does, and finds nothing wrong
+ * but such a bound. That rule finds each of those wrong too, so it reports every site this says yes of. Which part it
+ * names may be another: it stops at the first it finds wrong, and in a Zod schema that is the mutable `def`.
+ *
+ * It goes no further than that rule into a class instance or a method's parameter. A pair is walked once, so one met
+ * in there first would hide a bound the rule finds outside.
+ */
+func loosensAClosedBound(walker *flow.Walker, site flow.Site) bool {
+	_, loosened := walker.WalkWith(site, func(pair flow.Pair) (bool, bool) {
+		return pair.Bound, !pair.MethodParameter && !flow.IsClassInstance(pair.Target)
+	}, invariantMutableWalk)
+	return loosened
 }
 
 /*

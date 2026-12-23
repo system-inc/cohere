@@ -949,9 +949,10 @@ type failedBound struct {
  * bound with no type parameter left open, true or not, because that bound is itself reported, by invariant-mutable at
  * the same site, so no site goes silent.
  *
- * At a bound left open it still infers, and still finds what isn't so: the `T['_zod']['optout']` that Zod's `pipe<T>`
- * returns is always the caller's, and is reported of a Zod schema seen as a ZodType by way of `or<T>`, whose own T is
- * open in pipe's bound there (#y1hm78d).
+ * At a bound left open it still infers, and may find what isn't so: the `T['_zod']['optout']` that Zod's `pipe<T>`
+ * returns is always the caller's, and is found wrong in a Zod schema seen as a ZodType by way of `or<T>`, whose own T
+ * is open in pipe's bound there. A closed bound fails at that site as well, and no-indexed-access-write leaves such a
+ * site to invariant-mutable (#3hqeabv).
  *
  * That holds only where invariant-mutable goes. It judges a method's parameter whole and never looks inside
  * (#bbtfx99), and it leaves a class instance to nominal-class, which a project may turn off or tell to leave a

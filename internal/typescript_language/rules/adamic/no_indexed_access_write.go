@@ -39,9 +39,10 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off. A generic function whose bound the
 	// wider type loosens is left to invariant-mutable while that rule is on for the file and at least as severe as
 	// this one there, since a warning mustn't stand in for this rule's error. Anywhere else the walk infers and
-	// reports what that finds. A comment that disables that rule on a line silences the bound here too:
-	// whoever wrote it said the widening there is meant. A judged bound holds no type parameter, so it is no indexed
-	// access of this rule's.
+	// reports what that finds. A site where such a bound fails is left to that rule whole, whatever else this one
+	// finds there (loosensAClosedBound), and once the bound is mended the rest is reported. A comment that disables
+	// that rule on a line silences this one at the same site too: whoever wrote it said the widening there is meant.
+	// A judged bound holds no type parameter, so it is no indexed access of this rule's.
 	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -86,6 +87,13 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				flow.WalkOptions{Methods: true, Bounds: boundsAreReported, IndexedAccessOnly: true},
 			)
 			if !wrong {
+				return
+			}
+			// Where a function's bound is still open, the walk reads its type parameter as that bound, which can find
+			// a slot nothing fills wrongly, as in a Zod schema. A closed bound that fails at the same site is a hole
+			// for certain, and invariant-mutable reports it, so the site stays reported without the guess. It's asked
+			// last, as a walk of its own at the few sites with something to report.
+			if boundsAreReported && loosensAClosedBound(walker, site) {
 				return
 			}
 			constraint := checker.CheckerGetBaseConstraintOfType(ruleContext.TypeChecker, found.Target)

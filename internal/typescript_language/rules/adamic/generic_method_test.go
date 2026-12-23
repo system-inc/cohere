@@ -203,32 +203,6 @@ func TestIndexedAccessWriteLeavesAFailedBoundToInvariantMutable(test *testing.T)
 	}
 }
 
-// TestIndexedAccessWriteKnownFalseFindingAtAnOpenBound: a known false finding, pinned so that taking it away is seen,
-// which is #y1hm78d's to do. It is what `z.boolean().optional()` seen as a `z.ZodType` still gives inside a class or a
-// generic function. The schema `or` returns holds what First does, so pipe's bound on it is open, and the walk reads
-// pipe's T as that bound. In Node the piped schema's optout is the caller's T's here too, and nothing goes wrong.
-func TestIndexedAccessWriteKnownFalseFindingAtAnOpenBound(test *testing.T) {
-	test.Parallel()
-	source := `type Output<Held> = Held extends { readonly out: infer Out } ? Out : never;
-interface Schema<Out> {
-    readonly out: Out;
-    readonly optout: 'optional' | undefined;
-    or<First extends Schema<unknown>>(first: First): Schema<Out | Output<First>>;
-    pipe<T extends Schema<Out>>(target: T): { readonly optout: T['optout'] };
-}
-declare const flag: Schema<boolean>;
-export class Store { static readonly seen: Schema<unknown> = flag; }`
-	if count := typeErrorCount(test, source); count != 0 {
-		test.Fatalf("tsgo diagnostics: %d, want 0", count)
-	}
-	result := runIndexedAccessWriteBeside(test, source, rule_testing.GuardOnEverywhere)
-	rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
-	expectSpans(test, source, result, "flag")
-	if message := result.Diagnostics[0].Message.Description; !strings.Contains(message, `T["optout"]`) {
-		test.Errorf("the message names another slot: %s", message)
-	}
-}
-
 // openForms is a form read by its keys, as Structure's useForm hands it to an onSubmit handler, and Data the type a
 // shape of schemas describes, its optional keys and its required ones flattened into one.
 const openForms = `interface Form<Values> {
