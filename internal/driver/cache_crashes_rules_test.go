@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,9 @@ const plantedFingerprintPanic = "cohere-test/panics-while-fingerprinted"
 
 // plantedFingerprintPanicSettings turn that rule on and set nothing else.
 const plantedFingerprintPanicSettings = `{"rules":{"` + plantedFingerprintPanic + `":"error"}}`
+
+// footerFilesChecked is a footer's count of the files its run checked rather than read from the cache.
+var footerFilesChecked = regexp.MustCompile(`[0-9] checked`)
 
 // cacheCrashRun is what one run of a project whose rule can't be fingerprinted said, read from the view it was in.
 type cacheCrashRun struct {
@@ -92,7 +96,12 @@ func runWithCacheCrash(test *testing.T, binary string, root string, view string,
 		}
 	}
 	ran.footer = strings.Contains(last, "1 rule crash while preparing the cache")
-	ran.isReplayed = !strings.Contains(last, " checked")
+	ran.isReplayed = strings.Contains(last, "• replayed (")
+	if view == "" {
+		// The default view's footer doesn't say a run was replayed, only how many files it checked, and a replay
+		// checks none. "formatting not checked" is in every footer here, so the count before the word is what's read.
+		ran.isReplayed = !footerFilesChecked.MatchString(last)
+	}
 	return ran
 }
 
