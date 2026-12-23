@@ -212,6 +212,9 @@ var ReactElementRequireAccessibleName = rule.Rule[ReactElementRequireAccessibleN
 	NeedsTypeChecker: true,
 	// Whether a file is the module an entry names is where the program's `paths`, a compiler option, map it.
 	ProgramReads: rule.ReadsCompilerOptions,
+	// Of another file it reads what is declared there and with what type, never its text. The tag a message quotes is
+	// the judged file's.
+	TypeReach: rule.TypeReachShapes,
 
 	// Test material is declined.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
