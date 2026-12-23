@@ -2,39 +2,37 @@ package global_rename
 
 import (
 	"go/ast"
+	"go/build/constraint"
 	"go/parser"
-	"go/token"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+
+	"golang.org/x/tools/go/packages"
 )
 
-// outsideFiles is what the Go files the load does not type-check can name. A file excluded by a build
-// constraint (a _windows.go file, a //go:build tag) belongs to a loaded package yet is never checked, so any
-// identifier in it may name a declaration a rename would move; so may a file outside every package (testdata,
-// the compiler submodule) that imports a workspace package.
-type outsideFiles struct {
-	// names maps an identifier name to the files outside the load that spell it, relative to the root. A
-	// selector on a package the file imports from outside the workspace, `runtime.GOOS`, spells that package's
-	// name, not ours, and is not counted.
-	names map[string][]string
-	// files describes each file whose identifiers were read, by its relative name.
-	files map[string]*outsideFile
-	// fileSet positions the files read.
-	fileSet *token.FileSet
-	// seenFrom maps a workspace package path to a file outside the load that imports it, directly or through
-	// other workspace packages, when that file's identifiers were not read.
-	seenFrom map[string]string
-	// direct maps a workspace package path to a file that imports it itself, among those seenFrom tells of.
-	direct map[string]string
-	// scanned counts the files read.
-	scanned int
+// whyOutside is what keeps file out of the load, as a clause: its own build constraint, its name, or the module it is
+// in.
+func whyOutside(file *ast.File, isIgnored bool) string {
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			if comment.Pos() < file.Package && constraint.IsGoBuild(comment.Text) {
+				return "which " + strings.TrimSpace(comment.Text) + " keeps out of this load"
+			}
+		}
+	}
+	if isIgnored {
+		return "which this platform does not build"
+	}
+	return "which is in no package this load holds"
 }
 
 // importersOutside is the first file outside the load, by name, that imports each package itself.
@@ -50,36 +48,80 @@ func importersOutside(outside *outsideFiles) map[string]string {
 	return importers
 }
 
-// outsideFile is what one file outside the load holds, enough to tell whether it can see a package-level name
-// and whether its only spellings of that name are declarations of its own.
-type outsideFile struct {
-	filename    string
-	directory   string
-	packageName string
-	imports     map[string]bool
-	// declarations maps a name to the identifiers of the file's top-level declarations of it, by kind.
-	declarations map[string][]outsideDeclaration
-	// spellings counts each name's identifiers in the file, declarations included.
-	spellings map[string]int
-}
-
-// outsideDeclaration is one top-level declaration in a file outside the load.
-type outsideDeclaration struct {
-	kind   string
-	offset int
-	doc    *ast.CommentGroup
-}
-
-func (renaming *renaming) scanOutside() *outsideFiles {
-	outside := &outsideFiles{
-		names:    map[string][]string{},
-		files:    map[string]*outsideFile{},
-		seenFrom: map[string]string{},
-		direct:   map[string]string{},
+// seersOutside is the first file outside the load, by name, that is a package's own, as a clause that says why it is
+// outside, by seerKey. One whose package clause does not parse has no name, and may be any package's in its folder.
+func seersOutside(outside *outsideFiles) map[string]string {
+	seers := map[string]string{}
+	for _, relative := range slices.Sorted(maps.Keys(outside.files)) {
+		file := outside.files[relative]
+		key := seerKey(file.directory, file.packageName)
+		if seers[key] == "" {
+			seers[key] = relative + ", " + file.why
+		}
 	}
-	loaded := map[string]bool{}
-	ignored := map[string]bool{}
+	return seers
+}
+
+// seerKey is a package's folder and its name, since one folder may hold a package, its outside tests and a script.
+func seerKey(directory string, name string) string { return directory + "\x00" + name }
+
+// packageFolder is the folder of goPackage's own files, which cgo's translations of them are not in, or "" when it has
+// none.
+func packageFolder(goPackage *packages.Package) string {
+	for _, filename := range goPackage.GoFiles {
+		return filepath.Dir(filepath.Clean(filename))
+	}
+	return ""
+}
+
+// skippedFolders answers which folders under root hold no Go file of the project's: git's own, what a package manager
+// installs, and, at or below one whose name starts with a dot, which `./...` leaves out and a script may still be run
+// from, one that git ignores or that is a repository of its own, as a tool's cache or another checkout is.
+func skippedFolders(root string) func(folder string) bool {
+	var matcher *gitignore.Matcher
+	repository := gitignore.RepositoryOf(root)
+	if repository != "" {
+		// Where the ignore files can't be read nothing is known to be ignored, so every folder is read.
+		if read, readError := gitignore.New(repository); readError == nil {
+			matcher = read
+		}
+	}
+	return func(folder string) bool {
+		name := filepath.Base(folder)
+		if name == ".git" || name == "node_modules" {
+			return true
+		}
+		below, belowError := filepath.Rel(root, folder)
+		if belowError != nil || !strings.Contains("/"+filepath.ToSlash(below), "/.") {
+			return false
+		}
+		if _, statError := os.Lstat(filepath.Join(folder, ".git")); statError == nil {
+			return true
+		}
+		if matcher == nil {
+			return false
+		}
+		relative, relativeError := filepath.Rel(repository, folder)
+		if relativeError != nil {
+			return false
+		}
+		isIgnored, _, ignoreError := matcher.IgnoredPath(filepath.ToSlash(relative), true)
+		return isIgnored && ignoreError == nil
+	}
+}
+
+// scanOutside reads what the files the load does not type-check can name.
+//
+// Not seen: a Go file under node_modules, a `.syso` object, and a linkname in a dependency that names one of ours.
+func (renaming *renaming) scanOutside() *outsideFiles {
+	outside := newOutsideFiles()
+	loaded, ignored := map[string]bool{}, map[string]bool{}
 	for _, rootsPackage := range renaming.roots {
+		for _, file := range rootsPackage.Syntax {
+			filename := rootsPackage.Fset.PositionFor(file.Pos(), false).Filename
+			outside.addDirectives(file, renaming.relative(filename), packageFolder(rootsPackage))
+			outside.addExamples(file, filename)
+		}
 		for _, list := range [][]string{rootsPackage.GoFiles, rootsPackage.CompiledGoFiles, rootsPackage.OtherFiles} {
 			for _, filename := range list {
 				loaded[filepath.Clean(filename)] = true
@@ -89,149 +131,69 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			ignored[filepath.Clean(filename)] = true
 		}
 	}
-	fileSet := token.NewFileSet()
-	outside.fileSet = fileSet
-	readFile := func(filename string, identifiers bool) {
+	// parse reads a file the load does not hold, or is nil for one it does and one that could not be read.
+	parse := func(filename string, mode parser.Mode) *unreadSource {
 		if loaded[filename] {
-			return
+			return nil
 		}
-		mode := parser.ImportsOnly | parser.SkipObjectResolution
-		if identifiers {
-			// Object resolution tells a package name, which it leaves unresolved, from a local of the same name.
-			mode = parser.ParseComments
-		}
-		file, parseError := parser.ParseFile(fileSet, filename, nil, mode)
-		if parseError != nil {
-			if file == nil {
-				renaming.result.Notes = append(
-					renaming.result.Notes,
-					"outside the load, unparsable: "+renaming.relative(filename),
-				)
-				return
-			}
+		file, parseError := parser.ParseFile(outside.fileSet, filename, nil, mode)
+		if file == nil {
+			outside.noteUnread(renaming.relative(filename), parseError)
+			return nil
 		}
 		outside.scanned++
-		importsWorkspace := false
-		for _, spec := range file.Imports {
-			path, unquoteError := strconv.Unquote(spec.Path.Value)
-			if unquoteError == nil && renaming.workspacePaths[path] {
-				importsWorkspace = true
-				if !identifiers {
-					if _, recorded := outside.direct[path]; !recorded {
-						outside.direct[path] = renaming.relative(filename)
-					}
-				}
-			}
+		imports, dotImports := importsOf(file)
+		return &unreadSource{
+			filename: filename, relative: renaming.relative(filename), file: file, imports: imports,
+			dotImports: dotImports, isIgnored: ignored[filename], isBroken: parseError != nil,
 		}
-		if !identifiers || (!importsWorkspace && !ignored[filename]) {
-			return
-		}
-		relative := renaming.relative(filename)
-		described := &outsideFile{
-			filename: filename, directory: filepath.Dir(filename), packageName: file.Name.Name,
-			imports: map[string]bool{}, declarations: map[string][]outsideDeclaration{}, spellings: map[string]int{},
-		}
-		outside.files[relative] = described
-		foreignPackageNames := map[string]bool{}
-		for _, spec := range file.Imports {
-			path, unquoteError := strconv.Unquote(spec.Path.Value)
-			if unquoteError != nil {
-				continue
-			}
-			described.imports[path] = true
-			if renaming.workspacePaths[path] {
-				continue
-			}
-			name := filepath.Base(path)
-			if spec.Name != nil {
-				name = spec.Name.Name
-			}
-			foreignPackageNames[name] = true
-		}
-		for _, declaration := range file.Decls {
-			record := func(identifier *ast.Ident, kind string, doc *ast.CommentGroup) {
-				offset := fileSet.PositionFor(identifier.Pos(), false).Offset
-				described.declarations[identifier.Name] = append(
-					described.declarations[identifier.Name],
-					outsideDeclaration{kind: kind, offset: offset, doc: doc},
-				)
-			}
-			switch typed := declaration.(type) {
-			case *ast.FuncDecl:
-				if typed.Recv == nil {
-					record(typed.Name, KindFunction, typed.Doc)
-				}
-			case *ast.GenDecl:
-				kind := map[token.Token]string{
-					token.VAR:   KindVariable,
-					token.CONST: KindConst,
-					token.TYPE:  KindType,
-				}[typed.Tok]
-				for _, spec := range typed.Specs {
-					doc := typed.Doc
-					switch spec := spec.(type) {
-					case *ast.TypeSpec:
-						if spec.Doc != nil || len(typed.Specs) > 1 {
-							doc = spec.Doc
-						}
-						record(spec.Name, kind, doc)
-					case *ast.ValueSpec:
-						if spec.Doc != nil || len(typed.Specs) > 1 {
-							doc = spec.Doc
-						}
-						for _, name := range spec.Names {
-							record(name, kind, doc)
-						}
-					}
-				}
-			}
-		}
-		foreignSelections := map[*ast.Ident]bool{}
-		ast.Inspect(file, func(node ast.Node) bool {
-			if selector, isSelector := node.(*ast.SelectorExpr); isSelector {
-				if qualifier, isIdentifier := selector.X.(*ast.Ident); isIdentifier &&
-					qualifier.Obj == nil &&
-					foreignPackageNames[qualifier.Name] {
-					foreignSelections[selector.Sel] = true
-				}
-			}
-			return true
-		})
-		ast.Inspect(file, func(node ast.Node) bool {
-			identifier, isIdentifier := node.(*ast.Ident)
-			if !isIdentifier || foreignSelections[identifier] {
-				return true
-			}
-			if described.spellings[identifier.Name] == 0 {
-				outside.names[identifier.Name] = append(outside.names[identifier.Name], relative)
-			}
-			described.spellings[identifier.Name]++
-			return true
-		})
 	}
-
+	var sources []*unreadSource
 	root := renaming.workspace.Root
 	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
+	isSkipped := skippedFolders(root)
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
+			outside.noteUnread(renaming.relative(path), pathError)
 			return nil
 		}
 		if entry.IsDir() {
-			name := entry.Name()
-			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || path == compiler) {
+			if path != root && (path == compiler || isSkipped(path)) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
+		if isAssembly(path) {
+			outside.addAssembly(path, renaming.relative(path))
+			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			if target, resolveError := filepath.EvalSymlinks(path); resolveError == nil {
+				outside.links[target] = append(outside.links[target], renaming.relative(path))
+			}
+		}
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		readFile(filepath.Clean(path), true)
+		// Object resolution tells a package name, which it leaves unresolved, from a local of the same name.
+		if source := parse(filepath.Clean(path), parser.ParseComments); source != nil {
+			outside.addDirectives(source.file, source.relative, filepath.Dir(source.filename))
+			outside.addExamples(source.file, source.filename)
+			sources = append(sources, source)
+		}
 		return nil
 	})
 	if walkError != nil {
 		renaming.result.Notes = append(renaming.result.Notes, "walking the root: "+walkError.Error())
 	}
+	reached, reachedPaths := renaming.reaching(sources)
+	for _, source := range reached {
+		outside.files[source.relative] = renaming.describe(source, outside.fileSet, func(path string) bool {
+			return renaming.workspacePaths[path] || reachedPaths[path]
+		})
+	}
+	outside.index()
+
 	// The TypeScript submodule, often a symbolic link, is too large to read whole: its imports are enough, since a
 	// file there can reach a workspace package only by importing it.
 	if _, statError := os.Stat(compiler); statError == nil {
@@ -246,8 +208,17 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 					}
 					return nil
 				}
-				if strings.HasSuffix(path, ".go") {
-					readFile(filepath.Clean(path), false)
+				if !strings.HasSuffix(path, ".go") {
+					return nil
+				}
+				source := parse(filepath.Clean(path), parser.ImportsOnly|parser.SkipObjectResolution)
+				if source == nil {
+					return nil
+				}
+				for imported := range source.imports {
+					if _, recorded := outside.direct[imported]; !recorded && renaming.workspacePaths[imported] {
+						outside.direct[imported] = source.relative
+					}
 				}
 				return nil
 			}
@@ -283,9 +254,6 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 			outside.seenFrom[current] = outside.direct[path]
 			pending = append(pending, importsOf[current]...)
 		}
-	}
-	for name := range outside.names {
-		sort.Strings(outside.names[name])
 	}
 	renaming.result.Notes = append(renaming.result.Notes,
 		"files outside the load read: "+

@@ -834,6 +834,7 @@ func acceptedAsked(result *global_rename.Result, askedBy []askedProposal) []aske
 // generated, ours or a third party's, is refused as such (#fbvjw2m): the plan edits none (workspace.Uneditable), so the
 // finding stands, and the cure of one in our own generator's output is the generator.
 func (pipeline *pipeline) refuseRejected(result *global_rename.Result, askedBy []askedProposal) {
+	pipeline.renameKeptBy = append(pipeline.renameKeptBy, result.KeptBy...)
 	for _, rejection := range result.Rejections {
 		for _, asked := range askedBy {
 			if rejection.Position.Filename != asked.rename.file || rejection.Position.Offset != asked.rename.offset {

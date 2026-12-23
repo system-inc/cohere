@@ -76,6 +76,9 @@ func (lookups *methodLookups) find() {
 	if lookups.any = lookups.inWorkspace(); lookups.any != "" {
 		return
 	}
+	if lookups.any = lookups.inFilesOutside(); lookups.any != "" {
+		return
+	}
 	wanted := lookups.wantedNames()
 	for _, path := range outside {
 		dependency := lookups.dependencies[path]
@@ -90,6 +93,35 @@ func (lookups *methodLookups) find() {
 			return
 		}
 	}
+}
+
+// inFilesOutside says what in the files no load holds may look any method up, or "": one that spells a lookup's name,
+// or imports what the load holds nothing of. An interface one writes is wantedElsewhereRefusal's.
+func (lookups *methodLookups) inFilesOutside() string {
+	outside := lookups.renaming.outside
+	if outside == nil {
+		return ""
+	}
+	for _, relative := range outside.ordered {
+		file := outside.files[relative]
+		if file.isBroken {
+			return relative + ", " + file.why + ", may look a method up by its name"
+		}
+		for _, name := range []string{"Method", "MethodByName", "Methods"} {
+			if file.spellings[name] > 0 {
+				return relative + ", " + file.why + ", spells " + name + " and may look a method up by its name"
+			}
+		}
+		for _, path := range slices.Sorted(maps.Keys(file.imports)) {
+			held := lookups.renaming.workspacePaths[path] || lookups.dependencies[path] != nil
+			if held || path == "C" || path == "unsafe" {
+				continue
+			}
+			return relative + ", " + file.why + ", imports " + path + ", which this load does not hold and may look " +
+				"a method up by its name"
+		}
+	}
+	return ""
 }
 
 // isStandard is whether dependency is the standard library's, which is in no module and has no dot in the first element

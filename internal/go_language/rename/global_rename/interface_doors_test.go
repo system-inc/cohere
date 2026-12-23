@@ -349,7 +349,7 @@ func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 		"internal/b/b.go": "package b\n\nimport \"fixture/internal/a\"\n\nvar held a.Held\n",
 		"internal/c/c.go": "package c\n\ntype apart struct{ srcOther int }\n",
 	}).load(test)
-	doors := readInterfaceDoors(&renaming{workspace: loaded, keyer: newKeyer(loaded.Roots[0].Fset)}, nil)
+	doors := readInterfaceDoors(&renaming{workspace: loaded, keyer: newKeyer(loaded.Roots[0].Fset)})
 	doors.unbuilt["fixture/internal/b"] = "planted"
 	of := func(wanted target) *candidate {
 		proposal := propose(test, loaded, wanted)[0]
@@ -374,7 +374,7 @@ func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 			analyzed.Syntax = nil
 		}
 	}
-	doors = readInterfaceDoors(doors.renaming, nil)
+	doors = readInterfaceDoors(doors.renaming)
 	if reason := doors.unbuilt["fixture/internal/c"]; !strings.Contains(reason, "without its syntax") {
 		test.Errorf("a package with no syntax reads as %q", reason)
 	}

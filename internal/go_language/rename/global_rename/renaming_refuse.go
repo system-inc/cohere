@@ -21,8 +21,9 @@ import (
 // nothing outside their function can name them.
 func (renaming *renaming) refuseUpfront() {
 	outside := renaming.scanOutside()
+	renaming.outside = outside
 	literals := renaming.scanStringLiterals()
-	directed := renaming.scanDirectives()
+	bodyless := renaming.bodylessParameters()
 	unkeyed := renaming.scanUnkeyedReferences()
 	renaming.encoded = renaming.analyzeEncoding()
 	renaming.sourceReadingTests = renaming.scanSourceReadingTests()
@@ -50,6 +51,14 @@ func (renaming *renaming) refuseUpfront() {
 		switch candidate.object.(type) {
 		case *types.PkgName, *types.Builtin, *types.Nil:
 			renaming.reject(key, "kind", "not a renamable declaration")
+			continue
+		}
+		if reason := renaming.sharedFileRefusal(siteFiles(renaming.sites[key])); reason != "" {
+			renaming.reject(key, "file", reason)
+			continue
+		}
+		if reason := renaming.assemblyRefusal(candidate, bodyless); reason != "" {
+			renaming.reject(key, "named in a file outside the load", reason)
 			continue
 		}
 		if candidate.local {
@@ -89,12 +98,21 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "exported outside the workspace", reason)
 			continue
 		}
+		if reason := renaming.uncheckedRefusal(candidate); reason != "" {
+			renaming.reject(key, "named in a file outside the load", reason)
+			continue
+		}
 		if reason := renaming.outsideRefusal(candidate, outside); reason != "" {
 			renaming.reject(key, "named in a file outside the load", reason)
 			continue
 		}
 		if reason := renaming.platformRefusal(candidate); reason != "" {
 			renaming.reject(key, "named in a file only another platform builds", reason)
+			continue
+		}
+		// What the two above would edit with it, in files the host does not build.
+		if reason := renaming.sharedFileRefusal(editedFiles(renaming.twinEdits[key])); reason != "" {
+			renaming.reject(key, "file", reason)
 			continue
 		}
 		if example := unkeyed[candidate.OldName]; example != "" {
@@ -133,21 +151,15 @@ func (renaming *renaming) refuseUpfront() {
 				continue
 			}
 		}
-		if reason := directed[key]; reason != "" {
-			renaming.reject(key, "directive", reason)
-			continue
-		}
-		if reason := directed[Key{
-			PackagePath: strings.TrimSuffix(key.PackagePath, "_test"),
-			Name:        "example " + candidate.OldName,
-		}]; reason != "" {
+		own := filepath.Dir(candidate.Position.Filename) + "\x00" + candidate.OldName
+		if reason := outside.examples[own]; reason != "" {
 			renaming.reject(key, "directive", reason)
 			continue
 		}
 	}
 	renaming.refuseForeignInterfaces()
 	renaming.refuseEncoded()
-	renaming.refuseUnproven(outside)
+	renaming.refuseUnproven()
 }
 
 func (renaming *renaming) sortedCandidateKeys() []Key {
@@ -198,8 +210,8 @@ func (renaming *renaming) packageVisible(candidate *candidate) bool {
 // function, variable, constant or type is seen only by its own package and, exported, by a file that imports it,
 // so any other file spelling the name spells something else. A file of its own package, a build-constrained
 // platform twin such as a _windows.go or a //go:build !(darwin || linux) file, whose every spelling of the name
-// is a top-level declaration of the same kind, has those declarations and their doc comments renamed with it,
-// provided no file of the package outside the load spells the new name.
+// is a top-level declaration of the same kind, has those declarations and their doc comments renamed with it.
+// wantedElsewhereRefusal has already refused a new name such a file spells.
 func (renaming *renaming) outsideRefusal(candidate *candidate, outside *outsideFiles) string {
 	var files []string
 	for _, relative := range outside.names[candidate.OldName] {
@@ -252,14 +264,6 @@ func (renaming *renaming) outsideRefusal(candidate *candidate, outside *outsideF
 		return ""
 	default:
 		return refusal(files[0])
-	}
-	for _, file := range outside.files {
-		if samePackage(file) && file.spellings[candidate.NewName] > 0 {
-			return fmt.Sprintf(
-				"the new name appears in %s, a file of its own package that no load type-checks",
-				renaming.relative(file.filename),
-			)
-		}
 	}
 	var twinEdits []local_rename.Edit
 	for _, relative := range files {
@@ -730,81 +734,6 @@ func leadingIdentifier(text string) string {
 
 func (renaming *renaming) relativePosition(where string) string {
 	return strings.TrimPrefix(where, renaming.workspace.Root+"/")
-}
-
-// scanDirectives finds the declarations whose names something outside Go's resolution fixes: the local name of
-// a //go:linkname and the target it names, a function a cgo //export hands to C, and what an Example function's
-// name refers to, which go vet checks.
-func (renaming *renaming) scanDirectives() map[Key]string {
-	directed := map[Key]string{}
-	seenFiles := map[string]bool{}
-	for _, rootsPackage := range renaming.roots {
-		for _, file := range rootsPackage.Syntax {
-			filename := rootsPackage.Fset.PositionFor(file.Pos(), false).Filename
-			for _, group := range file.Comments {
-				for _, comment := range group.List {
-					fields := strings.Fields(comment.Text)
-					if len(fields) < 2 || fields[0] != "//go:linkname" {
-						continue
-					}
-					if object := rootsPackage.Types.Scope().Lookup(fields[1]); object != nil {
-						directed[renaming.keyer.key(
-							object,
-						)] = "named by a //go:linkname directive at " + renaming.relative(filename)
-					}
-					if len(fields) >= 3 {
-						dot := strings.LastIndex(fields[2], ".")
-						if dot > 0 {
-							for _, other := range renaming.roots {
-								if other.PkgPath == fields[2][:dot] {
-									if object := other.Types.Scope().Lookup(fields[2][dot+1:]); object != nil {
-										directed[renaming.keyer.key(
-											object,
-										)] = "the target of a //go:linkname directive at " + renaming.relative(filename)
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			for _, declaration := range file.Decls {
-				function, isFunction := declaration.(*ast.FuncDecl)
-				if !isFunction {
-					continue
-				}
-				if function.Recv == nil && function.Doc != nil {
-					for _, comment := range function.Doc.List {
-						if comment.Text == "//export "+function.Name.Name {
-							if object := rootsPackage.TypesInfo.Defs[function.Name]; object != nil {
-								directed[renaming.keyer.key(object)] = "handed to C by a cgo //export directive"
-							}
-						}
-					}
-				}
-				if seenFiles[filename] ||
-					function.Recv != nil ||
-					!strings.HasSuffix(filename, "_test.go") ||
-					!isExampleName(function.Name.Name) {
-					continue
-				}
-				for _, part := range strings.Split(strings.TrimPrefix(function.Name.Name, "Example"), "_") {
-					if part == "" {
-						continue
-					}
-					directed[Key{
-						PackagePath: strings.TrimSuffix(rootsPackage.PkgPath, "_test"),
-						Name:        "example " + part,
-					}] =
-						"named by the example function " +
-							function.Name.Name +
-							", which go vet checks against the package"
-				}
-			}
-			seenFiles[filename] = true
-		}
-	}
-	return directed
 }
 
 // isExampleName is go test's reading of an example's name: Example, or Example followed by anything but a

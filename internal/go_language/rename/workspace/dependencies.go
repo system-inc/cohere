@@ -8,9 +8,8 @@ import (
 )
 
 // Dependencies is every package workspace's roots import, directly or through others, by path, the workspace's own
-// among them, each with its files, its imports and its module. cohere-go's load gives a package's whole graph;
-// go/packages gives a load that keeps no types of its dependencies the names of its imports alone, and there the graph
-// is listed again.
+// among them, each with its files, its imports and its module. cohere-go's load and the codemods' (Load) hold the whole
+// graph. A load made elsewhere may hold no more of a dependency than its path, and there the graph is listed again.
 func Dependencies(workspace *Workspace) (map[string]*packages.Package, error) {
 	if reached, isWhole := reachedFrom(workspace.Roots); isWhole {
 		return reached, nil

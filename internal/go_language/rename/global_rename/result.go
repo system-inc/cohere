@@ -28,6 +28,9 @@ type Result struct {
 	// OpaqueEncoderArguments are values handed to an encoder whose concrete types the guard could not follow.
 	OpaqueEncoderArguments []string
 	Notes                  []string
+	// KeptBy are the files that stamp a name a rejection keeps (buildStamps), each by its path. Nothing else a run
+	// reads names one, so a run that may be replayed names it among its inputs.
+	KeptBy []string
 	// platforms are the platforms the plan read files under, which Apply verifies the rewrite under too.
 	platforms []workspace.Platform
 	// platformKeys are, by platform, the candidates that reach a package holding a file only that platform builds.
