@@ -253,6 +253,8 @@ A worktree steward removes is whole or gone: it is moved out of its place in one
 stopped, the next `steward worktree` puts it back or finishes it, and `worktree list` says so.
 Each of these also refuses a worktree with a file git was told to pass changes by in, `skip-worktree` or
 `assume-unchanged`, as a sparse checkout has: an edit to one shows in no status, and git's own removal takes it.
+A removal and a retirement refuse one holding a file git ignores that isn't a cache, such as a log, for the same reason,
+and say which file and what deletes it. A make says it once, and `worktree list` every time.
 Before it makes a new one, it retires up to three named worktrees whose work has landed, by patch id, so a
 commit brought home by cherry-pick counts, and that have stood untouched for two hours, the oldest first. Untouched
 means by git and by `steward`, which marks a worktree active at every command run in it. When 20 worktrees `steward`

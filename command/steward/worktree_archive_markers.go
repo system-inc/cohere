@@ -40,7 +40,8 @@ const settledMarker = "settled.json"
 // writingSuffix ends the name a marker is written under before it is renamed into place.
 const writingSuffix = ".writing"
 
-// stewardLeftMarker is the file steward writes in a worktree's own git directory when it didn't archive it: why.
+// stewardLeftMarker is the file steward writes in a worktree's own git directory when it didn't archive it, or didn't
+// retire it for a file git ignores: why.
 const stewardLeftMarker = "steward-left"
 
 // stewardKeepMarker is the file in a worktree's own git directory that keeps it standing: why.
@@ -300,6 +301,17 @@ func keepLeftReason(path string, reason error) {
 		// Ignored: a marker that can't be written costs the list a line, never the worktree.
 		_ = os.WriteFile(filepath.Join(gitDirectory, stewardLeftMarker), []byte(reason.Error()), 0o644)
 	}
+}
+
+// leftFor reports whether the worktree at path was left standing for reason the last time too, so a make that meets it
+// says so once. A marker that can't be read is no reason kept, and it is said again.
+func leftFor(path string, reason error) bool {
+	gitDirectory, gitDirectoryError := worktreeGitDirectory(path)
+	if gitDirectoryError != nil {
+		return false
+	}
+	kept, readError := os.ReadFile(filepath.Join(gitDirectory, stewardLeftMarker))
+	return readError == nil && string(kept) == reason.Error()
 }
 
 // leftReason is when steward last left the worktree at path standing rather than archive it, and why, empty when it

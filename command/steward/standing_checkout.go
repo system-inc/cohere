@@ -22,7 +22,8 @@ type standingCheckout struct {
 }
 
 // stillAsRead is why the checkout isn't as it was read, or nil when its head, its untracked files' modes and bytes, and
-// the patch of its tracked files are the same, no other file is there, and git was told to pass nothing by.
+// the patch of its tracked files are the same, no other file is there, git was told to pass nothing by, and it
+// ignores none but caches.
 func (checkout standingCheckout) stillAsRead() error {
 	head, headError := gitOutput(checkout.directory, "rev-parse", "HEAD")
 	if headError != nil {
@@ -64,5 +65,8 @@ func (checkout standingCheckout) stillAsRead() error {
 	if passedByError := checkNothingPassedBy(checkout.directory); passedByError != nil {
 		return passedByError
 	}
-	return checkNothingStagedAlone(checkout.directory)
+	if stagedError := checkNothingStagedAlone(checkout.directory); stagedError != nil {
+		return stagedError
+	}
+	return checkIgnoredAreCaches(checkout.directory)
 }

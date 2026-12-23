@@ -227,7 +227,7 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 	for _, worktree := range standing {
 		if retired < worktreeRetiredAtMost && worktree.idle && keptReason(worktree.path) == "" &&
 			!knownUnlanded(worktree.path) && quietlyLanded(worktree.path, base) && !programIn(worktree.path) &&
-			retireWorktree(mainCheckout, worktree.path, base) == 0 {
+			!leftForIgnored(mainCheckout, worktree.path) && retireWorktree(mainCheckout, worktree.path, base) == 0 {
 			fmt.Fprintf(streams.Errors, "steward: retired %s, landed and untouched since %s\n", worktree.path,
 				worktree.lastActive.Format(time.DateTime))
 			retired++
@@ -236,6 +236,24 @@ func retireLandedWorktrees(mainCheckout string, base string, except string) ([]s
 		left = append(left, worktree)
 	}
 	return left, nil
+}
+
+// leftForIgnored reports whether the landed worktree at path stands for a file git ignores that isn't a cache. Nobody
+// works in it, so it would stand unexplained, and every make meets it: the first says why, and the next say nothing
+// until the reason is another. The list says it each time, and so does remove.
+func leftForIgnored(mainCheckout string, path string) bool {
+	checkouts, ignoredError := checkoutsIn(mainCheckout, path)
+	if ignoredError == nil {
+		ignoredError = checkIgnoredIn(path, checkouts)
+	}
+	if ignoredError == nil {
+		return false
+	}
+	if !leftFor(path, ignoredError) {
+		fmt.Fprintf(streams.Errors, "steward: left %s standing, though its work landed: %v\n", path, ignoredError)
+		keepLeftReason(path, ignoredError)
+	}
+	return true
 }
 
 // programIn reports whether a program is known to stand in the worktree at path, saying nothing, so one in use is

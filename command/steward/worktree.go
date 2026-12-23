@@ -306,6 +306,18 @@ func moveNamedWorktree(mainCheckout string, path string, base string, own bool) 
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "moving"); code != 0 {
 		return code
 	}
+	if !own {
+		// A copy of its own of a submodule is taken out by this move. A file git ignores in the worktree itself stays.
+		checkouts, ignoredError := checkoutsIn(mainCheckout, path)
+		if ignoredError == nil {
+			ignoredError = checkIgnoredIn(path, checkouts[1:])
+		}
+		if ignoredError != nil {
+			fmt.Fprintf(streams.Errors, "steward: not moving %s, whose own copy of a submodule would go (%s keeps "+
+				"it): %v\n", path, withTypeScriptFlag, ignoredError)
+			return 2
+		}
+	}
 	if settleError := settleStanding(path); settleError != nil {
 		fmt.Fprintf(streams.Errors, "steward: not moving %s: settling its archives: %v\n", path, settleError)
 		return 2
@@ -836,6 +848,14 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "removing"); code != 0 {
 		return code
 	}
+	checkouts, ignoredError := checkoutsIn(mainCheckout, path)
+	if ignoredError == nil {
+		ignoredError = checkIgnoredIn(path, checkouts)
+	}
+	if ignoredError != nil {
+		fmt.Fprintf(streams.Errors, "steward: not removing %s: %v\n", path, ignoredError)
+		return 2
+	}
 	if settleError := settleStanding(path); settleError != nil {
 		fmt.Fprintf(streams.Errors, "steward: not removing %s: settling its archives: %v\n", path, settleError)
 		return 2
@@ -860,7 +880,11 @@ func stillHoldsNoWork(mainCheckout string, base string) func(moved string) error
 		if code != 0 {
 			return errors.New(said)
 		}
-		return nil
+		checkouts, checkoutsError := checkoutsIn(mainCheckout, moved)
+		if checkoutsError != nil {
+			return checkoutsError
+		}
+		return checkIgnoredIn(moved, checkouts)
 	}
 }
 
