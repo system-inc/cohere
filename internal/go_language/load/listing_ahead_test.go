@@ -259,6 +259,7 @@ func TestAWorkspaceNothingChangesInKeepsItsListing(test *testing.T) {
 		folder      string
 		patterns    []string
 		environment []string
+		inProcess   bool
 	}{
 		"a module": {files: map[string]string{"go.mod": module, "still.go": "package still\n"}},
 		"an ignored folder of Go": {files: map[string]string{"go.mod": module + "\nignore ./node_modules\n",
@@ -278,6 +279,11 @@ func TestAWorkspaceNothingChangesInKeepsItsListing(test *testing.T) {
 		"a root a glob's character names": {folder: "[client]", files: map[string]string{"go.mod": module,
 			"still.go": "package still\n\nimport _ \"embed\"\n\n//go:embed one.txt\nvar one string\n",
 			"one.txt":  "One.\n"}},
+		"a script named vendor": {files: map[string]string{"go.mod": module, "still.go": "package still\n",
+			"vendor": "#!/bin/sh\n"}, inProcess: true},
+		"a script named vendor beside a go.work": {files: map[string]string{"go.work": "go 1.27\n\nuse ./used\n",
+			"used/go.mod": module, "used/used.go": "package used\n", "used/vendor": "#!/bin/sh\n",
+			"vendor": "#!/bin/sh\n"}, patterns: []string{"example.com/still/..."}, inProcess: true},
 		"a save of one folder of many": {files: map[string]string{"go.mod": module, "one/one.go": "package one\n",
 			"two/two.go": "package two\n"}, patterns: []string{"./one"}},
 		"a module above a pattern's": {files: map[string]string{"go.work": "go 1.27\n\nuse (\n\t./core\n\t./more\n)\n",
@@ -296,7 +302,9 @@ func TestAWorkspaceNothingChangesInKeepsItsListing(test *testing.T) {
 			if runs.patterns == nil {
 				runs.patterns = []string{"./..."}
 			}
-			runs.next(test)
+			if first, _ := runs.next(test); each.inProcess && !first.inProcess {
+				test.Errorf("go list listed it: %s", first.goListReason)
+			}
 			if _, kept := runs.next(test); !kept {
 				test.Error("the second run lists again")
 			}
@@ -368,6 +376,61 @@ func TestAListingOfReadsOlderThanItsFingerprintIsNeverRead(test *testing.T) {
 		if _, kept := runs.next(test); !kept {
 			test.Errorf("%s: a run after nothing more was saved lists again", name)
 		}
+	}
+}
+
+// A go.mod made between runs in a folder above a listed package, and below its module's root, takes the package out of
+// the module, and the next run lists without it (#dkj0aby), where no pattern's walk enters the folder: in a module
+// replaced by a folder of the workspace or beside it, and below testdata.
+func TestAGoModMadeAboveAPackageIsListedByTheNextRun(test *testing.T) {
+	test.Parallel()
+
+	replacing := func(directory string) string {
+		return "module example.com/above\n\ngo 1.27\n\nrequire example.com/replaced v0.0.0\n\n" +
+			"replace example.com/replaced => " + directory + "\n"
+	}
+	for name, each := range map[string]struct {
+		files map[string]string
+		made  string
+	}{
+		"in a replaced module": {map[string]string{
+			"workspace/go.mod":            replacing("./replaced"),
+			"workspace/above.go":          "package above\n\nimport _ \"example.com/replaced/sub/deep\"\n",
+			"workspace/replaced/go.mod":   "module example.com/replaced\n\ngo 1.27\n",
+			"workspace/replaced/one.go":   "package replaced\n",
+			"workspace/replaced/sub/a.md": "Sub.\n", "workspace/replaced/sub/deep/deep.go": "package deep\n",
+		}, "workspace/replaced/sub/go.mod"},
+		"in a module replaced from beside": {map[string]string{
+			"workspace/go.mod":     replacing("../replaced"),
+			"workspace/above.go":   "package above\n\nimport _ \"example.com/replaced/sub/deep\"\n",
+			"replaced/go.mod":      "module example.com/replaced\n\ngo 1.27\n",
+			"replaced/sub/a.md":    "Sub.\n",
+			"replaced/sub/deep.go": "package sub\n", "replaced/sub/deep/deep.go": "package deep\n",
+		}, "replaced/sub/go.mod"},
+		"below testdata": {map[string]string{
+			"workspace/go.mod":                   "module example.com/above\n\ngo 1.27\n",
+			"workspace/above.go":                 "package above\n\nimport _ \"example.com/above/testdata/sub/deep\"\n",
+			"workspace/testdata/sub/deep/one.go": "package deep\n",
+		}, "workspace/testdata/sub/go.mod"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+
+			root := test.TempDir()
+			writeListingFiles(test, root, each.files)
+			runs := &aheadRuns{root: filepath.Join(root, "workspace"), patterns: []string{"./..."},
+				environment: []string{"GOOS=linux", "CGO_ENABLED=0", "GOFLAGS="}, store: newMemoryStore()}
+			runs.next(test)
+			runs.next(test)
+			if _, kept := runs.next(test); !kept {
+				test.Fatal("the third run lists again, so this proves nothing")
+			}
+			written(each.made, "module example.com/made\n\ngo 1.27\n")(test, root)
+			if _, kept := runs.next(test); kept {
+				test.Error("the run after the go.mod was made reads the listing from before it")
+			}
+			runs.holdToFresh(test)
+		})
 	}
 }
 

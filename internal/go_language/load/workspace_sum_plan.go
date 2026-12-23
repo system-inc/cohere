@@ -55,7 +55,7 @@ func readWorkspaceSumPlan(workingDirectory string, environment []string, answer 
 		return workspaceSumPlan{unguarded: fmt.Sprintf("parsing %s: %v", workFile, parseError)}
 	}
 	workDirectory := filepath.Dir(workFile)
-	if exists(filepath.Join(workDirectory, "vendor")) {
+	if holdsVendorDirectory(workDirectory) {
 		// In vendor mode go prints the go.work's own path raw in two errors and short in every other, so no one
 		// spelling of the copy's path maps back to the tree's exactly (modload/vendor.go).
 		return workspaceSumPlan{unguarded: fmt.Sprintf("%s has a vendor directory beside it", workFile)}
