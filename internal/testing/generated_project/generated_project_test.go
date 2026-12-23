@@ -121,7 +121,7 @@ func TestThePackagesDeclareTheClassesAskedFor(test *testing.T) {
 			}
 			continue
 		}
-		copied += strings.Count(text, "return { ...handle };")
+		copied += strings.Count(text, ": { ...held")
 		if strings.Contains(text, "{ ...sample") || strings.Contains(text, "{ ...shape") ||
 			strings.Contains(text, "{...properties}") {
 			test.Errorf("%s holds another copy than a callable one", name)

@@ -105,7 +105,9 @@ type Extras struct {
 	// are all callable and are methods of some of those classes, and one in five of those hands such a class to it.
 	PackageClasses int
 	// OnlyCallableCopies leaves out every other copy and every component, so that what the rule does for a callable
-	// member is all it is asked. The project then has none of the findings Project.Finds and Edit.Finds name.
+	// member is all it is asked. The value copied is one a `let` holds, since the rule looks up who calls a function to
+	// judge a copy of its parameter, whatever the members. The project then has none of the findings Project.Finds and
+	// Edit.Finds name.
 	OnlyCallableCopies bool
 }
 

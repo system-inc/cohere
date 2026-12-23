@@ -272,8 +272,14 @@ export function joinedNAME(properties: OTHERPanelProperties): number {
 export interface NAMEHandleInterface {
 MEMBERS}
 
-export function copyHandleNAME(handle: NAMEHandleInterface): NAMEHandleInterface {
-    return { ...handle };
+let heldNAME: NAMEHandleInterface | undefined;
+
+export function holdNAME(handle: NAMEHandleInterface): void {
+    heldNAME = handle;
+}
+
+export function copyHeldNAME(): NAMEHandleInterface | undefined {
+    return heldNAME === undefined ? undefined : { ...heldNAME };
 }
 -- callable-road --
 export function handleNAME(): NAMEHandleInterface {
