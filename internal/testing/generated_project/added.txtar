@@ -1,0 +1,15 @@
+The file the edit `getter-added` adds. It is the first to hold an accessor of this name, and nothing imports it.
+-- source/findings/GlimmerLamp.ts --
+import type { GlimmerShapeInterface } from '@project/source/findings/GlimmerShape';
+
+export class GlimmerLamp {
+    private readonly brightness: number = 3;
+
+    get glimmer(): string {
+        return `glimmer ${this.brightness}`;
+    }
+}
+
+export function glimmering(): GlimmerShapeInterface {
+    return new GlimmerLamp();
+}
