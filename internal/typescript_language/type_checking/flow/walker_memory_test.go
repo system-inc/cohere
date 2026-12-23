@@ -1,0 +1,88 @@
+package flow
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+)
+
+// TestAPairIsJudgedAtEveryMeetingAndGoneIntoOnce: the judge is asked of a pair wherever the walk meets it, and the
+// pair's own parts are walked the first time alone, so a type that holds itself ends at its first turn, long before
+// maximumDepth.
+func TestAPairIsJudgedAtEveryMeetingAndGoneIntoOnce(test *testing.T) {
+	test.Parallel()
+	const declarations = `interface Ring<N> { readonly next: Ring<N>; readonly held: N }
+interface Twice<N> { readonly one: { readonly kept: Held<N> }; readonly two: Held<N> }
+interface Held<N> { readonly held: N }`
+	for name, row := range map[string]struct {
+		source, target string
+		judged         []string
+	}{
+		"a type that holds itself": {`Ring<1>`, `Ring<number>`, []string{"", ".next", ".held"}},
+		"a type met at two places": {
+			`Twice<1>`, `Twice<number>`, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			withTypes(test, declarations, map[string]string{"source": row.source, "target": row.target},
+				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
+					var judged []string
+					NewWalker(typeChecker).Walk(Site{Source: named("source"), Target: named("target")},
+						func(pair Pair) (bool, bool) {
+							judged = append(judged, PathText(pair.Path))
+							return false, true
+						})
+					if !slices.Equal(judged, row.judged) {
+						test.Errorf("the walk judged %q, want %q", judged, row.judged)
+					}
+				})
+		})
+	}
+}
+
+// TestALeftPairIsRememberedAsOneGoneInto: a walk for indexed accesses alone leaves a late pair that leads to none in
+// the steps left, and what it reports past that pair is what a walk that leaves nothing reports. Here the pair is met
+// again near the top, where the access inside it is in reach.
+func TestALeftPairIsRememberedAsOneGoneInto(test *testing.T) {
+	test.Parallel()
+	var declarations strings.Builder
+	// Held differs on the two sides, so each field is a pair of its own and the walk grows large.
+	declarations.WriteString("interface Large<N, Held> {\n")
+	for field := range largeWalk {
+		index := strconv.Itoa(field)
+		declarations.WriteString("    readonly f" + index + ": { readonly g" + index + ": Held };\n")
+	}
+	declarations.WriteString(`    readonly late: { readonly b: { readonly c: { readonly d: { readonly e: Far<N> } } } };
+    readonly near: Far<N>;
+}
+interface Far<N> { readonly p: { readonly q: { readonly r: { readonly s: N } } } }`)
+	withTypes(test, declarations.String(), map[string]string{
+		"source": "Large<1, 1>", "target": "Large<T['value'], number>", "near": "Far<1>", "wider": "Far<T['value']>",
+	}, func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
+		// walk is whether a walk reports an access, and whether it judged what lies inside the late pair.
+		walk := func(source string, target string, options WalkOptions) (reports bool, wentIn bool) {
+			_, reports = NewWalker(typeChecker).WalkWith(Site{Source: named(source), Target: named(target)},
+				func(pair Pair) (bool, bool) {
+					wentIn = wentIn || PathText(pair.Path) == ".late.b.c.d.e.p"
+					return IsTypeParameterIndexedAccess(pair.Target), true
+				}, options)
+			return reports, wentIn
+		}
+		asking := WalkOptions{IndexedAccessOnly: true}
+		if reports, _ := walk("near", "wider", asking); !reports {
+			test.Error("the pair holds no access a walk of it alone reaches, so remembering it is untested")
+		}
+		every, wentIn := walk("source", "target", WalkOptions{})
+		left, askingWentIn := walk("source", "target", asking)
+		if !wentIn || askingWentIn {
+			test.Errorf("the walk went into the late pair: %t, and %t asking, so it left none", wentIn, askingWentIn)
+		}
+		if every != left {
+			test.Errorf("the walk reports %t, and %t asking for indexed accesses alone", every, left)
+		}
+	})
+}

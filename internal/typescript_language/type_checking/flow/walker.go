@@ -160,9 +160,9 @@ type WalkOptions struct {
 	// WriteTypes pairs a property's write types beside its read types, Pair.SourceWrite and Pair.TargetWrite, where an
 	// accessor pair splits them (#sjmasfj): Element's textContent reads string and takes string | null.
 	// invariant-mutable asks for it and judges each direction. Such a pair is also judged where its read types are
-	// one type, stays mutable in a container just built, and is never recorded as met (see relate). The other rules
-	// judge what a slot holds, its read type, and none of their judges reads Mutable or a write type, so they don't
-	// ask; TestOnlyAWalkAskingForWriteTypesSeesThem pins that a walk without it is offered neither.
+	// one type, stays mutable in a container just built, and is gone into at every meeting (see relate). The other
+	// rules judge what a slot holds, its read type, and none of their judges reads Mutable or a write type, so they
+	// don't ask; TestOnlyAWalkAskingForWriteTypesSeesThem pins that a walk without it is offered neither.
 	WriteTypes bool
 
 	// Bounds offers the bounds of a generic function seen under two types, a Pair.Bound for each type parameter whose
@@ -205,7 +205,7 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 }
 
 // Walker relates the sites of one file, keeping what each walk would otherwise allocate for itself: the
-// pairs a walk has met, the path to the pair it is on, and which pairs are assignable. One serves every rule
+// pairs a walk has gone into, the path to the pair it is on, and which pairs are assignable. One serves every rule
 // that walks the file (WalkerFor), so the three rules also share what they ask the checker. Measured on a
 // cold ahra run, the per-walk maps, paths and pair lists, the per-site judges and each rule finding every
 // site again were most of the three rules' 3.85M objects (#m6tyg79).
@@ -230,11 +230,12 @@ type Walker struct {
 	// Site.Overridden.
 	overridden []string
 
-	// visited is the pairs this walk has met, in a slice while it is short and in visitedSet as well past
-	// visitedListLimit: most walks meet a handful, and a map made for each walk was a quarter of the rules'
-	// objects. A pair is walked where it is first met and never again, so one first met near maximumDepth isn't walked
-	// again when it comes back with more steps left, and what a large walk finds depends on the order it meets pairs in
-	// (#y1hm78d).
+	// visited is the pairs this walk has gone into, in a slice while it is short and in visitedSet as well past
+	// visitedListLimit: most walks go into a handful, and a map made for each walk was a quarter of the rules'
+	// objects. The judge is asked of a pair wherever it is met, and its parts are walked only the first time. So what
+	// a walk finds inside a pair can still depend on the order it meets pairs in: one first gone into near
+	// maximumDepth isn't walked again with more steps left (#y1hm78d), nor one found wrong under another member of a
+	// union (#85j4zmt), nor one whose own slots were spared as just built.
 	visited    [][2]*checker.Type
 	visitedSet map[[2]*checker.Type]bool
 
@@ -297,11 +298,11 @@ func (walker *Walker) WidenedType(subjectType *checker.Type) *checker.Type {
 	return checker.CheckerGetWidenedType(walker.typeChecker, subjectType)
 }
 
-// meet records that the walk has met key, and says whether it had met it before.
-func (walker *Walker) meet(key [2]*checker.Type) bool {
+// enter records that the walk goes into key, and says whether it had gone into it before.
+func (walker *Walker) enter(key [2]*checker.Type) bool {
 	if len(walker.visited) < visitedListLimit {
-		for _, met := range walker.visited {
-			if met == key {
+		for _, entered := range walker.visited {
+			if entered == key {
 				return true
 			}
 		}
@@ -312,8 +313,8 @@ func (walker *Walker) meet(key [2]*checker.Type) bool {
 		walker.visitedSet = map[[2]*checker.Type]bool{}
 	}
 	if len(walker.visitedSet) == 0 {
-		for _, met := range walker.visited {
-			walker.visitedSet[met] = true
+		for _, entered := range walker.visited {
+			walker.visitedSet[entered] = true
 		}
 	}
 	if walker.visitedSet[key] {
@@ -328,7 +329,7 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		return Pair{}, false
 	}
 	// A pair whose write types split from its read types is more than its two read types, so it is judged even where
-	// those are one type, and never recorded as met: met, it would hide a field's pair of the same read types.
+	// those are one type.
 	splitWrites := pair.SourceWrite != nil || pair.TargetWrite != nil
 	if pair.Source == pair.Target {
 		// Two of one type have no part that differs, so the walk goes no further. The slot itself is still
@@ -343,19 +344,23 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		}
 		return Pair{}, false
 	}
-	if !splitWrites && walker.meet([2]*checker.Type{pair.Source, pair.Target}) {
-		return Pair{}, false
-	}
+	key := [2]*checker.Type{pair.Source, pair.Target}
 	if walker.indexedAccessOnly && walker.leadsToNoIndexedAccess(pair, depth) {
+		// Its parts hold nothing to report in the steps left, which is what going into it here would have found.
+		walker.enter(key)
 		return Pair{}, false
 	}
 
+	// The judge speaks of the slot, which may be readonly here and writable where these two types are met again, so
+	// it's asked at every meeting. Only going into the pair is remembered, and only where the judge lets the walk in:
+	// a method's parameter is judged whole, and a field of the same two types is gone into.
 	wrong, descend := walker.judge(pair)
 	if wrong {
 		pair.Path = slices.Clone(pair.Path)
 		return pair, true
 	}
-	if !descend {
+	// A pair whose write types split is gone into at every meeting, and never recorded.
+	if !descend || !splitWrites && walker.enter(key) {
 		return Pair{}, false
 	}
 	// A union's members are paired as parts of the same slot, so the slot's own mutability was judged above,
@@ -1022,8 +1027,7 @@ func (walker *Walker) isClosed(subjectType *checker.Type) bool {
 }
 
 // judgeBounds offers the judge each bound that failed at pair, a function's two types, and returns the first it finds
-// wrong. A bound is judged whole, as a method's parameter is, and never recorded as met: met, it would hide a slot
-// whose two types are the same two.
+// wrong. A bound is judged whole, as a method's parameter is, and never gone into.
 func (walker *Walker) judgeBounds(pair Pair, bounds []failedBound) (Pair, bool) {
 	for _, bound := range bounds {
 		step := Step{Kind: StepBound, Name: bound.name, Index: bound.index}
