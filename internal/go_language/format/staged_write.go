@@ -26,7 +26,9 @@ import (
 //
 // Two names of one file, as a link and what it links to are, are written once, and refused when files would have the
 // two hold different bytes.
-func WriteAllAtomically(root write_root.WriteRoot, files map[string]Rewrite) (partlyWritten []string, writeError error) {
+func WriteAllAtomically(
+	root write_root.WriteRoot, files map[string]Rewrite,
+) (partlyWritten []string, writeError error) {
 	return writeAllAtomically(root, files, putInPlace)
 }
 

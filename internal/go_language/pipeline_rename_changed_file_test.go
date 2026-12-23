@@ -45,21 +45,21 @@ func savingRules(name string, save func()) []rule.Rule {
 	registered := slices.Clone(rules.All())
 	for index, each := range registered {
 		if each.Name == consistency_no_abbreviated_identifier.Name {
-			// Without its listener the rule runs as the analyzer it is given, on its own rather than in the shared walk.
+			// Without its listener the rule runs as the analyzer it is given, not in the walk the rules share.
 			registered[index].Analyzer, registered[index].Listener = naming, nil
 		}
 	}
 	return registered
 }
 
-// runOverSaves runs a renaming run over a module of one package, internal/a, whose files are given by name, with
-// registered in place of the registry, and returns the fix record, how many findings the abbreviated-identifier rule
-// was left with, and what the run said.
+// runOverSaves runs a renaming run over the module at root, with registered in place of the registry, and returns the
+// fix record, how many findings the abbreviated-identifier rule was left with, and what the run said.
 func runOverSaves(
 	test *testing.T, root string, registered []rule.Rule,
 ) (record contract.FixRecord, left int, said string) {
 	test.Helper()
-	var standardOutput, standardError bytes.Buffer
+	var standardOutput bytes.Buffer
+	var standardError bytes.Buffer
 	exitCode := runIsolated(test, []string{"--contract", fmt.Sprint(contract.Version), "--root", root, "--no-cache"},
 		&standardOutput, &standardError, registered, nil)
 	if exitCode != exitClean && exitCode != exitFindings {
@@ -116,11 +116,9 @@ func requireHolds(test *testing.T, file string, want string) {
 func TestARenameKeepsALineSavedWhileItWasProven(test *testing.T) {
 	test.Parallel()
 
-	const (
-		declares = "// Package a is a.\npackage a\n\nvar srcName = \"x\"\n"
-		uses     = "package a\n\n// Name is the name.\nfunc Name() string { return srcName }\n"
-		saved    = uses + "\n// Mine is a line a person added while the run was on.\n"
-	)
+	const declares = "// Package a is a.\npackage a\n\nvar srcName = \"x\"\n"
+	const uses = "package a\n\n// Name is the name.\nfunc Name() string { return srcName }\n"
+	const saved = uses + "\n// Mine is a line a person added while the run was on.\n"
 	root, directory := layPackage(test, map[string]string{"declares.go": declares, "uses.go": uses})
 	file := filepath.Join(directory, "uses.go")
 	record, left, said := runOverSaves(test, root,
@@ -162,12 +160,10 @@ func TestARenameNobodySavesOverIsWritten(test *testing.T) {
 func TestARenameIsRefusedWhereAnotherNameStandsNow(test *testing.T) {
 	test.Parallel()
 
-	const (
-		found = "// Package a is a.\npackage a\n\nvar srcName = \"x\"\n\n// Name is the name.\n" +
-			"func Name() string { return srcName }\n"
-		saved = "// Package a is a.\npackage a\n\nvar dayName = \"x\"\n\n// Name is the name.\n" +
-			"func Name() string { return dayName }\n"
-	)
+	const found = "// Package a is a.\npackage a\n\nvar srcName = \"x\"\n\n// Name is the name.\n" +
+		"func Name() string { return srcName }\n"
+	const saved = "// Package a is a.\npackage a\n\nvar dayName = \"x\"\n\n// Name is the name.\n" +
+		"func Name() string { return dayName }\n"
 	root, directory := layPackage(test, map[string]string{"a.go": found})
 	file := filepath.Join(directory, "a.go")
 	record, _, said := runOverSaves(test, root, savingRules("srcName", func() { writeTo(test, file, saved) }))
@@ -182,16 +178,14 @@ func TestARenameIsRefusedWhereAnotherNameStandsNow(test *testing.T) {
 }
 
 // A rename refused since a file changed leaves the run holding the bytes it read, neither the rewrite a round put in
-// their place nor the save: the findings that stand are at lines of those bytes, and so are the //cohere:ignore comments
-// read beside them. A line saved above a comment would otherwise move it off the finding it excuses.
+// their place nor the save: the findings that stand are at lines of those bytes, and so are the //cohere:ignore
+// comments read beside them. A line saved above a comment would otherwise move it off the finding it excuses.
 func TestARefusedRenameLeavesTheRunHoldingWhatItRead(test *testing.T) {
 	test.Parallel()
 
-	const (
-		found     = "package a\n\nvar srcName = 1\n"
-		rewritten = "package a\n\nvar sourceName = 1\n"
-		saved     = "// A line a person added.\n\n" + found
-	)
+	const found = "package a\n\nvar srcName = 1\n"
+	const rewritten = "package a\n\nvar sourceName = 1\n"
+	const saved = "// A line a person added.\n\n" + found
 	_, directory := layPackage(test, map[string]string{"a.go": saved})
 	file := filepath.Join(directory, "a.go")
 	writeRoot, rootError := write_root.New(directory)
