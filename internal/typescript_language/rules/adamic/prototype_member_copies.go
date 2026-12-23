@@ -286,6 +286,9 @@ func (copies *prototypeMemberCopies) callableMember(property *ast.Symbol) bool {
 	return false
 }
 
+// reactPackageNames are the packages declaring React's own types.
+var reactPackageNames = []string{"react", "@types/react"}
+
 // declaredByReact is whether every declaration of a member sits in a file of React's own types, the installed package
 // `react` or `@types/react` (reactPackageNames). One the program or another package declares too, by an intersection or
 // by adding to React's interface, isn't React's alone, and a member with no declaration is nobody's.
