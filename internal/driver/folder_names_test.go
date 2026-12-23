@@ -409,8 +409,7 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 	root := test.TempDir()
 	// Each settings file in the standard format, so the formatter has nothing to say.
 	settingsText := "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
-		"export default {\n    extends: 'cohere:typescript',\n    rules: {\n        '" +
-		settings.AbbreviatedFolderName + "': 'error',\n    },\n} satisfies CohereConfigurationInterface;\n"
+		"export default {\n    extends: 'cohere:typescript',\n} satisfies CohereConfigurationInterface;\n"
 	writeTree(test, root, map[string]string{
 		".gitignore": ".cache/\n",
 		"Cohere.ts":  settingsText,
@@ -551,8 +550,7 @@ func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 				".gitignore": ".cache/\n",
 				"apps/web/Cohere.ts": "import type { CohereConfigurationInterface } " +
 					"from '@system-inc/cohere/CohereConfiguration';\n\n" +
-					"export default {\n    extends: 'cohere:typescript',\n    rules: {\n        '" +
-					settings.AbbreviatedFolderName + "': 'error',\n    },\n} satisfies CohereConfigurationInterface;\n",
+					"export default {\n    extends: 'cohere:typescript',\n} satisfies CohereConfigurationInterface;\n",
 				"apps/web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 					"\"include\": [\"source\"] }\n",
 				"apps/web/source/tidy.ts": "export const tidy = 1;\n",

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // The settings files of these fixtures. restatingSettings turned no-debugger on before the file it extends did, with a
@@ -16,9 +18,10 @@ const (
 	settingsHead = "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
 		"export default {\n    extends: './NexusCohere.jsonc',\n"
 	settingsTail      = "} satisfies CohereConfigurationInterface;\n"
-	restatingSettings = settingsHead + "    departures: {\n        'no-debugger': 'This project already reads 0.',\n    },\n" +
-		"    rules: {\n        // On since July.\n        'no-debugger': 'error',\n        'no-var': 'error',\n    },\n" +
-		settingsTail
+	restatingSettings = settingsHead +
+		"    departures: {\n        'no-debugger': 'This project already reads 0.',\n    },\n" +
+		"    rules: {\n        // On since July.\n        'no-debugger': 'error',\n" +
+		"        'no-var': 'error',\n    },\n" + settingsTail
 	restatesNothing = settingsHead + "    rules: {\n        'no-var': 'error',\n    },\n" + settingsTail
 	// settingsBelow is the file they extend, once it says no-debugger too.
 	settingsBelow = `{"format":{"ignore":[]},"rules":{"no-debugger":"error"}}`
@@ -95,7 +98,8 @@ func TestAProjectAheadOfItsSetLoadsAndIsMended(test *testing.T) {
 			requireSettingsFindings(test, root, output, "Cohere.ts:6:9 "+restatedWords)
 			if code != 1 || !strings.Contains(output, `"rule":"TS2322"`) ||
 				!strings.Contains(output, `"wouldChange":1`) || !strings.Contains(output, `"findings":1`) {
-				test.Errorf("exit %d, want 1 with the type error, one file to change and one finding:\n%s", code, output)
+				test.Errorf("exit %d, want 1 with the type error, one file to change and one finding:\n%s", code,
+					output)
 			}
 			requireContents(test, filepath.Join(root, "Cohere.ts"), restatingSettings)
 
@@ -165,7 +169,8 @@ func TestASubmoduleTheRootIgnoresIsNotReportedOn(test *testing.T) {
 // a person takes the row out: with the last entry gone, a comma would be left that JSON's other readers refuse.
 func TestAJsonBaseThatRestatesIsReportedAndLeftAsItIs(test *testing.T) {
 	test.Parallel()
-	const between = "{\n    \"extends\": \"./NexusCohere.jsonc\",\n    \"rules\": {\n        \"no-debugger\": \"error\"\n    }\n}\n"
+	const between = "{\n    \"extends\": \"./NexusCohere.jsonc\",\n" +
+		"    \"rules\": {\n        \"no-debugger\": \"error\"\n    }\n}\n"
 	root := writeSettingsRepository(test, `{"extends":"./Between.json"}`, map[string]string{
 		"tsconfig.json":     dispatchTsconfig,
 		"NexusCohere.jsonc": settingsBelow,
@@ -175,7 +180,8 @@ func TestAJsonBaseThatRestatesIsReportedAndLeftAsItIs(test *testing.T) {
 	for _, mode := range []string{"--no-fix", "--fix"} {
 		output, code := runInProcess(test, root, nil, mode, "--no-format", "--json")
 		requireSettingsFindings(test, root, output,
-			"Between.json:4:9 NexusCohere.jsonc already sets no-debugger this way, so this row changes nothing: remove it")
+			"Between.json:4:9 NexusCohere.jsonc already sets no-debugger this way, so this row changes nothing: "+
+				"remove it")
 		if code != 1 {
 			test.Errorf("%s exits %d, want 1:\n%s", mode, code, output)
 		}
@@ -203,19 +209,24 @@ func TestANamedRunReportsOnTheSettingsItNames(test *testing.T) {
 // nothing.
 func TestARestatedRuleComesBackOnAReplay(test *testing.T) {
 	test.Parallel()
-	fixture := newRunCacheFixture(test)
-	fixture.write("NexusCohere.jsonc", settingsBelow)
-	fixture.write("Cohere.ts", restatingSettings)
-	fixture.commit()
-	fixture.establishHit("--no-fix")
-	replay, code := fixture.run(true, "--no-fix")
-	if !isRunCacheReplay(replay) || code != 1 || !strings.Contains(replay, restatedWords+" [settings/restated-rule]") {
-		test.Errorf("exit %d, want 1 from a replay that says %q:\n%s", code, restatedWords, replay)
+	root := writeSettingsRepository(test, "{}", map[string]string{
+		".gitignore":        ".cache/\n",
+		"tsconfig.json":     dispatchTsconfig,
+		"NexusCohere.jsonc": settingsBelow,
+		"Cohere.ts":         restatingSettings,
+		"Tidy.ts":           "export const tidy = 1;\n",
+	})
+	for _, isReplay := range []bool{false, true} {
+		output, code := runInProcess(test, root, nil, "--no-fix", "--no-format", "--verbose")
+		if isRunCacheReplay(output) != isReplay || code != 1 ||
+			!strings.Contains(output, restatedWords+" [settings/restated-rule]") {
+			test.Errorf("exit %d, want 1 and %q, from a replay %t:\n%s", code, restatedWords, isReplay, output)
+		}
 	}
-	fixture.write("Cohere.ts", restatesNothing)
-	mended, mendedCode := fixture.run(true, "--no-fix")
-	if isRunCacheReplay(mended) || mendedCode != 0 || strings.Contains(mended, "[settings/restated-rule]") {
-		test.Errorf("exit %d, want 0 from a run of its own that says nothing of the settings:\n%s", mendedCode, mended)
+	writeTree(test, root, map[string]string{"Cohere.ts": restatesNothing})
+	mended, code := runInProcess(test, root, nil, "--no-fix", "--no-format", "--verbose")
+	if isRunCacheReplay(mended) || code != 0 || strings.Contains(mended, "[settings/restated-rule]") {
+		test.Errorf("exit %d, want 0 from a run of its own that says nothing of the settings:\n%s", code, mended)
 	}
 }
 
@@ -237,9 +248,26 @@ func TestSettingsSeveralProjectsShareAreReportedOnOnce(test *testing.T) {
 		output, code := runInProcessAs(test, inProcessRun{children: children}, root, nil, "--no-fix", "--no-format",
 			"--json")
 		requireSettingsFindings(test, root, output, "Cohere.ts:6:9 "+restatedWords)
-		if code != 1 {
-			test.Errorf("%s: exit %d, want 1:\n%s", attempt, code, output)
+		// The one that reports it can't write outside its own directory, so it names no change it wouldn't make.
+		if code != 1 || strings.Contains(output, "would-change") {
+			test.Errorf("%s: exit %d, want 1 and no file said to change:\n%s", attempt, code, output)
 		}
+	}
+}
+
+// A rule the settings restate and nobody can point at in the file is reported at its start rather than dropped, and one
+// the file held when the run began and holds no more was taken out, so it isn't reported.
+func TestARestatedRuleNobodyCanPointAtIsReportedAtTheFilesStart(test *testing.T) {
+	test.Parallel()
+	file := restatedSettings{path: "Cohere.ts", text: restatesNothing, rules: []settings.RestatedRule{
+		{File: "Cohere.ts", Name: "no-debugger", SaidBy: "NexusCohere.jsonc", HasRow: true}}}
+	found := file.restatedFindings(restatesNothing)
+	if len(found) != 1 || found[0].Line != 1 || found[0].Column != 1 {
+		test.Errorf("found %+v, want one at 1:1", found)
+	}
+	file.text = restatingSettings
+	if left := file.restatedFindings(restatesNothing); len(left) != 0 {
+		test.Errorf("found %+v in a file that writes it no more, want none", left)
 	}
 }
 
@@ -282,4 +310,47 @@ func TestAFileTwoChainsHoldIsReportedOnOnce(test *testing.T) {
 	})
 	output, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json")
 	requireSettingsFindings(test, root, output, "library/Cohere.ts:6:9 "+restatedWords)
+}
+
+// A run whose yield leaves the root's settings to another project's run reports on none of its own, and still on a
+// nested repository's, which no other run may load.
+func TestARunLeavesTheRootsSettingsToAnother(test *testing.T) {
+	test.Parallel()
+	root := writeLibraryRepository(test, "{}", "", map[string]string{
+		"NexusCohere.jsonc":         settingsBelow,
+		"Cohere.ts":                 restatingSettings,
+		"Root.ts":                   "export const root = 1;\n",
+		"library/NexusCohere.jsonc": settingsBelow,
+		"library/Cohere.ts":         restatingSettings,
+		"library/Thing.ts":          "export const thing = 1;\n",
+	})
+	yieldFile, writeError := writeProjectYield(projectYield{RootSettings: true}, test.TempDir())
+	if writeError != nil {
+		test.Fatal(writeError)
+	}
+	output, _ := runInProcess(test, root, []string{projectYieldVariable + "=" + yieldFile}, "--no-fix", "--no-format",
+		"--json")
+	requireSettingsFindings(test, root, output, "library/Cohere.ts:6:9 "+restatedWords)
+}
+
+// A project below the settings that govern it writes nothing outside its own directory, so its run reports them, names
+// no change it wouldn't make, and leaves them as they are under --fix, which says what it didn't apply.
+func TestSettingsAboveAProjectAreReportedAndLeftAsTheyAre(test *testing.T) {
+	test.Parallel()
+	root := writeSettingsRepository(test, "{}", map[string]string{
+		"NexusCohere.jsonc": settingsBelow,
+		"Cohere.ts":         restatingSettings,
+		"app/tsconfig.json": `{"compilerOptions": {"strict": true, "noEmit": true}, "include": ["*.ts"]}`,
+		"app/App.ts":        "export const app = 1;\n",
+	})
+	checked, _ := runInProcess(test, filepath.Join(root, "app"), nil, "--no-fix", "--no-format", "--json")
+	requireSettingsFindings(test, root, checked, "Cohere.ts:6:9 "+restatedWords)
+	if strings.Contains(checked, "would-change") {
+		test.Errorf("a check names a file --fix would leave alone:\n%s", checked)
+	}
+	fixed, code := runInProcess(test, filepath.Join(root, "app"), nil, "--fix", "--no-format", "--verbose")
+	if code != 1 || !strings.Contains(fixed, "1 fix not applied") {
+		test.Errorf("exit %d, want 1 and the fix it didn't apply named:\n%s", code, fixed)
+	}
+	requireContents(test, filepath.Join(root, "Cohere.ts"), restatingSettings)
 }
