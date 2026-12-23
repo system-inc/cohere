@@ -30,6 +30,9 @@ if ! command -v jq > /dev/null; then
 fi
 
 gate=$(mktemp -d)
+# Gone when the script ends, stopped or not, since a developer's machine keeps its temporary folder for days. A file
+# still held open is left, and never changes what the script says.
+trap 'rm -rf "${gate:?}" || true' EXIT
 logs="$gate/logs"
 module="$gate/module"
 store="$gate/system-cache"
@@ -147,7 +150,7 @@ else
 fi
 
 if [ "$failures" -gt 0 ]; then
-    echo "$failures checks failed on $platform; logs are in $logs"
+    echo "$failures checks failed on $platform"
     exit 1
 fi
 echo "every check passed on $platform"
