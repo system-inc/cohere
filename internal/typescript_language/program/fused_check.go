@@ -55,9 +55,13 @@ import (
 // The parts are assembled as AllDiagnosticParts returns them: syntactic diagnostics alone if there are any,
 // else bind diagnostics, then every file's semantic diagnostics sorted and deduplicated together, as the
 // compiler's whole-program call does.
+//
+// The errors that belong to no file are each checker's own, and are captured the same way: a worker reads its checker's
+// at the end of its first pass, and a checker no worker walks on is read with its files, after the walk (#cwa99jn).
 type FusedCheck struct {
 	mutex   sync.Mutex
 	checked map[*ast.SourceFile][]*ast.Diagnostic
+	globals map[*checker.Checker][]*ast.Diagnostic
 
 	// reuse and plan are the types reuse a check made with NewFusedCheckReusing replays through, both nil for a check
 	// of every file. planned holds the plan's files, so wants can answer without a scan.
@@ -68,7 +72,10 @@ type FusedCheck struct {
 
 // NewFusedCheck is an empty check of every file, for a graph whose walk will do its checking.
 func NewFusedCheck() *FusedCheck {
-	return &FusedCheck{checked: map[*ast.SourceFile][]*ast.Diagnostic{}}
+	return &FusedCheck{
+		checked: map[*ast.SourceFile][]*ast.Diagnostic{},
+		globals: map[*checker.Checker][]*ast.Diagnostic{},
+	}
 }
 
 // NewFusedCheckReusing is a check that replays through reuse: one that checks only the project files whose shape
@@ -130,6 +137,41 @@ func (check *FusedCheck) checkFile(
 	check.mutex.Lock()
 	check.checked[sourceFile] = diagnostics
 	check.mutex.Unlock()
+}
+
+// captureGlobals keeps the errors that belong to no file on the checker that owns checkerFile, unless it already has
+// them. A worker calls it once its first pass is over and before any rule of its asks that checker anything. The
+// checker's lock is taken and released inside the call, as checkFile's is.
+func (check *FusedCheck) captureGlobals(callerContext context.Context, graph *Graph, checkerFile *ast.SourceFile) {
+	fileChecker, release := graph.CheckerForFile(callerContext, checkerFile)
+	defer release()
+	check.mutex.Lock()
+	_, captured := check.globals[fileChecker]
+	check.mutex.Unlock()
+	if captured {
+		return
+	}
+	globals := fileChecker.GetGlobalDiagnostics()
+	check.mutex.Lock()
+	check.globals[fileChecker] = globals
+	check.mutex.Unlock()
+}
+
+// globalDiagnostics is every checker's captured errors that belong to no file, as the compiler's own read of them all
+// returns them, reading here each checker no worker walked on, which no rule has asked anything.
+func (check *FusedCheck) globalDiagnostics(callerContext context.Context, graph *Graph) []*ast.Diagnostic {
+	for _, sourceFile := range graph.Program.GetSourceFiles() {
+		owner, release := graph.Program.GetTypeCheckerForFile(callerContext, sourceFile)
+		release()
+		if _, captured := check.globals[owner]; !captured {
+			check.captureGlobals(callerContext, graph, sourceFile)
+		}
+	}
+	var globals []*ast.Diagnostic
+	for _, each := range check.globals {
+		globals = append(globals, each...)
+	}
+	return compiler.SortAndDeduplicateDiagnostics(globals)
 }
 
 // checkPass is one file a worker checks before it walks, on the checker that owns checkerFile.
@@ -223,7 +265,7 @@ func (check *FusedCheck) Checked() int {
 func (check *FusedCheck) DiagnosticParts(callerContext context.Context, graph *Graph) TypeDiagnosticParts {
 	syntactic := graph.Program.GetSyntacticDiagnostics(callerContext, nil)
 	if len(syntactic) > 0 {
-		return TypeDiagnosticParts{Syntactic: syntactic}
+		return TypeDiagnosticParts{Syntactic: syntactic, Global: check.globalDiagnostics(callerContext, graph)}
 	}
 
 	programFiles := graph.Program.GetSourceFiles()
@@ -246,7 +288,9 @@ func (check *FusedCheck) DiagnosticParts(callerContext context.Context, graph *G
 		for index, sourceFile := range check.plan.toCheck {
 			checked[index] = check.checked[sourceFile]
 		}
-		return graph.finishTypesReuse(callerContext, check.reuse, check.plan, checked)
+		parts := graph.finishTypesReuse(callerContext, check.reuse, check.plan, checked)
+		parts.Global = check.globalDiagnostics(callerContext, graph)
+		return parts
 	}
 	bind := graph.Program.GetBindDiagnostics(callerContext, nil)
 
@@ -254,5 +298,9 @@ func (check *FusedCheck) DiagnosticParts(callerContext context.Context, graph *G
 	for _, sourceFile := range programFiles {
 		semantic = append(semantic, check.checked[sourceFile]...)
 	}
-	return TypeDiagnosticParts{Bind: bind, Semantic: compiler.SortAndDeduplicateDiagnostics(semantic)}
+	return TypeDiagnosticParts{
+		Bind:     bind,
+		Semantic: compiler.SortAndDeduplicateDiagnostics(semantic),
+		Global:   check.globalDiagnostics(callerContext, graph),
+	}
 }

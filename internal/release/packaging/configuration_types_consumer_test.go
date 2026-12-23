@@ -84,10 +84,11 @@ func typeCheckConsumer(test *testing.T, resolution consumerResolution, cohereTs 
 		test.Fatal(buildError)
 	}
 	texts := []string{}
-	for _, diagnostic := range graph.ConfigurationDiagnostics(context.Background()) {
+	for _, diagnostic := range graph.ConfigurationDiagnostics() {
 		texts = append(texts, fmt.Sprintf("TS%d %s", diagnostic.Code(), diagnostic.MessageText()))
 	}
-	for _, diagnostic := range graph.AllDiagnostics(context.Background()) {
+	parts := graph.AllDiagnosticParts(context.Background())
+	for _, diagnostic := range append(parts.All(), parts.Global...) {
 		texts = append(texts, fmt.Sprintf("TS%d %s", diagnostic.Code(), diagnostic.MessageText()))
 	}
 	return texts

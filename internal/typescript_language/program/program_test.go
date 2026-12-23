@@ -297,7 +297,7 @@ func TestBuildFailsLoudly(test *testing.T) {
 			test.Errorf("the graph of a config matching zero files is not an empty project: empty %v, files %d",
 				graph.EmptyProject(), len(graph.ProjectFiles()))
 		}
-		for _, diagnostic := range graph.ConfigurationDiagnostics(context.Background()) {
+		for _, diagnostic := range graph.ConfigurationDiagnostics() {
 			test.Errorf("an empty project reports its own emptiness as a diagnostic: TS%d", diagnostic.Code())
 		}
 	})
@@ -344,7 +344,7 @@ func TestBuildFailsLoudly(test *testing.T) {
 			test.Fatalf("an invalid option value refused the build: %v", buildError)
 		}
 		reported := false
-		for _, diagnostic := range graph.ConfigurationDiagnostics(context.Background()) {
+		for _, diagnostic := range graph.ConfigurationDiagnostics() {
 			reported = reported || (diagnostic.Code() == 6046 && graph.IsOptionsDiagnostic(diagnostic))
 		}
 		if !reported {
