@@ -57,7 +57,8 @@ func buildReport(test *testing.T, options program.Options) (files []string, ours
 		ours = append(ours, relative(sourceFile.FileName().AsString()))
 	}
 	background := context.Background()
-	for _, diagnostic := range append(graph.AllDiagnostics(background), graph.ConfigurationDiagnostics(background)...) {
+	parts := graph.AllDiagnosticParts(background)
+	for _, diagnostic := range slices.Concat(parts.All(), parts.Global, graph.ConfigurationDiagnostics()) {
 		location := "(no file)"
 		if diagnostic.File() != nil {
 			location = fmt.Sprintf("%s@%d", relative(diagnostic.File().FileName().AsString()), diagnostic.Loc().Pos())

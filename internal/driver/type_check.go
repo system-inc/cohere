@@ -24,6 +24,11 @@ type typeCheck struct {
 	checked []*ast.Diagnostic
 	done    chan struct{}
 
+	// globals is the check's errors that belong to no file, and globalsClean whether it found any anywhere, both of the
+	// check itself: a checker read once rules have asked it something can hold an error of theirs (#cwa99jn).
+	globals      []*ast.Diagnostic
+	globalsClean bool
+
 	// reuse is the types section of the run cache's table, nil when this run is not recorded. replayed is
 	// how many files' semantic diagnostics the check took from it rather than checking.
 	reuse    *program.TypeDiagnosticsReuse
@@ -79,7 +84,7 @@ func startTypeCheck(
 		defer func() { check.elapsed, check.finished = time.Since(start), time.Now() }()
 		if graph.FusedCheck != nil {
 			parts := graph.FusedCheck.DiagnosticParts(checkContext, graph)
-			check.checked = parts.All()
+			check.take(parts)
 			switch {
 			case graph.FusedCheck.Reused():
 				check.replayed = check.reuse.Replayed()
@@ -92,7 +97,8 @@ func startTypeCheck(
 		// checked. See program.TypeDiagnosticsReuse.
 		if check.reuse != nil {
 			if parts, reused := graph.CheckReusing(checkContext, check.reuse); reused {
-				check.checked, check.replayed = parts.All(), check.reuse.Replayed()
+				check.take(parts)
+				check.replayed = check.reuse.Replayed()
 				return
 			}
 		}
@@ -104,12 +110,17 @@ func startTypeCheck(
 		} else {
 			parts = graph.AllDiagnosticParts(checkContext)
 		}
-		check.checked = parts.All()
+		check.take(parts)
 		if check.reuse != nil {
 			graph.RecordFull(checkContext, check.reuse, parts)
 		}
 	}()
 	return check
+}
+
+// take keeps what a check found.
+func (check *typeCheck) take(parts program.TypeDiagnosticParts) {
+	check.checked, check.globals, check.globalsClean = parts.All(), parts.Global, parts.GlobalsClean()
 }
 
 // wait returns once the check is done.
@@ -169,9 +180,9 @@ func finishTypeCheck(
 	for _, sourceFile := range files {
 		ours[sourceFile] = struct{}{}
 	}
-	diagnostics := check.graph.ConfigurationDiagnostics(callerContext)
+	diagnostics := append(check.graph.ConfigurationDiagnostics(), check.globals...)
 	if check.reuse != nil {
-		check.reuse.FinishGlobals(len(check.graph.Program.GetGlobalDiagnostics(callerContext)) == 0)
+		check.reuse.FinishGlobals(check.globalsClean)
 	}
 	for _, diagnostic := range check.checked {
 		// A diagnostic with no file is about the program rather than about any one file, so it is ours

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/incremental"
@@ -59,14 +60,29 @@ func (session *IncrementalSession) Diagnostics(callerContext context.Context) []
 func (session *IncrementalSession) DiagnosticParts(callerContext context.Context) TypeDiagnosticParts {
 	// Syntactic first, and bail on failure, for the same reason AllDiagnostics does: a file
 	// that does not parse produces cascading nonsense from the later phases.
+	session.graph.requireUnaskedCheckers()
 	syntactic := session.graph.Program.GetSyntacticDiagnostics(callerContext, nil)
 	if len(syntactic) > 0 {
-		return TypeDiagnosticParts{Syntactic: syntactic}
+		return TypeDiagnosticParts{
+			Syntactic: syntactic,
+			Global:    session.graph.Program.GetGlobalDiagnostics(callerContext),
+		}
 	}
-	return TypeDiagnosticParts{
+	parts := TypeDiagnosticParts{
 		Bind:     session.graph.Program.GetBindDiagnostics(callerContext, nil),
 		Semantic: session.program.GetSemanticDiagnostics(callerContext, nil),
 	}
+	// Read after the check, where tsc reads none for an incremental program: working out an edited file's signature
+	// can be the first thing to resolve a type, and the error it raises then belongs to no file and is not raised
+	// again when the file is checked. Left out, a real error would go missing on a warm run.
+	for _, diagnostic := range session.graph.Program.GetGlobalDiagnostics(callerContext) {
+		if !slices.ContainsFunc(parts.Semantic, func(told *ast.Diagnostic) bool {
+			return told.File() == nil && ast.EqualDiagnostics(told, diagnostic)
+		}) {
+			parts.Global = append(parts.Global, diagnostic)
+		}
+	}
+	return parts
 }
 
 // Write persists what the next run needs to tell changed files from unchanged ones.

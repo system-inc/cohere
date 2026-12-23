@@ -369,6 +369,12 @@ func askRuntime(
 	if len(files) == 0 {
 		return nil
 	}
+	// Before the walk: an error a rule's question raises would count as there before the repair, and hide the same one
+	// the repair makes (#cwa99jn).
+	diagnosticsBefore := map[tspath.PathKey]map[string]int{}
+	for _, sourceFile := range files {
+		diagnosticsBefore[sourceFile.PathKey()] = diagnosticCounts(built.Diagnostics(callerContext, sourceFile))
+	}
 	walked, walkError := built.Walk(callerContext, files, rules)
 	if walkError != nil {
 		return fmt.Errorf("running rules under the %s runtime to ask about a repair: %w", label, walkError)
@@ -378,10 +384,6 @@ func askRuntime(
 		if diagnostic.SourceFile != nil {
 			reported[findingPlaceOf(diagnostic)] = diagnostic.Fixes
 		}
-	}
-	diagnosticsBefore := map[tspath.PathKey]map[string]int{}
-	for _, sourceFile := range files {
-		diagnosticsBefore[sourceFile.PathKey()] = diagnosticCounts(built.Diagnostics(callerContext, sourceFile))
 	}
 	agreed := map[tspath.PathKey][]int{}
 	for _, index := range askedIndexes {

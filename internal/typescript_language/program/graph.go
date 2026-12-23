@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -157,6 +158,10 @@ type Graph struct {
 
 	// retired is set when the graph has been replaced, by Retire. See there.
 	retired atomic.Bool
+
+	// walked is set when Walk begins, from when a rule may have asked any checker of this graph anything. See
+	// requireUnaskedCheckers.
+	walked atomic.Bool
 }
 
 // Retire marks a graph replaced: the fix phase rewrote files and a new graph was built from the new bytes.
@@ -384,6 +389,7 @@ func (graph *Graph) Diagnostics(callerContext context.Context, sourceFile *ast.S
 		return syntactic
 	}
 
+	graph.requireUnaskedCheckers()
 	diagnostics := graph.Program.GetBindDiagnostics(callerContext, sourceFile)
 	return append(diagnostics, graph.Program.GetSemanticDiagnostics(callerContext, sourceFile)...)
 }
@@ -405,13 +411,28 @@ func (graph *Graph) AllDiagnostics(callerContext context.Context) []*ast.Diagnos
 
 // AllDiagnosticParts is AllDiagnostics with its parts kept apart. See TypeDiagnosticParts.
 func (graph *Graph) AllDiagnosticParts(callerContext context.Context) TypeDiagnosticParts {
+	graph.requireUnaskedCheckers()
 	syntactic := graph.Program.GetSyntacticDiagnostics(callerContext, nil)
 	if len(syntactic) > 0 {
-		return TypeDiagnosticParts{Syntactic: syntactic}
+		return TypeDiagnosticParts{Syntactic: syntactic, Global: graph.Program.GetGlobalDiagnostics(callerContext)}
 	}
-	return TypeDiagnosticParts{
+	parts := TypeDiagnosticParts{
 		Bind:     graph.Program.GetBindDiagnostics(callerContext, nil),
 		Semantic: graph.Program.GetSemanticDiagnostics(callerContext, nil),
+	}
+	parts.Global = graph.Program.GetGlobalDiagnostics(callerContext)
+	return parts
+}
+
+// requireUnaskedCheckers holds that no rule has asked this graph's checkers anything: a rule's question can raise an
+// error, and a check made after it would report that error as the project's (#hd4yar8, #cwa99jn). A graph whose walk
+// checks its own files is read through FusedCheck instead. Held under a test binary, where a phase put in the wrong
+// order shows on its first run.
+func (graph *Graph) requireUnaskedCheckers() {
+	if testing.Testing() && graph.walked.Load() {
+		// Invariant: every check of a graph comes before its rules, or is made by its walk (FusedCheck).
+		panic("a graph was type-checked after its rules ran, so a rule's question can be in the verdict; check it " +
+			"before Walk, or give it a FusedCheck")
 	}
 }
 
@@ -421,8 +442,10 @@ func (graph *Graph) EmptyProject() bool {
 }
 
 // ConfigurationDiagnostics returns findings about the configuration itself rather than about any file:
-// contradictory options, an unreachable lib, a target that does not exist.
-func (graph *Graph) ConfigurationDiagnostics(callerContext context.Context) []*ast.Diagnostic {
+// contradictory options, an unreachable lib, a target that does not exist. It asks no checker, so it is the same
+// before the rules and after. The checkers' own errors that belong to no file are the check's
+// (TypeDiagnosticParts.Global).
+func (graph *Graph) ConfigurationDiagnostics() []*ast.Diagnostic {
 	// GetOptionsDiagnostics was folded into GetProgramDiagnostics upstream: an option that contradicts
 	// another is now reported with the rest of the program's own findings rather than through its own
 	// accessor. The set is the same; only the method that returns it changed.
@@ -430,9 +453,7 @@ func (graph *Graph) ConfigurationDiagnostics(callerContext context.Context) []*a
 	if graph.emptyProject {
 		diagnostics, _ = withoutNoInputs(diagnostics)
 	}
-	diagnostics = append(diagnostics, graph.Program.GetProgramDiagnostics()...)
-	diagnostics = append(diagnostics, graph.Program.GetGlobalDiagnostics(callerContext)...)
-	return diagnostics
+	return append(diagnostics, graph.Program.GetProgramDiagnostics()...)
 }
 
 // Workers is how many files can be checked at once.
@@ -499,16 +520,22 @@ func (graph *Graph) CheckReusing(
 		graph.Shapes == nil {
 		return TypeDiagnosticParts{}, false
 	}
+	graph.requireUnaskedCheckers()
 	syntactic := graph.Program.GetSyntacticDiagnostics(callerContext, nil)
 	if len(syntactic) > 0 {
-		return TypeDiagnosticParts{Syntactic: syntactic}, true
+		return TypeDiagnosticParts{
+			Syntactic: syntactic,
+			Global:    graph.Program.GetGlobalDiagnostics(callerContext),
+		}, true
 	}
 	plan, planned := graph.planTypesReuse(reuse)
 	if !planned {
 		return TypeDiagnosticParts{}, false
 	}
 	checked := graph.semanticDiagnosticsOf(callerContext, plan.toCheck)
-	return graph.finishTypesReuse(callerContext, reuse, plan, checked), true
+	parts := graph.finishTypesReuse(callerContext, reuse, plan, checked)
+	parts.Global = graph.Program.GetGlobalDiagnostics(callerContext)
+	return parts, true
 }
 
 // typesPlan is what types reuse decides before anything is checked: the project files whose shape fingerprint
@@ -682,6 +709,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		return Result{}, fmt.Errorf("nothing to run: no rules were given for %d files", len(files))
 	}
 
+	graph.walked.Store(true)
 	workers := min(graph.Workers(), len(files))
 
 	// Built once per walk, read by every worker. Nil when no registry was supplied.
@@ -1129,6 +1157,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			if firstPasses != nil {
 				for _, pass := range firstPasses[worker] {
 					graph.FusedCheck.checkFile(callerContext, graph, pass.sourceFile, pass.checkerFile)
+				}
+				if homeFiles[worker] != nil {
+					graph.FusedCheck.captureGlobals(callerContext, graph, homeFiles[worker])
 				}
 			}
 

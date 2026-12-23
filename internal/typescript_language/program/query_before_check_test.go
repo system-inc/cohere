@@ -85,7 +85,7 @@ func TestARuleQuestionThatRaisesAnErrorNeverReachesTheTypeVerdict(test *testing.
 	// The control: rules first, then the check, which is what reading a checker the rules asked does.
 	afterRules := build()
 	walk(afterRules)
-	if !containsCode(afterRules.AllDiagnosticParts(backgroundContext).All(), 2749) {
+	if !containsCode(afterRules.Program.GetSemanticDiagnostics(backgroundContext, nil), 2749) {
 		test.Fatal("control: the rule's question wrote no TS2749 into a check after it, so the cases below prove " +
 			"nothing")
 	}
@@ -135,6 +135,159 @@ func TestARuleQuestionThatRaisesAnErrorNeverReachesTheTypeVerdict(test *testing.
 	requireVerdict("a check that replays", editedNoRules, replayed)
 	if replayingReuse.Replayed() == 0 {
 		test.Error("nothing replayed, so the reusing check checked every file after all")
+	}
+}
+
+// A rule's question that raises an error with no file, TS2589 in a declaration file nothing checks, never reaches the
+// verdict or stops the next run's replay, and a project's own errors with no file are reported with rules or without
+// (#cwa99jn). Each is the same on one checker and on several, and in a walk of one file, which leaves checkers no
+// worker walks on.
+func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test *testing.T) {
+	test.Parallel()
+	backgroundContext := context.Background()
+	deep := map[string]string{
+		"tsconfig.json": strings.Replace(
+			minimalConfiguration, `"noEmit": true`, `"noEmit": true, "skipLibCheck": true`, 1),
+		"deep.d.ts": "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
+			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\nexport declare const deep: Deep<5000>;\n",
+		"main.ts": "import type { Deep } from './deep';\nexport const main: Deep<1> = [0];\n",
+		"wide.ts": "export const wide = 1;\n",
+		"more.ts": "export const more = 1;\n",
+	}
+	missing := map[string]string{
+		"tsconfig.json": strings.Replace(minimalConfiguration, `"noEmit": true`, `"noEmit": true, "noLib": true`, 1),
+		"deep.d.ts":     deep["deep.d.ts"],
+		"main.ts":       deep["main.ts"],
+		"wide.ts":       deep["wide.ts"],
+		"more.ts":       deep["more.ts"],
+	}
+	// Every global type but the generators', which only the checker of the one file with a generator asks for.
+	generator := map[string]string{
+		"tsconfig.json": missing["tsconfig.json"],
+		"library.d.ts": "interface Array<Element> { length: number; [index: number]: Element }\n" +
+			"interface Boolean {}\ninterface Function {}\ninterface CallableFunction {}\ninterface NewableFunction {}\n" +
+			"interface IArguments {}\ninterface Number {}\ninterface Object {}\ninterface RegExp {}\ninterface String {}\n",
+		"wide.ts": "export function* wide() { yield 1; }\n",
+		"main.ts": "export const main = 1;\n",
+		"more.ts": "export const more = 1;\n",
+		"last.ts": "export const last = 1;\n",
+	}
+	for _, row := range []struct {
+		name     string
+		files    map[string]string
+		checkers int
+		walks    int
+		own      int32
+	}{
+		{"a global type missed only on a checker no rule asks", generator, 4, 1, 2318},
+		{"a clean project on one checker", deep, 1, 3, 0},
+		{"a clean project on several", deep, 4, 3, 0},
+		{"a clean project, one file walked", deep, 4, 1, 0},
+		{"a project missing its global types", missing, 1, 3, 2318},
+		{"a project missing its global types, one file walked", missing, 4, 1, 2318},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeProject(test, row.files)
+			build := func() *program.Graph {
+				test.Helper()
+				graph, buildError := program.Build(program.Options{
+					ConfigurationFileName: "tsconfig.json", CurrentDirectory: root, Checkers: row.checkers,
+				})
+				if buildError != nil {
+					test.Fatalf("building: %v", buildError)
+				}
+				return graph
+			}
+			noRules := build().AllDiagnosticParts(backgroundContext)
+			if containsCode(noRules.Global, 2589) || (row.own != 0) != containsCode(noRules.Global, row.own) {
+				test.Fatalf("the fixture's own errors with no file should be TS%d alone, got %v", row.own,
+					renderedFully(noRules.Global))
+			}
+			fused := build()
+			fused.FusedCheck = program.NewFusedCheck()
+			// Beside wide.ts's checker, so that where one file is walked, wide.ts sits on a checker no worker walks on.
+			wide := ownerOf(fused, fileNamed(test, fused, "wide.ts"))
+			var walked []*ast.SourceFile
+			for _, sourceFile := range fused.ProjectFiles() {
+				if len(walked) < row.walks && (row.walks > 1 || ownerOf(fused, sourceFile) != wide) {
+					walked = append(walked, sourceFile)
+				}
+			}
+			if len(walked) != row.walks {
+				test.Fatalf("%d files to walk, not %d: every file shares wide.ts's checker", len(walked), row.walks)
+			}
+			rules := rule_testing.EntriesOf(test, deepQuestionRule())
+			if _, walkError := fused.Walk(backgroundContext, walked, rules); walkError != nil {
+				test.Fatalf("walk: %v", walkError)
+			}
+			if row.own == 0 && !containsCode(fused.Program.GetGlobalDiagnostics(backgroundContext), 2589) {
+				test.Fatal("control: the rule's question left no TS2589 in a checker, so nothing below is proven")
+			}
+			parts := fused.FusedCheck.DiagnosticParts(backgroundContext, fused)
+			if !slices.Equal(renderedFully(noRules.Global), renderedFully(parts.Global)) {
+				test.Errorf("the errors with no file moved with the rule's question\n--- no rules\n%v\n"+
+					"--- with the rule\n%v", renderedFully(noRules.Global), renderedFully(parts.Global))
+			}
+			if parts.GlobalsClean() != (row.own == 0) {
+				test.Errorf("the check says its errors with no file are clean: %v", parts.GlobalsClean())
+			}
+		})
+	}
+}
+
+// A check made after a graph's rules ran is refused, so a phase put in that order fails its first test.
+func TestACheckAfterTheRulesIsRefused(test *testing.T) {
+	test.Parallel()
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration, "main.ts": "export const main = 1;\n",
+	})
+	graph, buildError := program.Build(program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: root})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	rules := rule_testing.EntriesOf(test, deepQuestionRule())
+	if _, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules); walkError != nil {
+		test.Fatal(walkError)
+	}
+	for name, check := range map[string]func(){
+		"every file": func() { graph.AllDiagnosticParts(context.Background()) },
+		"one file":   func() { graph.Diagnostics(context.Background(), graph.ProjectFiles()[0]) },
+	} {
+		refused := func() (refused bool) {
+			defer func() { refused = recover() != nil }()
+			check()
+			return false
+		}()
+		if !refused {
+			test.Errorf("a check of %s after the rules was not refused", name)
+		}
+	}
+}
+
+// deepQuestionRule asks the checker for the type of every variable a declaration file named deep.d.ts declares, which
+// nothing checks, with no node being checked, so an error it raises belongs to no file.
+func deepQuestionRule() rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:             "fixture/deep-question",
+		NeedsTypeChecker: true,
+		ProgramReads:     rule.ReadsOtherFiles,
+		Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+			for _, sourceFile := range ruleContext.Program.SourceFiles() {
+				if filepath.Base(sourceFile.FileName().AsString()) != "deep.d.ts" {
+					continue
+				}
+				var visit func(node *ast.Node) bool
+				visit = func(node *ast.Node) bool {
+					if node.Kind == ast.KindVariableDeclaration {
+						checker.CheckerGetTypeFromTypeNode(ruleContext.TypeChecker, node.Type())
+					}
+					return node.ForEachChild(visit)
+				}
+				sourceFile.AsNode().ForEachChild(visit)
+			}
+			return nil
+		},
 	}
 }
 
