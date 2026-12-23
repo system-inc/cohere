@@ -1,6 +1,9 @@
 package rules
 
-import "maps"
+import (
+	"maps"
+	"strings"
+)
 
 // The files the entry rules' rows share: nexus's Enter modules, each where the configuration's `paths` map its name, an
 // entry that enters first and one that does not, and an Enter module's text beside the module it enters through.
@@ -43,6 +46,20 @@ func withEnterModule(files map[string]string) map[string]string {
 
 // nexusEntryFingerprintRows are the rows of nexus's derived rules that judge which files a program starts from.
 var nexusEntryFingerprintRows = []fingerprintRow{
+	// The finding is there on both sides of the edit under one message, with a fix only once the file is a module.
+	{
+		rule: "nexus/correctness-require-environment-entered-first",
+		data: "the package.json that makes a file with no import a module, which decides the fix",
+		files: map[string]string{
+			"tsconfig.json": strings.NewReplacer(`"ESNext"`, `"NodeNext"`, `"bundler"`, `"NodeNext"`,
+				`"force"`, `"auto"`).Replace(fingerprintRowConfiguration),
+			"package.json":           `{ "name": "fixture" }`,
+			fingerprintRowEnterBuild: "export {};\n",
+		},
+		judged: "app/layout.tsx",
+		source: "const Entry = 1;\nvoid Entry;\n",
+		edit:   writing("package.json", `{ "name": "fixture", "type": "module" }`),
+	},
 	{
 		rule: "nexus/correctness-no-enter-module-outside-entry",
 		data: "a barrel between Environment.ts and the entering function",
