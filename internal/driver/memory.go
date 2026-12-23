@@ -61,6 +61,10 @@ func ApplyMemoryPolicy() {
 // memoryCollecting is whether a `--stdin-files` batch turned the collector on (collectForManyRecords).
 var memoryCollecting atomic.Bool
 
+// memoryCeilingLifted is whether this process outgrew its ceiling and was handed to Go's own collector
+// (memoryPolicy.choose), as its last collection left it.
+var memoryCeilingLifted atomic.Bool
+
 // collectForManyRecords turns the collector on, at batchCollectorPercent, for a process that answers many records, and
 // only where cohere's own memory policy turned it off (ApplyMemoryPolicy): collection off buys nothing only while a
 // process dies seconds after it starts, and a batch lives for every record. Measured on #g6fdvd4's 27 files: 5.1 GB
@@ -83,6 +87,7 @@ func memoryLine() string {
 	}
 	policy := activeMemoryPolicy
 	policy.collecting = memoryCollecting.Load()
+	policy.lifted = memoryCeilingLifted.Load()
 	return policy.line()
 }
 

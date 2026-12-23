@@ -280,6 +280,7 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 		pipeline.duplicates = pipeline.duplicatesReport(result)
 	}
 	record.ElapsedMilliseconds = int(elapsed.Milliseconds())
+	record.MemoryLimitRaisedTo = raisedMemoryLimit(pipeline.memory, currentMemoryLimit())
 	// Every load of the run has ended, the builds' too, so every go command a load started is counted.
 	record.ChildProcessesAfterLoadNamed = pipeline.described.children.Late()
 	record.ChildProcessesAfterLoad = len(record.ChildProcessesAfterLoadNamed)
