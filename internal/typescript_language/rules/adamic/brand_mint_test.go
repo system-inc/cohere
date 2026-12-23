@@ -50,6 +50,7 @@ func runAdamicIn[Options any](
 ) rule_testing.Result {
 	test.Helper()
 	expectSteadyParts(test, subject.Name, files, adamicConfiguration)
+	expectKeptFindings(test, subject.Name, files, adamicConfiguration)
 	return rule_testing.RunTypedFilesWithSetup(test, subject, files, under, writeAdamicSupport(test))
 }
 

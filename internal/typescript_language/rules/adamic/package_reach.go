@@ -9,10 +9,10 @@ import (
 )
 
 // packageReach is a file's judgment of which types an installed package's class can reach inside its package's own
-// bodies, for adamic/no-prototype-member-copy's step 2: the file's checker and program, through its copies, and each
-// installed package's directory, read once for the file.
+// bodies, for adamic/no-prototype-member-copy's step 2: the program, and each installed package's directory, read once
+// for the file.
 type packageReach struct {
-	copies      *prototypeMemberCopies
+	program     rule.Program
 	directories map[string][]string
 }
 
@@ -25,17 +25,19 @@ type packageReach struct {
  * the program takes such a value from the package, or carries one there (flowAdmissions). A default library's generic
  * type is read through to its type arguments, so `Omit<Failure, 'type'>` is declared where Failure is. A class the
  * default library declares can name only the default library's types. A type of the program's own can't be named by
- * any package. classFile is the file that declares the class.
+ * any package.
+ *
+ * names is the judged file's, and classFile the file that declares the class.
  */
-func (reach *packageReach) namesType(classFile *ast.SourceFile, part *checker.Type) bool {
-	program := reach.copies.program
+func (reach *packageReach) namesType(names *flowTypeNames, classFile *ast.SourceFile, part *checker.Type) bool {
+	program := reach.program
 	classPackage, classDirectory, installed := rule.InstalledPackageOf(program, classFile)
 	classIsLibrary := rule.IsSourceFileDefaultLibrary(program, classFile)
 	if !installed && !classIsLibrary {
 		return false
 	}
 	var closure packageClosure
-	for _, declaration := range reach.copies.names.declarationsOf(part) {
+	for _, declaration := range names.declarationsOf(part) {
 		file := ast.GetSourceFileOfNode(declaration)
 		if rule.IsSourceFileDefaultLibrary(program, file) {
 			if classIsLibrary {
@@ -65,7 +67,7 @@ func (reach *packageReach) namesType(classFile *ast.SourceFile, part *checker.Ty
 // way can't be read. A dependency is looked for where the compiler loaded a file of it from. One installed twice may be
 // either copy, so what each depends on counts, which leaves the answer to no order the files loaded in.
 func (reach *packageReach) dependencyClosure(name string, directory string) (map[string]bool, bool) {
-	program := reach.copies.program
+	program := reach.program
 	directories := reach.installedDirectories()
 	reachable := map[string]bool{name: true, strings.TrimPrefix(name, "@types/"): true}
 	queue := []string{directory}
@@ -93,7 +95,7 @@ func (reach *packageReach) dependencyClosure(name string, directory string) (map
 // manifests of (prototypeMemberCopyFingerprint), so none is read unhashed.
 func (reach *packageReach) installedDirectories() map[string][]string {
 	if reach.directories == nil {
-		reach.directories = rule.InstalledPackageDirectories(reach.copies.program)
+		reach.directories = rule.InstalledPackageDirectories(reach.program)
 	}
 	return reach.directories
 }
@@ -102,7 +104,7 @@ func (reach *packageReach) installedDirectories() map[string][]string {
 // whose manifest then can't be read.
 func (reach *packageReach) directoryOf(from flowPackage) string {
 	for _, directory := range reach.installedDirectories()[from.name] {
-		if rule.FingerprintPath(reach.copies.program, directory) == from.directory {
+		if rule.FingerprintPath(reach.program, directory) == from.directory {
 			return directory
 		}
 	}

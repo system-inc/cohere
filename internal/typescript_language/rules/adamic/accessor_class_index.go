@@ -9,7 +9,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 )
 
 /*
@@ -219,30 +218,12 @@ func classInstanceAtConstraints(typeChecker *checker.Checker, class *ast.Node) *
 
 /*
  * prototypeMemberCopyFingerprint is adamic/no-prototype-member-copy's program fingerprint, what a copy's verdict reads
- * beyond its file's import closure. Which classes hold an accessor is read from every declaration file and source
- * file; whether a value of one reaches a type, from every site in every source file of the program's own
- * (flowAdmissionsOf); whether a function's parameter or a record is plain, from every reference to it, in any file
- * (referencesTo); and whether a package can name a type, from the package.json of each installed package the program
- * loads a file from (packageReach). So it holds every file but the default library's, each by name, text and what its
- * imports resolved to (import_closure.Fingerprint), and each installed package's manifest by its directory and text
- * (rule.InstalledPackageManifestsFingerprint): any edit to a file, a site in a file no copy imports among them, moves
- * it, and so does an import that starts to resolve elsewhere with no file's text changed. An unchanged program replays.
- * The closure's hash holds the order the files load in too, which no verdict follows (sortByPath). The
- * default library is in every findings key already. The rule takes no options, so none reach it.
+ * that neither its file's import closure nor its questions hold: the package.json of each installed package the program
+ * loads a file from, by its directory and text, which says whether a package can name a type (packageReach). What the
+ * rest of the program says, which classes hold an accessor, where their values are carried and how a function is used,
+ * a judged file asks of the index, and its findings replay while the answers are the same (copyQuestions). The rule
+ * takes no options, so none reach it.
  */
 func prototypeMemberCopyFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	files := []*ast.SourceFile{}
-	for _, file := range program.SourceFiles() {
-		if !rule.IsSourceFileDefaultLibrary(program, file) {
-			files = append(files, file)
-		}
-	}
-	hash := sha256.New()
-	closure := import_closure.Fingerprint(program, files)
-	hash.Write(closure[:])
-	manifests := rule.InstalledPackageManifestsFingerprint(program)
-	hash.Write(manifests[:])
-	var fingerprint [sha256.Size]byte
-	copy(fingerprint[:], hash.Sum(nil))
-	return fingerprint
+	return rule.InstalledPackageManifestsFingerprint(program)
 }

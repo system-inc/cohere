@@ -45,16 +45,16 @@ import (
  * type parameter in its arguments joins every instantiation: a value that reaches any of them reaches it, and one that
  * reaches it reaches them all (flowReached). A type with no declaration, as a tuple is, is named by what it holds.
  *
- * The index is made the first time a copy whose origin isn't plain has a source type with a data member, since which
- * classes hold an accessor of that name is every file's to say. So a program with no such copy never makes it, and one
- * with a single such copy reads every file, though no class of it holds an accessor and nothing can be reported. Each
- * file is read by the checker that owns it, on the worker walking that checker's files, and a copy that asks waits
- * until all are read (rule.Context.ReadEachFile), so no file is checked a second time for the index. Each file is
- * walked from the top as the checker's own check does: each call's and each JSX element's signature is asked before its arguments, and a function or class written
- * in place is never asked, so no context-sensitive argument is typed before inference. A site whose slot names no type
- * carries no road, so its value is asked about only where a narrowing may show. No contextual type is asked at all
- * (flowSlotOf), and a query reads only the index, never a checker. Each class's reach is walked when first asked
- * about, and kept.
+ * The index is made at the first question any file asks of it (copyIndexOf): how a function is used, or which classes
+ * hold an accessor of a data member's name, which is every file's to say. So a program in which none asks never makes
+ * it, and one with a single copy that does needs every file's part, though no class of it holds an accessor and nothing
+ * can be reported. Each file that has to be read is read by the checker that owns it, on the worker walking that
+ * checker's files, and a copy that asks waits until all are read (rule.Context.ReadEachFile), so no file is checked a
+ * second time for the index. Each file is walked from the top as the checker's own check does: each call's and each JSX
+ * element's signature is asked before its arguments, and a function or class written in place is never asked, so no
+ * context-sensitive argument is typed before inference. A site whose slot names no type carries no road, so its value is
+ * asked about only where a narrowing may show. No contextual type is asked at all (flowSlotOf), and a query reads only
+ * the index, never a checker. Each class's reach is walked when first asked about, and kept.
  *
  * It is read through checkers, not from declarations alone, because what a site carries is its value's type, which
  * a call's result, an unannotated binding's inferred type or a narrowing gives, and no declaration says; an index of
@@ -67,6 +67,8 @@ type flowAdmissions struct {
 	// classes is, for each accessor's name (accessorMemberName), the classes whose instances hold an accessor of that
 	// name, by their files' paths and then the order they are written in (sortByPath).
 	classes map[string][]accessorClass
+	// named is each of those classes by its own name.
+	named map[string]accessorClass
 	// declarations finds each class's declaration, nil until the index is a program's.
 	declarations *classDeclarations
 
@@ -119,7 +121,7 @@ func (admissions *flowAdmissions) admits(class accessorClass, keys []flowKey, pa
 // dependencies can't be read may depend on any, so it fails closed.
 func (admissions *flowAdmissions) handedOver(class accessorClass, packages *packageReach) []flowKey {
 	classPackage, _, installed := rule.InstalledPackageOf(
-		packages.copies.program, admissions.declarations.files[class.file])
+		packages.program, admissions.declarations.files[class.file])
 	if !installed {
 		return nil
 	}
