@@ -183,6 +183,7 @@ func stdinProposals(
 	if walkError != nil {
 		return nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
 	}
+	typed := typedRules(rules)
 	var firstPass []edit.Proposal
 	for _, diagnostic := range walk.Diagnostics {
 		if diagnostic.SourceFile == nil ||
@@ -190,7 +191,11 @@ func stdinProposals(
 			diagnostic.SourceFile.FileName().AsString() != normalized {
 			continue
 		}
-		firstPass = append(firstPass, edit.Proposal{RuleName: diagnostic.RuleName, Fixes: diagnostic.Fixes})
+		firstPass = append(firstPass, edit.Proposal{
+			RuleName:  diagnostic.RuleName,
+			Fixes:     diagnostic.Fixes,
+			AskedOnce: typed[diagnostic.RuleName],
+		})
 	}
 
 	relint := newRelinter(graph, rules).proposals

@@ -57,6 +57,11 @@ type Proposal struct {
 	// otherwise take offsets into bytes that are no longer there, and a stale fix that still parses is
 	// written as wrong code.
 	MeasuredOn Digest
+
+	// AskedOnce is whether the rule can't be asked again about the text a pass leaves: it needs the type checker, say,
+	// and no program holds that text. Where two repairs want the same bytes this one lands, since the other's rule is
+	// asked again on the next pass and this one's would wait for another run (#etfvdq9).
+	AskedOnce bool
 }
 
 // Digest is the sha256 of a text a proposal was measured against. The zero Digest is no claim.
@@ -97,9 +102,9 @@ type Rejection struct {
 // Reasons a proposal is rejected. Stated as constants because they are read by tests and printed
 // in reports, and a reason that drifts between the two stops being checkable.
 const (
-	// ReasonOverlap says "another fix" rather than "another rule" because resolveOverlaps is purely
-	// positional: it looks at the spans already claimed and never at who proposed them. Two findings of
-	// one rule can collide, so the winner can be the same rule as the loser, and saying "another rule"
+	// ReasonOverlap says "another fix" rather than "another rule" because resolveOverlaps looks at the spans already
+	// claimed and at whether a rule can be asked again (Proposal.AskedOnce), and never at which rule proposed them. Two
+	// findings of one rule can collide, so the winner can be the same rule as the loser, and saying "another rule"
 	// would send a reader hunting for a second rule that does not exist. ConflictsWith carries the
 	// accurate answer either way.
 	//
@@ -166,12 +171,17 @@ func inOrder(fixes []rule.Fix) []rule.Fix {
 
 // resolveOverlaps decides which proposals may be applied together.
 //
-// The rule is deterministic and stated rather than emergent: sort by where each proposal's first edit starts, then by
-// where it ends, then by rule name, and keep a proposal only if none of its edits collides with one already kept
-// (claimedSpan.collidesWith). Everything else is refused with the winner named. A proposal is kept or refused whole,
-// so when one of its edits loses, the others give up their bytes too and the next pass asks for it again.
+// The rule is deterministic and stated rather than emergent: take the proposals whose rule can be asked only once first
+// (Proposal.AskedOnce), then sort by where each proposal's first edit starts, then by where it ends, then by rule name,
+// and keep a proposal only if none of its edits collides with one already kept (claimedSpan.collidesWith). Everything
+// else is refused with the winner named. A proposal is kept or refused whole, so when one of its edits loses, the
+// others give up their bytes too and the next pass asks for it again.
 //
-// Determinism is the whole requirement. Two rules fighting over the same bytes is a real
+// A rule that can be asked again loses nothing by waiting, since the next pass asks it about the text the other left.
+// One asked only once loses the whole run, and the file needs another `--fix`. By position alone the rule that
+// organizes a file's imports, whose edit is the whole section, takes the bytes of every typed repair inside it.
+//
+// Past that, determinism is the whole requirement. Two rules fighting over the same bytes is a real
 // disagreement about what the code should say, and no ordering resolves it correctly. But an
 // ordering that varies run to run turns one disagreement into a file that changes shape depending
 // on map iteration order, which is far worse than picking the earlier one and saying so. The
@@ -193,11 +203,13 @@ func resolveOverlaps(proposals []Proposal) Plan {
 		ordered = append(ordered, proposal)
 	}
 	slices.SortStableFunc(ordered, func(left Proposal, right Proposal) int {
-		return cmp.Or(
-			cmp.Compare(left.Fixes[0].Range.Pos(), right.Fixes[0].Range.Pos()),
-			cmp.Compare(left.Fixes[0].Range.End(), right.Fixes[0].Range.End()),
-			cmp.Compare(left.RuleName, right.RuleName),
-		)
+		if left.AskedOnce != right.AskedOnce {
+			if left.AskedOnce {
+				return -1
+			}
+			return 1
+		}
+		return byPosition(left, right)
 	})
 
 	plan := Plan{}
@@ -219,7 +231,18 @@ func resolveOverlaps(proposals []Proposal) Plan {
 			claimed = slices.Insert(claimed, placeAmong(claimed, span), span)
 		}
 	}
+	slices.SortStableFunc(plan.Applied, byPosition)
 	return plan
+}
+
+// byPosition orders two proposals, each with its edits in order, by where the first edit starts, then by where it ends,
+// then by rule name.
+func byPosition(left Proposal, right Proposal) int {
+	return cmp.Or(
+		cmp.Compare(left.Fixes[0].Range.Pos(), right.Fixes[0].Range.Pos()),
+		cmp.Compare(left.Fixes[0].Range.End(), right.Fixes[0].Range.End()),
+		cmp.Compare(left.RuleName, right.RuleName),
+	)
 }
 
 // placeAmong is where span belongs in claimed, which is in order: after every span not after it.

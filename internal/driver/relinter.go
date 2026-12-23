@@ -42,6 +42,18 @@ func newRelinter(graph *program.Graph, rules []rule.Entry) *relinter {
 	return &relinter{graph: graph, rules: rules, selections: map[*settings.ResolutionIdentity]relintSelection{}}
 }
 
+// typedRules is the name of each of rules that needs the type checker, which a relint can't ask, so its repairs have
+// the first pass alone (edit.Proposal's AskedOnce).
+func typedRules(rules []rule.Entry) map[string]bool {
+	typed := map[string]bool{}
+	for _, subject := range rules {
+		if subject.NeedsTypeChecker {
+			typed[subject.Name] = true
+		}
+	}
+	return typed
+}
+
 // selectionFor is the rules to run over a file that resolved as resolution, made once for each distinct one and kept
 // for later files that resolve the same way.
 func (asked *relinter) selectionFor(fileName string, resolution settings.Resolved) (relintSelection, error) {

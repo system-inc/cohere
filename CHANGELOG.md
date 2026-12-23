@@ -51,6 +51,11 @@ blame, by building the program again with some left out, and holds only that one
 few that only bring the error together (#2srp9gn). Every other fix lands, and each finding held back says `not fixed`
 and the error. `--no-fix` asks the same, so it names no change that `--fix` won't make.
 
+One `cohere --fix` lands more of what its rules ask for (#etfvdq9). When two fixes want the same lines, one waits, and a
+rule that reads types can be asked only once in a run, so when it was the one to wait, its fix waited for the next
+`--fix`. A type-aware fix now goes first, and the other lands right after it in the same run. The commonest case was
+`consistent-type-imports`, which lost its lines whenever the file's imports were also reordered.
+
 A Go file's generated marker is read from what an editor saves, not from the file still on disk (#vam74sb). Deleting a
 `// Code generated ... DO NOT EDIT.` line and saving through `cohere --fix --stdin-filepath` left later runs saying the
 file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong
