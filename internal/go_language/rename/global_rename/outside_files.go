@@ -35,7 +35,7 @@ type outsideFiles struct {
 	directed map[string]string
 	// symbols holds each symbol a directive or assembly names, in the files the load holds too, by every word of it.
 	symbols map[string][]symbolUse
-	// links holds, by a Go file's real path, each link under the root that leads to it.
+	// links holds, by the real path of a Go file or a folder, each link under the root that leads to it.
 	links map[string][]string
 	// unread is the first folder or file under the root that could not be read, with why, or "".
 	unread string

@@ -126,8 +126,10 @@ func (renaming *renaming) linkedRefusal(candidate *candidate) string {
 
 // wantedElsewhereRefusal is why a file the host does not build keeps a candidate's name, or takes its new one, or "",
 // where neither its text nor its types say so. An interface there may be asserted of a value that has the method, which
-// compiles whether or not it does, so a rename makes one stop matching, or start. And a file no platform builds may
-// hold the new name with another meaning, in the candidate's own package; platformRefusal asks that of the rest.
+// compiles whether or not it does, so a rename makes one stop matching, or start. A struct there that embeds two types
+// gives the nearer of two methods of one name, so a rename puts one in place of another, which nothing need spell. And
+// a file no platform builds may hold the new name with another meaning: in the candidate's own package, in one that has
+// the package's names among its own, or of an exported method anywhere. A platform's proof answers that for the rest.
 func (renaming *renaming) wantedElsewhereRefusal(candidate *candidate) string {
 	outside := renaming.outside
 	own := seerKey(filepath.Dir(candidate.Position.Filename), candidate.object.Pkg().Name())
@@ -135,22 +137,29 @@ func (renaming *renaming) wantedElsewhereRefusal(candidate *candidate) string {
 		file := outside.files[relative]
 		isOwn := seerKey(file.directory, file.packageName) == own
 		if candidate.Kind == KindMethod && (isOwn || token.IsExported(candidate.OldName)) {
+			if file.isJoining {
+				return fmt.Sprintf("a struct in %s, %s, embeds more than one type, and may give this method in "+
+					"place of another named %s", relative, file.why, candidate.NewName)
+			}
 			for _, name := range []string{candidate.OldName, candidate.NewName} {
 				if file.wanted[name] {
 					return fmt.Sprintf("an interface in %s, %s, names %s", relative, file.why, name)
 				}
 			}
 		}
-		if isOwn && !renaming.platforms.resolves(relative) && file.spellings[candidate.NewName] > 0 {
-			return fmt.Sprintf("the new name appears in %s, a file of its own package %s", relative, file.why)
+		isSeen := isOwn || file.dotImports[candidate.Key.PackagePath] ||
+			candidate.Kind == KindMethod && token.IsExported(candidate.OldName)
+		if isSeen && !renaming.platforms.resolves(relative) && file.spellings[candidate.NewName] > 0 {
+			return fmt.Sprintf("the new name appears in %s, %s", relative, file.why)
 		}
 	}
 	return ""
 }
 
-// sharedFileRefusal is why a file under more than one name keeps a candidate's name, or "". A link to a Go file is a
-// file of its own to every load, in another package perhaps, while a write through either name changes both, so a
-// rename proved for one is made in the other unproved.
+// sharedFileRefusal is why a file under more than one name, its own or a folder's above it, keeps a candidate's name,
+// or "". A link to a Go file is a file of its own to every load, in another package perhaps, and one to a folder is a
+// package of its own to what imports it by that path, while a write through either name changes both. So a rename
+// proved for one is made in the other unproved.
 func (renaming *renaming) sharedFileRefusal(key Key) string {
 	if len(renaming.outside.links) == 0 {
 		return ""
@@ -160,9 +169,16 @@ func (renaming *renaming) sharedFileRefusal(key Key) string {
 		if resolveError != nil {
 			return renaming.relative(site.filename) + " could not be followed: " + resolveError.Error()
 		}
-		if links := renaming.outside.links[target]; len(links) > 0 {
-			names := append([]string{renaming.relative(target)}, links...)
-			return strings.Join(names, " and ") + " are one file, so a write to one changes the other"
+		what := "file"
+		for shared := target; ; shared = filepath.Dir(shared) {
+			if links := renaming.outside.links[shared]; len(links) > 0 {
+				names := append([]string{renaming.relative(shared)}, links...)
+				return strings.Join(names, " and ") + " are one " + what + ", so a write to one changes the other"
+			}
+			if shared == filepath.Dir(shared) {
+				break
+			}
+			what = "folder"
 		}
 	}
 	return ""

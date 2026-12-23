@@ -1,6 +1,7 @@
 package global_rename
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -252,6 +253,102 @@ func TestAssemblyNamesTheParametersItReads(test *testing.T) {
 		target{PackageSuffix: "internal/a", Name: "other", Kind: KindVariable, NewName: "second"}), Options{})
 	requireAccepted(test, result, 1)
 	requireRefused(test, result, "src", "outside the load")
+}
+
+// What a file behind a tag makes of an exported name is its own. With the package's names among its own, by a dot
+// import, a declaration there can already have the new one, and a type that embeds ours gives a method of the new name
+// in place of one deeper in it, saying nothing.
+func TestAFileOfAnotherPackageBehindATagKeepsTheNewName(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		file string
+		// reason is what the refusal says, where it is not that the new name appears there.
+		reason     string
+		isMethod   bool
+		isPlatform bool
+		isAccepted bool
+	}{
+		"declared beside a dot import": {
+			file: "import . \"fixture/internal/a\"\n\nfunc SourceName() int { return New() }\n",
+		},
+		"declared beside an import": {
+			file:       "import \"fixture/internal/a\"\n\nfunc SourceName() int { return a.New() }\n",
+			isAccepted: true,
+		},
+		"called of a type that has ours and a deeper one": {
+			isMethod: true, file: "import \"fixture/internal/a\"\n\nfunc use(both a.Both) { both.SourceCall() }\n",
+		},
+		"given by a type deeper than ours, which the file never says": {
+			file:     "import \"fixture/internal/a\"\n\ntype outer struct {\n\ta.Record\n\ta.Middle\n}\n",
+			isMethod: true, reason: "a struct in internal/b/extra.go, which //go:build extra",
+		},
+		"the same, in a file another platform builds": {
+			file:     "import \"fixture/internal/a\"\n\ntype outer struct {\n\ta.Record\n\ta.Middle\n}\n",
+			isMethod: true, isPlatform: true,
+			reason: "a struct in internal/b/extra_plan9.go, which this platform",
+		},
+		"embedding ours alone": {
+			file:     "import \"fixture/internal/a\"\n\ntype outer struct {\n\ta.Record\n\tother a.Middle\n}\n",
+			isMethod: true, isAccepted: true,
+		},
+	} {
+		extra, tag := "internal/b/extra.go", "//go:build extra\n\n"
+		if row.isPlatform {
+			extra, tag = "internal/b/extra_plan9.go", ""
+		}
+		loaded := newFixture(test, map[string]string{
+			"internal/a/a.go": "package a\n\nfunc SrcName() int { return 1 }\n\n" +
+				"func New() int { return SrcName() }\n\n" +
+				"type Record struct{}\n\nfunc (Record) SrcCall() {}\n\nvar _ = Record.SrcCall\n\n" +
+				"type deep struct{}\n\nfunc (deep) SourceCall() {}\n\ntype Middle struct{ deep }\n\n" +
+				"type Both struct {\n\tRecord\n\tMiddle\n}\n",
+			"internal/b/b.go": "package b\n",
+			extra:             tag + "package b\n\n" + row.file,
+		}).load(test)
+		wanted := target{PackageSuffix: "internal/a", Name: "SrcName", Kind: KindFunction, NewName: "SourceName"}
+		if row.isMethod {
+			wanted = target{PackageSuffix: "internal/a", Name: "SrcCall", Kind: KindMethod, NewName: "SourceCall"}
+		}
+		result := Plan(loaded, propose(test, loaded, wanted), Options{})
+		if row.isAccepted {
+			requireAccepted(test, result, 1)
+			continue
+		}
+		want := cmp.Or(row.reason, "the new name appears in internal/b/extra.go")
+		if len(result.Rejections) != 1 || !strings.Contains(result.Rejections[0].Reason, want) {
+			test.Errorf("%s: %+v, want it refused as %q", name, result, want)
+		}
+	}
+}
+
+// A folder reached by a link is a package of its own to what imports it by that path, and its files are the same ones.
+// One that is a link to nothing of ours refuses nothing.
+func TestARenameInOneFolderUnderTwoNamesIsRefused(test *testing.T) {
+	test.Parallel()
+	fixture := newFixture(test, map[string]string{
+		"internal/a/a.go":       "package a\n\nfunc SrcName() int { return 1 }\n\nvar _ = SrcName\n",
+		"internal/a/below/b.go": "package below\n\nvar srcBelow = 1\n\nfunc Below() int { return srcBelow }\n",
+		"internal/c/c.go":       "package c\n\nvar srcAlone = 1\n\nfunc Alone() int { return srcAlone }\n",
+		"notes/n.txt":           "",
+	})
+	for link, to := range map[string]string{"linked": "internal/a", "internal/c/notes": "../../notes"} {
+		if linkError := os.Symlink(to, filepath.Join(fixture.root, link)); linkError != nil {
+			test.Fatal(linkError)
+		}
+	}
+	loaded := fixture.load(test)
+	result := Plan(loaded, propose(test, loaded,
+		target{PackageSuffix: "internal/a", Name: "SrcName", Kind: KindFunction, NewName: "SourceName"},
+		target{PackageSuffix: "internal/a/below", Name: "srcBelow", Kind: KindVariable, NewName: "sourceBelow"},
+		target{PackageSuffix: "internal/c", Name: "srcAlone", Kind: KindVariable, NewName: "sourceAlone"}), Options{})
+	requireAccepted(test, result, 1)
+	requireRefused(test, result, "SrcName", "file")
+	requireRefused(test, result, "srcBelow", "file")
+	for _, rejection := range result.Rejections {
+		if !strings.Contains(rejection.Reason, "internal/a and linked are one folder") {
+			test.Errorf("%s refused as %q", rejection.OldName, rejection.Reason)
+		}
+	}
 }
 
 // A Go file reached by two names is two files to every load and one on disk, so a rename proved for one package would
