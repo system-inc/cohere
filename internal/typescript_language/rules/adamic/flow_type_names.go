@@ -3,14 +3,13 @@ package adamic
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // flowTypeDepth is how deep a type's union members, intersection members, constraints and type arguments are read.
@@ -35,6 +34,7 @@ type flowTypeNames struct {
 	program      rule.Program
 	declarations *declarationNames
 	keys         map[flowTypeAt]flowKey
+	structures   map[flowTypeAt]flowStructure
 	outer        map[*ast.Node][]*checker.Type
 }
 
@@ -51,6 +51,7 @@ func newFlowTypeNames(typeChecker *checker.Checker, program rule.Program) *flowT
 		program:      program,
 		declarations: declarationNamesOf(program),
 		keys:         map[flowTypeAt]flowKey{},
+		structures:   map[flowTypeAt]flowStructure{},
 		outer:        map[*ast.Node][]*checker.Type{},
 	}
 }
@@ -168,7 +169,7 @@ func (names *flowTypeNames) declarationsOf(valueType *checker.Type) []*ast.Node 
 }
 
 // keyOf names an object type read at depth: by its alias's declaration or its own symbol's with its type arguments,
-// and by its text when it has neither (printedType).
+// and by what it holds when it has neither (structureName).
 func (names *flowTypeNames) keyOf(object *checker.Type, depth int) flowKey {
 	at := flowTypeAt{valueType: object, depth: depth}
 	if key, known := names.keys[at]; known {
@@ -176,8 +177,8 @@ func (names *flowTypeNames) keyOf(object *checker.Type, depth int) flowKey {
 	}
 	symbol := flowTypeSymbol(object)
 	var key flowKey
-	if symbol == nil || len(symbol.Declarations()) == 0 {
-		key.text = names.printedType(object)
+	if isUndeclared(symbol) {
+		key.text = names.structureName(object, depth).text
 	} else {
 		key.declaration = names.declarations.ofSymbol(names.program, symbol)
 		text, settled := names.argumentNames(names.heldArguments(object), depth)
@@ -236,16 +237,19 @@ func (names *flowTypeNames) argumentName(argument *checker.Type, depth int) (str
 		}
 		return "(" + boundedFlowName(strings.Join(written, separator)) + ")", true
 	case argument.Flags()&checker.TypeFlagsObject != 0:
+		if isUndeclared(flowTypeSymbol(argument)) {
+			structure := names.structureName(argument, depth)
+			return structure.text, structure.settled
+		}
 		key := names.keyOf(argument, depth)
-		if key.open {
-			return "", false
-		}
-		if key.declaration == "" {
-			return key.text, true
-		}
-		return writtenFlowName(key.declaration, key.text), true
+		return writtenFlowName(key.declaration, key.text), !key.open
 	}
-	return names.printedType(argument), true
+	return names.unitName(argument), true
+}
+
+// isUndeclared is whether an object type of this symbol (flowTypeSymbol) has no declaration to be named by.
+func isUndeclared(symbol *ast.Symbol) bool {
+	return symbol == nil || len(symbol.Declarations()) == 0
 }
 
 // writtenFlowName writes a type by its declaration's name and its arguments.
@@ -253,26 +257,123 @@ func writtenFlowName(declaration string, arguments string) string {
 	return declaration + "<" + arguments + ">"
 }
 
-// printedModule is a module in a type as the compiler prints it, `typeof import("/repository/Shapes")`.
-var printedModule = regexp.MustCompile(`import\("([^"]*)"`)
-
-// printedType is a type as the compiler prints it, for a tuple, a literal and any other type no declaration names. The
-// compiler prints a module by its file's absolute path, and cuts a long type short by a length that counts it, so a
-// type that holds one is printed whole, each path as rule.FingerprintPath spells it.
-func (names *flowTypeNames) printedType(valueType *checker.Type) string {
-	printed := names.typeChecker.TypeToString(valueType)
-	if !strings.Contains(printed, `import("`) {
-		return printed
+/*
+ * structureName writes an object type no declaration names by what it holds, read at depth, and whether each part of it
+ * is settled. A part that isn't is written `_`, so two such types join where they differ in one alone, failing closed.
+ *
+ * Nothing here is the compiler's own text of a type. It prints a union of types with no name by the order the files
+ * declaring them loaded in, which another file's import can change, and cuts a long type short.
+ *
+ * Besides a tuple, the compiler makes such a type for a call's inference from a mapped type, a binding pattern and a
+ * decorator's context, an object of members with no signature, and for the global object, which is known by its name.
+ */
+func (names *flowTypeNames) structureName(object *checker.Type, depth int) flowStructure {
+	at := flowTypeAt{valueType: object, depth: depth}
+	if structure, known := names.structures[at]; known {
+		return structure
 	}
-	whole := names.typeChecker.TypeToStringEx(valueType, nil, checker.TypeFormatFlagsAllowUniqueESSymbolType|
-		checker.TypeFormatFlagsUseAliasDefinedOutsideCurrentScope|checker.TypeFormatFlagsNoTruncation, nil)
-	return printedModule.ReplaceAllStringFunc(whole, func(module string) string {
-		path := printedModule.FindStringSubmatch(module)[1]
-		if !tspath.PathIsAbsolute(path) {
-			return module
+	structure := flowStructure{text: "_"}
+	symbol := object.Symbol()
+	switch {
+	case checker.IsTupleType(object):
+		structure = names.tupleName(object, depth)
+	case symbol != nil && !strings.HasPrefix(symbol.Name(), ast.InternalSymbolNamePrefix):
+		structure = flowStructure{text: "typeof " + symbol.Name(), settled: true}
+	case object.ObjectFlags()&checker.ObjectFlagsAnonymous != 0:
+		structure = names.membersName(object, depth)
+	}
+	names.structures[at] = structure
+	return structure
+}
+
+// flowStructure is what an object type no declaration names is written as, and whether each part of it is settled.
+type flowStructure struct {
+	text    string
+	settled bool
+}
+
+// add writes one more part of the structure.
+func (structure *flowStructure) add(parts []string, before string, name string, settled bool, after string) []string {
+	if !settled {
+		name, structure.settled = "_", false
+	}
+	return append(parts, before+name+after)
+}
+
+// tupleName writes a tuple by its elements in their places, each with what makes it optional, a rest or a variadic one,
+// and whether the tuple is readonly. An element's label is left out, since the compiler lets a value of one tuple go
+// wherever one that differs in its labels alone does.
+func (names *flowTypeNames) tupleName(tuple *checker.Type, depth int) flowStructure {
+	target := tuple.TargetTupleType()
+	arguments := checker.CheckerGetTypeArguments(names.typeChecker, tuple)
+	structure := flowStructure{settled: true}
+	var elements []string
+	for index, flags := range target.ElementFlags() {
+		name, settled := names.argumentName(arguments[index], depth+1)
+		before, after := "", ""
+		switch {
+		case flags&checker.ElementFlagsOptional != 0:
+			after = "?"
+			// Under exactOptionalPropertyTypes a `?` alone lets no `undefined` in, and both are written `undefined`.
+			for part := range type_checking.UnionTypePartsSequence(arguments[index]) {
+				if part == names.typeChecker.GetUndefinedType() {
+					after = "?|undefined"
+				}
+			}
+		case flags&checker.ElementFlagsRest != 0:
+			before, after = "...", "[]"
+		case flags&checker.ElementFlagsVariadic != 0:
+			before = "..."
 		}
-		return `import("` + rule.FingerprintPath(names.program, path) + `"`
-	})
+		elements = structure.add(elements, before, name, settled, after)
+	}
+	structure.text = "[" + boundedFlowName(strings.Join(elements, ",")) + "]"
+	if target.IsReadonly() {
+		structure.text = "readonly " + structure.text
+	}
+	return structure
+}
+
+// membersName writes an object by its members and index signatures, in the order of what is written. Their types are
+// read no deeper than flowTypeDepth more, since each member of an inferred object is inferred when it is asked for.
+func (names *flowTypeNames) membersName(object *checker.Type, depth int) flowStructure {
+	depth = max(depth+1, flowNameDepth-flowTypeDepth)
+	structure := flowStructure{settled: true}
+	var members []string
+	for _, property := range names.typeChecker.GetPropertiesOfType(object) {
+		before := accessorMemberName(names.program, names.typeChecker, property)
+		if property.Flags()&ast.SymbolFlagsOptional != 0 {
+			before += "?"
+		}
+		if checker.CheckerIsReadonlySymbol(names.typeChecker, property) {
+			before = "readonly " + before
+		}
+		name, settled := names.argumentName(
+			checker.CheckerGetNonMissingTypeOfSymbol(names.typeChecker, property), depth)
+		members = structure.add(members, before+":", name, settled, "")
+	}
+	for _, index := range names.typeChecker.GetIndexInfosOfType(object) {
+		key, keySettled := names.argumentName(index.KeyType(), depth)
+		value, valueSettled := names.argumentName(index.ValueType(), depth)
+		before := "["
+		if index.IsReadonly() {
+			before = "readonly ["
+		}
+		members = structure.add(members, before, key+"]:"+value, keySettled && valueSettled, "")
+	}
+	slices.Sort(members)
+	structure.text = "{" + boundedFlowName(strings.Join(members, ";")) + "}"
+	return structure
+}
+
+// unitName writes a type that is one value or one primitive: an enum's member and a unique symbol by its declaration,
+// and any other as the compiler prints it whole, a keyword or a literal, which holds no other type.
+func (names *flowTypeNames) unitName(unit *checker.Type) string {
+	if symbol := unit.Symbol(); symbol != nil && len(symbol.Declarations()) != 0 &&
+		unit.Flags()&(checker.TypeFlagsEnumLike|checker.TypeFlagsUniqueESSymbol) != 0 {
+		return names.declarations.ofSymbol(names.program, symbol)
+	}
+	return names.typeChecker.TypeToStringEx(unit, nil, checker.TypeFormatFlagsNoTruncation, nil)
 }
 
 // boundedFlowName is name, or its hash when it is longer than flowNameLength.
