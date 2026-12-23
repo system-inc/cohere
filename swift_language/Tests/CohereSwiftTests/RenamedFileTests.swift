@@ -8,7 +8,7 @@ import Testing
  before compiling, so a typed rule that needs sourcekitd for a changed file has only the last build's compile
  arguments, and those name the file's old path. Presence, 2026-11-04 (#zggj9xy): "error opening input file" for
  the old names, and answers from a module that no longer exists. Such a command vouches for nothing, so the file
- is reported unchecked, with why. (A lint-only run whose build succeeds builds the renamed module afresh, #q1574nq.)
+ is said not judged, with why. (A lint-only run whose build succeeds builds the renamed module afresh, #q1574nq.)
  */
 struct RenamedFileTests {
     static func run(_ root: URL, _ arguments: [String]) async throws -> [[String: Any]] {
@@ -62,15 +62,15 @@ struct RenamedFileTests {
             encoding: .utf8,
         )
         let linted = try await Self.run(root, ["--lint"])
-        let crashes = linted.first { $0["kind"] as? String == "lint" }?["crashes"] as? [[String: Any]] ?? []
+        let lint = try #require(linted.first { $0["kind"] as? String == "lint" })
+        #expect((lint["crashes"] as? [Any])?.isEmpty == true, "\(lint)")
+        let notJudged = lint["notJudged"] as? [[String: String]] ?? []
         #expect(
-            crashes.map { ($0["file"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } } == ["Box.swift"]
+            notJudged.map { $0["file"].map { URL(fileURLWithPath: $0).lastPathComponent } } == ["Box.swift"]
         )
-        #expect((crashes.first?["error"] as? String)?.contains("Old.swift, which no longer exists") == true)
         #expect(
-            (crashes.first?["error"] as? String)?.contains("since the check this run made for the typed rules failed")
-                == true,
-            "the rename case is reached only through a failed build: \(crashes)",
+            notJudged.first?["reason"]?.hasPrefix("the check they need failed: ") == true,
+            "the rename case is reached only through a failed build: \(notJudged)",
         )
         #expect(
             !linted.contains { $0["rule"] as? String == "cohere-swift/empty-count" },

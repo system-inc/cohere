@@ -43,6 +43,9 @@ struct Linter {
     /* What names resolve to in the files some enabled typed rule applies to, fetched before the walk (`SymbolProvider`). */
     var symbols = SymbolProvider.Result(symbols: [:], unavailable: [:], fromIndex: 0, fromSourcekitd: 0)
 
+    /* The files the run left out of `symbols`, though typed rules apply to them, by path, with why (`LintRecord.NotJudged`). */
+    var notJudged: [String: String] = [:]
+
     /* `manifests` holds each owned package's parsed `Package.swift`, keyed by the package root's path; vendored packages are absent and never checked. */
     /*
      `reusable` holds, by path, what every enabled file rule that applies found in exactly the text being linted: the
@@ -121,7 +124,7 @@ struct Linter {
                         )
                     let applying =
                         knownTypedRules[path] ?? enabledTyped.filter { $0.applies(to: file) }.map(\.name)
-                    /* A typed rule with no symbols for a file it applies to judged nothing there; the crash list below says so. */
+                    /* A typed rule with no symbols for a file it applies to judged nothing there; the lists below say so. */
                     var byTypedRule: [String: [FindingRecord]]?
                     if let replayed = typedReplayed[path] {
                         byTypedRule = replayed
@@ -223,17 +226,23 @@ struct Linter {
                 )
             )
         }
-        /* The same for a module that may be ours: a rule that judges only our declarations said nothing of the ones in it. */
-        for (file, verdict) in zip(files, perFile) where !verdict.typedUnowned.isEmpty {
-            let rules = verdict.typedUnowned.sorted { $0.key < $1.key }.map { rule, modules in
-                "\(rule) asked of \(modules.joined(separator: ", "))"
+        /*
+         The files nothing of ours failed on that were not judged all the same: the ones the run left out, and each where a
+         rule that judges only our declarations asked of a module that may be ours and said nothing of the ones in it. A
+         file that crashed too is only a crash.
+         */
+        let crashed = Set(crashes.map(\.file))
+        let unjudged = zip(files, perFile).compactMap { file, verdict -> LintRecord.NotJudged? in
+            guard !verdict.typedRules.isEmpty, !crashed.contains(file.url.path) else { return nil }
+            if let reason = notJudged[file.url.path] {
+                return LintRecord.NotJudged(file: file.url.path, reason: reason)
             }
-            crashes.append(
-                LintRecord.Crash(
-                    file: file.url.path,
-                    error:
-                        "\(symbols.ownershipUnknown ?? "a module of ours could not be told"), so whether a declaration a typed rule asked about is ours is unknown and nothing that rule would say of it was said (\(rules.joined(separator: "; "))); everything else was judged",
-                )
+            guard !verdict.typedUnowned.isEmpty else { return nil }
+            return LintRecord.NotJudged(
+                file: file.url.path,
+                reason: LintRecord.NotJudged.ownershipUnknown(
+                    symbols.ownershipUnknown ?? "a target's module has no name on record"
+                ),
             )
         }
         /*
@@ -268,6 +277,7 @@ struct Linter {
             rulesSilent: silent,
             rulesWatchedAndQuiet: watchedAndQuiet,
             crashes: crashes,
+            notJudged: unjudged.isEmpty ? nil : unjudged,
             rulesScopedOff: scopedOff,
             rulesNotConfigured: [],
             configurationNote: configuration.note,

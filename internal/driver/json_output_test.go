@@ -119,6 +119,10 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			*summary.Properties["gaps"].Properties["unchecked"].Items,
 			uncheckedContractFile{},
 		},
+		"summary.gaps.notJudged": {
+			*summary.Properties["gaps"].Properties["notJudged"].Items,
+			uncheckedContractFile{},
+		},
 		"summary.gaps.findingsUnaccounted": {
 			*summary.Properties["gaps"].Properties["findingsUnaccounted"].Items,
 			contract.UnaccountedFindings{},

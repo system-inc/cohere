@@ -319,6 +319,15 @@ struct UnusedDeclarationsTests {
         return (items, coverage, phase, findings)
     }
 
+    /*
+     The names a piece of code uses, which is all the report has for code the index never saw: a wrapped property read
+     only through its projection is used under its own name, and a closure's `$0` names nothing.
+     */
+    @Test func aProjectionUsesItsPropertysName() {
+        let names = UnusedDeclarations.names(in: Syntax(Parser.parse(source: "bind($isWide, `default`) { $0 }")))
+        #expect(names == ["bind", "isWide", "default"])
+    }
+
     @Test func reportsExactlyTheDeclarationsNothingUses() async throws {
         let run = try await Self.run()
         #expect(run.phase == "ran")

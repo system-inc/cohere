@@ -569,9 +569,9 @@ struct LintVerdictCacheTests {
     }
 
     /*
-     13. A file no source of symbols described, a lint crash, keeps no typed verdict, and a later run with a check
-     judges it. Red under: keeping a typed verdict for every file whose file rules are kept. That mutant cannot
-     produce a wrong verdict, since a typed key needs a record, which a crashed file has none of; the test pins the
+     13. A file no source of symbols described, since the check failed, keeps no typed verdict, and a later run with a
+     check judges it. Red under: keeping a typed verdict for every file whose file rules are kept. That mutant cannot
+     produce a wrong verdict, since a typed key needs a record, which such a file has none of; the test pins the
      refusal.
      */
     @Test func aFileTheTypedRulesCouldNotJudgeKeepsNoTypedVerdict() async throws {
@@ -580,8 +580,8 @@ struct LintVerdictCacheTests {
             files: ["Sources/Control/Reader.swift": Self.holder + "\n" + Self.reader],
         )
         defer { TemporaryFolder.remove(package.root) }
-        let crashed = try await package.run(Self.lintOnly)
-        #expect((crashed.lint?["crashes"] as? [Any])?.count == 1, "the control: the typed rules could not judge it")
+        let unjudged = try await package.run(Self.lintOnly)
+        #expect((unjudged.lint?["notJudged"] as? [Any])?.count == 1, "the control: the typed rules could not judge it")
         let stored = try Self.entries(package)
         let reader = try #require(
             stored.first { $0.key.hasSuffix("/Reader.swift") }?.value,

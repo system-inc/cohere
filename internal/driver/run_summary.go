@@ -282,7 +282,8 @@ func (summary runSummary) filesFormatted() int {
 }
 
 // uncheckedContractFile is one file of a child run's gap: the file as the child names it, the child's reason for
-// leaving it out, and the language whose child left it, which the footer's marker names, "Swift files not checked".
+// leaving it out, or for not judging it by its typed rules (runGaps.NotJudged), and the language whose child left it,
+// which the footer's marker names, "Swift files not checked".
 // The format phase's own unchecked files are uncheckedFile (format_only.go), a different fact.
 type uncheckedContractFile struct {
 	File     string `json:"file"`
@@ -334,15 +335,15 @@ func (summary runSummary) phasesNotRun() []string {
 	return missing
 }
 
-// failed is whether errors, required rewrites, crashes, a missing generated file, a finding unaccounted for or a phase
-// that never ran fail the run. A phase recorded not reached, or named in Gaps.PhasesNotRun, would have run and did not,
-// so the run exits nonzero and the footer and `--json` agree with the exit. A phase nobody asked for is recorded
-// skipped and stays a warning. Warnings stay in the finding total without failing it, including when the summary is
-// replayed from the run cache.
+// failed is whether errors, required rewrites, crashes, files the typed rules did not judge, a missing generated file, a
+// finding unaccounted for or a phase that never ran fail the run. A phase recorded not reached, or named in
+// Gaps.PhasesNotRun, would have run and did not, so the run exits nonzero and the footer and `--json` agree with the
+// exit. A phase nobody asked for is recorded skipped and stays a warning. Warnings stay in the finding total without
+// failing it, including when the summary is replayed from the run cache.
 func (summary runSummary) failed() bool {
 	return summary.TypeErrors > 0 || summary.phaseNotReached() || summary.Findings > summary.WarningFindings ||
 		summary.WouldChange > 0 || summary.Gaps.CrashedFiles > 0 || summary.Gaps.RuleCrashes > 0 ||
-		len(summary.Gaps.MissingGenerated) > 0 ||
+		len(summary.Gaps.NotJudged) > 0 || len(summary.Gaps.MissingGenerated) > 0 ||
 		summary.Gaps.nothingChecked() || len(summary.Gaps.CensusMissed) > 0 || summary.Gaps.Held != nil ||
 		len(summary.Gaps.FindingsUnaccounted) > 0 || summary.Gaps.NoFindingsAccount
 }

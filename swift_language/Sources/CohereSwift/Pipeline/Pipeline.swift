@@ -872,6 +872,8 @@ public struct Pipeline {
 
         var typeErrors = 0
         var lintBuildFailure: String?
+        /* Under `--lint`, the files the typed rules leave alone since code of ours does not type-check (`TypeErrorReach`). */
+        var reachedByTypeErrors: Set<String> = []
         /* The names the types phase's in-process check recorded, handed to lint so it never checks those files again. */
         var answeredSymbols: [String: FileSymbols] = [:]
         /* The files the compiler examined this run, which lint's record never counts as replayed (`TypesPhase.Result.checked`). */
@@ -882,9 +884,10 @@ public struct Pipeline {
             /*
              A typed rule reads what names resolve to from the build's index and compile commands, so a `--lint` run
              whose typed rules apply to a file still builds, the way TypeScript's lint still loads the checker. What
-             the compiler said is not this run's to report, and the build is skipped when no input changed since the
-             last one. Without it, a tree no run had built marked every such file crashed (@ahra_os_presence_motion,
-             2026-11-05: 1,251 files at ahraos-presence's root under `--lint --no-fix`).
+             the compiler said is not this run's to report, only which files it leaves the typed rules unable to judge,
+             and the build is skipped when no input changed since the last one. Without it, a tree no run had built
+             marked every such file crashed (@ahra_os_presence_motion, 2026-11-05: 1,251 files at ahraos-presence's
+             root under `--lint --no-fix`).
              */
             let typedRulesApply = parsed.files.contains { !typedRulesApplying(to: $0).isEmpty }
             if options.runLint && typedRulesApply {
@@ -894,6 +897,11 @@ public struct Pipeline {
                     lintBuildFailure = types.findings.first { $0.messageId == "buildFailed" }?.message
                     answeredSymbols = types.symbols
                     typesChecked = types.checked
+                    reachedByTypeErrors = await filesReached(
+                        byErrorsIn: types.findings,
+                        fileSet: fileSet,
+                        parsed: parsed.files,
+                    )
                 }
                 catch let failure as TypesPhase.TypesFailure {
                     /* Lint still runs: the rules that need no build judge every file, and each file the typed rules cannot judge says this build is why. */
@@ -981,9 +989,16 @@ public struct Pipeline {
             var symbolProvider = context.symbolProvider
             symbolProvider.answered = answeredSymbols
             let keys = lintKeys
+            /* A file code that does not type-check reaches is never looked up, so no verdict on it is read from the store or kept, though the index may still describe it. */
+            var judgedContext = context
+            judgedContext.typedCandidates.removeAll { reachedByTypeErrors.contains($0.url.path) }
+            linter.notJudged = Dictionary(
+                reachedByTypeErrors.map { ($0, LintRecord.NotJudged.typeError) },
+                uniquingKeysWith: { first, _ in first },
+            )
             linter.symbols = symbolProvider.symbols(
-                for: context.typedCandidates,
-                from: prefetched.map(\.indexed) ?? indexed(context),
+                for: judgedContext.typedCandidates,
+                from: prefetched.map(\.indexed) ?? indexed(judgedContext),
             )
             var typedReplayed: [String: [String: [FindingRecord]]] = [:]
             for (path, record) in linter.symbols.replayed {
@@ -991,6 +1006,18 @@ public struct Pipeline {
                     let kept = lintCache?.typedVerdict(path: path, key: key)
                 {
                     typedReplayed[path] = kept
+                }
+            }
+            /*
+             A file only the check could have described, in a run whose check did not finish: that is why, and nothing
+             crashed. A target that waited on one with a type error is never compiled, so its files are such too.
+             */
+            if let reason = lintBuildFailure.map(LintRecord.NotJudged.checkFailed)
+                ?? (reachedByTypeErrors.isEmpty ? nil : LintRecord.NotJudged.typeError)
+            {
+                for path in linter.symbols.undescribed {
+                    linter.symbols.unavailable[path] = nil
+                    linter.notJudged[path] = reason
                 }
             }
             if let lintBuildFailure {
@@ -1079,7 +1106,7 @@ public struct Pipeline {
                     )
                     : PhaseRecord(name: .lint, outcome: .ran, elapsedMilliseconds: record.elapsedMilliseconds)
             )
-            if !record.crashes.isEmpty {
+            if !record.crashes.isEmpty || record.notJudged != nil {
                 complete = false
             }
         }
@@ -1094,6 +1121,31 @@ public struct Pipeline {
     }
 
     static let unusedNotRequested = "not requested — this is a report, ask for it with --unused"
+
+    /*
+     The files of ours the typed rules leave alone when these findings of the check hold a type error (`TypeErrorReach`),
+     none when they hold none. The files out of scope are parsed for it, since one may be broken, or a step on the way
+     from one. One that cannot be read may be either, so then every file is left alone.
+     */
+    private func filesReached(
+        byErrorsIn findings: [FindingRecord],
+        fileSet: FileSet,
+        parsed: [ParsedFile],
+    ) async -> Set<String> {
+        let erring = Set(findings.filter { $0.severity == .error }.map(\.file))
+        let broken = Set(
+            fileSet.owned.map(\.url).filter { erring.contains($0.resolvingSymlinksInPath().path) }.map(\.path)
+        )
+        guard !broken.isEmpty else { return [] }
+        let inScope = Set(parsed.map(\.url.path))
+        var everyFileWasRead = true
+        let others = await SourceParser().parse(
+            fileSet.owned.filter { !inScope.contains($0.url.path) },
+            unreadable: { _ in everyFileWasRead = false },
+        )
+        guard everyFileWasRead else { return Set(fileSet.owned.map(\.url.path)) }
+        return TypeErrorReach.files(broken: broken, among: parsed + others.files)
+    }
 
     /*
      The run's project: SwiftPM's answer for a package, or an Xcode project read into the same model, with the

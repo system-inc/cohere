@@ -211,6 +211,14 @@ type contractLintRecord struct {
 		File  string `json:"file"`
 		Error string `json:"error"`
 	} `json:"crashes"`
+	// NotJudged is cohere-swift's, additive within contract 4 (#qbwphz7): each file its typed rules did not judge where
+	// nothing of its own failed, and why, a clause that follows "since" and never names the file, so equal reasons are
+	// one line. A file is here or in Crashes, never both. It is still in FilesWalked and counted as checked, since every
+	// other rule judged it. Absent when there are none, and cohere-go sends none.
+	NotJudged []struct {
+		File   string `json:"file"`
+		Reason string `json:"reason"`
+	} `json:"notJudged"`
 	// Cache is what cohere-go's per-package findings cache did, additive within contract 3. cohere-swift
 	// sends none, which decodes as nil and prints nothing.
 	Cache *packageCacheUse `json:"cache"`
@@ -405,6 +413,8 @@ type contractRun struct {
 	filesWithoutRecord int
 	crashes            int
 	unreadable         []contractUnreadableRecord
+	// notJudged is whether the lint record names a file the typed rules did not judge, which the summary's gaps hold.
+	notJudged bool
 
 	// censusMissed is each file the types record says the load reached and the census never counted
 	// (censusMissedTheLoad).
@@ -1187,6 +1197,13 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	// long as the count.
 	run.invocation.summary.Gaps.Crashes = append(run.invocation.summary.Gaps.Crashes, summary.Crashes...)
 	printCrashGroups(run.invocation, run.out, summary.Crashes)
+	notJudged, notJudgedError := notJudgedFiles(record, run.language)
+	if notJudgedError != nil {
+		return notJudgedError
+	}
+	run.notJudged = len(notJudged) > 0
+	run.invocation.summary.Gaps.NotJudged = notJudged
+	printNotJudged(run.invocation, run.out, notJudged)
 
 	if record.ConfigurationNote != "" {
 		fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s\n", record.ConfigurationNote)
@@ -1633,7 +1650,8 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	// that says it fell short is believed, even where no record shows the gap.
 	// A file not written was checked, and its fixes withheld, so it is named apart from the files nothing checked.
 	uncheckedGaps := run.filesWithoutRecord > 0 || run.crashes > 0 || len(run.unreadable) > 0
-	namedGaps := uncheckedGaps || len(run.notWritten) > 0
+	// Nor did a file the typed rules did not judge go unchecked: every other rule judged it.
+	namedGaps := uncheckedGaps || len(run.notWritten) > 0 || run.notJudged
 	// Judged by the phases the caller asked for: `complete` means every requested phase ran, so `--lint`
 	// with fix and types skipped as not requested is complete. Any other skip is still a gap.
 	gapInRecords := !run.report.checkedEveryRequestedPhase() || namedGaps
@@ -1663,6 +1681,8 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 		switch {
 		case uncheckedGaps:
 			run.report.incompleteBeyondPhases = "the notes above name the files nothing checked"
+		case run.notJudged:
+			run.report.incompleteBeyondPhases = notJudgedSentence
 		case namedGaps:
 			run.report.incompleteBeyondPhases = notWrittenSentence
 		case run.censusMissedTheLoad() != "":
