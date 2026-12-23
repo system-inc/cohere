@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -24,8 +26,8 @@ const layoutDriftAdvice = "\n" +
 // TestShimFieldAccessorsReadTheFieldsTheyName guards every shim accessor that is reached through an
 // unsafe pointer cast rather than through a method.
 //
-// `shim/checker/shim.go` mirrors five upstream structs and reads fifteen of their fields by casting
-// the real struct to that mirror. Those fifteen are the whole unsafe surface: every other accessor in
+// `shim/checker/shim.go` mirrors five upstream structs and reads sixteen of their fields by casting
+// the real struct to that mirror. Those sixteen are the whole unsafe surface: every other accessor in
 // the file is a `//go:linkname` to an upstream method and reads nothing by offset. The cast is only
 // correct while the mirror reproduces upstream's field offsets exactly, and nothing about it fails
 // loudly when it does not: the read returns whatever value happens to sit at the wrong offset, which
@@ -117,6 +119,25 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	}
 	if boxGlobal := globals.Get("Box"); boxGlobal != nil {
 		test.Fatalf("GlobalsOfChecker holds the module's own `Box`, so the table read is not the globals.%s",
+			layoutDriftAdvice)
+	}
+
+	// --- Checker: diagnostics, DiagnosticsCollection: count -----------------------------------------
+	//
+	// Upstream keeps two collections side by side, its errors and its suggestions, and answers for the errors alone in
+	// GetGlobalDiagnostics. So an error put in the one read here has to come back from there, and one more is counted.
+	raised := checker.DiagnosticsOfChecker(fileChecker)
+	held := ast.CountOfDiagnosticsCollection(raised)
+	if listed := len(raised.GetDiagnostics()); held != listed {
+		test.Fatalf("CountOfDiagnosticsCollection returned %d for a collection of %d.%s", held, listed,
+			layoutDriftAdvice)
+	}
+	planted := raised.Add(ast.NewExternalDiagnostic(nil, core.UndefinedTextRange(), "layout", 1, 1, "planted"))
+	if !slices.Contains(fileChecker.GetGlobalDiagnostics(), planted) {
+		test.Fatalf("DiagnosticsOfChecker returned a collection that is not the checker's errors.%s", layoutDriftAdvice)
+	}
+	if got := ast.CountOfDiagnosticsCollection(raised); got != held+1 {
+		test.Fatalf("CountOfDiagnosticsCollection returned %d after one more error than %d.%s", got, held,
 			layoutDriftAdvice)
 	}
 

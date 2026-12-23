@@ -158,6 +158,13 @@ type Checker = checker.Checker
 //go:linkname CheckerGetImmediateAliasedSymbol github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getImmediateAliasedSymbol
 func CheckerGetImmediateAliasedSymbol(*checker.Checker, *ast.Symbol) *ast.Symbol
 
+// Unsafe: binds upstream's unexported method Checker.checkDeferredNode, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: node.
+//
+//go:linkname CheckerCheckDeferredNode github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).checkDeferredNode
+func CheckerCheckDeferredNode(*checker.Checker, *ast.Node)
+
 // Unsafe: binds upstream's unexported method Checker.isUnwrappedReturnTypeUndefinedVoidOrAny, which extra-shim.json
 // lists under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters
 // are unnamed, since a declaration with no body reads none. Upstream names them, after the receiver: fn, returnType.
@@ -650,12 +657,12 @@ type mirrorChecker struct {
 		isUse bool,
 		excludeGlobals bool,
 	) *ast.Symbol // resolveNameForSymbolSuggestion
-	_             map[checker.CacheHashKey]*checker.Type                           // tupleTypes
-	_             map[checker.CacheHashKey]*checker.Type                           // unionTypes
-	_             map[checker.UnionOfUnionKey]*checker.Type                        // unionOfUnionTypes
-	_             map[checker.CacheHashKey]*checker.Type                           // intersectionTypes
-	_             map[checker.PropertiesTypesKey]*checker.Type                     // propertiesTypes
-	_             ast.DiagnosticsCollection                                        // diagnostics
+	_             map[checker.CacheHashKey]*checker.Type       // tupleTypes
+	_             map[checker.CacheHashKey]*checker.Type       // unionTypes
+	_             map[checker.UnionOfUnionKey]*checker.Type    // unionOfUnionTypes
+	_             map[checker.CacheHashKey]*checker.Type       // intersectionTypes
+	_             map[checker.PropertiesTypesKey]*checker.Type // propertiesTypes
+	diagnostics   ast.DiagnosticsCollection
 	_             ast.DiagnosticsCollection                                        // suggestionDiagnostics
 	_             core.Arena[ast.Symbol]                                           // symbolArena
 	_             core.Arena[ast.SymbolWithData]                                   // symbolWithDataArena
@@ -986,6 +993,13 @@ func UndefinedTypeOfChecker(receiver *checker.Checker) *checker.Type {
 // holds the field.
 func GlobalsOfChecker(receiver *checker.Checker) ast.SymbolTable {
 	return ((*mirrorChecker)(unsafe.Pointer(receiver))).globals
+}
+
+// Unsafe: reads Checker.diagnostics through mirrorChecker, mirrored from upstream's struct whose stand-ins
+// verifyTypeSubstitutions checked for size and alignment. internal/typescript_language/program/shim_layout_test.go
+// holds the field.
+func DiagnosticsOfChecker(receiver *checker.Checker) *ast.DiagnosticsCollection {
+	return &((*mirrorChecker)(unsafe.Pointer(receiver))).diagnostics
 }
 
 var CompareTypes = checker.CompareTypes

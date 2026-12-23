@@ -3,7 +3,20 @@
 package ast
 
 import "github.com/microsoft/TypeScript/tsc/internal/ast"
+import "github.com/microsoft/TypeScript/tsc/internal/collections"
+import "github.com/microsoft/TypeScript/tsc/internal/tspath"
+import "sync"
+import "unsafe"
 
+// diagnosticLocationKeyStandIn stands in for ast.diagnosticLocationKey, whose name is unexported, field for field.
+// Its text range is written as the two positions it holds, and its path as the string it is. The mirror holds the
+// key in a map's type alone, and a map is one word whatever its key.
+type diagnosticLocationKeyStandIn struct {
+	path  string
+	start int32
+	end   int32
+	code  int32
+}
 type AbstractKeyword = ast.AbstractKeyword
 type AccessExpression = ast.AccessExpression
 type AccessKind = ast.AccessKind
@@ -207,6 +220,24 @@ type DeleteExpressionNode = ast.DeleteExpressionNode
 type DestructuringAssignment = ast.DestructuringAssignment
 type Diagnostic = ast.Diagnostic
 type DiagnosticsCollection = ast.DiagnosticsCollection
+type mirrorDiagnosticsCollection struct {
+	_     sync.Mutex // mu
+	count int
+	_     map[tspath.PathKey][]*ast.Diagnostic               // fileDiagnostics
+	_     collections.Set[tspath.PathKey]                    // fileDiagnosticsSorted
+	_     []*ast.Diagnostic                                  // nonFileDiagnostics
+	_     bool                                               // nonFileDiagnosticsSorted
+	_     map[diagnosticLocationKeyStandIn]*ast.Diagnostic   // diagnosticIndex
+	_     map[diagnosticLocationKeyStandIn][]*ast.Diagnostic // diagnosticCollisions
+}
+
+// Unsafe: reads DiagnosticsCollection.count through mirrorDiagnosticsCollection, mirrored from upstream's struct whose
+// stand-ins verifyTypeSubstitutions checked for size and alignment.
+// internal/typescript_language/program/shim_layout_test.go holds the field.
+func CountOfDiagnosticsCollection(receiver *ast.DiagnosticsCollection) int {
+	return ((*mirrorDiagnosticsCollection)(unsafe.Pointer(receiver))).count
+}
+
 type DoStatement = ast.DoStatement
 type DoStatementNode = ast.DoStatementNode
 type DotDotDotToken = ast.DotDotDotToken
@@ -1109,16 +1140,3 @@ type JsxOpeningLikeElement = ast.JsxOpeningLikeElement
 type JsxSelfClosingElement = ast.JsxSelfClosingElement
 type JsxSelfClosingElementNode = ast.JsxSelfClosingElementNode
 type JsxSpreadAttribute = ast.JsxSpreadAttribute
-type JsxSpreadAttributeNode = ast.JsxSpreadAttributeNode
-type JsxTagNameExpression = ast.JsxTagNameExpression
-type JsxText = ast.JsxText
-type JsxTextNode = ast.JsxTextNode
-type JsxTokenSyntaxKind = ast.JsxTokenSyntaxKind
-type KeywordExpression = ast.KeywordExpression
-type KeywordExpressionNode = ast.KeywordExpressionNode
-type KeywordExpressionSyntaxKind = ast.KeywordExpressionSyntaxKind
-type KeywordSyntaxKind = ast.KeywordSyntaxKind
-type KeywordTypeNode = ast.KeywordTypeNode
-type KeywordTypeNodeNode = ast.KeywordTypeNodeNode
-type KeywordTypeSyntaxKind = ast.KeywordTypeSyntaxKind
-type Kind = ast.Kind

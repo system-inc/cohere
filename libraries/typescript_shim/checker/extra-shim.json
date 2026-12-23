@@ -54,14 +54,23 @@
             "getPermissiveInstantiation",
             "isSignatureAssignableTo",
             "newSignature",
-            "getFlowTypeOfReferenceEx"
+            "getFlowTypeOfReferenceEx",
+            "checkDeferredNode"
         ]
     },
     "ExtraFields": {
         "Type": ["alias", "flags", "symbol", "objectFlags"],
         "TupleType": ["combinedFlags"],
         "Signature": ["parameters", "declaration", "mapper"],
-        "Checker": ["numberType", "stringType", "booleanType", "globalRegExpType", "undefinedType", "globals"],
+        "Checker": [
+            "numberType",
+            "stringType",
+            "booleanType",
+            "globalRegExpType",
+            "undefinedType",
+            "globals",
+            "diagnostics"
+        ],
         "InterfaceType": ["thisType"]
     },
     "TypeSubstitutions": {

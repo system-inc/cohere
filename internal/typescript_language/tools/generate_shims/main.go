@@ -515,9 +515,15 @@ func main() {
 						if !ok {
 							log.Fatalf("expected struct %q to contain field %q", name, field)
 						}
+						// A struct is read by its address, since a copy of one can copy a lock it holds.
+						byAddress := ""
+						if _, isStruct := fieldVariable.Type().Underlying().(*types.Struct); isStruct {
+							shimBuilder.WriteByte('*')
+							byAddress = "&"
+						}
 						shimBuilder.WriteString(types.TypeString(fieldVariable.Type(), qualifierOnlyPackageName))
 						shimBuilder.WriteString(" {\n")
-						shimBuilder.WriteString("  return ((*")
+						shimBuilder.WriteString("  return " + byAddress + "((*")
 						shimBuilder.WriteString(mirrorStructName)
 						shimBuilder.WriteString(")(unsafe.Pointer(receiver))).")
 						shimBuilder.WriteString(field)
