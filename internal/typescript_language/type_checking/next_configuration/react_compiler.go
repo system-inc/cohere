@@ -854,8 +854,8 @@ func writeOf(file *ast.SourceFile, name string) *ast.Node {
 	return write
 }
 
-// writesThrough says whether a reference, through the member accesses it is the object of, is written to or handed
-// to a call.
+// writesThrough says whether a reference, through the member accesses it is the object of and any cast around them, is
+// written to or handed to a call.
 func writesThrough(reference *ast.Node) bool {
 	reached := reference
 	for {
@@ -863,7 +863,7 @@ func writesThrough(reference *ast.Node) bool {
 		switch {
 		case parent == nil:
 			return false
-		case parent.Kind == ast.KindParenthesizedExpression || parent.Kind == ast.KindNonNullExpression:
+		case ast.IsOuterExpression(parent, ast.OEKParentheses|ast.OEKAssertions):
 			reached = parent
 			continue
 		case (parent.Kind == ast.KindPropertyAccessExpression || parent.Kind == ast.KindElementAccessExpression) &&

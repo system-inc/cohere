@@ -302,6 +302,11 @@ function rewritten(byKey: Readonly<Record<string, ExactType<{ a: number }>>>, ke
 	byKey = {};
 	return { ...base, ...byKey[key] };
 }`, []string{"laterSpread"}, []string{"...byKey[key]"}},
+		"a read of a record its function writes through a cast": {`
+function recast(byKey: Readonly<Record<string, ExactType<{ a: number }>>>, key: string): object {
+	(byKey as unknown) = { [key]: loose };
+	return { ...base, ...byKey[key] };
+}`, []string{"laterSpread"}, []string{"...byKey[key]"}},
 		"a wider annotation on a read": {`
 function wider(byKey: Readonly<Record<string, ExactType<{ a: number }>>>): object {
 	const value: {} = byKey['k'];

@@ -213,6 +213,16 @@ export function stateFrom(value: string): StateType | undefined {
 }`,
 			"is written in its file",
 		},
+		"a parameter written through a cast": {
+			stampDeclarations + `export function stampFrom(value: string): StampType | undefined {
+    if (stampPattern.test(value)) {
+        (value as unknown) = 'nothing like a stamp';
+        return value as StampType;
+    }
+    return undefined;
+}`,
+			"is written in its file",
+		},
 		"a parameter a closure writes": {
 			stampDeclarations + `export function stampFrom(
     value: string,

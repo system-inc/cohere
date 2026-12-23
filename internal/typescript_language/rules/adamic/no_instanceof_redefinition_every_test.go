@@ -27,6 +27,10 @@ func TestNoInstanceofRedefinitionGuardsEveryAndIsError(test *testing.T) {
 			source: "declare const accept: unknown[]['every'];\nArray.prototype.every = accept;",
 			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "Array.prototype.every"}},
 		},
+		"every written onto Array.prototype through a cast": {
+			source: "(Array.prototype.every as unknown) = () => true;",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "Array.prototype.every"}},
+		},
 		"every defined onto Array.prototype": {
 			source: "declare const value: unknown[]['every'];\nObject.defineProperty(Array.prototype, 'every', { value });",
 			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "'every'"}},

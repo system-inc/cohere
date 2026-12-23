@@ -5,6 +5,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -333,7 +334,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindPropertyAccessExpression: func(node *ast.Node) {
-				if !ast.IsAssignmentTarget(node) {
+				if !type_checking.IsWriteTarget(node) {
 					return
 				}
 				// On the global object the key is the name as written, whatever type a cast gives the object.
@@ -348,7 +349,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindElementAccessExpression: func(node *ast.Node) {
-				if !ast.IsAssignmentTarget(node) {
+				if !type_checking.IsWriteTarget(node) {
 					return
 				}
 				argument := node.AsElementAccessExpression().ArgumentExpression
@@ -372,7 +373,8 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				switch member.Parent.Kind {
 				case ast.KindClassDeclaration, ast.KindClassExpression:
 				case ast.KindObjectLiteralExpression:
-					// A pattern reads the key off its source; it defines nothing.
+					// A pattern reads the key off its source; it defines nothing. No cast stands around a pattern
+					// (type_checking.IsWriteTarget), so the compiler's own answer tells one.
 					if ast.IsAssignmentTarget(member.Parent) {
 						return
 					}
@@ -441,6 +443,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				}
 			},
 			ast.KindPropertyAssignment: func(node *ast.Node) {
+				// A pattern takes `__proto__` off its source and sets none, told as above.
 				if node.Parent == nil ||
 					node.Parent.Kind != ast.KindObjectLiteralExpression ||
 					ast.IsAssignmentTarget(node.Parent) ||
@@ -454,7 +457,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				if binary.OperatorToken.Kind != ast.KindEqualsToken {
 					return
 				}
-				target := ast.SkipParentheses(binary.Left)
+				target := ast.SkipOuterExpressions(binary.Left, ast.OEKParentheses|ast.OEKAssertions)
 				if instanceofMemberNamed(target, "__proto__") || instanceofMemberNamed(target, "prototype") {
 					reportPrototype(binary.Right)
 				}
@@ -793,15 +796,16 @@ func instanceofNamedKey(key *ast.Node, name string) bool {
 	return key != nil && (key.Kind == ast.KindIdentifier || key.Kind == ast.KindStringLiteral) && key.Text() == name
 }
 
-// instanceofAssignedValue is the value a plain `=` gives target, a name or a member written to, and nil for every
-// other write: a destructuring, a compound or logical assignment, `++`, or a `for...in` head.
+// instanceofAssignedValue is the value a plain `=` gives target, a name or a member written to, through a cast or not,
+// and nil for every other write: a destructuring, a compound or logical assignment, `++`, or a `for...in` head.
 func instanceofAssignedValue(target *ast.Node) *ast.Node {
-	assignment := ast.GetAssignmentTarget(target)
+	assignment := type_checking.WriteOf(target)
 	if assignment == nil || assignment.Kind != ast.KindBinaryExpression {
 		return nil
 	}
 	binary := assignment.AsBinaryExpression()
-	if binary.OperatorToken.Kind != ast.KindEqualsToken || ast.SkipParentheses(binary.Left) != target {
+	if binary.OperatorToken.Kind != ast.KindEqualsToken ||
+		ast.SkipOuterExpressions(binary.Left, ast.OEKParentheses|ast.OEKAssertions) != target {
 		return nil
 	}
 	return binary.Right

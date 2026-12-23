@@ -179,6 +179,11 @@ func exactArgumentReportedRows() map[string]exactRow {
 	return merged(outer);
 }`,
 			[]string{"inexactArgument"}, []string{"outer"}},
+		"an exact parameter written through a cast": {`function recast(outer: ExactType<{ a: number }>): object {
+	(outer as unknown) = wide;
+	return merged(outer);
+}`,
+			[]string{"inexactArgument"}, []string{"outer"}},
 		"a writable field": {`class Holder { shape = { a: 1 }; }
 declare const holder: Holder;
 merged(holder.shape);`, []string{"inexactArgument"}, []string{"holder.shape"}},

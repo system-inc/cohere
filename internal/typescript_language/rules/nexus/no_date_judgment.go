@@ -8,20 +8,18 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant, the global Date, read once
-// for the file, and the interfaces the global Date's own signatures are declared in.
+// noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant, the global Date, and what is
+// only asked of it.
 type noDateJudgment struct {
 	ruleContext rule.Context
 	program     rule.Program
 	// instants is what the program holds an instant as, whose members say which edges the program has.
 	instants *timeValueJudgment
-	// globals are the global symbols asked about so far, Date's among them.
-	globals *globalSymbols
-	// dateRead, date and dateConstructor are whether the global Date was read yet, its symbol, and the symbol of the
-	// interface its value is typed with, whose signatures, with Date's own, are no library's edge.
-	dateRead        bool
-	date            *ast.Symbol
-	dateConstructor *ast.Symbol
+	// date is the global Date, whose own signatures, with those of the interface its value is typed with, are no
+	// library's edge.
+	date *globalDate
+	// asked tells code that asks whether something is a Date from code that holds one.
+	asked *askedDate
 	// readsWallClock is whether the file is the clock's adapter, where the platform's wall-clock read is the clock's
 	// own edge (isWallClockRead).
 	readsWallClock bool
@@ -29,11 +27,13 @@ type noDateJudgment struct {
 
 // newNoDateJudgment is a file's judgment, reading the program's Instant modules by its `paths`.
 func newNoDateJudgment(ruleContext rule.Context, program rule.Program) *noDateJudgment {
+	date := newGlobalDate(ruleContext)
 	return &noDateJudgment{
 		ruleContext: ruleContext,
 		program:     program,
 		instants:    newTimeValueJudgment(ruleContext, program, timeKindInstant),
-		globals:     newGlobalSymbols(),
+		date:        date,
+		asked:       newAskedDate(ruleContext, date),
 	}
 }
 
@@ -47,60 +47,31 @@ func (judgment *noDateJudgment) instantHas(member string) bool {
 	return has
 }
 
-// dateSymbol is the global Date's symbol, nil where the program has none of the machine's, read once for the file
-// with the symbol of the interface its value is typed with.
-func (judgment *noDateJudgment) dateSymbol() *ast.Symbol {
-	if judgment.dateRead {
-		return judgment.date
-	}
-	judgment.dateRead = true
-	judgment.date = judgment.globals.symbolOf(judgment.ruleContext, "Date")
-	if judgment.date != nil {
-		if constructorType := judgment.ruleContext.TypeChecker.GetTypeOfSymbol(judgment.date); constructorType != nil {
-			judgment.dateConstructor = constructorType.Symbol()
-		}
-	}
-	return judgment.date
-}
-
-// isDateName says whether a name is the global Date, by the symbol it resolves to. The name is compared first, so the
-// checker is asked only about one spelled Date.
-func (judgment *noDateJudgment) isDateName(name *ast.Node) bool {
-	if name.Kind != ast.KindIdentifier || name.Text() != "Date" {
-		return false
-	}
-	date := judgment.dateSymbol()
-	if date == nil {
-		return false
-	}
-	symbol := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if isShorthandName(name) {
-		symbol = judgment.ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(name.Parent)
-	}
-	return symbol == date
-}
-
 // isShorthandName says whether a name is a shorthand property's, `{ createdAt }`, which reads the value of its name.
 func isShorthandName(name *ast.Node) bool {
 	return name.Parent != nil && name.Parent.Kind == ast.KindShorthandPropertyAssignment && name.Parent.Name() == name
 }
 
-// checkIdentifier reports the name Date where it is the global, as a type or a value, and judges any other name that
-// reads a value as checkValue does.
+// checkIdentifier reports the name Date where it is the global, as a type or a value, unless it is only what a value or
+// a type is asked against, and judges any other name that reads a value as checkValue does.
 func (judgment *noDateJudgment) checkIdentifier(node *ast.Node) {
 	// A shorthand property's name declares the property and reads the value of its name at once, so it is read.
 	if !isShorthandName(node) && ast.IsDeclarationName(node) {
 		return
 	}
-	if judgment.isDateName(node) {
+	if judgment.date.isName(node) {
 		if judgment.readsWallClock && judgment.isWallClockRead(node) {
 			return
 		}
-		id := noDateValue
 		if ast.IsPartOfTypeNode(node) || ast.IsPartOfTypeQuery(node) {
-			id = noDateType
+			if !judgment.asked.isTypeQuestion(node) {
+				judgment.report(node, noDateType)
+			}
+			return
 		}
-		judgment.report(node, id)
+		if !judgment.asked.isQuestion(node) {
+			judgment.report(node, noDateValue)
+		}
 		return
 	}
 	if !judgment.readsValue(node) {
@@ -175,17 +146,18 @@ func (judgment *noDateJudgment) readsValue(name *ast.Node) bool {
 	return ast.IsExpressionNode(name)
 }
 
-// checkValue reports an expression that makes a value of Date's type, unless it stands at one of the two edges. A
-// `new Date(...)` is reported by its name alone.
+// checkValue reports an expression that makes a value of Date's type, unless it stands at one of the two edges or is a
+// Date only because it was asked. A `new Date(...)` is reported by its name alone.
 func (judgment *noDateJudgment) checkValue(node *ast.Node) {
 	if node.Kind == ast.KindNewExpression {
 		callee := ast.SkipParentheses(node.Expression())
-		if judgment.isDateName(callee) ||
-			(callee.Kind == ast.KindPropertyAccessExpression && judgment.isDateName(callee.Name())) {
+		if judgment.date.isName(callee) ||
+			(callee.Kind == ast.KindPropertyAccessExpression && judgment.date.isName(callee.Name())) {
 			return
 		}
 	}
-	if !judgment.isDateType(judgment.ruleContext.TypeChecker.GetTypeAtLocation(node)) {
+	if !judgment.date.isType(judgment.ruleContext.TypeChecker.GetTypeAtLocation(node)) ||
+		judgment.asked.isReadOfAsked(node) {
 		return
 	}
 	if judgment.isMemberArgument(node, noDateFromDate) {
@@ -199,47 +171,6 @@ func (judgment *noDateJudgment) checkValue(node *ast.Node) {
 		return
 	}
 	judgment.report(node, noDateHeld)
-}
-
-// isDateType says whether a type is the global Date's, a union or intersection with it, or a class or interface that
-// extends it. Each type is read once, which ends a chain of bases the checker can't break.
-func (judgment *noDateJudgment) isDateType(candidate *checker.Type) bool {
-	date := judgment.dateSymbol()
-	if date == nil {
-		return false
-	}
-	visited := map[*checker.Type]bool{}
-	var isDate func(each *checker.Type) bool
-	isDate = func(each *checker.Type) bool {
-		if each == nil || visited[each] {
-			return false
-		}
-		visited[each] = true
-		if each.Flags()&(checker.TypeFlagsUnion|checker.TypeFlagsIntersection) != 0 {
-			for _, member := range each.Types() {
-				if isDate(member) {
-					return true
-				}
-			}
-			return false
-		}
-		if each.Flags()&checker.TypeFlagsObject == 0 {
-			return false
-		}
-		if each.Symbol() == date {
-			return true
-		}
-		if checker.ObjectFlagsOfType(each)&checker.ObjectFlagsClassOrInterface == 0 {
-			return false
-		}
-		for _, base := range judgment.ruleContext.TypeChecker.GetBaseTypes(each) {
-			if isDate(base) {
-				return true
-			}
-		}
-		return false
-	}
-	return isDate(candidate)
 }
 
 // outermost is an expression with any parentheses and non-null assertions around it, which pass its value on as it is.
@@ -378,7 +309,8 @@ func (judgment *noDateJudgment) isDatesOwnSignature(signature *checker.Signature
 		return false
 	}
 	owner := judgment.ruleContext.TypeChecker.GetSymbolOfDeclaration(declaration.Parent)
-	return owner != nil && judgment.dateSymbol() != nil && (owner == judgment.date || owner == judgment.dateConstructor)
+	return owner != nil && judgment.date.symbol() != nil &&
+		(owner == judgment.date.declared || owner == judgment.date.constructor)
 }
 
 // isLibraryDateSlot says whether a parameter's or a property's every declaration sits in a library's declaration file,
@@ -410,7 +342,7 @@ func (judgment *noDateJudgment) namesDate(typeNode *ast.Node) bool {
 	found := false
 	var visit func(child *ast.Node) bool
 	visit = func(child *ast.Node) bool {
-		if child.Kind == ast.KindTypeReference && judgment.isDateName(child.AsTypeReferenceNode().TypeName) {
+		if child.Kind == ast.KindTypeReference && judgment.date.isName(child.AsTypeReferenceNode().TypeName) {
 			found = true
 			return true
 		}

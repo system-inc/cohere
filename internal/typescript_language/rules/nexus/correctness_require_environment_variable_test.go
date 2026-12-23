@@ -215,6 +215,22 @@ func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 	}
 }
 
+// TestCorrectnessRequireEnvironmentVariableCountsNoWriteThroughACastAsARead: a variable written through a cast and read
+// once is read once, so its read keeps the fix it has beside a plain write, and what the fix writes type-checks.
+func TestCorrectnessRequireEnvironmentVariableCountsNoWriteThroughACastAsARead(test *testing.T) {
+	test.Parallel()
+	write := "    (process.env.MODE as unknown) = 'quiet';\n"
+	files := environmentVariableFiles(environmentVariableSubject, "export function mode(): string | undefined {\n"+
+		write+"    return process.env.MODE;\n}\n")
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireEnvironmentVariable, files,
+		environmentVariableSubject)
+	rule_testing.ExpectFindings(test, result, "setEnvironmentVariable", "environmentVariable")
+	want := environmentVariableImport + "export function mode(): string | undefined {\n" + write +
+		"    return EnvironmentVariables.get('MODE');\n}\n"
+	rule_testing.ExpectFixedSource(test, result, want)
+	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, want)
+}
+
 // TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings: an assignment whose value reads another
 // variable carries two findings that overlap, each with the import, and the fix pass lands both, the second asked again
 // over a file that imports `EnvironmentVariables`, so `EnvironmentVariables` is imported once.
@@ -302,6 +318,16 @@ func environmentVariableUnfixedCases() []environmentVariableUnfixedCase {
 			"setEnvironmentVariable", "no fix: a compound assignment"},
 		{"a destructured write", environmentVariableSubject, inQuiet("[process.env.MODE] = values;"),
 			"setEnvironmentVariable", "no fix: a destructured write"},
+		{"a write through a cast", environmentVariableSubject, inQuiet("(process.env.MODE as unknown) = 5;"),
+			"setEnvironmentVariable", "no fix: a write through a cast"},
+		{"a compound assignment through a cast", environmentVariableSubject,
+			inQuiet("(process.env.MODE as string) += 'er';"), "setEnvironmentVariable",
+			"no fix: a write through a cast"},
+		{"a destructured write through a cast", environmentVariableSubject,
+			inQuiet("[(process.env.MODE as unknown)] = values;"), "setEnvironmentVariable",
+			"no fix: a destructured write"},
+		{"process.env assigned whole through a cast", environmentVariableSubject,
+			inQuiet("(process.env as unknown) = {};"), "writeEnvironmentVariables", ""},
 		{"a value that may be undefined", environmentVariableSubject, inQuiet("process.env.MODE = mode;"),
 			"setEnvironmentVariable", "no fix: a value that may be undefined"},
 		{"undefined assigned", environmentVariableSubject, inQuiet("process.env.MODE = undefined;"),
@@ -681,14 +707,26 @@ func TestCorrectnessRequireEnvironmentVariableFingerprintsWhetherTheProgramIsNex
 // TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObject: a file that saves `process.env`,
 // assigns another object in its place and puts the saved one back reads the object whole where it saves it, and that
 // read has no fix, under its note, since `EnvironmentVariables.all()` can't be assigned back to `process.env`. The
-// fix pass leaves the file as written, and it type-checks; a fix written there would not.
+// fix pass leaves the file as written, and it type-checks; a fix written there would not. The object is swapped through
+// a cast as much as by its name.
 func TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObject(test *testing.T) {
 	test.Parallel()
-	source := "export function withSwapped(work: () => string): string {\n" +
-		"    const saved = process.env;\n" +
-		"    process.env = new Proxy(saved, {});\n" +
-		"    try {\n        return work();\n    }\n" +
-		"    finally {\n        process.env = saved;\n    }\n}\n"
+	for _, written := range []string{"process.env", "(process.env as unknown)"} {
+		test.Run(written, func(test *testing.T) {
+			test.Parallel()
+			expectEnvironmentVariableSwapUnfixed(test, "export function withSwapped(work: () => string): string {\n"+
+				"    const saved = process.env;\n"+
+				"    "+written+" = new Proxy(saved, {});\n"+
+				"    try {\n        return work();\n    }\n"+
+				"    finally {\n        "+written+" = saved;\n    }\n}\n")
+		})
+	}
+}
+
+// expectEnvironmentVariableSwapUnfixed holds a file that saves `process.env`, swaps it and puts it back to its three
+// findings, none with a fix, and to type-checking as the fix pass leaves it.
+func expectEnvironmentVariableSwapUnfixed(test *testing.T, source string) {
+	test.Helper()
 	files := environmentVariableFiles(environmentVariableSubject, source)
 	fixed := fixedThroughTheFixPass(test, CorrectnessRequireEnvironmentVariable, files, environmentVariableSubject)
 	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, fixed)
