@@ -38,10 +38,11 @@ func returnedObject(
 	if returnedReason != "" {
 		return nil, returnedReason
 	}
-	// An async function's own answer is awaited before its promise resolves. Nothing calls an answer: Next calls the
-	// default export once.
+	// Where the function was called decides what becomes of its answer. Next calls the default export once and awaits
+	// what it returns, so a function in that answer is never called. An async function is read only where its promise
+	// is awaited, and what it returns is awaited with it.
 	returnedPlace := place
-	if place == defaultExportPlace || ast.HasSyntacticModifier(function, ast.ModifierFlagsAsync) {
+	if place == defaultExportPlace {
 		returnedPlace = awaitedPlace
 	}
 	return objectOf(program, reading, returned, returnedPlace, depth+1)
