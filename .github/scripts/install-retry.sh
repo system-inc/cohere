@@ -1,19 +1,22 @@
 #!/bin/bash
-# Runs a release's Apple silicon install again when GitHub gave it no runner, until it has an answer (#tzzyj3b).
+# Runs a release's checks of what npm serves again when one of them waits for something that never came, until it has
+# an answer (#tzzyj3b): a Mac for the install on Apple silicon, or npm's signing key for the verification.
 #
-#     install-retry.sh run [--dry-run]    runs one release's install again, the newest that waits for one
+#     install-retry.sh run [--dry-run]    runs one release's checks again, the newest that waits
 #     install-retry.sh check              its cases, each against a stand-in GitHub
 #
-# consumer.yml leaves a note on a release whose install on Apple silicon got no runner, naming its run. This reads the
-# newest releases for that note and runs the failed jobs of one such run again: the install, and the verdict after it,
-# which takes the note off when the install passes, warns when it fails, and leaves the note when no runner came again.
-# release-retry.yml runs it after the release's own retry, each time a release ends and on its schedule.
+# consumer.yml leaves a note on such a release, one for each thing that never came, naming its run. This reads the
+# newest releases for those notes and runs the failed jobs of one such run again: the check that waits, and the verdict
+# after it, which takes the notes off when everything passes, warns when something fails, and leaves a note when it
+# never came again. release-retry.yml runs it after the release's own retry, each time a release ends and on its
+# schedule.
 #
-# It starts nothing while a release's own Mac build waits for a runner, since those are the same few, and one install at
-# most each time, for the same reason. A release that has its Macs, or needs none yet, holds nothing back: on a busy day
-# one is always running, and an install that waited for none would never start. A release still waiting a day after it was published is no longer a shortage to
-# sit out, so it is tried no more, and this fails as that day passes, naming it, for a person to read. Only then, since
-# a schedule that failed every quarter hour from then on would be a failure nobody reads.
+# It asks for no Mac while a release's own Mac build waits for a runner, since those are the same few. A release that
+# has its Macs, or needs none yet, holds nothing back: on a busy day one is always running, and an install that waited
+# for none would never start. A check that waits only for npm's key runs on Linux, so nothing holds it. It starts one
+# run at most each time. A release still waiting a day after it was published is no longer a delay to sit out, so it is
+# tried no more, and this fails as that day passes, naming it, for a person to read. Only then, since a schedule that
+# failed every quarter hour from then on would be a failure nobody reads.
 set -euo pipefail
 
 repository=${GITHUB_REPOSITORY:-system-inc/cohere}
@@ -21,14 +24,16 @@ day=86400
 # Two of the quarter hours between scheduled runs, since GitHub starts them late when it's busy and can drop one.
 said_for=1800
 
-# releases prints the newest releases that carry the note, newest first: each one's version, the time it was published in
-# seconds since 1970, and the run its note names. Replaced in check.
+# releases prints the newest releases that carry a note, newest first: each one's version, the time it was published in
+# seconds since 1970, the run its note names, and what it waits for: mac, key, or both as mac+key. Replaced in check.
 releases() {
     gh api "repos/$repository/releases?per_page=60" --jq '
-        .[] | . as $release
-        | (.body // "" | capture("> (?<version>[0-9.]+) is not checked on Apple silicon yet[^\n]*/actions/runs/(?<run>[0-9]+)"))
-        | select("v" + .version == $release.tag_name)
-        | [.version, ($release.published_at | fromdateiso8601), .run] | @tsv'
+        .[] | . as $release | ($release.tag_name | ltrimstr("v")) as $version | (.body // "") as $body
+        | [ (select($body | contains("> \($version) is not checked on Apple silicon yet")) | "mac"),
+            (select($body | contains("> \($version)\u0027s npm signatures are not checked yet")) | "key") ] as $waits
+        | select($waits | length > 0)
+        | ($body | capture("not checked (on Apple silicon )?yet[^\n]*/actions/runs/(?<run>[0-9]+)")) as $note
+        | [$version, ($release.published_at | fromdateiso8601), $note.run, ($waits | join("+"))] | @tsv'
 }
 
 # release_wants_a_mac holds while a Mac build of a release run on main waits for its runner. Replaced in check.
@@ -66,37 +71,37 @@ now() {
 }
 
 retry() {
-    local dry_run=${1:-} waiting version made run waited overdue=0 started=0
+    local dry_run=${1:-} waiting version made run missing waited overdue=0 started=0
     waiting=$(releases)
     if [ -z "$waiting" ]; then
-        echo "no release waits for its Apple silicon install"
+        echo "no release waits for a Mac or for npm's key"
         return 0
     fi
     local held=0
     if release_wants_a_mac; then
         held=1
-        echo "a release's Mac build waits for a runner, and an install would ask for the same ones, so none is started"
+        echo "a release's Mac build waits for a runner, and an install would ask for the same ones, so none is asked for"
     fi
-    while IFS=$'\t' read -r version made run; do
+    while IFS=$'\t' read -r version made run missing; do
         waited=$(($(now) - made))
         if [ "$waited" -gt "$day" ]; then
-            echo "$version has waited over a day for a Mac to install it on, so it is left for a person: run $run"
+            echo "$version has waited over a day for $missing, so it is left for a person: run $run"
             if [ "$waited" -le $((day + said_for)) ]; then
                 overdue=1
             fi
-        elif [ "$held" -eq 1 ] || [ "$started" -eq 1 ]; then
+        elif [ "$started" -eq 1 ] || { [ "$held" -eq 1 ] && [[ $missing == mac* ]]; }; then
             echo "$version waits for a later try"
         elif [ "$(status_of "$run")" != completed ]; then
-            echo "$version is being installed now, in run $run"
+            echo "$version is being checked now, in run $run"
             started=1
-        elif ! got_no_mac "$run"; then
+        elif [ "$missing" = mac ] && ! got_no_mac "$run"; then
             echo "$version's install ran, or was stopped by hand, so it is not run again: run $run"
         elif [ "$dry_run" = --dry-run ]; then
-            echo "would run $version's install again, in run $run"
+            echo "would run $version's checks again, waiting for $missing, in run $run"
             started=1
         else
             run_again "$run"
-            echo "ran $version's install again, in run $run"
+            echo "ran $version's checks again, waiting for $missing, in run $run"
             started=1
         fi
     done <<< "$waiting"
@@ -128,15 +133,20 @@ check() {
         fi
     }
     expect "no release waiting" 0 "" no completed ""
-    expect "one release waiting" 0 "11" no completed "0.2.9\t999000\t11\n"
-    expect "two waiting, the newest alone" 0 "12" no completed "0.2.10\t999500\t12\n0.2.9\t999000\t11\n"
-    expect "a release waiting for a Mac holds every install" 0 "" yes completed "0.2.9\t999000\t11\n"
-    expect "an install already going is let finish" 0 "" no in_progress "0.2.10\t999500\t12\n0.2.9\t999000\t11\n"
-    expect "a day's wait is left, and fails as the day passes" 1 "" no completed "0.2.9\t913000\t11\n"
-    expect "a longer wait is left, and fails no more" 0 "" no completed "0.2.9\t900000\t11\n"
-    expect "a day's wait doesn't hold a newer one" 1 "12" no completed "0.2.10\t999500\t12\n0.2.9\t913000\t11\n"
-    expect "an install that ran and failed is never run again" 0 "" no completed "0.2.9\t999000\t11\n" 11
-    expect "nor does it hold an older one that waits" 0 "11" no completed "0.2.10\t999500\t12\n0.2.9\t999000\t11\n" 12
+    expect "one release waiting" 0 "11" no completed "0.2.9\t999000\t11\tmac\n"
+    expect "two waiting, the newest alone" 0 "12" no completed "0.2.10\t999500\t12\tmac\n0.2.9\t999000\t11\tmac\n"
+    expect "a release waiting for a Mac holds every install" 0 "" yes completed "0.2.9\t999000\t11\tmac\n"
+    expect "an install already going is let finish" 0 "" no in_progress "0.2.10\t999500\t12\tmac\n0.2.9\t999000\t11\tmac\n"
+    expect "a day's wait is left, and fails as the day passes" 1 "" no completed "0.2.9\t913000\t11\tmac\n"
+    expect "a longer wait is left, and fails no more" 0 "" no completed "0.2.9\t900000\t11\tmac\n"
+    expect "a day's wait doesn't hold a newer one" 1 "12" no completed "0.2.10\t999500\t12\tmac\n0.2.9\t913000\t11\tmac\n"
+    expect "an install that ran and failed is never run again" 0 "" no completed "0.2.9\t999000\t11\tmac\n" 11
+    expect "nor does it hold an older one that waits" 0 "11" no completed "0.2.10\t999500\t12\tmac\n0.2.9\t999000\t11\tmac\n" 12
+    expect "a check that waits for npm's key" 0 "11" no completed "0.2.9\t999000\t11\tkey\n" 11
+    expect "a release waiting for a Mac doesn't hold a check that waits for the key" 0 "11" yes completed "0.2.10\t999500\t12\tmac\n0.2.9\t999000\t11\tkey\n"
+    expect "one that waits for both is held" 0 "" yes completed "0.2.9\t999000\t11\tmac+key\n"
+    expect "one that waits for both is run again" 0 "11" no completed "0.2.9\t999000\t11\tmac+key\n"
+    expect "a day's wait for the key is left too" 1 "" no completed "0.2.9\t913000\t11\tkey\n"
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
