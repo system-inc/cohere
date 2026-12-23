@@ -1,0 +1,12 @@
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: ['cohere:react', 'cohere:tailwind', 'cohere:system-inc/structure'],
+    ignorePatterns: [
+        {
+            pattern: 'source/types/React.d.ts',
+            reason: "React's own types, declared here in the place of the package, so the names in them are React's.",
+            kind: 'ThirdParty',
+        },
+    ],
+} satisfies CohereConfigurationInterface;

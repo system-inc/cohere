@@ -1,0 +1,134 @@
+<%- $module := . -%>
+const <%.Variable%>Columns: readonly ColumnInterface<<%.Name%>Interface>[] = [
+    { heading: 'Title', alignment: 'Start', textOf: (<%.Variable%>) => <%.Variable%>.title },
+    { heading: 'Status', alignment: 'Start', textOf: (<%.Variable%>) => <%.Variable%>.status },
+<%- range .Numbers%>
+    { heading: '<%.Title%>', alignment: 'End', textOf: (<%$module.Variable%>) => <%$module.Variable%>.<%.Name%>.toFixed(<%$module.Places%>) },
+<%- end%>
+<%- range .Flags%>
+    { heading: '<%.Title%>', alignment: 'Start', textOf: (<%$module.Variable%>) => (<%$module.Variable%>.<%.Name%> ? 'Yes' : 'No') },
+<%- end%>
+<%- range .Parents%>
+    { heading: '<%.Name%>', alignment: 'Start', textOf: (<%$module.Variable%>) => <%$module.Variable%>.<%.Variable%>?.title ?? '' },
+<%- end%>
+];
+
+export interface <%.Name%>ReportInterface {
+    readonly lines: readonly string[];
+    readonly summary: <%.Name%>SummaryInterface;
+    readonly largest: <%.Name%>Interface | null;
+}
+
+// How one <%.Phrase%> differs between two readings of the same store
+export type <%.Name%>DifferenceType =
+    | { readonly kind: 'Added'; readonly added: <%.Name%>Interface }
+    | { readonly kind: 'Removed'; readonly removed: <%.Name%>Interface }
+    | { readonly kind: 'Changed'; readonly fields: readonly (keyof <%.Name%>Interface)[] };
+
+export function report<%.Name%>s(
+    <%.Variable%>s: readonly <%.Name%>Interface[],
+    sort: <%.Name%>SortType,
+): <%.Name%>ReportInterface {
+    let largest: <%.Name%>Interface | null = null;
+    let largestMeasure = Number.NEGATIVE_INFINITY;
+    for(const <%.Variable%> of <%.Variable%>s) {
+        const measure = measure<%.Name%>(<%.Variable%>);
+        if(measure > largestMeasure) {
+            largest = <%.Variable%>;
+            largestMeasure = measure;
+        }
+    }
+    const summary = summarize<%.Name%>s(<%.Variable%>s);
+    const sorted = sort<%.Name%>s(<%.Variable%>s, sort, '<%if .Every 2 0%>Ascending<%else%>Descending<%end%>');
+    return {
+        lines: [describe<%.Name%>Summary(summary), ...tabulateRows(sorted, <%.Variable%>Columns)],
+        summary,
+        largest,
+    };
+}
+
+export function difference<%.Name%>s(
+    before: readonly <%.Name%>Interface[],
+    after: readonly <%.Name%>Interface[],
+): ReadonlyMap<string, <%.Name%>DifferenceType> {
+    const differences = new Map<string, <%.Name%>DifferenceType>();
+    const earlier = new Map(before.map((<%.Variable%>) => [<%.Variable%>.identifier, <%.Variable%>]));
+    for(const current of after) {
+        const previous = earlier.get(current.identifier);
+        earlier.delete(current.identifier);
+        if(previous === undefined) {
+            differences.set(current.identifier, { kind: 'Added', added: current });
+            continue;
+        }
+        const fields: (keyof <%.Name%>Interface)[] = [];
+        if(previous.title !== current.title) {
+            fields.push('title');
+        }
+        if(previous.status !== current.status) {
+            fields.push('status');
+        }
+<%- range .Numbers%>
+        if(Math.abs(previous.<%.Name%> - current.<%.Name%>) > Number.EPSILON) {
+            fields.push('<%.Name%>');
+        }
+<%- end%>
+<%- range .Texts%>
+        if(previous.<%.Name%> !== current.<%.Name%>) {
+            fields.push('<%.Name%>');
+        }
+<%- end%>
+<%- range .Parents%>
+        if(previous.<%.Variable%>?.identifier !== current.<%.Variable%>?.identifier) {
+            fields.push('<%.Variable%>');
+        }
+<%- end%>
+        if(fields.length > 0) {
+            differences.set(current.identifier, { kind: 'Changed', fields });
+        }
+    }
+    for(const [identifier, removed] of earlier) {
+        differences.set(identifier, { kind: 'Removed', removed });
+    }
+    return differences;
+}
+
+export function describe<%.Name%>Difference(difference: <%.Name%>DifferenceType): string {
+    switch(difference.kind) {
+        case 'Added':
+            return `${difference.added.title} was added.`;
+        case 'Removed':
+            return `${difference.removed.title} was removed.`;
+        case 'Changed':
+            return `Its ${difference.fields.join(' and ')} changed.`;
+    }
+}
+<%- range .Parents%>
+
+// Everything the <%$module.Phrase%>s hold that is <%.Article%> <%.Phrase%>, each once
+export function <%.Variable%>sOf<%$module.Name%>s(
+    <%$module.Variable%>s: readonly <%$module.Name%>Interface[],
+): readonly <%.Name%>Interface[] {
+    const held = new Map<string, <%.Name%>Interface>();
+    for(const <%$module.Variable%> of <%$module.Variable%>s) {
+        if(<%$module.Variable%>.<%.Variable%> !== null) {
+            held.set(<%$module.Variable%>.<%.Variable%>.identifier, <%$module.Variable%>.<%.Variable%>);
+        }
+    }
+    return sort<%.Name%>s([...held.values()], 'Title', 'Ascending');
+}
+<%- end%>
+<%- if .Every 2 1%>
+
+// The report of each page of <%.Phrase%>s as it comes, over all that came before it
+export async function* stream<%.Name%>Reports(
+    pages: AsyncIterable<readonly <%.Name%>Interface[]>,
+    sort: <%.Name%>SortType,
+): AsyncGenerator<<%.Name%>ReportInterface, number> {
+    const seen: <%.Name%>Interface[] = [];
+    for await(const page of pages) {
+        seen.push(...page);
+        yield report<%.Name%>s(seen, sort);
+    }
+    return seen.length;
+}
+<%- end%>

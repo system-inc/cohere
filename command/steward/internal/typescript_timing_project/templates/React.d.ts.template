@@ -1,0 +1,154 @@
+/*
+ * The part of React's types the project uses, declared here so the project stands alone with no package installed.
+ * Each name is React's own.
+ */
+declare module 'react' {
+    export = React;
+}
+
+declare module 'react/jsx-runtime' {
+    export import JSX = React.JSX;
+    export const Fragment: React.ExoticComponent<{ children?: React.ReactNode }>;
+    export function jsx(type: React.ElementType, properties: unknown, key?: React.Key): React.ReactElement;
+    export function jsxs(type: React.ElementType, properties: unknown, key?: React.Key): React.ReactElement;
+}
+
+declare namespace React {
+    type Key = string | number | bigint;
+    type ReactNode = ReactElement | string | number | bigint | boolean | null | undefined | Iterable<ReactNode>;
+    type ElementType = string | ((properties: never) => ReactNode);
+    type SetStateAction<State> = State | ((previous: State) => State);
+    type Dispatch<Action> = (action: Action) => void;
+    type DependencyList = readonly unknown[];
+    type EffectCallback = () => void | (() => void);
+
+    interface ReactElement {
+        readonly type: unknown;
+        readonly props: unknown;
+        readonly key: string | null;
+    }
+
+    interface ExoticComponent<Properties> {
+        (properties: Properties): ReactNode;
+        readonly $$typeof: symbol;
+    }
+
+    interface Context<Value> {
+        readonly Provider: ExoticComponent<{ value: Value; children?: ReactNode }>;
+    }
+
+    interface RefObject<Value> {
+        current: Value;
+    }
+
+    interface CSSProperties {
+        width?: string | number;
+        height?: string | number;
+        opacity?: number;
+    }
+
+    interface SyntheticEvent<Target> {
+        readonly currentTarget: Target;
+        readonly preventDefault: () => void;
+        readonly stopPropagation: () => void;
+    }
+
+    interface HTMLAttributes<Target> {
+        children?: ReactNode;
+        className?: string;
+        hidden?: boolean;
+        id?: string;
+        key?: Key;
+        role?: string;
+        style?: CSSProperties;
+        title?: string;
+        'aria-describedby'?: string;
+        'aria-expanded'?: boolean;
+        'aria-hidden'?: boolean;
+        'aria-label'?: string;
+        'aria-labelledby'?: string;
+        onClick?: (event: SyntheticEvent<Target>) => void;
+        onBlur?: (event: SyntheticEvent<Target>) => void;
+        onFocus?: (event: SyntheticEvent<Target>) => void;
+        ref?: RefObject<Target | null>;
+    }
+
+    interface ButtonHTMLAttributes extends HTMLAttributes<HTMLButtonElement> {
+        disabled?: boolean;
+        type?: 'button' | 'reset' | 'submit';
+    }
+
+    interface InputHTMLAttributes extends HTMLAttributes<HTMLInputElement> {
+        checked?: boolean;
+        disabled?: boolean;
+        max?: number;
+        min?: number;
+        name?: string;
+        onChange?: (event: SyntheticEvent<HTMLInputElement>) => void;
+        placeholder?: string;
+        type?: string;
+        value?: string | number;
+    }
+
+    interface LabelHTMLAttributes extends HTMLAttributes<HTMLLabelElement> {
+        htmlFor?: string;
+    }
+
+    interface FormHTMLAttributes extends HTMLAttributes<HTMLFormElement> {
+        onSubmit?: (event: SyntheticEvent<HTMLFormElement>) => void;
+    }
+
+    function createContext<Value>(initial: Value): Context<Value>;
+    function useCallback<Callback>(callback: Callback, dependencies: DependencyList): Callback;
+    function useContext<Value>(context: Context<Value>): Value;
+    function useEffect(effect: EffectCallback, dependencies?: DependencyList): void;
+    function useId(): string;
+    function useMemo<Value>(create: () => Value, dependencies: DependencyList): Value;
+    function useReducer<State, Action>(
+        reducer: (state: State, action: Action) => State,
+        initial: State,
+    ): [State, Dispatch<Action>];
+    function useRef<Value>(initial: Value): RefObject<Value>;
+    function useState<State>(initial: State | (() => State)): [State, Dispatch<SetStateAction<State>>];
+    function useSyncExternalStore<Snapshot>(
+        subscribe: (onChange: () => void) => () => void,
+        getSnapshot: () => Snapshot,
+        getServerSnapshot?: () => Snapshot,
+    ): Snapshot;
+
+    namespace JSX {
+        type Element = ReactElement;
+        type ElementType = React.ElementType;
+
+        interface ElementChildrenAttribute {
+            children: unknown;
+        }
+
+        interface IntrinsicAttributes {
+            key?: Key;
+        }
+
+        interface IntrinsicElements {
+            article: HTMLAttributes<HTMLElement>;
+            button: ButtonHTMLAttributes;
+            dd: HTMLAttributes<HTMLElement>;
+            div: HTMLAttributes<HTMLDivElement>;
+            dl: HTMLAttributes<HTMLElement>;
+            dt: HTMLAttributes<HTMLElement>;
+            footer: HTMLAttributes<HTMLElement>;
+            form: FormHTMLAttributes;
+            h1: HTMLAttributes<HTMLHeadingElement>;
+            h2: HTMLAttributes<HTMLHeadingElement>;
+            h3: HTMLAttributes<HTMLHeadingElement>;
+            header: HTMLAttributes<HTMLElement>;
+            input: InputHTMLAttributes;
+            label: LabelHTMLAttributes;
+            li: HTMLAttributes<HTMLLIElement>;
+            main: HTMLAttributes<HTMLElement>;
+            p: HTMLAttributes<HTMLParagraphElement>;
+            section: HTMLAttributes<HTMLElement>;
+            span: HTMLAttributes<HTMLSpanElement>;
+            ul: HTMLAttributes<HTMLUListElement>;
+        }
+    }
+}

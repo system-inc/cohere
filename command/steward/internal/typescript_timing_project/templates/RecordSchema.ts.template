@@ -1,0 +1,71 @@
+<%- $module := . -%>
+// Reads <%.Article%> <%.Phrase%> written as JSON<%if .Parents%>, the ones it holds included<%end%>
+export const <%.Name%>Schema = objectSchema({
+    identifier: TextSchema,
+    title: TextSchema,
+    revision: numberSchema(1, 1_000_000),
+    status: choiceSchema(<%.Name%>Statuses),
+<%- range .Numbers%>
+    <%.Name%>: numberSchema(<%.Minimum%>, <%.Maximum%>),
+<%- end%>
+<%- range .Texts%>
+    <%.Name%>: TextSchema,
+<%- end%>
+<%- range .Flags%>
+    <%.Name%>: FlagSchema,
+<%- end%>
+<%- range .Parents%>
+    <%.Variable%>: nullableSchema(<%.Name%>Schema),
+<%- end%>
+});
+
+export type <%.Name%>WrittenType = SchemaValueType<typeof <%.Name%>Schema>;
+
+export type <%.Name%>ReadOutcomeType = OutcomeType<<%.Name%>Interface, <%.Name%>ProblemType | 'Unreadable'>;
+
+export function read<%.Name%>(input: unknown): <%.Name%>ReadOutcomeType {
+    const read = <%.Name%>Schema.read(input, '<%.Variable%>');
+    return read.outcome === 'Failure' ? read : validate<%.Name%>(read.value);
+}
+
+export function write<%.Name%>(<%.Variable%>: <%.Name%>Interface): <%.Name%>WrittenType {
+    return {
+        identifier: <%.Variable%>.identifier,
+        title: <%.Variable%>.title,
+        revision: <%.Variable%>.revision,
+        status: <%.Variable%>.status,
+<%- range .Numbers%>
+        <%.Name%>: roundNumber(<%$module.Variable%>.<%.Name%>, <%$module.Places%>),
+<%- end%>
+<%- range .Texts%>
+        <%.Name%>: <%$module.Variable%>.<%.Name%>,
+<%- end%>
+<%- range .Flags%>
+        <%.Name%>: <%$module.Variable%>.<%.Name%>,
+<%- end%>
+<%- range .Parents%>
+        <%.Variable%>: <%$module.Variable%>.<%.Variable%> === null ? null : write<%.Name%>(<%$module.Variable%>.<%.Variable%>),
+<%- end%>
+    };
+}
+<%- if .Every 3 0%>
+
+// Reads many, keeping the ones that can be read and counting the rest by why they can't
+export function read<%.Name%>s(inputs: readonly unknown[]): {
+    readonly <%.Variable%>s: readonly <%.Name%>Interface[];
+    readonly refusals: ReadonlyMap<string, number>;
+} {
+    const <%.Variable%>s: <%.Name%>Interface[] = [];
+    const refusals = new Map<string, number>();
+    for(const input of inputs) {
+        const read = read<%.Name%>(input);
+        if(read.outcome === 'Success') {
+            <%.Variable%>s.push(read.value);
+        }
+        else {
+            refusals.set(read.reason, (refusals.get(read.reason) ?? 0) + 1);
+        }
+    }
+    return { <%.Variable%>s, refusals };
+}
+<%- end%>
