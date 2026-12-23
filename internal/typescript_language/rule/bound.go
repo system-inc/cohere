@@ -13,6 +13,10 @@ type Bound struct {
 	// rule declares none (Traits.HasProgramFingerprint is false).
 	ProgramFingerprint func(program Program) [sha256.Size]byte
 
+	// AnswerKept is the rule's AnswerKept with its options already handed in, and nil when the rule declares none
+	// (Traits.KeepsParts is false).
+	AnswerKept func(ruleContext Context, asked []byte) (digest [sha256.Size]byte, isAnswered bool)
+
 	// options is the Given that Run and ProgramFingerprint are closed over, kept to be compared (HasOptionsOf) and
 	// never handed out, so no caller reads a rule's options past their type. Nil for a Bound that Bind did not make.
 	options boundOptions
@@ -45,6 +49,11 @@ func Bind[Options any](subject Rule[Options], options Given[Options]) Bound {
 	if subject.ProgramFingerprint != nil {
 		bound.ProgramFingerprint = func(program Program) [sha256.Size]byte {
 			return subject.ProgramFingerprint(program, options)
+		}
+	}
+	if subject.AnswerKept != nil {
+		bound.AnswerKept = func(ruleContext Context, asked []byte) ([sha256.Size]byte, bool) {
+			return subject.AnswerKept(ruleContext, options, asked)
 		}
 	}
 	return bound
