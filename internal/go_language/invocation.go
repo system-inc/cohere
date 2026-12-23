@@ -215,8 +215,9 @@ func (request invocation) mode() mode {
 }
 
 // read is a file's bytes as the run takes them: the buffer for the file a save names, in place of the disk's, and the
-// disk's for every other. Every reader of the run's files reads through what describeProject read here (held), so the
+// disk's for every other. Every reader of the run's own reads through what describeProject read here (held), so the
 // buffer is the file for gofmt, the load, the findings cache's keys, the rules, suppression and the rename's names.
+// The go command reads the disk's, where the load asks go list and where cgo translates the file (runStdin).
 func (request invocation) read(file string) ([]byte, error) {
 	if request.stdinPath != "" && file == request.stdinPath {
 		return request.buffer, nil

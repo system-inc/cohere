@@ -55,6 +55,12 @@ A Go file's generated marker is read from what an editor saves, not from the fil
 file was clean, and adding one left them naming findings the file no longer had, until the file changed again. A wrong
 answer kept by an earlier release is never read by this one.
 
+An editor's save of a Go file does what `cohere --fix` does in two places it didn't (#xx48xca). Where cohere asks `go list`
+for the packages, as it does when your `go` is another release than the one it was built with, a save that added an
+import left long lines unwrapped at every save after it, saying "the load found type errors", until some Go file's
+imports changed. Now the next save wraps them. And a file only another platform builds, such as `name_windows.go`, is
+formatted, where a save left it as typed.
+
 Two flags spell their names out: `--lint-config` is now `--lint-configuration`, and `--print-config` is now
 `--print-configuration`. The old spellings are refused in every form the flag package reads, bare or with a value,
 with one dash or two, naming the new one, and the run exits 2 before it starts. Scripts, editor settings and CI that
