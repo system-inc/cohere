@@ -156,7 +156,9 @@ struct XcodeTypesPhaseTests {
      Inside a job's sandbox, a set named, every xcodebuild's home is a folder in the scratch, since the job's account
      may not write its own (#k13mq0x), and the runner adds it to the environment the tool inherits rather than replacing
      that. The folder is made before xcodebuild runs. A set named but not installed still means the job's sandbox.
-     Unset, nothing is added and no folder is made.
+     Unset, no home is added and no folder is made. In a job and out of one, xcodebuild is told to have its build
+     description on disk before it ends (#fqr4fex), which a run on a fast disk can't show missing: red when either
+     environment lacks it.
      */
     @Test func everyXcodebuildInAJobKeepsItsHomeInTheScratch() throws {
         try Self.withFolder { folder in
@@ -168,8 +170,12 @@ struct XcodeTypesPhaseTests {
             let outside = Self.phase(app, in: folder)
             let home = folder.appendingPathComponent("scratch/xcode-home").path
             #expect(inJob.xcodebuildHome.path == home)
-            #expect(inJob.xcodebuildEnvironment == ["CFFIXED_USER_HOME": home])
-            #expect(outside.xcodebuildEnvironment.isEmpty)
+            #expect(
+                inJob.xcodebuildEnvironment == [
+                    "CFFIXED_USER_HOME": home, "UseSynchronousBuildDescriptionSerialization": "YES",
+                ]
+            )
+            #expect(outside.xcodebuildEnvironment == ["UseSynchronousBuildDescriptionSerialization": "YES"])
 
             #expect(try outside.runXcodebuild(["-version"]).succeeded)
             #expect(!FileManager.default.fileExists(atPath: home))

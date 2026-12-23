@@ -90,9 +90,17 @@ struct XcodeTypesPhase {
         scratchPath.appendingPathComponent("xcode-home", isDirectory: true)
     }
 
-    /* What every xcodebuild adds to the environment it inherits: the home in the scratch in a job, none outside one. */
+    /*
+     What every xcodebuild adds to the environment it inherits: the home in the scratch in a job, and everywhere the
+     setting that has its build description on disk before it ends (#fqr4fex). `CompileCommands` reads how to compile a
+     file edited since the build from that description's `task-store.msgpack`. Without the setting the file is written on
+     a queue of the lowest priority and a build can end first, on a slow disk above all (swift-build a2ea4c728 waits for
+     it before archiving, for that reason), which leaves the edited file unjudged. Seen once, on a GitHub Mac with Xcode
+     26.6. On a house Mac with Xcode 27.2 the file was written up to 0.13s after the plan, and in 0.002s with the setting.
+     */
     var xcodebuildEnvironment: [String: String] {
         installedResolvedSet.xcodebuildEnvironment(home: xcodebuildHome)
+            .merging(BuildServerClient.descriptionsWrittenAtOnce) { home, _ in home }
     }
 
     /*
@@ -100,11 +108,10 @@ struct XcodeTypesPhase {
      `xcodebuildEnvironment`, the home it names made first.
      */
     func runXcodebuild(_ arguments: [String]) throws -> ProcessRunner.Result {
-        let environment = xcodebuildEnvironment
-        if !environment.isEmpty {
+        if !installedResolvedSet.xcodebuildEnvironment(home: xcodebuildHome).isEmpty {
             try FileManager.default.createDirectory(at: xcodebuildHome, withIntermediateDirectories: true)
         }
-        return try runner.run("xcodebuild", arguments, in: package.root, adding: environment)
+        return try runner.run("xcodebuild", arguments, in: package.root, adding: xcodebuildEnvironment)
     }
 
     /*

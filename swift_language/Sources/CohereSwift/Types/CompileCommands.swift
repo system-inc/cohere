@@ -224,7 +224,7 @@ struct CompileCommands {
         catch {
             throw ReadFailure(
                 description:
-                    "the build description the last build used has no task store at \(store.path), so the build system's layout has moved"
+                    "the task store of the last build's description could not be read at \(store.path): \(error)"
             )
         }
         let commands = try driverCommands(in: [UInt8](bytes)).map(command(from:))
