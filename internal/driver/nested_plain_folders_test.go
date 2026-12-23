@@ -86,3 +86,33 @@ func TestAFileIsAskedOfTheDiskUnlessItsFoldersListingLeavesItOut(test *testing.T
 		test.Error("a run with no listings didn't ask the disk")
 	}
 }
+
+// Discovery lists a submodule's folders to count what the root's ignorePatterns match there, and keeps those listings
+// for the scan and the build. A folder a pattern takes whole is never listed.
+func TestDiscoveryKeepsTheListingsOfASubmoduleItCounts(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		"tsconfig.json":              discoveryTsconfig,
+		"library/.git":               "gitdir: ../.git/modules/library\n",
+		"library/source/deep/One.ts": "export const one = 1;\n",
+		"library/taken/Two.ts":       "export const two = 2;\n",
+		"library/inner/.git":         "gitdir: ../../.git/modules/inner\n",
+		"library/inner/docs/data.md": "# data\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, []string{"library/taken/**"})
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	for folder, want := range map[string]bool{
+		"library":             true,
+		"library/source":      true,
+		"library/source/deep": true,
+		"library/inner":       true,
+		"library/inner/docs":  true,
+		"library/taken":       false,
+	} {
+		if _, listed := found.Listings.Listing(filepath.Join(root, folder)); listed != want {
+			test.Errorf("%s is among discovery's listings: %t, want %t", folder, listed, want)
+		}
+	}
+}

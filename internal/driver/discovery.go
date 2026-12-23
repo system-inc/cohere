@@ -410,7 +410,13 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 				// Counted though not searched for projects: see countIgnoredBelow.
 				nestedTally := ignoreTally.Fresh()
 				if len(ignorePatterns) > 0 && !ignoreTally.TakesWhole(relative) {
-					if countError := countIgnoredBelow(root, relative, entries, nestedTally); countError != nil {
+					if countError := countIgnoredBelow(
+						root,
+						relative,
+						entries,
+						nestedTally,
+						found.Listings,
+					); countError != nil {
 						fail(countError)
 						return
 					}
@@ -797,22 +803,28 @@ func (found *discovery) skipWhollyIgnoredGoModules() error {
 // cache or fixture directory, and it does not enter a directory a pattern takes whole, which it counts once:
 // cohere's compiler, typescript-go pinned whole under `libraries/typescript_go/**`, would otherwise be walked on every
 // run.
-// directory is relative to root and the root of a repository of its own, and entries its listing.
+// directory is relative to root and the root of a repository of its own, and entries its listing. Each folder below it
+// is kept in listings, since the submodule scan and the build read the same ones after discovery.
+//
+// Mutates: tally counts what the ignorePatterns match, and listings holds each folder read
 func countIgnoredBelow(
 	root string,
 	directory string,
 	entries []os.DirEntry,
 	tally *settings_file.IgnoreTally,
+	listings *program.DirectoryListings,
 ) error {
 	scope, newIgnoreScopeError := newIgnoreScope(filepath.Join(root, directory))
 	if newIgnoreScopeError != nil {
 		return newIgnoreScopeError
 	}
-	return countIgnoredIn(root, directory, directory, entries, scope, tally)
+	return countIgnoredIn(root, directory, directory, entries, scope, tally, listings)
 }
 
 // countIgnoredIn is countIgnoredBelow within one repository, whose directory relative to root is repository:
 // directory's entries, and below them, scope being the ignore scope that has entered directory.
+//
+// Mutates: tally and listings as countIgnoredBelow does
 func countIgnoredIn(
 	root string,
 	repository string,
@@ -820,6 +832,7 @@ func countIgnoredIn(
 	entries []os.DirEntry,
 	scope ignoreScope,
 	tally *settings_file.IgnoreTally,
+	listings *program.DirectoryListings,
 ) error {
 	for _, entry := range entries {
 		tally.Count(path.Join(directory, entry.Name()), entry.IsDir())
@@ -837,8 +850,9 @@ func countIgnoredIn(
 		if readDirectoryError != nil {
 			return fmt.Errorf("reading %s: %w", filepath.Join(root, child), readDirectoryError)
 		}
+		listings.Add(filepath.Join(root, child), childEntries)
 		if slices.ContainsFunc(childEntries, func(childEntry os.DirEntry) bool { return childEntry.Name() == ".git" }) {
-			if countError := countIgnoredBelow(root, child, childEntries, tally); countError != nil {
+			if countError := countIgnoredBelow(root, child, childEntries, tally, listings); countError != nil {
 				return countError
 			}
 			continue
@@ -847,7 +861,15 @@ func countIgnoredIn(
 		if enterError != nil {
 			return enterError
 		}
-		if countError := countIgnoredIn(root, repository, child, childEntries, entered, tally); countError != nil {
+		if countError := countIgnoredIn(
+			root,
+			repository,
+			child,
+			childEntries,
+			entered,
+			tally,
+			listings,
+		); countError != nil {
 			return countError
 		}
 	}
