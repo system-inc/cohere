@@ -127,12 +127,12 @@ jobs:
               if: steps.kept.outputs.fresh == 'false'
               continue-on-error: true
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             - name: Check out the compiler at its pin again, since the first try did not finish
               if: steps.kept.outputs.fresh == 'false' && steps.compiler-first.outcome != 'success'
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
@@ -308,7 +308,9 @@ jobs:
     build-mac:
         needs: plan
         strategy:
-            fail-fast: true
+            # A Mac that never comes ends its own build alone. Stopping the other one with it would throw away its half
+            # hour, and release-retry.sh leaves a run whose jobs were stopped partway for a person to read.
+            fail-fast: false
             matrix:
                 include:
                     - platform: darwin-arm64
@@ -369,12 +371,12 @@ jobs:
               id: compiler-first
               continue-on-error: true
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             - name: Check out the compiler at its pin again, since the first try did not finish
               if: steps.compiler-first.outcome != 'success'
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
@@ -763,12 +765,12 @@ jobs:
               id: compiler-first
               continue-on-error: true
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             - name: Check out the compiler at its pin again, since the first try did not finish
               if: steps.compiler-first.outcome != 'success'
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
@@ -1276,12 +1278,12 @@ jobs:
               if: steps.kept.outputs.cache-hit != 'true'
               continue-on-error: true
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             - name: Check out the compiler at its pin again, since the first try did not finish
               if: steps.kept.outputs.cache-hit != 'true' && steps.compiler-first.outcome != 'success'
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s). go.mod's Go,
@@ -1692,12 +1694,12 @@ jobs:
               id: compiler-first
               continue-on-error: true
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             - name: Check out the compiler at its pin again, since the first try did not finish
               if: steps.compiler-first.outcome != 'success'
               timeout-minutes: 5
-              run: git submodule update --init --depth 1 libraries/typescript_go
+              run: bash .github/scripts/check-out-compiler.sh
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
