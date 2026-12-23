@@ -67,6 +67,14 @@ func TestARenameWhatNothingTypeChecksNamesIsRefused(test *testing.T) {
 			files:   map[string]string{"internal/b/b_s390x.s": "\tJMP fixture\u2215internal\u2215a\u00b7srcName(SB)\n"},
 			reasons: []string{"fixture/internal/a.srcName is named in internal/b/b_s390x.s"},
 		},
+		"another package's assembly, by a path with a dot": {
+			declares: function, kind: KindFunction,
+			files: map[string]string{
+				"go.mod":               "module example.com/p\n\ngo 1.27\n",
+				"internal/b/b_s390x.s": "\tMOVD example\u00b7com\u2215p\u2215internal\u2215a\u00b7srcName+8(SB), R1\n",
+			},
+			reasons: []string{"example.com/p/internal/a.srcName is named in internal/b/b_s390x.s"},
+		},
 		"assembly, the new name": {
 			declares: function, kind: KindFunction,
 			files:   map[string]string{"internal/a/a_s390x.s": "TEXT \u00b7sourceName(SB), 4, $0-0\n"},
