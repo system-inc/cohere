@@ -129,6 +129,7 @@ var NoUnnecessaryTypeParameters = rule.Rule[rule.NoOptions]{
 	// library's, and whether a declaration is exported from a module the program does not implement.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// Declared above and guarded here. NeedsTypeChecker governs the registration path only, and
