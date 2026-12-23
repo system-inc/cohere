@@ -77,7 +77,7 @@ struct TypesOracleTests {
         (#", "key.educational_note_paths": ["https://docs.swift.org/compiler/diagnostics/no-usage"]"#, "NoUsage"),
         (
             #", "key.categories": ["source.diagnostic.category.deprecation"], "key.educational_note_paths": ["https://docs.swift.org/compiler/diagnostics/deprecated-declaration"]"#,
-            "DeprecatedDeclaration"
+            "DeprecatedDeclaration",
         ),
     ])
     func aWarningsGroupIsReadAsEachToolchainGivesIt(fields: String, group: String) throws {
