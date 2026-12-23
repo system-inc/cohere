@@ -497,6 +497,10 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   read as one. A name or file name holding one is a new finding in every language. A whole `typ` asks Go for a
   descriptive name ending in `Type`, as `err` does, and a whole `func` asks for a name for its role, since
   `function` is reserved in TypeScript.
+- `nexus/consistency-require-time-unit` reads four more names as times: `resetAfter`, `retryAfter`, `timeStart` and
+  `timeEnd` (#pyeysjc). A number under one of them, or under a longer name ending in one, as `clipTimeStart` does, is
+  a new finding, and each asks for a Duration. A name that says its unit, `retryAfterInSeconds`, is left alone as
+  before.
 - A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only
