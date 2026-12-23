@@ -6,6 +6,12 @@ type request struct {
 	Planted bool
 	Trees   []tree
 
+	// PastRecorder has pastRecorder, a rule that reads what no recorder keeps, run beside the others.
+	PastRecorder bool
+
+	// Asking has askingRule, a rule that asks everything a rule may of every expression's type, run beside the others.
+	Asking bool
+
 	// Options are the options the rules run with, by the rule's name and then the option's, for a rule that makes no
 	// finding without one.
 	Options map[string]map[string]string
@@ -37,6 +43,9 @@ type report struct {
 	// kind, and Entered how many times each reason of placings was entered.
 	Heard   map[string]int
 	Entered map[string]int
+
+	// Judged is what holding each of those reads, and each of the type checker's, to a verdict came to.
+	Judged judged
 
 	// Failures are each tree that could not be loaded or run or holds no package, and each rule that didn't finish on
 	// a package that type-checks, and why.

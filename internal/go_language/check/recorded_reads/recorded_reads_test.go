@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/go_language/check/recorded_reads/tree_tests"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
@@ -102,6 +103,44 @@ func fixtureTrees(test *testing.T, root string) []tree {
 	return trees
 }
 
+// engineTree is the tree of the engine's own packages (tree_tests.EnginePatterns) under root, cohere's. Each directory
+// that may hold one is opened, since the child looks for a staticcheck.conf in it and leaves no log.
+func engineTree(test *testing.T, root string) tree {
+	test.Helper()
+	for _, pattern := range tree_tests.EnginePatterns {
+		below := filepath.Join(root, filepath.FromSlash(strings.TrimSuffix(pattern, "/...")))
+		walkError := filepath.WalkDir(below, func(path string, entry fs.DirEntry, walkError error) error {
+			switch {
+			case walkError != nil:
+				return walkError
+			case !entry.IsDir():
+				return nil
+			case entry.Name() == "testdata":
+				return fs.SkipDir
+			}
+			return opened(path)
+		})
+		if walkError != nil {
+			test.Fatal(walkError)
+		}
+	}
+	return tree{Root: root, Patterns: tree_tests.EnginePatterns}
+}
+
+// openEach opens each file and directory below root.
+func openEach(test *testing.T, root string) {
+	test.Helper()
+	walkError := filepath.WalkDir(root, func(path string, _ fs.DirEntry, walkError error) error {
+		if walkError != nil {
+			return walkError
+		}
+		return opened(path)
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+}
+
 // opened opens the file or directory at path and closes it, so the test's log holds it.
 func opened(path string) error {
 	file, openError := os.Open(path)
@@ -111,18 +150,20 @@ func opened(path string) error {
 	return file.Close()
 }
 
-// Every rule makes a finding over the rules' own fixtures while its reads are heard, so a rule is heard from the day it
+// Every read a rule or the type checker makes of another package, over the rules' own fixtures and the engine's
+// packages, is one a verdict compares (requireHeld), and so is all a rule may ask of any expression there (askingRule).
+//
+// And every rule makes a finding over the fixtures while its reads are heard, so a rule is heard from the day it
 // is added, with the fixture every rule brings: one that makes none fails here by name, and so does one that crashes on
 // a package that type-checks, whose reads there are lost. And every way of hearing is used, every kind of read and
 // every reason an action's reads are left for, so an overlay whose lines are never reached can't pass for one with
 // nothing to say.
 func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 	test.Parallel()
-	trees := fixtureTrees(test, coheresRoot(test))
-	heard := hear(test, request{Trees: trees, Options: fixtureOptions})
-	for _, failure := range heard.Failures {
-		test.Errorf("not heard whole: %s", failure)
-	}
+	root := coheresRoot(test)
+	trees := append(fixtureTrees(test, root), engineTree(test, root))
+	heard := hear(test, request{Trees: trees, Options: fixtureOptions, Asking: true})
+	requireHeld(test, heard)
 	for _, each := range rules.All() {
 		if heard.Findings[each.Name] == 0 {
 			test.Errorf("%s makes no finding over the rules' fixtures, so nothing shows its reads were heard: give it "+
@@ -143,14 +184,11 @@ func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 			test.Errorf("no read of kind %s was recorded of any rule", kind)
 		}
 	}
-	for _, reason := range []string{enteredHome, enteredNamed, enteredLookup, enteredAnswered} {
+	for _, reason := range []string{enteredHome, enteredNamed, enteredLookup, enteredAnswered, enteredAsked} {
 		if heard.Entered[reason] == 0 {
 			test.Errorf("no action's reads were ever left for %s, so the lines that say so are never reached", reason)
 		}
 	}
 	test.Logf("%d rules over %d packages of %d trees, %d with type errors; reads recorded %v; left for %v",
-		len(heard.Findings), heard.Packages, len(trees), heard.IllTyped, heard.Heard, heard.Entered)
-	if len(heard.Findings) != len(rules.All()) {
-		test.Errorf("the child ran %d rules, want the registry's %d", len(heard.Findings), len(rules.All()))
-	}
+		len(rules.All()), heard.Packages, len(trees), heard.IllTyped, heard.Heard, heard.Entered)
 }

@@ -129,12 +129,37 @@ var plantedReads = []plantedRead{
 				types.NewStruct([]*types.Var{embedded}, nil), nil)
 			types.LookupFieldOrMethod(ownType, true, own, "Field")
 		}},
+	{name: "a package's name", want: "package foreign", read: func(typeOf func(string) types.Type, _ *types.Package) {
+		_ = packageOf(typeOf("Struct")).Name()
+	}},
+	{name: "a name looked up in a package's scope", want: "scope foreign.Struct",
+		read: func(typeOf func(string) types.Type, _ *types.Package) {
+			packageOf(typeOf("Struct")).Scope().Lookup("Struct")
+		}},
+	{name: "every name in a package's scope", want: "names foreign",
+		read: func(typeOf func(string) types.Type, _ *types.Package) {
+			packageOf(typeOf("Struct")).Scope().Names()
+		}},
+	{name: "a name looked up in a scope that is no package's", want: "",
+		read: func(typeOf func(string) types.Type, _ *types.Package) {
+			types.NewScope(packageOf(typeOf("Struct")).Scope(), token.NoPos, token.NoPos, "a block").Lookup("Struct")
+		}},
 	{name: "a read on a goroutine the pass starts", want: "kind Struct",
 		read: func(typeOf func(string) types.Type, _ *types.Package) {
 			var group sync.WaitGroup
 			group.Go(func() { types.IsInterface(typeOf("Struct")) })
 			group.Wait()
 		}},
+}
+
+// packageOf is the package that declares declared, a named type.
+func packageOf(declared types.Type) *types.Package {
+	named, isNamed := declared.(*types.Named)
+	if !isNamed {
+		// Invariant: plantedReads ask it of foreignSource's named types alone.
+		panic("recorded_reads: " + declared.String() + " is no named type")
+	}
+	return named.Obj().Pkg()
 }
 
 // partOf reads one type that composite, a type whose underlying type is made of others, is made of.
@@ -197,17 +222,25 @@ func hearPlanted(heard *listener) (map[string]string, error) {
 	}
 	heard.learn(foreign)
 	own := types.NewPackage("own", "own")
-	typeOf := func(name string) types.Type { return foreign.Scope().Lookup(name).Type() }
+	// Looked up before any read is made, since a look in another package's scope is a read of its own.
+	declared := map[string]types.Type{}
+	for _, name := range foreign.Scope().Names() {
+		declared[name] = foreign.Scope().Lookup(name).Type()
+	}
+	typeOf := func(name string) types.Type { return declared[name] }
 	read := map[string]string{}
 	for _, planted := range plantedReads {
 		gathered := heard.hear(own, "planted", func() { planted.read(typeOf, own) })
 		var names []string
 		for key := range gathered.reads {
-			of := key.of
-			if of == nil {
-				of = heard.ownersOf(key.under)[0]
+			of := foreign.Name()
+			switch {
+			case key.of != nil:
+				of = key.of.Name()
+			case key.under != nil:
+				of = heard.ownersOf(key.under)[0].Name()
 			}
-			names = append(names, strings.TrimSuffix(key.kind+" "+of.Name()+"."+key.name, "."))
+			names = append(names, strings.TrimSuffix(key.kind+" "+of+"."+key.name, "."))
 		}
 		slices.Sort(names)
 		read[planted.name] = strings.Join(names, ", ")
