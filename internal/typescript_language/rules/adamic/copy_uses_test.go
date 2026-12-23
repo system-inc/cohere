@@ -128,6 +128,15 @@ func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 			"Page.tsx": rendering,
 			"Pass.ts":  "import { Card } from './Case.tsx';\nexport const listed = [Card];\n",
 		}},
+		"passed as a value by a shorthand property": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Pass.ts":  "import { Card } from './Case.tsx';\nexport const listed = { Card };\n",
+		}},
+		"given to memo to compare props with": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"declare function Other(properties: object): JSX.Element;\nexport const Memo = memo(Other, Card);\n",
+		}},
 		"made a let's value": {others: map[string]string{
 			"Page.tsx": rendering,
 			"Let.ts":   "import { Card } from './Case.tsx';\nexport let shown = Card;\n",
@@ -199,6 +208,52 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 			}
 			rule_testing.ExpectFindings(test, result, "prototypeMethod")
 			expectSpans(test, source, result, "{...properties}")
+		})
+	}
+}
+
+// TestAShorthandPropertyUsesTheValueItNames: `{ merged }` passes the function or the record on, where it may be called
+// with anything or written, and `({ rest } = other)` writes the binding, while a shorthand that only reads a rest
+// leaves it as it is. In Node each reported copy loses `next`.
+func TestAShorthandPropertyUsesTheValueItNames(test *testing.T) {
+	test.Parallel()
+	merged := "function merged(options: MomentLikeInterface): object {\n\treturn { ...options };\n}\n" +
+		"merged({ next: () => 1 });\n"
+	record := "const handlers = { first: { next: () => 1 } };\nexport const copy = { ...handlers.first };\n"
+	kept := func(statement string) string {
+		return "export function kept({ size, ...rest }: Kept): object {\n\t" + statement + "\n" +
+			"\treturn { size, copy: { ...rest } };\n}\n"
+	}
+	for name, fixture := range map[string]struct {
+		source string
+		spans  []string
+	}{
+		"a function passed on": {
+			source: merged + "export const held = { merged };\nheld.merged(seen);\n", spans: []string{"...options"},
+		},
+		"a record passed on": {
+			source: record + "export const held: { handlers: { first: MomentLikeInterface } } = { handlers };\n" +
+				"held.handlers.first = seen;\n",
+			spans: []string{"...handlers.first"},
+		},
+		"a parameter's rest written": {source: kept("({ rest } = { rest: seen });"), spans: []string{"...rest"}},
+		"a parameter's rest written with a default": {
+			source: kept("({ rest = seen } = { rest: seen });"), spans: []string{"...rest"},
+		},
+		"a parameter's rest read": {source: kept("void { rest };")},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := prototypeCopyCase + "export interface Kept extends MomentLikeInterface {\n\tsize: number;\n}\n" +
+				fixture.source
+			// The pattern that binds the rest copies what a caller passes, which nothing here proves plain.
+			spans := fixture.spans
+			if strings.Contains(fixture.source, "kept") {
+				spans = append([]string{"...rest"}, spans...)
+			}
+			result := runAdamic(test, NoPrototypeMemberCopy, source)
+			rule_testing.ExpectFindings(test, result, repeated("prototypeMethod", len(spans))...)
+			expectSpans(test, source, result, spans...)
 		})
 	}
 }

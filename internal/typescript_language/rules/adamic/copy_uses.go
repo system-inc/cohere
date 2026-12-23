@@ -39,6 +39,16 @@ func reactWrapper(typeChecker *checker.Checker, program rule.Program, call *ast.
 	return found && slices.Contains(reactWrappers[declared.Package], strings.TrimPrefix(declared.Name, "React."))
 }
 
+// wrappedValue is the argument of a call that a React wrapper takes for its component, its first, and nil for a call
+// with none. A later one is something else to the wrapper: `memo`'s second compares props, and React calls it.
+func wrappedValue(call *ast.Node) *ast.Node {
+	arguments := call.Arguments()
+	if len(arguments) == 0 {
+		return nil
+	}
+	return arguments[0]
+}
+
 // writtenUse is one way an expression is used where it is written, into being the const it is handed on to.
 type writtenUse struct {
 	way  copyUseWay
@@ -47,7 +57,7 @@ type writtenUse struct {
 
 /*
  * writtenUsesOf is every way an expression holding a function is used where it stands: rendered as a JSX tag name,
- * rendered as an argument to a React wrapper and then used as the wrapper's result is, or handed on to the const it
+ * rendered as the component a React wrapper takes and then used as the wrapper's result is, or handed on to the const it
  * initializes. Anything else is a use of another kind. A default export is none, since it only names the value.
  */
 func writtenUsesOf(typeChecker *checker.Checker, program rule.Program, value *ast.Node) []writtenUse {
@@ -67,7 +77,7 @@ func writtenUsesOf(typeChecker *checker.Checker, program rule.Program, value *as
 				return append(uses, writtenUse{way: copyUseRendered})
 			}
 		case parent.Kind == ast.KindCallExpression:
-			if slices.Contains(parent.Arguments(), value) && reactWrapper(typeChecker, program, parent) {
+			if wrappedValue(parent) == value && reactWrapper(typeChecker, program, parent) {
 				uses = append(uses, writtenUse{way: copyUseRendered})
 				value = parent
 				continue
@@ -160,14 +170,15 @@ func (reading *flowReading) mayHoldComponent(declaration *ast.Node) bool {
 }
 
 // mayPassFunctionOn is whether a const's value is written as one a function may reach it by: a function, a name, a
-// namespace's member, or a call with one of these among its arguments, which may be a React wrapper's.
+// namespace's member, or a call given one of these first, which may be a React wrapper's.
 func mayPassFunctionOn(value *ast.Node) bool {
 	value = ast.SkipOuterExpressions(value, ast.OEKAll)
 	switch value.Kind {
 	case ast.KindArrowFunction, ast.KindFunctionExpression, ast.KindIdentifier, ast.KindPropertyAccessExpression:
 		return true
 	case ast.KindCallExpression:
-		return slices.ContainsFunc(value.Arguments(), mayPassFunctionOn)
+		wrapped := wrappedValue(value)
+		return wrapped != nil && mayPassFunctionOn(wrapped)
 	}
 	return false
 }
@@ -179,7 +190,8 @@ func (reading *flowReading) startsWithFunction(value *ast.Node) bool {
 	case ast.KindArrowFunction, ast.KindFunctionExpression:
 		return true
 	case ast.KindCallExpression:
-		return slices.ContainsFunc(value.Arguments(), reading.startsWithFunction) &&
+		wrapped := wrappedValue(value)
+		return wrapped != nil && reading.startsWithFunction(wrapped) &&
 			reactWrapper(reading.typeChecker, reading.program, value)
 	}
 	return false
@@ -226,8 +238,9 @@ func (uses copyUses) usesOf(name string) (allowed bool, rendering bool) {
 	return uses.followed(name, map[string]bool{})
 }
 
-// followed is usesOf inside the names being followed further out. One that comes back to itself, as `memo(Card, Two)`
-// does when Two's value is the const that call initializes, holds a value no use settles, so it isn't allowed.
+// followed is usesOf inside the names being followed further out. A const has one value, so a ring of consts, each
+// the next one's value, has no function in it. One is ended all the same, as not allowed, so that no lists can run the
+// process out of stack.
 func (uses copyUses) followed(name string, following map[string]bool) (allowed bool, rendering bool) {
 	used := uses[name]
 	if used.other || following[name] {

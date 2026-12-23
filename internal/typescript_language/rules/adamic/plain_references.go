@@ -61,9 +61,14 @@ func globalName(declaration *ast.Node) bool {
 		ast.GetEnclosingBlockScopeContainer(declaration).Kind == ast.KindSourceFile
 }
 
-// declarationsNamed is each declaration of the symbol an identifier names, past any alias, its export's among them.
+// declarationsNamed is each declaration of the symbol an identifier names, past any alias, its export's among them. A
+// shorthand property's name is both the property's and the value's, and the checker answers with the property, so the
+// value it reads, or writes in a destructuring target, is asked for.
 func declarationsNamed(typeChecker *checker.Checker, identifier *ast.Node) []*ast.Node {
 	symbol := typeChecker.GetSymbolAtLocation(identifier)
+	if parent := identifier.Parent; parent.Kind == ast.KindShorthandPropertyAssignment && parent.Name() == identifier {
+		symbol = typeChecker.GetShorthandAssignmentValueSymbol(parent)
+	}
 	if symbol == nil {
 		return nil
 	}
