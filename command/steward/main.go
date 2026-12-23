@@ -16,7 +16,7 @@
 //	go run ./command/steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title>
 //	                                               a pull request's preflight and type-check, before it's queued
 //	go run ./command/steward submit --task <id> --title <title>
-//	                                               every quick check, then the push and the pull request
+//	                                               a head checked on a box, then its push and its pull request
 //	go run ./command/steward status                the pool: its tokens, their holders, the line, the cache
 //	go run ./command/steward quiet on|off|wait     a quiet window: no job starts but the one it is for (quiet.go)
 //	go run ./command/steward worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
@@ -164,9 +164,10 @@ func usage() int {
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
 		"[--onto <sha>] [--pull-request <number>]\n"+
 		"         a pull request's preflight and a type-check of its merge, run before it is queued\n"+
-		"       steward submit --task <id> --title <title> [--branch <name>] [--dry-run]\n"+
-		"         every quick check on the worktree's head, then its push and its pull request: the one way one "+
-		"opens\n"+
+		"       steward submit --task <id> --title <title> [--branch <name>] [--again] [--dry-run]\n"+
+		"         the worktree's head checked, on a box where Loom takes it, then pushed and its pull request opened: "+
+		"the one way one opens. It exits 3 while a box runs the checks: run it again when the job ends.\n"+
+		"         --again asks a box again for a head it found red\n"+
 		"       steward status\n"+
 		"       steward quiet [on [--for <duration>] [--through <name>] [why] | off | wait]\n"+
 		"         every job but status, quiet and worktree takes --through <name>, for the run a window lets through\n"+
