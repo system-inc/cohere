@@ -50,7 +50,7 @@ public struct Pipeline {
 
     /*
      Whether the run computes side by side what does not depend on each other: the types phase's in-process check
-     beside the fix phase and lint's reads, and the scripts' check beside the package's. Records are written in one
+     beside the fix phase and lint's reads, and the plugins' and scripts' checks beside the package's. Records are written in one
      order either way. Off only where a test compares a run's records with the serial run's.
      */
     var overlapsPhases = true
@@ -60,11 +60,19 @@ public struct Pipeline {
 
     /*
      The types phase begun (`beginTypes` in `run`): the package's phase with its start, nil at a scripts-only or an
-     Xcode root, and the scripts' check running beside it, nil when there are none or the run is serial.
+     Xcode root and for a package of plugins alone, and the plugins' and the scripts' checks running beside it, each nil
+     when there are none or the run is serial.
      */
     struct TypesBegun {
         var package: (phase: TypesPhase, start: TypesPhase.Start)?
-        var scripts: BackgroundWork<ScriptTypesPhase.Result>?
+        var plugins: BackgroundWork<SeparateCheck.Result>?
+        var scripts: BackgroundWork<SeparateCheck.Result>?
+
+        /* Waits for the checks running beside the package's, which write indexes of their own. */
+        func waitForSeparateChecks() {
+            plugins?.wait()
+            scripts?.wait()
+        }
 
         /* Whether the package's in-process check answered, so nothing a whole check writes was written after it began. */
         var answeredInProcess: Bool {
@@ -423,16 +431,26 @@ public struct Pipeline {
         /* Each file's key for those verdicts, by path, for the text it has now; a file the fix phase rewrites is keyed again. */
         var lintKeys = lintCache == nil ? [:] : LintVerdictCache.fileKeys(of: parsed.files)
 
+        /* Whether the package holds plugins of ours and no other target that compiles anything, its local packages counted. */
+        let holdsPluginsAlone =
+            !fileSet.plugins.isEmpty
+            && package.allPackages.flatMap(\.targets).allSatisfy {
+                PluginTypesPhase.kindsWithoutArguments.contains($0.kind)
+            }
+
         /*
          The types phase begun (`TypesPhase.start()`): the package's snapshot taken and its in-process check of a body-only
-         edit started, and each standalone script of ours checked alone beside it, as `swift <file>` runs it
-         (`ScriptTypesPhase`), unless the run is serial. The package is checked whole, whatever the scope: a change in one
-         file changes what the rest of its module means.
+         edit started, and beside it each plugin of ours checked as SwiftPM compiles it (`PluginTypesPhase`) and each
+         standalone script checked alone, as `swift <file>` runs it (`ScriptTypesPhase`), unless the run is serial. The
+         package is checked whole, whatever the scope: a change in one file changes what the rest of its module means.
          */
         func beginTypes() -> TypesBegun {
             var begun = TypesBegun()
-            /* A scripts-only root has no target, and an Xcode root is checked by its own phase. */
-            if package.projectKind != .scripts, xcodeProject == nil {
+            /*
+             A scripts-only root has no target, an Xcode root is checked by its own phase, and a package of plugins alone
+             gives its build server nothing to list, which reads as a server that failed.
+             */
+            if package.projectKind != .scripts, xcodeProject == nil, !holdsPluginsAlone {
                 var typesPhase = TypesPhase(
                     package: package,
                     files: fileSet.targetFiles,
@@ -447,10 +465,23 @@ public struct Pipeline {
                 )
                 begun.package = (typesPhase, typesPhase.start())
             }
+            if overlapsPhases, let plugins = pluginTypesPhase() {
+                begun.plugins = BackgroundWork(label: "cohere-swift.types.plugins") { try plugins.run() }
+            }
             if overlapsPhases, let scripts = scriptTypesPhase() {
                 begun.scripts = BackgroundWork(label: "cohere-swift.types.scripts") { try scripts.run() }
             }
             return begun
+        }
+        /* The plugins' check, nil when the package and its local packages of ours hold none. */
+        func pluginTypesPhase() -> PluginTypesPhase? {
+            guard !fileSet.plugins.isEmpty else { return nil }
+            return PluginTypesPhase(
+                plugins: fileSet.plugins,
+                package: package,
+                scratchPath: runScratch(for: root),
+                runner: runner,
+            )
         }
         /* The standalone scripts' check, nil when the root holds none. */
         func scriptTypesPhase() -> ScriptTypesPhase? {
@@ -464,13 +495,13 @@ public struct Pipeline {
         }
 
         /*
-         The types phase begun, run to its end: the package's check, then the scripts', their findings and files added to
-         the package's, so one types record covers every file of ours. The scripts' check, when it ran beside, is waited
-         for whatever the package's did, so nothing it does outlives the phase.
+         The types phase begun, run to its end: the package's check, then the plugins' and the scripts', their findings and
+         files added to the package's, so one types record covers every file of ours. The two, when they ran beside, are
+         waited for whatever the package's did, so nothing they do outlives the phase.
          */
         func build(_ begun: TypesBegun) throws -> TypesPhase.Result {
-            defer { begun.scripts?.wait() }
-            let targets: TypesPhase.Result
+            defer { begun.waitForSeparateChecks() }
+            var targets: TypesPhase.Result
             if let checking = begun.package {
                 targets = try checking.phase.run(after: checking.start)
             }
@@ -487,20 +518,18 @@ public struct Pipeline {
                 .run()
             }
             else {
-                /* No target, so no package or Xcode check: a scripts-only root's files are its scripts alone. */
-                targets = ScriptTypesPhase.noTargets
+                /* No target a build server could check, so no package or Xcode check: only plugins, or only scripts. */
+                targets = SeparateCheck.noTargets(
+                    because: holdsPluginsAlone ? PluginTypesPhase.noTargets : ScriptTypesPhase.noTargets
+                )
             }
-            let checked: ScriptTypesPhase.Result
-            if let running = begun.scripts {
-                checked = try running.value()
+            if let plugins = try begun.plugins?.value() ?? pluginTypesPhase()?.run() {
+                targets = SeparateCheck.adding(plugins, count: fileSet.plugins.count, to: targets)
             }
-            else if let scripts = scriptTypesPhase() {
-                checked = try scripts.run()
+            if let scripts = try begun.scripts?.value() ?? scriptTypesPhase()?.run() {
+                targets = SeparateCheck.adding(scripts, count: fileSet.scripts.count, to: targets)
             }
-            else {
-                return targets
-            }
-            return ScriptTypesPhase.adding(checked, count: fileSet.scripts.count, to: targets)
+            return targets
         }
 
         /*
@@ -907,14 +936,14 @@ public struct Pipeline {
             let begun = typesBegunEarly ?? beginTypes()
             /*
              While the in-process check runs, the reads that need nothing it answers: what the inputs record names, and,
-             once the scripts' check stopped writing into its index, lint's reads of the index. Each is kept only when
+             once the plugins' and scripts' checks stopped writing into their indexes, lint's reads of the index. Each is kept only when
              that check answered: a whole check after it writes the stores these reads describe, and may resolve
              packages into the tree.
              */
             if overlapsPhases, begun.package?.start.bodiesOnly != nil {
                 preparedInputs = inputsRecord()
                 if options.runLint {
-                    begun.scripts?.wait()
+                    begun.waitForSeparateChecks()
                     let context = typedLintContext()
                     prefetched = (context, indexed(context))
                 }
@@ -1414,7 +1443,8 @@ public struct Pipeline {
      Every check or build of this package that writes an index store and compile commands: for a package, whatever
      platform it is checked for, the root's scratch and each local package's that the types phase checks for its
      tests; for an Xcode root, the one xcodebuild's derived data, which every target and linked package builds into.
-     And for either, the check of the standalone scripts of ours (`ScriptTypesPhase`).
+     And for either, the check of the standalone scripts of ours (`ScriptTypesPhase`), and for a package its plugins'
+     (`PluginTypesPhase`).
      */
     static func symbolLayouts(package: PackageModel, scratch: URL) -> [BuildLayout] {
         /* The scripts' check, last: its store and commands describe only scripts, so no other file is looked for there first. */
@@ -1427,7 +1457,9 @@ public struct Pipeline {
             + package.localPackages.map {
                 scratch.appendingPathComponent("local/\($0.root.lastPathComponent)", isDirectory: true)
             }
-        return scratchPaths.map { .check(scratchPath: $0) } + [scripts]
+        /* The plugins' and the scripts' own checks each describe only their files. */
+        let plugins = BuildLayout.check(scratchPath: PluginTypesPhase.scratchPath(in: scratch))
+        return scratchPaths.map { .check(scratchPath: $0) } + [plugins, scripts]
     }
 
     /* Each owned package's manifest, parsed, so package rules can point at the line that would fix them. A manifest that cannot be read is absent, and its findings point at line 1. */

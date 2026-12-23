@@ -63,8 +63,13 @@ public struct FileSet: Equatable, Sendable {
      */
     public var filesRead: [String] = []
 
-    /* The files of ours a target compiles, which the package's or the Xcode project's types phase checks. */
-    public var targetFiles: [OwnedFile] { owned.filter { $0.scriptPlatform == nil } }
+    /* The files of ours a target other than a plugin compiles, which the package's or the Xcode project's types phase checks. */
+    public var targetFiles: [OwnedFile] {
+        owned.filter { $0.scriptPlatform == nil && $0.targetKind != PluginTypesPhase.targetKind }
+    }
+
+    /* The package's plugins' files, each plugin checked as SwiftPM compiles it (`PluginTypesPhase`). */
+    var plugins: [OwnedFile] { owned.filter { $0.targetKind == PluginTypesPhase.targetKind } }
 
     /* The standalone scripts of ours, each checked alone (`ScriptTypesPhase`). */
     public var scripts: [OwnedFile] { owned.filter { $0.scriptPlatform != nil } }

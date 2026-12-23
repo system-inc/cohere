@@ -594,6 +594,15 @@ given `--triple arm64-apple-<system>` and that platform's SDK, and `build` begin
 none of those (Mac Catalyst alone), or whose platform's SDK is not installed, is not checked: `build` begins
 `not checked:` and says why, and every file is in `filesWithoutRecord`, so the run is incomplete.
 
+Each SwiftPM plugin of ours, the root's and a local package's (#19c4rxr), is checked beside the package, in the same
+record, since the build server gives no arguments for one: its findings among the rest, `files` counting its files. The
+check is a package's frontend jobs, `-emit-sib` to /dev/null with a record and an index unit for each file, the plugin's
+files one module, into `<scratch>/package-plugins`, whose index and compile arguments the typed rules and `--unused`
+read beside the package's. Its arguments are the ones SwiftPM compiles a plugin with: against the toolchain's
+`PackagePlugin`, for the macOS version that library runs on from, with the language mode and the
+`-package-description-version` its package's tools version gives. `build` counts the plugins checked, and names each file
+of a plugin that could not be, with why, which is in `filesWithoutRecord`.
+
 Each standalone script (see `project`) is checked after the package or the Xcode project, alone, as `swift <file>`
 runs it, in the same record: its findings among the rest, `files` counting it. The check is a package's frontend
 job, `-emit-sib` to /dev/null with a record and an index unit for the script, into `<scratch>/scripts`, whose index
