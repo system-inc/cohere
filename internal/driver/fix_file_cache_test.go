@@ -48,7 +48,8 @@ func TestTheFixPathsReLintComputesEachDerivationOncePerText(test *testing.T) {
 	}
 	text := "const first = second;\nconst third = first + second;\n"
 	rules := rule_testing.EntriesOf(test, asking("probe-a"), asking("probe-b"))
-	if _, proposalsError := newRelinter(&program.Graph{}, rules).proposals("/Probe.ts", text); proposalsError != nil {
+	asked := newRelinter(&program.Graph{}, rules, noCrash(test))
+	if _, proposalsError := asked.proposals("/Probe.ts", text); proposalsError != nil {
 		test.Fatalf("asking the rules again: %v", proposalsError)
 	}
 	if computed != 1 {
@@ -87,7 +88,7 @@ func TestTheFixPathsReLintGrowsLinearlyOnABundle(test *testing.T) {
 	allocations := func(count int) float64 {
 		text := bundle(count)
 		return testing.AllocsPerRun(3, func() {
-			_, proposalsError := newRelinter(&program.Graph{}, rules).proposals("/main.js", text)
+			_, proposalsError := newRelinter(&program.Graph{}, rules, noCrash(test)).proposals("/main.js", text)
 			if proposalsError != nil {
 				test.Fatalf("asking the rules again: %v", proposalsError)
 			}

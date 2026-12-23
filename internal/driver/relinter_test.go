@@ -49,7 +49,7 @@ func TestARelinterDecodesARulesOptionsOnceForEachSettingsResult(test *testing.T)
 		}}, nil
 	}}}
 
-	asked := newRelinter(graph, []rule.Entry{{Traits: rule.Traits{Name: name}}})
+	asked := newRelinter(graph, []rule.Entry{{Traits: rule.Traits{Name: name}}}, noCrash(test))
 	for range 3 {
 		for fileName := range files {
 			if filepath.Ext(fileName) != ".ts" || fileName == "Cohere.ts" {
