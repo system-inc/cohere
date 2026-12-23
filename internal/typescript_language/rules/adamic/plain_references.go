@@ -16,10 +16,10 @@ type plainReferences struct {
 
 /*
  * referencesTo is every identifier that refers to declaration, its own name left out, each resolved through the checker
- * past any alias. Its askers ask only of what no other module can name but by an export the module writes apart from the
- * declaration, `export { merged }`: a parameter's binding, or a function or a const with no `export` of its own. That
- * export is a reference too, one no asker allows, so the file that declares it answers for the whole program, by the
- * one name it has there.
+ * past any alias. Its askers ask only of what no other module can name but by an export the module writes apart from
+ * the declaration, `export { merged }`: a parameter's binding, or a function or a const with no `export` of its own.
+ * That export is a reference too, one no asker allows, so the file that declares it answers for the whole program, by
+ * the one name it has there.
  *
  * A global script's name is the exception (globalName): any file may write it, so every file of the project is read. No
  * question covers what they write, so the judged file's findings are never kept (copyQuestions.cannotKeep).
@@ -68,14 +68,70 @@ func globalName(declaration *ast.Node) bool {
 		ast.GetEnclosingBlockScopeContainer(declaration).Kind == ast.KindSourceFile
 }
 
-// declarationsNamed is each declaration of the symbol an identifier names, past any alias, its export's among them.
+// declarationsNamed is each declaration of the symbol an identifier names, past any alias, its export's among them. A
+// shorthand property's name is both the property's and the value's, and the checker answers with the property, so the
+// value it reads, or writes in a destructuring target, is asked for.
 func declarationsNamed(typeChecker *checker.Checker, identifier *ast.Node) []*ast.Node {
 	symbol := typeChecker.GetSymbolAtLocation(identifier)
+	if parent := identifier.Parent; parent.Kind == ast.KindShorthandPropertyAssignment && parent.Name() == identifier {
+		symbol = typeChecker.GetShorthandAssignmentValueSymbol(parent)
+	}
+	return declarationsOf(typeChecker, symbol)
+}
+
+/*
+ * declarationsRead is each declaration of the member node reads out of a value by a written key or a pattern, where no
+ * identifier names the member:
+ *
+ *     UI['Card']               an element access
+ *     const { Card } = UI      a binding pattern's element, a parameter's among them
+ *     ({ Card } = UI)          a destructuring assignment's property, whose own name is the binding it writes
+ *
+ * It is nil for any other node, and for a key that isn't written out.
+ */
+func declarationsRead(typeChecker *checker.Checker, node *ast.Node) []*ast.Node {
+	switch node.Kind {
+	case ast.KindElementAccessExpression:
+		if key := memberKeyWritten(node); key != nil {
+			return declarationsOf(typeChecker, typeChecker.GetSymbolAtLocation(key))
+		}
+	case ast.KindBindingElement:
+		if node.Parent.Kind != ast.KindObjectBindingPattern {
+			return nil
+		}
+		name := node.PropertyName()
+		if name == nil {
+			name = node.Name()
+		}
+		if key := ast.GetPropertyNameForPropertyNameNode(name); key != ast.InternalSymbolNameMissing {
+			return declarationsOf(typeChecker,
+				typeChecker.GetPropertyOfType(typeChecker.GetTypeAtLocation(node.Parent), key))
+		}
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
+		if name := node.Name(); name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral {
+			return declarationsOf(typeChecker, typeChecker.GetPropertySymbolOfDestructuringAssignment(name))
+		}
+	}
+	return nil
+}
+
+// memberKeyWritten is the key of an element access when it is written out, `'Card'` in `UI['Card']`, and nil for any
+// other.
+func memberKeyWritten(access *ast.Node) *ast.Node {
+	key := access.AsElementAccessExpression().ArgumentExpression
+	if key == nil || !ast.IsStringLiteralLike(key) {
+		return nil
+	}
+	return key
+}
+
+// declarationsOf is each declaration of a symbol, past any alias, its export's among them, and nil for no symbol.
+func declarationsOf(typeChecker *checker.Checker, symbol *ast.Symbol) []*ast.Node {
 	if symbol == nil {
 		return nil
 	}
 	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, typeChecker)
+		return declarationsOf(typeChecker, checker.SkipAlias(symbol, typeChecker))
 	}
 	declarations := symbol.Declarations()
 	if exported := symbol.ExportSymbol(); exported != nil {
@@ -124,17 +180,17 @@ func referencedExpression(identifier *ast.Node) *ast.Node {
 
 /*
  * renderedOnly is whether every use of a function is React rendering it (origin 1 of Adamic's second ruling): each
- * reference is a JSX tag name, an argument to React's `memo`, `forwardRef` or `lazy` whose result is used the same way,
- * an import or an export, or a type's `typeof`, and none calls it directly. A function the checker can't place, a
- * method, is never one. This rests on React building props fresh from own enumerable keys, which `jsx` and
+ * reference is a JSX tag name, the component given to React's `memo`, `forwardRef` or `lazy` whose result is used the
+ * same way, an import or an export, or a type's `typeof`, and none calls it directly. A function the checker can't
+ * place, a method, is never one. This rests on React building props fresh from own enumerable keys, which `jsx` and
  * `createElement` do; an outside call of a component as a function is outside React's contract.
  *
  * At least one use must render it, a JSX tag name or a React wrapper's argument, since a function the program only
  * exports, or never names, is one any caller may call directly: with no rendering use, nothing says it is a component.
  *
  * A function written in place is used first as its own file writes it, and then as the const it initializes is. Every
- * other use is asked of the index by name (copyQuestions.usesOf), so a function its own file already uses otherwise asks
- * nothing of the others.
+ * other use is asked of the index by name (copyQuestions.usesOf), so a function its own file already uses otherwise
+ * asks nothing of the others.
  */
 func (copies plainReferences) renderedOnly(function *ast.Node) bool {
 	if rendered, known := copies.rendered[function]; known {

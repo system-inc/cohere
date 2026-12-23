@@ -40,9 +40,9 @@ type usesRow struct {
 	others map[string]string
 }
 
-// TestAComponentRenderedInOtherFilesHasPlainProps: a function every other file only renders has plain props, by each
-// name a file can know it by and through each const it is handed on to.
-func TestAComponentRenderedInOtherFilesHasPlainProps(test *testing.T) {
+// TestAComponentRenderedInOtherFilesHasPlainProperties: a function every other file only renders has plain props, by
+// each name a file can know it by and through each const it is handed on to.
+func TestAComponentRenderedInOtherFilesHasPlainProperties(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]usesRow{
 		"by its own name": {others: map[string]string{
@@ -83,6 +83,26 @@ func TestAComponentRenderedInOtherFilesHasPlainProps(test *testing.T) {
 			"Page.tsx": "import { Card } from './Case.tsx';\nexport type Shown = Parameters<typeof Card>[0];\n" +
 				"export const page = <Card title=\"t\" />;\n",
 		}},
+		"by a default export of a namespace's member": {others: map[string]string{
+			"Index.ts": "import * as UI from './Case.tsx';\nexport default UI.Card;\n",
+			"Page.tsx": "import Shown from './Index.ts';\nexport const page = <Shown title=\"t\" />;\n",
+		}},
+		"through memo as a default export under a cast": {others: map[string]string{
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"export default memo(Card) as typeof Card;\n",
+		}},
+		"through a const read by a written key": {others: map[string]string{
+			"Shown.ts": "import * as UI from './Case.tsx';\nexport const Shown = UI['Card'];\n",
+			"Page.tsx": "import { Shown } from './Shown.ts';\nexport const page = <Shown title=\"t\" />;\n",
+		}},
+		"beside another member read by a key and by patterns": {
+			added: "export const limit = 3;\nexport function other(): number {\n\treturn 1;\n}\n",
+			others: map[string]string{
+				"Page.tsx": "import { Card } from './Case.tsx';\nexport const page = <Card title=\"t\" />;\n",
+				"Read.ts": "import * as UI from './Case.tsx';\nexport const { limit, other: Card } = UI;\n" +
+					"let other = UI['other'];\n({ other } = UI);\nexport const called = [other(), Card()];\n",
+			},
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -96,7 +116,55 @@ func TestAComponentRenderedInOtherFilesHasPlainProps(test *testing.T) {
 func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 	test.Parallel()
 	rendering := "import { Card } from './Case.tsx';\nexport const page = <Card title=\"t\" />;\n"
+	namespace := "import * as UI from './Case.tsx';\n"
+	calling := "export const called = Card({ title: 't' });\n"
+	callingDefault := "import Shown from './Case.tsx';\nexport const called = Shown({ title: 't' });\n"
 	for name, row := range map[string]usesRow{
+		"called by a default import of a cast": {
+			added:  "export default Card as typeof Card;\n",
+			others: map[string]string{"Page.tsx": rendering, "Call.ts": callingDefault},
+		},
+		"called by a default import of a checked value": {
+			added:  "export default Card satisfies typeof Card;\n",
+			others: map[string]string{"Page.tsx": rendering, "Call.ts": callingDefault},
+		},
+		"called by a written key": {others: map[string]string{
+			"Page.tsx": rendering, "Call.ts": namespace + "export const called = UI['Card']({ title: 't' });\n",
+		}},
+		"called through a const read by a written key": {others: map[string]string{
+			"Page.tsx":  rendering,
+			"Shown.ts":  namespace + "export const Shown = UI['Card'];\n",
+			"Called.ts": "import { Shown } from './Shown.ts';\nexport const called = Shown({ title: 't' });\n",
+		}},
+		"taken out of a namespace by a pattern": {others: map[string]string{
+			"Page.tsx": rendering, "Call.ts": namespace + "const { Card } = UI;\n" + calling,
+		}},
+		"taken by a pattern under another name": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts":  namespace + "const { 'Card': Shown } = UI;\nexport const called = Shown({ title: 't' });\n",
+		}},
+		"taken out of a namespace another file hands on": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Index.ts": "export * as UI from './Case.tsx';\n",
+			"Call.ts":  "import { UI } from './Index.ts';\nconst { Card } = UI;\n" + calling,
+		}},
+		"taken by a pattern through another file's export": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Index.ts": "export { Card } from './Case.tsx';\n",
+			"Call.ts":  "import * as Index from './Index.ts';\nconst { Card } = Index;\n" + calling,
+		}},
+		"taken by the pattern of a dynamic import's callback": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts":  "export const called = import('./Case.tsx').then(({ Card }) => Card({ title: 't' }));\n",
+		}},
+		"taken by a destructuring assignment": {others: map[string]string{
+			"Page.tsx": rendering, "Call.ts": namespace + "let Card: typeof UI.Card;\n({ Card } = UI);\n" + calling,
+		}},
+		"taken by a destructuring assignment under another name": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts": namespace + "let Shown: typeof UI.Card;\n({ Card: Shown } = UI);\n" +
+				"export const called = Shown({ title: 't' });\n",
+		}},
 		"called in a third file": {others: map[string]string{
 			"Page.tsx": rendering,
 			"Call.ts":  "import { Card } from './Case.tsx';\nexport const called = Card({ title: 't' });\n",
@@ -127,6 +195,15 @@ func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 		"passed as a value": {others: map[string]string{
 			"Page.tsx": rendering,
 			"Pass.ts":  "import { Card } from './Case.tsx';\nexport const listed = [Card];\n",
+		}},
+		"passed as a value by a shorthand property": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Pass.ts":  "import { Card } from './Case.tsx';\nexport const listed = { Card };\n",
+		}},
+		"given to memo to compare props with": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Memo.ts": "import { memo } from 'react';\nimport { Card } from './Case.tsx';\n" +
+				"declare function Other(properties: object): JSX.Element;\nexport const Memo = memo(Other, Card);\n",
 		}},
 		"made a let's value": {others: map[string]string{
 			"Page.tsx": rendering,
@@ -167,6 +244,7 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 	arrow := "export const Card = (properties: CardProperties): JSX.Element => <div {...properties} />;\n"
 	wrapped := "memo(function Inner(properties: CardProperties): JSX.Element {\n\treturn <div {...properties} />;\n})"
 	inMemo := "export const Card = " + wrapped + ";\n"
+	inList := "export const listed = [" + wrapped + "];\n"
 	callingItself := "export const Card = memo(function Inner(properties: CardProperties): JSX.Element {\n" +
 		"\treturn properties.title === '' ? Inner({ title: 't' }) : <div {...properties} />;\n});\n"
 	rendered := map[string]string{
@@ -183,7 +261,7 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 		"an arrow rendered in another file":         {source: arrow, others: rendered},
 		"a wrapped one rendered in another file":    {source: inMemo, others: rendered},
 		"a wrapped one that is the default export":  {source: "export default " + wrapped + ";\n"},
-		"a wrapped one passed as a value":           {source: "export const listed = [" + wrapped + "];\n", reported: true},
+		"a wrapped one passed as a value":           {source: inList, reported: true},
 		"an arrow no file renders":                  {source: arrow, reported: true},
 		"an arrow also called in another file":      {source: arrow, others: called, reported: true},
 		"a wrapped one also called in another file": {source: inMemo, others: called, reported: true},
@@ -199,6 +277,52 @@ func TestAFunctionWrittenInPlaceIsUsedAsItsConstIs(test *testing.T) {
 			}
 			rule_testing.ExpectFindings(test, result, "prototypeMethod")
 			expectSpans(test, source, result, "{...properties}")
+		})
+	}
+}
+
+// TestAShorthandPropertyUsesTheValueItNames: `{ merged }` passes the function or the record on, where it may be called
+// with anything or written, and `({ rest } = other)` writes the binding, while a shorthand that only reads a rest
+// leaves it as it is. In Node each reported copy loses `next`.
+func TestAShorthandPropertyUsesTheValueItNames(test *testing.T) {
+	test.Parallel()
+	merged := "function merged(options: MomentLikeInterface): object {\n\treturn { ...options };\n}\n" +
+		"merged({ next: () => 1 });\n"
+	record := "const handlers = { first: { next: () => 1 } };\nexport const copy = { ...handlers.first };\n"
+	kept := func(statement string) string {
+		return "export function kept({ size, ...rest }: Kept): object {\n\t" + statement + "\n" +
+			"\treturn { size, copy: { ...rest } };\n}\n"
+	}
+	for name, fixture := range map[string]struct {
+		source string
+		spans  []string
+	}{
+		"a function passed on": {
+			source: merged + "export const held = { merged };\nheld.merged(seen);\n", spans: []string{"...options"},
+		},
+		"a record passed on": {
+			source: record + "export const held: { handlers: { first: MomentLikeInterface } } = { handlers };\n" +
+				"held.handlers.first = seen;\n",
+			spans: []string{"...handlers.first"},
+		},
+		"a parameter's rest written": {source: kept("({ rest } = { rest: seen });"), spans: []string{"...rest"}},
+		"a parameter's rest written with a default": {
+			source: kept("({ rest = seen } = { rest: seen });"), spans: []string{"...rest"},
+		},
+		"a parameter's rest read": {source: kept("void { rest };")},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := prototypeCopyCase + "export interface Kept extends MomentLikeInterface {\n\tsize: number;\n}\n" +
+				fixture.source
+			// The pattern that binds the rest copies what a caller passes, which nothing here proves plain.
+			spans := fixture.spans
+			if strings.Contains(fixture.source, "kept") {
+				spans = append([]string{"...rest"}, spans...)
+			}
+			result := runAdamic(test, NoPrototypeMemberCopy, source)
+			rule_testing.ExpectFindings(test, result, repeated("prototypeMethod", len(spans))...)
+			expectSpans(test, source, result, spans...)
 		})
 	}
 }
@@ -365,8 +489,8 @@ var usesDeclarations = []string{
 // written above every declaration.
 func TestAFileListsItsUsesAlikeUnderAnyComment(test *testing.T) {
 	test.Parallel()
-	card := "export function Card(properties: { title: string }): JSX.Element {\n\treturn <div {...properties} />;\n}\n" +
-		"export const limit = 3;\n"
+	card := "export function Card(properties: { title: string }): JSX.Element {\n" +
+		"\treturn <div {...properties} />;\n}\nexport const limit = 3;\n"
 	listOf := func(between string) copyPart {
 		test.Helper()
 		graph := indexGraph(test, withFiles(reactDeclarations, map[string]string{
