@@ -208,8 +208,8 @@ func countOf(signatures []string, signature string) int {
 // batchOf is a search for the first error of each of broken's files that can share their trials: leaving out one's
 // suspects can't change what another's file sees, along an import or through a global. The files that reach least come
 // first, since an error can come from a file it reaches, whose own is then answered before it. scopes is how far each
-// error's suspects are taken by now. The first file's search is always in it, and one with no suspect left has the scope
-// noFix.
+// error's suspects are taken by now. The first file's search is always in it, and one with no suspect left has the
+// scope noFix.
 func (trials *fixTrials) batchOf(broken []brokenFile, scopes map[errorInFile]suspectScope) []*fixSearch {
 	ordered := slices.Clone(broken)
 	slices.SortStableFunc(ordered, func(left brokenFile, right brokenFile) int {

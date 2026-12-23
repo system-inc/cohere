@@ -217,6 +217,8 @@ func (guard *typeGuard) judge(
 
 // judgeInRounds checks the program over what trials' files are made of and holds what leaves a new error, until none is
 // left or every fix is held, and returns how many times it checked.
+//
+// Mutates: trials its files are made without the fixes held, and it is told how they import one another
 func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 	var previous *guardedProgram
 	for round := 1; ; round++ {
