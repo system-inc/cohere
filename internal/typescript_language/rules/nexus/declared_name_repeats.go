@@ -10,9 +10,9 @@ import (
 // The rules that judge a name by what its declaration holds, nexus/consistency-require-boolean-name,
 // nexus/consistency-require-time-unit, nexus/consistency-no-duration-at-name and
 // nexus/consistency-no-answer-in-outcome-name, judge a name once, where it was chosen. These are the questions they
-// share: whether a declaration holds a value at all, and, once declaredNameOwnership has said the name is this file's,
-// whether it only repeats a declaration judged elsewhere, and whether it names a record's entry rather than what its
-// value means.
+// share: whether a declaration holds a value at all, and of which type, and, once declaredNameOwnership has said the
+// name is this file's, whether it only repeats a declaration judged elsewhere, and whether it names a record's entry
+// rather than what its value means.
 
 // declaresHeldValue reports whether node is the name of a declaration that holds a value, a binding's or a member's,
 // and false for a read, a function, a method, a type, or a destructured `{ timeout }`, whose name is the member's.
@@ -40,19 +40,37 @@ func declaresHeldValue(node *ast.Node) bool {
 	return false
 }
 
+// namedDeclaration is the declaration that node names, which a key written `['timeout']` names through its brackets.
+func namedDeclaration(node *ast.Node) *ast.Node {
+	if node.Parent.Kind == ast.KindComputedPropertyName {
+		return node.Parent.Parent
+	}
+	return node.Parent
+}
+
+// declaredNameType is the type of what a name declares. A key written `['timeout']` is a string to the checker where
+// it is written, so its type is asked of the member it names.
+func declaredNameType(ruleContext rule.Context, node *ast.Node) *checker.Type {
+	if node.Parent.Kind != ast.KindComputedPropertyName {
+		return ruleContext.TypeChecker.GetTypeAtLocation(node)
+	}
+	symbol := namedDeclaration(node).Symbol()
+	if symbol == nil {
+		return nil
+	}
+	return ruleContext.TypeChecker.GetTypeOfSymbol(symbol)
+}
+
 // repeatsJudgedDeclaration reports a name that only repeats one declared elsewhere, which is judged there, once: a
 // setter beside its getter, a member redeclaring one its class or interface inherits, and a key its literal's
 // contextual type gives, a mapped type's among them. So is a member typed by reference to another of the same name,
 // `timeout: RetryInterface['timeout']` (referencedMemberName). program is the rule's own, handed in by name so each
 // rule declares what this reads of it: which declarations are the default library's.
 func repeatsJudgedDeclaration(ruleContext rule.Context, program rule.Program, node *ast.Node) bool {
-	member := node.Parent
+	member := namedDeclaration(node)
 	source, isReference := referencedMemberName(program, ruleContext.TypeChecker, member)
 	if isReference && source == declaredNameText(node) {
 		return true
-	}
-	if member.Kind == ast.KindComputedPropertyName {
-		member = member.Parent
 	}
 	switch member.Kind {
 	case ast.KindPropertySignature:
@@ -186,7 +204,7 @@ func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *
 // judgment is these rules' alone and is no part of the shared ownership: the word rules still judge a record key's
 // spelling, since a spelling is ours wherever we write it.
 func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
-	member := node.Parent
+	member := namedDeclaration(node)
 	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment {
 		return false
 	}

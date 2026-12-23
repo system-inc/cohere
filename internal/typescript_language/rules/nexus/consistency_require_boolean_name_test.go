@@ -1119,3 +1119,58 @@ export const patched: Pick<VariantInterface, 'archived'> = { archived: true };`,
 		},
 	})
 }
+
+// A key written in brackets, `['open']`, declares the name its text spells, so it is judged as the same key without
+// them is: by the member's type, the kind of what declares it, its source and the record that gives it.
+func TestConsistencyRequireBooleanNameReadsAKeyInBrackets(test *testing.T) {
+	test.Parallel()
+	runBooleanNameCases(test, []booleanNameCase{
+		{
+			name: "of a literal, an interface and a class",
+			source: `export const panel = { ['open']: true, 'closed': true };
+export interface PanelInterface { ['open']: boolean; ['shown']?: boolean }
+export class Panel { ['open'] = true; get ['shown'](): boolean { return true; } static ['closed']: boolean | null; }`,
+			want: []string{
+				"stateQuestion 'open'", "stateQuestion 'closed'",
+				"stateQuestion 'open'", "stateQuestion 'shown'",
+				"stateQuestion 'open'", "stateQuestion 'shown'", "stateQuestion 'closed'",
+			},
+		},
+		{
+			name: "of an option",
+			source: `export interface CopyOptionsInterface { ['isRecursive']: boolean; ['recursive']: boolean }
+export function copy(options: { ['isForced']?: boolean }): void { void options; }`,
+			want: []string{"optionPlain 'isRecursive'", "optionPlain 'isForced'"},
+		},
+		{
+			name: "that holds text, or a function, or asks its question",
+			source: `export const panel = { ['open']: 'yes', ['isOpen']: true };
+export interface PanelInterface { ['open']: string; ['closed']: () => boolean; ['isOpen']: boolean }
+export class Panel { ['open'] = 'yes'; ['close'](): boolean { return true; } ['isOpen'] = true; }`,
+			want: []string{},
+		},
+		{
+			name: "typed by reference to another's member, under its name and under one of its own",
+			source: `interface JobOptionsInterface { notifyUser: boolean }
+export interface JobInterface {
+    ['notifyUser']: JobOptionsInterface['notifyUser'];
+    ['tellUser']: JobOptionsInterface['notifyUser'];
+    ['isTold']: JobOptionsInterface['notifyUser'];
+}`,
+			want: []string{"optionPlain 'isTold'"},
+		},
+		{
+			name:   "that is a result's flag, which the rule about those reads only as a plain key",
+			source: `export interface SaveResultInterface { ['success']: boolean; error?: string }`,
+			want:   []string{"stateQuestion 'success'"},
+		},
+		{
+			name: "that names a record's entry, or that its declaration gives",
+			source: `interface PanelInterface { isOpen: boolean; open: boolean }
+export const accounts: Record<string, boolean> = { ['checked']: true };
+export const panel: PanelInterface = { ['isOpen']: true, ['open']: true };
+export class Panel implements PanelInterface { ['isOpen'] = true; ['open'] = true; }`,
+			want: []string{"stateQuestion open"},
+		},
+	})
+}

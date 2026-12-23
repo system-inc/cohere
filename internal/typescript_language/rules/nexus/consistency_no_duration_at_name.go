@@ -124,7 +124,7 @@ var ConsistencyNoDurationAtName = rule.Rule[rule.NoOptions]{
 		}
 		return declaredTimeNameListeners(ruleContext, program, ruleContext.FilePathFromRoot(), declaredTimeName{
 			saysTime:       endsInAt,
-			holdsWrongType: func(node *ast.Node) bool { return holdsDuration(judgment.kindsOf(node)) },
+			holdsWrongType: func(node *ast.Node) bool { return holdsDuration(judgment.kindsOfName(node)) },
 			report: func(node *ast.Node, name string) {
 				ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
 					Id:          durationAtNameText.Id,
@@ -159,7 +159,7 @@ func holdsDuration(kinds timeKinds) bool {
 func durationAtNameSays(judgment *timeValueJudgment, node *ast.Node, name string) string {
 	values := map[string]string{"name": name}
 	holds, moment := durationAtNameAlone, durationAtNameNoInstant
-	if judgment.kindsOf(node) != timeKindDuration {
+	if judgment.kindsOfName(node) != timeKindDuration {
 		holds = durationAtNameBeside
 	}
 	if judgment.hasInstant() {

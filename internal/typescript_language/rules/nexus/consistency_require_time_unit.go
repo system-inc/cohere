@@ -87,7 +87,7 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 				return found
 			},
 			holdsWrongType: func(node *ast.Node) bool {
-				return isTimeNumberType(ruleContext.TypeChecker.GetTypeAtLocation(node))
+				return isTimeNumberType(declaredNameType(ruleContext, node))
 			},
 			report: func(node *ast.Node, name string) {
 				word, found := timeWordOfName(name)
@@ -95,7 +95,8 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 					return
 				}
 				// A member that renames the one its type is taken from holds that one's time.
-				source, isReference := referencedMemberName(ruleContext.Program, ruleContext.TypeChecker, node.Parent)
+				member := namedDeclaration(node)
+				source, isReference := referencedMemberName(ruleContext.Program, ruleContext.TypeChecker, member)
 				if isReference {
 					if sourceWord, isTime := timeWordOfName(source); isTime {
 						word = sourceWord
@@ -159,7 +160,7 @@ var (
 // Only the initializer is read, so a loop's `at += 1` and a later assignment are not, and the member is the default
 // library's by its declaration, so a method of ours named indexOf answers "".
 func timePositionSource(ruleContext rule.Context, name *ast.Node) string {
-	declaration := name.Parent
+	declaration := namedDeclaration(name)
 	// The kinds that hold an initializer, of those the rule judges; a getter, a setter and a shorthand key hold none.
 	switch declaration.Kind {
 	case ast.KindVariableDeclaration, ast.KindPropertyDeclaration, ast.KindParameter, ast.KindPropertyAssignment,

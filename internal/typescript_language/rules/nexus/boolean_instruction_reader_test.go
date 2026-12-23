@@ -537,6 +537,17 @@ export interface RunInterface { tellUser: JobType['notifyUser']; notifyUser: Not
 			want:   []string{"fieldQuestion tellUser", "fieldQuestion notifyUser", "stateQuestion done"},
 		},
 		{
+			name: "a field's key and a member written in brackets",
+			source: `const JobEntitySchema = Schema.entity('Job', {
+    notifyUser: Schema.boolean(),
+    pause: Schema.boolean().instruction(),
+});
+type JobType = SchemaOutputType<typeof JobEntitySchema>;
+export const BillingFields = { ['isHeld']: Schema.boolean().instruction(), ['hold']: Schema.boolean().instruction() };
+export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused']: JobType['pause'] }`,
+			want: []string{"instructionPlain 'isHeld'", "fieldQuestion 'tellUser'", "instructionPlain 'isPaused'"},
+		},
+		{
 			name: "a boolean a mapped type says of each field takes no mark",
 			source: `const FormFields = { pause: Schema.boolean() };
 type RefusedType = { [Key in keyof typeof FormFields]: boolean };

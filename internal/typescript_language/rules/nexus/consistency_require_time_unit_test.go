@@ -565,3 +565,52 @@ export const insertAt = 'text'.indexOf('x');`),
 		}
 	}
 }
+
+// A key written in brackets, `['timeout']`, declares the name its text spells, so it is judged as the same key without
+// them is: by the member's type, its source, its initializer and the record that gives it.
+func TestConsistencyRequireTimeUnitReadsAKeyInBrackets(test *testing.T) {
+	test.Parallel()
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name: "of a literal, an interface and a class",
+			source: `export const cache = { ['timeout']: 5, 'idleTimeout': 5 };
+export interface CacheInterface { ['timeout']: number; ['createdAt']?: number }
+export class Cache {
+    ['timeout'] = 5;
+    get ['maximumAge'](): number { return 5; }
+    static ['startTime']: number | null;
+}`,
+			want: []string{
+				"duration 'timeout'", "duration 'idleTimeout'",
+				"duration 'timeout'", "instant 'createdAt'",
+				"duration 'timeout'", "unitOrDuration 'maximumAge'", "instant 'startTime'",
+			},
+		},
+		{
+			name: "that holds text, or a function, or says no time or its unit",
+			source: `export const cache = { ['timeout']: '5s', ['count']: 5, ['ageInYears']: 5 };
+export interface CacheInterface { ['timeout']: string; ['interval']: () => number }
+export class Cache { ['timeout'] = '5s'; ['delay'](): number { return 5; } }`,
+			want: []string{},
+		},
+		{
+			name: "typed by reference to another's member, under its name and under one of its own",
+			source: `import type { RetryInterface } from './retry';
+export interface WaitInterface { ['timeout']: RetryInterface['timeout']; ['endTime']: RetryInterface['timeout'] }`,
+			want: []string{"duration 'endTime'"},
+		},
+		{
+			name:   "that holds a position read off the default library",
+			source: `export const found = { ['insertAt']: 'text'.indexOf('x') };`,
+			want:   []string{"position 'insertAt'"},
+		},
+		{
+			name: "that names a record's entry, or that its declaration gives",
+			source: `import type { RetryInterface } from './retry';
+export const limits: Record<string, number> = { ['timeout']: 5 };
+export const retry: Partial<RetryInterface> = { ['timeout']: 5 };
+export class Retry implements Pick<RetryInterface, 'timeout'> { ['timeout'] = 5; }`,
+			want: []string{},
+		},
+	})
+}

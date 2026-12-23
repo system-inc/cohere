@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
@@ -94,19 +93,6 @@ var ConsistencyNoAnswerInOutcomeName = rule.Rule[rule.NoOptions]{
 		}
 		return declaredNameListeners(judge)
 	},
-}
-
-// declaredNameType is the type of what a name declares. A key written `['answer']` is a string to the checker where it
-// is written, so its type is asked of the member it names.
-func declaredNameType(ruleContext rule.Context, node *ast.Node) *checker.Type {
-	if node.Parent.Kind != ast.KindComputedPropertyName {
-		return ruleContext.TypeChecker.GetTypeAtLocation(node)
-	}
-	symbol := node.Parent.Parent.Symbol()
-	if symbol == nil {
-		return nil
-	}
-	return ruleContext.TypeChecker.GetTypeOfSymbol(symbol)
 }
 
 // saysAnswer reports whether one of a name's words, as the house splits a name, is a form of the word.
