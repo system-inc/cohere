@@ -18,6 +18,9 @@ type Traits struct {
 	// HasProgramFingerprint is whether the rule declares a ProgramFingerprint, which the findings cache reads
 	// before any options are decided.
 	HasProgramFingerprint bool
+
+	// KeepsParts is whether the rule declares AnswerKept, so the walk hands it what it kept (KeptParts).
+	KeepsParts bool
 }
 
 // ReadsOtherFiles reports whether the rule judges a fact about files beyond the one it is handed, an importer, a
