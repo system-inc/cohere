@@ -141,7 +141,8 @@ struct SourcekitdTests {
         #expect(diagnostics.map(\.findingSeverity) == [.warning])
         #expect(diagnostics.first?.line == 3)
         #expect(diagnostics.first?.column == 5)
-        #expect(diagnostics.first.map(TypesOracle.group(of:)) == "NoUsage")
+        /* Spelled as each toolchain's records spell it, `no-usage` on 6.3 (`SerializedDiagnosticsReaderTests.warningSource`). */
+        #expect(diagnostics.first.map { TypesOracle.pascalCase(TypesOracle.group(of: $0)) } == "NoUsage")
     }
 
     /* Without the module's other file, `Shape` would not resolve: the session must check a file in its module. */
