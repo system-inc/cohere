@@ -195,7 +195,7 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.bounds = options.Bounds
 	walker.indexedAccessOnly = options.IndexedAccessOnly
 	walker.overridden = site.Overridden
-	walker.visited, walker.path = walker.visited[:0], walker.path[:0]
+	walker.visited, walker.literalLists, walker.path = walker.visited[:0], walker.literalLists[:0], walker.path[:0]
 	if len(walker.visitedSet) > 0 {
 		clear(walker.visitedSet)
 	}
@@ -239,6 +239,9 @@ type Walker struct {
 	visited    []entry
 	visitedSet map[entry]bool
 
+	// literalLists is each different list of literals this walk has met, so an entry holds a list by its number.
+	literalLists [][]*ast.Node
+
 	// judgingSlots is while the walk judges again the own slots of a pair it first met as just built, and goes no
 	// further than them, and slotsPath is how many steps that pair is from the site. See enter.
 	judgingSlots bool
@@ -267,32 +270,42 @@ type Walker struct {
  *
  *	method   its parameters are a method's, which tsc compares both ways, so the judge is asked of them
  *	spared   its own slots are no one else's, so they aren't mutable to the walk (sparesOwnSlots)
- *	literal  the first literal a Built value is written as, and literals how many there are: its parts are spared as
- *	         far down as they are written there. A literal stands in one place, so two lists with the same first and
- *	         the same length are one list
+ *	literals the number of the whole list of literals a Built value is written as (numberOf), and 0 where there is
+ *	         none: its parts are spared as far down as they are written there
  */
 type entry struct {
 	source   *checker.Type
 	target   *checker.Type
 	method   bool
 	spared   bool
-	literal  *ast.Node
 	literals int
 }
 
 // entryOf is the entry of pair where the walk stands.
 func (walker *Walker) entryOf(pair Pair) entry {
-	entered := entry{
+	return entry{
 		source:   pair.Source,
 		target:   pair.Target,
 		method:   pair.Method,
 		spared:   walker.sparesOwnSlots(pair),
-		literals: len(pair.Literals),
+		literals: walker.numberOf(pair.Literals),
 	}
-	if entered.literals != 0 {
-		entered.literal = pair.Literals[0]
+}
+
+// numberOf is the place of literals among the different lists this walk has met, from 1, and 0 for no literals. Every
+// literal of the list counts: `[[a, b], [c]]` read as a tuple and then an array is a and b, and read as an array and
+// then a tuple it is a and c.
+func (walker *Walker) numberOf(literals []*ast.Node) int {
+	if len(literals) == 0 {
+		return 0
 	}
-	return entered
+	for index, list := range walker.literalLists {
+		if slices.Equal(list, literals) {
+			return index + 1
+		}
+	}
+	walker.literalLists = append(walker.literalLists, literals)
+	return len(walker.literalLists)
 }
 
 // visitedListLimit is how many pairs a walk keeps in its slice before it looks them up in a map.

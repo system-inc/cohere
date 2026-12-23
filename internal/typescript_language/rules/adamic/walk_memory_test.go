@@ -290,6 +290,16 @@ const yard = { one: make, all: make };
 const seen: { ONE; TWO } = yard;`,
 			`readonly one: () => readonly [Crate<Animal>, object]`, `readonly all: () => readonly Crate<Animal>[]`,
 		}, "mutableWidening", "yard"},
+		// Two lists of two crates start with the same one: the first row, and the first crate of each row. Only the
+		// second list has the crate that holds the kennel's own array.
+		"two lists that start with one literal": {twoMembers{
+			held + `type Rows = readonly [readonly [Crate<Dog>, Crate<Dog>], readonly [Crate<Dog>]];
+const make = (): Rows => [[{ pets: [rex] }, { pets: [rex] }], [{ pets: kennel }]];
+const yard = { one: make, all: make };
+const seen: { ONE; TWO } = yard;`,
+			`readonly one: () => readonly [readonly Crate<Animal>[], object]`,
+			`readonly all: () => readonly (readonly [Crate<Animal>, ...object[]])[]`,
+		}, "mutableWidening", "yard"},
 		// Sink<X>['put'] is the method's own type in a field, whose parameters the walk pairs as a function's.
 		"a method and a field of its type": {twoMembers{
 			held + `interface Sink<X> { ONE; TWO }
