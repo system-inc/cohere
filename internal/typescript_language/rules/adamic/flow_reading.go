@@ -76,13 +76,20 @@ func (reading *flowReading) partOf(sourceFile *ast.SourceFile) copyPart {
 					targets = []flowKey{unknownKey}
 				}
 				if len(targets) != 0 {
+					classes := reading.classesIn(valueType)
+					if len(classes) != 0 || len(reading.names.parameterKeysOf(valueType)) != 0 {
+						targets = append(targets, reading.slotParameterKeys(node)...)
+					}
 					carry(sources, targets)
 					if reading.names.holdsAnyType(valueType) {
-						carry([]flowKey{unknownKey}, slices.DeleteFunc(slices.Clone(targets), func(target flowKey) bool {
-							return !target.holdsAnyClass()
-						}))
+						// An `any` goes into every type with no check, so only a slot that needs one is a road.
+						for _, target := range targets {
+							if target.holdsAnyClass() {
+								carry([]flowKey{unknownKey}, []flowKey{target})
+							}
+						}
 					}
-					for _, class := range reading.classesIn(valueType) {
+					for _, class := range classes {
 						for _, target := range targets {
 							part.seeds = append(part.seeds, copySeed{class: class, to: target})
 						}
@@ -142,9 +149,9 @@ func (reading *flowReading) accessorClassesIn(sourceFile *ast.SourceFile) []copy
  * `Box<V>` joins every instantiation already, and naming it here would carry the value to all of them.
  *
  * An `unknown`, an `object`, a `{}` or an `any` that a declaration outside the project writes is no slot. The code
- * behind `Object.keys(o: {})` or an assertion's `actual: unknown` hands the value back as no such type, and nearly every
- * program passes its instances to some. One the program fills in, as `unknown[]` does its `push`, is a slot. An `any` is
- * taken for an `unknown`, which is all it can be read back as with a check (carriedKeysOf).
+ * behind `Object.keys(o: {})` or an assertion's `actual: unknown` hands the value back as no such type, and nearly
+ * every program passes its instances to some. One the program fills in, as `unknown[]` does its `push`, is a slot. An
+ * `any` is taken for an `unknown`, which is all it can be read back as with a check (carriedKeysOf).
  */
 func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
 	if node.Parent.Kind == ast.KindThrowStatement {
@@ -156,10 +163,7 @@ func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
 	}
 	isOutside := slot.writer != nil && isOutsideProject(reading.program, ast.GetSourceFileOfNode(slot.writer))
 	isFilledIn := slot.declared != nil && slot.declared != slot.filled
-	keys, constraintsOf := reading.names.keysOf(slot.filled), reading.names.carriedKeysOf
-	if isOutside {
-		constraintsOf = reading.names.keysOf
-	}
+	keys := reading.names.keysOf(slot.filled)
 	if !isOutside || isFilledIn {
 		keys = reading.names.carriedKeysOf(slot.filled)
 		if !slices.Contains(keys, unknownKey) && reading.names.holdsAnyType(slot.filled) {
@@ -172,7 +176,7 @@ func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
 		return keys
 	}
 	filled := len(keys)
-	for _, key := range reading.names.constraintKeysOf(slot.declared, constraintsOf) {
+	for _, key := range reading.names.constraintKeysOf(slot.declared) {
 		if key.open && slices.ContainsFunc(keys[:filled], func(each flowKey) bool {
 			return each.declaration == key.declaration
 		}) {
@@ -186,6 +190,19 @@ func (reading *flowReading) slotKeys(node *ast.Node) []flowKey {
 		}
 	}
 	return keys
+}
+
+// slotParameterKeys names each bare type parameter of a function of the project's the slot node's value goes into,
+// which the function's body reads it as and may pass on to an `unknown`. A project calls such functions with values of
+// every type it has, so this is asked only of a value that may be an instance as it stands, or is itself such a
+// parameter's.
+func (reading *flowReading) slotParameterKeys(node *ast.Node) []flowKey {
+	slot := flowSlotOf(reading.typeChecker, node, 0)
+	if slot.declared == nil || slot.declared == slot.filled || slot.writer == nil ||
+		isOutsideProject(reading.program, ast.GetSourceFileOfNode(slot.writer)) {
+		return nil
+	}
+	return reading.names.parameterKeysOf(slot.declared)
 }
 
 // takeCallbackSlot adds what a callback written in an object literal's member, a JSX attribute or an assignment to a
@@ -271,8 +288,8 @@ func readSymbol(typeChecker *checker.Checker, node *ast.Node) *ast.Symbol {
 	return nil
 }
 
-// readKeysOf is flowTypeNames.carriedKeysOf of valueType, a type node's value has or was declared with. The `unknown` of
-// a catch clause's variable is what was thrown, and nothing else goes into it.
+// readKeysOf is flowTypeNames.carriedKeysOf of valueType, a type node's value has or was declared with. The `unknown`
+// of a catch clause's variable is what was thrown, and nothing else goes into it.
 func (reading *flowReading) readKeysOf(node *ast.Node, valueType *checker.Type) []flowKey {
 	keys := reading.names.carriedKeysOf(valueType)
 	if place := slices.Index(keys, unknownKey); place >= 0 {

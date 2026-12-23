@@ -24,7 +24,8 @@ var packUnknown = map[string]string{
 }
 
 // TestAClassReachesANarrowedTypeOnlyWhereItIsCarriedIn: a type narrowed from `unknown`, `object` or `{}` admits a class
-// only when the program carries one of its values into such a type, by any site that carries a value anywhere (#wkgtm6e).
+// only when the program carries one of its values into such a type, by any site that carries a value anywhere
+// (#wkgtm6e).
 func TestAClassReachesANarrowedTypeOnlyWhereItIsCarriedIn(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {
@@ -40,7 +41,8 @@ func TestAClassReachesANarrowedTypeOnlyWhereItIsCarriedIn(test *testing.T) {
 			source: "const styled: Painted = new Lazy();\nread(styled);\n", class: "Lazy",
 		},
 		"in an array of unknown": {
-			source: "const held: unknown[] = [new Lazy()];\nfor(const each of held) {\n\tread(each);\n}\n", class: "Lazy",
+			source: "const held: unknown[] = [new Lazy()];\nfor(const each of held) {\n\tread(each);\n}\n",
+			class:  "Lazy",
 		},
 		"an array of it": {source: "const held: Lazy[] = [new Lazy()];\nread(held);\n", class: "Lazy"},
 		"pushed to an array of unknown": {
@@ -77,8 +79,8 @@ func TestAClassReachesANarrowedTypeOnlyWhereItIsCarriedIn(test *testing.T) {
 				"\t\treturn read(this.#value);\n\t}\n}\nexport const holder = new Holder(new Lazy());\n",
 			class: "Lazy",
 		},
-		// The one name every `unknown` has is wider than the program is. The class goes into one, and the Style comes out
-		// of another.
+		// The one name every `unknown` has is wider than the program is. The class goes into one, and the Style comes
+		// out of another.
 		"into another function's unknown": {
 			source: "function logged(value: unknown): boolean {\n\treturn value === undefined;\n}\n" +
 				"logged(new Lazy());\n",
@@ -92,18 +94,22 @@ func TestAClassReachesANarrowedTypeOnlyWhereItIsCarriedIn(test *testing.T) {
 		"passed to a generic function that keeps it": {
 			source: "function kept<Value>(value: Value): Value {\n\treturn value;\n}\nkept(new Lazy());\n",
 		},
-		"cast twice": {source: "export const held = new Lazy() as unknown as Painted;\n"},
+		"cast twice":                          {source: "export const held = new Lazy() as unknown as Painted;\n"},
 		"thrown, and never caught as a Style": {source: "export function fail(): never {\n\tthrow new Lazy();\n}\n"},
-		"in an any, and another any read as a Style": {
-			source: "export const held: any = new Lazy();\nexport const styled: Painted = JSON.parse('{}');\n" +
-				"export const copy = { ...styled };\n",
-		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			expectCarried(test, map[string]string{"Case.ts": unknownCase + row.source}, row.class)
 		})
 	}
+}
+
+// TestAnAnyIsReadAsNoTypeWithoutACheck: a class held in an `any` reaches no type another `any` is read as, since every
+// `any` would then be one, `JSON.parse`'s among them.
+func TestAnAnyIsReadAsNoTypeWithoutACheck(test *testing.T) {
+	test.Parallel()
+	expectCarried(test, map[string]string{"Case.ts": styleCase + "export const held: any = new Lazy();\n" +
+		"export const styled: Style = JSON.parse('{}');\nexport const copy = { ...styled };\n"}, "")
 }
 
 // TestAnObjectAndAnEmptyTypeAreNarrowedAlike: a check that takes an `object` or a `{}` admits a class carried into one,
@@ -134,7 +140,8 @@ func TestAnObjectAndAnEmptyTypeAreNarrowedAlike(test *testing.T) {
 // carried into some other `unknown` doesn't.
 func TestWhatIsThrownReachesOnlyACatch(test *testing.T) {
 	test.Parallel()
-	heading := styleCase + "function isStyle(value: unknown): value is Style {\n\treturn typeof value === 'object';\n}\n"
+	heading := styleCase +
+		"function isStyle(value: unknown): value is Style {\n\treturn typeof value === 'object';\n}\n"
 	caught := "export function attempt(): object {\n\ttry {\n\t\tthrow new Lazy();\n\t}\n\tcatch(error) {\n"
 	for name, row := range map[string]struct {
 		source string
@@ -197,7 +204,8 @@ func TestAPackagesClassReachesANarrowedTypeOnlyWhereTheProgramTakesIt(test *test
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			expectCarried(test, withFiles(packUnknown, map[string]string{"Case.ts": unknownCase + row.source}), row.class)
+			files := withFiles(packUnknown, map[string]string{"Case.ts": unknownCase + row.source})
+			expectCarried(test, files, row.class)
 		})
 	}
 }

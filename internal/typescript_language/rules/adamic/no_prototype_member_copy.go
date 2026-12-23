@@ -63,8 +63,8 @@ var (
  *     name, in its own body or up its base chain, a value of it can reach the source type, and its instance type, at
  *     its type parameters' constraints, is assignable to the source type. The classes are every class of the program,
  *     declaration files and installed packages included (accessor_class_index.go). A program's class reaches the type
- *     only by a road a site of the program writes, a narrowing from `unknown`, `object` or `{}` reaching it for every
- *     class (flow_admissions.go); a package's also when its package or one it depends on declares the type, or its
+ *     only by a road a site of the program writes, through an `unknown`, an `object` or a `{}` a narrowing reads it out
+ *     of too (flow_admissions.go); a package's also when its package or one it depends on declares the type, or its
  *     manifest can't be read (package_reach.go). The default library is no package's dependency: a package's class
  *     reaches one of its types by a site, or where the program takes a value of that type from the package, or from
  *     one depending on it, `defaults(): ResponseInit` returning a class of its own (package_handover.go).
@@ -149,6 +149,13 @@ var (
  * component whole, as said above. A component called through its module's namespace where nothing names it: the
  * namespace passed whole, `first(UI)` calling `parts.Card(held)` on its parameter, taken by a rest, or read by a key
  * that is not written out.
+ *
+ * A class that gets into the `unknown` a check narrows by no site the program writes: one a package returns as
+ * `unknown`, one passed to a callback whose parameter is `unknown`, one that rejects a promise, and one read back out
+ * of what a package or the default library takes as `unknown`, `object`, `{}` or `any`, an Error's `cause` among them.
+ * So is one seen through an interface and passed on by a generic function whose type parameter has no constraint. The
+ * other way round, every `unknown` of the program is one type here, so a class carried into any of them is taken to
+ * reach each type narrowed from one, though the two never meet.
  *
  * # No fix
  *
