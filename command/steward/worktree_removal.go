@@ -24,7 +24,8 @@ import (
 //     lock goes with the steward that holds it, however it ends.
 //  2. Rename the worktree into it, whole: a link to a shared submodule and a copy of its own go in the same rename.
 //     Then tell git where each checkout is now.
-//  3. Look at it there once more, where nobody reaches it by its path any longer. When it isn't what let it go, rename
+//  3. Look at it there once more, where nobody reaches it by its path any longer (lastLook): first whether a program
+//     stands in it, then, once none does, whether it is still what let it go. When a program does, or it isn't, rename
 //     it back.
 //  4. Rename the attempt to end in goingSuffix. That name is the decision to delete, and a rename is never half done.
 //  5. Have git forget it, which touches no file, since the place git was told is gone since step 4. Then delete it.
@@ -56,6 +57,7 @@ const (
 	removalPlaced       removalStep = "Placed"
 	removalMoved        removalStep = "Moved"
 	removalRegistered   removalStep = "Registered"
+	removalAsked        removalStep = "Asked"
 	removalLooked       removalStep = "Looked"
 	removalGoing        removalStep = "Going"
 	removalUnregistered removalStep = "Unregistered"
@@ -79,9 +81,11 @@ func (refused *removalRefused) Error() string {
 }
 
 // worktreeRemoval takes one checkout out: the folder at path, named name in its attempt in leaving, with every checkout
-// in it, itself first. look is asked once it is out of its place, and is why it isn't to go after all. copied is
-// whether it is a submodule's own copy. reached, nil but in a test, is told each step and stops the removal there, as a
-// steward that ends there does, by returning an error.
+// in it, itself first. copied is whether it is a submodule's own copy. look is asked once it is out of its place and no
+// program stands in it, and is why it isn't to go after all. needsTold is whether it stands where nobody can tell if
+// one does (nobodyIn). standing reads where programs stand, workingFolders when it is nil, as it is but in a test.
+// reached, nil but in a test, is told each step and stops the removal there, as a steward that ends there does, by
+// returning an error.
 type worktreeRemoval struct {
 	path      string
 	name      string
@@ -89,6 +93,8 @@ type worktreeRemoval struct {
 	checkouts []registeredCheckout
 	copied    bool
 	look      func(moved string) error
+	needsTold bool
+	standing  func() ([]workingFolder, error)
 	reached   func(step removalStep) error
 }
 
@@ -106,6 +112,19 @@ func (removal worktreeRemoval) at(step removalStep) error {
 func (removal worktreeRemoval) run() (bool, error) {
 	if movableError := removal.checkMovable(); movableError != nil {
 		return false, movableError
+	}
+	stood, resolveError := filepath.EvalSymlinks(removal.path)
+	if resolveError != nil {
+		return false, resolveError
+	}
+	// Asked first where it stands, so a program that is in it isn't moved from under and back.
+	untold, standingError := removal.nobodyIn(1, stood)
+	if standingError != nil {
+		return false, standingError
+	}
+	if untold != nil {
+		fmt.Fprintf(streams.Errors, "steward: %s goes without asking whether a program stands in it: %v\n",
+			removal.path, untold)
 	}
 	attempt, release, attemptError := removal.makeAttempt()
 	if attemptError != nil {
@@ -135,7 +154,11 @@ func (removal worktreeRemoval) run() (bool, error) {
 	if stopped := removal.at(removalRegistered); stopped != nil {
 		return false, stopped
 	}
-	if lookError := removal.look(moved); lookError != nil {
+	lookError, stopped := removal.lastLook(moved, stood)
+	if stopped != nil {
+		return false, stopped
+	}
+	if lookError != nil {
 		// Said of the place it is put back to, which is where a reader finds it.
 		return false, removal.putBack(attempt, &removalRefused{
 			reason: strings.ReplaceAll(lookError.Error(), moved, removal.path)})
@@ -152,6 +175,62 @@ func (removal worktreeRemoval) run() (bool, error) {
 		return true, stopped
 	}
 	return true, removal.finish(going, repositoriesOf(removal.checkouts))
+}
+
+// lastLook is why the checkout, moved from stood to moved, isn't to go after all, and an error when it was stopped
+// between its two questions.
+//
+// It asks first whether a program stands in it, and reads its files only once none does. Since the rename nobody gets
+// in by its path, so from then on nobody is in it at all, and what a program that has left wrote is there to be read.
+// Asked the other way round, a program could write after the files were read and leave before it was looked for.
+// Deleting takes seconds on a large tree, and whatever was written in them would go with it.
+func (removal worktreeRemoval) lastLook(moved string, stood string) (error, error) {
+	resolved, resolveError := filepath.EvalSymlinks(moved)
+	if resolveError != nil {
+		return resolveError, nil
+	}
+	// By both its places: a kernel that told a program's folder by the path it had when the program went there would
+	// find nobody by the new one, and nothing else is at the old.
+	if _, standingError := removal.nobodyIn(2, resolved, stood); standingError != nil {
+		return standingError, nil
+	}
+	if stopped := removal.at(removalAsked); stopped != nil {
+		return nil, stopped
+	}
+	return removal.look(moved), nil
+}
+
+// nobodyIn refuses when a program of this account stands in one of places, asking times times: one that ended as it was
+// asked may have left a child that wasn't listed yet, which the next asking lists.
+//
+// It sees a program by its working folder alone. One that holds a file or a folder of the worktree open without
+// standing in it isn't seen, nor one of another account, and what it writes through what it holds goes with the
+// worktree.
+//
+// Where it can't be told who stands where, a worktree that needsTold stands: an archive's, which holds somebody's
+// draft. Any other is landed, clean and out of its place by then, and on a machine that never tells (errPlacesHidden)
+// keeping it would keep every one, until the ceiling stopped the makes: there it goes, saying it wasn't asked. On one
+// that tells, the failure passes, and it stands for the next make. The first error is why it goes unasked, and the
+// second why it stands.
+func (removal worktreeRemoval) nobodyIn(times int, places ...string) (error, error) {
+	read := removal.standing
+	if read == nil {
+		read = workingFolders
+	}
+	for range times {
+		process, standing, readError := standsIn(places, read)
+		if readError != nil && !removal.needsTold && errors.Is(readError, errPlacesHidden) {
+			return readError, nil
+		}
+		if readError != nil {
+			return nil, &removalRefused{reason: fmt.Sprintf("whether a program stands in it can't be told: %v",
+				readError)}
+		}
+		if standing {
+			return nil, &removalRefused{reason: fmt.Sprintf("process %d (%s) stands in it", process.pid, process.name)}
+		}
+	}
+	return nil, nil
 }
 
 // checkMovable refuses a checkout a rename wouldn't take whole, or that git itself would keep: one whose folder is a
@@ -591,6 +670,14 @@ func finishCopy(mainCheckout string, attempt string, moved string) (string, erro
 			return repairShared(repository, moved)
 		}); repairError != nil {
 			return "", repairError
+		}
+		resolved, resolveError := filepath.EvalSymlinks(moved)
+		if resolveError != nil {
+			return "", resolveError
+		}
+		// Asked before it is read, as lastLook asks.
+		if _, standingError := (worktreeRemoval{path: moved}).nobodyIn(2, resolved); standingError != nil {
+			return "", fmt.Errorf("it is %s's own copy of %s: %w", worktree, link.Path, standingError)
 		}
 		if holdsError := copyHoldsNothing(moved, link); holdsError != nil {
 			return "", fmt.Errorf("it is %s's own copy of %s, and it holds something: %w", worktree, link.Path,

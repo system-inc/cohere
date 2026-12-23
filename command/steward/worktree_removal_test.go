@@ -4,11 +4,13 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
 )
@@ -117,6 +119,7 @@ func TestARemovalStoppedAtAnyStepIsWholeOrFinished(test *testing.T) {
 		{"its folder made", removalPlaced, true, false},
 		{"moved, before git is told", removalMoved, true, false},
 		{"moved, and git told", removalRegistered, true, false},
+		{"no program in it", removalAsked, true, false},
 		{"looked at", removalLooked, true, false},
 		{"decided", removalGoing, false, false},
 		{"forgotten by git", removalUnregistered, false, false},
@@ -306,6 +309,296 @@ func TestWorkWrittenAsAWorktreeLeavesPutsItBack(test *testing.T) {
 				test.Errorf("%q is left where worktrees leave", left)
 			}
 		})
+	}
+}
+
+// programStandsIn starts a program of the test's own that stands in directory until the function returned ends it.
+func programStandsIn(test *testing.T, directory string) (int, func()) {
+	test.Helper()
+	program := processTreeHelper(append(os.Environ(), processTreeBlockedVariable+"=1"))
+	program.Dir = directory
+	input, pipeError := program.StdinPipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	if startError := program.Start(); startError != nil {
+		test.Fatal(startError)
+	}
+	ended := false
+	end := func() {
+		if ended {
+			return
+		}
+		ended = true
+		// It reads until its input closes, then ends.
+		if endError := errors.Join(input.Close(), program.Wait()); endError != nil {
+			test.Error(endError)
+		}
+	}
+	test.Cleanup(end)
+	return program.Process.Pid, end
+}
+
+// needsPlacesTold skips the test on a machine that doesn't tell where programs stand, as a Linux box that hides
+// processes.
+func needsPlacesTold(test *testing.T) {
+	test.Helper()
+	if _, readError := workingFolders(); errors.Is(readError, errPlacesHidden) {
+		test.Skipf("nobody can be asked where a program stands here: %v", readError)
+	}
+}
+
+// Once the folder a program stands in is renamed with everything above it, the kernel tells the program's folder by
+// where it is now, and a look at the new place finds it (#qyvh3p9). A kernel that told the old path would leave the
+// last look at a worktree finding nobody, and this test red.
+func TestAProgramsFolderIsToldByWhereItWentTo(test *testing.T) {
+	test.Parallel()
+	needsPlacesTold(test)
+	beside, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	before, after := filepath.Join(beside, "before"), filepath.Join(beside, "leaving", "after")
+	if makeError := errors.Join(os.MkdirAll(filepath.Join(before, "deep", "in it"), 0o755),
+		os.Mkdir(filepath.Dir(after), 0o755)); makeError != nil {
+		test.Fatal(makeError)
+	}
+	pid, _ := programStandsIn(test, filepath.Join(before, "deep", "in it"))
+	if process, standing, readError := standsIn([]string{before}, workingFolders); !standing || process.pid != pid {
+		test.Fatalf("before the rename it finds %+v (%v), want process %d", process, readError, pid)
+	}
+	if renameError := os.Rename(before, after); renameError != nil {
+		test.Fatal(renameError)
+	}
+	folders, readError := workingFolders()
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	index := slices.IndexFunc(folders, func(process workingFolder) bool { return process.pid == pid })
+	if index < 0 {
+		test.Fatalf("process %d isn't among the %d read", pid, len(folders))
+	}
+	test.Logf("after the rename its folder is told as %s", folders[index].folder)
+	told, toldError := os.Stat(folders[index].folder)
+	stands, standsError := os.Stat(filepath.Join(after, "deep", "in it"))
+	if toldError != nil || standsError != nil || !os.SameFile(told, stands) {
+		test.Errorf("its folder is told as %s, which isn't the one it stands in (%v, %v)", folders[index].folder,
+			toldError, standsError)
+	}
+	if process, standing, readError := standsIn([]string{after}, workingFolders); !standing || process.pid != pid {
+		test.Errorf("a look at the new place finds %+v (%v), want process %d", process, readError, pid)
+	}
+}
+
+// A program that gets into a worktree after steward first asked, and stands in it once it is out of its place, puts it
+// back, whole, for a retirement and an archive alike, and so it does in the copy of a submodule. One that stood in it
+// from the start keeps it from being moved at all. Once the program has ended the worktree goes.
+//
+// Not parallel: the removal runs in this process, and may write the package-wide streams.
+func TestAProgramInAWorktreeThatIsLeavingPutsItBack(test *testing.T) {
+	for name, one := range map[string]struct {
+		needsTold bool
+		place     string
+	}{"a retirement": {false, "."}, "an archive": {true, "."}, "in its copy": {false, "library"}} {
+		test.Run(name, func(test *testing.T) {
+			needsPlacesTold(test)
+			fixture := newRepositoryFixture(test)
+			library := fixture.pinLibrary()
+			fixture.withOrigin()
+			path := fixture.makesWithCopy("used")
+			pin := fixture.git(filepath.Join(path, "library"), "rev-parse", "HEAD")
+			removal := fixture.removalOf("used")
+			removal.needsTold = one.needsTold
+			pid, end := 0, func() {}
+			removal.reached = func(step removalStep) error {
+				if step == removalPlaced {
+					pid, end = programStandsIn(test, filepath.Join(path, one.place))
+				}
+				return nil
+			}
+			refusedFor := func(removal worktreeRemoval) {
+				test.Helper()
+				gone, removalError := removal.run()
+				if want := fmt.Sprintf("process %d (", pid); gone || removalError == nil ||
+					!strings.Contains(removalError.Error(), want) ||
+					!strings.Contains(removalError.Error(), "stands in it") {
+					test.Fatalf("it is gone: %v, with %v, want it put back for process %d", gone, removalError, pid)
+				}
+				fixture.standsAfter("used", true, removalError.Error())
+				fixture.copiedAt(path, library, pin)
+				if left := fixture.attempts(); len(left) > 0 {
+					test.Errorf("%q is left where worktrees leave", left)
+				}
+			}
+			refusedFor(removal)
+			removal.reached = func(step removalStep) error {
+				test.Errorf("with a program in it from the start it got to %s", step)
+				return nil
+			}
+			refusedFor(removal)
+			end()
+			removal.reached = nil
+			if gone, removalError := removal.run(); !gone || removalError != nil {
+				test.Errorf("once the program ended it is gone: %v, with %v", gone, removalError)
+			}
+			fixture.leftNothing("used", library, "")
+		})
+	}
+}
+
+// A file written after the rename by a program that has left by the time it is looked for is found, since the files are
+// read only after nobody is in the worktree: here the program writes as steward asks where programs stand, and is gone
+// in the answer. And one that ended as it was asked, leaving a child that wasn't listed, is found by the second asking.
+//
+// Not parallel: the removal runs in this process, and may write the package-wide streams.
+func TestTheLastLookAsksForProgramsBeforeItReads(test *testing.T) {
+	fixture := newRepositoryFixture(test)
+	fixture.withOrigin()
+	fixture.makeNamedWorktrees("used")
+	removal := fixture.removalOf("used")
+	asked := 0
+	removal.standing = func() ([]workingFolder, error) {
+		asked++
+		// The first is asked where it stands, the second and third once it is moved.
+		if asked == 3 {
+			fixture.writesInto("late.txt", "late\n")
+		}
+		return nil, nil
+	}
+	gone, removalError := removal.run()
+	if gone || removalError == nil || !strings.Contains(removalError.Error(), "has changes or untracked files") {
+		test.Errorf("with a file written as programs were asked for it is gone: %v, with %v", gone, removalError)
+	}
+	late := filepath.Join(fixture.namedWorktreePath("used"), "late.txt")
+	if contents, readError := os.ReadFile(late); readError != nil || string(contents) != "late\n" {
+		test.Fatalf("what was written came back as %q (%v)", contents, readError)
+	}
+	if removeError := os.Remove(late); removeError != nil {
+		test.Fatal(removeError)
+	}
+	asked = 0
+	removal.standing = func() ([]workingFolder, error) {
+		asked++
+		if asked < 3 {
+			return nil, nil
+		}
+		places, _ := filepath.Glob(filepath.Join(fixture.leavingPlace(), "*", worktreePrefix+"used"))
+		if len(places) != 1 {
+			test.Fatalf("%q are leaving, want one", places)
+		}
+		resolved, resolveError := filepath.EvalSymlinks(places[0])
+		return []workingFolder{{pid: 41, name: "child", folder: resolved}}, resolveError
+	}
+	gone, removalError = removal.run()
+	if gone || removalError == nil || !strings.Contains(removalError.Error(), "process 41 (child) stands in it") {
+		test.Errorf("with a child listed at the second asking it is gone: %v, with %v", gone, removalError)
+	}
+	fixture.standsAfter("used", true, "")
+}
+
+// Where it can't be told who stands where, an archive's worktree always stands. A retirement's stands where that
+// passes, asked in its place or out of it, and goes on a machine that never tells, or no make there would retire any.
+//
+// Not parallel: the removal runs in this process, and writes the package-wide streams.
+func TestWhatIsntToldKeepsAnArchiveAndNoRetirementForGood(test *testing.T) {
+	passing := errors.New("ps can't be read just now")
+	hidden := fmt.Errorf("%w: hidepid", errPlacesHidden)
+	for name, one := range map[string]struct {
+		needsTold bool
+		failure   error
+		from      int
+		gone      bool
+	}{
+		"an archive, never told":                   {true, hidden, 1, false},
+		"an archive, never told once moved":        {true, hidden, 2, false},
+		"a retirement, never told":                 {false, hidden, 1, true},
+		"a retirement, not told now":               {false, passing, 1, false},
+		"a retirement, not told once it was moved": {false, passing, 2, false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			fixture := newRepositoryFixture(test)
+			fixture.withOrigin()
+			fixture.makeNamedWorktrees("used")
+			removal := fixture.removalOf("used")
+			removal.needsTold = one.needsTold
+			asked := 0
+			removal.standing = func() ([]workingFolder, error) {
+				asked++
+				if asked >= one.from {
+					return nil, one.failure
+				}
+				return nil, nil
+			}
+			gone, removalError := removal.run()
+			if gone != one.gone || (removalError == nil) != one.gone {
+				test.Errorf("it is gone: %v, with %v, want gone: %v", gone, removalError, one.gone)
+			}
+			said := fmt.Sprint(removalError)
+			if !one.gone && !strings.Contains(said, "whether a program stands in it can't be told") {
+				test.Errorf("it stands for another reason: %s", said)
+			}
+			fixture.standsAfter("used", !one.gone, said)
+			if left := fixture.attempts(); len(left) > 0 {
+				test.Errorf("%q is left where worktrees leave", left)
+			}
+		})
+	}
+}
+
+// A landed, idle worktree a program stands in is passed by when a make retires, without a word and without being moved,
+// and remove refuses it by the process. With the program ended it goes.
+func TestAWorktreeAProgramStandsInIsNeitherRetiredNorRemoved(test *testing.T) {
+	test.Parallel()
+	needsPlacesTold(test)
+	fixture := newRepositoryFixture(test)
+	fixture.withOrigin()
+	fixture.makeNamedWorktrees("used")
+	path := fixture.namedWorktreePath("used")
+	fixture.ageWorktree(path, 3*time.Hour)
+	pid, end := programStandsIn(test, path)
+	_, said, code := fixture.namedWorktree(fixture.repository, "one")
+	fixture.standsAfter("used", true, said)
+	if code != 0 || strings.Contains(said, worktreePrefix+"used") {
+		test.Errorf("a make beside it exited %d, want 0 without a word of it:\n%s", code, said)
+	}
+	_, said, code = fixture.namedWorktree(fixture.repository, "remove", "used")
+	fixture.standsAfter("used", true, said)
+	if code != 2 || !strings.Contains(said, fmt.Sprintf("process %d (", pid)) {
+		test.Errorf("removing it exited %d, want 2 naming process %d:\n%s", code, pid, said)
+	}
+	end()
+	fixture.ageWorktree(path, 3*time.Hour)
+	_, said, _ = fixture.namedWorktree(fixture.repository, "two")
+	fixture.standsAfter("used", false, said)
+}
+
+// A copy whose removal was stopped, and a program stands in, is left where it is by the next move, which names the
+// program and links the shared checkout. The one after the program ended finishes it.
+//
+// Not parallel: the removal runs in this process, and may write the package-wide streams.
+func TestACopyAProgramStandsInIsLeftUntilItEnds(test *testing.T) {
+	needsPlacesTold(test)
+	fixture := newRepositoryFixture(test)
+	fixture.pinLibrary()
+	fixture.withOrigin()
+	path := fixture.makesWithCopy("used")
+	pin := fixture.git(filepath.Join(path, "library"), "rev-parse", "HEAD")
+	fixture.stopsAt(fixture.copyRemovalOf(path, project.Gitlink{Path: "library", Pin: pin}), removalMoved, nil)
+	attempts := fixture.attempts()
+	if len(attempts) != 1 {
+		test.Fatalf("%q are leaving, want one", attempts)
+	}
+	pid, end := programStandsIn(test, filepath.Join(attempts[0], worktreePrefix+"used"))
+	_, said, code := fixture.namedWorktree(fixture.repository, "used")
+	if code != 0 || !strings.Contains(said, fmt.Sprintf("process %d (", pid)) ||
+		!slices.Equal(fixture.attempts(), attempts) {
+		test.Errorf("the next move exited %d, want 0 leaving the copy for process %d:\n%s", code, pid, said)
+	}
+	fixture.sharedAt(path, pin)
+	end()
+	_, said, _ = fixture.namedWorktree(fixture.repository, "used")
+	if left := fixture.attempts(); len(left) > 0 {
+		test.Errorf("%q is left once the program ended:\n%s", left, said)
 	}
 }
 

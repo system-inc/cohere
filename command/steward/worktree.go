@@ -840,7 +840,7 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 		fmt.Fprintf(streams.Errors, "steward: not removing %s: settling its archives: %v\n", path, settleError)
 		return 2
 	}
-	takeOutError := takeOutWorktree(mainCheckout, path, stillHoldsNoWork(mainCheckout, base))
+	takeOutError := takeOutWorktree(mainCheckout, path, false, stillHoldsNoWork(mainCheckout, base))
 	if takeOutError == nil {
 		return 0
 	}
@@ -866,9 +866,10 @@ func stillHoldsNoWork(mainCheckout string, base string) func(moved string) error
 
 // takeOutWorktree takes the worktree at path out of its place in one step and deletes it (worktreeRemoval.run), its
 // submodules with it: a link goes as a link, never what it points to, and a copy of its own with its files. look is the
-// last look at it, once it is out of its place. An error says why it stands, as it was. A submodule checked out in it
-// by another road than steward's is refused.
-func takeOutWorktree(mainCheckout string, path string, look func(moved string) error) error {
+// last look at it, once it is out of its place and no program stands in it, and needsTold is whether it stands where
+// that can't be told. An error says why it stands, as it was. A submodule checked out in it by another road than
+// steward's is refused.
+func takeOutWorktree(mainCheckout string, path string, needsTold bool, look func(moved string) error) error {
 	repositories, repositoriesError := submoduleRepositories(mainCheckout, path)
 	if repositoriesError != nil {
 		return repositoriesError
@@ -890,7 +891,8 @@ func takeOutWorktree(mainCheckout string, path string, look func(moved string) e
 		}
 	}
 	gone, removalError := worktreeRemoval{path: path, name: filepath.Base(path),
-		leaving: filepath.Join(filepath.Dir(path), leavingFolderName), checkouts: checkouts, look: look}.run()
+		leaving: filepath.Join(filepath.Dir(path), leavingFolderName), checkouts: checkouts, look: look,
+		needsTold: needsTold}.run()
 	if !gone {
 		return removalError
 	}
