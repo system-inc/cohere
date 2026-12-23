@@ -723,6 +723,11 @@
                                 }
                             }
                         },
+                        "typesReplayed": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "TypeScript files whose type errors came from the cache, a file once for each program that checks it, the project's and each runtime's. Absent when none did, and in a whole replay."
+                        },
                         "off": { "type": "boolean", "description": "`--no-cache`: nothing read, nothing written." },
                         "offReason": {
                             "type": "string",
