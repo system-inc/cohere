@@ -39,6 +39,7 @@ const floorDependency = "package dependency\n\n" +
 // other. One of several results is taken as going where the walk can't see, so its use is whole too. A call that infers
 // a type argument from what a named slice holds has it nowhere in an expression's type, only in the instance's own
 // record (useWalk.instance), and neither a generic's constraint nor where a nil goes is any expression's type.
+// A type asserted is asked no more than what it declares, and a part of it what the part's own role asks.
 var floorUsers = map[string]struct {
 	body string
 	want []string
@@ -76,6 +77,10 @@ var floorUsers = map[string]struct {
 	"a generic alias's constraint": {"var _ *dependency.Few[int]", []string{"Few Name", "Small Whole"}},
 	"a nil put in a slice": {"_ = len(dependency.Handlers{nil})", []string{"Handler Declared", "Handlers Declared",
 		"Handlers Name"}},
+	"an unnamed type asserted": {"switch any(0).(type) {\n\tcase []dependency.Part:\n\t}",
+		[]string{"Part Declared", "Part Name"}},
+	"an embedding interface asserted": {"switch any(0).(type) {\n\tcase interface{ dependency.Shape }:\n\t}",
+		[]string{"Shape Declared", "Shape Name", "Shape Whole"}},
 	"an inferred type": {"dependency.Each(dependency.Parts(nil))", []string{"Each Member", "Part Whole",
 		"Parts Declared", "Parts Name", "Parts Whole"}},
 }
