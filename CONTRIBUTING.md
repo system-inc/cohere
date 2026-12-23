@@ -174,15 +174,27 @@ test, the integrate job runs the measurement's script on its own Mac, Shackler o
 the root at the merge and, once, the reference, the tag `steward/Measure.jsonc` names peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills
-and 3 rounds, the reference's, 2 and 2, a warm run after one that fills the project store, and one `--timeline` run. What
+and 3 rounds, the reference's, 2 and 2, a warm row at the reference, 2 and 3, and one `--timeline` run at the root. What
 it measured is a JSON record: each time a `median` with its `minimum` and `maximum` in milliseconds, every key spelled
-whole and the measurement under `checks` and the reference's tag and commit (schema 4), what each row `checked` by cohere-go's own records (its lint
+whole and the measurement under `checks` and the reference's tag and commit (schema 6), the `instructions` and `cycles` each row took, what each row `checked` by cohere-go's own records (its lint
 record's files walked and its findings, which every round of the row must agree on, or the landing refuses), her cpu,
 cores and load before and after, that she was held quiet, the build, the timeline's wall areas, the commit measured
 and its `parent`, and a note against the baseline, main's last landed record, whose commit it names as `against`. A
-row reads "slower by" or "faster by" so much only when its range clears the old one, otherwise "level", and another
-machine or build, or a row that checked other files or findings than main's, is a line of its own, never compared: a
-run that checks less reads faster. A measurement whose box wasn't quiet takes no numbers, and its record says
+row is judged by its instructions (`performance_comparison.go`, #rc690m8), or by its cycles when they changed by more
+than 5%, 15% for the warm row, with every round apart, while its instructions read level or moved apart the other way.
+It is never judged by its seconds, which a Mac's own state moves with nothing changed in cohere. A change in
+instructions under 1%, 5% for the warm row, reads "level", and any other "slower" or "faster", its seconds said beside
+it. `compared` holds each row's percent change by name, `comparedBy` what decided it and `level` that count's bound
+for the row. The counts are cohere's own process's, never those of the go commands it starts, so a row that reads
+level or faster while its user plus system time rose by more than 15% is `doubted`, by that percent: its work may have
+moved to a child process, or the Mac ran slower. A row that took under half a billion cycles for each second of its
+CPU time did nearly all its work in processes the counts leave out, so it's never compared, and the note always says
+so. The landing's log says every row's rate. Time spent waiting is in no count and reads level. Another machine, the
+reference's row at another commit, a row that wasn't counted, one that checked other files than main's, or a root's
+that found otherwise, is never compared and says why: a run that checks less reads faster. The reference's tree never
+changes, so its findings move only with cohere's own rules: a row there that finds more or fewer is compared, the note
+saying both counts, unless it finds nothing where main's found something. A measurement whose box wasn't quiet takes
+no numbers, and its record says
 `measured: false` and why it `skipped`; in the integrate job alone, since only it hands the script the baseline's
 binary, so does one that builds that binary again, `steward measure` always measuring. A baseline that measured
 nothing, was taken on a box that wasn't quiet, or on another box is never compared against, nor its binary trusted.

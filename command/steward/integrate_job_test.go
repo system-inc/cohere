@@ -286,6 +286,15 @@ func (fixture *integrateJobFixture) mergedOntoMain() string {
 		"Merge a onto main")
 }
 
+// besideItsReference is record as one timed beside the reference the fixture's history holds, main's first commit in
+// place of the one Measure.jsonc names, since a reference row timed at another commit is never compared.
+func (fixture *integrateJobFixture) besideItsReference(record performanceFile) performanceFile {
+	fixture.test.Helper()
+	beside := record
+	beside.Reference = &performanceReferenceRecord{Tag: measuredReference(fixture.test).Tag, Commit: fixture.reference}
+	return beside
+}
+
 // reply writes what the stand-in bash answers from file in the replies directory.
 func (fixture *integrateJobFixture) reply(file string, contents string) {
 	fixture.test.Helper()
@@ -637,10 +646,11 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 	}
 	for _, row := range []struct {
 		name, setting, against, note string
+		// baseline is one timed beside the fixture's own reference, handed in setting's place.
+		baseline *performanceFile
 	}{
-		{name: "a baseline", setting: baselineSetting(test, baseline), against: performancePreviousCommit,
-			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold " + measuredReference(test).Tag + " wall level (4100 ms, was 4100)"},
+		{name: "a baseline", baseline: &baseline, against: performancePreviousCommit,
+			note: "against 11111111: cold root +0.0% by instructions (level), 9.80 s, was 9.85 s; "},
 		{name: "no baseline", note: noBaselineNote},
 		{name: "a baseline that isn't base64", setting: performanceBaselineVariable + "=not base64 at all",
 			note: "the baseline record didn't read (not base64: illegal base64 data at input byte 3), so nothing is " +
@@ -652,8 +662,8 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 		{name: "null", setting: encoded(`null`),
 			note: "the baseline record didn't read (it names no commit), so nothing is compared"},
 		{name: "another schema", setting: baselineSetting(test, schemaTwo),
-			note: "the baseline record didn't read (it is schema 2, not 4, which times its reference row at the tag " +
-				"its record names), so nothing is compared"},
+			note: "the baseline record didn't read (it is schema 2, where a baseline is schema 6, or 4 for its " +
+				"binary alone), so nothing is compared"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -663,6 +673,9 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 			environment := []string{integrateJobBoxVariable + "=" + performanceBox}
 			if row.setting != "" {
 				environment = append(environment, row.setting)
+			}
+			if row.baseline != nil {
+				environment = append(environment, baselineSetting(test, fixture.besideItsReference(*row.baseline)))
 			}
 			ran := fixture.integrateJob(merge, environment...)
 			if ran.exit != 0 || ran.integrated == "" {
@@ -681,6 +694,12 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 			}
 			if !strings.HasPrefix(record.Note, row.note) {
 				test.Errorf("the note reads\n%s\nwant it to open\n%s", record.Note, row.note)
+			}
+			// The log says each row's rate whether or not anything was compared, and the landing's message never does.
+			rates := "steward: Shackler took " + performanceRatesSaid(record) + "\n"
+			if !strings.Contains(ran.errors, rates) || strings.Contains(said.message, "billions of cycles") {
+				test.Errorf("the log alone should say %q; it says\n%s\nand the message\n%s", rates, ran.errors,
+					said.message)
 			}
 			if !strings.Contains(said.message, "Measured on Shackler: "+record.Note+".") {
 				test.Errorf("the landing's message doesn't say the note:\n%s", said.message)

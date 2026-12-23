@@ -38,9 +38,10 @@ import (
 //     performanceWaitVariable's wait has passed, naming the holder. A measurement that runs and fails says so in the
 //     box's words, and the landing lands without a record (landUnmeasured).
 //   - What was gated is what lands, byte for byte: the tree that lands is the gated tree, the record outside it.
-//   - The comparison is honest: a number is "moved" only when its new minimum to maximum range doesn't overlap the
-//     old one, and "level" otherwise; another machine, another build or another shape of measurement is a line of its
-//     own, never a comparison.
+//   - The comparison is honest: a row is judged by the instructions it took, or, where they disagree, its cycles, and
+//     never by its seconds, which the Mac's own state moves with nothing changed in cohere
+//     (performance_comparison.go); another machine or another shape of measurement is a line of its own, never a
+//     comparison.
 //   - The record says that the box was held quiet, and its load before and after. Held is not quiet: a measurement
 //     whose settle gave up on the box's busy cores, during whose runs other processes used more than a quarter of its
 //     cores, or, with nothing sampled, whose one-minute load before or after passes a quarter of them
@@ -111,10 +112,13 @@ const (
 // (sharedBoxPinnedGo).
 const performancePathLine = `export PATH="$goroot/bin:` + sharedBoxSystemPath + `"`
 
-// The runs the script makes: performanceFills untimed runs before each cold row's rounds fill the binary's system
-// store, the cold rows at the root and at the reference are timed performanceColdRounds and performanceReferenceRounds
-// times, and the warm row, after one untimed run fills the project store, performanceWarmRounds times. Every row has
-// more than one round, since a row of one is a range of one point, which any change moves.
+// The runs the script makes: performanceFills untimed runs before each row's rounds, which fill the binary's system
+// store for a cold row and the project store for the warm one, then the cold rows at the root and at the reference
+// timed performanceColdRounds and performanceReferenceRounds times, and the warm row, at the reference,
+// performanceWarmRounds times. The warm row's second fill finishes its first: a run that writes the project store's
+// records can't vouch for them in the packs it writes beside them (cache.ShardStamps), so the next run reads each one
+// from the store and writes the packs again, 11 to 20% more instructions than the runs after it. Every row has more
+// than one round, since a row of one is a range of one point, which any change moves.
 const (
 	performanceFills           = 2
 	performanceColdRounds      = 3
@@ -130,12 +134,15 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 // where schema 1 wrote min, max and sys (Kirk, Nov 23, #cc5ftw6), and schema 3 names the measurement checks where
 // schema 2 named it engine (#9gjmwgs), and schema 4 times the reference at its tag, names its row reference where
 // schema 3 named it by the bare commit it timed, and adds the top-level reference, the tag and the commit it peels to
-// (#9kjfv3w), so a record of an older schema is another shape of measurement, its note's own line, never compared,
-// and a renamed key is never read as a zero. The keys #6v8r4nn added, parent, against, measured and skipped, and the
+// (#9kjfv3w), so a record of an older schema is another shape of measurement, its note's own line, never compared, and
+// a renamed key is never read as a zero. The keys #6v8r4nn added, parent, against, measured and skipped, and the
 // machine's unsettled (#x9a988v), raise no schema, since a record without them reads as it did: a record from before
 // the settle said its give-up reads as settled, and is judged as it was measured. Adamic's Performance.jsonc still
-// writes schema 2.
-const performanceSchema = 4
+// writes schema 2. Schema 6 adds each row's instructions and cycles, compared and comparedBy, each compared row's
+// percent change and the count that decided it, level and doubted (#rc690m8); it renames nothing, and a schema 4 record
+// is still read as a baseline for its binary alone (performanceBaselineOnlySchema). Schema 5 is another record's,
+// steward-go's Baseline.
+const performanceSchema = 6
 
 // performanceSettleBlock waits, before the measurement's runs, for the box's busy cores to settle at or under a
 // quarter of its cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds it to), for at
@@ -201,8 +208,8 @@ const performanceCpuSampleLine = `cpuSample() {
 //   - It waits for the box's CPU to settle (performanceSettleBlock), saying when it gave up, says its load before,
 //     makes an empty system store for this binary, and runs cohere each time with the kit's clean environment under
 //     /usr/bin/time -l: at the root two untimed fills and the cold rounds, at the reference two fills and its rounds,
-//     at the root one untimed warm run and the warm rounds, and one timeline run. Each run says what it checked in
-//     cohere's own words, its lint record's files walked and its summary's findings, and refuses without them. Then
+//     two untimed warm runs there and the warm rounds, and at the root one timeline run. Each run says what it checked
+//     in cohere's own words, its lint record's files walked and its summary's findings, and refuses without them. Then
 //     it says the timeline's record, the box's idle share sampled across the runs, and its load after.
 //
 // Each phase says its milliseconds, so what costs what can be read.
@@ -355,10 +362,12 @@ loadNow() {
 say "top before $(LC_ALL=C ps -Ao pid,user,pcpu,comm -r 2>/dev/null </dev/null | awk 'NR > 1 && NR <= 6 {
   name = $4; sub(/.*\//, "", name); top = top (top == "" ? "" : "; ") $1 " " $2 " " $3 " " name } END { print top }' |
   cut -b 1-400)"
-# The binary's own system store, empty, which the fills fill; the reference's project store goes with it.
+# The binary's own system store, empty, which the fills fill; the reference's project store goes with it, so the warm
+# row reads only what its own fills left there. A COHERE_CACHE_DIRECTORY the environment names would put that store
+# somewhere no measurement empties, so no run is handed one.
 rm -rf system ` + performanceReferenceTree + `/.cache; mkdir system
-clean=(env -u GOFLAGS -u PWD -u GOGC -u GOMEMLIMIT -u COHERE_SCRATCH_BUILDS_WIDTH -u COHERE_SYSTEM_CACHE -u GOARM64
-  GOPROXY=off GOSUMDB=sum.golang.org GONOSUMDB='*')
+clean=(env -u GOFLAGS -u PWD -u GOGC -u GOMEMLIMIT -u COHERE_SCRATCH_BUILDS_WIDTH -u COHERE_SYSTEM_CACHE
+  -u COHERE_CACHE_DIRECTORY -u GOARM64 GOPROXY=off GOSUMDB=sum.golang.org GONOSUMDB='*')
 # recorded is the number the field $2 holds in run.jsonl's first record of the kind $1, the first it names, or nothing
 # when there is no such record: this bash has no jq, and python3 may not be there.
 recorded() {
@@ -381,9 +390,16 @@ unrecordedSaid() {
   said=$(cohereSaid)
   echo "exit $runCode; ${phase:-no lint phase record}; $finding; its last words: ${said:-none}"
 }
+# counted is how many of $1, instructions retired or cycles elapsed, /usr/bin/time said the run took, or - when its
+# report says none, as on a machine whose counters it can't read. The report ends run.err, so the last such line is its
+# own, whatever cohere said before it.
+counted() {
+  awk -v named="$1" '$0 ~ "^ +[0-9]+  " named "$" { said = $1 } END { print (said == "" ? "-" : said) }' run.err
+}
 # run runs cohere once at the tree $2 for the row $1, round $3 ("fill" for an untimed one), with the flags after,
 # and says its wall, user and system milliseconds from /usr/bin/time, its exit, how many findings it printed, and what
-# cohere's own records say it checked: the lint record's files walked and the summary's findings. A run that
+# cohere's own records say it checked: the lint record's files walked and the summary's findings, and last the
+# instructions and the cycles it took. A run that
 # checked less reads faster, so a run with no record of what it checked measures nothing and refuses.
 run() {
   runMode=$1; runTree=$2; runRound=$3; shift 3
@@ -406,7 +422,8 @@ run() {
   summarized=$(recorded summary findings)
   [ -n "$summarized" ] ||
     refuse "the $runMode run at $runNamed, round $runRound, printed no summary record: $(unrecordedSaid)"
-  say "run $runMode $runTree $runRound $times $runCode $findings $walked $summarized"
+  say "run $runMode $runTree $runRound $times $runCode $findings $walked $summarized \
+$(counted "instructions retired") $(counted "cycles elapsed")"
   # A measured run at the root ends as the gate's did, with nothing found, so a finding there refuses the measurement,
   # and the refusal names what it saw (#4s7cnhq): the run's finding records, at most 20, each whole, the rest counted
   # from the run's own total. The reference's findings at its exit 1 are that older tree's honest run, and are never
@@ -440,7 +457,7 @@ sampler=$!
 trap ': > "$base/cpu.stop"' EXIT
 rounds cold root "$fills" "$coldRounds" --no-cache
 rounds cold ` + performanceReferenceTree + ` "$fills" "$referenceRounds" --no-cache
-rounds warm root 1 "$warmRounds"
+rounds warm ` + performanceReferenceTree + ` "$fills" "$warmRounds"
 rounds timeline root 0 1 --no-cache --timeline
 say "timeline $(grep -m 1 '"kind":"timeline"' run.jsonl || true)"
 : > cpu.stop
@@ -451,7 +468,8 @@ say "load after $(loadNow)"
 `
 }
 
-// performanceSpread is one time of a row, in integer milliseconds: the median of its rounds, and their least and most.
+// performanceSpread is one measure of a row, a time in integer milliseconds or a count of instructions or cycles: the
+// median of its rounds, and their least and most.
 type performanceSpread struct {
 	Median  int64 `json:"median"`
 	Minimum int64 `json:"minimum"`
@@ -459,19 +477,25 @@ type performanceSpread struct {
 }
 
 // performanceChecked is what a row's rounds checked, each the same: the files cohere walked and the findings it
-// printed. A row that checked less reads faster, so the note compares only rows that checked the same.
+// printed. A row that checked less does less, so the note compares only rows that checked the same files, and at the
+// root found the same (performanceRowUnlike).
 type performanceChecked struct {
 	Files    int `json:"files"`
 	Findings int `json:"findings"`
 }
 
-// performanceRow is a row's wall, user and system times, and what its rounds checked. Checked is a pointer since a
-// record written before rows recorded it holds none, which the note says rather than reading it as nothing checked.
+// performanceRow is a row's wall, user and system times, the instructions it retired and the cycles it took, and what
+// its rounds checked. The counts are cohere's own process's as /usr/bin/time says them: the go commands it starts are
+// in its times and in neither count. Both are pointers, nil when the report said neither, so a row that wasn't counted
+// never reads as one that took none. Checked is a pointer since a record written before rows recorded it holds none,
+// which the note says rather than reading it as nothing checked.
 type performanceRow struct {
-	Wall    performanceSpread   `json:"wall"`
-	User    performanceSpread   `json:"user"`
-	System  performanceSpread   `json:"system"`
-	Checked *performanceChecked `json:"checked,omitempty"`
+	Wall         performanceSpread   `json:"wall"`
+	User         performanceSpread   `json:"user"`
+	System       performanceSpread   `json:"system"`
+	Instructions *performanceSpread  `json:"instructions,omitempty"`
+	Cycles       *performanceSpread  `json:"cycles,omitempty"`
+	Checked      *performanceChecked `json:"checked,omitempty"`
 }
 
 // performanceTimeline is the timeline run's level 1 wall areas, each the milliseconds from cohere's start to the
@@ -501,9 +525,10 @@ type performanceColdRows struct {
 	Reference performanceRow `json:"reference"`
 }
 
-// performanceWarmRows is the warm row: a run over the project store the run before it filled.
+// performanceWarmRows is the warm row: a run at the reference over the project store the runs before it filled. It is
+// timed there and not at the root, whose files change with most landings, so nearly every landing's can be compared.
 type performanceWarmRows struct {
-	Root performanceRow `json:"root"`
+	Reference performanceRow `json:"reference"`
 }
 
 // performanceTimelineRows is the timeline run's areas, at the root.
@@ -570,32 +595,38 @@ type performanceReferenceRecord struct {
 // performanceFile is a measurement's record (#hed1mkb's schema, with #6v8r4nn's keys): the commit measured and its
 // first parent, main when it was measured; when; whether numbers were taken, and when they weren't, why; the machine
 // and the tools; the reference its script ran at; the commit of the baseline it was read against, whenever a baseline
-// read; the note; and the numbers. Checks is a pointer since a record that measured nothing carries none, and leaves
-// the key out, and Reference one since a record whose script ran no row, as one of main's binary built again, names
-// none.
+// read; each compared row's percent change against it, the count that decided it and the percent under which it reads
+// level, and how far the CPU time of each row doubted rose, by performanceRows' names; the note; and the numbers.
+// Checks is a pointer since a record that measured nothing carries none, and leaves the key out, and Reference one
+// since a record whose script ran no row, as one of main's binary built again, names none.
 type performanceFile struct {
-	Schema     int                         `json:"schema"`
-	Commit     string                      `json:"commit"`
-	Parent     string                      `json:"parent,omitempty"`
-	MeasuredAt string                      `json:"measuredAt"`
-	Measured   bool                        `json:"measured"`
-	Skipped    string                      `json:"skipped,omitempty"`
-	Machine    performanceMachine          `json:"machine"`
-	Tools      performanceTools            `json:"tools"`
-	Reference  *performanceReferenceRecord `json:"reference,omitempty"`
-	Against    string                      `json:"against,omitempty"`
-	Note       string                      `json:"note,omitempty"`
-	Checks     *performanceChecks          `json:"checks,omitempty"`
+	Schema     int                           `json:"schema"`
+	Commit     string                        `json:"commit"`
+	Parent     string                        `json:"parent,omitempty"`
+	MeasuredAt string                        `json:"measuredAt"`
+	Measured   bool                          `json:"measured"`
+	Skipped    string                        `json:"skipped,omitempty"`
+	Machine    performanceMachine            `json:"machine"`
+	Tools      performanceTools              `json:"tools"`
+	Reference  *performanceReferenceRecord   `json:"reference,omitempty"`
+	Against    string                        `json:"against,omitempty"`
+	Compared   map[string]float64            `json:"compared,omitempty"`
+	ComparedBy map[string]performanceDecider `json:"comparedBy,omitempty"`
+	Level      map[string]float64            `json:"level,omitempty"`
+	Doubted    map[string]float64            `json:"doubted,omitempty"`
+	Note       string                        `json:"note,omitempty"`
+	Checks     *performanceChecks            `json:"checks,omitempty"`
 }
 
 // performanceRun is one run of cohere the script said: its row's mode and tree, its round, "fill" for an untimed one,
-// its times in milliseconds, its exit, how many findings it printed, and the files its lint record walked and the
-// findings its summary counted.
+// its times in milliseconds, its exit, how many findings it printed, the files its lint record walked and the findings
+// its summary counted, and its instructions and cycles, both 0 when its report said neither.
 type performanceRun struct {
 	mode, tree, round               string
 	wall, user, system              int64
 	exit, findingsPrinted           int
 	filesWalked, findingsSummarized int
+	instructions, cycles            int64
 }
 
 // performanceMeasurement is everything the script said, and box, the name of the box it ran on, which it never says.
@@ -650,17 +681,21 @@ func performanceFindingsSaidOf(run performanceRun, found []contract.FindingRecor
 	return text
 }
 
-// performanceRows are the rows the note compares, by their mode and tree, which the note names each by
-// (performanceTreeNamed).
+// performanceRows are the rows a comparison reads, by their mode and tree, which the note names each by
+// (performanceTreeNamed), and by name, their key in a record's compared, comparedBy, level and doubted, the change in
+// instructions under which each reads level, and the change in cycles past which they can decide it. Loom reads those
+// keys as they are spelled here and shows nothing for one it doesn't know, so a test pins them.
 var performanceRows = []struct {
-	mode, tree string
-	row        func(checks *performanceChecks) performanceRow
+	name, mode, tree string
+	level, cycles    float64
+	row              func(checks *performanceChecks) performanceRow
 }{
-	{"cold", "root", func(checks *performanceChecks) performanceRow { return checks.Cold.Root }},
-	{"cold", performanceReferenceTree, func(checks *performanceChecks) performanceRow {
-		return checks.Cold.Reference
-	}},
-	{"warm", "root", func(checks *performanceChecks) performanceRow { return checks.Warm.Root }},
+	{"cold.root", "cold", "root", performanceColdLevelPercent, performanceColdCyclesPercent,
+		func(checks *performanceChecks) performanceRow { return checks.Cold.Root }},
+	{"cold.reference", "cold", performanceReferenceTree, performanceColdLevelPercent, performanceColdCyclesPercent,
+		func(checks *performanceChecks) performanceRow { return checks.Cold.Reference }},
+	{"warm.reference", "warm", performanceReferenceTree, performanceWarmLevelPercent, performanceWarmCyclesPercent,
+		func(checks *performanceChecks) performanceRow { return checks.Warm.Reference }},
 }
 
 // cohereToMeasure says whether gating's tree has a cohere to measure, a command/cohere. A tree without one comes with
@@ -758,7 +793,8 @@ func landMeasurement(
 	}
 	fmt.Fprintf(streams.Errors, "steward: %s measured %s in %s: %s\n", box, shortCommit(gating),
 		time.Since(taken.started).Round(time.Second), strings.Join(measurement.phases, ", "))
-	record.Note = performanceNote(record, baseline)
+	fmt.Fprintf(streams.Errors, "steward: %s took %s\n", box, performanceRatesSaid(record))
+	record = performanceCompared(record, baseline)
 	return record, fmt.Sprintf("Measured on %s: %s.", box, record.Note), 0
 }
 
@@ -997,7 +1033,8 @@ func measure(arguments []string) int {
 		performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}, time.Now())
 	baseline := readPerformanceBaseline(baselineSetting)
 	current.Against = baselineAgainst(baseline)
-	current.Note = performanceNote(current, baseline)
+	fmt.Fprintf(streams.Errors, "steward: %s took %s\n", performanceBox, performanceRatesSaid(current))
+	current = performanceCompared(current, baseline)
 	contents, renderError := renderPerformance(current)
 	if renderError != nil {
 		fmt.Fprintf(streams.Errors, "steward: writing the record: %v\n", renderError)
@@ -1316,7 +1353,7 @@ func readPerformance(
 	}{
 		{"cold", "root", performanceColdRounds},
 		{"cold", performanceReferenceTree, performanceReferenceRounds},
-		{"warm", "root", performanceWarmRounds},
+		{"warm", performanceReferenceTree, performanceWarmRounds},
 		{"timeline", "root", 1},
 	} {
 		timed := timedRuns(measurement.runs, row.mode, row.tree)
@@ -1333,6 +1370,12 @@ func readPerformance(
 					box, row.mode, performanceTreeNamed(row.tree, referenceTag), timed[0].filesWalked,
 					timed[0].findingsPrinted, timed[0].round, run.filesWalked, run.findingsPrinted, run.round)
 			}
+			if (run.instructions == 0) != (timed[0].instructions == 0) {
+				return performanceMeasurement{}, fmt.Sprintf("%s's %s row at %s counted %d instructions in round %s "+
+					"and %d in round %s, so its rounds weren't all counted", box, row.mode,
+					performanceTreeNamed(row.tree, referenceTag), timed[0].instructions, timed[0].round,
+					run.instructions, run.round)
+			}
 		}
 	}
 	return measurement, ""
@@ -1347,25 +1390,35 @@ func performanceTreeNamed(tree string, referenceTag string) string {
 	return tree
 }
 
-// performanceRunOf reads a run's line after its kind, said on box, `<mode> <tree> <round> <wall> <user> <system> <exit>
-// <findings> <filesWalked> <summaryFindings>`, or says why it doesn't read.
+// performanceRunOf reads a run's line after its kind, said on box, `<mode> <tree> <round> <wall> <user> <system>
+// <exit> <findings> <filesWalked> <summaryFindings> <instructions> <cycles>`, or says why it doesn't read. The last
+// two are `-` when the run's report said neither, and one said without the other is a report cut or read wrong. A
+// count of 0 is read as `-`, since no run takes none: it is a machine that prints counters it can't read.
 func performanceRunOf(box string, rest string) (performanceRun, string) {
 	fields := strings.Fields(rest)
 	numbers := []int64{}
 	for _, field := range fields[min(3, len(fields)):] {
+		if field == "-" && len(numbers) >= 7 {
+			numbers = append(numbers, 0)
+			continue
+		}
 		number, parseError := strconv.ParseInt(field, 10, 64)
 		if parseError != nil {
 			break
 		}
 		numbers = append(numbers, number)
 	}
-	if len(fields) != 10 || len(numbers) != 7 {
+	if len(fields) != 12 || len(numbers) != 9 {
 		return performanceRun{}, fmt.Sprintf("%s's run line %q doesn't read as a row, a round, three times, an exit, "+
-			"a count of findings, the files walked and the summary's findings", box, rest)
+			"a count of findings, the files walked, the summary's findings, the instructions and the cycles", box, rest)
+	}
+	if (numbers[7] == 0) != (numbers[8] == 0) {
+		return performanceRun{}, fmt.Sprintf("%s's %s run at %s, round %s, counted %s instructions and %s cycles, and "+
+			"its report says both or neither", box, fields[0], fields[1], fields[2], fields[10], fields[11])
 	}
 	return performanceRun{mode: fields[0], tree: fields[1], round: fields[2], wall: numbers[0], user: numbers[1],
 		system: numbers[2], exit: int(numbers[3]), findingsPrinted: int(numbers[4]), filesWalked: int(numbers[5]),
-		findingsSummarized: int(numbers[6])}, ""
+		findingsSummarized: int(numbers[6]), instructions: numbers[7], cycles: numbers[8]}, ""
 }
 
 // performanceUnsettledOf reads the settle's give-up after its kind, said on box, `gave up after <seconds> s, busy
@@ -1424,8 +1477,8 @@ func timedRuns(runs []performanceRun, mode string, tree string) []performanceRun
 	return timed
 }
 
-// rowOf is a row's times, each the median, least and most of its timed runs, and what they checked, which
-// readPerformance has held the same in every round.
+// rowOf is a row's times and counts, each the median, least and most of its timed runs, and what they checked, which
+// readPerformance has held the same in every round, as it has whether they were counted.
 func rowOf(runs []performanceRun, mode string, tree string) performanceRow {
 	timed := timedRuns(runs, mode, tree)
 	checked := &performanceChecked{}
@@ -1439,12 +1492,18 @@ func rowOf(runs []performanceRun, mode string, tree string) performanceRow {
 		}
 		return spreadOf(values)
 	}
-	return performanceRow{
+	row := performanceRow{
 		Wall:    of(func(run performanceRun) int64 { return run.wall }),
 		User:    of(func(run performanceRun) int64 { return run.user }),
 		System:  of(func(run performanceRun) int64 { return run.system }),
 		Checked: checked,
 	}
+	if len(timed) > 0 && timed[0].instructions > 0 {
+		instructions := of(func(run performanceRun) int64 { return run.instructions })
+		cycles := of(func(run performanceRun) int64 { return run.cycles })
+		row.Instructions, row.Cycles = &instructions, &cycles
+	}
+	return row
 }
 
 // spreadOf is values' median, the mean of the middle two when there are an even number of them, and their least and
@@ -1516,7 +1575,7 @@ func performanceFileOf(
 				Root:      rowOf(measurement.runs, "cold", "root"),
 				Reference: rowOf(measurement.runs, "cold", performanceReferenceTree),
 			},
-			Warm: performanceWarmRows{Root: rowOf(measurement.runs, "warm", "root")},
+			Warm: performanceWarmRows{Reference: rowOf(measurement.runs, "warm", performanceReferenceTree)},
 			Timeline: performanceTimelineRows{Root: performanceTimeline{
 				Listing:  areas["host.listing.end"],
 				Handover: areas["handover.end"],
@@ -1543,8 +1602,8 @@ type performanceBaseline struct {
 // readPerformanceBaseline reads the baseline setting holds, base64 of a record's JSON as performanceBaselineSetting
 // read it, trimmed. A value that isn't base64 or whose bytes aren't a record is unread, never fatal, since a landing's
 // numbers stand without a comparison, and the note says why it compares with nothing. JSON that parses is still no
-// record unless it names a whole commit and is of performanceSchema: `{}` and `null` parse, and would otherwise read
-// as a record of nothing at no commit.
+// record unless it names a whole commit and is of performanceSchema, or of performanceBaselineOnlySchema, whose binary
+// it can still vouch for: `{}` and `null` parse, and would otherwise read as a record of nothing at no commit.
 func readPerformanceBaseline(setting string) performanceBaseline {
 	if setting == "" {
 		return performanceBaseline{}
@@ -1560,9 +1619,9 @@ func readPerformanceBaseline(setting string) performanceBaseline {
 	if !fullCommit.MatchString(record.Commit) {
 		return performanceBaseline{found: true, unread: "it names no commit"}
 	}
-	if record.Schema != performanceSchema {
-		return performanceBaseline{found: true, unread: fmt.Sprintf("it is schema %d, not %d, which times its "+
-			"reference row at the tag its record names", record.Schema, performanceSchema)}
+	if record.Schema != performanceSchema && record.Schema != performanceBaselineOnlySchema {
+		return performanceBaseline{found: true, unread: fmt.Sprintf("it is schema %d, where a baseline is schema %d, "+
+			"or %d for its binary alone", record.Schema, performanceSchema, performanceBaselineOnlySchema)}
 	}
 	return performanceBaseline{record: record, found: true}
 }
@@ -1588,139 +1647,6 @@ func baselineAgainst(baseline performanceBaseline) string {
 		return ""
 	}
 	return baseline.record.Commit
-}
-
-// performanceNote is the record's one line on how current compares with baseline, main's last landed record: level or
-// moved per row, by wall and by user time. With no baseline it says none was handed, and when the baseline didn't read,
-// it names why. A baseline in another shape is its line first, since another schema may name its numbers otherwise and
-// so read as none. A baseline that measured nothing, a skipped record, has nothing to compare, and one taken on a box
-// that wasn't quiet holds its load's numbers as much as cohere's: each is its line. When the baseline was measured on
-// another machine or by another build, that is its line, never a comparison. A row whose files or findings checked
-// differ from the baseline's same row is its own line, never compared, since a row that checked less would read faster.
-// A baseline that records no checked counts, as those written before rows recorded them, is said once, and its times
-// compared as they always were.
-func performanceNote(current performanceFile, baseline performanceBaseline) string {
-	previous := baseline.record
-	switch {
-	case !baseline.found:
-		return "no baseline was handed (" + steward.VariablePreviousBaseline + " and " + performanceBaselineVariable +
-			" unset), so nothing is compared"
-	case baseline.unread != "":
-		return "the baseline record didn't read (" + baseline.unread + "), so nothing is compared"
-	case current.Checks == nil:
-		return "nothing measured, so nothing is compared"
-	}
-	against := shortCommit(previous.Commit)
-	if previous.Schema != current.Schema ||
-		(previous.Checks != nil && previous.Checks.Rounds != current.Checks.Rounds) {
-		shape := fmt.Sprintf("schema %d", previous.Schema)
-		if previous.Checks != nil {
-			shape += fmt.Sprintf(", rounds %d/%d/%d", previous.Checks.Rounds.Cold, previous.Checks.Rounds.Reference,
-				previous.Checks.Rounds.Warm)
-		}
-		return fmt.Sprintf("main's at %s was measured in another shape (%s), so not compared", against, shape)
-	}
-	if previous.Checks == nil {
-		skipped := ""
-		if previous.Skipped != "" {
-			skipped = " (" + previous.Skipped + ")"
-		}
-		return fmt.Sprintf("main's record at %s measured nothing%s, so nothing is compared", against, skipped)
-	}
-	if busy := performanceBusy(previous.Machine); busy != "" {
-		return fmt.Sprintf(
-			"main's record at %s was measured on a box its record doesn't show as quiet (%s), so nothing is compared",
-			against,
-			busy,
-		)
-	}
-	if machine, before := machineNamed(current.Machine), machineNamed(previous.Machine); machine != before {
-		return fmt.Sprintf("measured on %s, and main's at %s on %s: another machine, so not compared", machine,
-			against, before)
-	}
-	if build, before := buildNamed(current.Tools), buildNamed(previous.Tools); build != before {
-		return fmt.Sprintf("built as %s, and main's at %s as %s: another build, so not compared", build, against,
-			before)
-	}
-	// The same binary as main's ran: this landing changed nothing cohere compiles, so every difference is the
-	// box's own drift between two measurements of one program, which the note says rather than calling it slower.
-	sameBinary := current.Tools.Binary != "" && current.Tools.Binary == previous.Tools.Binary
-	compared := spreadCompared
-	if sameBinary {
-		compared = driftCompared
-	}
-	// The reference's row is named by the tag current's record names, which every record holding checks names
-	// (performanceFileOf), and by the reference's folder in one that names none.
-	referenceTag := performanceReferenceTree
-	if current.Reference != nil {
-		referenceTag = current.Reference.Tag
-	}
-	rows := []string{}
-	uncounted := false
-	for _, row := range performanceRows {
-		now, before := row.row(current.Checks), row.row(previous.Checks)
-		name := row.mode + " " + performanceTreeNamed(row.tree, referenceTag)
-		if before.Checked == nil {
-			uncounted = true
-		} else if now.Checked != nil && *now.Checked != *before.Checked {
-			rows = append(rows, fmt.Sprintf("%s checked %d files and %d findings, and main's %d and %d, so not "+
-				"compared", name, now.Checked.Files, now.Checked.Findings, before.Checked.Files,
-				before.Checked.Findings))
-			continue
-		}
-		rows = append(rows, name+" wall "+compared(now.Wall, before.Wall)+", user "+
-			compared(now.User, before.User))
-	}
-	if uncounted {
-		rows = append([]string{"main's record holds no checked counts"}, rows...)
-	}
-	if sameBinary {
-		return "against " + against + ", the same binary (sha256 " + current.Tools.Binary[:12] + "), so no change " +
-			"to cohere and any difference is the box's: " + strings.Join(rows, "; ")
-	}
-	return "against " + against + ": " + strings.Join(rows, "; ")
-}
-
-// spreadCompared says how now compares with before: level while their ranges overlap, and moved, up or down by how
-// much of before's median, once they don't.
-//
-// The record is awareness, never a gate on speed (Kirk, Nov 21: "It's ok if we need to add cool shit and slow down
-// total time, we are just aware of the change"), so a change reads as a plain fact, slower or faster by so much with
-// the ranges apart, and nothing refuses or holds a landing for it.
-func spreadCompared(now performanceSpread, before performanceSpread) string {
-	figures := fmt.Sprintf("%d ms, was %d", now.Median, before.Median)
-	if now.Minimum <= before.Maximum && before.Minimum <= now.Maximum {
-		return "level (" + figures + ")"
-	}
-	direction := "slower"
-	if now.Median < before.Median {
-		direction = "faster"
-	}
-	change := now.Median - before.Median
-	if change < 0 {
-		change = -change
-	}
-	if before.Median <= 0 {
-		return fmt.Sprintf("%s by %d ms, ranges apart (%s)", direction, change, figures)
-	}
-	return fmt.Sprintf("%s by %d ms, %d%%, ranges apart (%s)", direction, change,
-		(change*100+before.Median/2)/before.Median, figures)
-}
-
-// driftCompared says how two measurements of one binary compare: level while their ranges overlap, and otherwise
-// drifted up or down by so much, which is the box's spread between runs and never cohere's speed.
-func driftCompared(now performanceSpread, before performanceSpread) string {
-	said := spreadCompared(now, before)
-	for _, word := range []string{"slower", "faster"} {
-		if rest, found := strings.CutPrefix(said, word+" by "); found {
-			direction := "up"
-			if word == "faster" {
-				direction = "down"
-			}
-			return "drifted " + direction + " by " + strings.Replace(rest, "ranges apart", "the box's ranges apart", 1)
-		}
-	}
-	return said
 }
 
 // machineNamed is a machine as the note names it: its name, its cpu and its cores.
