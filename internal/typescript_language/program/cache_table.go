@@ -550,15 +550,16 @@ func readCacheTable(directory string, identity CacheTableIdentity, sections Cach
 		}
 	}
 	if sections.Parts {
-		var packed []byte
-		if readCacheTableSection(read, cacheTableFile(cacheTablePartsSection), cacheTablePartsSection, &packed) {
-			parts, unpackError := unpackKeptParts(packed)
-			if unpackError != nil {
+		var parts *KeptPartsSection
+		if readCacheTableSection(read, cacheTableFile(cacheTablePartsSection), cacheTablePartsSection, &parts) &&
+			parts != nil {
+			if packsError := parts.readPacks(directory); packsError != nil {
 				read.onlyAnotherCommit = false
 				read.dropped = append(read.dropped,
-					fmt.Sprintf("%s (%v)", cacheTableFile(cacheTablePartsSection), unpackError))
+					fmt.Sprintf("%s (%v)", cacheTableFile(cacheTablePartsSection), packsError))
+			} else {
+				table.Parts = parts
 			}
-			table.Parts = parts
 		}
 	}
 
@@ -669,14 +670,15 @@ func WriteCacheTable(
 		}
 	}
 	if sections.Parts && anchored.Parts != nil {
-		packed, packError := anchored.Parts.packed()
-		if packError != nil {
-			return packError
+		// The packs first, so a table never names one that isn't there.
+		if writePacksError := anchored.Parts.writePacks(directory); writePacksError != nil {
+			return writePacksError
 		}
 		if writeCacheTableSectionError := writeCacheTableSection(directory, cacheTableFile(cacheTablePartsSection),
-			cacheTablePartsSection, packed, identity); writeCacheTableSectionError != nil {
+			cacheTablePartsSection, anchored.Parts, identity); writeCacheTableSectionError != nil {
 			return writeCacheTableSectionError
 		}
+		anchored.Parts.removeOtherPacks(directory)
 	}
 	return nil
 }

@@ -356,12 +356,14 @@ func TestACopiedTreeKeepsItsParts(test *testing.T) {
 	test.Parallel()
 	project := newKeptProject(test, keptFiles())
 	project.walk(&exportsRun{}, true)
-	kept, readError := os.ReadFile(filepath.Join(project.table, "parts.gob"))
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	if bytes.Contains(kept, []byte(project.root)) {
-		test.Error("the parts on disk name the project's root")
+	for _, name := range append(project.packs(), filepath.Join(project.table, "parts.gob")) {
+		kept, readError := os.ReadFile(name)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if bytes.Contains(kept, []byte(project.root)) {
+			test.Errorf("%s names the project's root", filepath.Base(name))
+		}
 	}
 	copied := newKeptProject(test, keptFiles())
 	copied.table = project.table
@@ -478,4 +480,25 @@ func TestAPanicGivingQuestionsIsTheRulesCrash(test *testing.T) {
 		test.Errorf("crashes %+v, want the rule's on Asks.ts alone", crashes)
 	}
 	project.requireTruth("the walk after", &exportsRun{}, nil, []string{"Asks.ts"})
+}
+
+// A part read again with the bytes it had is written nowhere, though its key moved, and one that changed is written
+// alone.
+func TestOnlyAPartThatChangedIsWrittenAgain(test *testing.T) {
+	test.Parallel()
+	project := newKeptProject(test, keptFiles())
+	project.walk(&exportsRun{}, true)
+	first := project.packs()
+	project.write("Paint.ts", "export const paint = 'red';\nexport type Paint = typeof paint;\n")
+	project.requireTruth("a type nobody keeps", &exportsRun{}, []string{"Color.ts", "Paint.ts"},
+		[]string{"Color.ts", "Paint.ts"})
+	if again := project.packs(); len(first) != 1 || !slices.Equal(first, again) {
+		test.Errorf("packs %v, want the one there was, %v", again, first)
+	}
+	project.write("Plain.ts", "export const plain = 2;\n")
+	project.requireTruth("a part that changed", &exportsRun{}, []string{"Plain.ts"}, []string{"Plain.ts"})
+	if again := project.packs(); len(again) != 2 {
+		test.Errorf("packs %v, want one more", again)
+	}
+	project.requireTruth("nothing changed", &exportsRun{}, nil, nil)
 }
