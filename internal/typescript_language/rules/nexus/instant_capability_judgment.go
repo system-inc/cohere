@@ -17,10 +17,10 @@ type instantCapabilityJudgment struct {
 	program rule.Program
 }
 
-// instantReplacement is the edit that writes a call through Instant over a Date made outside it, joined with the import
-// `Instant` needs: the call as a message names it, and the types it may return, read off the Instant it reaches.
+// instantReplacement is the edits that write call, a call through Instant, over a Date made outside it, with the import
+// `Instant` needs, and the types that call may return, read off the Instant it reaches.
 type instantReplacement struct {
-	edit        rule.Fix
+	edits       []rule.Fix
 	call        string
 	returnTypes []*checker.Type
 }
@@ -182,11 +182,13 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 	ruleContext := judgment.capability.ruleContext
 	// The program was read before anything is judged, so its Instant's type is known.
 	instantType := judgment.capability.capabilityType
+	text := call.Arguments.Nodes[0]
 	made := instantCapabilityName + "." + instantFromRfc3339DateTime
+	madeCall := made + "(" + ruleContext.NodeText(text) + ")"
 	callee := made
-	edits := []rule.Fix{ruleContext.InsertAfter(node, "."+instantToMillisecondsSinceUnixEpoch+"()")}
+	besideCallee := []rule.Fix{ruleContext.InsertAfter(node, "."+instantToMillisecondsSinceUnixEpoch+"()")}
 	replacement := &instantReplacement{
-		call: made + "(...)." + instantToMillisecondsSinceUnixEpoch,
+		call: madeCall + "." + instantToMillisecondsSinceUnixEpoch + "()",
 		returnTypes: chainedReturnTypes(ruleContext.TypeChecker, instantType, instantFromRfc3339DateTime,
 			instantToMillisecondsSinceUnixEpoch),
 	}
@@ -197,26 +199,18 @@ func (judgment *instantCapabilityJudgment) reportParse(node *ast.Node) {
 			return
 		}
 		callee = instantCapabilityName + "." + instantToMillisecondsSinceUnixEpoch
-		edits = []rule.Fix{
-			ruleContext.InsertBefore(call.Arguments.Nodes[0], made+"("),
-			ruleContext.InsertAfter(call.Arguments.Nodes[0], ")"),
-		}
-		replacement.call = callee
+		besideCallee = []rule.Fix{ruleContext.InsertBefore(text, made+"("), ruleContext.InsertAfter(text, ")")}
+		replacement.call = callee + "(" + madeCall + ")"
 		replacement.returnTypes = memberReturnTypes(ruleContext.TypeChecker, instantType,
 			instantToMillisecondsSinceUnixEpoch)
 	}
-	calleeFix, fixable := judgment.capability.fix(ast.SkipParentheses(call.Expression), callee)
-	if !fixable {
-		// fix noted why.
+	edits, isWritable := judgment.capability.edits(ast.SkipParentheses(call.Expression), callee)
+	if !isWritable {
+		// edits noted why.
 		judgment.report(node, instantMade, nil, "")
 		return
 	}
-	fix, merged := ruleContext.MergeFixes(append([]rule.Fix{calleeFix}, edits...))
-	if !merged {
-		judgment.report(node, instantMade, nil, "no fix: the call's edits overlap")
-		return
-	}
-	replacement.edit = fix
+	replacement.edits = append(edits, besideCallee...)
 	judgment.report(node, instantMade, replacement, "")
 }
 
@@ -256,13 +250,14 @@ func (judgment *instantCapabilityJudgment) replacedWith(
 	member string,
 	argument string,
 ) *instantReplacement {
-	edit, fixable := judgment.capability.fix(node, instantCapabilityName+"."+member+"("+argument+")")
-	if !fixable {
+	call := instantCapabilityName + "." + member + "(" + argument + ")"
+	edits, isWritable := judgment.capability.edits(node, call)
+	if !isWritable {
 		return nil
 	}
 	return &instantReplacement{
-		edit: edit,
-		call: instantCapabilityName + "." + member,
+		edits: edits,
+		call:  call,
 		returnTypes: memberReturnTypes(judgment.capability.ruleContext.TypeChecker,
 			judgment.capability.capabilityType, member),
 	}
@@ -307,6 +302,6 @@ func (judgment *instantCapabilityJudgment) report(
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	reportReplacement(ruleContext, judgment.program, node, message, replacement.edit, replacement.call,
+	reportReplacement(ruleContext, judgment.program, node, message, replacement.edits, replacement.call,
 		replacement.returnTypes, instantReplacementTexts)
 }

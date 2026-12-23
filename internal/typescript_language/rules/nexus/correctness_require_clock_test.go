@@ -1042,10 +1042,7 @@ func TestCorrectnessRequireClockAsksTheClockAProgramHas(test *testing.T) {
 						test.Fatalf("the suggestion says %q, want %q", finding.Suggestions[0].Message.Description,
 							wantMessage)
 					}
-					suggested := result.SourceFile.Text()
-					edit := finding.Suggestions[0].Fixes[0]
-					suggested = suggested[:edit.Range.Pos()] + edit.Text + suggested[edit.Range.End():]
-					if suggested != fixed {
+					if suggested := suggestionsTakenTogether(test, result); suggested != fixed {
 						test.Fatalf("the suggestion writes:\n%s\nwant:\n%s", suggested, fixed)
 					}
 				} else {

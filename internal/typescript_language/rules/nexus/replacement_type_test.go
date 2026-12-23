@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,18 +53,116 @@ func expectSuggestedAlone(test *testing.T, files map[string]string, subject stri
 	if len(found.Fixes) != 0 || len(found.Suggestions) != 1 {
 		test.Fatalf("want no fix and one suggestion, got %d and %d", len(found.Fixes), len(found.Suggestions))
 	}
-	source := result.SourceFile.Text()
-	if fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, subject); fixed != source {
+	fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, subject)
+	if fixed != result.SourceFile.Text() {
 		test.Fatalf("the fix pass changed the file to:\n%s", fixed)
 	}
-	suggestion := found.Suggestions[0]
-	chosen := found
-	chosen.Fixes = suggestion.Fixes
-	written, plan := edit.Apply(source, edit.ProposalsFrom([]rule.Diagnostic{chosen}))
-	if len(plan.Rejected) != 0 {
-		test.Fatalf("the suggestion's edit doesn't apply: %+v", plan.Rejected)
+	return found.Suggestions[0], suggestionsTakenTogether(test, result)
+}
+
+// suggestionsTakenTogether is the source with every finding's one suggestion taken, an edit two of them hold made once,
+// as `--json` tells its readers to.
+func suggestionsTakenTogether(test *testing.T, result rule_testing.Result) string {
+	test.Helper()
+	var taken rule.Diagnostic
+	for _, found := range result.Diagnostics {
+		if len(found.Suggestions) != 1 {
+			test.Fatalf("want one suggestion a finding, got %+v", found)
+		}
+		for _, change := range found.Suggestions[0].Fixes {
+			if !slices.Contains(taken.Fixes, change) {
+				taken.Fixes = append(taken.Fixes, change)
+			}
+		}
 	}
-	return suggestion, written
+	written, plan := edit.Apply(result.SourceFile.Text(), edit.ProposalsFrom([]rule.Diagnostic{taken}))
+	if len(plan.Rejected) != 0 {
+		test.Fatalf("the suggestions don't all apply: %+v", plan.Rejected)
+	}
+	return written
+}
+
+// TestSuggestionsInOneFileAreTakenTogether: a suggestion's edits are its import and its call apart, each holding only
+// what it changes, so the code between them is in neither and two suggestions in one file never overlap: taken
+// together they write one import and both calls.
+func TestSuggestionsInOneFileAreTakenTogether(test *testing.T) {
+	test.Parallel()
+	imported := "import { Random } from '" + randomCapabilityModule + "';\n"
+	added := "// Dependencies - Nexus\n" + imported + "\n"
+	typed := "import { type Random } from '" + randomCapabilityModule + "';\n"
+	between := "export type Held = typeof Random;\nexport const between = 'a';\n"
+	reads := func(call string) string {
+		return "export const first = " + call + ";\n" + between + "export const second = " + call + ";\n"
+	}
+	for name, row := range map[string]struct {
+		source string
+		// edits are what each suggestion replaces and writes, in order.
+		edits [][2]string
+		want  string
+	}{
+		"an import neither has": {
+			source: strings.ReplaceAll(reads("crypto.randomUUID()"), "typeof Random", "string"),
+			edits:  [][2]string{{"", added}, {"crypto.randomUUID()", "Random.uuid()"}},
+			want:   added + strings.ReplaceAll(reads("Random.uuid()"), "typeof Random", "string"),
+		},
+		"an import that is type-only": {
+			source: typed + reads("crypto.randomUUID()"),
+			edits:  [][2]string{{"type ", ""}, {"crypto.randomUUID()", "Random.uuid()"}},
+			want:   imported + reads("Random.uuid()"),
+		},
+		"an import both use": {
+			source: imported + reads("crypto.randomUUID()"),
+			edits:  [][2]string{{"crypto.randomUUID()", "Random.uuid()"}},
+			want:   imported + reads("Random.uuid()"),
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := randomFiles(randomSubject, row.source, map[string]string{
+				randomCapabilityFile: "export declare const Random: { uuid(): string };\n",
+			})
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomSubject)
+			rule_testing.ExpectFindings(test, result, "randomUuid", "randomUuid")
+			for _, found := range result.Diagnostics {
+				var edits [][2]string
+				for _, change := range found.Suggestions[0].Fixes {
+					replaced := result.SourceFile.Text()[change.Range.Pos():change.Range.End()]
+					edits = append(edits, [2]string{replaced, change.Text})
+				}
+				if !slices.Equal(edits, row.edits) {
+					test.Errorf("a suggestion's edits are %q, want %q", edits, row.edits)
+				}
+			}
+			written := suggestionsTakenTogether(test, result)
+			if written != row.want {
+				test.Fatalf("taken together the suggestions write:\n%s\nwant:\n%s", written, row.want)
+			}
+			expectFixedProgramTypeChecks(test, files, randomSubject, written)
+		})
+	}
+}
+
+// TestCorrectnessRequireInstantSuggestsAParseThatChangesTheType: `Date.parse` is rewritten around the text it was
+// given, in edits that leave the text out, and the suggestion quotes the whole call they write.
+func TestCorrectnessRequireInstantSuggestsAParseThatChangesTheType(test *testing.T) {
+	test.Parallel()
+	files := instantProgram(instantFunctionsReturning("InstantType", "bigint"), instantSubject,
+		"export const madeAt = Date.parse('2026-01-16T09:00:00Z');\n")
+	suggestion, written := expectSuggestedAlone(test, files, instantSubject)
+	call := "Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'))"
+	if want := instantImport + "export const madeAt = " + call + ";\n"; written != want {
+		test.Fatalf("the suggestion writes:\n%s\nwant:\n%s", written, want)
+	}
+	wantMessage := "Write `" + call + "` here. The value becomes `bigint` where it was `number`, so what reads it " +
+		"must change too."
+	if suggestion.Message.Description != wantMessage {
+		test.Fatalf("the suggestion says %q, want %q", suggestion.Message.Description, wantMessage)
+	}
+	for _, change := range suggestion.Fixes {
+		if strings.Contains(change.Text, "2026") {
+			test.Errorf("an edit writes the text the code already holds: %q", change.Text)
+		}
+	}
 }
 
 // TestCorrectnessRequireInstantSuggestsWhatChangesTheType: where Instant's makers return an instant, on both shapes of
@@ -104,8 +203,7 @@ func TestCorrectnessRequireInstantSuggestsWhatChangesTheType(test *testing.T) {
 					test.Fatalf("the suggestion writes:\n%s\nwant:\n%s", written, want)
 				}
 				expectFixedProgramTypeChecks(test, files, suggestedCase.subject, want)
-				call, _, _ := strings.Cut(suggestedCase.fixed, "(")
-				wantMessage := "Write `" + call + "` here. The value becomes `" + shape.after +
+				wantMessage := "Write `" + suggestedCase.fixed + "` here. The value becomes `" + shape.after +
 					"` where it was `Date`, so what reads it must change too."
 				if suggestion.Message.Id != "typeChange" || suggestion.Message.Description != wantMessage {
 					test.Fatalf("the suggestion reads %+v, want %q", suggestion.Message, wantMessage)
@@ -149,16 +247,20 @@ func TestCorrectnessRequireInstantFixesANumberForANumber(test *testing.T) {
 
 // TestCorrectnessRequireInstantSuggestsAChainOfAnotherType: a `Date.parse` rewritten through the class is judged by
 // what the whole chain returns, never by the maker's own type, so an instant whose milliseconds aren't a plain number
-// has a suggestion that names the chain and both types.
+// has a suggestion that quotes the chain it writes and names both types.
 func TestCorrectnessRequireInstantSuggestsAChainOfAnotherType(test *testing.T) {
 	test.Parallel()
+	call := "Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z').toMillisecondsSinceUnixEpoch()"
 	for _, milliseconds := range []string{"bigint", "any", "number | undefined"} {
 		instant := strings.Replace(instantStaticMakersFixture, "toMillisecondsSinceUnixEpoch(): number",
 			"toMillisecondsSinceUnixEpoch(): "+milliseconds, 1)
-		suggestion, _ := expectSuggestedAlone(test, instantProgram(instant, instantSubject,
+		suggestion, written := expectSuggestedAlone(test, instantProgram(instant, instantSubject,
 			"export const madeAt = Date.parse('2026-01-16T09:00:00Z');\n"), instantSubject)
+		if want := instantImport + "export const madeAt = " + call + ";\n"; written != want {
+			test.Fatalf("the suggestion writes:\n%s\nwant:\n%s", written, want)
+		}
 		expectMessage(test, suggestion.Message.Description, []string{
-			"Write `Instant.fromRfc3339DateTime(...).toMillisecondsSinceUnixEpoch` here.",
+			"Write `" + call + "` here.",
 			"The value becomes `" + milliseconds + "` where it was `number`",
 		}, nil)
 	}
