@@ -844,10 +844,9 @@ func (walk *useWalk) typeExpression(written types.Type, context useContext) {
 		walk.byValue(written)
 		walk.pointedToByValue(written)
 	case roleAsserted:
-		// A named type is asked its method set, which the floor reads (reaches), and an unnamed one anything it holds.
-		if walk.foreign(written) == nil {
-			walk.deep(written)
-		}
+		// An assertion asks only whether the type has the operand's methods and whether it is another case's type,
+		// which the floor reads (reaches), of an unnamed type as of a named one. What more its parts ask, as a map's
+		// key, a field or an embedded type does, each records in its own role, and so does the value asserted.
 	default:
 		walk.byValue(written)
 	}
@@ -1103,10 +1102,10 @@ func (walk *useWalk) looksInto(named *types.Named) bool {
 }
 
 // deep records every named type of another package reached may reach, through every kind of type, signatures and
-// interfaces included, as a use of the type whole: what a constraint, or an unnamed type asserted, asks of a type is
-// any of it. A named type of the package's own is entered as its generic declares it, once a walk (constrained): a
-// constraint C declared as f.C asks every type f.C's declaration reaches, where C's own names f.C alone. Entered an
-// instance at a time, one that holds a larger instance of itself would never end.
+// interfaces included, as a use of the type whole: what a constraint asks of a type is any of it. A named type of the
+// package's own is entered as its generic declares it, once a walk (constrained): a constraint C declared as f.C asks
+// every type f.C's declaration reaches, where C's own names f.C alone. Entered an instance at a time, one that holds a
+// larger instance of itself would never end.
 func (walk *useWalk) deep(reached types.Type) {
 	switch reached := types.Unalias(reached).(type) {
 	case *types.Named:
@@ -1211,14 +1210,6 @@ func (walk *useWalk) typeArgument(argument types.Type) {
 	case *types.Interface:
 		walk.deep(argument)
 	}
-}
-
-// foreign is the named type of another package typed is, or points to, nil for any other type.
-func (walk *useWalk) foreign(typed types.Type) *types.Named {
-	if typed == nil {
-		return nil
-	}
-	return foreignNamed(typed, walk.own)
 }
 
 // isForeign reports whether named is declared by another package than the walk's.
