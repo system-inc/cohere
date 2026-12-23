@@ -20,11 +20,12 @@ const (
 	StepTypeArgument StepKind = "TypeArgument"
 	StepReturn       StepKind = "Return"
 	StepParameter    StepKind = "Parameter"
+	StepBound        StepKind = "Bound"
 )
 
 // Step is one move into a part: an array's element, a tuple's element at Index, a property by Name, a
-// container's type argument at Index (Name is the container, `Map`), a function's return, or its
-// parameter at Index.
+// container's type argument at Index (Name is the container, `Map`), a function's return, its parameter at
+// Index, or the bound of its type parameter at Index, by Name.
 type Step struct {
 	Kind  StepKind
 	Name  string
@@ -63,6 +64,9 @@ type Pair struct {
 	// Defaulted is a parameter pair whose Target, the parameter the value is passed to, has a default, and so takes
 	// `undefined` too (#bbtfx99): `increment(..., value = 1)` is `value: number` to the checker.
 	Defaulted bool
+	// Bound is a pair of one type parameter's two bounds, under WalkOptions.Bounds, where a caller may pick a type
+	// argument the source never allowed: Source is the target's bound, and Target the source's, as a parameter's are.
+	Bound bool
 
 	// Built is a function's or method's return it builds each call (returnsBuilt). Its own slots are no one else's, as
 	// a Site's NewContainer's are, and what it holds may still be shared, so the walk goes on into it.
@@ -161,6 +165,14 @@ type WalkOptions struct {
 	// ask; TestOnlyAWalkAskingForWriteTypesSeesThem pins that a walk without it is offered neither.
 	WriteTypes bool
 
+	// Bounds offers the bounds of a generic function seen under two types, a Pair.Bound for each type parameter whose
+	// bound in the target isn't assignable to its bound in the source (#v3jnc6w), as a method or as a property, and
+	// walks on with the two type parameters matched. A bound with a type parameter left open is never offered, since
+	// the checker may not be able to tell (failedBounds). invariant-mutable asks for it and reports the bound, and
+	// no-indexed-access-write asks for it where that rule is on, and leaves the bound to it. A walk that doesn't ask
+	// infers the source's type arguments there, and may read the bound itself in the source's type parameter's place.
+	Bounds bool
+
 	// IndexedAccessOnly says the judge can report nothing but a pair whose target is an indexed access (#v3jnc6w), so
 	// near the end of a large walk a pair whose types can lead to none in the steps left is passed by
 	// (leadsToNoIndexedAccess). no-indexed-access-write asks for it, and it takes two thirds off a walk through Zod's
@@ -180,7 +192,9 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.objectIntersections = options.ObjectIntersections
 	walker.methods = options.Methods
 	walker.writeTypes = options.WriteTypes
+	walker.bounds = options.Bounds
 	walker.indexedAccessOnly = options.IndexedAccessOnly
+	walker.unjudged = 0
 	walker.overridden = site.Overridden
 	walker.visited, walker.path = walker.visited[:0], walker.path[:0]
 	if len(walker.visitedSet) > 0 {
@@ -211,7 +225,11 @@ type Walker struct {
 	objectIntersections bool
 	methods             bool
 	writeTypes          bool
+	bounds              bool
 	indexedAccessOnly   bool
+	// unjudged is how many pairs the one the walk is on lies inside that invariant-mutable never goes into, a method's
+	// parameter or a class instance, so that no bound in there is reported. See matchedTo.
+	unjudged int
 	// overridden is the walk in progress's top-level target properties the value does not reach. See
 	// Site.Overridden.
 	overridden []string
@@ -658,6 +676,10 @@ func (walker *Walker) hasWritableSlot(subjectType *checker.Type, depth int) bool
 func (walker *Walker) into(pair Pair, part Pair, step Step, depth int) (Pair, bool) {
 	walker.path = append(walker.path[:len(pair.Path)], step)
 	part.Path = walker.path
+	if part.MethodParameter || IsClassInstance(pair.Target) {
+		walker.unjudged++
+		defer func() { walker.unjudged-- }()
+	}
 	found, wrong := walker.relate(part, depth+1)
 	walker.path = walker.path[:len(pair.Path)]
 	return found, wrong
@@ -757,7 +779,7 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	targetSignatures := checker.CheckerGetSignaturesOfType(walker.typeChecker, target, checker.SignatureKindCall)
 	sourceSignatures := checker.CheckerGetSignaturesOfType(walker.typeChecker, source, checker.SignatureKindCall)
 	if len(targetSignatures) == 1 && len(sourceSignatures) == 1 {
-		sourceSignature, targetSignature := walker.inContextOf(sourceSignatures[0], targetSignatures[0])
+		sourceSignature, targetSignature, bounds := walker.inContextOf(sourceSignatures[0], targetSignatures[0])
 		built, literals := walker.returnsBuilt(source)
 		// A function's return is paired, and a method's as a function's is (#y0ejf6a): `all(): Dog[] { return
 		// this.dogs }` seen as `all(): Animal[]` hands out the array its object still holds. Unless the function builds
@@ -786,6 +808,9 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 			}, Step{Kind: StepParameter, Name: sourceParameters[index].Name(), Index: index}, depth); wrong {
 				return found, true
 			}
+		}
+		if found, wrong := walker.judgeBounds(pair, bounds); wrong {
+			return found, true
 		}
 	}
 	// A class's `prototype` is not writable: assigning it throws in strict code before anything is stored,
@@ -876,19 +901,19 @@ func (walker *Walker) writeTypesOf(part Pair, sourceProperty *ast.Symbol, proper
  * for `clone<T>`, and a generic function's `Promise<RowType[]>` reached `then` with two unrelated `RowType`s. A
  * target alone with type parameters is compared as it stands, as tsc compares it.
  *
- * One declared method seen under two types is matched to itself instead, type parameter for type parameter
- * (matchedTo), wherever its bounds allow. Inferring there can only guess at what the match knows, and was 70% of a
- * walk through Zod's types (#v3jnc6w).
+ * One declared function seen under two types is matched to itself instead, type parameter for type parameter
+ * (matchedTo), and the bounds to judge there come with it. Inferring can only guess at what the match knows, and was
+ * 70% of a walk through Zod's types (#v3jnc6w).
  */
 func (walker *Walker) inContextOf(
 	source *checker.Signature,
 	target *checker.Signature,
-) (*checker.Signature, *checker.Signature) {
+) (*checker.Signature, *checker.Signature, []failedBound) {
 	if len(source.TypeParameters()) == 0 || slices.Equal(source.TypeParameters(), target.TypeParameters()) {
-		return source, target
+		return source, target, nil
 	}
-	if matched := walker.matchedTo(source, target); matched != nil {
-		return matched, target
+	if matched, bounds := walker.matchedTo(source, target); matched != nil {
+		return matched, target, bounds
 	}
 	canonicalTarget := checker.CheckerGetCanonicalSignature(walker.typeChecker, target)
 	// No inference context and no comparer, as tsc's relater passes: the comparer is then assignability.
@@ -898,31 +923,65 @@ func (walker *Walker) inContextOf(
 		canonicalTarget,
 		nil,
 		nil,
-	), canonicalTarget
+	), canonicalTarget, nil
+}
+
+// failedBound is a type parameter two views of one function share, whose bound in the target isn't assignable to its
+// bound in the source, both written in the target's type parameters.
+type failedBound struct {
+	name   string
+	index  int
+	source *checker.Type
+	target *checker.Type
 }
 
 /*
- * matchedTo is source with its type parameters read as target's, one for one, or nil where the two aren't one
- * declaration with as many type parameters each, or where a bound says the match would hide a hole (boundsHold). The
- * caller then infers.
+ * matchedTo is source with its type parameters read as target's, one for one, and the bounds the match leaves to judge
+ * (failedBounds), or nil where the caller is to infer: where the two aren't one declaration with as many type
+ * parameters each, and where a bound fails that no judge is offered.
  *
  * Type arguments don't exist at run time, so a source's body already holds for every argument its bounds allow, the
  * caller's own among them, and a part that differs only under some other argument is no hole. That is Adamic's ruling
- * on #v3jnc6w, and the bounds are its condition.
+ * on #v3jnc6w.
+ *
+ * Where a bound fails, inferring reads the source's type parameter as its bound, and may say of a slot that always
+ * holds the caller's own argument that it holds less. A walk offered the bounds drops what inferring would find at a
+ * bound with no type parameter left open, true or not, because that bound is itself reported, by invariant-mutable at
+ * the same site, so no site goes silent.
+ *
+ * At a bound left open it still infers, and still finds what isn't so: the `T['_zod']['optout']` that Zod's `pipe<T>`
+ * returns is always the caller's, and is reported of a Zod schema seen as a ZodType by way of `or<T>`, whose own T is
+ * open in pipe's bound there (#y1hm78d).
+ *
+ * That holds only where invariant-mutable goes. It judges a method's parameter whole and never looks inside
+ * (#bbtfx99), and it leaves a class instance to nominal-class, which a project may turn off or tell to leave a
+ * package's calls alone. So inside either the walk infers, and what that finds may be the only sign of the hole.
  */
-func (walker *Walker) matchedTo(source *checker.Signature, target *checker.Signature) *checker.Signature {
+func (walker *Walker) matchedTo(
+	source *checker.Signature,
+	target *checker.Signature,
+) (*checker.Signature, []failedBound) {
 	if source.Declaration() == nil ||
 		source.Declaration() != target.Declaration() ||
-		len(source.TypeParameters()) != len(target.TypeParameters()) ||
-		!walker.boundsHold(source, target) {
-		return nil
+		len(source.TypeParameters()) != len(target.TypeParameters()) {
+		return nil, nil
 	}
-	return checker.CheckerGetSignatureInstantiation(walker.typeChecker, source, target.TypeParameters(), false, nil)
+	bounds, hold := walker.failedBounds(source, target)
+	if !hold && (len(bounds) == 0 || !walker.bounds || walker.unjudged != 0) {
+		return nil, nil
+	}
+	return checker.CheckerGetSignatureInstantiation(
+		walker.typeChecker,
+		source,
+		target.TypeParameters(),
+		false,
+		nil,
+	), bounds
 }
 
 /*
- * boundsHold is whether every type argument target's bounds allow is one source's allow too: each of target's bounds
- * is assignable to source's, both written in target's type parameters.
+ * failedBounds is each type parameter whose bound in target lets in an argument its bound in source doesn't: target's
+ * is not assignable to source's, both written in target's type parameters.
  *
  *	interface Filler<X extends Animal> { fill<T extends X>(box: { value: T }): string }
  *	const dogs: Filler<Dog> = { fill: (box) => box.value.bark() };
@@ -930,19 +989,62 @@ func (walker *Walker) matchedTo(source *checker.Signature, target *checker.Signa
  *	animals.fill({ value: cat });
  *
  * There the two T's match and their bounds don't: a caller of animals may pick Animal, which dogs' body never allowed,
- * and it throws in Node. tsc accepts it, since it compares two views of one method with every type parameter erased.
- * Inferred, dogs' T falls back to its bound, Dog, and the parameter shows the hole.
+ * and it throws in Node. tsc accepts it, since it compares two views of one declaration with every type parameter
+ * erased, and it does so for a function property as for a method.
+ *
+ * Only a bound with no type parameter left open on either side is handed back to judge (isClosed). While one is open,
+ * "not assignable" can also mean the checker couldn't tell: `keyof Values & string` doesn't take
+ * `NoInfer<keyof Values> & string` for some Values, though the two are one type. The function's own type parameters
+ * count as open too. One that names another holds the same name on both sides, and what differs is the other's bound,
+ * which is judged. So hold says whether every bound held, and is false with nothing handed back where only open ones
+ * failed. A bound that is an open type parameter itself is a real hole this passes by (ob2 on #nxbvnaz).
  */
-func (walker *Walker) boundsHold(source *checker.Signature, target *checker.Signature) bool {
+func (walker *Walker) failedBounds(source *checker.Signature, target *checker.Signature) ([]failedBound, bool) {
+	var failed []failedBound
+	hold := true
 	inTarget := checker.NewTypeMapper(source.TypeParameters(), target.TypeParameters())
 	for index, parameter := range source.TypeParameters() {
 		sourceBound := checker.CheckerInstantiateType(walker.typeChecker, walker.boundOf(parameter), inTarget)
 		targetBound := walker.boundOf(target.TypeParameters()[index])
-		if targetBound != sourceBound && !walker.IsAssignable(targetBound, sourceBound) {
-			return false
+		if targetBound == sourceBound || walker.IsAssignable(targetBound, sourceBound) {
+			continue
+		}
+		hold = false
+		if !walker.isClosed(targetBound) || !walker.isClosed(sourceBound) {
+			continue
+		}
+		name := ""
+		if symbol := parameter.Symbol(); symbol != nil {
+			name = symbol.Name()
+		}
+		failed = append(failed, failedBound{name: name, index: index, source: sourceBound, target: targetBound})
+	}
+	return failed, hold
+}
+
+// isClosed is a type with no type parameter anywhere in it, however deep: the checker's permissive instantiation, which
+// puts a wildcard in place of every one, gives the type itself back. The checker keeps that answer for each type. Its
+// cheaper couldContainTypeVariables says yes of any object type written in place, `{ name: string }` too.
+func (walker *Walker) isClosed(subjectType *checker.Type) bool {
+	return checker.CheckerGetPermissiveInstantiation(walker.typeChecker, subjectType) == subjectType
+}
+
+// judgeBounds offers the judge each bound that failed at pair, a function's two types, and returns the first it finds
+// wrong. A bound is judged whole, as a method's parameter is, and never recorded as met: met, it would hide a slot
+// whose two types are the same two.
+func (walker *Walker) judgeBounds(pair Pair, bounds []failedBound) (Pair, bool) {
+	for _, bound := range bounds {
+		step := Step{Kind: StepBound, Name: bound.name, Index: bound.index}
+		walker.path = append(walker.path[:len(pair.Path)], step)
+		judged := Pair{Source: bound.target, Target: bound.source, Path: walker.path, Bound: true}
+		wrong, _ := walker.judge(judged)
+		walker.path = walker.path[:len(pair.Path)]
+		if wrong {
+			judged.Path = slices.Clone(append(slices.Clip(pair.Path), step))
+			return judged, true
 		}
 	}
-	return true
+	return Pair{}, false
 }
 
 // boundOf is the type every argument of a type parameter is assignable to: its constraint, or `unknown` with none.
@@ -1301,6 +1403,8 @@ func PathText(path []Step) string {
 			text.WriteString("()")
 		case StepParameter:
 			text.WriteString("(" + step.Name + ")")
+		case StepBound:
+			text.WriteString("<" + step.Name + ">")
 		}
 	}
 	return text.String()

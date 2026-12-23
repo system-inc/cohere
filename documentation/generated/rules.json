@@ -4180,7 +4180,12 @@
             "origin": "own",
             "category": "adamic",
             "typeAware": true,
-            "messageIds": ["methodParameterNarrowed", "mutableWidening", "readonlyMadeWritable"],
+            "messageIds": [
+                "methodParameterNarrowed",
+                "mutableWidening",
+                "readonlyMadeWritable",
+                "typeParameterNarrowed"
+            ],
             "sets": [
                 {
                     "set": "cohere:adamic",

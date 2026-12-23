@@ -16,6 +16,7 @@ var (
 	invariantMutableText     = policy.MessageOf("adamic/invariant-mutable", "mutableWidening")
 	readonlyMadeWritableText = policy.MessageOf("adamic/invariant-mutable", "readonlyMadeWritable")
 	methodParameterText      = policy.MessageOf("adamic/invariant-mutable", "methodParameterNarrowed")
+	typeParameterText        = policy.MessageOf("adamic/invariant-mutable", "typeParameterNarrowed")
 )
 
 /*
@@ -66,6 +67,12 @@ var (
  * (flow.ListenOptions.AwaitedReturns, #12qds7t): `async (): Promise<Animal[]> => dogs` hands the caller the dogs array
  * as a wider one, through the promise, as `(): Animal[] => dogs` does directly.
  *
+ * A generic function seen under two types has one more slot a caller fills, its type argument (#v3jnc6w): where
+ * `interface Filler<X> { fill<T extends X>(box: { value: T }): string }` is a Filler<Dog> seen as a Filler<Animal>, a
+ * caller may pick Animal for the T the dogs' body barks at. tsc compares two views of one declaration with every type
+ * parameter erased, bounds and all, and as a property no less than as a method. So the walk offers each bound the
+ * wider type has loosened (flow.WalkOptions.Bounds), and the rule reports it by the type parameter's name.
+ *
  * It began as identity, by the checker's identity relation, and the four consumers measured why not: an
  * `HTMLElement` seen as an `Element` reported its event handler slots, which differ only in `this` and are
  * safe to write back. `{ x }` against `{ x; y?: number }` is mutually assignable, and that hole is
@@ -108,6 +115,11 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			// called with, and Promise's `then` read every promise's value as a slot written through the wider type,
 			// about a hundred findings on fresh values, an async function's literal or `Promise.resolve([])`
 			// (#bbtfx99).
+			if pair.Bound {
+				// The walk offers only a bound that fails: a caller through the wider type may pick a type argument
+				// this function never allowed.
+				return true, false
+			}
 			if pair.MethodParameter {
 				return !walker.IsAssignableToParameter(pair.Source, pair.Target, pair.Defaulted), false
 			}
@@ -133,13 +145,15 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			found, wrong := walker.WalkWith(
 				site,
 				judge,
-				flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true},
+				flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true, Bounds: true},
 			)
 			if !wrong {
 				return
 			}
 			handle, id := invariantMutableText, "mutableWidening"
 			switch {
+			case found.Bound:
+				handle, id = typeParameterText, "typeParameterNarrowed"
 			case found.MethodParameter:
 				handle, id = methodParameterText, "methodParameterNarrowed"
 			case readonlyMadeWritable(ruleContext.Program, found) && walker.IsAssignable(found.Target, found.Source):

@@ -14,6 +14,9 @@ var indexedAccessWriteText = policy.MessageOf("adamic/no-indexed-access-write", 
 // noIndexedAccessWriteGuard is the rule whose findings cover a site outOfTypeParameterScope passes by.
 const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
 
+// noIndexedAccessWriteBoundGuard is the rule that reports a generic function's bound where this one leaves it.
+const noIndexedAccessWriteBoundGuard = "adamic/invariant-mutable"
+
 // NoIndexedAccessWrite proves a generic body for every permitted instantiation (#xzpba0r,
 // Adamic step 16). A constraint permits number, but T['value'] may be 1 at the call.
 // Only a value whose own type is that indexed access can fill the slot. The supplied
@@ -28,8 +31,12 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
 	// A site outside every type parameter's scope is passed by only while no-unsafe-return is on for every linted file
-	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off.
-	Guards: []string{noIndexedAccessWriteGuard},
+	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off. A generic function whose bound the
+	// wider type loosens is left to invariant-mutable while that rule is on for the file. Where it's off, the walk
+	// infers and reports what that finds. A comment that disables that rule on a line silences the bound here too:
+	// whoever wrote it said the widening there is meant. A judged bound holds no type parameter, so it is no indexed
+	// access of this rule's.
+	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
@@ -38,6 +45,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		// Outside any type parameter's scope, the walk can meet one only as a generic signature's own (#r6vr7em),
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
 		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
+		boundsAreReported := ruleContext.RuleOnFor(noIndexedAccessWriteBoundGuard)
 		var sourceRoot *checker.Type
 		judge := func(pair flow.Pair) (bool, bool) {
 			if !flow.IsTypeParameterIndexedAccess(pair.Target) {
@@ -66,7 +74,11 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				return
 			}
 			sourceRoot = site.Source
-			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{Methods: true, IndexedAccessOnly: true})
+			found, wrong := walker.WalkWith(
+				site,
+				judge,
+				flow.WalkOptions{Methods: true, Bounds: boundsAreReported, IndexedAccessOnly: true},
+			)
 			if !wrong {
 				return
 			}
