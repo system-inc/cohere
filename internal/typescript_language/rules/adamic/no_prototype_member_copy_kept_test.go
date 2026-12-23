@@ -29,11 +29,13 @@ type keptCopyWalk struct {
 }
 
 // keptCopyCache is a cache table on disk, whether a walk reads its findings beside its parts, and whether the walk has
-// each file on a checker that doesn't own it.
+// each file on a checker that doesn't own it. crashesGiving is the file whose questions panic as the walk takes them, ""
+// for none.
 type keptCopyCache struct {
 	directory              string
 	withoutFindings        bool
 	walksOnForeignCheckers bool
+	crashesGiving          string
 }
 
 // lastKeptTable is what the last walk left in cache, and an empty table before the first.
@@ -90,10 +92,17 @@ func walkKeptCopies(test *testing.T, build func() *program.Graph, cache *keptCop
 	}
 	subject := NoPrototypeMemberCopy
 	subject.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		name := nameOf(ruleContext.SourceFile.FileName().AsString())
 		mutex.Lock()
-		walked.judged = append(walked.judged, nameOf(ruleContext.SourceFile.FileName().AsString()))
+		walked.judged = append(walked.judged, name)
 		mutex.Unlock()
-		return NoPrototypeMemberCopy.Run(watched(ruleContext), options)
+		listeners := NoPrototypeMemberCopy.Run(watched(ruleContext), options)
+		if cache != nil && cache.crashesGiving == name {
+			ruleContext.KeptParts.WhenJudged(ruleContext.SourceFile, func() ([]byte, [sha256.Size]byte) {
+				panic("the questions of " + name)
+			})
+		}
+		return listeners
 	}
 	subject.AnswerKept = func(
 		ruleContext rule.Context,
@@ -132,7 +141,9 @@ func walkKeptCopies(test *testing.T, build func() *program.Graph, cache *keptCop
 			diagnostic.Range.End(), diagnostic.Message.Id, diagnostic.Message.Description))
 	}
 	for _, crash := range result.Coverage.RulesCrashed {
-		test.Errorf("the rule crashed: %+v", crash)
+		if cache == nil || cache.crashesGiving != nameOf(crash.FileName) {
+			test.Errorf("the rule crashed: %+v", crash)
+		}
 	}
 	for _, names := range []*[]string{&walked.findings, &walked.reported, &walked.read, &walked.judged} {
 		slices.Sort(*names)
@@ -357,8 +368,8 @@ func TestACopyIsJudgedAgainWhenAFarFileMovesItsAnswer(test *testing.T) {
 				"Card.tsx": card,
 				"Page.tsx": "import { Card } from './Card.tsx';\nexport const page = <Card title=\"one\" />;\n",
 			}),
-			// The program loads the new file after jsx.d.ts. Loaded before it, the file would bring Card.tsx in ahead of
-			// the globals, and a file's key holds the order the program loaded what its types can depend on.
+			// The program loads the new file after jsx.d.ts. Loaded before it, the file would bring Card.tsx in ahead
+			// of the globals, and a file's key holds the order the program loaded what its types can depend on.
 			edit: map[string]string{
 				"later.ts": "import { Card } from './Card.tsx';\nexport const called = Card({ title: 'one' });\n",
 			},
@@ -429,8 +440,24 @@ func TestARoadHoldsWhenItsFilesLoadInAnotherOrder(test *testing.T) {
 	copies.expect("and back", []string{"Copy.ts"}, []string{"First.ts", "Second.ts"}, []string{"First.ts", "Second.ts"})
 }
 
+// TestACopyWhoseQuestionsWereLostIsJudgedAgain: a walk that panics as it takes a file's questions keeps none of them, so
+// the next walk judges the file, whose finding came with the edit before the panic.
+func TestACopyWhoseQuestionsWereLostIsJudgedAgain(test *testing.T) {
+	test.Parallel()
+	copies := newKeptCopies(test, adamicConfiguration, keptCopyFiles(keptAccessor))
+	copies.expect("before", nil, nil, nil)
+	copies.write(map[string]string{"Site.ts": keptSite})
+	copies.cache.crashesGiving = "Copy.ts"
+	if walked := walkKeptCopies(test, copies.graph, copies.cache); !slices.Contains(walked.judged, "Copy.ts") {
+		test.Fatalf("the walk that panics judged %q and not the copy, so nothing was lost", walked.judged)
+	}
+	copies.cache.crashesGiving = ""
+	copies.expect("after the panic", []string{"Copy.ts"}, none, []string{"Copy.ts"})
+	copies.expect("nothing changed", []string{"Copy.ts"}, none, none)
+}
+
 // TestACopyIsJudgedAgainWhenAManifestMoves: whether a package can name a type is no question, so a manifest judges
-// every file, over the parts already kept.
+// every file. It is in the rule's program fingerprint, which the parts are kept under too, so every file is read again.
 func TestACopyIsJudgedAgainWhenAManifestMoves(test *testing.T) {
 	test.Parallel()
 	outer := func(dependencies string) string {
@@ -446,14 +473,16 @@ func TestACopyIsJudgedAgainWhenAManifestMoves(test *testing.T) {
 	})
 	copies.expect("before", nil, nil, nil)
 	copies.write(map[string]string{"node_modules/outer/package.json": outer(`{ "carrier": "1.0.0" }`)})
-	copies.expect("a dependency", []string{"Copy.ts"}, none, nil)
+	copies.expect("a dependency", []string{"Copy.ts"}, nil, nil)
 	copies.write(map[string]string{"node_modules/outer/package.json": outer("{}")})
-	copies.expect("the dependency gone", nil, none, nil)
+	copies.expect("the dependency gone", nil, nil, nil)
 }
 
 // TestASourceFileOutsideTheProjectIsReadEveryTime: a source file the configuration doesn't name may import the
-// project's own, so what it says can move while its own text, which is all the outside's key holds of it, doesn't. Here
-// what a function of the project's returns decides whether such a file carries a Lazy to Style.
+// project's own, so what it says can move while its own text doesn't. Here what a function of the project's returns
+// decides whether such a file carries a Lazy to Style. The outside's key holds what the file depends on, so the
+// declaration files are read again with it, and the rule keeps no part of it, so it is read when a file it knows
+// nothing of moves too.
 func TestASourceFileOutsideTheProjectIsReadEveryTime(test *testing.T) {
 	test.Parallel()
 	configuration := strings.Replace(adamicConfiguration, `"include": ["**/*.ts"]`, `"include": ["source/**/*.ts"]`, 1)
@@ -469,20 +498,24 @@ func TestASourceFileOutsideTheProjectIsReadEveryTime(test *testing.T) {
 		"source/Lazy.ts":  keptAccessor,
 		"source/Style.ts": keptStyle,
 		"source/Made.ts":  made("{ width: 1 }"),
+		"source/Plain.ts": "export const plain = 1;\n",
 		"source/Uses.ts":  "import { styled } from '../other/Site.ts';\nexport const used = styled;\n",
 		"other/Site.ts": "import { made } from '../source/Made.ts';\n" +
 			"import type { Style } from '../source/Style.ts';\nexport const styled: Style = made();\n",
 	})
 	outside := "other/Site.ts"
 	every := []string{
-		outsideRead, outside, "source/Copy.ts", "source/Lazy.ts", "source/Made.ts", "source/Style.ts",
-		"source/Uses.ts",
+		outsideRead, outside, "source/Copy.ts", "source/Lazy.ts", "source/Made.ts", "source/Plain.ts",
+		"source/Style.ts", "source/Uses.ts",
 	}
 	copies.expect("before", nil, every, nil)
 	copies.write(map[string]string{"source/Made.ts": made("new Lazy()")})
 	copies.expect("what the outside file carries moved", []string{"source/Copy.ts"},
-		[]string{outside, "source/Made.ts", "source/Uses.ts"},
+		[]string{outsideRead, outside, "source/Made.ts", "source/Uses.ts"},
 		[]string{"source/Copy.ts", "source/Made.ts", "source/Uses.ts"})
+	copies.write(map[string]string{"source/Plain.ts": "export const plain = 'one';\n"})
+	copies.expect("a file the outside file knows nothing of", []string{"source/Copy.ts"},
+		[]string{outside, "source/Plain.ts"}, []string{"source/Plain.ts"})
 }
 
 // TestAPartAnotherCheckerReadIsntKept: a checker that doesn't own a file may infer its types otherwise, so what it
