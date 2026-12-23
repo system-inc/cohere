@@ -201,6 +201,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 			Program:      rule.ViewProgram(asked.graph.Program, sourceFile, currentRule.Traits),
 			FileCache:    fileCache,
 			RuleSettings: ruleSettings,
+			Asking:       &currentRule.Traits,
 			Report: func(diagnostic rule.Diagnostic) {
 				diagnostic.RuleName = currentRule.Name
 				if diagnostic.SourceFile == nil {

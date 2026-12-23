@@ -336,6 +336,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 			Report:       slot.report,
 			RecordNote:   slot.recordNote,
 			RuleSettings: ruleSettings,
+			Asking:       &rules[ruleIndex].Traits,
 			ReadFiles:    slot.readFiles,
 		}
 

@@ -29,10 +29,10 @@ import (
  *   - no primitive is a value of I, `{ length: number }` being a string's, since the object test turns every primitive
  *     away and the false side would lie;
  *   - with `!Array.isArray(value)` beside the object test, no array is a value of I by its type, `readonly unknown[]`
- *     not assignable to it, and adamic/no-hidden-key-write is on for every file the program lints, the guard Adamic
- *     named for this form: in the closed world it keeps an array from carrying a member an object type names, so the
- *     conjunct turns away no value of I. Without the conjunct an array carrying I's members passes every test and is
- *     a value of I, so neither is asked;
+ *     not assignable to it, and adamic/no-hidden-key-write is on for every file the program lints and as severe there
+ *     as this rule is here, the guard Adamic named for this form: in the closed world it keeps an array from carrying
+ *     a member an object type names, so the conjunct turns away no value of I. Without the conjunct an array carrying
+ *     I's members passes every test and is a value of I, so neither is asked;
  *   - I is one object type, not a union and not a class's instance, with no index signature, no call or construct
  *     signature, and no method or function-typed member: `typeof === 'function'` proves Function, never a signature;
  *   - every member of I is tested once, reading `value.member` directly, and nothing else is tested. A test is a `||`
@@ -308,10 +308,10 @@ func (proof *noTypePredicateFlowProof) objectShapeRefusal(shape objectShapeRetur
 	// admitted, and each member test reads what the array actually holds, so true is the right answer for it, whatever
 	// an intersection hid from its type. The primitive probe applies either way, since the object test always turns
 	// every primitive away.
-	if off, isOff := proof.scope.ruleOffSomewhere(NoHiddenKeyWrite.Name); shape.notArray && isOff {
+	if weakened, isLess := proof.scope.ruleLessSevereSomewhere(NoHiddenKeyWrite.Name); shape.notArray && isLess {
 		return errors.New("`!Array.isArray(value)` turns away no value of the claim only where " +
-			NoHiddenKeyWrite.Name + " is on for every linted file, since it alone keeps an array from carrying a " +
-			"member the claim names, and the settings turn it off for " + off.Where())
+			NoHiddenKeyWrite.Name + " is on for every linted file and as severe there as this rule, since it alone " +
+			"keeps an array from carrying a member the claim names, and the settings " + weakened.Said("it"))
 	}
 	return nil
 }

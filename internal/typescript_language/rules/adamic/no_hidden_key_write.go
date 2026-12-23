@@ -90,10 +90,11 @@ const (
  *
  * The rule is also the guard for Adamic.md#narrowing.object-shape: in the closed world an array or a function never
  * gains a member by a write or a subclass. adamic/no-type-predicate's object-shape proof (#dgzsng8) trusts that for
- * arrays only while this rule is on for every file the program lints (rule.Context.RuleOnEverywhere). A probe of the
- * value's type can't hold it, since an intersection, `string[] & { timeout: number }`, hides the array from one; a
- * guard on every write that could add the member can. So the rule reports a key written onto an array or a function
- * whatever the target's freshness, and a class that extends one and declares a member beyond its base (#83cdhyj).
+ * arrays only while this rule is as severe as that one in every file the program lints
+ * (rule.Context.RuleAsSevereEverywhere). A probe of the value's type can't hold it, since an intersection,
+ * `string[] & { timeout: number }`, hides the array from one; a guard on every write that could add the member can. So
+ * the rule reports a key written onto an array or a function whatever the target's freshness, and a class that extends
+ * one and declares a member beyond its base (#83cdhyj).
  *
  * The guard leaves to the proof's own conditions what no write adds: lib's own members, an array's `length` and
  * methods or a function's `name` and `length`, which its probe of the claimed type sees exactly. Functions are left

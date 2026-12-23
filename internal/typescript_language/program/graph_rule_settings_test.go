@@ -68,6 +68,7 @@ func ruleSettingsRules(test *testing.T, guard string) []rule.Entry {
 		rule.Rule[rule.NoOptions]{
 			Name:       settingsAskerName,
 			NoListener: rule.NoListenerAnswersInRun,
+			Guards:     []string{guard},
 			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 				answer(ruleContext, ruleContext.RuleOnFor(guard))
 				return nil
@@ -76,8 +77,9 @@ func ruleSettingsRules(test *testing.T, guard string) []rule.Entry {
 		rule.Rule[rule.NoOptions]{
 			Name:       settingsSweeperName,
 			NoListener: rule.NoListenerAnswersInRun,
+			Guards:     []string{guard},
 			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-				answer(ruleContext, ruleContext.RuleOnEverywhere(guard))
+				answer(ruleContext, ruleContext.RuleAsSevereEverywhere(guard))
 				return nil
 			},
 		},
@@ -116,6 +118,7 @@ func ruleSettingsGraph(test *testing.T, root string, configuration *settings.Con
 	}
 	graph.LintConfiguration = configuration
 	graph.RegisteredRuleNames = []string{settingsGuardName, settingsAskerName, settingsSweeperName}
+	graph.RegisteredGuardNames = []string{settingsGuardName}
 	return graph
 }
 
@@ -131,8 +134,8 @@ func answersByFile(result program.Result) []string {
 }
 
 // RuleOnFor answers from the file's own settings, its overrides included: the guard is on for open.ts and off for
-// held.ts, where an override turns it off. RuleOnEverywhere answers off on both, since one linted file has the guard
-// off. Without the override, both answer on everywhere.
+// held.ts, where an override turns it off. RuleAsSevereEverywhere answers no on both, since one linted file has the
+// guard off. Without the override, both answer yes everywhere.
 func TestARuleAsksWhetherAnotherIsOnForItsFile(test *testing.T) {
 	test.Parallel()
 	root := ruleSettingsProject(test)
@@ -178,11 +181,11 @@ func TestARuleAsksWhetherAnotherIsOnForItsFile(test *testing.T) {
 	}
 }
 
-// RuleOnEverywhere answers from every file the program lints, never from the files a run walks: a walk of open.ts
-// alone, where the guard is on, is still told the guard is off somewhere, and RulesOffSomewhere, what the findings
+// RuleAsSevereEverywhere answers from every file the program lints, never from the files a run walks: a walk of open.ts
+// alone, where the guard is on, is still told the guard is off somewhere, and RulesWeakenedSomewhere, what the findings
 // cache's key holds of it, names the guard. A file an ignore pattern excludes is not linted, so ignoring held/ leaves
 // the guard on everywhere.
-func TestRuleOnEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
+func TestRuleAsSevereEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
 	test.Parallel()
 	root := ruleSettingsProject(test)
 	rules := ruleSettingsRules(test, settingsGuardName)
@@ -209,11 +212,11 @@ func TestRuleOnEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
 		test.Errorf("a walk of open.ts alone was told\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// The override was built by hand, so it names no file it was written in, and no nested repository decides.
-	wantOff := strings.Join([]string{strconv.Quote(settingsGuardName), `"held/held.ts"`, `""`,
+	wantOff := strings.Join([]string{strconv.Quote(settingsGuardName), `"off"`, `"held/held.ts"`, `""`,
 		`[` + strconv.Quote(settingsHeldPattern) + `]`, `""`}, "\t")
-	if off := graph.RulesOffSomewhere(); !reflect.DeepEqual(off, []string{wantOff}) {
-		test.Errorf("RulesOffSomewhere is %q, want the guard alone, with the file it is off for and the override's "+
-			"patterns", off)
+	if weakened := graph.RulesWeakenedSomewhere(); !reflect.DeepEqual(weakened, []string{wantOff}) {
+		test.Errorf("RulesWeakenedSomewhere is %q, want the guard alone, with the file it is off for and the "+
+			"override's patterns", weakened)
 	}
 
 	ignoring := ruleSettingsConfiguration(root, true)
@@ -231,16 +234,16 @@ func TestRuleOnEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
 		test.Errorf("with held/ ignored the asking rules were told\n%s\nwant\n%s", strings.Join(got, "\n"),
 			strings.Join(want, "\n"))
 	}
-	if off := ignored.RulesOffSomewhere(); len(off) != 0 {
-		test.Errorf("with held/ ignored RulesOffSomewhere is %v, want none", off)
+	if weakened := ignored.RulesWeakenedSomewhere(); len(weakened) != 0 {
+		test.Errorf("with held/ ignored RulesWeakenedSomewhere is %v, want none", weakened)
 	}
 }
 
-// A graph handed RuleSettingsFrom answers RuleOffSomewhere and RuleOnEverywhere from that graph's files, never its
-// own: a program of open.ts alone, as a runtime's holding only what its roots reach, is told the guard is off
-// somewhere, as the whole project's program is, since held.ts has it off, and its RulesOffSomewhere and
-// WithdrawnTrusts are the whole program's. Without it, it reads the guard as on everywhere (#zbed9xx).
-func TestAGraphAnswersRuleOffSomewhereFromTheGraphItIsHanded(test *testing.T) {
+// A graph handed RuleSettingsFrom answers RuleLessSevereSomewhere from that graph's files, never its own: a program of
+// open.ts alone, as a runtime's holding only what its roots reach, is told the guard is off somewhere, as the whole
+// project's program is, since held.ts has it off, and its RulesWeakenedSomewhere and WithdrawnTrusts are the whole
+// program's. Without it, it reads the guard as on everywhere (#zbed9xx).
+func TestAGraphAnswersRuleLessSevereSomewhereFromTheGraphItIsHanded(test *testing.T) {
 	test.Parallel()
 	root := ruleSettingsProject(test)
 	if writeError := os.WriteFile(filepath.Join(root, "open.json"), []byte(
@@ -261,6 +264,7 @@ func TestAGraphAnswersRuleOffSomewhereFromTheGraphItIsHanded(test *testing.T) {
 	}
 	open.LintConfiguration = configuration
 	open.RegisteredRuleNames = whole.RegisteredRuleNames
+	open.RegisteredGuardNames = whole.RegisteredGuardNames
 	if len(open.ProjectFiles()) != 1 {
 		test.Fatalf("the open.ts program holds %d project files, want 1", len(open.ProjectFiles()))
 	}
@@ -286,12 +290,14 @@ func TestAGraphAnswersRuleOffSomewhereFromTheGraphItIsHanded(test *testing.T) {
 	}
 	handed.LintConfiguration = configuration
 	handed.RegisteredRuleNames = whole.RegisteredRuleNames
+	handed.RegisteredGuardNames = whole.RegisteredGuardNames
 	handed.RuleSettingsFrom = whole
 	if got := walk(handed); !slices.Contains(got, "open.ts "+settingsSweeperName+"="+settingsGuardOffId) {
 		test.Errorf("handed the whole program, the open.ts program was told %q, want the guard off somewhere", got)
 	}
-	if got, want := handed.RulesOffSomewhere(), whole.RulesOffSomewhere(); !reflect.DeepEqual(got, want) {
-		test.Errorf("RulesOffSomewhere is %q, want the whole program's %q", got, want)
+	got, want := handed.RulesWeakenedSomewhere(), whole.RulesWeakenedSomewhere()
+	if len(want) == 0 || !reflect.DeepEqual(got, want) {
+		test.Errorf("RulesWeakenedSomewhere is %q, want the whole program's %q", got, want)
 	}
 }
 

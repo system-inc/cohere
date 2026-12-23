@@ -1,7 +1,10 @@
 package rule
 
 import (
+	"fmt"
+	"slices"
 	"strconv"
+	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -49,10 +52,16 @@ type Context struct {
 	RecordNote func(key string)
 
 	// RuleSettings answers what this rule may ask of the configuration about other rules. Rules call RuleOnFor,
-	// RuleOnEverywhere and RuleOffSomewhere, which read nil as every rule off, so a harness that builds a Context by
-	// hand needs none, and a rule whose trust hangs on a guard being on falls back to reporting there. Good only
-	// during Run and the listeners Run returns, as Report is: it answers for this file.
+	// RuleAsSevereFor, RuleAsSevereEverywhere and RuleLessSevereSomewhere, never this itself, which read nil as every
+	// rule off, so a harness that builds a Context by hand needs none, and a rule whose trust hangs on a guard being
+	// on falls back to reporting there. Good only during Run and the listeners Run returns, as Report is: it answers
+	// for this file.
 	RuleSettings RuleSettings
+
+	// Asking is what the rule handed this Context declares of itself: its name, which RuleAsSevereEverywhere compares
+	// a guard with, and its Guards, the only rules it may ask about (asksAbout). Nil in a Context built by hand, where
+	// no rule is held to its Guards.
+	Asking *Traits
 
 	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
 	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none.
@@ -60,8 +69,8 @@ type Context struct {
 }
 
 // RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it, or
-// on and as severe as a rule it stands in for, and whether another rule is on for every file the program lints, or
-// else where it is off.
+// on and as severe as a rule it stands in for, and whether another rule is that severe in every file the program lints,
+// or else where it isn't.
 //
 // It exists for a rule whose verdict is only sound while another rule guards what it trusts: a spread of an exact
 // const is safe only where the rule that keeps the const exact is on (#m9vy9pw). The answers come from the resolved
@@ -71,11 +80,12 @@ type Context struct {
 // The findings cache holds the answers, so a verdict that asks never replays under settings that would answer
 // otherwise. RuleOnFor and RuleAsSevereFor read the file's own resolution, which the fingerprint of its own
 // repository's settings fixes, each severity among them, and every cached entry holds that fingerprint
-// (program.LintCacheEntry.Settings). RuleOnEverywhere and
-// RuleOffSomewhere read every linted file's resolution, in every repository of the program, so the findings key holds
-// their whole answer: each rule off for some linted file, the first file it is off for, and the override or nested
-// settings file that turns it off there, since adding a file or turning a guard off in any repository can change it
-// while the asking file's own settings stay the same (findingsCacheKey in internal/driver/run_cache.go, #r1wsj43).
+// (program.LintCacheEntry.Settings). RuleLessSevereSomewhere compares two things. The asking rule's severity in its own
+// file is in that fingerprint too. The other rule's weakest severity over every linted file, in every repository of the
+// program, is in the findings key: each rule some rule names among its Guards that is off or only warns for some linted
+// file, the first such file, and the override or nested settings file that says so, since adding a file or turning a
+// guard down in any repository can change it while the asking file's own settings stay the same (findingsCacheKey in
+// internal/driver/run_cache.go, #r1wsj43, #pkjhz78).
 type RuleSettings interface {
 	// RuleOnFor reports whether the configuration turns ruleName on for this file.
 	RuleOnFor(ruleName string) bool
@@ -84,9 +94,10 @@ type RuleSettings interface {
 	// no lower than thanRuleName's.
 	RuleAsSevereFor(ruleName string, thanRuleName string) bool
 
-	// RuleOffSomewhere is where the configuration turns ruleName off for a file the program lints, the first such
-	// file in path order, and false when it turns ruleName on for every one.
-	RuleOffSomewhere(ruleName string) (RuleOff, bool)
+	// RuleLessSevereSomewhere is where the configuration gives ruleName its weakest severity over every file the
+	// program lints, the first such file in path order, when that is off or lower than thanRuleName's in this file. It
+	// is false when ruleName is on for every one and never less severe than thanRuleName is here.
+	RuleLessSevereSomewhere(ruleName string, thanRuleName string) (RuleWeakened, bool)
 }
 
 // RuleOnFor reports whether the configuration turns another rule on for this file, its overrides included.
@@ -96,7 +107,7 @@ type RuleSettings interface {
 // RuleSettings reads every rule as off. A rule run only to measure Adamic readiness is off here, since that is what
 // the configuration says of it.
 func (ruleContext Context) RuleOnFor(ruleName string) bool {
-	if ruleContext.RuleSettings == nil {
+	if !ruleContext.asksAbout(ruleName) || ruleContext.RuleSettings == nil {
 		return false
 	}
 	return ruleContext.RuleSettings.RuleOnFor(ruleName)
@@ -108,28 +119,48 @@ func (ruleContext Context) RuleOnFor(ruleName string) bool {
 // to a second rule may name that one instead, to ask what it leaves to a third in turn. It fails closed as RuleOnFor
 // does.
 func (ruleContext Context) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
-	if ruleContext.RuleSettings == nil {
+	ownName := ruleContext.Asking != nil && thanRuleName == ruleContext.Asking.Name
+	if !ruleContext.asksAbout(ruleName) || !ownName && !ruleContext.asksAbout(thanRuleName) ||
+		ruleContext.RuleSettings == nil {
 		return false
 	}
 	return ruleContext.RuleSettings.RuleAsSevereFor(ruleName, thanRuleName)
 }
 
-// RuleOnEverywhere reports whether the configuration turns another rule on for every file the program lints: the
-// project's files that no ignore pattern excludes, whichever of them this run walks. It fails closed as RuleOnFor
-// does.
-func (ruleContext Context) RuleOnEverywhere(ruleName string) bool {
-	_, off := ruleContext.RuleOffSomewhere(ruleName)
-	return !off
+// RuleAsSevereEverywhere reports whether another rule is on for every file the program lints, and nowhere less severe
+// than the asking rule is in this one. The files are the project's that no ignore pattern excludes, whichever of them
+// this run walks. It is what a rule asks before it trusts a guard whose finding may land in another file. The guard's
+// weakest severity is compared with this rule's here, never file by file: where both only warn in another file, the
+// guard's warning there would still stand in for this rule's error here (#pkjhz78). It fails closed as RuleOnFor does.
+func (ruleContext Context) RuleAsSevereEverywhere(ruleName string) bool {
+	_, less := ruleContext.RuleLessSevereSomewhere(ruleName)
+	return !less
 }
 
-// RuleOffSomewhere is where the configuration turns another rule off for a file the program lints, the first in
-// path order, and false when RuleOnEverywhere holds. It fails closed as RuleOnFor does: a context with no
+// RuleLessSevereSomewhere is where the configuration gives another rule its weakest severity, the first such file in
+// path order, and false when RuleAsSevereEverywhere holds. It fails closed as RuleOnFor does: a context with no
 // RuleSettings reads every rule as off, and says no settings were loaded.
-func (ruleContext Context) RuleOffSomewhere(ruleName string) (RuleOff, bool) {
-	if ruleContext.RuleSettings == nil {
-		return RuleOff{}, true
+func (ruleContext Context) RuleLessSevereSomewhere(ruleName string) (RuleWeakened, bool) {
+	if !ruleContext.asksAbout(ruleName) || ruleContext.RuleSettings == nil || ruleContext.Asking == nil {
+		return RuleWeakened{}, true
 	}
-	return ruleContext.RuleSettings.RuleOffSomewhere(ruleName)
+	return ruleContext.RuleSettings.RuleLessSevereSomewhere(ruleName, ruleContext.Asking.Name)
+}
+
+// asksAbout is whether the asking rule may ask about ruleName: it names it among its Guards. The findings cache's key
+// holds a guard's weakest severity and no other rule's, so an answer about any other could replay stale (#pkjhz78).
+// Such a name reads as off, and panics under a test binary, so it fails the rule's own fixtures, guarded or not.
+func (ruleContext Context) asksAbout(ruleName string) bool {
+	if ruleContext.Asking == nil || slices.Contains(ruleContext.Asking.Guards, ruleName) {
+		return true
+	}
+	if testing.Testing() {
+		// Invariant: a rule declares every rule it asks about, so the findings key holds each answer and `--verbose`
+		// names each trust it withdraws, and the panic fails the fixture of a rule that asks about one it left out.
+		panic(fmt.Sprintf("%s asked about %q, which it doesn't declare among its Guards", ruleContext.Asking.Name,
+			ruleName))
+	}
+	return false
 }
 
 // ReportNode is the common case: this node is wrong, here is why.

@@ -433,7 +433,7 @@ func withdrawnSentence(guard string) string {
 
 // laterSpreadText is the laterSpread message as the trust held renders it, for a spread that follows what.
 func laterSpreadText(what string) string {
-	return singleSpreadText.Render(map[string]string{"what": what}, singleSpreadTrust["laterSpread"][false])
+	return singleSpreadText.Render(map[string]string{"what": what}, singleSpreadTrust["laterSpread"][spreadTrustHeld])
 }
 
 // TestSingleSpreadSaysWhenItsTrustIsWithdrawn: #pcdwwnr. A spread the trust would spare, reported because a guard is
