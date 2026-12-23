@@ -1,0 +1,1331 @@
+=== 01-retry-options.ts
+interface RetryOptions {
+	attempts: number;
+	delay?: number;
+	onRetry?: (attempt: number, error: unknown) => void;
+}
+
+async function retry<T>(run: () => Promise<T>, options: RetryOptions): Promise<T> {
+	const { attempts, delay = 1, onRetry } = options;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await run();
+		} catch (error) {
+			if (attempt >= attempts) throw error;
+			onRetry?.(attempt, error);
+			await new Promise((resolve) => setTimeout(resolve, delay));
+		}
+	}
+}
+
+const uploadRetry = { attempts: 3, delay: 2 };
+
+let calls = 0;
+async function upload(): Promise<string> {
+	calls += 1;
+	if (calls < 3) throw new Error('busy');
+	return 'uploaded';
+}
+
+async function main() {
+	console.log(await retry(upload, uploadRetry), calls);
+}
+void main();
+=== 02-fetch-wrapper.ts
+interface ApiOptions {
+	method?: string;
+	body?: unknown;
+	headers?: Record<string, string>;
+	signal?: AbortSignal;
+}
+
+function buildRequest(path: string, options: ApiOptions = {}): Request {
+	const headers: Record<string, string> = { accept: 'application/json', ...options.headers };
+	const init: RequestInit = { method: options.method ?? 'GET', headers };
+	if (options.body !== undefined) {
+		headers['content-type'] = 'application/json';
+		init.body = JSON.stringify(options.body);
+	}
+	if (options.signal) init.signal = options.signal;
+	return new Request(`https://api.example.com${path}`, init);
+}
+
+function createOrder(items: string[]) {
+	return buildRequest('/orders', { method: 'POST', body: { items } });
+}
+
+async function main() {
+	const get = buildRequest('/orders');
+	const post = createOrder(['tea', 'milk']);
+	console.log(get.method, get.headers.get('accept'));
+	console.log(post.method, await post.text(), post.headers.get('content-type'));
+}
+void main();
+=== 03-debounce.ts
+interface DebounceOptions {
+	wait: number;
+	leading?: boolean;
+	maxWait?: number;
+}
+
+function debounce<Arguments extends unknown[]>(
+	callback: (...values: Arguments) => void,
+	{ wait, leading = false }: DebounceOptions,
+) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return (...values: Arguments) => {
+		if (leading && timer === undefined) callback(...values);
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			timer = undefined;
+			if (!leading) callback(...values);
+		}, wait);
+	};
+}
+
+const searches: string[] = [];
+const search = debounce((term: string) => searches.push(term), { wait: 5 });
+search('t');
+search('te');
+search('tea');
+setTimeout(() => console.log(searches.join()), 30);
+=== 04-logger.ts
+type Level = 'debug' | 'info' | 'error';
+
+interface LoggerOptions {
+	level: Level;
+	name?: string;
+	pretty?: boolean;
+}
+
+const order: Level[] = ['debug', 'info', 'error'];
+
+class Logger {
+	private readonly options: LoggerOptions;
+	readonly lines: string[] = [];
+
+	constructor(options: LoggerOptions) {
+		this.options = options;
+	}
+
+	log(level: Level, message: string, fields?: Record<string, unknown>) {
+		if (order.indexOf(level) < order.indexOf(this.options.level)) return;
+		const entry = { level, message, name: this.options.name, ...fields };
+		this.lines.push(this.options.pretty ? `${level}: ${message}` : JSON.stringify(entry));
+	}
+
+	child(name: string) {
+		return new Logger({ ...this.options, name });
+	}
+}
+
+function loggerOptions(environment: Record<string, string | undefined>) {
+	const level: Level = environment['DEBUG'] ? 'debug' : 'info';
+	return { level, pretty: environment['NODE_ENV'] !== 'production' };
+}
+
+const logger = new Logger(loggerOptions({ NODE_ENV: 'production' }));
+const orders = logger.child('orders');
+orders.log('debug', 'hidden');
+orders.log('info', 'created', { id: 7 });
+console.log(logger.lines.length, orders.lines.join());
+=== 05-date-format.ts
+const short = { day: '2-digit', month: 'short', year: 'numeric' } as const;
+const long: Intl.DateTimeFormatOptions = { ...short, weekday: 'long' };
+
+function formatDate(date: Date, style: 'short' | 'long' = 'short', locale = 'en-GB') {
+	const options = style === 'short' ? short : long;
+	return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(date);
+}
+
+function formatShort(date: Date) {
+	return date.toLocaleDateString('en-GB', short);
+}
+
+const day = new Date(Date.UTC(2026, 0, 5, 12));
+console.log(formatDate(day), '|', formatDate(day, 'long'), '|', formatShort(day));
+=== 06-button-props.tsx
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+	tone?: 'primary' | 'plain';
+	icon?: ReactNode;
+}
+
+function Button({ tone = 'plain', icon, className, children, ...rest }: ButtonProps) {
+	const classes = ['button', `button-${tone}`, className].filter(Boolean).join(' ');
+	return (
+		<button className={classes} {...rest}>
+			{icon}
+			{children}
+		</button>
+	);
+}
+
+function SaveButton({ saving, onSave }: { saving: boolean; onSave: () => void }) {
+	return (
+		<Button tone="primary" disabled={saving} onClick={onSave}>
+			{saving ? 'Saving' : 'Save'}
+		</Button>
+	);
+}
+
+console.log(renderToString(<SaveButton saving={false} onSave={() => undefined} />));
+=== 07-product-cards.tsx
+import { renderToString } from 'react-dom/server';
+
+interface Product {
+	id: string;
+	title: string;
+	price: number;
+}
+
+interface CardProps {
+	title: string;
+	price: number;
+	badge?: string;
+	onSelect?: () => void;
+}
+
+function Card({ title, price, badge }: CardProps) {
+	return (
+		<div className="card">
+			<span>{title}</span>
+			<span>{price.toFixed(2)}</span>
+			{badge !== undefined && <span className="badge">{badge}</span>}
+		</div>
+	);
+}
+
+function ProductGrid({ products }: { products: Product[] }) {
+	return (
+		<div>
+			{products.map((product) => (
+				<Card key={product.id} {...product} />
+			))}
+		</div>
+	);
+}
+
+const products = JSON.parse('[{"id":"1","title":"Tea","price":3},{"id":"2","title":"Milk","price":1.5}]') as Product[];
+console.log(renderToString(<ProductGrid products={products} />));
+=== 08-navigation.tsx
+import { renderToString } from 'react-dom/server';
+
+interface NavigationItem {
+	label: string;
+	href: string;
+	external?: boolean;
+	count?: number;
+}
+
+const items = [
+	{ label: 'Home', href: '/' },
+	{ label: 'Orders', href: '/orders', count: 2 },
+	{ label: 'Help', href: 'https://help.example.com', external: true },
+];
+
+function NavigationLink({ item, active }: { item: NavigationItem; active: boolean }) {
+	return (
+		<span className={active ? 'active' : undefined} title={item.href}>
+			{item.label}
+			{item.count ? ` (${item.count})` : null}
+			{item.external ? ' ↗' : null}
+		</span>
+	);
+}
+
+function Navigation({ path }: { path: string }) {
+	return (
+		<div>
+			{items.map((item) => (
+				<NavigationLink key={item.href} item={item} active={item.href === path} />
+			))}
+		</div>
+	);
+}
+
+console.log(renderToString(<Navigation path="/orders" />));
+=== 09-dialog-defaults.tsx
+import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+
+interface DialogProps {
+	title: string;
+	size?: 'small' | 'large';
+	footer?: ReactNode;
+	children?: ReactNode;
+}
+
+const defaultDialog = { title: 'Notice', size: 'small' as const };
+
+function Dialog({ title, size = 'small', footer, children }: DialogProps) {
+	return (
+		<div className={`dialog dialog-${size}`} title={title}>
+			{children}
+			{footer}
+		</div>
+	);
+}
+
+function ConfirmDialog({ question, confirmLabel }: { question: string; confirmLabel?: string }) {
+	const settings = { ...defaultDialog, title: question };
+	return <Dialog {...settings} footer={<button>{confirmLabel ?? 'OK'}</button>} />;
+}
+
+console.log(renderToString(<ConfirmDialog question="Delete it?" />));
+console.log(renderToString(<Dialog {...defaultDialog}>Saved</Dialog>));
+=== 10-avatar.tsx
+import { renderToString } from 'react-dom/server';
+
+interface Member {
+	id: string;
+	name: string;
+	email: string;
+}
+
+interface Person {
+	name: string;
+	avatarUrl?: string;
+}
+
+function initials(name: string) {
+	return name.split(' ').map((part) => part[0]).join('');
+}
+
+function Avatar({ person }: { person: Person }) {
+	return <span title={person.name}>{person.avatarUrl ?? initials(person.name)}</span>;
+}
+
+function MemberList({ members }: { members: Member[] }) {
+	return (
+		<div>
+			{members.map((member) => (
+				<Avatar key={member.id} person={member} />
+			))}
+		</div>
+	);
+}
+
+const members: Member[] = [
+	{ id: '1', name: 'Ada Lovelace', email: 'ada@example.com' },
+	{ id: '2', name: 'Alan Turing', email: 'alan@example.com' },
+];
+console.log(renderToString(<MemberList members={members} />));
+=== 11-table-columns.tsx
+import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+
+interface Column<Row> {
+	key: string;
+	heading: string;
+	render: (row: Row) => ReactNode;
+	width?: number;
+	align?: 'left' | 'right';
+}
+
+interface Invoice {
+	number: string;
+	total: number;
+}
+
+function Table<Row>({ rows, columns }: { rows: Row[]; columns: Column<Row>[] }) {
+	return (
+		<div>
+			{rows.map((row, index) => (
+				<div key={index}>
+					{columns.map((column) => (
+						<span key={column.key} className={column.align ?? 'left'}>{column.render(row)}</span>
+					))}
+				</div>
+			))}
+		</div>
+	);
+}
+
+const invoiceColumns = [
+	{ key: 'number', heading: 'Number', render: (invoice: Invoice) => invoice.number },
+	{ key: 'total', heading: 'Total', render: (invoice: Invoice) => invoice.total.toFixed(2), align: 'right' as const },
+];
+
+const invoices: Invoice[] = [{ number: 'A1', total: 10 }, { number: 'A2', total: 2.5 }];
+console.log(renderToString(<Table rows={invoices} columns={invoiceColumns} />));
+=== 12-form-data.ts
+interface NewUser {
+	name: string;
+	email: string;
+	phone?: string;
+	newsletter?: boolean;
+}
+
+function readForm(form: FormData) {
+	return {
+		name: String(form.get('name') ?? '').trim(),
+		email: String(form.get('email') ?? '').trim().toLowerCase(),
+		newsletter: form.get('newsletter') === 'on',
+	};
+}
+
+const saved: NewUser[] = [];
+function createUser(user: NewUser) {
+	if (!user.email.includes('@')) throw new Error('email');
+	saved.push(user);
+	return saved.length;
+}
+
+function handleSubmit(form: FormData) {
+	const values = readForm(form);
+	return createUser(values);
+}
+
+const form = new FormData();
+form.set('name', ' Ada ');
+form.set('email', 'ADA@example.com');
+form.set('newsletter', 'on');
+console.log(handleSubmit(form), JSON.stringify(saved));
+=== 13-form-state.tsx
+import { useState } from 'react';
+import { renderToString } from 'react-dom/server';
+
+interface ProfileInput {
+	displayName: string;
+	bio: string;
+	website?: string;
+}
+
+const sent: ProfileInput[] = [];
+async function saveProfile(input: ProfileInput) {
+	sent.push(input);
+}
+
+function ProfileForm({ initialName }: { initialName: string }) {
+	const [values, setValues] = useState({ displayName: initialName, bio: '' });
+	const [error, setError] = useState<string | null>(null);
+
+	function update(field: 'displayName' | 'bio', value: string) {
+		setValues((current) => ({ ...current, [field]: value }));
+	}
+
+	async function submit() {
+		if (values.displayName === '') {
+			setError('Enter a name');
+			return;
+		}
+		await saveProfile(values);
+	}
+
+	return (
+		<div>
+			<input value={values.displayName} onChange={(event) => update('displayName', event.currentTarget.value)} />
+			{error}
+			<button onClick={() => void submit()}>Save</button>
+		</div>
+	);
+}
+
+console.log(renderToString(<ProfileForm initialName="Ada" />));
+void saveProfile({ displayName: 'Ada', bio: '' }).then(() => console.log(JSON.stringify(sent)));
+=== 14-validation.ts
+interface SignUp {
+	email: string;
+	password: string;
+	age?: number;
+}
+
+type Errors<Values> = { [Field in keyof Values]?: string };
+
+function validateSignUp(values: SignUp): Errors<SignUp> {
+	const errors: Errors<SignUp> = {};
+	if (!values.email.includes('@')) errors.email = 'Enter an email address';
+	if (values.password.length < 8) errors.password = 'Use at least 8 characters';
+	if (values.age !== undefined && values.age < 13) errors.age = 'You must be 13 or older';
+	return errors;
+}
+
+function firstError(errors: Errors<SignUp>) {
+	return Object.values(errors)[0];
+}
+
+const attempt = { email: 'ada', password: 'short' };
+const errors = validateSignUp(attempt);
+console.log(JSON.stringify(errors), firstError(errors));
+console.log(firstError(validateSignUp({ email: 'ada@example.com', password: 'long enough' })));
+=== 15-csv.ts
+interface Contact {
+	name: string;
+	email: string;
+	company?: string;
+}
+
+function parseCsv(text: string): Record<string, string>[] {
+	const [header = '', ...lines] = text.trim().split('\n');
+	const names = header.split(',');
+	return lines.map((line) => Object.fromEntries(line.split(',').map((cell, index) => [names[index] ?? '', cell])));
+}
+
+function toContact(record: Record<string, string>): Contact {
+	const contact: Contact = { name: record['name'] ?? '', email: record['email'] ?? '' };
+	if (record['company']) contact.company = record['company'];
+	return contact;
+}
+
+function importContacts(text: string): Contact[] {
+	return parseCsv(text).map(toContact);
+}
+
+const contacts = importContacts('name,email,company\nAda,ada@example.com,Engines\nAlan,alan@example.com,');
+console.log(JSON.stringify(contacts));
+=== 16-database-row.ts
+interface UserRow {
+	id: number;
+	first_name: string;
+	last_name: string;
+	deleted_at: string | null;
+}
+
+interface User {
+	id: number;
+	name: string;
+	deletedAt?: Date;
+}
+
+class Database {
+	private readonly rows: UserRow[];
+	constructor(rows: UserRow[]) {
+		this.rows = rows;
+	}
+	query(where: (row: UserRow) => boolean): UserRow[] {
+		return this.rows.filter(where);
+	}
+}
+
+function toUser(row: UserRow): User {
+	return {
+		id: row.id,
+		name: `${row.first_name} ${row.last_name}`,
+		...(row.deleted_at ? { deletedAt: new Date(row.deleted_at) } : {}),
+	};
+}
+
+function findUser(database: Database, id: number): User | undefined {
+	const [row] = database.query((candidate) => candidate.id === id);
+	return row && toUser(row);
+}
+
+const database = new Database([
+	{ id: 1, first_name: 'Ada', last_name: 'Lovelace', deleted_at: null },
+	{ id: 2, first_name: 'Alan', last_name: 'Turing', deleted_at: '2026-01-01T00:00:00.000Z' },
+]);
+console.log(JSON.stringify([findUser(database, 1), findUser(database, 2), findUser(database, 3)]));
+=== 17-json-lines.ts
+interface LogEntry {
+	time: string;
+	level: string;
+	message: string;
+}
+
+interface Alert {
+	message: string;
+	level?: string;
+	channel?: string;
+}
+
+const outbox: string[] = [];
+function sendAlert(alert: Alert) {
+	outbox.push(`#${alert.channel ?? 'general'} ${alert.level ?? 'info'} ${alert.message}`);
+}
+
+function readEntries(text: string): LogEntry[] {
+	return text
+		.split('\n')
+		.filter((line) => line !== '')
+		.map((line) => JSON.parse(line) as LogEntry);
+}
+
+const text = '{"time":"10:00","level":"info","message":"started"}\n{"time":"10:01","level":"error","message":"disk full"}\n';
+for (const entry of readEntries(text)) {
+	if (entry.level === 'error') sendAlert(entry);
+}
+console.log(outbox.join());
+=== 18-join-rows.ts
+interface Order {
+	id: string;
+	customerId: string;
+	total: number;
+}
+interface Customer {
+	id: string;
+	name: string;
+}
+interface OrderSummary {
+	id: string;
+	total: number;
+	customerName?: string;
+}
+
+function summarize(orders: Order[], customers: Customer[]): OrderSummary[] {
+	const byId = new Map(customers.map((customer) => [customer.id, customer]));
+	return orders.map((order) => {
+		const customer = byId.get(order.customerId);
+		const summary = { id: order.id, total: order.total };
+		return customer ? { ...summary, customerName: customer.name } : summary;
+	});
+}
+
+const summaries = summarize(
+	[{ id: 'o1', customerId: 'c1', total: 5 }, { id: 'o2', customerId: 'c9', total: 7 }],
+	[{ id: 'c1', name: 'Ada' }],
+);
+console.log(JSON.stringify(summaries));
+=== 19-config-defaults.ts
+interface ServerConfig {
+	host: string;
+	port: number;
+	tls?: { certificate: string; key: string };
+	timeout?: number;
+}
+
+const defaults = { host: '0.0.0.0', port: 3000, timeout: 30_000 };
+
+function defineConfig(config: Partial<ServerConfig>): ServerConfig {
+	return { ...defaults, ...config };
+}
+
+function describe(config: ServerConfig) {
+	return `${config.tls ? 'https' : 'http'}://${config.host}:${config.port} ${config.timeout ?? 'none'}`;
+}
+
+const production = defineConfig({ port: 8080, tls: { certificate: 'a', key: 'b' } });
+console.log(describe(production));
+console.log(describe(defaults));
+=== 20-environment.ts
+interface Environment {
+	databaseUrl: string;
+	port: number;
+	sentryKey?: string;
+}
+
+function required(values: Record<string, string | undefined>, name: string) {
+	const value = values[name];
+	if (value === undefined || value === '') throw new Error(`${name} is not set`);
+	return value;
+}
+
+function loadEnvironment(values: Record<string, string | undefined>): Environment {
+	const environment: Environment = {
+		databaseUrl: required(values, 'DATABASE_URL'),
+		port: Number(values['PORT'] ?? 3000),
+	};
+	if (values['SENTRY_KEY']) environment.sentryKey = values['SENTRY_KEY'];
+	return environment;
+}
+
+console.log(JSON.stringify(loadEnvironment({ DATABASE_URL: 'postgres://localhost', PORT: '8080' })));
+try {
+	loadEnvironment({});
+} catch (error) {
+	console.log(error instanceof Error ? error.message : error);
+}
+=== 21-stages.ts
+interface Stage {
+	apiUrl: string;
+	logLevel: 'debug' | 'error';
+	analyticsId?: string;
+}
+
+const stages = {
+	local: { apiUrl: 'http://localhost:4000', logLevel: 'debug' },
+	staging: { apiUrl: 'https://staging.example.com', logLevel: 'debug' },
+	production: { apiUrl: 'https://api.example.com', logLevel: 'error', analyticsId: 'A-1' },
+} as const;
+
+type StageName = keyof typeof stages;
+
+function isStageName(name: string): name is StageName {
+	return name in stages;
+}
+
+function getStage(name: string | undefined): Stage {
+	return name !== undefined && isStageName(name) ? stages[name] : stages.local;
+}
+
+const stage = getStage('production');
+console.log(stage.apiUrl, stage.logLevel, stage.analyticsId, getStage(undefined).analyticsId);
+=== 22-feature-flags.ts
+interface Flag {
+	enabled: boolean;
+	percentage?: number;
+	users?: string[];
+}
+
+const flags: Record<string, Flag> = {
+	newCheckout: { enabled: true, percentage: 50 },
+	darkMode: { enabled: true },
+	beta: { enabled: false, users: ['ada'] },
+};
+
+function hash(text: string) {
+	let total = 0;
+	for (const character of text) total = (total * 31 + character.charCodeAt(0)) % 100;
+	return total;
+}
+
+function isEnabled(name: string, user: { id: string }) {
+	const flag = flags[name];
+	if (!flag) return false;
+	if (flag.users?.includes(user.id)) return true;
+	if (!flag.enabled) return false;
+	return flag.percentage === undefined || hash(user.id) < flag.percentage;
+}
+
+const user = { id: 'ada', name: 'Ada' };
+console.log(isEnabled('beta', user), isEnabled('darkMode', user), isEnabled('missing', user), isEnabled('newCheckout', user));
+=== 23-todo-reducer.tsx
+import { useReducer } from 'react';
+import { renderToString } from 'react-dom/server';
+
+interface Todo {
+	id: number;
+	text: string;
+	done: boolean;
+	due?: string;
+}
+interface State {
+	todos: Todo[];
+	filter?: 'open' | 'done';
+}
+type Action =
+	| { type: 'added'; text: string; due?: string }
+	| { type: 'toggled'; id: number }
+	| { type: 'filtered'; filter?: 'open' | 'done' };
+
+const initialState = { todos: [{ id: 1, text: 'Buy tea', done: false }] };
+
+function reducer(state: State, action: Action): State {
+	switch (action.type) {
+		case 'added': {
+			const todo: Todo = { id: state.todos.length + 1, text: action.text, done: false };
+			if (action.due) todo.due = action.due;
+			return { ...state, todos: [...state.todos, todo] };
+		}
+		case 'toggled':
+			return {
+				...state,
+				todos: state.todos.map((todo) => (todo.id === action.id ? { ...todo, done: !todo.done } : todo)),
+			};
+		case 'filtered':
+			return { ...state, filter: action.filter };
+	}
+}
+
+function TodoList() {
+	const [state, dispatch] = useReducer(reducer, initialState);
+	return (
+		<div>
+			{state.todos.map((todo) => (
+				<button key={todo.id} onClick={() => dispatch({ type: 'toggled', id: todo.id })}>
+					{todo.text}
+				</button>
+			))}
+		</div>
+	);
+}
+
+const next = [{ type: 'added', text: 'Drink it' } as const, { type: 'toggled', id: 1 } as const].reduce(reducer, initialState);
+console.log(JSON.stringify(next));
+console.log(renderToString(<TodoList />));
+=== 24-cart.ts
+interface CartItem {
+	sku: string;
+	price: number;
+	quantity: number;
+	discount?: number;
+}
+
+interface Cart {
+	items: CartItem[];
+	coupon?: string;
+}
+
+const emptyCart: Cart = { items: [] };
+
+function addItem(cart: Cart, product: { sku: string; price: number }, quantity = 1): Cart {
+	const existing = cart.items.find((item) => item.sku === product.sku);
+	if (existing) {
+		return {
+			...cart,
+			items: cart.items.map((item) =>
+				item === existing ? { ...item, quantity: item.quantity + quantity } : item),
+		};
+	}
+	return { ...cart, items: [...cart.items, { ...product, quantity }] };
+}
+
+function total(cart: Cart) {
+	return cart.items.reduce((sum, item) => sum + item.price * item.quantity * (1 - (item.discount ?? 0)), 0);
+}
+
+const tea = { sku: 'tea', price: 3, title: 'Tea' };
+const cart = addItem(addItem(emptyCart, tea), tea, 2);
+console.log(total(cart), cart.items.length, total(emptyCart));
+=== 25-store.ts
+type Listener<State> = (state: State) => void;
+
+class Store<State extends object> {
+	private state: State;
+	private readonly listeners = new Set<Listener<State>>();
+
+	constructor(initial: State) {
+		this.state = initial;
+	}
+	get(): State {
+		return this.state;
+	}
+	set(change: Partial<State>) {
+		this.state = { ...this.state, ...change };
+		for (const listener of this.listeners) listener(this.state);
+	}
+	subscribe(listener: Listener<State>) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+}
+
+interface SessionState {
+	status: 'signedOut' | 'signedIn';
+	userName?: string;
+}
+
+const signedOut = { status: 'signedOut' as const };
+const session = new Store<SessionState>(signedOut);
+const seen: string[] = [];
+const stop = session.subscribe((state) => seen.push(`${state.status}:${state.userName ?? '-'}`));
+session.set({ status: 'signedIn', userName: 'Ada' });
+stop();
+session.set(signedOut);
+console.log(seen.join(), JSON.stringify(session.get()));
+=== 26-pagination.ts
+interface Page {
+	number: number;
+	size: number;
+	sort?: string;
+}
+
+interface PageLinks {
+	previous?: Page;
+	next?: Page;
+}
+
+function pageFrom(query: URLSearchParams): Page {
+	const sort = query.get('sort');
+	const page = { number: Number(query.get('page') ?? 1), size: Number(query.get('size') ?? 20) };
+	return sort === null ? page : { ...page, sort };
+}
+
+function links(page: Page, total: number): PageLinks {
+	const result: PageLinks = {};
+	if (page.number > 1) result.previous = { ...page, number: page.number - 1 };
+	if (page.number * page.size < total) result.next = { ...page, number: page.number + 1 };
+	return result;
+}
+
+console.log(JSON.stringify(links(pageFrom(new URLSearchParams('page=2&size=10&sort=name')), 25)));
+console.log(JSON.stringify(links(pageFrom(new URLSearchParams('')), 5)));
+=== 27-create-handler.ts
+interface CreatePost {
+	title: string;
+	body: string;
+	tags?: string[];
+}
+
+interface Post extends CreatePost {
+	id: string;
+	createdAt: string;
+}
+
+const posts = new Map<string, Post>();
+
+function parseCreatePost(value: unknown): CreatePost | null {
+	if (typeof value !== 'object' || value === null) return null;
+	if (!('title' in value) || typeof value.title !== 'string') return null;
+	if (!('body' in value) || typeof value.body !== 'string') return null;
+	const post = { title: value.title, body: value.body };
+	if ('tags' in value && Array.isArray(value.tags)) return { ...post, tags: value.tags.map(String) };
+	return post;
+}
+
+async function handlePost(request: Request): Promise<Response> {
+	const input = parseCreatePost(await request.json());
+	if (!input) return Response.json({ error: 'invalid' }, { status: 400 });
+	const post: Post = { ...input, id: String(posts.size + 1), createdAt: '2026-01-01' };
+	posts.set(post.id, post);
+	return Response.json(post, { status: 201 });
+}
+
+async function send(body: unknown) {
+	const response = await handlePost(new Request('https://example.com/posts', { method: 'POST', body: JSON.stringify(body) }));
+	return `${response.status} ${await response.text()}`;
+}
+
+async function main() {
+	console.log(await send({ title: 'Tea', body: 'Hot', tags: ['drink'] }));
+	console.log(await send({ title: 'Tea', body: 'Hot', draft: true }));
+	console.log(await send({ title: 3 }));
+}
+void main();
+=== 28-patch-handler.ts
+interface Account {
+	id: string;
+	name: string;
+	locale: string;
+	nickname?: string;
+}
+
+type AccountPatch = Partial<Omit<Account, 'id'>>;
+
+const accounts = new Map<string, Account>([['1', { id: '1', name: 'Ada', locale: 'en' }]]);
+
+function pick(value: Record<string, unknown>): AccountPatch {
+	const patch: AccountPatch = {};
+	if (typeof value['name'] === 'string') patch.name = value['name'];
+	if (typeof value['locale'] === 'string') patch.locale = value['locale'];
+	if (typeof value['nickname'] === 'string') patch.nickname = value['nickname'];
+	return patch;
+}
+
+function updateAccount(id: string, patch: AccountPatch): Account | undefined {
+	const account = accounts.get(id);
+	if (!account) return undefined;
+	const updated = { ...account, ...patch };
+	accounts.set(id, updated);
+	return updated;
+}
+
+function setLocale(id: string, locale: string) {
+	const patch = { locale };
+	return updateAccount(id, patch);
+}
+
+console.log(JSON.stringify(updateAccount('1', pick(JSON.parse('{"nickname":"Countess","admin":true}')))));
+console.log(JSON.stringify(setLocale('1', 'fr')), setLocale('2', 'fr'));
+=== 29-error-responses.ts
+interface Problem {
+	status: number;
+	title: string;
+	detail?: string;
+	errors?: string[];
+}
+
+class HttpError extends Error {
+	readonly status: number;
+	constructor(status: number, message: string) {
+		super(message);
+		this.status = status;
+	}
+}
+
+const internal = { status: 500, title: 'Something went wrong' };
+
+function problemOf(error: unknown): Problem {
+	if (error instanceof HttpError) {
+		return { status: error.status, title: error.message };
+	}
+	if (error instanceof SyntaxError) {
+		return { status: 400, title: 'Invalid JSON', detail: error.name };
+	}
+	return internal;
+}
+
+function respond(problem: Problem) {
+	return Response.json(problem, { status: problem.status });
+}
+
+async function handle(run: () => void) {
+	try {
+		run();
+		return 'fine';
+	} catch (error) {
+		const response = respond(problemOf(error));
+		return `${response.status} ${await response.text()}`;
+	}
+}
+
+async function main() {
+	console.log(await handle(() => { throw new HttpError(404, 'No such order'); }));
+	console.log(await handle(() => { JSON.parse('{'); }));
+	console.log(await handle(() => { throw new Error('secret'); }));
+}
+void main();
+=== 30-list-query.ts
+interface Filter {
+	status?: string;
+	search?: string;
+	limit?: number;
+}
+
+interface Ticket {
+	id: number;
+	title: string;
+	status: string;
+}
+
+const tickets: Ticket[] = [
+	{ id: 1, title: 'Printer on fire', status: 'open' },
+	{ id: 2, title: 'Printer cold', status: 'closed' },
+	{ id: 3, title: 'Door stuck', status: 'open' },
+];
+
+function listTickets(filter: Filter): Ticket[] {
+	return tickets
+		.filter((ticket) => filter.status === undefined || ticket.status === filter.status)
+		.filter((ticket) => !filter.search || ticket.title.toLowerCase().includes(filter.search))
+		.slice(0, filter.limit);
+}
+
+function openTickets() {
+	const filter = { status: 'open' };
+	return listTickets(filter);
+}
+
+function handleList(url: string) {
+	const { searchParams } = new URL(url);
+	const query = Object.fromEntries(searchParams);
+	return listTickets({ status: query['status'], search: query['q'], limit: Number(query['limit'] ?? 10) });
+}
+
+console.log(openTickets().map((ticket) => ticket.id).join());
+console.log(handleList('https://example.com/tickets?q=printer&limit=1').map((ticket) => ticket.id).join());
+=== 31-middleware.ts
+interface Context {
+	request: { path: string; headers: Record<string, string> };
+	user?: { id: string; role: string };
+	startedAt?: number;
+}
+
+type Handler = (context: Context) => string;
+type Middleware = (next: Handler) => Handler;
+
+const withUser: Middleware = (next) => (context) => {
+	const token = context.request.headers['authorization'];
+	if (token === undefined) return '401';
+	return next({ ...context, user: { id: token, role: token === 'root' ? 'admin' : 'member' } });
+};
+
+const onlyAdmins: Middleware = (next) => (context) => (context.user?.role === 'admin' ? next(context) : '403');
+
+function compose(middlewares: Middleware[], handler: Handler): Handler {
+	return middlewares.reduceRight((next, middleware) => middleware(next), handler);
+}
+
+const handler = compose([withUser, onlyAdmins], (context) => `200 ${context.user?.id} ${context.request.path}`);
+
+function serve(path: string, headers: Record<string, string>) {
+	const request = { path, headers };
+	const context = { request };
+	return handler(context);
+}
+
+console.log(serve('/admin', {}), serve('/admin', { authorization: 'ada' }), serve('/admin', { authorization: 'root' }));
+=== 32-make-user.ts
+interface User {
+	id: string;
+	name: string;
+	role: 'admin' | 'member';
+	teamId?: string;
+	lastSeen?: Date;
+}
+
+let nextId = 1;
+const baseUser = { name: 'Test User', role: 'member' as const };
+
+function makeUser(overrides: Partial<User> = {}): User {
+	return { id: String(nextId++), ...baseUser, ...overrides };
+}
+
+function canInvite(user: User) {
+	return user.role === 'admin' || user.teamId !== undefined;
+}
+
+const admin = makeUser({ role: 'admin' });
+const member = makeUser();
+const teamMember = makeUser({ teamId: 't1' });
+console.log([admin, member, teamMember].map(canInvite).join(), member.id);
+console.log(canInvite({ id: '9', ...baseUser }));
+=== 33-fake-repository.ts
+interface Note {
+	id: string;
+	text: string;
+	archived?: boolean;
+}
+
+interface NoteRepository {
+	find(id: string): Promise<Note | undefined>;
+	save(note: Note): Promise<void>;
+	close?(): Promise<void>;
+}
+
+class NoteService {
+	private readonly repository: NoteRepository;
+	constructor(repository: NoteRepository) {
+		this.repository = repository;
+	}
+	async archive(id: string) {
+		const note = await this.repository.find(id);
+		if (!note) return false;
+		await this.repository.save({ ...note, archived: true });
+		return true;
+	}
+}
+
+async function testArchive() {
+	const notes = new Map([['1', { id: '1', text: 'hello' }]]);
+	const saved: Note[] = [];
+	const repository = {
+		find: async (id: string) => notes.get(id),
+		save: async (note: Note) => {
+			saved.push(note);
+		},
+	};
+	const service = new NoteService(repository);
+	console.log(await service.archive('1'), await service.archive('2'), JSON.stringify(saved));
+}
+void testArchive();
+=== 34-table-tests.ts
+interface PriceInput {
+	net: number;
+	country: string;
+	reverseCharge?: boolean;
+}
+
+const rates: Record<string, number> = { DE: 0.19, FR: 0.2 };
+
+function gross({ net, country, reverseCharge = false }: PriceInput) {
+	return reverseCharge ? net : Math.round(net * (1 + (rates[country] ?? 0)) * 100) / 100;
+}
+
+const cases = [
+	{ name: 'Germany', input: { net: 100, country: 'DE' }, expected: 119 },
+	{ name: 'France', input: { net: 10, country: 'FR' }, expected: 12 },
+	{ name: 'reverse charge', input: { net: 10, country: 'FR', reverseCharge: true }, expected: 10 },
+	{ name: 'elsewhere', input: { net: 10, country: 'US' }, expected: 10 },
+];
+
+for (const { name, input, expected } of cases) {
+	const actual = gross(input);
+	console.log(actual === expected ? 'ok' : 'FAILED', name, actual);
+}
+=== 35-tree.ts
+interface Category {
+	id: string;
+	parentId: string | null;
+	name: string;
+}
+
+interface CategoryNode {
+	id: string;
+	name: string;
+	children?: CategoryNode[];
+}
+
+function buildTree(categories: Category[], parentId: string | null = null): CategoryNode[] {
+	return categories
+		.filter((category) => category.parentId === parentId)
+		.map((category) => {
+			const children = buildTree(categories, category.id);
+			const node: CategoryNode = { id: category.id, name: category.name };
+			if (children.length > 0) node.children = children;
+			return node;
+		});
+}
+
+function print(nodes: CategoryNode[], depth = 0): string {
+	return nodes.map((node) => '-'.repeat(depth) + node.name + print(node.children ?? [], depth + 1)).join('');
+}
+
+const categories: Category[] = [
+	{ id: '1', parentId: null, name: 'Drinks' },
+	{ id: '2', parentId: '1', name: 'Tea' },
+	{ id: '3', parentId: '2', name: 'Green' },
+	{ id: '4', parentId: null, name: 'Food' },
+];
+console.log(print(buildTree(categories)));
+console.log(print(categories));
+=== 36-report.ts
+interface Sale {
+	region: string;
+	amount: number;
+	date: string;
+}
+
+interface Bar {
+	label: string;
+	value: number;
+	color?: string;
+}
+
+function sumBy<Item>(items: Item[], key: (item: Item) => string, value: (item: Item) => number) {
+	const totals = new Map<string, number>();
+	for (const item of items) totals.set(key(item), (totals.get(key(item)) ?? 0) + value(item));
+	return [...totals].map(([label, total]) => ({ label, value: total }));
+}
+
+function drawChart(bars: Bar[], width = 10) {
+	const most = Math.max(...bars.map((bar) => bar.value));
+	return bars.map((bar) => `${bar.label} ${(bar.color ?? '#').repeat(Math.round((bar.value / most) * width))}`).join('\n');
+}
+
+const sales: Sale[] = [
+	{ region: 'north', amount: 5, date: '2026-01-01' },
+	{ region: 'south', amount: 2, date: '2026-01-01' },
+	{ region: 'north', amount: 5, date: '2026-01-02' },
+];
+const byRegion = sumBy(sales, (sale) => sale.region, (sale) => sale.amount);
+byRegion.sort((one, other) => one.value - other.value);
+console.log(drawChart(byRegion));
+=== 37-events.ts
+interface Events {
+	userCreated: { id: string; email: string; invitedBy?: string };
+	orderPaid: { orderId: string; amount: number };
+}
+
+class EventBus {
+	private readonly handlers: { [Name in keyof Events]?: ((event: Events[Name]) => void)[] } = {};
+
+	on<Name extends keyof Events>(name: Name, handler: (event: Events[Name]) => void) {
+		const list: ((event: Events[Name]) => void)[] = this.handlers[name] ?? [];
+		list.push(handler);
+		Object.assign(this.handlers, { [name]: list });
+	}
+	emit<Name extends keyof Events>(name: Name, event: Events[Name]) {
+		for (const handler of this.handlers[name] ?? []) handler(event);
+	}
+}
+
+const bus = new EventBus();
+const mail: string[] = [];
+bus.on('userCreated', (event) => mail.push(`welcome ${event.email}${event.invitedBy ? ` from ${event.invitedBy}` : ''}`));
+bus.on('orderPaid', (event) => mail.push(`receipt ${event.orderId} ${event.amount}`));
+
+function register(email: string) {
+	const user = { id: String(mail.length + 1), email, createdAt: Date.now() };
+	bus.emit('userCreated', user);
+	return user.id;
+}
+
+register('ada@example.com');
+bus.emit('orderPaid', { orderId: 'o1', amount: 5 });
+console.log(mail.join('; '));
+=== 38-cache.ts
+interface CacheOptions {
+	ttl?: number;
+	maxEntries?: number;
+	now?: () => number;
+}
+
+class Cache<Value> {
+	private readonly entries = new Map<string, { value: Value; expires: number }>();
+	private readonly ttl: number;
+	private readonly maxEntries: number;
+	private readonly now: () => number;
+
+	constructor({ ttl = 1000, maxEntries = 100, now = Date.now }: CacheOptions = {}) {
+		this.ttl = ttl;
+		this.maxEntries = maxEntries;
+		this.now = now;
+	}
+	set(key: string, value: Value) {
+		if (this.entries.size >= this.maxEntries) {
+			const [oldest] = this.entries.keys();
+			if (oldest !== undefined) this.entries.delete(oldest);
+		}
+		this.entries.set(key, { value, expires: this.now() + this.ttl });
+	}
+	get(key: string): Value | undefined {
+		const entry = this.entries.get(key);
+		return entry && entry.expires > this.now() ? entry.value : undefined;
+	}
+}
+
+const settings = { sessions: { ttl: 50 }, pages: { ttl: 10, maxEntries: 1 } };
+let time = 0;
+const pages = new Cache<string>({ ...settings.pages, now: () => time });
+const sessions = new Cache<number>(settings.sessions);
+pages.set('a', 'A');
+pages.set('b', 'B');
+sessions.set('s', 1);
+console.log(pages.get('a'), pages.get('b'), sessions.get('s'));
+time = 20;
+console.log(pages.get('b'));
+=== 39-result.ts
+type Result<Value> = { ok: true; value: Value } | { ok: false; error: string; retryAfter?: number };
+
+function ok<Value>(value: Value): Result<Value> {
+	return { ok: true, value };
+}
+function fail(error: string): Result<never> {
+	return { ok: false, error };
+}
+
+interface Quote {
+	amount: number;
+	currency: string;
+	expires?: string;
+}
+
+function fetchQuote(symbol: string): Result<{ amount: number; currency: string }> {
+	return symbol === 'TEA' ? ok({ amount: 3, currency: 'EUR' }) : fail(`no quote for ${symbol}`);
+}
+
+function quoteOf(symbol: string): Result<Quote> {
+	const result = fetchQuote(symbol);
+	if (!result.ok) return result;
+	return ok(result.value);
+}
+
+function show(result: Result<Quote>) {
+	if (!result.ok) return `${result.error} ${result.retryAfter ?? 'never'}`;
+	return `${result.value.amount} ${result.value.currency} ${result.value.expires ?? 'open'}`;
+}
+
+console.log(show(quoteOf('TEA')), '|', show(quoteOf('MILK')));
+=== 40-email.ts
+interface Email {
+	to: string;
+	subject: string;
+	html: string;
+	cc?: string[];
+	replyTo?: string;
+}
+
+interface Mailer {
+	send(email: Email): Promise<string>;
+}
+
+const templates = {
+	welcome: (name: string) => ({ subject: `Welcome, ${name}`, html: `<p>Hello ${name}</p>` }),
+	receipt: (total: number) => ({ subject: 'Your receipt', html: `<p>${total.toFixed(2)}</p>` }),
+};
+
+const sent: Email[] = [];
+const mailer: Mailer = {
+	async send(email) {
+		sent.push(email);
+		return `m${sent.length}`;
+	},
+};
+
+async function sendWelcome(user: { email: string; name: string }) {
+	return mailer.send({ to: user.email, ...templates.welcome(user.name) });
+}
+
+async function sendReceipt(email: string, total: number) {
+	const message = { to: email, ...templates.receipt(total) };
+	return mailer.send(message);
+}
+
+async function main() {
+	const ids = [await sendWelcome({ email: 'ada@example.com', name: 'Ada' }), await sendReceipt('ada@example.com', 5)];
+	console.log(ids.join(), sent.map((email) => `${email.subject}/${email.cc?.length ?? 0}`).join());
+}
+void main();

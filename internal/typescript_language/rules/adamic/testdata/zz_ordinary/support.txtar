@@ -1,0 +1,120 @@
+=== tsconfig.json
+{
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"module": "preserve",
+		"moduleResolution": "bundler",
+		"moduleDetection": "force",
+		"target": "es2024",
+		"lib": ["es2024", "dom", "dom.iterable"],
+		"jsx": "react-jsx",
+		"types": []
+	},
+	"include": ["*.ts", "*.tsx"]
+}
+=== node_modules/react/package.json
+{ "name": "react", "version": "19.0.0" }
+=== node_modules/react/index.js
+exports.useState = (initial) => [typeof initial === 'function' ? initial() : initial, () => undefined];
+exports.useReducer = (reducer, initial) => [initial, () => undefined];
+=== node_modules/react/jsx-runtime.js
+exports.Fragment = Symbol('Fragment');
+exports.jsx = exports.jsxs = (type, { ...props }, key) => ({ type, props, key: key ?? null });
+=== node_modules/react-dom/package.json
+{ "name": "react-dom", "version": "19.0.0" }
+=== node_modules/react-dom/server.js
+const render = (node) => {
+	if (node === null || node === undefined || typeof node === 'boolean') return '';
+	if (typeof node !== 'object') return String(node);
+	if (Array.isArray(node)) return node.map(render).join('');
+	if (typeof node.type === 'function') return render(node.type(node.props));
+	const { children, ...rest } = node.props;
+	if (typeof node.type !== 'string') return render(children);
+	const written = Object.entries(rest)
+		.filter(([, value]) => typeof value === 'string' || typeof value === 'number' || value === true)
+		.map(([name, value]) => ` ${name}="${value}"`);
+	return `<${node.type}${written.join('')}>${render(children)}</${node.type}>`;
+};
+exports.renderToString = render;
+=== node_modules/@types/react-dom/package.json
+{ "name": "@types/react-dom", "version": "19.0.0" }
+=== node_modules/@types/react-dom/server.d.ts
+import type { ReactNode } from 'react';
+export function renderToString(node: ReactNode): string;
+=== node_modules/@types/react/package.json
+{ "name": "@types/react", "version": "19.0.0", "types": "index.d.ts" }
+=== node_modules/@types/react/jsx-runtime.d.ts
+import * as React from './index';
+export { Fragment } from './index';
+export namespace JSX {
+	type ElementType = React.JSX.ElementType;
+	interface Element extends React.JSX.Element {}
+	interface ElementClass extends React.JSX.ElementClass {}
+	interface ElementAttributesProperty extends React.JSX.ElementAttributesProperty {}
+	interface ElementChildrenAttribute extends React.JSX.ElementChildrenAttribute {}
+	interface IntrinsicAttributes extends React.JSX.IntrinsicAttributes {}
+	interface IntrinsicElements extends React.JSX.IntrinsicElements {}
+}
+=== node_modules/@types/react/index.d.ts
+export = React;
+export as namespace React;
+declare namespace React {
+	type Key = string | number | bigint;
+	type JSXElementConstructor<P> = ((props: P) => ReactNode) | (new (props: P) => Component<any, any>);
+	interface ReactElement<P = unknown, T extends string | JSXElementConstructor<any> = string | JSXElementConstructor<any>> {
+		type: T;
+		props: P;
+		key: string | null;
+	}
+	type ReactNode = ReactElement | string | number | bigint | Iterable<ReactNode> | boolean | null | undefined;
+	interface RefObject<T> { current: T; }
+	type RefCallback<T> = (instance: T | null) => void;
+	type Ref<T> = RefCallback<T> | RefObject<T | null> | null;
+	interface Attributes { key?: Key | null | undefined; }
+	interface RefAttributes<T> extends Attributes { ref?: Ref<T> | undefined; }
+	class Component<P, S> {
+		constructor(props: P);
+		render(): ReactNode;
+		readonly props: Readonly<P>;
+		state: Readonly<S>;
+	}
+	type SetStateAction<S> = S | ((previous: S) => S);
+	type Dispatch<A> = (value: A) => void;
+	function useState<S>(initial: S | (() => S)): [S, Dispatch<SetStateAction<S>>];
+	function useReducer<S, A>(reducer: (state: S, action: A) => S, initial: S): [S, Dispatch<A>];
+	const Fragment: (props: { children?: ReactNode }) => ReactNode;
+	interface SyntheticEvent<T = Element, E = Event> { nativeEvent: E; currentTarget: T; target: EventTarget; preventDefault(): void; }
+	type EventHandler<E extends SyntheticEvent<any>> = { bivarianceHack(event: E): void }['bivarianceHack'];
+	interface CSSProperties { color?: string | undefined; width?: string | number | undefined; }
+	interface DOMAttributes<T> {
+		children?: ReactNode | undefined;
+		onClick?: EventHandler<SyntheticEvent<T>> | undefined;
+		onChange?: EventHandler<SyntheticEvent<T>> | undefined;
+	}
+	interface HTMLAttributes<T> extends DOMAttributes<T> {
+		className?: string | undefined;
+		id?: string | undefined;
+		title?: string | undefined;
+		style?: CSSProperties | undefined;
+	}
+	interface ButtonHTMLAttributes<T> extends HTMLAttributes<T> { type?: 'submit' | 'reset' | 'button' | undefined; disabled?: boolean | undefined; }
+	interface InputHTMLAttributes<T> extends HTMLAttributes<T> { type?: string | undefined; value?: string | number | undefined; name?: string | undefined; }
+	type DetailedHTMLProps<E extends HTMLAttributes<T>, T> = RefAttributes<T> & E;
+	namespace JSX {
+		type ElementType = string | JSXElementConstructor<any>;
+		interface Element extends ReactElement<any, any> {}
+		interface ElementClass extends Component<any, any> { render(): ReactNode; }
+		interface ElementAttributesProperty { props: {}; }
+		interface ElementChildrenAttribute { children: {}; }
+		interface IntrinsicAttributes extends Attributes {}
+		interface IntrinsicElements {
+			div: DetailedHTMLProps<HTMLAttributes<HTMLDivElement>, HTMLDivElement>;
+			span: DetailedHTMLProps<HTMLAttributes<HTMLSpanElement>, HTMLSpanElement>;
+			button: DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>;
+			input: DetailedHTMLProps<InputHTMLAttributes<HTMLInputElement>, HTMLInputElement>;
+		}
+	}
+}
