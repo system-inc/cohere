@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
+	"github.com/system-inc/cohere/internal/testing/collected_memory"
 )
 
 // memoOfCounts is a memo of its own for one test, whose every value is a new number, so a value read twice and a value
@@ -101,8 +102,7 @@ func TestAnIdentityDoesNotHoldItsProgram(test *testing.T) {
 		program := &compiler.Program{}
 		return viewOf(program).Identity(), weak.Make(program)
 	}()
-	runtime.GC()
-	if gone.Value() != nil {
+	if !collected_memory.IsLetGo(func() bool { return gone.Value() == nil }) {
 		test.Error("a program whose identity alone is kept was not collected")
 	}
 	runtime.KeepAlive(identity)

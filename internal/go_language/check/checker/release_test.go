@@ -14,6 +14,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/collected_memory"
 )
 
 // heavyResult stands in for a large intermediate Result such as the intermediate representation of a package.
@@ -44,22 +45,9 @@ func heavyAnalyzer(name string) *analysis.Analyzer {
 	}
 }
 
-// isLetGo runs the collector until gone reports true, 20 times at most, and reports whether it did. One collection can
-// spare what nothing holds: a released syntax tree outlived the first and went at the second in 1 of 13,197 graphs made
-// side by side on a busy machine (#6z4x1aw). What the graph still holds outlives every one.
-func isLetGo(gone func() bool) bool {
-	for range 20 {
-		runtime.GC()
-		if gone() {
-			return true
-		}
-	}
-	return false
-}
-
 // collected reports whether the heavy Result of the analyzer named name is let go.
 func collected(name string) bool {
-	return isLetGo(func() bool {
+	return collected_memory.IsLetGo(func() bool {
 		heavyResults.mutex.Lock()
 		defer heavyResults.mutex.Unlock()
 		return heavyResults.pointers[name].Value() == nil
@@ -213,7 +201,9 @@ func TestADependencysSyntaxIsReleasedOnceItsLastActionFinishesAndAGivenPackagesI
 		test.Errorf("want lower's syntax and type information let go, got %d files and %v", len(lower.Syntax),
 			lower.TypesInfo)
 	}
-	if !isLetGo(func() bool { return lowerFile.Value() == nil && lowerTypeInformation.Value() == nil }) {
+	if !collected_memory.IsLetGo(func() bool {
+		return lowerFile.Value() == nil && lowerTypeInformation.Value() == nil
+	}) {
 		test.Errorf("want lower's syntax tree and type information collected while the graph is alive, and the " +
 			"graph still holds them")
 	}
