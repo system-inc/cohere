@@ -152,8 +152,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 				}
 			}
 		}
-		// A file in no package's folder that imports none of ours reaches nothing here. A compiler's own tests keep many
-		// broken ones there.
+		// A file in no package's folder that imports none of ours reaches nothing here. A compiler's own tests keep
+		// many broken ones there.
 		if !identifiers || (!importsWorkspace && !ignored[filename]) {
 			return
 		}
