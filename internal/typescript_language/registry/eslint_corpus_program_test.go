@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -167,4 +168,35 @@ func withProjectFile(configuration string, subject string) string {
 	// Ignored: a map of JSON values decoded from text encodes back without error.
 	encoded, _ := json.Marshal(decoded)
 	return string(encoded)
+}
+
+// TestCorpusRowRunsAsItsSourceType asks the program of a lone row whether its file is a script, with a browser's
+// globals and without. No vendored browser row's verdict turns on it today, so the replay cannot say.
+func TestCorpusRowRunsAsItsSourceType(test *testing.T) {
+	test.Parallel()
+
+	scriptProbe := rule_testing.EntryOf(test, rule.Rule[rule.NoOptions]{
+		Name: "corpus-script-probe",
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindSourceFile: func(node *ast.Node) {
+					if node.AsSourceFile().ExternalModuleIndicator == nil {
+						ruleContext.ReportNode(node, rule.Message{Id: "script", Description: "This file is a script."})
+					}
+				},
+			}
+		},
+	})
+	program := corpusProgram{defaultFilename: "Case.ts"}
+	for _, environment := range []string{"", "browser"} {
+		for sourceType, isScript := range map[string]bool{"": false, "script": true, "commonjs": false} {
+			test.Run(environment+"/"+sourceType, func(test *testing.T) {
+				row := eslintCorpusRow{Code: "var top = 0;", SourceType: sourceType, Environment: environment}
+				result := program.run(test, scriptProbe.Unconfigured, row)
+				if ranAsScript := len(result.Diagnostics) == 1; ranAsScript != isScript {
+					test.Errorf("a %q row ran as a script: %t, want %t", sourceType, ranAsScript, isScript)
+				}
+			})
+		}
+	}
 }
