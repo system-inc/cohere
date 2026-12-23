@@ -521,7 +521,9 @@ func TestClassLiteralPropertyStyleDiscriminatesOnCasesUpstreamDoesNotWrite(test 
 		configuration string
 		sourceText    string
 		wantCount     int
-		reason        string
+		// withheld is whether the finding stands with neither a fix nor a suggestion.
+		withheld bool
+		reason   string
 	}{
 		{
 			configuration: "",
@@ -623,6 +625,7 @@ func TestClassLiteralPropertyStyleDiscriminatesOnCasesUpstreamDoesNotWrite(test 
 			configuration: "",
 			sourceText:    "class C { @dec get x() { return 1; } }",
 			wantCount:     1,
+			withheld:      true,
 			reason:        "a decorated getter reports with no repair offered",
 		},
 		{
@@ -689,6 +692,9 @@ func TestClassLiteralPropertyStyleDiscriminatesOnCasesUpstreamDoesNotWrite(test 
 				}
 			}
 			rule_testing.ExpectFindings(test, result, wantIds...)
+			if testCase.withheld {
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+			}
 		})
 	}
 }

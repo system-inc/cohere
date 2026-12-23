@@ -583,15 +583,13 @@ func TestNoRestrictedTypesFires(test *testing.T) {
 						diagnostic.Message.Description)
 				}
 
-				wantFixes := 1
 				if want.wantNoFix {
-					wantFixes = 0
-				} else {
-					anyFixExpected = true
+					rule_testing.ExpectNoRewrite(test, result.Diagnostics[position:position+1])
+					continue
 				}
-				if len(diagnostic.Fixes) != wantFixes {
-					test.Fatalf("finding %d fixes: expected %d, got %d", position, wantFixes,
-						len(diagnostic.Fixes))
+				anyFixExpected = true
+				if len(diagnostic.Fixes) != 1 {
+					test.Fatalf("finding %d fixes: expected 1, got %d", position, len(diagnostic.Fixes))
 				}
 			}
 

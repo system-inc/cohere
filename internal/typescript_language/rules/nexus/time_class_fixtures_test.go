@@ -202,7 +202,7 @@ func runTimeClassCases(test *testing.T, subject rule.Rule[rule.NoOptions], cases
 					return
 				}
 				rule_testing.ExpectFindings(test, result, classCase.wantIds...)
-				expectNoRewrite(test, result.Diagnostics)
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			})
 		}
 	}

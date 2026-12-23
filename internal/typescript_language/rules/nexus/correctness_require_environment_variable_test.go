@@ -340,7 +340,7 @@ func TestCorrectnessRequireEnvironmentVariableReportsWithNoFix(test *testing.T) 
 				unfixedCase.subject,
 			)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantId)
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] != 1 {
 				test.Fatalf("want the note %q on the finding, got notes %v", unfixedCase.wantNote, result.Notes)
 			}
@@ -705,7 +705,7 @@ func TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObj
 		"writeEnvironmentVariables",
 		"writeEnvironmentVariables",
 	)
-	expectNoRewrite(test, result.Diagnostics)
+	rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 	if result.Notes["no fix: the file assigns process.env whole"] != 1 {
 		test.Errorf("want the note on the read once, got notes %v", result.Notes)
 	}
@@ -832,7 +832,7 @@ func TestCorrectnessRequireEnvironmentVariableDeclinesAVariableReadAgain(test *t
 				wantIds[index] = "repeatedEnvironmentVariable"
 			}
 			rule_testing.ExpectFindings(test, result, wantIds...)
-			expectNoRewrite(test, result.Diagnostics)
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 			if result.Notes["no fix: a variable read more than once in its scope"] != repeatedCase.wantReads {
 				test.Errorf("want the note on each of %d reads, got notes %v", repeatedCase.wantReads, result.Notes)
 			}

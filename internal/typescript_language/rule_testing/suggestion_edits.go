@@ -20,6 +20,28 @@ func expectEachSuggestionHasAnEdit(test *testing.T, diagnostics []rule.Diagnosti
 	}
 }
 
+// ExpectNoRewrite asserts that findings offer no rewrite at all, neither a fix nor a suggestion. A rule can write code
+// either way, so a test of what a rule leaves alone that looks at the fixes only still passes where the rule suggests
+// the rewrite it must not write.
+func ExpectNoRewrite(test *testing.T, findings []rule.Diagnostic) {
+	test.Helper()
+	for _, complaint := range rewritesOffered(findings) {
+		test.Error(complaint)
+	}
+}
+
+// rewritesOffered is a sentence for each finding that offers a fix or a suggestion, in order.
+func rewritesOffered(findings []rule.Diagnostic) []string {
+	var complaints []string
+	for index, finding := range findings {
+		if len(finding.Fixes) != 0 || len(finding.Suggestions) != 0 {
+			complaints = append(complaints, fmt.Sprintf("finding %d, %s, offers a rewrite: fixes %+v, suggestions %+v",
+				index, finding.Message.Id, finding.Fixes, finding.Suggestions))
+		}
+	}
+	return complaints
+}
+
 // suggestionsWithNoEdit is a sentence for each suggestion among diagnostics that carries no edit, in order.
 func suggestionsWithNoEdit(diagnostics []rule.Diagnostic) []string {
 	var complaints []string
