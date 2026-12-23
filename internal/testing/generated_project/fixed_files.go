@@ -155,9 +155,9 @@ const tallyGaugeText = `export class TallyGauge {
 
 const collectionsText = `type PlainType = string | number | boolean | bigint | symbol | null | undefined;
 
-type DeeperType = [never, 0, 1, 2, 3, 4];
+type DeeperType = [never, 0, 1, 2, 3, 4, 5, 6];
 
-export type PathOfType<Value, Depth extends number = 4> = Depth extends 0
+export type PathOfType<Value, Depth extends number = 6> = Depth extends 0
     ? never
     : Value extends PlainType | readonly unknown[]
       ? never
