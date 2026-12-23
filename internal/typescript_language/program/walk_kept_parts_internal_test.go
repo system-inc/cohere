@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -52,6 +53,11 @@ func TestOptionsAreSpelledWithoutTheRoot(test *testing.T) {
 	}
 	if here, there := spelled("/one/Tree"), spelled("/two/deeper/Copy"); here != there {
 		test.Errorf("a tree's options are spelled\n%s\nand its copy's\n%s", here, there)
+	}
+	anchor := PathAnchor{spelled: "/tmp/Link", resolved: "/private/tmp/Tree"}
+	linked, target := anchor.withoutRoot(`"/tmp/Link/source"`), anchor.withoutRoot(`"/private/tmp/Tree/source"`)
+	if linked == target || linked != `"root:source"` {
+		test.Errorf("a folder by its link is spelled %s and by its target %s, want two", linked, target)
 	}
 	if one, other := spelled("/one/Tree"), NewPathAnchor("/other").withoutRoot("\"/one/Tree/source\""); one == "" ||
 		other != "\"/one/Tree/source\"" {
@@ -122,5 +128,21 @@ func TestAnswersHoldOnlyWhereThePartsAre(test *testing.T) {
 	}
 	if !keys.answersHold("test/other", entry) {
 		test.Error("a rule that keeps no parts is held to answers")
+	}
+}
+
+// The settings a part rests on are the run's and every nested repository's.
+func TestEverySettingsHoldsANestedRepositorys(test *testing.T) {
+	test.Parallel()
+	settingsOf := func(own byte, nested byte) [sha256.Size]byte {
+		inner := &settings.Configuration{Root: "/project/libraries/inner"}
+		inner.KeepSettingsFingerprint([sha256.Size]byte{nested})
+		configuration := &settings.Configuration{Root: "/project"}
+		configuration.KeepSettingsFingerprint([sha256.Size]byte{own})
+		configuration.AttachNested([]settings.NestedRepository{{Directory: inner.Root, Configuration: inner}})
+		return everySettings(&Graph{LintConfiguration: configuration})
+	}
+	if settingsOf(1, 1) == settingsOf(2, 1) || settingsOf(1, 1) == settingsOf(1, 2) {
+		test.Error("a part holds under other settings than it was read under")
 	}
 }
