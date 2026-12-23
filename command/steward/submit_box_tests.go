@@ -14,6 +14,7 @@ import (
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 	"github.com/system-inc/steward-go/source/gotest"
 )
@@ -182,7 +183,7 @@ func (testing *submitBoxTests) rootReads(work string) ([]string, error) {
 	reads := map[string][]string{}
 	for _, packages := range logs {
 		for importPath, log := range packages {
-			directory, _ := ourDirectory(modules, importPath)
+			directory, _ := package_closure.OurDirectory(modules, importPath)
 			if testing.openGates && slices.ContainsFunc(whole_tree_readers.Readers,
 				func(reader whole_tree_readers.Reader) bool {
 					return reader.Gate != "" && reader.Directory == directory
@@ -196,7 +197,7 @@ func (testing *submitBoxTests) rootReads(work string) ([]string, error) {
 		return nil, errors.New("the tests ran and left no log")
 	}
 	return wholeTreeWalkersUnlisted(testing.tree, reads, nil, whole_tree_readers.Readers,
-		func(importPath string) (string, bool) { return ourDirectory(modules, importPath) }), nil
+		func(importPath string) (string, bool) { return package_closure.OurDirectory(modules, importPath) }), nil
 }
 
 // submitBoxTestsPassed is whether a run that ended with runError and said verdict passed: its exit and its events

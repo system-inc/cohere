@@ -499,6 +499,7 @@ func writeOverlay(root string, languageDirectory string, directory string) (stri
 	addedError := errors.Join(
 		write(filepath.Join(languageDirectory, "intermediate_representation", "recorded_reads_own_program.go"),
 			"own_program.go", []byte(ownProgramSource)),
+		plantEarly(root, write),
 		write(filepath.Join(root, "src", "go", "types", "recorded_reads_hearing.go"), "hearing.go",
 			[]byte(hearingSource)),
 		write(filepath.Join(root, "src", "runtime", "pprof", "recorded_reads_labels.go"), "labels.go",

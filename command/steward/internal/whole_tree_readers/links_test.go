@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -25,10 +26,16 @@ var (
 	linkFunctions = []string{"Symlink", "Link", "Symlinkat", "Linkat"}
 )
 
+// linkMethods are the names no value's method may be called by, whatever its type, which reading syntax alone can't
+// tell: os.Root's Symlink takes a target outside its root. Its Link can't leave the root, and os.CopyFS makes a link
+// only where the file system it copies holds one, which no tree of ours does.
+var linkMethods = []string{"Symlink", "Symlinkat", "Linkat"}
+
 // linkMakers is each reference in file to a function that makes a link on the file system (linkFunctions of
-// linkPackages), through whatever name file imports its package as, a call or a value alike, each as its position. A
-// dot import of a link package is one itself: its functions would be spelled bare, which reading syntax alone can't
-// tell from a function of the file's own, so it's refused outright rather than resolved.
+// linkPackages), through whatever name file imports its package as, a call or a value alike, and each to a method of
+// one of linkMethods' names on any value, each as its position. A dot import of a link package is one itself: its
+// functions would be spelled bare, which reading syntax alone can't tell from a function of the file's own, so it's
+// refused outright rather than resolved.
 func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 	names := map[string]bool{}
 	var found []string
@@ -52,10 +59,10 @@ func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 		if !isSelector {
 			return true
 		}
-		if receiver, isName := selector.X.(*ast.Ident); isName && names[receiver.Name] &&
-			slices.Contains(linkFunctions, selector.Sel.Name) {
-			found = append(found, fmt.Sprintf("%s: %s.%s", fileSet.Position(selector.Pos()), receiver.Name,
-				selector.Sel.Name))
+		receiver, isName := selector.X.(*ast.Ident)
+		isPackages := isName && names[receiver.Name] && slices.Contains(linkFunctions, selector.Sel.Name)
+		if isPackages || slices.Contains(linkMethods, selector.Sel.Name) {
+			found = append(found, fmt.Sprintf("%s: %s", fileSet.Position(selector.Pos()), types.ExprString(selector)))
 		}
 		return true
 	})
@@ -149,8 +156,9 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 }
 
 // The link finder sees each spelling of a link-making function and nothing else: a call through the package's own name
-// or a name of the file's own, unix's, one taken as a value, and a dot import of a link package, while a function of
-// the same name on another package, and a link-making name on a value that isn't the package, are not one.
+// or a name of the file's own, unix's, one taken as a value, a dot import of a link package, and a method that makes
+// one on any value, since a value may be an os.Root; and not a value's Link, which can't leave an os.Root, or a link's
+// reading.
 func TestTheLinkFinderSeesEachSpelling(test *testing.T) {
 	test.Parallel()
 	source := `package planted
@@ -163,7 +171,7 @@ import (
 	. "syscall"
 )
 
-func plant(value interface{ Symlink(string, string) error }) {
+func plant(value *os.Root) {
 	_ = os.Symlink("a", "b")
 	_ = files.Link("a", "b")
 	_ = unix.Linkat(0, "a", 0, "b", 0)
@@ -171,6 +179,8 @@ func plant(value interface{ Symlink(string, string) error }) {
 	_ = makes
 	_ = other.Symlink("a", "b")
 	_ = value.Symlink("a", "b")
+	_ = opened().Symlink("a", "b")
+	_ = value.Link("a", "b")
 	_ = os.Readlink
 	_ = Symlink
 }
@@ -182,7 +192,8 @@ func plant(value interface{ Symlink(string, string) error }) {
 	}
 	found := linkMakers(fileSet, file)
 	want := []string{"planted.go:8:2: a dot import of syscall", "planted.go:12:6: os.Symlink",
-		"planted.go:13:6: files.Link", "planted.go:14:6: unix.Linkat", "planted.go:15:11: os.Symlink"}
+		"planted.go:13:6: files.Link", "planted.go:14:6: unix.Linkat", "planted.go:15:11: os.Symlink",
+		"planted.go:17:6: other.Symlink", "planted.go:18:6: value.Symlink", "planted.go:19:6: opened().Symlink"}
 	if !slices.Equal(found, want) {
 		test.Errorf("found %q, want %q", found, want)
 	}

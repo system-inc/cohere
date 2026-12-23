@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -68,7 +68,7 @@ func (build testsBuild) holds(relative string) bool {
 	if build.directories[relative] {
 		return true
 	}
-	isSource := slices.ContainsFunc(append([]string{".go"}, whole_tree_readers.BuildSourceSuffixes...),
+	isSource := slices.ContainsFunc(append([]string{".go"}, package_closure.BuildSourceSuffixes...),
 		func(suffix string) bool { return strings.HasSuffix(relative, suffix) })
 	return isSource && build.directories[path.Dir(relative)] ||
 		slices.ContainsFunc(build.embedded, func(pattern string) bool {
@@ -146,7 +146,8 @@ func buildOfTests(root string) (testsBuild, error) {
 				if unquoteError != nil {
 					return testsBuild{}, unquoteError
 				}
-				if below, isOurs := ourDirectory(modules, importPath); isOurs && !build.directories[below] {
+				below, isOurs := package_closure.OurDirectory(modules, importPath)
+				if isOurs && !build.directories[below] {
 					build.directories[below] = true
 					reached = append(reached, below)
 				}

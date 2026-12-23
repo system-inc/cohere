@@ -13,10 +13,12 @@ const Gate = "COHERE_RECORDED_READS_TREE_TESTS"
 // whose calls reach coheresRoot, and none other.
 var Names = []string{
 	"TestEveryRuleIsHeardMakingAFinding",
+	"TestItsGoReadsNoPackageItsKeyLeavesOut",
 }
 
 // EnginePatterns are the packages of the engine's own that Names' child runs every rule over beside the rules'
-// fixtures, whose code reads more of other packages at once than a fixture does. steward's test of the reader's key
-// lists them too, since the child reads their files and those of each package they import.
+// fixtures, whose code reads more of other packages at once than a fixture does. This package is among them, and the
+// child is its test binary, so they are also every package the child is built from or loads outside the fixtures but
+// for what they import, and steward keys the reader by them (whole_tree_readers.Reader.GoChildPackages).
 var EnginePatterns = []string{"./internal/go_language/check/...", "./internal/go_language/build_reads/...",
 	"./internal/go_language/load/..."}

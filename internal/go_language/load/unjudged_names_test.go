@@ -38,7 +38,7 @@ var unjudgedFolder = map[string]string{
 
 // judgedControls are names load's walks act on, slash paths below the fixture's root, one for each pattern of its
 // NamesJudged (whole_tree_readers' NamesJudged, #83fbr26) the fixture can show acted on: a Go file, a file of each kind
-// go/build lists by name (whole_tree_readers.BuildSourceSuffixes), a go.mod, which makes its directory a module of its
+// go/build lists by name (package_closure.BuildSourceSuffixes), a go.mod, which makes its directory a module of its
 // own, the root's go.work, which makes the fixture a workspace, a vendor directory at the module's root, which the
 // lister doubts, and the modules.txt go reads in it, planted where the directory already is, the root's Cohere.ts,
 // whose go block adds a build, an ignore file, which leaves a package out of the census, and the module's go.sum and

@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"maps"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/packages"
+	"honnef.co/go/tools/config"
 
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/check"
@@ -34,6 +36,7 @@ type hearing struct {
 	// are, each package's whole once its tree has run.
 	lock     sync.Mutex
 	gathered map[*types.Package][]*collector
+	goReads  map[string]bool
 	report   report
 }
 
@@ -55,7 +58,7 @@ func runChild(requestPath string) error {
 	if decodeError := json.Unmarshal(encoded, &asked); decodeError != nil {
 		return fmt.Errorf("reading the request at %s: %w", requestPath, decodeError)
 	}
-	run := &hearing{rules: rules.All(), gathered: map[*types.Package][]*collector{},
+	run := &hearing{rules: rules.All(), gathered: map[*types.Package][]*collector{}, goReads: map[string]bool{},
 		report: report{IllTyped: map[string]int{}, Findings: map[string]int{}, Heard: map[string]int{},
 			Judged: judged{Asked: map[string]bool{}, Readers: map[string]bool{}}}}
 	heard, isInstrumented := newListener(run.keep)
@@ -76,6 +79,9 @@ func runChild(requestPath string) error {
 		}
 		run.report.Planted = planted
 	}
+	if above := configuredAbove(asked.Beneath); above != "" {
+		return fmt.Errorf("%s decides what rules find in the tree below it, and no key of the tree's holds it", above)
+	}
 	if len(asked.Trees) > 0 {
 		if optionError := run.configure(asked.Options); optionError != nil {
 			return optionError
@@ -83,12 +89,35 @@ func runChild(requestPath string) error {
 		run.hearTrees(asked.Trees)
 	}
 	run.report.Kept, run.report.Unjudged = heard.kept(), run.unjudged()
+	run.report.GoReads = slices.Sorted(maps.Keys(run.goReads))
 	run.report.Entered = maps.Clone(heard.entered)
 	written, encodeError := json.Marshal(run.report)
 	if encodeError != nil {
 		return encodeError
 	}
 	return os.WriteFile(asked.Report, written, 0o600)
+}
+
+// configuredAbove is the staticcheck.conf in a directory above root, which staticcheck's rules read for any package
+// below it, whether root is given by its real path or through a link, and empty when there is none or root is.
+func configuredAbove(root string) string {
+	if root == "" {
+		return ""
+	}
+	spelled := []string{root}
+	if real, resolveError := filepath.EvalSymlinks(root); resolveError == nil {
+		spelled = append(spelled, real)
+	}
+	for _, directory := range spelled {
+		for filepath.Dir(directory) != directory {
+			directory = filepath.Dir(directory)
+			configuration := filepath.Join(directory, config.ConfigName)
+			if _, statError := os.Lstat(configuration); statError == nil {
+				return configuration
+			}
+		}
+	}
+	return ""
 }
 
 // keep keeps gathered, to be counted and judged once its tree has run (hearTree).
@@ -202,6 +231,7 @@ func (run *hearing) hearTree(heardTree tree) error {
 	if len(loaded.Packages) == 0 {
 		return errors.New("it holds no package")
 	}
+	run.keepGoReads(loaded.Packages)
 	declaring := map[*types.Package]bool{}
 	for owner := range loaded.Reads {
 		if owner.Types != nil {
@@ -253,6 +283,24 @@ func (run *hearing) hearTree(heardTree tree) error {
 		run.report.Findings[name] += count
 	}
 	return nil
+}
+
+// keepGoReads keeps each file go names of roots and of every package they import: those a build reads, those it leaves
+// out and the module's go.mod.
+func (run *hearing) keepGoReads(roots []*packages.Package) {
+	run.lock.Lock()
+	defer run.lock.Unlock()
+	packages.Visit(roots, nil, func(visited *packages.Package) {
+		for _, files := range [][]string{visited.GoFiles, visited.OtherFiles, visited.EmbedFiles,
+			visited.IgnoredFiles} {
+			for _, file := range files {
+				run.goReads[file] = true
+			}
+		}
+		if visited.Module != nil && visited.Module.GoMod != "" {
+			run.goReads[visited.Module.GoMod] = true
+		}
+	})
 }
 
 // judge adds the judgment of owner's reads, those actions made held to a verdict on those recorded, to the report.

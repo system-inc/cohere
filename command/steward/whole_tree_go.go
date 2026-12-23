@@ -8,12 +8,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/package_closure"
 )
 
 // A whole tree reader that starts go (#a7n5308): guard's tests run go list and go build, so their key and their proof
@@ -196,24 +199,60 @@ var goChildModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
 
 // goChildReads is what a go a reader's test starts reads in the tree, which no test log shows, so a reader that starts
 // go is keyed and proven on it by construction rather than by its own patterns (#a7n5308): every file go/build matches
-// to a package, the .go files and whole_tree_readers.BuildSourceSuffixes' (go/build's list, a .syso among them), each
-// module file (goChildModuleFiles) and vendor/modules.txt, and every file below a package whose files or test files
-// embed, which is a superset of what its patterns embed. graph is the tree's packages as git holds them
-// (readImportGraph).
+// to a package, the .go files and package_closure.BuildSourceSuffixes' (go/build's list, a .syso among them), each
+// module file (isGoModuleFile), and every file below a package whose files or test files embed, which is a superset of
+// what its patterns embed. graph is the tree's packages as git holds them (readImportGraph).
 func goChildReads(graph importGraph) func(entryPath string) bool {
 	return func(entryPath string) bool {
-		base := path.Base(entryPath)
-		if strings.HasSuffix(base, ".go") || slices.Contains(whole_tree_readers.BuildSourceSuffixes, path.Ext(base)) ||
-			slices.Contains(goChildModuleFiles, base) || strings.HasSuffix("/"+entryPath, "/vendor/modules.txt") {
-			return true
-		}
-		for directory := path.Dir(entryPath); ; directory = path.Dir(directory) {
-			if graph.embeds[directory] || graph.testEmbeds[directory] {
-				return true
-			}
-			if directory == "." || directory == "/" {
-				return false
-			}
+		extension := path.Ext(entryPath)
+		return extension == ".go" || slices.Contains(package_closure.BuildSourceSuffixes, extension) ||
+			isGoModuleFile(entryPath) || package_closure.Below(graph.embeds, entryPath) ||
+			package_closure.Below(graph.testEmbeds, entryPath)
+	}
+}
+
+// goChildReadsOf is every, what any go child reads (goChildReads), narrowed for a reader that names the packages its go
+// child starts from (whole_tree_readers.Reader.GoChildPackages, #xc18hvv) to the files of those and of each package of
+// ours they import (package_closure.Closure.Holds), beside every module file, which go reads whichever packages it
+// lists. They are read from the tree copied at tree, whose paths listing holds and which is its `HEAD` alone wherever a
+// key is read (wholeTreeStage.plan). Nil every, a tree whose packages couldn't be read, stays nil.
+//
+// Each path is held as a case-insensitive volume finds it, macOS's default, where go asks for go.mod and reads Go.mod:
+// a module file, a package's file or one the reader judges, however its letters are cased. A tree that holds a symbolic
+// link is refused, since a read through one is of a file the key would hold by the link's name alone.
+func goChildReadsOf(reader whole_tree_readers.Reader, tree string, listing *treeListing,
+	every func(entryPath string) bool) (func(entryPath string) bool, error) {
+	if len(reader.GoChildPackages) == 0 || every == nil {
+		return every, nil
+	}
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.modes)) {
+		if listing.modes[entryPath] == git_tree.ModeSymbolicLink {
+			return nil, fmt.Errorf("it names the packages its go child starts from, and the tree holds a symbolic "+
+				"link, %s, whose target its key wouldn't hold", entryPath)
 		}
 	}
+	for _, pattern := range reader.Judges {
+		if pattern != strings.ToLower(pattern) {
+			return nil, fmt.Errorf("it judges %q, a pattern with a capital, which no path matches once its letters "+
+				"are folded", pattern)
+		}
+	}
+	closure, readError := package_closure.Read(os.DirFS(tree), reader.GoChildPackages)
+	if readError != nil {
+		return nil, fmt.Errorf("the packages its go child starts from: %w", readError)
+	}
+	return func(entryPath string) bool {
+		if closure.Holds(entryPath) || isGoModuleFile(strings.ToLower(entryPath)) {
+			return true
+		}
+		_, isJudged := reader.JudgedBy(strings.ToLower(entryPath))
+		return isJudged
+	}, nil
+}
+
+// isGoModuleFile reports whether entryPath is a file go resolves a build through (goChildModuleFiles, and a vendored
+// build's modules.txt), wherever it lies.
+func isGoModuleFile(entryPath string) bool {
+	return slices.Contains(goChildModuleFiles, path.Base(entryPath)) ||
+		strings.HasSuffix("/"+entryPath, "/vendor/modules.txt")
 }

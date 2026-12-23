@@ -51,7 +51,7 @@ type wholeTreeOutside struct {
 	verdicts        string
 	verdictsPending string
 	verdictsBinary  string
-	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
+	// childReads is what the reader's go child reads in the tree (goChildReadsOf), which its key holds by construction,
 	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
 	childReads func(entryPath string) bool
 	// resolutions resolves each path the proof compares once, for the one log being read (wholeTreeReadsOutside),

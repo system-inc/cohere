@@ -6,6 +6,9 @@ type request struct {
 	Planted bool
 	Trees   []tree
 
+	// Beneath, when set, is cohere's root, above which no staticcheck.conf may lie (configuredAbove).
+	Beneath string
+
 	// PastRecorder has pastRecorder, a rule that reads what no recorder keeps, run beside the others.
 	PastRecorder bool
 
@@ -52,6 +55,13 @@ type report struct {
 	// that had reads heard as its own and no tree judged, with who made them.
 	Kept     int
 	Unjudged []string
+
+	// GoReads are the files go names of the packages the trees loaded, each package's own and its go.mod, whichever of
+	// go and the child read them, by absolute path.
+	GoReads []string
+
+	// ChildReads is go's test log of what the child itself read, a line a read, which the parent fills in.
+	ChildReads []string `json:"-"`
 
 	// Failures are each tree that could not be loaded or run or holds no package, each rule that didn't finish on a
 	// package that type-checks, and each package whose own type check wasn't heard, and why.
