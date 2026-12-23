@@ -201,6 +201,14 @@ func TestACopyQuestionWithNoAnswerIsNeverHeld(test *testing.T) {
 	if asked, digest := askEveryCopyQuestion(answers).kept(); len(asked) == 0 || digest != [sha256.Size]byte{} {
 		test.Errorf("a list with a question unanswered kept %d bytes and the digest %x", len(asked), digest)
 	}
+	alone, among := newCopyQuestions(answers, true), askEveryCopyQuestion(newWrittenCopyAnswers())
+	for name, questions := range map[string]*copyQuestions{"alone": alone, "among others": among} {
+		questions.cannotKeep()
+		asked, digest := questions.kept()
+		if len(asked) == 0 || digest != [sha256.Size]byte{} {
+			test.Errorf("what no question asks for, %s, kept %d bytes and the digest %x", name, len(asked), digest)
+		}
+	}
 }
 
 // TestDamagedCopyQuestionsAreNotAnswered cuts a list's bytes at every length, adds one more, and changes each byte to
