@@ -226,9 +226,7 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 	// Symbol identity ties the chain's root to a parameter through shadowing, and says where each
 	// written property and each mutating method is declared.
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachContents,
-	TypeReachReason: "a note names a contract's parameter as the file that declares it writes it, with the comment " +
-		"before it",
+	TypeReach:        rule.TypeReachShapes,
 
 	// Whether `Record` and its kin and the mutating methods are the default library's, through
 	// type_checking.
@@ -344,7 +342,11 @@ func correctnessNoCallerDataMutationCheckTarget(
 		ruleContext.Note(accessor)
 		return
 	}
-	if marked, isProcessState := correctnessNoCallerDataMutationProcessStateOf(markers, parameter); isProcessState {
+	if marked, isProcessState := correctnessNoCallerDataMutationProcessStateOf(
+		ruleContext,
+		markers,
+		parameter,
+	); isProcessState {
 		ruleContext.Note(marked)
 		return
 	}
@@ -393,7 +395,11 @@ func correctnessNoCallerDataMutationCheckCall(
 	if receiver.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, receiver) {
 		return
 	}
-	if marked, isProcessState := correctnessNoCallerDataMutationProcessStateOf(markers, parameter); isProcessState {
+	if marked, isProcessState := correctnessNoCallerDataMutationProcessStateOf(
+		ruleContext,
+		markers,
+		parameter,
+	); isProcessState {
 		ruleContext.Note(marked)
 		return
 	}
@@ -1007,6 +1013,7 @@ func correctnessNoCallerDataMutationIsWriter(ruleContext rule.Context, name *ast
 // was declared through, and the file declaring it, so --coverage can say which type exempted how many
 // writes.
 func correctnessNoCallerDataMutationProcessStateOf(
+	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	parameter *ast.Symbol,
 ) (string, bool) {
@@ -1021,9 +1028,9 @@ func correctnessNoCallerDataMutationProcessStateOf(
 	if through != nil {
 		return through.Name().Text() + " in " + ast.GetSourceFileOfNode(through).FileName().AsString(), true
 	}
-	file := ast.GetSourceFileOfNode(declaration)
-	annotation := text.TrimWhitespace(file.Text()[declaration.Type().Pos():declaration.Type().End()])
-	return annotation + " in " + file.FileName().AsString(), true
+	// The parameter is one of the function judged, so its annotation is written in the judged file.
+	annotated := ruleContext.SourceFile.Text()[declaration.Type().Pos():declaration.Type().End()]
+	return text.TrimWhitespace(annotated) + " in " + ruleContext.SourceFile.FileName().AsString(), true
 }
 
 // correctnessNoCallerDataMutationInstalledAccessorOf says whether a written access assigns a property
@@ -1143,8 +1150,7 @@ func correctnessNoCallerDataMutationOutParameterOf(
 		}
 		if marked, _ := markers.Annotates(parameters[position].Type(), type_checking.MutatedMarker); marked {
 			file := ast.GetSourceFileOfNode(contract)
-			written := parameters[position].Name()
-			named := text.TrimWhitespace(file.Text()[written.Pos():written.End()])
+			named := rule.TokenSpelling(parameters[position].Name())
 			return correctnessNoCallerDataMutationContractKey(contract, named, file), true
 		}
 	}

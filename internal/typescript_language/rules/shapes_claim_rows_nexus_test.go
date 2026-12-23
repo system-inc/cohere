@@ -2,6 +2,20 @@ package rules
 
 // nexusShapesClaimRows are the nexus plugin's rows.
 var nexusShapesClaimRows = []shapesClaimRow{
+	// A caller's array is changed by the library's own `push`, and another type's `push` is that type's to answer for.
+	{
+		rule: "nexus/correctness-no-caller-data-mutation",
+		files: map[string]string{
+			"Orders.ts": "export const shop = 'corner';\n// Every order placed.\nexport type OrdersType = number[];\n",
+			"Caller.ts": "import type { OrdersType } from './Orders';\n" +
+				"export function place(orders: OrdersType): void {\n\torders.push(1);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Orders.ts": "export const shop = 'corner';\nexport interface OrdersType {\n" +
+				"\tpush(order: number): void;\n}\n",
+		},
+	},
 	// A module enters an environment by a call at its top level, read in the module's own file.
 	{
 		rule: "nexus/correctness-no-enter-module-outside-entry",

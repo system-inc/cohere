@@ -107,6 +107,7 @@ func compilerFindingsFor(ruleContext rule.Context, node *ast.Node) compilerFindi
 	if node == nil || ruleContext.TypeChecker == nil {
 		return compilerFindings{}
 	}
+	requireOwnFile(ruleContext, node)
 	key := compilerBailoutsCacheKeyPrefix + cacheKeyFor(node)
 	return rule.Cached(ruleContext.FileCache, key, func() compilerFindings {
 		return findCompilerFindings(node, ruleContext.TypeChecker, comments.ForFile(ruleContext))

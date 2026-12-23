@@ -32,6 +32,22 @@ const typedJavaScriptTsconfig = `{
 
 // typescriptShapesClaimRows are the TypeScript plugin's rows.
 var typescriptShapesClaimRows = []shapesClaimRow{
+	// `includes` stands in for `indexOf` only where the type that declares both gives them the same parameters.
+	{
+		rule: "@typescript-eslint/prefer-includes",
+		files: map[string]string{
+			"tsconfig.json": scriptsTsconfig,
+			"List.ts": "export const shop = 'corner';\n// The orders placed.\nexport interface ListInterface {\n" +
+				"\tindexOf(/* which */ order: string): number;\n\tincludes(order: string): boolean;\n}\n",
+			"Caller.ts": "import type { ListInterface } from './List';\n" +
+				"export const isHeld = (list: ListInterface): boolean => list.indexOf('a') !== -1;\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"List.ts": "export const shop = 'corner';\nexport interface ListInterface {\n" +
+				"\tindexOf(order: string): number;\n\tincludes(order: number): boolean;\n}\n",
+		},
+	},
 	// A name shadows a global the library declares, and any file can bring in more of the library.
 	{
 		rule: "@typescript-eslint/no-shadow",

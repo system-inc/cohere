@@ -72,6 +72,7 @@ func ForFunction(ruleContext rule.Context, node *ast.Node) *Function {
 	if ruleContext.TypeChecker == nil {
 		return nil
 	}
+	requireOwnFile(ruleContext, node)
 	return rule.Cached(ruleContext.FileCache, cacheKeyFor(node), func() *Function {
 		lowered := Lower(node, ruleContext.TypeChecker)
 		if lowered == nil {
@@ -179,6 +180,7 @@ func ForFunctionWithoutManualMemoization(ruleContext rule.Context, node *ast.Nod
 	if node == nil || ruleContext.TypeChecker == nil {
 		return nil
 	}
+	requireOwnFile(ruleContext, node)
 	// A function with no memo call anywhere in its text lowers to a graph the erasure cannot
 	// change, so it shares the entry every other rule already paid for. This is the whole
 	// optimisation and it is worth stating why it is safe rather than merely fast:

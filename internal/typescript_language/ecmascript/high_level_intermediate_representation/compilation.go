@@ -150,6 +150,7 @@ func CompilationOfRoot(ruleContext rule.Context, program rule.Program, root *ast
 		return undecidedCompilation(root, "the file has no type checker, which the port reads every function "+
 			"through", core.TextRange{})
 	}
+	requireOwnFile(ruleContext, root)
 	return rule.Cached(ruleContext.FileCache, compilationCacheKeyPrefix+cacheKeyFor(root), func() CompilationVerdict {
 		return compileRoot(ruleContext, program, root)
 	})

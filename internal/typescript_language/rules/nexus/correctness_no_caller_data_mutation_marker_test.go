@@ -294,3 +294,38 @@ func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *tes
 		test.Errorf("want 5 writes counted under their decorator, got notes %v", result.Notes)
 	}
 }
+
+// The note a marked parameter's exemption is counted under names the parameter as its contract does, by the name alone:
+// not its type or default, and no comment beside it, which a rule on shapes has no key for.
+func TestCorrectnessNoCallerDataMutationNamesAContractsParameterAlone(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
+		"/repository/source/Contract.ts": strings.Join([]string{
+			"import type { MutatedType } from './Markers';",
+			"export interface JobInterface { status: string; label: string }",
+			"export abstract class JobBase {",
+			"    run(/* which */ { status, /* its label */ label = `job-${status}` }: MutatedType<JobInterface>): void {}",
+			"    // Ran by the night's queue.",
+			"}",
+			"",
+		}, "\n"),
+		correctnessNoCallerDataMutationFile: strings.Join([]string{
+			"import { JobBase, type JobInterface } from './Contract';",
+			"export class Job extends JobBase {",
+			"    override run(job: JobInterface): void { job.status = 'done'; }",
+			"}",
+			"",
+		}, "\n"),
+	}), correctnessNoCallerDataMutationFile)
+	want := "JobBase.run({ status , label = `job-${ status }` }) in "
+	named := 0
+	for note, count := range result.Notes {
+		if strings.Contains(note, want) {
+			named += count
+		}
+	}
+	if named != 1 {
+		test.Errorf("want one write counted under %q, got notes %v", want, result.Notes)
+	}
+}
