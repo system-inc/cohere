@@ -16,7 +16,10 @@ const longestLine = 120
 // imported is the names a file imports, by the path of the file each is from.
 type imported map[string][]string
 
-// add imports name from path, once, typeMark before a name that is a type.
+// namespaceMark goes before the one name everything a file exports is imported under.
+const namespaceMark = "* as "
+
+// add imports name from path, once, typeMark before a name that is a type and namespaceMark before a namespace.
 func (names imported) add(path string, name string) {
 	if !slices.Contains(names[path], name) {
 		names[path] = append(names[path], name)
@@ -27,7 +30,18 @@ func (names imported) add(path string, name string) {
 func (names imported) text() string {
 	var written strings.Builder
 	for _, path := range slices.Sorted(maps.Keys(names)) {
-		sorted := slices.SortedFunc(slices.Values(names[path]), func(one string, other string) int {
+		var named []string
+		for _, name := range names[path] {
+			if strings.HasPrefix(name, namespaceMark) {
+				written.WriteString("import " + name + " from '@project/" + path + "';\n")
+				continue
+			}
+			named = append(named, name)
+		}
+		if len(named) == 0 {
+			continue
+		}
+		sorted := slices.SortedFunc(slices.Values(named), func(one string, other string) int {
 			return strings.Compare(strings.ToLower(strings.TrimPrefix(one, typeMark)),
 				strings.ToLower(strings.TrimPrefix(other, typeMark)))
 		})

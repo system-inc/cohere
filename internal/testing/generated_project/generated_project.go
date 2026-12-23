@@ -97,7 +97,8 @@ type Extras struct {
 	Walked bool
 	// Patterns has every module declare a component as ordinary code writes one: its props taken apart in its
 	// parameter with a rest it spreads, what two hooks and a helper return taken apart by `const` patterns, and a few
-	// members read by a written key. Every module is a .tsx then.
+	// members read by a written key. One in ten takes a function out of another module's namespace by a pattern.
+	// Every module is a .tsx then.
 	Patterns bool
 }
 

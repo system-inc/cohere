@@ -70,6 +70,10 @@ var classParts = map[classKind]string{
 // modulesInArea is how many modules share a folder.
 const modulesInArea = 25
 
+// modulesPerNamespace is how many modules with patterns there are to each one that takes a function out of another
+// module's namespace by a pattern.
+const modulesPerNamespace = 10
+
 // module is one numbered module: where it stands in the project and what is in it.
 type module struct {
 	number  int
@@ -176,6 +180,12 @@ func (one *module) text(parts map[string]string) string {
 			panel += "Panel"
 		}
 		write("patterns", "PANEL", panel)
+		if one.number%modulesPerNamespace == 0 && len(one.imports) != 0 {
+			other := one.imports[0]
+			names.add(other.importPath(), namespaceMark+"Parts")
+			names.add(other.importPath(), typeMark+other.name()+"PanelProperties")
+			write("namespace", "OTHER", other.name())
+		}
 	}
 	if one.recursive {
 		write("recursive")
