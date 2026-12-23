@@ -4596,37 +4596,7 @@
             "origin": "own",
             "category": "adamic",
             "typeAware": true,
-            "messageIds": ["prototypeAccessor", "prototypeMethod"],
-            "sets": [
-                {
-                    "set": "cohere:adamic",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:next",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:react",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:system-inc/base",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:tailwind",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:typescript",
-                    "severity": "error"
-                }
-            ]
+            "messageIds": ["prototypeAccessor", "prototypeMethod"]
         },
         {
             "name": "adamic/no-type-predicate",

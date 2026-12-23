@@ -30,7 +30,7 @@
         "adamic/no-mark-construction": "error",
         "adamic/no-optional-widening": "error",
         "adamic/no-private-state-clone": "error",
-        "adamic/no-prototype-member-copy": "error",
+        "adamic/no-prototype-member-copy": "off",
         "adamic/no-type-predicate": "error",
         "adamic/no-unchecked-cast": "error",
         "adamic/no-value-class-key": "error",
@@ -38,5 +38,8 @@
         "adamic/nominal-class": "error",
         "adamic/single-spread": "error",
         "adamic/union-write": "error"
+    },
+    "reasons": {
+        "adamic/no-prototype-member-copy": "Off while #pfkn5cr decides what takes its place: it reports good code, copies that lose nothing. Name it in your Cohere.ts to have it on."
     }
 }

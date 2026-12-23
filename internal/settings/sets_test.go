@@ -97,6 +97,45 @@ func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 	}
 }
 
+// adamic/no-prototype-member-copy is off in every set cohere carries while #pfkn5cr decides what takes its place:
+// cohere:adamic holds it off and says why, every set over it follows, and cohere:style never names it. A project that
+// turns it on by name over any set has it on.
+func TestThePrototypeMemberCopyRuleIsOffInEverySetAndOnByName(test *testing.T) {
+	test.Parallel()
+	const rule = "adamic/no-prototype-member-copy"
+	names, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
+	for _, name := range names {
+		directory := writeConfigs(
+			test,
+			map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`)},
+		)
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
+		setting, configured := loaded.Rules[rule]
+		if configured != (name != settings_file.SetPrefix+"style") || setting.Severity != SeverityOff {
+			test.Errorf("%s gives %s %+v (configured %t), want it off, and unnamed in cohere:style alone", name, rule,
+				setting, configured)
+		}
+		// A project under our tiers says why it sets a rule differently from its set.
+		departures := ""
+		if configured {
+			departures = `, "departures": {"` + rule + `": "This project wants it now."}`
+			if reason, found := loaded.OffReasonFor(rule); !found || !strings.Contains(reason.Reason, "#pfkn5cr") {
+				test.Errorf("%s says %s is off because %q, want the task that decides what takes its place", name,
+					rule, reason.Reason)
+			}
+		}
+		byName := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends": "` + name + `", "rules": {"` + rule + `": "error"}` + departures + `}`)})
+		if turnedOn := loadOrFail(test, filepath.Join(byName, "Cohere.ts")).Rules[rule]; turnedOn.Severity !=
+			SeverityError {
+			test.Errorf("a project that turns %s on over %s has it %+v, want error", rule, name, turnedOn)
+		}
+	}
+}
+
 // cohere:style and the cohere:system-inc/ tiers each resolve to their own set (#qnjvzh3). The lookup
 // is exact after the cohere: prefix, so no set name reaches another that it begins like.
 func TestCohereStyleAndTheSystemIncTiersResolveToThemselves(test *testing.T) {

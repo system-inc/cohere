@@ -1,7 +1,7 @@
 [
     {
         "name": "cohere:adamic",
-        "rulesOn": 46,
+        "rulesOn": 45,
         "rules": {
             "error": [
                 "@typescript-eslint/ban-ts-comment",
@@ -26,7 +26,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -52,7 +51,8 @@
                 "no-this-before-super",
                 "no-unsafe-negation",
                 "no-with"
-            ]
+            ],
+            "off": ["adamic/no-prototype-member-copy"]
         },
         "options": {
             "@typescript-eslint/ban-ts-comment": [
@@ -70,7 +70,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 327,
+        "rulesOn": 326,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -197,7 +197,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -411,6 +410,7 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
+                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
@@ -597,7 +597,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 395,
+        "rulesOn": 394,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -702,7 +702,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -1006,6 +1005,7 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
+                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
@@ -1447,7 +1447,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 368,
+        "rulesOn": 367,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1552,7 +1552,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -1851,6 +1850,7 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
+                "adamic/no-prototype-member-copy",
                 "better-tailwindcss/enforce-canonical-classes",
                 "better-tailwindcss/enforce-consistent-class-order",
                 "better-tailwindcss/enforce-consistent-important-position",
@@ -2197,7 +2197,7 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 460,
+        "rulesOn": 459,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2266,7 +2266,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 213,
+            "written": 212,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2372,7 +2372,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 212,
+            "written": 211,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2469,7 +2469,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 371,
+        "rulesOn": 370,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2574,7 +2574,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -2854,6 +2853,7 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
+                "adamic/no-prototype-member-copy",
                 "base/boundary-no-module-worker-import",
                 "base/consistency-no-bare-throw",
                 "base/consistency-no-console",
@@ -3188,7 +3188,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 198,
+            "written": 197,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -3243,7 +3243,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 316,
+        "rulesOn": 315,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3348,7 +3348,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -3573,6 +3572,7 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
+                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
@@ -3758,7 +3758,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 304,
+        "rulesOn": 303,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3863,7 +3863,6 @@
                 "adamic/no-mark-construction",
                 "adamic/no-optional-widening",
                 "adamic/no-private-state-clone",
-                "adamic/no-prototype-member-copy",
                 "adamic/no-type-predicate",
                 "adamic/no-unchecked-cast",
                 "adamic/no-value-class-key",
@@ -4076,6 +4075,7 @@
                 "@typescript-eslint/non-nullable-type-assertion-style",
                 "@typescript-eslint/prefer-enum-initializers",
                 "@typescript-eslint/prefer-literal-enum-member",
+                "adamic/no-prototype-member-copy",
                 "complexity",
                 "consistent-return",
                 "default-case",
