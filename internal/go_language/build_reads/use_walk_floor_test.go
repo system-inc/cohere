@@ -31,7 +31,8 @@ const floorDependency = "package dependency\n\n" +
 	"func InterfaceEmbedded() interface {\n\tShape\n\tClose()\n} {\n\treturn nil\n}\n\n" +
 	"type Parts []Part\n\ntype Pointers []*Part\n\ntype Shapes []Shape\n\n" +
 	"func Each[Values ~[]Element, Element any](values Values) {}\n\n" +
-	"type Small interface{ ~int }\n\ntype Limited[Element Small] struct{}\n\ntype Few[Element Small] = []Element\n\n" +
+	"type Small interface{ ~int }\n\ntype Bound interface{ Small }\n\n" +
+	"type Limited[Element Small] struct{}\n\ntype Few[Element Small] = []Element\n\n" +
 	"type Handler func()\n\ntype Handlers []Handler\n\nfunc Queue() chan<- Handler { return nil }\n"
 
 // floorUsers are users of floorDependency by what each does, each with every use of dependency it must record and no
@@ -136,6 +137,17 @@ func TestARangeRecordsWhatItHandsItsVariables(test *testing.T) {
 				"\"\n\nvar held any\n\nfunc use() {\n\tfor "+ranged.clause+" {\n\t}\n}\n"), ranged.want)
 		})
 	}
+}
+
+// A constraint of the package's own is entered where a type parameter names it, so what it holds of another package is
+// read whole, as a constraint written in place is: Own is declared as a Bound, so it holds the Small that Bound's
+// declaration names and nothing of the package's does.
+func TestAConstraintOfThePackagesOwnIsReadWhole(test *testing.T) {
+	test.Parallel()
+
+	requireUses(test, readsOver(test, floorDependency, "package user\n\nimport \""+unplacedDependency+"\"\n\n"+
+		"type Own dependency.Bound\n\nfunc use[Value Own](Value) {}\n"),
+		[]string{"Bound Declared", "Bound Name", "Small Whole"})
 }
 
 // requireUses fails the test unless collected holds the uses want names, each an object and its kind, and no other.
