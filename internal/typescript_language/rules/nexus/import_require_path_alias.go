@@ -230,6 +230,12 @@ func importRequirePathAliasFingerprint(
 // several projects benefits from one spelling everywhere, so a path copied out of it lands correctly
 // wherever it is pasted.
 //
+// Raw JSON's home, nexus's `NativeJson`, may be imported by a relative path of any depth, strict roots included, by a
+// file that imports no value through an alias (importsValueThroughAlias). Node loads such a file before the loader that
+// resolves aliases, so the alias this rule would write can't be found there. The home is the file the program's `paths`
+// map its name to, never a name in the import. In a file that does import through an alias the loader is there, so the
+// import is reported as any other is, and nexus/correctness-no-raw-json then judges the alias it became.
+//
 // A path holding an `internal` segment is exempt, and the reason is worth keeping: boundary-no-
 // internal-import rejects an aliased path into an internal directory outright, because it wants a
 // relative path to prove the importer is a neighbour. Reporting here would ask for the thing that
@@ -239,11 +245,13 @@ func importRequirePathAliasFingerprint(
 // resolves by construction; one written in Aliases is exactly as right as the list it came from.
 var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 	Name: "nexus/import-require-path-alias",
-	// The tsconfig's `paths` and the directory they resolve against, read only when
-	// aliasesFromTsconfigPaths asks for them.
-	ProgramReads: rule.ReadsCompilerOptions,
+	// The tsconfig's `paths` and the directory they resolve against say where the aliases and raw JSON's home are, and
+	// how this file's own imports resolved says whether one reached that home and whether one went through an alias. A
+	// home that appears or goes changes what an import of it resolves to, so no other file is looked up.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution,
 	// A file's verdict measures paths from repositoryRoot, which no other part of the key holds.
 	ProgramFingerprint: importRequirePathAliasFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ImportRequirePathAliasOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -296,6 +304,16 @@ var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 			return nil
 		}
 
+		// Whether a specifier imports raw JSON's home from a file our loader may not be there for yet.
+		var homePaths []string
+		if ruleContext.Program != nil {
+			homePaths = nativeJsonPaths(ruleContext.Program)
+		}
+		mayReachHomeByPath := func(specifierNode *ast.Node) bool {
+			return importsNativeJson(ruleContext.Program, ruleContext.SourceFile, homePaths, specifierNode) &&
+				!importsValueThroughAlias(ruleContext.Program, ruleContext.SourceFile)
+		}
+
 		check := func(node *ast.Node, specifierNode *ast.Node, importPath string) {
 			if !strings.HasPrefix(importPath, ".") {
 				return
@@ -315,6 +333,10 @@ var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 
 			suggestion, hasAlias := aliasForPath(aliases, repositoryPath)
 			if !hasAlias {
+				return
+			}
+			// Our loader may not be there yet to find the home by its alias; see the rule comment above.
+			if mayReachHomeByPath(specifierNode) {
 				return
 			}
 
