@@ -49,8 +49,10 @@ struct EmptyCountTests {
             )
         }
 
-        /* One `--no-fix` run with the given phase flags: the lines of the rule's findings, the lint record's crashes, and whether the run was complete. */
-        func run(_ flags: [String] = []) async throws -> (lines: [Int], crashes: Int, complete: Bool, build: String) {
+        /* One `--no-fix` run with the given phase flags: the lines of the rule's findings, the lint record's crashes and files not judged, and whether the run was complete. */
+        func run(
+            _ flags: [String] = []
+        ) async throws -> (lines: [Int], crashes: Int, notJudged: Int, complete: Bool, build: String) {
             let options = try CommandOptions.parse(
                 ["--contract", "\(ProgramVersion.contract)", "--root", root.path, "--no-fix"] + flags,
                 workingDirectory: root,
@@ -60,6 +62,7 @@ struct EmptyCountTests {
             _ = try await Pipeline(options: options, writer: writer, workingDirectory: root).run()
             var lines: [Int] = []
             var crashes = 0
+            var notJudged = 0
             var complete = false
             var build = ""
             for line in stream.split(separator: UInt8(ascii: "\n")) {
@@ -69,6 +72,7 @@ struct EmptyCountTests {
                         lines.append(record["line"] as? Int ?? 0)
                     case "lint":
                         crashes = (record["crashes"] as? [Any])?.count ?? 0
+                        notJudged = (record["notJudged"] as? [Any])?.count ?? 0
                     case "summary":
                         complete = record["complete"] as? Bool ?? false
                     case "types":
@@ -77,7 +81,7 @@ struct EmptyCountTests {
                         break
                 }
             }
-            return (lines, crashes, complete, build)
+            return (lines, crashes, notJudged, complete, build)
         }
     }
 
@@ -182,7 +186,7 @@ struct EmptyCountTests {
 
     /*
      Lint alone on a package never built, whose build fails before compiling (a dependency `--no-fix` cannot
-     resolve): no index, no recorded compile, so the file is unchecked and the run says so.
+     resolve): no index, no recorded compile, so the typed rules do not judge the file and the run says so.
      */
     @Test func aFileNoSourceDescribesIsUncheckedNotClean() async throws {
         let package = try Package(source: Self.source)
@@ -194,7 +198,8 @@ struct EmptyCountTests {
         )
         let run = try await package.run(["--lint"])
         #expect(run.lines.isEmpty)
-        #expect(run.crashes == 1)
+        #expect(run.crashes == 0, "the check failed, and nothing of ours did")
+        #expect(run.notJudged == 1)
         #expect(!run.complete)
     }
 

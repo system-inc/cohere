@@ -214,7 +214,8 @@ struct PipelineControlTests {
 
     /*
      A `--lint` run whose build fails before compiling still lints: the rules that need no build judge the file, and
-     the file the typed rules cannot judge says the build is why, in the build's own words. Never a thrown run.
+     the file the typed rules cannot judge is said not judged, since that build failed, in its own words. Nothing of
+     ours failed on the file, so it is no crash. Never a thrown run.
      */
     @Test func aLintRunWhoseBuildFailsStillLintsAndSaysWhy() async throws {
         let source = Self.cleanSource.replacingOccurrences(
@@ -223,20 +224,13 @@ struct PipelineControlTests {
                 "        value * 2\n    }\n\n    func hasNone(_ items: [Int]) -> Bool {\n        items.count == 0\n    }\n",
         )
         let run = try await Self.run(source: source, manifest: Self.unresolvableManifest, arguments: ["--lint"])
-        let crashes = (run.of("lint").first?["crashes"] as? [[String: Any]] ?? []).map { $0["error"] as? String ?? "" }
-        #expect(crashes.count == 1)
-        #expect(
-            crashes.first?.hasPrefix(
-                "the index does not describe it as it stands, and no check or build kept how to compile it, since the check this run made for the typed rules failed: the check of"
-            ) == true,
-            "\(crashes)",
-        )
-        #expect(
-            crashes.first?.hasSuffix(
-                "so the rules that read what its names resolve to could not judge it (cohere-swift/empty-count, cohere-swift/redundant-type-annotation); every other rule ran on it"
-            ) == true,
-            "\(crashes)",
-        )
+        let lint = try #require(run.of("lint").first)
+        #expect((lint["crashes"] as? [Any])?.isEmpty == true, "\(lint)")
+        let notJudged = lint["notJudged"] as? [[String: String]] ?? []
+        #expect(notJudged.compactMap { $0["file"] }.map { $0.hasSuffix("/Control.swift") } == [true], "\(notJudged)")
+        let reason = notJudged.first?["reason"] ?? ""
+        #expect(reason.hasPrefix("the check they need failed: the check of "), "\(reason)")
+        #expect(!reason.contains("\n") && !reason.contains("Control.swift"), "\(reason)")
         #expect(run.of("lint").first?["rulesRun"] as? Int ?? 0 > 0)
         #expect(run.of("summary").first?["complete"] as? Bool == false)
     }

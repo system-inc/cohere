@@ -375,6 +375,7 @@ func uncheckedMarkers(summary runSummary) []string {
 	if gaps.CrashedFiles > 0 {
 		markers = append(markers, "⚠ "+counted(gaps.CrashedFiles, "file crashed", "files crashed"))
 	}
+	markers = append(markers, contractFileMarkers(gaps.NotJudged, "not judged by the typed rules")...)
 	// A finding a rule made that no record and no reason holds, which nobody would otherwise see (#p34jyy2).
 	for _, segment := range findingsLostSegments(gaps.FindingsUnaccounted) {
 		markers = append(markers, "⚠ "+segment)
@@ -421,7 +422,7 @@ func uncheckedMarkers(summary runSummary) []string {
 		markers = append(markers, "⚠ "+
 			counted(gaps.AdamicIgnored, ".a file git ignores, not formatted", ".a files git ignores, not formatted"))
 	}
-	markers = append(markers, uncheckedContractFileMarkers(gaps.Unchecked)...)
+	markers = append(markers, contractFileMarkers(gaps.Unchecked, "not checked")...)
 	if len(gaps.NotWritten) > 0 {
 		markers = append(markers, "⚠ not written: "+counted(len(gaps.NotWritten),
 			"file reached through a link outside the root", "files reached through a link outside the root"))
@@ -450,10 +451,11 @@ func uncheckedMarkers(summary runSummary) []string {
 	return markers
 }
 
-// uncheckedContractFileMarkers counts a run's unchecked files in its language's noun, one marker per language in the
-// order the files first name it, "⚠ 3 Swift files not checked" or "⚠ 1 Go file not checked". A run is one language's,
-// so there is one marker; the noun is each file's own, so no file is ever counted in another language's words.
-func uncheckedContractFileMarkers(files []uncheckedContractFile) []string {
+// contractFileMarkers counts the files of one gap of a run in its language's noun, with what became of them, one marker
+// per language in the order the files first name it, "⚠ 3 Swift files not checked", "⚠ 1 Go file not checked" or
+// "⚠ 2 Swift files not judged by the typed rules". A run is one language's, so there is one marker; the noun is each
+// file's own, so no file is ever counted in another language's words.
+func contractFileMarkers(files []uncheckedContractFile, became string) []string {
 	var languages []string
 	countByLanguage := map[string]int{}
 	for _, file := range files {
@@ -464,8 +466,8 @@ func uncheckedContractFileMarkers(files []uncheckedContractFile) []string {
 	}
 	markers := make([]string, 0, len(languages))
 	for _, language := range languages {
-		markers = append(markers, "⚠ "+counted(countByLanguage[language], language+" file not checked",
-			language+" files not checked"))
+		markers = append(markers, "⚠ "+counted(countByLanguage[language], language+" file "+became,
+			language+" files "+became))
 	}
 	return markers
 }

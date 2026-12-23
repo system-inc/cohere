@@ -997,9 +997,8 @@ struct UnusedDeclarations {
         for token in syntax.tokens(viewMode: .sourceAccurate) {
             switch token.tokenKind {
                 case .identifier(let text):
-                    names.insert(text.trimmingCharacters(in: CharacterSet(charactersIn: "`")))
-                case .dollarIdentifier(let text):
-                    names.insert(String(text.dropFirst()))
+                    /* A property wrapper's projection, `$name`, is an identifier to the parser, and uses `name`. */
+                    names.insert(text.trimmingCharacters(in: CharacterSet(charactersIn: "`$")))
                 default:
                     break
             }
