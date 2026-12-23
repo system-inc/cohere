@@ -22,11 +22,13 @@ func TestAFileSavedUnderEveryWriteIsLeftAsSavedAndFailsTheRun(test *testing.T) {
 	for _, testCase := range []struct {
 		name, saved string
 		arguments   []string
+		// unlinted is a file no rule walked, so its saves leave no finding stale and the run says none is.
+		unlinted bool
 	}{
 		{name: "a bare run", saved: "Saved.ts"},
 		{name: "--fix", saved: "Saved.ts", arguments: []string{"--fix"}},
-		{name: "--format-only", saved: "Saved.ts", arguments: []string{"--format-only"}},
-		{name: "--fix on a stylesheet", saved: "saved.css", arguments: []string{"--fix"}},
+		{name: "--format-only", saved: "Saved.ts", arguments: []string{"--format-only"}, unlinted: true},
+		{name: "--fix on a stylesheet", saved: "saved.css", arguments: []string{"--fix"}, unlinted: true},
 		{name: "--fix --json", saved: "Saved.ts", arguments: []string{"--fix", "--json"}},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -55,6 +57,9 @@ func TestAFileSavedUnderEveryWriteIsLeftAsSavedAndFailsTheRun(test *testing.T) {
 				test.Fatalf("Beside.ts was not formatted, so the run proves nothing: %q\n%s", beside, output)
 			}
 			assertNamedLeftAsSaved(test, output, saved, len(testCase.arguments) == 2)
+			if testCase.unlinted && strings.Contains(output, "changed during the run") {
+				test.Fatalf("the run called findings stale in a file no rule walked:\n%s", output)
+			}
 		})
 	}
 }
