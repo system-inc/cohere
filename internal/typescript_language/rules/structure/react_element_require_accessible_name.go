@@ -138,6 +138,9 @@ func isWrittenName(name string) bool {
 // An svg file that draws words with a `title` of its own is read as an icon, and so is a component that takes an svg's
 // properties and draws words beside it. A string is taken to hold words, though one typed `string` can be empty.
 //
+// A listed component isn't recognized through a relative import of its module when that module only exports it again
+// from another file, and no note says so. Imported by the name the settings write, it is.
+//
 // # Not a port
 //
 // jsx-a11y's control-has-associated-label takes any component without children as a label, so it passes a button
