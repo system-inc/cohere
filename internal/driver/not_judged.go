@@ -43,8 +43,8 @@ func notJudgedFiles(record *contractLintRecord, language contractLanguage) ([]un
 //
 //	3 Swift files not judged by the typed rules, since the code there, or code it uses, doesn't type-check; ...
 //
-// The reason is the child's own clause, printed as it came, so a reason a child adds needs nothing here. The reason with
-// the most files comes first.
+// The reason is the child's own clause, printed as it came, so a reason a child adds needs nothing here. The reason
+// with the most files comes first.
 func printNotJudged(invocation *cohereInvocation, out *bufio.Writer, files []uncheckedContractFile) {
 	if invocation.output.Mode == outputJson {
 		return
