@@ -112,6 +112,26 @@ func TestARuleThatCrashesWhileFixesAreAppliedIsNamedAndTheRunGoesOn(test *testin
 	}
 }
 
+// A rule that crashes only on a file as the type guard settles it again, with a fix held, is named as well (#2srp9gn).
+// Nothing is written, so lint never meets that text and only the guard can say it.
+func TestARuleThatCrashesOnceAFixIsHeldIsNamed(test *testing.T) {
+	test.Parallel()
+	const planted = "cohere-test/panics-on-marked-file"
+	root := writeGuardedProject(test, map[string]string{
+		"crashes.ts": "// cohere-test: panic with one fix held\n" + guardedCounter + guardedOwns,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules":{"` + planted + `":"error","prefer-const":"error","prefer-object-has-own":"error"}}`),
+	})
+	command := exec.Command(buildPlantedPanicCohere(test), "--no-fix", "--no-cache", "--json")
+	command.Dir = root
+	combined, runError := command.CombinedOutput()
+	var exitError *exec.ExitError
+	if !errors.As(runError, &exitError) || childExitCode(test, exitError) != 1 {
+		test.Fatalf("the run ended with %v, want exit 1:\n%s", runError, combined)
+	}
+	requireOneCrashInJson(test, string(combined), planted, filepath.Join(root, "crashes.ts"))
+}
+
 // A save is answered with the other rules' fixes, exit 0, and the crash is said once on stderr.
 func TestASaveWhoseRuleCrashesIsAnsweredWithTheOtherFixes(test *testing.T) {
 	test.Parallel()

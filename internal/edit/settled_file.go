@@ -81,18 +81,24 @@ func (settled SettledFile) WriteJudged(root write_root.WriteRoot) (FileResult, e
 // WithoutFixes is the settled file as it would be had no rule proposed anything: the text that was read, transformed
 // alone. Nothing of it is on disk either.
 func (settled SettledFile) WithoutFixes() (SettledFile, error) {
-	plain := settled
-	plain.propose = func(string, string) ([]Proposal, error) { return nil, nil }
-	result, transformError := fixAndTransformText(
+	return settled.With(func(string, string) ([]Proposal, error) { return nil, nil })
+}
+
+// With is the settled file as it would be had propose been asked for its fixes: the same text that was read, settled
+// afresh, whatever the file on disk holds by now. Nothing of it is on disk either.
+func (settled SettledFile) With(propose Propose) (SettledFile, error) {
+	again := settled
+	again.propose = propose
+	result, settleError := fixAndTransformText(
 		settled.Result.FileName,
 		settled.read,
 		nil,
-		plain.propose,
+		propose,
 		settled.transform,
 		settled.maximumPasses,
 	)
-	plain.Result = result
-	return plain, transformError
+	again.Result = result
+	return again, settleError
 }
 
 // leftAsSaved is the result of a file left as somebody saved it during the run. It holds nothing of the run's, so it
