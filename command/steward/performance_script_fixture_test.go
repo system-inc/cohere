@@ -28,12 +28,16 @@ type performanceScriptFixture struct {
 	home, scratch               string
 }
 
+// standInMemory is what standInCohere's types record says of its memory: a limit of 16 GB, half of the 32 GB free.
+const standInMemory = `"memory":{"limitBytes":17179869184,"source":"Available","availableBytes":34359738368}`
+
 // standInCohere is the cohere the fixture's go builds, but for the record of its runs, one line each, which the
 // fixture's own path is put into: whether it found a project store, the folder it keeps one in, its directory, its
 // system store, whether it ran as a Go child, and its arguments. It walks 2 files at the root and finds 1 thing in 1
-// file at the reference, exiting 1 there as the real one does, its lint and summary records saying so, and unless it is
-// told --no-cache leaves a project store, as the real one does. With PERFORMANCE_COHERE_WORKS set it counts for a tenth
-// of a second or so first, so its CPU time reads. With PERFORMANCE_COHERE_UNLINTED set it prints no lint record, with
+// file at the reference, exiting 1 there as the real one does, its lint and summary records saying so and its types
+// record what memory it had (standInMemory), its limit raised to 24 GB at the reference, and unless it is told
+// --no-cache leaves a project store. With PERFORMANCE_COHERE_WORKS set it counts for a tenth of a second or so first,
+// so its CPU time reads. With PERFORMANCE_COHERE_UNLINTED set it prints no lint record, with
 // PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a run whose types
 // bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and nothing on stderr
 // (J-2gcpc6k).
@@ -62,8 +66,10 @@ done
 [ -z "$PERFORMANCE_COHERE_UNSUMMARIZED" ] || {
   echo 'cohere was killed' >&2
   echo '{"kind":"lint","findings":0,"rulesRun":237,"filesWalked":2,"nodesVisited":80}'; exit 0; }
+echo '{"kind":"types","diagnostics":0,"files":2,` + standInMemory + `}'
 case "$root" in */` + performanceReferenceTree + `)
-  echo '{"kind":"finding"}'; echo '{"kind":"lint","findings":1,"rulesRun":237,"filesWalked":1,"nodesVisited":40}'
+  echo '{"kind":"finding"}'; echo '{"kind":"lint","findings":1,"rulesRun":237,"filesWalked":1,"nodesVisited":40,` +
+	`"memoryLimitRaisedTo":25769803776}'
   echo '{"kind":"summary","findings":1,"complete":true,"exitCode":1}'; exit 1 ;;
 esac
 echo '{"kind":"lint","findings":0,"rulesRun":237,"filesWalked":2,"nodesVisited":80}'
