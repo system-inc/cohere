@@ -43,8 +43,10 @@ func recordDesignSystemFileSystem(program *compiler.Program, recorder *Recording
 // DesignSystemReads is everything the design system read for program, and whether it was loaded at all. False
 // means no rule asked for it on this program, so nothing they reported can depend on a stylesheet.
 //
-// The reads of every load are merged, a path seen present in any keeping present, so a second load that
-// asked about more than the first widens the set rather than replacing it.
+// The reads of every load are merged, so a second load that asked about more than the first widens the set rather than
+// replacing it. A path one load found missing and another found there keeps both reads: it appeared, or went, between
+// the two, so no one state of it is what every finding was made under, and a key over both is refused
+// (designSystemKeyFromReads in the program package).
 func DesignSystemReads(program *compiler.Program) ([]FileRead, bool) {
 	designSystemRecordings.Lock()
 	defer designSystemRecordings.Unlock()
@@ -52,19 +54,28 @@ func DesignSystemReads(program *compiler.Program) ([]FileRead, bool) {
 	if len(recorders) == 0 {
 		return nil, false
 	}
-	merged := map[string]FileRead{}
+	type seenRead struct {
+		path    string
+		present bool
+	}
+	merged := map[seenRead]FileRead{}
 	for _, recorder := range recorders {
 		for _, read := range recorder.Reads() {
-			if earlier, seen := merged[read.Path]; seen && (earlier.Present || !read.Present) {
+			if _, seen := merged[seenRead{path: read.Path, present: read.Present}]; seen {
 				continue
 			}
-			merged[read.Path] = read
+			merged[seenRead{path: read.Path, present: read.Present}] = read
 		}
 	}
 	reads := make([]FileRead, 0, len(merged))
 	for _, read := range merged {
 		reads = append(reads, read)
 	}
-	sort.Slice(reads, func(first, second int) bool { return reads[first].Path < reads[second].Path })
+	sort.Slice(reads, func(first, second int) bool {
+		if reads[first].Path != reads[second].Path {
+			return reads[first].Path < reads[second].Path
+		}
+		return !reads[first].Present && reads[second].Present
+	})
 	return reads, true
 }

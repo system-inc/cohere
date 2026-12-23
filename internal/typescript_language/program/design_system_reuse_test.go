@@ -444,7 +444,7 @@ func TestAnEntryIsNeverNamedAfterStylesheetsItsFindingWasNotMadeUnder(test *test
 				}
 				truth := plainWalk(test, root, rules)
 				if !reflect.DeepEqual(diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
-					test.Errorf("after %s became %q the cached walk differs from an uncached one:\n cached %v\n truth  %v",
+					test.Errorf("after %s became %q cached and uncached walks differ:\n cached %v\n truth  %v",
 						step.name, step.contents, diagnosticKeys(result.Diagnostics), diagnosticKeys(truth.Diagnostics))
 				}
 				recorded = next
