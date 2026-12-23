@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
@@ -28,15 +28,33 @@ const (
 	takenGivenFixed = "import { given } from './Given';\n\nexport const taken = given();\n"
 )
 
+// stops is a file no-debugger fixes, a rule that reads nothing but the file, so what is on record of it rests on the
+// file's bytes alone.
+const (
+	stops      = "export function stop(): number {\n    debugger;\n    return 1;\n}\n"
+	stopsFixed = "export function stop(): number {\n    return 1;\n}\n"
+)
+
+// plainLazy and lazyLazy are a class whose width is its own property, and one whose width is an accessor, which
+// copiedLazy's spread leaves behind. The copy rule reads every file to say so, and keeps what it read of each.
+const (
+	plainLazy  = "export class Lazy {\n    width = 1;\n}\n"
+	lazyLazy   = "export class Lazy {\n    get width(): number {\n        return 1;\n    }\n}\n"
+	copiedLazy = "import { Lazy } from './Lazy';\n\nexport interface StyleInterface {\n    width: number;\n}\n" +
+		"const held: StyleInterface = new Lazy();\nexport const copied = { ...held };\n"
+)
+
 // savedFindingsRules are the settings of the projects below, as Cohere.ts holds them.
-const savedFindingsRules = `{"rules":{"prefer-const":"error","prefer-object-has-own":"error",` +
+const savedFindingsRules = `{"rules":{"no-debugger":"error","prefer-const":"error","prefer-object-has-own":"error",` +
 	`"@typescript-eslint/method-signature-style":"error",` +
-	`"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error"}}`
+	`"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error",` +
+	`"adamic/no-prototype-member-copy":"error"}}`
 
 // A run that only fixes replays the findings other runs recorded, and does exactly what it does with no cache at all
 // (#edj1s2m): the same words, the same exit and the same bytes in every file. The cache is filled by a plain run and by
 // one that writes nothing, over the project as it is and over an older version of it, whose recorded answers no longer
-// hold where the edit since reaches. It records none, so what it reads is there unchanged for the next run.
+// hold where the edit since reaches. It records none, nor what a rule kept of each file, so what it reads is there
+// unchanged for the next run.
 func TestARunThatOnlyFixesDoesWhatItDoesWithNoCache(test *testing.T) {
 	test.Parallel()
 	const others = 8
@@ -55,6 +73,8 @@ func TestARunThatOnlyFixesDoesWhatItDoesWithNoCache(test *testing.T) {
 		older map[string]string
 		// want is each file the run changes, as it leaves it.
 		want map[string]string
+		// keepsParts is whether the copy rule has something to keep of the files.
+		keepsParts bool
 		// held is how many findings say they weren't fixed, which make the run exit 1.
 		held int
 	}{
@@ -64,11 +84,17 @@ func TestARunThatOnlyFixesDoesWhatItDoesWithNoCache(test *testing.T) {
 			older: map[string]string{"Counter.ts": guardedCounterFixed, "Owns.ts": "export const owns = 1;\n",
 				"Taken.ts": "export const taken = 1;\n"},
 			want: map[string]string{"Counter.ts": guardedCounterFixed, "Taken.ts": takenGivenFixed}, held: 1},
+		{name: "an edit to the file itself that makes a fix due", files: map[string]string{"Stops.ts": stops},
+			older: map[string]string{"Stops.ts": stopsFixed}, want: map[string]string{"Stops.ts": stopsFixed}},
 		{name: "an edit elsewhere that makes a fix due", files: sound, older: map[string]string{"Given.ts": givenUnknown},
 			want: map[string]string{"Counter.ts": guardedCounterFixed, "Taken.ts": takenGivenFixed}, held: 1},
 		{name: "an edit elsewhere that makes a recorded fix wrong",
 			files: map[string]string{"Given.ts": givenUnknown, "Taken.ts": takenGiven},
 			older: map[string]string{"Given.ts": givenBoolean}},
+		{name: "an edit that moves what the copy rule kept",
+			files: map[string]string{"Counter.ts": guardedCounter, "Lazy.ts": lazyLazy, "Copied.ts": copiedLazy},
+			older: map[string]string{"Lazy.ts": plainLazy}, want: map[string]string{"Counter.ts": guardedCounterFixed},
+			keepsParts: true},
 		{name: "a fix that breaks a file the tsconfig doesn't name", files: outside, held: 1},
 		{name: "nothing to fix", files: map[string]string{"Given.ts": givenBoolean, "Taken.ts": takenGivenFixed}},
 	} {
@@ -95,13 +121,14 @@ func TestARunThatOnlyFixesDoesWhatItDoesWithNoCache(test *testing.T) {
 					found := treeForTest(test, root)
 
 					recorded := findingsOnRecord(test, root)
-					if len(recorded) == 0 {
+					if recorded["findings.gob"] == "" || testCase.keepsParts && recorded["parts.gob"] == "" {
 						test.Fatalf("the cache holds no findings, so nothing is replayed:\n%s", filled)
 					}
 					cached, cachedExit := runInProcess(test, root, nil, arguments...)
 					cachedTree := treeForTest(test, root)
-					if findingsOnRecord(test, root) != recorded {
-						test.Error("a run that only fixes changed the findings on record")
+					if now := findingsOnRecord(test, root); !maps.Equal(now, recorded) {
+						test.Errorf("a run that only fixes changed the record: it held %q and holds %q, of other bytes",
+							slices.Sorted(maps.Keys(recorded)), slices.Sorted(maps.Keys(now)))
 					}
 					writeTree(test, root, found)
 					cold, coldExit := runInProcess(test, root, nil, slices.Concat(arguments, []string{"--no-cache"})...)
@@ -179,7 +206,7 @@ func TestARunThatOnlyFixesNamesACrashOverSavedFindings(test *testing.T) {
 				}
 				root := writeGuardedProject(test, files)
 				run(root, "--no-fix")
-				if len(findingsOnRecord(test, root)) == 0 {
+				if findingsOnRecord(test, root)["findings.gob"] == "" {
 					test.Fatal("the cache holds no findings, so nothing is replayed")
 				}
 				found := treeForTest(test, root)
@@ -246,17 +273,21 @@ func changedBetween(before map[string]string, after map[string]string) map[strin
 	return changed
 }
 
-// findingsOnRecord is the bytes of the findings section of the project at root, empty when it has none.
-func findingsOnRecord(test *testing.T, root string) string {
+// findingsOnRecord is the bytes of every file the project at root keeps findings in, and what rules kept beside them, by
+// its name.
+func findingsOnRecord(test *testing.T, root string) map[string]string {
 	test.Helper()
-	contents, readError := os.ReadFile(filepath.Join(root, ".cache", "cohere", "findings.gob"))
-	if errors.Is(readError, fs.ErrNotExist) {
-		return ""
+	record := map[string]string{}
+	for _, pattern := range []string{"findings.gob", "parts.gob", "parts-*.pack"} {
+		paths, globError := filepath.Glob(filepath.Join(cache_directory.For(root, "."), pattern))
+		if globError != nil {
+			test.Fatal(globError)
+		}
+		for _, path := range paths {
+			record[filepath.Base(path)] = readForTest(test, path)
+		}
 	}
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	return string(contents)
+	return record
 }
 
 // runDurations is each length of time a run prints.

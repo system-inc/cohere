@@ -75,7 +75,8 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 	return findings, types
 }
 
-// recordsFindings is whether this program's findings are written for the next run.
+// recordsFindings is whether this program's findings, and the parts rules kept beside them, are written for the next
+// run.
 func (caches *programCaches) recordsFindings() bool {
 	return caches.findings != nil && !caches.findingsReadOnly
 }
@@ -94,8 +95,10 @@ func (caches *programCaches) write(invocation *cohereInvocation) {
 	var sections program.CacheTableSections
 	table.Findings, table.Types = caches.recorded()
 	sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
-	table.Parts = caches.findings.RecordedParts()
-	sections.Parts = table.Parts != nil
+	if caches.recordsFindings() {
+		table.Parts = caches.findings.RecordedParts()
+		sections.Parts = table.Parts != nil
+	}
 	if caches.computedShapes > 0 {
 		table.Shapes = caches.shapes
 		sections.Shapes = true

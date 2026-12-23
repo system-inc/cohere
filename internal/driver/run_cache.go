@@ -1316,8 +1316,6 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	}
 	session.caches = caches
 	session.caches.findings.DeclareDesignSystem(session.recorder)
-	caches := session.caches
-	caches.findings.KeepParts(func() *program.KeptPartsSection { return caches.readParts(invocation) })
 
 	// The types section is keyed on shapes, and so are some rules. They start from the table's, so only what changed
 	// since is computed.
@@ -1373,6 +1371,7 @@ func reuseFindings(
 			parts.Changed(previous.KeyParts)
 	}
 	caches.findings = program.NewFindingsReuse(key, caches.table.Findings, caches.anchor)
+	caches.findings.KeepParts(func() *program.KeptPartsSection { return caches.readParts(invocation) })
 	graph.FindingsReuse = caches.findings
 	// An entry recorded by a run that did not measure readiness was never measured, so a run that does must
 	// miss on it rather than replay it as clean (#drbrp8c).
