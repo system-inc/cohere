@@ -16,8 +16,8 @@ type copyAnswers interface {
 	// (accessorMemberName), in the order a finding picks one. None is an answer.
 	classesHolding(accessor string) []string
 
-	// reaches is whether a value of the class of this name can reach a type any of keys names. A class the index doesn't
-	// hold reaches none.
+	// reaches is whether a value of the class of this name can reach a type any of keys names. A class the index
+	// doesn't hold reaches none.
 	reaches(class string, keys []flowKey) bool
 
 	// fingerprintOf is the component fingerprint (rule.Context.ComponentFingerprint) of the file at this path
@@ -52,8 +52,8 @@ type copyQuestions struct {
 
 	// given is each answer's bytes, in the order of asked, each saying its own length.
 	given []byte
-	// isUnanswered is whether one had no answer, or the file asked what no question says (cannotKeep), so the list can't
-	// be compared with a later run's.
+	// isUnanswered is whether one had no answer, or the file asked what no question says (cannotKeep), so the list
+	// can't be compared with a later run's.
 	isUnanswered bool
 }
 
@@ -165,8 +165,8 @@ func (questions *copyQuestions) giveBool(value bool) {
 }
 
 // kept is every question the file asked, and the digest of them all with their answers, as rule.KeptParts.WhenJudged
-// takes them. The bytes are empty for a file that asked nothing, which replays whatever the index holds. For a list that
-// can't be compared the digest is zero, which no later run's is, and the bytes are never empty.
+// takes them. The bytes are empty for a file that asked nothing, which replays whatever the index holds. For a list
+// that can't be compared the digest is zero, which no later run's is, and the bytes are never empty.
 //
 // Both are empty on a run that keeps nothing too, where they say nothing of what the file asked.
 func (questions *copyQuestions) kept() (asked []byte, digest [sha256.Size]byte) {
