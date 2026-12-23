@@ -34,6 +34,7 @@ var (
 //	invalid: interface CacheInterface { cacheTtl: NumberIntegerType }
 //	invalid: function poll(interval: number): void
 //	invalid: const elapsed = 5
+//	invalid: const RetryFields = { timeout: Schema.number() }
 //
 // A name is a time by its words, read by the house's word split (file_name_words.WordsOf), so `format` and
 // `heartbeat` are none and `createdAt` is one. The words are policy/TimeWords.json's: a name whose last word is at,
@@ -51,8 +52,11 @@ var (
 // getter, a member of a type, a constructor's parameter property, a key of an object literal, a parameter, and a
 // `const` or `let` binding, a renaming or array binding among them. A number is `number`, a number literal, or a brand
 // over one, a primitive number intersected with members only the compiler sees, as NumberIntegerType is, alone or
-// with undefined or null. A bigint, an enum and a union with any other type are not. A function or a method is named
-// by its verb and is not judged, nor is a destructured `{ timeout }`, whose name is the member's.
+// with undefined or null. A bigint, an enum and a union with any other type are not. A schema's field that holds a
+// number, `timeout: Schema.number().optional()`, is judged as the member it declares is (schema_field_reader.go), under
+// a name of its own or, taken from another field, `waitTime: RetryFields.timeout`, as the time that one's name says;
+// one taken under the same name is judged at the field it is taken from. A function or a method is named by its verb
+// and is not judged, nor is a destructured `{ timeout }`, whose name is the member's.
 //
 // Whose a name is, it never decides itself: it asks the judgment the boolean and word rules ask
 // (declared_name_ownership.go), so a member a library or lib declares, one an External type or schema declares, a key
@@ -81,6 +85,7 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		fromRoot := ruleContext.FilePathFromRoot()
+		fields := newSchemaFieldReader(ruleContext.Program, ruleContext.TypeChecker)
 		return declaredTimeNameListeners(ruleContext, ruleContext.Program, fromRoot, declaredTimeName{
 			saysTime: func(name string) bool {
 				_, found := timeWordOfName(name)
@@ -88,6 +93,9 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 			},
 			holdsWrongType: func(node *ast.Node) bool {
 				return isTimeNumberType(declaredNameType(ruleContext, node))
+			},
+			holdsWrongField: func(node *ast.Node) bool {
+				return fields.holds(node, isTimeNumberType) && !fields.repeatsSource(node)
 			},
 			report: func(node *ast.Node, name string) {
 				word, found := timeWordOfName(name)
@@ -97,6 +105,9 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 				// A member that renames the one its type is taken from holds that one's time.
 				member := namedDeclaration(node)
 				source, isReference := referencedMemberName(ruleContext.Program, ruleContext.TypeChecker, member)
+				if !isReference {
+					source, isReference = fields.sourceName(node)
+				}
 				if isReference {
 					if sourceWord, isTime := timeWordOfName(source); isTime {
 						word = sourceWord
