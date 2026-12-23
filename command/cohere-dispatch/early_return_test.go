@@ -155,10 +155,17 @@ func requireReturningEarlyChangesNothing(
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if _, statError := os.Stat(
-		filepath.Join(early.root, ".cache", "cohere", "notes-after-return.txt"),
-	); statError == nil {
-		test.Error("cohere left a note after returning, so something it did in the background failed")
+	// The notes file is where cohere's stderr goes once its caller has the verdict (process_boundary's
+	// releaseStandardFiles), so it is there, and empty when nothing in the background failed.
+	notes, readError := os.ReadFile(filepath.Join(early.root, ".cache", "cohere", "notes-after-return.txt"))
+	if readError != nil {
+		test.Errorf(
+			"cohere kept its caller's stderr after returning, which a caller capturing it waits on: %v",
+			readError,
+		)
+	}
+	if len(notes) > 0 {
+		test.Errorf("cohere left a note after returning, so something it did in the background failed: %s", notes)
 	}
 }
 

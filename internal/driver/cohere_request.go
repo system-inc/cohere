@@ -50,6 +50,10 @@ type Request struct {
 	Errors *os.File
 	// VerdictFile is the dispatcher's verdict descriptor main took (TakeVerdictFile), nil when nobody listens.
 	VerdictFile *os.File
+	// ReleaseStandardFiles lets go of the process's standard output and error, called once the verdict is sent with
+	// the file the next run says notes from, empty when there is none. Only a process that is this run's alone hands
+	// one; nil keeps both, as a run in process must, since they are its host's.
+	ReleaseStandardFiles func(notesPath string)
 	// Started is when the run began: main hands it ProcessStart.
 	Started time.Time
 	// Provenance is the build the run is, its commit and formatter identity among it: main hands it
@@ -73,6 +77,7 @@ func newRequestInvocation(request Request) *cohereInvocation {
 		request.Environment,
 		request.Started,
 	)
+	invocation.releaseStandardFiles = request.ReleaseStandardFiles
 	invocation.arguments = request.Arguments
 	invocation.streams.program = invocation.programName()
 	invocation.workingDirectory, invocation.workingDirectoryError =
