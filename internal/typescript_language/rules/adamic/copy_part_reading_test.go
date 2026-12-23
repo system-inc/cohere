@@ -296,9 +296,9 @@ func TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame(test *testing.
 			whole := joinCopyParts([]copyPart{row.part})
 			row.part.settle()
 			settled := joinCopyParts([]copyPart{row.part})
-			if len(whole.instantiations) != 1 || len(settled.instantiations) != 0 {
+			if len(whole.instantiations.members) != 1 || len(settled.instantiations.members) != 0 {
 				test.Fatalf("the road is in the index whole as %v and settled as %v, so this compares nothing",
-					whole.instantiations, settled.instantiations)
+					whole.instantiations.members, settled.instantiations.members)
 			}
 			for kind, index := range map[string]*flowAdmissions{"whole": whole, "settled": settled} {
 				index.declarations = &classDeclarations{}

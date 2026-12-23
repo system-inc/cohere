@@ -90,47 +90,12 @@ func (writer *copyPartWriter) key(key flowKey) {
 	writer.number(open)
 }
 
-// copyPartReader reads a part's bytes back. Once a read finds what no part's bytes hold it has failed, and every later
-// read gives a zero.
+// copyPartReader reads bytes written this way, each name by its text: a file's questions (answerAgain). A part's are read
+// by copyJoin, by number. Once a read finds what no such bytes hold it has failed, and every later read gives a zero.
 type copyPartReader struct {
 	rest   []byte
 	names  []string
 	failed bool
-}
-
-// decodeCopyPart is the part encode made these bytes from, and false for bytes it never makes, which are no part: its
-// file is read again.
-func decodeCopyPart(encoded []byte) (copyPart, bool) {
-	reader := &copyPartReader{rest: encoded}
-	reader.readNames()
-	var part copyPart
-	reader.each(func() {
-		class := copyClass{file: reader.name(), name: reader.name()}
-		reader.each(func() { class.accessors = append(class.accessors, reader.name()) })
-		part.classes = append(part.classes, class)
-	})
-	reader.each(func() {
-		part.roads = append(part.roads, copyRoad{from: reader.key(), to: reader.key()})
-	})
-	reader.each(func() {
-		part.seeds = append(part.seeds, copySeed{class: reader.name(), to: reader.key()})
-	})
-	reader.each(func() {
-		part.narrowedFromAnything = append(part.narrowedFromAnything, reader.key())
-	})
-	reader.each(func() {
-		from := flowPackage{name: reader.name(), directory: reader.name()}
-		part.handed = append(part.handed, copyHanded{from: from, key: reader.key()})
-	})
-	reader.each(func() {
-		use := copyUse{of: reader.name(), way: copyUseWay(reader.number()), into: reader.name()}
-		reader.failed = reader.failed || use.way > copyUseOther
-		part.uses = append(part.uses, use)
-	})
-	if reader.failed || len(reader.rest) != 0 {
-		return copyPart{}, false
-	}
-	return part, true
 }
 
 // readNames reads the table withNames writes, which every later read of a name looks in.

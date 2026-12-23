@@ -16,7 +16,7 @@ import (
  * can see holds an accessor of that name, its own or one up its base chain, while its instances are assignable to the
  * source type (Adamic's ruling on #bhn8acw, step 2). The classes it can see are every class of the program, its
  * sources and every declaration file it loads, the default library's and installed packages' among them, so the
- * answer is joined from every file's part (copyPart.classes, joinCopyParts).
+ * answer is joined from every file's part (copyPart.classes, copyJoin).
  *
  * A file's classes are read in two steps. The candidates are read from what is written, with no checker: every class
  * declaration or expression with an instance accessor in its own body (a `get`, a `set`, or an `accessor` field) or an
@@ -70,38 +70,47 @@ func mayHoldAccessor(class *ast.Node) bool {
  * classDeclarations finds a class's declaration in this program from its name and its file's path, which is all a part
  * holds of it. A judged file needs the declaration of each class that reaches its copy's type, to ask its checker
  * whether the class fits. A file's candidates are named once, when the first of its classes is asked for, so a program
- * reads as many files here as declare a class that reaches some copy.
+ * reads as many files here as declare a class that reaches some copy. It serves one program, handed in with each ask,
+ * since a rule.Program is good for the file being judged alone.
  */
 type classDeclarations struct {
-	// files is each file of the program by its path (rule.FingerprintPath).
-	files map[string]*ast.SourceFile
-
 	mutex sync.Mutex
+	// files is each file of the program by its path (rule.FingerprintPath), nil until one is asked for.
+	files map[string]*ast.SourceFile
 	// named is, for each file read so far, by its path, each candidate class by its name.
 	named map[string]map[string]*ast.Node
 }
 
-// newClassDeclarations is the program's, with no file's candidates named yet.
-func newClassDeclarations(program rule.Program) *classDeclarations {
-	declarations := &classDeclarations{
-		files: map[string]*ast.SourceFile{},
-		named: map[string]map[string]*ast.Node{},
-	}
-	names := declarationNamesOf(program)
-	for _, sourceFile := range program.SourceFiles() {
-		declarations.files[names.of(program, sourceFile.AsNode())] = sourceFile
-	}
-	return declarations
+// file is the program's file at this path, nil when it holds none.
+func (declarations *classDeclarations) file(program rule.Program, path string) *ast.SourceFile {
+	declarations.mutex.Lock()
+	defer declarations.mutex.Unlock()
+	return declarations.fileLocked(program, path)
 }
 
-// of is class's declaration in program, the one declarations was made for.
+// fileLocked is file with the mutex held.
+func (declarations *classDeclarations) fileLocked(program rule.Program, path string) *ast.SourceFile {
+	if declarations.files == nil {
+		sourceFiles := program.SourceFiles()
+		declarations.files = make(map[string]*ast.SourceFile, len(sourceFiles))
+		declarations.named = map[string]map[string]*ast.Node{}
+		names := declarationNamesOf(program)
+		for _, sourceFile := range sourceFiles {
+			declarations.files[names.of(program, sourceFile.AsNode())] = sourceFile
+		}
+	}
+	return declarations.files[path]
+}
+
+// of is class's declaration in program.
 func (declarations *classDeclarations) of(program rule.Program, class accessorClass) *ast.Node {
 	declarations.mutex.Lock()
 	defer declarations.mutex.Unlock()
+	sourceFile := declarations.fileLocked(program, class.file)
 	named, read := declarations.named[class.file]
 	if !read {
 		named = map[string]*ast.Node{}
-		if sourceFile := declarations.files[class.file]; sourceFile != nil {
+		if sourceFile != nil {
 			names := declarationNamesOf(program)
 			for _, candidate := range accessorCandidatesIn(sourceFile) {
 				named[names.of(program, candidate)] = candidate
