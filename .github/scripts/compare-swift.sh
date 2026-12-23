@@ -23,6 +23,7 @@ bounded() {
     wait "$child"; code=$?
 }
 copies="json text engine"
+adding=-A
 project=""
 write() { local each; for each in $copies; do mkdir -p "$(dirname "$base/$project-$each/$1")"; printf '%s' "$2" > "$base/$project-$each/$1"; done; }
 settle() { sleep 1.2; }
@@ -36,7 +37,7 @@ begin() {
 }
 step() {
     local each name="$project/$1" log="$base/logs/$project-$1"; shift
-    for each in $copies; do git -C "$base/$project-$each" add -A; done
+    for each in $copies; do git -C "$base/$project-$each" add $adding; done
     echo; echo "=== $name $*"; echo "clock $(date +%T)"
     bounded "$log.json" "$base/$project-json" "$cohere" --no-fix --json "$@"; echo "json   exit=$code"
     python3 -I "$here/said.py" json "$base/$project-json" "$log.json"
@@ -439,9 +440,30 @@ unresolvable() {
     (cd "$base/unresolvable-json" && swift build --disable-automatic-resolution --scratch-path "$base/unresolvable-built" 2>&1 | tail -5 | sed 's/^/  swift build /')
 }
 
+# A package its owner has built with SwiftPM, whose .gitignore leaves out .build.
+buildFolder() {
+    begin buildFolder; adding="Package.swift Sources"
+    write .gitignore '.cache
+'
+    write Package.swift "$(manifest Shelf "$mac" "        .target(name: \"Shelf\", resources: [.process(\"Words.txt\")], $on),
+")
+"
+    write Sources/Shelf/Words.txt 'words
+'
+    write Sources/Shelf/Shelf.swift 'func shelf() -> Int {
+    3
+}
+'
+    local each
+    for each in $copies; do bounded "$base/logs/buildFolder-$each" "$base/buildFolder-$each" swift build; echo "swift build exit=$code"; done
+    (cd "$base/buildFolder-json/.build" && ls -a && find . -name CACHEDIR.TAG && find . -name '*.swift' -not -path '*/repositories/*' | sort)
+    step after-a-build
+    adding=-A
+}
+
 for scenario in "$@"; do
     case "$scenario" in
-        warning | modules | header | typed | unusedBare | unusedMac | bareBuild | ios | xcode | xcodeNamed | unresolvable)
+        warning | modules | header | typed | unusedBare | unusedMac | bareBuild | buildFolder | ios | xcode | xcodeNamed | unresolvable)
             echo; echo "##### $scenario"; "$scenario" ;;
         *) echo "no scenario named $scenario"; exit 2 ;;
     esac
