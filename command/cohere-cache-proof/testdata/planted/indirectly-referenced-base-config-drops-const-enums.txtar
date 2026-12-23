@@ -12,14 +12,40 @@ export const enum Level {
     Low = 1,
 }
 -- before/library/tsconfig.json --
-{"extends":"../shared.json","compilerOptions":{"target":"ES2022","strict":true,"module":"esnext","moduleResolution":"bundler","composite":true,"outDir":"dist","rootDir":"."},"include":["*.ts"]}
+{
+    "extends": "../shared.json",
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true,
+        "outDir": "dist",
+        "rootDir": "."
+    },
+    "include": ["*.ts"]
+}
 -- before/near/near.ts --
 export const near = 1;
 -- before/near/tsconfig.json --
-{"compilerOptions":{"module":"esnext","moduleResolution":"bundler","composite":true},"include":["*.ts"],"references":[{"path":"../library"}]}
+{
+    "compilerOptions": {
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "composite": true
+    },
+    "include": ["*.ts"],
+    "references": [{ "path": "../library" }]
+}
 -- before/shared.json --
-{"compilerOptions":{"preserveConstEnums":true}}
+{
+    "compilerOptions": {
+        "preserveConstEnums": true
+    }
+}
 -- before/tsconfig.json --
 {"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./near"}]}
 -- after/shared.json --
-{"compilerOptions":{}}
+{
+    "compilerOptions": {}
+}

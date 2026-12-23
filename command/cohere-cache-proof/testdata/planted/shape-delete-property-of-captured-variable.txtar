@@ -1,4 +1,11 @@
 Deletes a property of the captured `value` without assigning it, so `Consumer.ts` should still see `made` as a `string`.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: ['cohere:adamic'],
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
 -- before/Consumer.ts --
 import { Holder } from './Library';
 export const other: string = new Holder()['made'];

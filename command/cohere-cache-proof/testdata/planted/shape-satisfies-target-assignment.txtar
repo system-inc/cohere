@@ -1,4 +1,12 @@
 Assigns captured `value` through a `satisfies` target inside `reset`; `Consumer.ts` reads the private `made` whose type depends on `value`.
+still: TypeScript counts no assignment there, so `made` stays a `string` and nothing is reported before or after
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: ['cohere:adamic'],
+    rules: { '@typescript-eslint/no-unsafe-unary-minus': 'error' },
+} satisfies CohereConfigurationInterface;
 -- before/Consumer.ts --
 import { Holder } from './Library';
 export const other: string = new Holder()['made'];

@@ -3,6 +3,7 @@ Moves a `@deprecated` tag from the end of the line above to before `second` in a
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
 export default {
+    extends: ['cohere:adamic'],
     rules: { '@typescript-eslint/no-deprecated': 'error' },
 } satisfies CohereConfigurationInterface;
 -- before/Consumer.ts --

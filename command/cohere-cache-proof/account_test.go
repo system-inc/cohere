@@ -52,6 +52,31 @@ func TestEachProjectOfARunReachesLint(test *testing.T) {
 	}
 }
 
+// TestARunIsReplayedWholeByItsProjects: a run is replayed whole when each of its projects is, and it has one at least.
+// The check of folders' names beside them keeps no run, so it takes nothing away, and one that couldn't be loaded, or
+// that judged a file, is a project.
+func TestARunIsReplayedWholeByItsProjects(test *testing.T) {
+	test.Parallel()
+	const replayed = `{"kind":"summary","language":"TypeScript","filesInScope":3,"cache":{"replayed":true}}`
+	const folders = `{"kind":"summary","label":". (folders)","filesInScope":0,"cache":{"replayed":false}}`
+	for output, want := range map[string]bool{
+		replayed:                  true,
+		replayed + "\n" + folders: true,
+		folders:                   false,
+		replayed + "\n" + `{"kind":"summary","language":"Swift","filesInScope":0,"cache":{"replayed":false}}`: false,
+		replayed + "\n" + `{"kind":"summary","filesInScope":2,"cache":{"replayed":false}}`:                    false,
+		replayed + "\n" + `{"kind":"summary","filesInScope":0,"error":"it can't be loaded"}`:                  false,
+	} {
+		read, readError := readAnswer(".", 0, []byte(output), nil)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if read.account.ReplayedWhole != want {
+			test.Errorf("replayed whole is %t, want %t, of:\n%s", read.account.ReplayedWhole, want, output)
+		}
+	}
+}
+
 // TestARunAnswersForAsManyFiles: a cached run shares its files out between checked and cached otherwise than a cold
 // one, and answers for as many. Fewer is said, though filesInScope is the same.
 func TestARunAnswersForAsManyFiles(test *testing.T) {
