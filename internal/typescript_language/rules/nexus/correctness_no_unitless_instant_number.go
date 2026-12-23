@@ -160,6 +160,7 @@ var CorrectnessNoUnitlessInstantNumber = rule.Rule[rule.NoOptions]{
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
 		rule.ReadsDefaultLibrary,
 	ProgramFingerprint: instantCapabilityFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// nexus's Instant modules are declined by the names their files are imported by.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
