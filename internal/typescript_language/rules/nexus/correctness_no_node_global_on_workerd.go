@@ -160,6 +160,7 @@ var CorrectnessNoNodeGlobalOnWorkerd = rule.Rule[WorkersOptions]{
 	// whether nexus's byte encodings are there is a compiler option and a file the program holds.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: correctnessNoNodeGlobalOnWorkerdFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
 	// A program with no workers, nexus's own source, and a file that names none of the globals are declined.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
