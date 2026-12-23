@@ -31,9 +31,12 @@ var standardMethodLookups = map[string]bool{
 const looksUp = "can look a method up by its name"
 
 // methodLookups finds what in a workspace and in all it imports can look a method up by its name as the program runs:
-// any use of the Method, MethodByName or Methods of a reflect.Type or a reflect.Value, called or handed on, which may
-// read every name (any). A MethodByName of a constant in the workspace reads the one name it holds (named). Without
-// one, nothing reads a method's name, whatever holds a value of its type.
+//   - any use of the Method, MethodByName or Methods of a reflect.Type or a reflect.Value, called or handed on, which
+//     may read every name (any). A MethodByName of a constant in the workspace reads the one name it holds (named);
+//   - an interface a dependency writes, the standard library's among them, whose methods an assertion there finds by
+//     their names (named). The plan itself holds the workspace's own to the types that satisfy them.
+//
+// Without one, nothing reads a method's name, whatever holds a value of its type.
 //
 // Not seen: what reads a type's methods through unsafe or a linkname into the runtime, with nothing named Method.
 type methodLookups struct {
@@ -48,9 +51,16 @@ type methodLookups struct {
 	named map[string]string
 }
 
-// of says what can look the method name up, as a clause, or "" where nothing does.
-func (lookups *methodLookups) of(name string) string {
-	return cmp.Or(lookups.any, lookups.named[name])
+// of says what can look candidate up, as a clause, or "" where nothing does: by the name it has, or by the one it
+// would take, since what looked for that and found nothing would find this.
+func (lookups *methodLookups) of(candidate *candidate) string {
+	if clause := cmp.Or(lookups.any, lookups.named[candidate.OldName]); clause != "" {
+		return clause
+	}
+	if clause := lookups.named[candidate.NewName]; clause != "" {
+		return clause + ", which this one would become"
+	}
+	return ""
 }
 
 // find fills any, and named, which is whole only where any is "". What can't be read or resolved may look one up.
@@ -66,12 +76,18 @@ func (lookups *methodLookups) find() {
 	if lookups.any = lookups.inWorkspace(); lookups.any != "" {
 		return
 	}
+	wanted := lookups.wantedNames()
 	for _, path := range outside {
-		// The list above is what the standard library holds.
-		if dependency := lookups.dependencies[path]; !isStandard(dependency) {
+		dependency := lookups.dependencies[path]
+		// The list above is every use of reflect's lookups the standard library holds.
+		if !isStandard(dependency) {
 			if lookups.any = lookups.inDependency(dependency); lookups.any != "" {
 				return
 			}
+		}
+		if problem := lookups.readInterfaces(dependency, wanted); problem != nil {
+			lookups.any = unreadDependency(dependency, problem)
+			return
 		}
 	}
 }
@@ -87,6 +103,57 @@ func isStandard(dependency *packages.Package) bool {
 func unreadDependency(dependency *packages.Package, problem error) string {
 	return fmt.Sprintf("%s, which cohere could not read (%v), may look a method up by its name", dependency.PkgPath,
 		problem)
+}
+
+// wantedNames is each exported name a method up for renaming has or would take, the only ones an interface elsewhere
+// can find. A rename never changes whether a name is exported.
+func (lookups *methodLookups) wantedNames() [][]byte {
+	names := map[string]bool{}
+	for _, candidate := range lookups.renaming.candidates {
+		if candidate.Kind == KindMethod && token.IsExported(candidate.OldName) {
+			names[candidate.OldName], names[candidate.NewName] = true, true
+		}
+	}
+	wanted := make([][]byte, 0, len(names))
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		wanted = append(wanted, []byte(name))
+	}
+	return wanted
+}
+
+// readInterfaces records each wanted name an interface of dependency's gives a method, wherever it is written: an
+// assertion to one finds the method by that name, and one that finds none takes the other branch, saying nothing. Only
+// a file whose text holds a wanted name is parsed.
+func (lookups *methodLookups) readInterfaces(dependency *packages.Package, wanted [][]byte) error {
+	for _, filename := range dependency.GoFiles {
+		contents, readError := os.ReadFile(filename)
+		if readError != nil {
+			return readError
+		}
+		if !slices.ContainsFunc(wanted, func(name []byte) bool { return bytes.Contains(contents, name) }) {
+			continue
+		}
+		file, parseError := parser.ParseFile(lookups.fileSet, filename, contents, parser.SkipObjectResolution)
+		if parseError != nil {
+			return parseError
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			written, isInterface := node.(*ast.InterfaceType)
+			if !isInterface {
+				return true
+			}
+			for _, field := range written.Methods.List {
+				for _, name := range field.Names {
+					if lookups.named[name.Name] == "" {
+						where := lookups.where(dependency, name)
+						lookups.named[name.Name] = "an interface at " + where + " names " + name.Name
+					}
+				}
+			}
+			return true
+		})
+	}
+	return nil
 }
 
 // where is identifier's place in dependency, by its package, its file and its line.
@@ -125,7 +192,7 @@ func (lookups *methodLookups) inWorkspace() string {
 			}
 			place := where(identifier)
 			if name, isConstant := held[identifier]; isConstant {
-				clause := "reflect, at " + place + ", looks this method up"
+				clause := "reflect, at " + place + ", looks " + name + " up"
 				if known := lookups.named[name]; known == "" || clause < known {
 					lookups.named[name] = clause
 				}
