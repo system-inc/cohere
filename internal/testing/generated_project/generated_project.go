@@ -90,6 +90,11 @@ type Extras struct {
 	// Recursive has one module in modulesPerRecursive declare a tree, a linked ring and two generics that name each
 	// other, and hand literals of them, nested in one another, to wider types.
 	Recursive bool
+	// Walked has every module declare what makes the rules' flow walk go far, the recursive types among it: a generic
+	// interface whose twenty methods return it, some wrapped in another of itself, a class of that shape, two long
+	// unions of literals, and a table of literals seen as a wider one. Its methods are written as methods, which the
+	// walk goes into both ways, so a project with them has findings of @typescript-eslint/method-signature-style.
+	Walked bool
 }
 
 // modulesPerRecursive is how many modules there are to each one Extras.Recursive adds to.
@@ -111,7 +116,8 @@ func Generate(size int, seed uint64, extras Extras) (Project, error) {
 	}
 	parts := filesOf(moduleText)
 	for _, module := range planModules(modules, seed) {
-		module.recursive = extras.Recursive && module.number%modulesPerRecursive == 0
+		module.recursive = extras.Walked || extras.Recursive && module.number%modulesPerRecursive == 0
+		module.walked = extras.Walked
 		files = append(files, File{Path: module.path(), Text: module.text(parts)})
 	}
 	slices.SortFunc(files, func(one File, other File) int { return cmp.Compare(one.Path, other.Path) })

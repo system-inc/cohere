@@ -202,6 +202,171 @@ export const heldNAME: NAMEHolderInterface<NAMEWiderRingInterface> = widenNAMEHo
         },
     },
 });
+-- walked --
+export type NAMECodeType = CODES;
+
+export type NAMEWiderCodeType = NAMECodeType | WIDERCODES;
+
+export interface NAMEHeldInterface {
+    readonly value: unknown;
+}
+
+export interface NAMEShapeInterface<Held extends NAMEHeldInterface> {
+    readonly held: Held;
+    readonly inner: NAMEShapeInterface<Held> | undefined;
+    readonly code: NAMEWiderCodeType;
+    read(): Held['value'];
+    keep(value: Held['value']): NAMEShapeInterface<Held>;
+    optional(): NAMEShapeInterface<{ readonly value: Held['value'] | undefined }>;
+    nullable(): NAMEShapeInterface<{ readonly value: Held['value'] | null }>;
+    many(): NAMEShapeInterface<{ readonly value: readonly Held['value'][] }>;
+    paired(): NAMEShapeInterface<{ readonly value: readonly [Held['value'], Held['value']] }>;
+    coded(): NAMEShapeInterface<{ readonly value: Held['value'] | NAMEWiderCodeType }>;
+    titled(title: string): NAMEShapeInterface<Held>;
+    noted(note: string): NAMEShapeInterface<Held>;
+    hidden(): NAMEShapeInterface<Held>;
+    shown(): NAMEShapeInterface<Held>;
+    strict(): NAMEShapeInterface<Held>;
+    loose(): NAMEShapeInterface<Held>;
+    first(): NAMEShapeInterface<Held>;
+    last(): NAMEShapeInterface<Held>;
+    within(outer: NAMEShapeInterface<Held>): NAMEShapeInterface<Held>;
+    beside(other: NAMEShapeInterface<Held>): readonly NAMEShapeInterface<Held>[];
+    summary(): { readonly held: Held; readonly shape: NAMEShapeInterface<Held>; readonly code: NAMEWiderCodeType };
+    copy(): NAMEShapeInterface<Held>;
+}
+
+export class NAMEShape<Held extends NAMEHeldInterface> implements NAMEShapeInterface<Held> {
+    readonly held: Held;
+    readonly inner: NAMEShape<Held> | undefined;
+    readonly code: NAMECodeType;
+
+    constructor(held: Held, inner: NAMEShape<Held> | undefined, code: NAMECodeType) {
+        this.held = held;
+        this.inner = inner;
+        this.code = code;
+    }
+
+    read(): Held['value'] {
+        return this.held.value;
+    }
+
+    keep(_value: Held['value']): NAMEShape<Held> {
+        return new NAMEShape(this.held, this, this.code);
+    }
+
+    optional(): NAMEShape<{ readonly value: Held['value'] | undefined }> {
+        return new NAMEShape<{ readonly value: Held['value'] | undefined }>(this.held, undefined, this.code);
+    }
+
+    nullable(): NAMEShape<{ readonly value: Held['value'] | null }> {
+        return new NAMEShape<{ readonly value: Held['value'] | null }>(this.held, undefined, this.code);
+    }
+
+    many(): NAMEShape<{ readonly value: readonly Held['value'][] }> {
+        return new NAMEShape<{ readonly value: readonly Held['value'][] }>({ value: [this.read()] }, undefined, this.code);
+    }
+
+    paired(): NAMEShape<{ readonly value: readonly [Held['value'], Held['value']] }> {
+        const value: readonly [Held['value'], Held['value']] = [this.read(), this.read()];
+        return new NAMEShape<{ readonly value: readonly [Held['value'], Held['value']] }>({ value }, undefined, this.code);
+    }
+
+    coded(): NAMEShape<{ readonly value: Held['value'] | NAMEWiderCodeType }> {
+        return new NAMEShape<{ readonly value: Held['value'] | NAMEWiderCodeType }>(this.held, undefined, this.code);
+    }
+
+    titled(_title: string): NAMEShape<Held> {
+        return new NAMEShape(this.held, this.inner, this.code);
+    }
+
+    noted(_note: string): NAMEShape<Held> {
+        return new NAMEShape(this.held, this.inner, this.code);
+    }
+
+    hidden(): NAMEShape<Held> {
+        return new NAMEShape(this.held, this, this.code);
+    }
+
+    shown(): NAMEShape<Held> {
+        return new NAMEShape(this.held, this.inner, this.code);
+    }
+
+    strict(): NAMEShape<Held> {
+        return new NAMEShape(this.held, this.inner, this.code);
+    }
+
+    loose(): NAMEShape<Held> {
+        return new NAMEShape(this.held, this, this.code);
+    }
+
+    first(): NAMEShape<Held> {
+        return this.inner ?? this;
+    }
+
+    last(): NAMEShape<Held> {
+        return this;
+    }
+
+    within(_outer: NAMEShapeInterface<Held>): NAMEShape<Held> {
+        return new NAMEShape(this.held, this, this.code);
+    }
+
+    beside(other: NAMEShapeInterface<Held>): readonly NAMEShapeInterface<Held>[] {
+        return [this, other];
+    }
+
+    summary(): { readonly held: Held; readonly shape: NAMEShape<Held>; readonly code: NAMECodeType } {
+        return { held: this.held, shape: this, code: this.code };
+    }
+
+    copy(): NAMEShape<Held> {
+        return new NAMEShape(this.held, this.inner, this.code);
+    }
+}
+
+export interface NAMERowInterface {
+    readonly title: string;
+    readonly codes: readonly NAMECodeType[];
+    readonly place: { readonly row: number; readonly spans: readonly number[] };
+}
+
+export interface NAMEWiderRowInterface {
+    readonly title: string | undefined;
+    readonly codes: readonly NAMEWiderCodeType[];
+    readonly place: { readonly row: number | undefined; readonly spans: readonly (number | undefined)[] };
+}
+
+export interface NAMETableInterface {
+ROWS}
+
+export interface NAMEWiderTableInterface {
+WIDERROWS}
+
+export function tableNAME(): NAMETableInterface {
+    return {
+ROWVALUES    };
+}
+
+export function seenNAME<Held extends NAMEHeldInterface>(
+    shape: NAMEShape<Held>,
+): {
+    readonly shape: NAMEShapeInterface<Held>;
+    readonly optional: NAMEShapeInterface<{ readonly value: Held['value'] | null | undefined }>;
+    readonly table: () => NAMEWiderTableInterface;
+} {
+    return { shape, optional: shape.optional(), table: tableNAME };
+}
+
+export function widerNAME<Held extends NAMEHeldInterface>(
+    shape: NAMEShape<{ readonly value: Held['value'] }>,
+): NAMEShapeInterface<{ readonly value: Held['value'] | null | undefined }> {
+    return shape;
+}
+
+export const numberedNAME: NAMEShapeInterface<{ readonly value: number | string }> = new NAMEShape<{
+    readonly value: number;
+}>({ value: NUMBER }, undefined, 'code0');
 -- page --
 export const shownNAME = (
     <section>

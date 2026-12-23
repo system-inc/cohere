@@ -2,6 +2,7 @@ package generated_project
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -90,7 +91,17 @@ type module struct {
 	sections []section
 	// recursive is whether it declares types that hold themselves and hands literals of them to wider ones.
 	recursive bool
+	// walked is whether it declares a generic shape whose methods return it wrapped, with what else makes the rules'
+	// flow walk go far (Extras.Walked).
+	walked bool
 }
+
+// walkedCodes is how many literals the narrower of a walked module's two unions holds, and the wider one half as many
+// again. walkedRows is how many rows its table has, each written as a literal of its own.
+const (
+	walkedCodes = 40
+	walkedRows  = 40
+)
 
 // name is what the module is named: its noun and its number, `Lantern0123`.
 func (one *module) name() string {
@@ -158,7 +169,40 @@ func (one *module) text(parts map[string]string) string {
 	if one.recursive {
 		write("recursive")
 	}
+	if one.walked {
+		write("walked", one.walkedWords()...)
+	}
 	return names.text() + body.String()
+}
+
+// walkedWords is the words of the walked part that are too long to write out, each with what stands for it: its two
+// unions of literals, and its table's rows in both types and as a value. The longer word of two that start alike comes
+// first, since a replacer takes the first that fits.
+func (one *module) walkedWords() []string {
+	var codes strings.Builder
+	var widerCodes strings.Builder
+	var rows strings.Builder
+	var widerRows strings.Builder
+	var rowValues strings.Builder
+	for code := range walkedCodes + walkedCodes/2 {
+		union := &codes
+		if code >= walkedCodes {
+			union = &widerCodes
+		}
+		if union.Len() != 0 {
+			union.WriteString(" | ")
+		}
+		union.WriteString("'code" + strconv.Itoa(code) + "'")
+	}
+	for row := range walkedRows {
+		number := strconv.Itoa(row)
+		rows.WriteString("    readonly row" + number + ": " + one.name() + "RowInterface;\n")
+		widerRows.WriteString("    readonly row" + number + ": " + one.name() + "WiderRowInterface;\n")
+		rowValues.WriteString("        row" + number + ": { title: 'row" + number + "', codes: ['code" + number +
+			"', 'code0'], place: { row: " + number + ", spans: [" + number + ", 1] } },\n")
+	}
+	return []string{"WIDERCODES", widerCodes.String(), "CODES", codes.String(), "WIDERROWS", widerRows.String(),
+		"ROWVALUES", rowValues.String(), "ROWS", rows.String()}
 }
 
 // members is the lines of the module's interface that hold its reach's root and the modules it imports, each added to

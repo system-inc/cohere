@@ -205,6 +205,7 @@ func TestEveryStateTypeChecks(test *testing.T) {
 		"as it stands": texts(project.Files),
 		"every edit's": texts(project.Files, project.Edits...),
 		"recursive":    texts(generatedWith(test, 120, 1, Extras{Recursive: true}).Files),
+		"walked":       texts(generatedWith(test, SmallestSize, 1, Extras{Walked: true}).Files),
 	}
 	for _, edit := range project.Edits {
 		states[edit.Name] = texts(project.Files, edit)
