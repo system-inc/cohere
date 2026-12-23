@@ -243,8 +243,9 @@ type cacheKeys struct {
 	shapeFingerprint [sha256.Size]byte
 	design           []string
 
-	// designReadsTypes is whether any of design reads types, so they replay only while typeFingerprint holds too.
-	designReadsTypes bool
+	// designTypes is what design's rules together see of the file's types, so they replay only while typeFingerprint
+	// or shapeFingerprint holds too.
+	designTypes derivedTypes
 
 	// derived is the rules declaring rule.ProgramFingerprint, and derivedFingerprints each one's key (derivedKeys),
 	// zero for one that has no fingerprint this run.
@@ -260,7 +261,8 @@ type cacheKeys struct {
 // edited file has unchanged bytes and a changed type fingerprint, so its pure rules replay and its
 // content-keyed rules run again, while its shape-keyed rules replay unless the edit changed a shape. The
 // design-system rules replay while the design system still holds (NewFindingsReuse) and is the one the entry
-// names; a file none of them applies to has nothing to replay or run.
+// names, and what they see of the file's types holds (derivedTypesOfClass); a file none of them applies to has
+// nothing to replay or run.
 //
 // An entry whose withheld findings do not fit the file's directives as they read now, a directive index out of
 // range, one that cannot silence the rule it is said to have silenced, or a rule the entry did not run, is not
@@ -297,7 +299,7 @@ func (reuse *FindingsReuse) lookup(
 		shaped: equalStrings(entry.ShapedRules, keys.shaped) && entry.ShapeFingerprint == keys.shapeFingerprint,
 		design: equalStrings(entry.DesignRules, keys.design) && (len(keys.design) == 0 ||
 			reuse.designFingerprint != [sha256.Size]byte{} && entry.DesignFingerprint == reuse.designFingerprint &&
-				(!keys.designReadsTypes || entry.TypeFingerprint == keys.typeFingerprint)),
+				keys.designTypes.typesHold(entry, keys)),
 	}.withDerived(entry, keys)
 }
 
