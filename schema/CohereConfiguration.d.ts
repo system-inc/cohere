@@ -419,6 +419,7 @@ export type CohereRuleName =
     | 'nexus/correctness-no-test-on-global-regex'
     | 'nexus/correctness-no-time-round-trip'
     | 'nexus/correctness-no-uncleared-race-timeout'
+    | 'nexus/correctness-no-undeclared-component-key'
     | 'nexus/correctness-no-unitless-instant-number'
     | 'nexus/correctness-no-write-only-collection'
     | 'nexus/correctness-require-child-process-error-listener'

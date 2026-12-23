@@ -534,6 +534,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-no-undeclared-component-key",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A SwiftUI view's initializer takes the arguments it declares, and a struct holds no key its type lacks."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-unitless-instant-number",
         "verdict": "NotApplicable",
         "swiftRule": null,

@@ -69,7 +69,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 325,
+        "rulesOn": 326,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -267,6 +267,7 @@
                 "nexus/correctness-no-nullish-stripping-assertion",
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-undeclared-component-key",
                 "nexus/correctness-require-child-process-error-listener",
                 "nexus/correctness-require-drained-child-output",
                 "nexus/correctness-require-narrow-catch",
@@ -594,7 +595,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 392,
+        "rulesOn": 393,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -769,6 +770,7 @@
                 "nexus/correctness-no-nullish-stripping-assertion",
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-undeclared-component-key",
                 "nexus/correctness-require-child-process-error-listener",
                 "nexus/correctness-require-drained-child-output",
                 "nexus/correctness-require-narrow-catch",
@@ -1657,6 +1659,7 @@
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-time-round-trip",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-undeclared-component-key",
                 "nexus/correctness-no-unitless-instant-number",
                 "nexus/correctness-no-write-only-collection",
                 "nexus/correctness-require-child-process-error-listener",
@@ -2662,6 +2665,7 @@
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-time-round-trip",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-undeclared-component-key",
                 "nexus/correctness-no-unitless-instant-number",
                 "nexus/correctness-no-write-only-collection",
                 "nexus/correctness-require-child-process-error-listener",
@@ -3233,7 +3237,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 314,
+        "rulesOn": 315,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3420,6 +3424,7 @@
                 "nexus/correctness-no-nullish-stripping-assertion",
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-undeclared-component-key",
                 "nexus/correctness-require-child-process-error-listener",
                 "nexus/correctness-require-drained-child-output",
                 "nexus/correctness-require-narrow-catch",
@@ -3746,7 +3751,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 302,
+        "rulesOn": 303,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3921,6 +3926,7 @@
                 "nexus/correctness-no-nullish-stripping-assertion",
                 "nexus/correctness-no-test-on-global-regex",
                 "nexus/correctness-no-uncleared-race-timeout",
+                "nexus/correctness-no-undeclared-component-key",
                 "nexus/correctness-require-child-process-error-listener",
                 "nexus/correctness-require-drained-child-output",
                 "nexus/correctness-require-narrow-catch",

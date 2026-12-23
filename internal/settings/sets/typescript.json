@@ -181,6 +181,7 @@
         "nexus/security-no-interpolated-sql-string": "error",
         "nexus/correctness-no-identical-branches": "error",
         "nexus/correctness-no-leaked-number-render": "error",
+        "nexus/correctness-no-undeclared-component-key": "error",
         "nexus/correctness-require-response-status-check": "error",
         "nexus/correctness-no-import-cycle-load-time-read": "error",
         "nexus/correctness-no-nullish-stripping-assertion": "error",

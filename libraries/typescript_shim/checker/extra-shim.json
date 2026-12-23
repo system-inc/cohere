@@ -1,5 +1,5 @@
 {
-    "ExtraFunctions": ["isNonDeferredTypeReference", "newTypeMapper"],
+    "ExtraFunctions": ["isExcessPropertyCheckTarget", "isNonDeferredTypeReference", "newTypeMapper"],
     "ExtraMethods": {
         "Checker": [
             "getBaseConstraintOfType",
@@ -36,6 +36,7 @@
             "getWidenedType",
             "isTypeAssignableTo",
             "isTypeIdenticalTo",
+            "isKnownProperty",
             "isReadonlySymbol",
             "isTypeStrictSubtypeOf",
             "functionHasImplicitReturn",

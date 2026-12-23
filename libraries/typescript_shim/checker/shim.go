@@ -512,6 +512,14 @@ func CheckerIsTypeAssignableTo(*checker.Checker, *checker.Type, *checker.Type) b
 //go:linkname CheckerIsTypeStrictSubtypeOf github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isTypeStrictSubtypeOf
 func CheckerIsTypeStrictSubtypeOf(*checker.Checker, *checker.Type, *checker.Type) bool
 
+// Unsafe: binds upstream's unexported method Checker.isKnownProperty, which extra-shim.json lists under ExtraMethods.
+// The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed, since a
+// declaration with no body reads none. Upstream names them, after the receiver: targetType, name,
+// isComparingJsxAttributes.
+//
+//go:linkname CheckerIsKnownProperty github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).isKnownProperty
+func CheckerIsKnownProperty(*checker.Checker, *checker.Type, string, bool) bool
+
 // Unsafe: binds upstream's unexported method Checker.isSignatureAssignableTo, which extra-shim.json lists under
 // ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
 // since a declaration with no body reads none. Upstream names them, after the receiver: source, target,
@@ -1887,6 +1895,13 @@ const WideningKindFunctionReturn = checker.WideningKindFunctionReturn
 const WideningKindGeneratorNext = checker.WideningKindGeneratorNext
 const WideningKindGeneratorYield = checker.WideningKindGeneratorYield
 const WideningKindNormal = checker.WideningKindNormal
+
+// Unsafe: binds upstream's unexported checker.isExcessPropertyCheckTarget, which extra-shim.json lists under
+// ExtraFunctions. The signature below is upstream's at the pin this shim was generated from. Its parameters are
+// unnamed, since a declaration with no body reads none. Upstream names them: t.
+//
+//go:linkname IsExcessPropertyCheckTarget github.com/microsoft/TypeScript/tsc/internal/checker.isExcessPropertyCheckTarget
+func IsExcessPropertyCheckTarget(*checker.Type) bool
 
 // Unsafe: binds upstream's unexported checker.isNonDeferredTypeReference, which extra-shim.json lists under
 // ExtraFunctions. The signature below is upstream's at the pin this shim was generated from. Its parameters are
