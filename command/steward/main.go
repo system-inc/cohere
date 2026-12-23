@@ -21,6 +21,11 @@
 //	go run ./command/steward quiet on|off|wait     a quiet window: no job starts but the one it is for (quiet.go)
 //	go run ./command/steward worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
 //	go run ./command/steward worktree remove <x>   retire one, refusing as a move does
+//	go run ./command/steward worktree archive <x>  archive one untouched for a week, and take it out once the archive
+//	                                               is proven to restore it (worktree_archive.go)
+//	go run ./command/steward worktree list [<x>]   the worktrees that stand and the archived ones, or one read whole
+//	go run ./command/steward worktree keep <x> <why>
+//	                                               keep one from being archived or retired
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //	go run ./command/steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]
 //	                                               the whole tree readers' stage alone on a checkout of the merge
@@ -174,6 +179,9 @@ func usage() int {
 		"       steward worktree <name> [--branch <branch>]   "+
 		"a name per hand, not per member: system_cohere_tools_1\n"+
 		"       steward worktree remove <name>\n"+
+		"       steward worktree archive <name>\n"+
+		"       steward worktree list [<name>]\n"+
+		"       steward worktree keep <name> <reason> | keep <name> "+keepEndFlag+"\n"+
 		"       steward "+swiftToolchainVerb)
 	return 2
 }

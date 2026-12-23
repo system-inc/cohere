@@ -54,6 +54,9 @@ const removeSubcommand = "remove"
 // worktreeUsage is said with every refusal of the verb's arguments.
 const worktreeUsage = "usage: steward worktree <name> [--branch <branch>] [" + withTypeScriptFlag + "]\n" +
 	"       steward worktree remove <name>\n" +
+	"       steward worktree archive <name>\n" +
+	"       steward worktree list [<name>]\n" +
+	"       steward worktree keep <name> <reason> | keep <name> " + keepEndFlag + "\n" +
 	"A name is per hand, not per member: a lead fanning out several hands at once gives each its own, " +
 	"such as system_cohere_tools_1. Its submodules are links to one read-only checkout for each pin, shared by every " +
 	"worktree; " + withTypeScriptFlag + " gives it copies of its own, writable, for a change to the TypeScript fork, " +
@@ -64,6 +67,15 @@ const worktreeUsage = "usage: steward worktree <name> [--branch <branch>] [" + w
 func namedWorktree(arguments []string) int {
 	if len(arguments) > 0 && arguments[0] == removeSubcommand {
 		return removeNamedWorktree(arguments[1:])
+	}
+	if len(arguments) > 0 && arguments[0] == listSubcommand {
+		return listNamedWorktrees(arguments[1:])
+	}
+	if len(arguments) > 0 && arguments[0] == archiveSubcommand {
+		return archiveNamedWorktree(arguments[1:])
+	}
+	if len(arguments) > 0 && arguments[0] == keepSubcommand {
+		return keepNamedWorktree(arguments[1:])
 	}
 	name, branch, branchGiven, own := "", "", false, false
 	for index := 0; index < len(arguments); index++ {
@@ -110,12 +122,27 @@ func namedWorktree(arguments []string) int {
 	}
 
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
-		// A new worktree is one more on the machine, so the landed and idle are retired first, and the ceiling holds
-		// (#51bjpvt). A move adds none.
+		// An archive that can't be read stops this: a new worktree in its place would hide it.
+		stored, archived, archiveError := latestArchive(name)
+		if archiveError != nil {
+			fmt.Fprintf(streams.Errors, "steward: reading the archives of %s: %v\n", name, archiveError)
+			return 1
+		}
+		if archived && branchGiven {
+			fmt.Fprintf(streams.Errors, "steward: %s is archived, and coming back it holds the commits it had, so it "+
+				"takes no --branch; bring it back with steward worktree %s, then start a branch in it\n", name, name)
+			return 2
+		}
+		// A worktree made or brought back is one more on the machine, so the landed and idle are retired first, and the
+		// ceiling holds (#51bjpvt). A move adds none.
 		if code := checkWorktreeCeiling(mainCheckout, base, path); code != 0 {
 			return code
 		}
-		if code := createNamedWorktree(mainCheckout, path, base, own); code != 0 {
+		if archived {
+			if code := restoreNamedWorktree(mainCheckout, path, stored, own); code != 0 {
+				return code
+			}
+		} else if code := createNamedWorktree(mainCheckout, path, base, own); code != 0 {
 			return code
 		}
 	} else if statError != nil {
@@ -148,8 +175,9 @@ func namedWorktree(arguments []string) int {
 
 // checkWorktreeName refuses a name that can't be a worktree's.
 func checkWorktreeName(name string) error {
-	if name == removeSubcommand {
-		return fmt.Errorf("%q can't be a worktree's name: steward worktree remove <name> retires one", name)
+	if name == removeSubcommand || name == listSubcommand || name == keepSubcommand ||
+		name == archiveSubcommand {
+		return fmt.Errorf("%q can't be a worktree's name: it is a subcommand of steward worktree", name)
 	}
 	if !worktreeNamePattern.MatchString(name) {
 		return fmt.Errorf("%q can't be a worktree's name: a name is lowercase letters, digits, _ and -, "+
@@ -275,6 +303,10 @@ func moveNamedWorktree(mainCheckout string, path string, base string, own bool) 
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "moving"); code != 0 {
 		return code
 	}
+	if settleError := settleStanding(path); settleError != nil {
+		fmt.Fprintf(streams.Errors, "steward: not moving %s: settling its archives: %v\n", path, settleError)
+		return 2
+	}
 	before, gitOutputError := gitOutput(path, "rev-parse", "HEAD")
 	if gitOutputError != nil {
 		fmt.Fprintf(streams.Errors, "steward: reading %s's head: %v\n", path, gitOutputError)
@@ -337,7 +369,14 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 	}
 	// Submodules are left out, since git status refuses a worktree whose submodule is a symlink, as the team
 	// makes them. Untracked files count: they are work, and a removal would take them.
-	changes, gitOutputError := gitOutput(path, "status", "--porcelain", "--ignore-submodules=all")
+	// First, since a worktree that holds only part of its draft can read clean, and at main.
+	if wholeError := checkWhole(mainCheckout, path); wholeError != nil {
+		fmt.Fprintf(streams.Errors, "steward: not %s it: %v\n", doing, wholeError)
+		return 2
+	}
+	// Without optional locks git leaves the index as it is, so a look here is never read as a touch (touchedSince).
+	changes, gitOutputError := gitOutput(path, "--no-optional-locks", "status", "--porcelain",
+		"--ignore-submodules=all")
 	if gitOutputError != nil {
 		fmt.Fprintf(streams.Errors, "steward: reading %s's status: %v\n", path, gitOutputError)
 		return 1
@@ -403,7 +442,7 @@ func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing str
 		if copied, isCopiedFromError := isCopiedFrom(repository, directory); isCopiedFromError != nil || !copied {
 			continue
 		}
-		changes, gitOutputError := gitOutput(directory, "status", "--porcelain")
+		changes, gitOutputError := gitOutput(directory, "--no-optional-locks", "status", "--porcelain")
 		if gitOutputError != nil {
 			fmt.Fprintf(streams.Errors, "steward: reading %s's status: %v\n", directory, gitOutputError)
 			return 1
@@ -785,6 +824,11 @@ func removeNamedWorktree(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: reading %s: %v\n", path, statError)
 		return 1
 	}
+	if reason := keptReason(path); reason != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s is kept, so it is not removing it: %s\nsteward worktree keep %s %s "+
+			"ends that\n", path, reason, name, keepEndFlag)
+		return 2
+	}
 	// Fetched as a move fetches, so a worktree whose commits landed since the last fetch is not refused as
 	// holding work.
 	base, code := fetchOriginMain(mainCheckout)
@@ -795,14 +839,25 @@ func removeNamedWorktree(arguments []string) int {
 }
 
 // retireWorktree removes the worktree at path, refusing, changing nothing, one a removal would lose work from
-// (checkWorktreeHoldsNoWork against base, origin/main's commit). Its submodules go first, as git wants: a link is
-// unlinked and a copied checkout retired from the checkout of main's submodule repository. A nonzero code is the exit
-// code of a refusal or a failure it has said.
+// (checkWorktreeHoldsNoWork against base, origin/main's commit). A nonzero code is the exit code of a refusal or a
+// failure it has said.
 func retireWorktree(mainCheckout string, path string, base string) int {
 	if code := checkWorktreeHoldsNoWork(mainCheckout, path, base, "removing"); code != 0 {
 		return code
 	}
+	if settleError := settleStanding(path); settleError != nil {
+		fmt.Fprintf(streams.Errors, "steward: not removing %s: settling its archives: %v\n", path, settleError)
+		return 2
+	}
+	return takeOutWorktree(mainCheckout, path, func(string) (bool, error) { return false, nil })
+}
 
+// takeOutWorktree removes the worktree at path, which holds no work or whose work is archived. Its submodules go
+// first, as git wants: a link is unlinked and a copied checkout retired from the checkout of main's submodule
+// repository. ready is asked of each checkout right before git removes it, a copied submodule's and the worktree's
+// own: whether git is to be forced past the changes in it, or why it isn't to be removed. A nonzero code is the exit
+// code of a refusal or a failure it has said.
+func takeOutWorktree(mainCheckout string, path string, ready func(directory string) (bool, error)) int {
 	// git refuses to remove a worktree holding a submodule, and a symlink to the checkout of main's reads as
 	// one. Taken out, it reads as a deletion, and git wants --force, which would also drop git's own check
 	// for changes. An empty directory is what git leaves for a submodule never checked out, and it removes
@@ -864,7 +919,7 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 			)
 			return 2
 		}
-		// Its changes were refused above (checkCopiedSubmodulesHoldNoWork).
+		// Its changes were refused before (checkCopiedSubmodulesHoldNoWork), or are archived.
 		copied[directory] = repository
 	}
 	for _, directory := range symlinks {
@@ -886,8 +941,14 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 		}
 	}
 	for directory, repository := range copied {
-		if output, gitCombinedError := registeredGitCombined(repository, "", "--git-dir="+repository, "worktree",
-			"remove", directory); gitCombinedError != nil {
+		removal, readyError := worktreeRemoval(directory, ready)
+		if readyError != nil {
+			fmt.Fprintf(streams.Errors, "steward: %v\n", readyError)
+			putBackSubmodules(mainCheckout, path)
+			return 1
+		}
+		if output, gitCombinedError := registeredGitCombined(repository, "", append([]string{"--git-dir=" + repository},
+			removal...)...); gitCombinedError != nil {
 			fmt.Fprintf(streams.Errors, "steward: retiring %s from %s: %v\n%s\n", directory, repository,
 				gitCombinedError, output)
 			putBackSubmodules(mainCheckout, path)
@@ -915,8 +976,13 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", commonError)
 		return 1
 	}
-	if output, gitCombinedError := registeredGitCombined(common, mainCheckout, "worktree", "remove",
-		path); gitCombinedError != nil {
+	removal, readyError := worktreeRemoval(path, ready)
+	if readyError != nil {
+		putBackSubmodules(mainCheckout, path)
+		fmt.Fprintf(streams.Errors, "steward: %v\n", readyError)
+		return 1
+	}
+	if output, gitCombinedError := registeredGitCombined(common, mainCheckout, removal...); gitCombinedError != nil {
 		putBackSubmodules(mainCheckout, path)
 		fmt.Fprintf(streams.Errors, "steward: removing %s: %v\n%s\n", path, gitCombinedError, output)
 		return 1
@@ -935,6 +1001,19 @@ func retireWorktree(mainCheckout string, path string, base string) int {
 	pruneSubmoduleRepositories(repositories)
 	fmt.Fprintf(streams.Errors, "steward: removed %s\n", path)
 	return 0
+}
+
+// worktreeRemoval is the git command that removes the checkout at directory, forced only when ready says so, or why
+// ready says it isn't to be removed (takeOutWorktree).
+func worktreeRemoval(directory string, ready func(directory string) (bool, error)) ([]string, error) {
+	forced, readyError := ready(directory)
+	if readyError != nil {
+		return nil, readyError
+	}
+	if forced {
+		return []string{"worktree", "remove", "--force", directory}, nil
+	}
+	return []string{"worktree", "remove", directory}, nil
 }
 
 // pruneSubmoduleRepositories prunes the worktrees of each submodule repository in the checkout of main's git directory
@@ -965,11 +1044,24 @@ func pruneSubmoduleRepositories(repositories map[string]string) {
 	}
 }
 
-// putBackSubmodules copies each of worktree's submodules again at its pin after a removal that failed took them out, so
-// the worktree reads as it did: the empty directory a symlink or a copied checkout became is copied again
-// (copySubmodules), a symlink the verb made before coming back as a copied checkout, as a move would make it.
+// putBackSubmodules copies each of worktree's submodules a removal took out again at its pin, after that removal
+// failed, so the worktree reads as it did: the empty directory a symlink or a copied checkout became is copied again
+// (copyWorktreeSubmodule), a symlink the verb made before coming back as a copied checkout, as a move would make it. A
+// copied checkout still standing is left as it is: moving it to its pin and retiring it for a link, as a move does,
+// would lose a commit made in it since it was read, which may be why the removal stopped.
 func putBackSubmodules(mainCheckout string, worktree string) {
-	if copySubmodulesError := copySubmodules(mainCheckout, worktree, false); copySubmodulesError != nil {
-		fmt.Fprintf(streams.Errors, "steward: copying %s's submodules again: %v\n", worktree, copySubmodulesError)
+	links, putBackError := project.GitlinksOf(worktree)
+	repositories, repositoriesError := submoduleRepositories(mainCheckout, worktree)
+	putBackError = errors.Join(putBackError, repositoriesError)
+	for _, link := range links {
+		repository, named := repositories[link.Path]
+		if !named || holdsFiles(filepath.Join(worktree, filepath.FromSlash(link.Path))) {
+			continue
+		}
+		putBackError = errors.Join(putBackError, copyWorktreeSubmodule(repository, worktree, link, false),
+			markLinkedSubmodule(worktree, link))
+	}
+	if putBackError != nil {
+		fmt.Fprintf(streams.Errors, "steward: copying %s's submodules again: %v\n", worktree, putBackError)
 	}
 }
