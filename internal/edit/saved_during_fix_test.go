@@ -229,6 +229,37 @@ func TestAFileRemovedWhileItIsFixedStaysRemoved(test *testing.T) {
 	}
 }
 
+// Two runs over one tree make the same text from the same text. The second finds the first's write where it was about to
+// make its own, which is that file done, and neither somebody's save nor a reason to try again or fail.
+func TestAFileAnotherRunWroteTheSameIsDone(test *testing.T) {
+	test.Parallel()
+	fileName := fileHolding(test, "a.ts", "const  a = 1;\n")
+	tries := 0
+	result, fixError := FixAndTransformFile(
+		rootOf(test, fileName),
+		fileName,
+		func(string, string) ([]Proposal, error) { return nil, nil },
+		squeezed(func(int) {
+			tries++
+			if writeError := os.WriteFile(fileName, []byte("const a = 1;\n"), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}),
+		0,
+	)
+	if fixError != nil {
+		test.Fatal(fixError)
+	}
+	if held := readText(test, fileName); held != "const a = 1;\n" {
+		test.Fatalf("the file holds:\n%s", held)
+	}
+	// Changed, since the file no longer holds what the program read, whichever run put it there.
+	if tries != 1 || !result.Changed || result.ChangedDuringRun || result.LeftAsSaved {
+		test.Fatalf("want it done in one try with nothing said to have changed, got %d tries and %+v", tries, result)
+	}
+	assertAlone(test, fileName)
+}
+
 // WriteAtomically itself refuses a file that holds anything but the text the new text was made from, so no caller can
 // write over a save by going around the fix pass. The refusal names the file and leaves nothing beside it.
 func TestWriteAtomicallyRefusesAFileThatHoldsOtherText(test *testing.T) {
