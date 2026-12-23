@@ -12,18 +12,35 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
 // notesVariable names the notes file for the child this test binary starts of itself, which releases its standard
 // files and then crashes, in place of running the tests.
 const notesVariable = "COHERE_TEST_RELEASE_NOTES"
 
-// TestMain plays the child when a test started one, and runs the tests otherwise.
+// TestMain plays the child when a test started one. Otherwise it seals git and go away from the machine's own
+// configuration, which a test never reads, runs the tests, and removes the fixture copies they made.
 func TestMain(suite *testing.M) {
 	if notesPath, isChild := os.LookupEnv(notesVariable); isChild {
 		releaseThenCrash(notesPath)
 	}
-	os.Exit(suite.Run())
+	if sealError := errors.Join(sealed_git.Seal(), own_go_cache.Seal()); sealError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, sealError)
+		os.Exit(2)
+	}
+	code := suite.Run()
+	if fixtureCopiesError := fixture_copy.Remove(); fixtureCopiesError != nil {
+		// Ignored: as the seal's error above.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
+	os.Exit(code)
 }
 
 // releaseThenCrash says a line on each stream, releases both, says another on each, waits for its standard input to
