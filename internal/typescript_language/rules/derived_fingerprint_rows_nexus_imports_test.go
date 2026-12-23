@@ -42,6 +42,21 @@ func fingerprintRowNodeProject(files map[string]string) map[string]string {
 // nexusImportFingerprintRows are the rows of nexus's derived rules that judge what a file imports, or what imports it.
 var nexusImportFingerprintRows = []fingerprintRow{
 	{
+		rule:   "nexus/import-no-forbidden-source",
+		data:   "whether the replacement of an import resolves",
+		judged: "source/orders/Orders.ts",
+		source: "import { motion } from 'framer-motion';\nexport const Box = motion;\n",
+		edit:   writing("node_modules/motion/react.d.ts", "export declare const motion: unknown;\n"),
+	},
+	{
+		rule:   "nexus/import-no-forbidden-source",
+		data:   "what the replacement of an import exports",
+		files:  map[string]string{"node_modules/motion/react.d.ts": "export declare const m: unknown;\n"},
+		judged: "source/orders/Orders.ts",
+		source: "import { motion } from 'framer-motion';\nexport const Box = motion;\n",
+		edit:   writing("node_modules/motion/react.d.ts", "export declare const motion: unknown;\n"),
+	},
+	{
 		rule: "nexus/import-no-node-builtin",
 		data: "a file between next.config and the judged one",
 		files: map[string]string{

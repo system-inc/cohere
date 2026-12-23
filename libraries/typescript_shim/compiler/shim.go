@@ -6,6 +6,7 @@ import "context"
 import "github.com/microsoft/TypeScript/tsc/internal/ast"
 import "github.com/microsoft/TypeScript/tsc/internal/checker"
 import "github.com/microsoft/TypeScript/tsc/internal/compiler"
+import "github.com/microsoft/TypeScript/tsc/internal/module"
 import _ "unsafe"
 
 type CheckerPool = compiler.CheckerPool
@@ -44,6 +45,12 @@ var NewCompilerHost = compiler.NewCompilerHost
 var NewProgram = compiler.NewProgram
 
 type Program = compiler.Program
+
+// Unsafe: binds upstream's unexported method Program.newResolver, which extra-shim.json lists under ExtraMethods. The
+// signature below is upstream's at the pin this shim was generated from.
+//
+//go:linkname ProgramNewResolver github.com/microsoft/TypeScript/tsc/internal/compiler.(*Program).newResolver
+func ProgramNewResolver(*compiler.Program) *module.DefaultResolver
 
 // Unsafe: binds upstream's unexported method Program.getSemanticDiagnosticsWithChecker, which extra-shim.json lists
 // under ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are
