@@ -119,6 +119,7 @@ func commentedAbove(name string, source string) string {
 func TestAdamicsProgramsGiveSteadyParts(test *testing.T) {
 	test.Parallel()
 	expectSteadyParts(test, NoPrototypeMemberCopy.Name, adamicPrograms(test), adamicConfiguration)
+	expectKeptFindings(test, NoPrototypeMemberCopy.Name, adamicPrograms(test), adamicConfiguration)
 }
 
 // namelessFiles are two files that each declare an object with a type that has no name.
@@ -301,7 +302,7 @@ func TestAnInstantiationWhoseOnlyRoadWasToItselfIsAnsweredTheSame(test *testing.
 			}
 			for kind, index := range map[string]*flowAdmissions{"whole": whole, "settled": settled} {
 				index.declarations = &classDeclarations{}
-				packages := &packageReach{copies: &prototypeMemberCopies{}}
+				packages := &packageReach{}
 				if admits := index.admits(class, []flowKey{number}, packages); admits != row.admits {
 					test.Errorf("the index of the part %s admits the class to Box<number>: %v, want %v", kind, admits,
 						row.admits)
@@ -423,7 +424,7 @@ func TestRoadsSayWhatTheirSitesDo(test *testing.T) {
 		}
 		index := joinCopyParts(parts)
 		index.declarations = &classDeclarations{}
-		packages := &packageReach{copies: &prototypeMemberCopies{}}
+		packages := &packageReach{}
 		reached := drawnReach(sites, narrowed)
 		for _, key := range drawnKeys {
 			admits, want := index.admits(class, []flowKey{key}, packages), drawnAdmits(reached, key)

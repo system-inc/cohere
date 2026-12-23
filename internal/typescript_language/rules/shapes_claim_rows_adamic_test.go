@@ -14,6 +14,22 @@ const pageTsconfig = `{
 
 // adamicShapesClaimRows are the adamic plugin's rows.
 var adamicShapesClaimRows = []shapesClaimRow{
+	// A copy of a call's result loses nothing when the function returns a literal, which is read in its body.
+	{
+		rule: "adamic/no-prototype-member-copy",
+		files: map[string]string{
+			"Built.ts": "export const shop = 'corner';\n// What a clock shows.\n" +
+				"export interface Clock {\n\tnext(): number;\n}\n" +
+				"export function built(clock: Clock): Clock {\n\treturn { next: () => clock.next() };\n}\n",
+			"Caller.ts": "import { built, type Clock } from './Built';\ndeclare const clock: Clock;\n" +
+				"export const copied = { ...built(clock) };\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Built.ts": "export const shop = 'corner';\nexport interface Clock {\n\tnext(): number;\n}\n" +
+				"export function built(clock: Clock): Clock {\n\treturn clock;\n}\n",
+		},
+	},
 	// A slot is an indexed access by the type its alias stands for, which the file that declares it gives.
 	{
 		rule: "adamic/no-indexed-access-write",
