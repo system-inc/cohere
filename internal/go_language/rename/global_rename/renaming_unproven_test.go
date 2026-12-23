@@ -2,9 +2,9 @@ package global_rename
 
 import "testing"
 
-// A type keeps its name where a value of it is handed to a reader by a way the encoding guard does not follow, and
-// takes its new one where the reader is there and no value goes to it. An exported method is refused in any workspace
-// that uses a template, which calls one by a name no Go file spells.
+// A type and an exported method keep their names where a value of the type is handed to a reader by a way the encoding
+// guard does not follow, the method only to one that can call it by a name no Go file spells, and take their new ones
+// where the reader is there and no value goes to it.
 func TestATypeOrMethodAnUnseenReaderCouldNameIsRefused(test *testing.T) {
 	test.Parallel()
 	typeUrl := target{PackageSuffix: "internal/a", Name: "PageURL", Kind: KindType, NewName: "PageUrl"}
@@ -32,7 +32,7 @@ func TestATypeOrMethodAnUnseenReaderCouldNameIsRefused(test *testing.T) {
 			name: "a template is handed one", refusesType: true, refusesMethod: true,
 			reader: template + "\nvar written = encode(a.PageURL{})\n",
 		},
-		{name: "a template is handed none", refusesMethod: true, reader: template + "\nvar Held a.PageURL\n"},
+		{name: "a template is handed none", reader: template + "\nvar Held a.PageURL\n"},
 		{
 			name: "xml is handed none",
 			reader: "import (\n\t\"encoding/xml\"\n\n\t\"fixture/internal/a\"\n)\n\nvar encode = xml.Marshal\n\n" +

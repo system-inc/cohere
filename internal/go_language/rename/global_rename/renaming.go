@@ -146,6 +146,8 @@ type renaming struct {
 	unbuilt map[string]string
 	// methodLookup is computedMethodLookup's answer, nil until asked.
 	methodLookup *string
+	// lookup is methodLookupAnywhere's answer, nil until asked.
+	lookup *string
 	// unbuiltFiles are, by directory, the Go files there that the host does not build and a platform does, and
 	// platformFailures what kept a platform the plan loaded from proving anything in a directory.
 	unbuiltFiles     map[string][]unbuiltFile

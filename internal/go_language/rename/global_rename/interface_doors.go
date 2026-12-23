@@ -278,14 +278,49 @@ func (doors *interfaceDoors) hold(door interfaceDoor, visited map[types.Type]boo
 
 // refusal is why something running may read a candidate's name, or "" when nothing can.
 func (doors *interfaceDoors) refusal(candidate *candidate) string {
+	held := "a value that holds this field"
+	if candidate.Kind == KindType {
+		held = "a value of this type, or of one that holds it,"
+	}
 	const byHand = "cohere can't tell that nothing reads the name there: rename it by hand"
 	if door, behind := doors.behind[candidate.Key]; behind {
-		if candidate.Kind == KindType {
-			return fmt.Sprintf("a value of this type, or of one that holds it, %s at %s, and %s", door.how, door.where,
-				byHand)
-		}
-		return fmt.Sprintf("a value that holds this field %s at %s, and %s", door.how, door.where, byHand)
+		return fmt.Sprintf("%s %s at %s, and %s", held, door.how, door.where, byHand)
 	}
+	return doors.unreadRefusal(candidate)
+}
+
+// methodRefusal is why something may look an exported method up by its name, or "": lookup, what in the workspace can
+// look one up, is there, and a value of the method's receiver goes through a door on its way to it.
+func (doors *interfaceDoors) methodRefusal(candidate *candidate, lookup string) string {
+	const byHand = "cohere can't tell that it never does: rename it by hand"
+	receiver := namedReceiver(candidate.object)
+	if receiver == nil {
+		// An interface with no name of its own, whose doors are nobody's.
+		return fmt.Sprintf("%s can look a method up by its name, and %s", lookup, byHand)
+	}
+	if door, behind := doors.behind[doors.renaming.keyer.key(receiver.Origin().Obj())]; behind {
+		return fmt.Sprintf("%s can look a method up by its name, a value with this one %s at %s, and %s", lookup,
+			door.how, door.where, byHand)
+	}
+	return doors.unreadRefusal(candidate)
+}
+
+// namedReceiver is the named type object is a method of, or nil for a method of an interface with no name.
+func namedReceiver(object types.Object) *types.Named {
+	function, isFunction := object.(*types.Func)
+	if !isFunction || function.Signature().Recv() == nil {
+		return nil
+	}
+	receiverType, _ := dereference(function.Signature().Recv().Type())
+	named, isNamed := types.Unalias(receiverType).(*types.Named)
+	if !isNamed {
+		return nil
+	}
+	return named
+}
+
+// unreadRefusal is why a package nobody read may read a candidate's name, or "" when none that can reach it is one.
+func (doors *interfaceDoors) unreadRefusal(candidate *candidate) string {
 	for _, analyzedPackage := range doors.renaming.workspace.Analyzed {
 		reason, isUnbuilt := doors.unbuilt[analyzedPackage.PkgPath]
 		if !isUnbuilt {
@@ -294,7 +329,8 @@ func (doors *interfaceDoors) refusal(candidate *candidate) string {
 		for _, visible := range importClosure(analyzedPackage.Types) {
 			if visible.Path() == candidate.Key.PackagePath {
 				return fmt.Sprintf("package %s can reach it, and cohere could not read what that package does with it "+
-					"(%s), so %s", analyzedPackage.PkgPath, reason, byHand)
+					"(%s), so cohere can't tell that nothing reads the name there: rename it by hand",
+					analyzedPackage.PkgPath, reason)
 			}
 		}
 	}

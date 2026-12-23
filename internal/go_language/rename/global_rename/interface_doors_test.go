@@ -345,7 +345,7 @@ func TestWhatALibraryExportsKeepsItsNames(test *testing.T) {
 func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 	test.Parallel()
 	loaded := newFixture(test, map[string]string{
-		"internal/a/a.go": "package a\n\ntype Held struct{ srcField int }\n",
+		"internal/a/a.go": "package a\n\ntype Held struct{ srcField int }\n\nfunc (Held) RunHTTP() {}\n",
 		"internal/b/b.go": "package b\n\nimport \"fixture/internal/a\"\n\nvar held a.Held\n",
 		"internal/c/c.go": "package c\n\ntype apart struct{ srcOther int }\n",
 	}).load(test)
@@ -353,11 +353,17 @@ func TestAPackageThatCannotBeReadRefusesWhatItCanReach(test *testing.T) {
 	doors.unbuilt["fixture/internal/b"] = "planted"
 	of := func(wanted target) *candidate {
 		proposal := propose(test, loaded, wanted)[0]
-		return &candidate{Rename: Rename{Key: doors.renaming.keyer.key(proposal.Object), Kind: wanted.Kind}}
+		return &candidate{
+			Rename: Rename{Key: doors.renaming.keyer.key(proposal.Object), Kind: wanted.Kind}, object: proposal.Object,
+		}
 	}
 	reached := doors.refusal(of(target{PackageSuffix: "internal/a", Name: "srcField", Kind: KindField}))
 	if !strings.Contains(reached, "fixture/internal/b") || !strings.Contains(reached, "planted") {
 		test.Errorf("a name the package can reach reads %q", reached)
+	}
+	method := of(target{PackageSuffix: "internal/a", Name: "RunHTTP", Kind: KindMethod})
+	if called := doors.methodRefusal(method, "net/rpc"); !strings.Contains(called, "planted") {
+		test.Errorf("a method the package can reach reads %q", called)
 	}
 	if apart := doors.refusal(of(target{PackageSuffix: "internal/c", Name: "srcOther", Kind: KindField})); apart != "" {
 		test.Errorf("a name the package can't reach is refused: %q", apart)

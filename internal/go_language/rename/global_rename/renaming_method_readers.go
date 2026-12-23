@@ -1,9 +1,12 @@
 package global_rename
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 )
 
 // methodReaderRefusal is why the encoding guard keeps a method's name, or "": a method is read by name at run time
@@ -76,5 +79,25 @@ func (renaming *renaming) computedMethodLookup() string {
 		}
 	}
 	renaming.methodLookup = &found
+	return found
+}
+
+// methodLookupAnywhere is methodLookups' answer for the workspace, asked once.
+func (renaming *renaming) methodLookupAnywhere() string {
+	if renaming.lookup != nil {
+		return *renaming.lookup
+	}
+	found := ""
+	dependencies, listError := workspace.Dependencies(renaming.workspace)
+	if listError != nil {
+		found = fmt.Sprintf("something this workspace imports, which cohere could not list (%v),", listError)
+	} else {
+		lookups := &methodLookups{
+			renaming: renaming, dependencies: dependencies, fileSet: token.NewFileSet(),
+			declared: map[string]*types.Package{},
+		}
+		found = lookups.find()
+	}
+	renaming.lookup = &found
 	return found
 }
