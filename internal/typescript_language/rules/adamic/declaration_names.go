@@ -55,11 +55,15 @@ func declarationNamesOf(program rule.Program) *declarationNames {
 
 // of names a declaration of program, or one of its files, which is named by its path.
 func (names *declarationNames) of(program rule.Program, declaration *ast.Node) string {
-	held, _ := names.names.Load(declaration)
-	name, isNamed := held.(string)
-	if isNamed {
+	if kept, known := names.names.Load(declaration); known {
+		name, isName := kept.(string)
+		if !isName {
+			// Invariant: names holds only the string stored below.
+			panic("adamic: a declaration's kept name is not a string")
+		}
 		return name
 	}
+	var name string
 	if declaration.Kind == ast.KindSourceFile {
 		name = rule.FingerprintPath(program, declaration.AsSourceFile().FileName().AsString())
 	} else {
@@ -94,11 +98,14 @@ func (names *declarationNames) ofSymbol(program rule.Program, symbol *ast.Symbol
 // partOf is a declaration's own part of its name, below holder, the nearest named declaration around it or its file.
 func (names *declarationNames) partOf(holder *ast.Node, declaration *ast.Node) string {
 	below := declarationsBelow{holder: holder, kind: declaration.Kind}
-	held, _ := names.parts.Load(below)
-	parts, isRead := held.(map[*ast.Node]string)
-	if !isRead {
-		parts = below.parts()
-		names.parts.Store(below, parts)
+	kept, known := names.parts.Load(below)
+	if !known {
+		kept, _ = names.parts.LoadOrStore(below, below.parts())
+	}
+	parts, isParts := kept.(map[*ast.Node]string)
+	if !isParts {
+		// Invariant: parts holds only what declarationsBelow.parts gives, stored above.
+		panic("adamic: the kept parts of declarations are not a map of their parts")
 	}
 	return parts[declaration]
 }
