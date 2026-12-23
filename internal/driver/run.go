@@ -1053,7 +1053,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
-		found, restatedSettingsError := restatedSettingsOf(lintConfiguration, yield, writeScope, lintScope, repositoryRoot)
+		found, restatedSettingsError := restatedSettingsOf(lintConfiguration, yield, writeScope, lintScope,
+			repositoryRoot)
 		if restatedSettingsError != nil {
 			return runEnd{}, restatedSettingsError
 		}

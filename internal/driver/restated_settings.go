@@ -13,7 +13,6 @@ import (
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/settings/settings_file/typescript_literal"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/settings_file_reader"
 )
 
 /*
@@ -25,7 +24,7 @@ import (
  * They are found in the settings rather than in a program, so they are no rule's: a settings file often sits outside
  * the tsconfig, and no directive turns them off. Like a rule's finding, each is reported by one run. A project's own
  * settings are its run's to report on, and where several projects of a repository share one file, the run
- * settingsReporter names. A nested repository's are the run's that judges a file by them.
+ * settingsReporter names. A nested repository's are the run's that loads them to judge its files.
  */
 
 // restatedSettingsRule is the rule a restated setting is reported under, and restatedRuleId its message id.
@@ -43,7 +42,7 @@ type restatedSettings struct {
 
 // restatedSettingsOf is the settings files with restated rules this run reports on, each once, in the order they were
 // loaded: the run's own chain's, unless yield leaves those to another project's run, and each nested repository's the
-// run judges a file by.
+// run loaded. A repository whose files the run all ignores is never loaded.
 //
 // A run that names paths, which writeScope holds, reports only on a settings file among them. One started inside a
 // nested repository, whose lintScope is then not everything, reports only on those of that repository, repositoryRoot.
@@ -61,14 +60,11 @@ func restatedSettingsOf(
 		return lintScope.Everything || pathWithin(path, repositoryRoot)
 	}
 	var restated []settings.RestatedRule
-	// A run that names paths is the only one those paths went to, so it leaves nothing to another.
-	if !yield.RootSettings || !writeScope.Everything {
+	if !yield.RootSettings {
 		restated = append(restated, lintConfiguration.Restated...)
 	}
 	for _, nested := range lintConfiguration.Nested() {
-		if !nested.GovernsNoFile {
-			restated = append(restated, nested.Configuration.Restated...)
-		}
+		restated = append(restated, nested.Configuration.Restated...)
 	}
 	var files []restatedSettings
 	places := map[string]int{}
@@ -95,11 +91,9 @@ func restatedSettingsOf(
 }
 
 // repair is the edit that takes every restated row and departure out of the file, and whether there is one. A JSON
-// file has none: taking its last entry out leaves the comma before it, which JSON's other readers refuse.
+// file has none, since EntryRemovals reads a Cohere.ts alone: taking the last entry out of JSON would leave the comma
+// before it, which JSON's other readers refuse.
 func (file restatedSettings) repair() (edit.Proposal, bool) {
-	if !settings_file_reader.ReadsAsTypeScript(file.path) {
-		return edit.Proposal{}, false
-	}
 	entries := map[string][]string{}
 	for _, restated := range file.rules {
 		if restated.HasRow {
@@ -120,10 +114,10 @@ func (file restatedSettings) repair() (edit.Proposal, bool) {
 	}, len(fixes) > 0
 }
 
-// findings is what is left of the file's restated rules in text, what it holds by now: each at its departure, or at its
-// row when it has none. One that text no longer writes was taken out by the run's own fix, unless text is what the run
-// began with, where an entry nobody can point at is reported at the file's start.
-func (file restatedSettings) findings(text string) []runFinding {
+// restatedFindings is what is left of the file's restated rules in text, what it holds by now: each at its departure,
+// or at its row when it has none. One that text no longer writes was taken out by the run's own fix, unless text is
+// what the run began with, where an entry nobody can point at is reported at the file's start.
+func (file restatedSettings) restatedFindings(text string) []runFinding {
 	var findings []runFinding
 	for _, restated := range file.rules {
 		key := "rules"
@@ -176,7 +170,7 @@ func reportRestatedSettings(invocation *cohereInvocation, out *bufio.Writer, fil
 		if contents, readError := os.ReadFile(file.path); readError == nil {
 			text = string(contents)
 		}
-		for _, finding := range file.findings(text) {
+		for _, finding := range file.restatedFindings(text) {
 			printFinding(invocation, out, finding, fmt.Sprintf("%s:%d:%d - %s [%s/%s]\n",
 				finding.Path, finding.Line, finding.Column, finding.Message, finding.Rule, finding.MessageId))
 			reported++

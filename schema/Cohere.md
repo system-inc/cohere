@@ -75,7 +75,7 @@ The cohere releases this project accepts, as an npm-style range ("^1.0.0", "~1.4
 
 ### `departures`
 
-For each rule this file sets differently from the file it extends, the reason why, in a sentence. Required inside our tiers, optional outside them. cohere reports every departure on every run, so it stays visible rather than becoming a quiet exception. An entry that departs from nothing is refused.
+For each rule this file sets differently from the file it extends, the reason why, in a sentence. Required inside our tiers, optional outside them. cohere reports every departure on every run, so it stays visible rather than becoming a quiet exception. An entry for a rule this file sets as the file it extends does is a finding, which cohere --fix takes out, and one for a rule it doesn't set is refused.
 
 ```json
 { "departures": { "no-console": "This command-line tool writes to the console by design." } }
