@@ -44,9 +44,9 @@ go run ./internal/testing/generated_project/tools/write --folder "$work/written"
 grep -q '"adamic/no-prototype-member-copy"' internal/rule_names/rule_names.generated.go && hasCopyRule=1 || hasCopyRule=0
 # The head's own build says on standard error how many files the rule's index read, by a line added here to the function
 # that joins it. A head with no such function has no count, and one that never made its index in a run read none.
-index=internal/typescript_language/rules/adamic/copy_index.go
+index=$(grep -lE '^func \(build \*copyIndexBuild\) join\([^)]*\) \{$' internal/typescript_language/rules/adamic/*.go | head -1)
 countsReads=0
-if [ -f $index ]; then
+if [ -n "$index" ]; then
 	cp $index "$work/index.go"
 	sed -E -i 's/^func \(build \*copyIndexBuild\) join\([^)]*\) \{$/&\n\tprintln("copy rule:", len(build.reads.Files), "files read")/' $index
 	cmp -s $index "$work/index.go" || countsReads=1
