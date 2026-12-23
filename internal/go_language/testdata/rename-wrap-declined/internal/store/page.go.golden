@@ -3,7 +3,7 @@ package store
 // page is the one Fetcher.
 type page struct{}
 
-// FetchUrl fetches an empty page.
-func (page) FetchUrl() string {
+// FetchURL fetches an empty page.
+func (page) FetchURL() string {
 	return ""
 }

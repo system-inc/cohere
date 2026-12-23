@@ -35,7 +35,7 @@ func Build() string {
 		test,
 		loaded,
 		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, result, 1)
 	expectation := Expect(loaded, result)
 	files, rewriteError := RewrittenFiles(result)

@@ -216,7 +216,7 @@ func TestRewrittenFilesOverRewritesFromTheBytesInMemory(test *testing.T) {
 	loaded := fixture.load(test)
 	first := Plan(loaded, propose(test, loaded,
 		target{PackageSuffix: "internal/a", Name: "GroupID", Kind: KindField, NewName: "GroupId"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	firstFiles, firstError := RewrittenFiles(first)
 	if firstError != nil {
 		test.Fatal(firstError)
@@ -227,7 +227,7 @@ func TestRewrittenFilesOverRewritesFromTheBytesInMemory(test *testing.T) {
 	}
 	second := Plan(overlaid, propose(test, overlaid,
 		target{PackageSuffix: "internal/a", Name: "GroupId", Kind: KindField, NewName: "GroupKey"},
-	), Options{})
+	), Options{RenameUnproven: true})
 	requireAccepted(test, second, 1)
 	secondFiles, secondFromDisk, secondError := RewrittenFilesOver(second, firstFiles)
 	if secondError != nil {

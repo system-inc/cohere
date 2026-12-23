@@ -69,7 +69,14 @@ func encoderOf(function *types.Func) encoder {
 	if function.Pkg() == nil {
 		return 0
 	}
-	path := function.Pkg().Path()
+	if function.Pkg().Path() == "reflect" && function.Name() == "DeepEqual" {
+		return 0
+	}
+	return encoderOfPath(function.Pkg().Path())
+}
+
+// encoderOfPath is the family the package at path belongs to, or zero.
+func encoderOfPath(path string) encoder {
 	switch {
 	case path == "encoding/json":
 		return encoderJson
@@ -82,9 +89,6 @@ func encoderOf(function *types.Func) encoder {
 	case strings.Contains(path, "toml"):
 		return encoderToml
 	case path == "reflect":
-		if function.Name() == "DeepEqual" {
-			return 0
-		}
 		return encoderReflect
 	case path == "log/slog":
 		return encoderSlog
