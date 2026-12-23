@@ -55,6 +55,64 @@ func TestAReleaseBuildStageReadsItsPlatformsSigningAndOutput(test *testing.T) {
 	}
 }
 
+// A build on a machine that isn't a Mac is told where each file it signs with is, and where the cohere-swift a Mac built.
+func TestAReleaseBuildStageReadsTheFilesItSignsWith(test *testing.T) {
+	test.Parallel()
+
+	plan, readReleasePlanError := readReleasePlan(flagsGiven(map[string]string{
+		releaseFlagVersion:            "0.2.800",
+		releaseFlagStage:              releaseStageBuild,
+		releaseFlagOnly:               "darwin/arm64",
+		releaseFlagSigner:             "/tools/rcodesign",
+		releaseFlagCertificate:        "/secrets/certificate.p12",
+		releaseFlagPassword:           "/secrets/password",
+		releaseFlagNotaryKey:          "/secrets/notary.json",
+		releaseFlagSwiftFrom:          "built",
+		releaseFlagDeferSwiftContract: "",
+	}), "/module")
+	if readReleasePlanError != nil {
+		test.Fatalf("a build that signs from files was refused: %v", readReleasePlanError)
+	}
+	want := release.Signing{Files: release.SigningFiles{
+		Signer:              "/tools/rcodesign",
+		Certificate:         "/secrets/certificate.p12",
+		CertificatePassword: "/secrets/password",
+		NotaryKey:           "/secrets/notary.json",
+	}}
+	if plan.options.Signing != want {
+		test.Errorf("read the signing %+v, want %+v", plan.options.Signing, want)
+	}
+	if plan.options.SwiftDirectory != filepath.Join("/module", "built") {
+		test.Errorf("takes cohere-swift from %q, where --swift-from named built", plan.options.SwiftDirectory)
+	}
+}
+
+// The Swift step's options are ones the build can honor: on a platform with no cohere-swift it refuses for that, never
+// for a field of a package's, which would fail every release's swift stage.
+func TestTheSwiftStageReachesTheBuild(test *testing.T) {
+	test.Parallel()
+
+	plan, readReleasePlanError := readReleasePlan(flagsGiven(map[string]string{
+		releaseFlagVersion:      "0.2.800",
+		releaseFlagStage:        releaseStageSwift,
+		releaseFlagOnly:         "darwin/amd64",
+		releaseFlagSwiftScratch: "/scratch/swift",
+	}), "/module")
+	if readReleasePlanError != nil {
+		test.Fatalf("a swift stage was refused: %v", readReleasePlanError)
+	}
+	options := swiftBuildOptions(plan)
+	if options.SwiftScratchDirectory != "/scratch/swift" || len(options.Targets) != 1 ||
+		options.Targets[0].String() != "darwin/amd64" {
+		test.Errorf("builds %v in %q", options.Targets, options.SwiftScratchDirectory)
+	}
+	options.Targets = []release.Target{{GoOperatingSystem: "linux", GoArchitecture: "amd64"}}
+	_, buildSwiftError := release.BuildSwift(options)
+	if buildSwiftError == nil || !strings.Contains(buildSwiftError.Error(), "ships no cohere-swift") {
+		test.Errorf("the build refused for something other than the platform: %v", buildSwiftError)
+	}
+}
+
 func TestAWholeReleaseStagesEveryPlatformAndChecksEachMacPair(test *testing.T) {
 	test.Parallel()
 
@@ -98,6 +156,14 @@ func TestAReleaseRunThatCantMakeAReleaseIsRefusedSayingWhy(test *testing.T) {
 			releaseFlagDeferSwiftContract: ""}, "--defer-swift-contract isn't read by the whole release"},
 		{"swift-contract with no platforms", map[string]string{releaseFlagVersion: "0.2.800",
 			releaseFlagStage: releaseStageSwiftContract}, "swift-contract needs --only"},
+		{"swift with no platforms", map[string]string{releaseFlagVersion: "0.2.800",
+			releaseFlagStage: releaseStageSwift}, "swift needs --only"},
+		{"swift of a platform with no cohere-swift", map[string]string{releaseFlagVersion: "0.2.800",
+			releaseFlagStage: releaseStageSwift, releaseFlagOnly: "linux/amd64"}, "linux/amd64 ships no cohere-swift"},
+		{"signing beside swift", map[string]string{releaseFlagVersion: "0.2.800", releaseFlagStage: releaseStageSwift,
+			releaseFlagSigner: "x"}, "--signer isn't read by --stage swift"},
+		{"taking a cohere-swift beside the whole release", map[string]string{releaseFlagVersion: "0.2.800",
+			releaseFlagSwiftFrom: "x"}, "--swift-from isn't read by the whole release"},
 		{"swift-contract of a platform with no cohere-swift", map[string]string{releaseFlagVersion: "0.2.800",
 			releaseFlagStage: releaseStageSwiftContract, releaseFlagOnly: "windows/amd64"},
 			"windows/amd64 ships no cohere-swift"},
@@ -117,9 +183,10 @@ func TestAReleaseRunThatCantMakeAReleaseIsRefusedSayingWhy(test *testing.T) {
 func TestEachStageRunsItsOwnStepsAndSkipsTheRestNamingTheStage(test *testing.T) {
 	test.Parallel()
 
-	steps := []string{releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract}
+	steps := []string{releaseStepSwift, releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract}
 	for stage, runs := range map[string][]string{
 		"":                        {releaseStepPlatforms, releaseStepAssemble},
+		releaseStageSwift:         {releaseStepSwift},
 		releaseStageBuild:         {releaseStepPlatforms},
 		releaseStageAssemble:      {releaseStepAssemble},
 		releaseStageSwiftContract: {releaseStepSwiftContract},
@@ -146,7 +213,7 @@ func TestEveryStageTheFlagsTakeRunsAStep(test *testing.T) {
 
 	for stage := range releaseFlagsOfStage {
 		ran := 0
-		for _, step := range []string{releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract} {
+		for _, step := range []string{releaseStepSwift, releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract} {
 			if releaseStepSkip(stage, step) == "" {
 				ran++
 			}

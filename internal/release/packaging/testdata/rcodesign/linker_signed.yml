@@ -1,0 +1,32 @@
+- path: small-arm64
+  file_size: 1178738
+  file_sha256: 978e4a5320be55e7ace17cc90d8862da93bd5ff85756162fa83fab653105e7ad
+  entity:
+    mach_o:
+      macho_linkedit_start_offset: 1146880 / 0x118000
+      macho_signature_start_offset: 1169472 / 0x11d840
+      macho_signature_end_offset: 1178738 / 0x11fc72
+      macho_linkedit_end_offset: 1178738 / 0x11fc72
+      macho_end_offset: 1178738 / 0x11fc72
+      linkedit_signature_start_offset: 22592 / 0x5840
+      linkedit_signature_end_offset: 31858 / 0x7c72
+      linkedit_bytes_after_signature: 0 / 0x0
+      signature:
+        superblob_length: 9266 / 0x2432
+        blob_count: 1
+        blobs:
+        - slot: CodeDirectory (0)
+          magic: fade0c02
+          length: 9246
+          sha1: 0bbae36ed394955f16cfbede96b3afacea6f0f70
+          sha256: e2d8b2b3407ec02c2a66244e6211631a4cc90e455fc9251086ad3c2d3539cc10
+        code_directory:
+          version: '0x20400'
+          flags: CodeSignatureFlags(ADHOC | LINKER_SIGNED)
+          identifier: a.out
+          digest_type: sha256
+          platform: 0
+          signed_entity_size: 1169472
+          executable_segment_flags: ExecutableSegmentFlags(MAIN_BINARY)
+          code_digests_count: 286
+        cms: null

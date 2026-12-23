@@ -89,6 +89,11 @@ type Options struct {
 	// packed into the artifact every proof downloads.
 	SwiftScratchDirectory string
 
+	// SwiftDirectory holds each Mac target's cohere-swift, as BuildSwift staged it on a Mac, for a build on a machine
+	// that has no Swift for the Mac to take rather than make (#hhxxbsy). Empty means this build builds its own. Refused
+	// beside SwiftScratchDirectory, since what is taken isn't built.
+	SwiftDirectory string
+
 	// Progress is where the notarization of each macOS binary, minutes against Apple's service, is announced
 	// as it starts and ends. Nil announces nothing.
 	Progress io.Writer
@@ -169,6 +174,14 @@ func build(options Options, contains containsCommit) (Result, error) {
 			"writes the dispatcher stages a whole release, so it checks every cohere and cohere-swift pair it stages")
 	}
 
+	if options.SwiftDirectory != "" && options.SwiftScratchDirectory != "" {
+		return Result{}, fmt.Errorf("a cohere-swift taken from %s isn't built, so there is nothing to build in %s",
+			options.SwiftDirectory, options.SwiftScratchDirectory)
+	}
+	if requireOneSigningRoadError := requireOneSigningRoad(options.Signing); requireOneSigningRoadError != nil {
+		return Result{}, requireOneSigningRoadError
+	}
+
 	scratch, swiftScratchDirectoryError := swiftScratchDirectory(options)
 	if swiftScratchDirectoryError != nil {
 		return Result{}, swiftScratchDirectoryError
@@ -216,6 +229,75 @@ func build(options Options, contains containsCommit) (Result, error) {
 		return Result{}, stagePackagesError
 	}
 	return Result{Packages: packages, Profile: profile}, nil
+}
+
+// BuildSwift builds cohere-swift alone for each of options.Targets, stamped with options.Version and the commit the
+// module's `HEAD` names, into the places in options.OutputDirectory its package holds it. It is the part of a Mac
+// package only a Mac can build, for a Build elsewhere to take as its SwiftDirectory, and it signs nothing.
+func BuildSwift(options Options) (Result, error) {
+	if requireSwiftBuildError := requireSwiftBuild(options); requireSwiftBuildError != nil {
+		return Result{}, requireSwiftBuildError
+	}
+	scratch, swiftScratchDirectoryError := swiftScratchDirectory(options)
+	if swiftScratchDirectoryError != nil {
+		return Result{}, swiftScratchDirectoryError
+	}
+	commit, readReleaseCommitError := readReleaseCommit(options.ModuleDirectory)
+	if readReleaseCommitError != nil {
+		return Result{}, readReleaseCommitError
+	}
+
+	packages := []StagedPackage{}
+	for _, target := range options.Targets {
+		swiftBinaryPath := swiftBinaryPathIn(options.OutputDirectory, target)
+		if createDirectoryError := os.MkdirAll(filepath.Dir(swiftBinaryPath), 0o755); createDirectoryError != nil {
+			return Result{}, fmt.Errorf("creating the directory for cohere-swift: %w", createDirectoryError)
+		}
+		if buildSwiftBinaryError := buildSwiftBinary(
+			options.ModuleDirectory,
+			scratch,
+			target,
+			swiftBinaryPath,
+			options.Version,
+			commit,
+			readSwiftTreeState,
+		); buildSwiftBinaryError != nil {
+			return Result{}, buildSwiftBinaryError
+		}
+		information, statError := os.Stat(swiftBinaryPath)
+		if statError != nil {
+			return Result{}, fmt.Errorf("reading the size of the cohere-swift just staged: %w", statError)
+		}
+		packages = append(packages, StagedPackage{
+			Name:        target.PackageName(),
+			Directory:   filepath.Join(options.OutputDirectory, target.DirectoryName()),
+			BinaryPath:  swiftBinaryPath,
+			SizeInBytes: information.Size(),
+		})
+	}
+	return Result{Packages: packages}, nil
+}
+
+// requireSwiftBuild refuses options BuildSwift can't honor, before it reads or builds anything: no release version, no
+// platform named, one that ships no cohere-swift, or signing, which is done where the whole package is staged.
+func requireSwiftBuild(options Options) error {
+	if requireReleaseVersionError := RequireReleaseVersion(options.Version); requireReleaseVersionError != nil {
+		return requireReleaseVersionError
+	}
+	if options.Signing != (Signing{}) || options.SwiftDirectory != "" || options.PlatformsOnly ||
+		options.DeferSwiftContract {
+		return fmt.Errorf("building cohere-swift alone signs, takes and defers nothing, so it takes neither Signing, " +
+			"SwiftDirectory, PlatformsOnly nor DeferSwiftContract")
+	}
+	if len(options.Targets) == 0 {
+		return fmt.Errorf("name the macOS platforms to build cohere-swift for, with --only")
+	}
+	for _, target := range options.Targets {
+		if !ShipsSwiftBinary(target.GoOperatingSystem) {
+			return fmt.Errorf("%s ships no %s, so there is none to build for it", target, SwiftBinaryFileName)
+		}
+	}
+	return nil
 }
 
 // platformBuilder stages one target's platform package, which a release does by compiling, signing and
@@ -505,6 +587,9 @@ func buildPlatformPackage(
 			return StagedPackage{}, readReleaseCommitError
 		}
 		buildSwift := func() error {
+			if options.SwiftDirectory != "" {
+				return takeSwiftBinary(options.SwiftDirectory, target, swiftBinaryPath)
+			}
 			return buildSwiftBinary(
 				options.ModuleDirectory,
 				options.SwiftScratchDirectory,

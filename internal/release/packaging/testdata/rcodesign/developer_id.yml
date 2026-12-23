@@ -1,0 +1,135 @@
+- path: signed-arm64
+  file_size: 1193024
+  file_sha256: 81b1a0bef8c8c0c9b9ca0be33b274c8be98f2d92c3ae6ea5a050c7888d5a9596
+  entity:
+    mach_o:
+      macho_linkedit_start_offset: 1146880 / 0x118000
+      macho_signature_start_offset: 1169472 / 0x11d840
+      macho_signature_end_offset: 1185208 / 0x1215b8
+      macho_linkedit_end_offset: 1193024 / 0x123440
+      macho_end_offset: 1193024 / 0x123440
+      linkedit_signature_start_offset: 22592 / 0x5840
+      linkedit_signature_end_offset: 38328 / 0x95b8
+      linkedit_bytes_after_signature: 7816 / 0x1e88
+      signature:
+        superblob_length: 15736 / 0x3d78
+        blob_count: 3
+        blobs:
+        - slot: CodeDirectory (0)
+          magic: fade0c02
+          length: 9319
+          sha1: c8e69d44e2faa92d03c57deaddbf27be6874fdde
+          sha256: e652d3f79ddfdffe37be1fcc23e2ee0b5517429f3e653ea6b138ee93dd0bac8d
+        - slot: RequirementSet (2)
+          magic: fade0c01
+          length: 84
+          sha1: e57c3983a275e6078c54b7ad67b48357395084a8
+          sha256: 8aeaed71fee1fb780e9b4e73554762adf151befc8630e162475b67b2db488a85
+        - slot: CMS Signature (65536)
+          magic: fade0b01
+          length: 6297
+          sha1: 191140e93064a546c2a5daaa99d044f5d8fb4590
+          sha256: 5f367f6c457331c364f8459d19fcbfccb100d8c5f8f6edf209c9bb23fc1b9b62
+        code_directory:
+          version: '0x20500'
+          flags: CodeSignatureFlags(RUNTIME)
+          identifier: cohere
+          digest_type: sha256
+          platform: 0
+          signed_entity_size: 1169472
+          executable_segment_flags: ExecutableSegmentFlags(MAIN_BINARY)
+          runtime_version: 26.2.0
+          code_digests_count: 286
+          slot_digests:
+          - 'Info (1): 0000000000000000000000000000000000000000000000000000000000000000'
+          - 'RequirementSet (2): 8aeaed71fee1fb780e9b4e73554762adf151befc8630e162475b67b2db488a85'
+        code_requirements:
+        - 'designated(3): 0: (identifier "cohere") and (certificate root = H"fcce6b718421c87e044b0664f02c5cb078504b26");'
+        cms:
+          certificates:
+          - subject: 'CN=Developer ID Application: Rehearsal (ABCDE12345), OU=ABCDE12345, O=Rehearsal, C=XX'
+            issuer: 'CN=Developer ID Application: Rehearsal (ABCDE12345), OU=ABCDE12345, O=Rehearsal, C=XX'
+            key_algorithm: RSA
+            signature_algorithm: SHA-256 with RSA encryption
+            signed_with_algorithm: SHA-256 with RSA encryption
+            is_apple_root_ca: false
+            is_apple_intermediate_ca: false
+            chains_to_apple_root_ca: false
+            apple_extended_key_usages:
+            - Code Signing
+            apple_code_signing_extensions:
+            - Developer ID Application
+            apple_certificate_profile: developer-id-application
+            apple_team_id: ABCDE12345
+          signers:
+          - issuer: 'CN=Developer ID Application: Rehearsal (ABCDE12345), OU=ABCDE12345, O=Rehearsal, C=XX'
+            digest_algorithm: SHA-256
+            signature_algorithm: SHA-256 with RSA encryption
+            attributes:
+            - 1.2.840.113549.1.9.3
+            - 1.2.840.113549.1.9.4
+            - 1.2.840.113549.1.9.5
+            - 1.2.840.113635.100.9.1
+            - 1.2.840.113635.100.9.2
+            content_type: 1.2.840.113549.1.7.1
+            message_digest: e652d3f79ddfdffe37be1fcc23e2ee0b5517429f3e653ea6b138ee93dd0bac8d
+            signing_time: 2026-12-23T20:03:41Z
+            cdhash_plist:
+            - <?xml version="1.0" encoding="UTF-8"?>
+            - <plist version="1.0">
+            - '  <dict>'
+            - '    <key>cdhashes</key>'
+            - '    <array>'
+            - '      <data>'
+            - "\t\t5lLT953f3/43vh/MI+LuC1UXQp8="
+            - "\t\t</data>"
+            - '    </array>'
+            - '  </dict>'
+            - </plist>
+            cdhash_digests:
+            - - 2.16.840.1.101.3.4.2.1
+              - e652d3f79ddfdffe37be1fcc23e2ee0b5517429f3e653ea6b138ee93dd0bac8d
+            signature_verifies: true
+            time_stamp_token:
+              certificates:
+              - subject: CN=Timestamp Signer ST02, O=Apple Inc., C=US
+                issuer: CN=Apple Timestamp Certification Authority, OU=Apple Certification Authority, O=Apple Inc., C=US
+                key_algorithm: RSA
+                signature_algorithm: SHA-256 with RSA encryption
+                signed_with_algorithm: SHA-256 with RSA encryption
+                is_apple_root_ca: false
+                is_apple_intermediate_ca: false
+                chains_to_apple_root_ca: true
+              - subject: CN=Apple Timestamp Certification Authority, OU=Apple Certification Authority, O=Apple Inc., C=US
+                issuer: CN=Apple Root CA, OU=Apple Certification Authority, O=Apple Inc., C=US
+                key_algorithm: RSA
+                signature_algorithm: SHA-256 with RSA encryption
+                signed_with_algorithm: SHA-256 with RSA encryption
+                is_apple_root_ca: false
+                is_apple_intermediate_ca: false
+                chains_to_apple_root_ca: true
+                apple_ca_extensions:
+                - Apple Timestamp
+                apple_team_id: Apple Certification Authority
+              - subject: CN=Apple Root CA, OU=Apple Certification Authority, O=Apple Inc., C=US
+                issuer: CN=Apple Root CA, OU=Apple Certification Authority, O=Apple Inc., C=US
+                key_algorithm: RSA
+                signature_algorithm: SHA-1 with RSA encryption
+                signed_with_algorithm: SHA-1 with RSA encryption
+                is_apple_root_ca: true
+                is_apple_intermediate_ca: false
+                chains_to_apple_root_ca: true
+                apple_team_id: Apple Certification Authority
+              signers:
+              - issuer: CN=Apple Timestamp Certification Authority, OU=Apple Certification Authority, O=Apple Inc., C=US
+                digest_algorithm: SHA-1
+                signature_algorithm: SHA-1 with RSA encryption
+                attributes:
+                - 1.2.840.113549.1.9.16.2.12
+                - 1.2.840.113549.1.9.3
+                - 1.2.840.113549.1.9.4
+                - 1.2.840.113549.1.9.5
+                content_type: 1.2.840.113549.1.9.16.1.4
+                message_digest: 9e5d20419845e5d5acb525bec11cb684ee8b430f
+                signing_time: 2026-12-23T20:03:42Z
+                signature_verifies: true
