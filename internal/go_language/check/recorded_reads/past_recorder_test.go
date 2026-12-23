@@ -149,7 +149,7 @@ func TestAReadPastTheRecorderIsNamed(test *testing.T) {
 // its tree's reader never names, but compared, and nothing else.
 func requirePastRecorder(test *testing.T, compared string, heard report) {
 	test.Helper()
-	requireTypeChecked(test, heard)
+	requireDeclined(test, heard)
 	for _, failure := range heard.Failures {
 		test.Errorf("not heard whole: %s", failure)
 	}

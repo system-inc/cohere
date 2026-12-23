@@ -48,7 +48,7 @@ func runChild(requestPath string) error {
 		return fmt.Errorf("reading the request at %s: %w", requestPath, decodeError)
 	}
 	run := &hearing{rules: rules.All(), gathered: map[*types.Package][]*collector{},
-		report: report{Findings: map[string]int{}, Heard: map[string]int{},
+		report: report{IllTyped: map[string]int{}, Findings: map[string]int{}, Heard: map[string]int{},
 			Judged: judged{Asked: map[string]bool{}, Readers: map[string]bool{}}}}
 	heard, isInstrumented := newListener(run.keep)
 	if !isInstrumented {
@@ -213,7 +213,7 @@ func (run *hearing) hearTree(heardTree tree) error {
 	run.report.Packages += len(loaded.Packages)
 	for _, each := range loaded.Packages {
 		if each.IllTyped {
-			run.report.IllTyped++
+			run.report.IllTyped[heardTree.Root]++
 		}
 	}
 	for name, count := range result.FindingsByRule {

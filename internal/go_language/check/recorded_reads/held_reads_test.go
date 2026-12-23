@@ -86,15 +86,25 @@ func TestEveryReadOfTheLostFindingsFixturesIsHeld(test *testing.T) {
 		}
 	}
 	heard := hear(test, request{Trees: trees})
-	requireTypeChecked(test, heard)
+	// No build restores a package that dot-imports another, which is what finds these two's errors.
+	requireDeclined(test, heard, "example.com/recordedcompileerror/dot_import_conflict/reader",
+		"example.com/recordedcompileerror/dot_imports_collide/reader")
 	requireHeld(test, heard)
 }
 
-// requireTypeChecked fails test when a package of heard's has type errors, over trees written to have none: one that
-// does is declined as any is, and nothing it reads is held.
-func requireTypeChecked(test *testing.T, heard report) {
+// requireDeclined fails test unless the packages of heard no verdict judged are exactly declined, by path: nothing one
+// of them reads is held, so a small tree names each it is written to have.
+func requireDeclined(test *testing.T, heard report, declined ...string) {
 	test.Helper()
-	if heard.IllTyped != 0 {
-		test.Errorf("%d packages have type errors, so nothing they read is judged", heard.IllTyped)
+	found := []string{}
+	for _, each := range heard.Judged.Declined {
+		found = append(found, each.Package)
+		if !slices.Contains(declined, each.Package) {
+			test.Errorf("%s isn't judged: %s", each.Package, each.Why)
+		}
+	}
+	slices.Sort(found)
+	if !slices.Equal(slices.Compact(found), declined) {
+		test.Errorf("the packages no verdict judged are %v, want %v", found, declined)
 	}
 }

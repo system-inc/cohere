@@ -110,6 +110,10 @@ type listener struct {
 	ownersLock sync.RWMutex
 	owners     map[types.Type][]*types.TypeName
 
+	// origins are the underlying type each instance's is made from, its generic's, by the instance's, of every instance
+	// anyone was handed: who reads one may not be who asked for it.
+	origins sync.Map
+
 	// keep is handed each collector whose reads are an action's, an answer's before its reads are made.
 	keep func(gathered *collector)
 
@@ -272,7 +276,7 @@ func (heard *listener) record(into *collector, kind string, read types.Type, nam
 		}
 		into.add(readKey{kind: kind, of: typeName, name: name})
 		if kind == kindUnderlying && read.Origin() != read {
-			into.origins[read.Underlying()] = read.Origin().Underlying()
+			heard.origins.Store(read.Underlying(), read.Origin().Underlying())
 		}
 	case *types.TypeParam:
 		if typeName := read.Obj(); typeName.Pkg() != nil && typeName.Pkg() != into.own {
@@ -303,8 +307,10 @@ func (heard *listener) recordAlias(into *collector, read types.Type) {
 // reads before any package's type names are learned: which it is is asked of what it read once they are (nameOf).
 func (heard *listener) recordContent(into *collector, read types.Type) {
 	under := read
-	if origin := into.origins[read]; origin != nil {
-		under = origin
+	if stored, _ := heard.origins.Load(read); stored != nil {
+		if origin, isType := stored.(types.Type); isType {
+			under = origin
+		}
 	}
 	if into.by == byChecker || len(heard.ownersOf(under)) > 0 {
 		into.add(readKey{kind: kindContent, under: under})

@@ -34,9 +34,6 @@ type collector struct {
 
 	lock sync.Mutex
 
-	// origins are each instance's underlying type the action was handed, by which its generic's is read.
-	origins map[types.Type]types.Type
-
 	// reads are what it read, each with the stack of the first time.
 	reads map[readKey][]uintptr
 
@@ -51,8 +48,7 @@ type collector struct {
 
 // newCollector is an empty collector of own's reads by the analyzer named by.
 func newCollector(own *types.Package, by string) *collector {
-	return &collector{own: own, by: by, origins: map[types.Type]types.Type{}, reads: map[readKey][]uintptr{},
-		walks: map[walk]*collector{}}
+	return &collector{own: own, by: by, reads: map[readKey][]uintptr{}, walks: map[walk]*collector{}}
 }
 
 // stackDepth is the most frames kept of a read's stack: past a rule's own, under its dispatcher and the checker.

@@ -8,6 +8,47 @@ import (
 // comparison is what one verdict compares, asked whether it would notice a read being otherwise.
 type comparison struct {
 	reads map[readKey][]uintptr
+
+	// sealing are the unexported methods the exported interfaces of each package asked about hold, by identity
+	// (isSeen).
+	sealing map[*types.Package]map[string]bool
+}
+
+// newComparison is the comparison of reads, what a verdict compares.
+func newComparison(reads map[readKey][]uintptr) *comparison {
+	return &comparison{reads: reads, sealing: map[*types.Package]map[string]bool{}}
+}
+
+// isSeen reports whether what an importer finds may hang on method: one it can name, or one an exported interface of
+// the method's own package holds, which decides what implements that interface. An interface of no name, as in a
+// signature, is left out, so a method that one alone holds is taken for unseen. What a package's interfaces hold is
+// worked out once.
+func (compared *comparison) isSeen(method *types.Func) bool {
+	if method.Exported() || method.Pkg() == nil {
+		return true
+	}
+	held, isKnown := compared.sealing[method.Pkg()]
+	if !isKnown {
+		held = map[string]bool{}
+		scope := method.Pkg().Scope()
+		for _, name := range scope.Names() {
+			declared, isTypeName := scope.Lookup(name).(*types.TypeName)
+			if !isTypeName || !declared.Exported() {
+				continue
+			}
+			sealed, isInterface := declared.Type().Underlying().(*types.Interface)
+			if !isInterface {
+				continue
+			}
+			for each := range sealed.Methods() {
+				if !each.Exported() {
+					held[each.Id()] = true
+				}
+			}
+		}
+		compared.sealing[method.Pkg()] = held
+	}
+	return held[method.Id()]
 }
 
 // has reports whether the verdict compares exactly key.
@@ -43,14 +84,14 @@ func (compared *comparison) holds(key readKey) bool {
 }
 
 // methodsHold reports whether the verdict compares every method of declares: that they are all, and the line of each an
-// importer may name.
+// importer's answer may hang on.
 func (compared *comparison) methodsHold(of *types.TypeName) bool {
 	named, isNamed := of.Type().(*types.Named)
 	if !isNamed || !compared.has(readKey{kind: kindMethods, of: of}) {
 		return false
 	}
 	for method := range named.Methods() {
-		if method.Exported() && !compared.has(readKey{kind: writtenMethod, object: method}) {
+		if compared.isSeen(method) && !compared.has(readKey{kind: writtenMethod, object: method}) {
 			return false
 		}
 	}
@@ -58,7 +99,7 @@ func (compared *comparison) methodsHold(of *types.TypeName) bool {
 }
 
 // methodSetIsWritten reports whether the verdict compares the method set of of, and of a pointer to it, as one list:
-// that it is all of them, and the line of each an importer may name.
+// that it is all of them, and the line of each an importer's answer may hang on.
 func (compared *comparison) methodSetIsWritten(of *types.TypeName) bool {
 	if !compared.has(readKey{kind: kindMethodSet, object: of}) {
 		return false
@@ -69,7 +110,7 @@ func (compared *comparison) methodSetIsWritten(of *types.TypeName) bool {
 	}
 	for selection := range types.NewMethodSet(set).Methods() {
 		method, isMethod := selection.Obj().(*types.Func)
-		if isMethod && method.Exported() && !compared.has(readKey{kind: writtenObject, object: method}) &&
+		if isMethod && compared.isSeen(method) && !compared.has(readKey{kind: writtenObject, object: method}) &&
 			!compared.has(readKey{kind: writtenObject, object: method.Origin()}) {
 			return false
 		}

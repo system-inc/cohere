@@ -49,10 +49,10 @@ func judge(
 		measures.MeasureReadsBy(owner.TypesSizes)
 	}
 	holds, why := false, ""
-	compared := &comparison{reads: heard.hearCompared(owner.Types, func() {
+	compared := newComparison(heard.hearCompared(owner.Types, func() {
 		holds, why = check.TypesHold(check.Restoring{Path: owner.PkgPath, Name: owner.Name, Imports: imports,
 			Reads: reads, Assembly: hasAssembly(owner)}, closure, nil, host, build)
-	})}
+	}))
 	if !holds {
 		result.Declined = append(result.Declined, decline{Package: owner.PkgPath, Why: why})
 		return nil

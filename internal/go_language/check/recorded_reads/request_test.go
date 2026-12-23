@@ -33,10 +33,11 @@ type report struct {
 	// Planted is what each of plantedReads was heard to read, by its name, sorted and joined by commas.
 	Planted map[string]string
 
-	// Packages is how many packages the trees hold, IllTyped how many of them have type errors, on which each rule
-	// that needs types is skipped, and Findings how many findings each rule made over them all, by name, none included.
+	// Packages is how many packages the trees hold, IllTyped how many of each tree's have type errors, by its root, on
+	// which each rule that needs types is skipped, and Findings how many findings each rule made over them all, by
+	// name, none included.
 	Packages int
-	IllTyped int
+	IllTyped map[string]int
 	Findings map[string]int
 
 	// Heard is how many reads of another package's types were recorded of the rules' actions, each once an action, by

@@ -21,9 +21,12 @@
 // them, and only what that walk reads there (walkedTypes).
 //
 // Three things show the check can fail. pastRecorder reads types its package never names, and must be named for each
-// kind of read. askingRule asks everything a rule may of the type of every expression, so a use the recorder stops
-// keeping is red though no rule reads it yet. And each line that says what a verdict compares names the comparison it
-// stands on, and the overlay is refused when the engine's code no longer holds it.
+// kind of read. askingRule asks everything a rule may of the type of every expression, one step into what that type
+// declares, so a use the recorder stops keeping is red though no rule reads it yet. A use of a whole type goes further
+// than that step, and is held only where a fixture makes one: testdata/restore-recorded-types and
+// restore-recorded-compile-error have one for each way we know the recorder comes to keep a type whole. And each line
+// that says what a verdict compares names the comparison it stands on, and the overlay is refused when the engine's
+// code no longer holds it.
 //
 // What a green doesn't cover:
 //
@@ -34,6 +37,16 @@
 //   - What another package's object is, past its type's: a function's signature, a variable's type, a constant's value.
 //     A read of a type name's own type is heard, and one of an unnamed type, a union's terms among them, only through
 //     the type name it is part of.
+//   - A verdict that asks the host twice. The build judged is the host's own here, so a verdict that compares the host
+//     with itself reads the same as one that compares the two. The pipeline's tests over two platforms hold that, each
+//     losing its finding (TestAnExtraBuildFindsWhatTurnsOnAnotherPackagesTypes and those beside it), and so does
+//     TestASelectionIsJudgedByItsIndexPath for a selection.
+//   - A property type_predicates.Observe works out and leaves out of what it writes, or a kind KindOf writes less of,
+//     while the text its mark stands on is still there. TestTheReadsRenderingsStayAsTheGoldenHoldsThem holds what each
+//     writes, and TestAHiddenFieldsKindIsWritten the kind.
+//   - An unexported method only an interface of no name holds: one an exported interface of its package holds is asked
+//     about as an exported one is (isSeen).
+//   - A fact, which FactsHold compares, another package's list of imports, and a generic alias's own type parameters.
 //   - A question a rule records as a Method, Interface or Variants lookup, or whether a package has a name, whose reads
 //     are left to that lookup's own argument (rules_source_repository's methodLookupRules, and Lookup.Reask).
 //   - Whether the two builds' packages are chosen right: a build no one asks for has no verdict to be wrong.

@@ -400,7 +400,7 @@ var unasked = []string{"platform.Compared", "platform.Embedded", "platform.Limit
 func TestWhatARuleMayAskOfAnyExpressionIsHeld(test *testing.T) {
 	test.Parallel()
 	heard := hear(test, request{Asking: true, Trees: []tree{writtenTree(test, askedTree)}})
-	requireTypeChecked(test, heard)
+	requireDeclined(test, heard)
 	requireHeld(test, heard)
 	declared := regexp.MustCompile(`(?m)^(?:type |\t)([A-Z]\w*)(?:\[[^\]]*\])? +(?:=|struct|interface|func|\[|\*)`)
 	for _, file := range []string{"platform/platform.go", "wide/wide.go"} {

@@ -164,6 +164,23 @@ var placings = []placing{
 			"\t\t\tdefer types.EnterReads(\"answered\", nil)()\n\t\t}\n"},
 }
 
+// recordedLookups are the lines that record the lookups placings leaves reads to (enteredLookup), each with nothing
+// added: a silence is true only while its rule still records the question.
+var recordedLookups = []placing{
+	{file: "rules/declared_ownership/foreign_interfaces.go", after: "\tfixedBy := interfaces.fixedBy(method)\n" +
+		"\tinterfaces.reads.AddLookup(build_reads.Lookup{\n\t\tQuery:   build_reads.QueryInterface,\n"},
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go", after: "\tfixing := fixingMethod(reachable, " +
+		"method)\n\tcontext.Reads().AddLookup(build_reads.Lookup{\n\t\tQuery:   build_reads.QueryMethod,\n"},
+	{file: "rules/consistency_no_abbreviated_identifier/analyzer.go",
+		after: "\ttaken := reachable.packageNames[name]\n\treachable.reads.AddLookup(build_reads.Lookup{" +
+			"Query: build_reads.QueryPackageName, "},
+	{file: "rules/consistency_no_any/flow_analysis.go", after: "\tmatched := flows.matchingForeignMethod(method)\n" +
+		"\tflows.context.Reads().AddLookup(build_reads.Lookup{\n\t\tQuery:   build_reads.QueryMethod,\n"},
+	{file: "rules/correctness_require_every_sealed_variant/analyzer.go", after: "\tif reads := context.Reads(); " +
+		"sealing != context.Package && reads != nil {\n\t\tname := sealed.Obj().Name()\n" +
+		"\t\treads.AddLookup(build_reads.Lookup{Query: build_reads.QueryVariants, "},
+}
+
 // walkPlacings mark each walk of a type a rule makes that type_predicates.Observe writes the answer of for a hidden
 // field, so what the walk reads behind such a field is told from what a rule reads any other way.
 var walkPlacings = []placing{
@@ -636,7 +653,7 @@ func inserted(content []byte, insertions []insertion) []byte {
 // plantPlacings writes, by write, each file placings names under languageDirectory with its lines added.
 func plantPlacings(languageDirectory string, write func(path string, name string, content []byte) error) error {
 	contents := map[string]string{}
-	for _, each := range slices.Concat(placings, walkPlacings, comparedPlacings) {
+	for _, each := range slices.Concat(placings, recordedLookups, walkPlacings, comparedPlacings) {
 		path := filepath.Join(languageDirectory, filepath.FromSlash(each.file))
 		content, held := contents[path]
 		if !held {

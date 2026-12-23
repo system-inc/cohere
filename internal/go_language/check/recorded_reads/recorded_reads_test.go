@@ -178,6 +178,14 @@ func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 	if heard.Packages == 0 {
 		test.Error("the trees hold no package")
 	}
+	if heard.IllTyped[root] != 0 {
+		test.Errorf("%d of the engine's own packages have type errors, so nothing they read is judged",
+			heard.IllTyped[root])
+	}
+	illTyped := 0
+	for _, count := range heard.IllTyped {
+		illTyped += count
+	}
 	for _, kind := range []string{kindContent, kindUnderlying, kindMethods, kindMethod, kindLookup, kindMethodSet,
 		kindAlias, kindParameters, kindConstraint} {
 		if heard.Heard[kind] == 0 {
@@ -190,5 +198,5 @@ func TestEveryRuleIsHeardMakingAFinding(test *testing.T) {
 		}
 	}
 	test.Logf("%d rules over %d packages of %d trees, %d with type errors; reads recorded %v; left for %v",
-		len(rules.All()), heard.Packages, len(trees), heard.IllTyped, heard.Heard, heard.Entered)
+		len(rules.All()), heard.Packages, len(trees), illTyped, heard.Heard, heard.Entered)
 }
