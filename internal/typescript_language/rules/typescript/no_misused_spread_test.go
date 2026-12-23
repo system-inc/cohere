@@ -2,6 +2,8 @@ package typescript
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -1327,6 +1329,241 @@ func TestNoMisusedSpreadExemptsAClassWhoseCopyIsComplete(test *testing.T) {
 			rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, NoMisusedSpread,
 				[]string{"work/node_modules/project"}, sources, "Subject.ts", rule.Given[NoMisusedSpreadOptions]{},
 				testCase.findings > 0)
+		})
+	}
+}
+
+// spreadLibraryConfiguration is a project with the browser's library, and spreadNodeConfiguration one with an installed
+// package's globals in its place, as a server's project has.
+const (
+	spreadLibraryConfiguration = `{"compilerOptions": {"strict": true, "noEmit": true, "module": "esnext", ` +
+		`"moduleResolution": "bundler", "target": "es2022", "lib": ["es2022", "dom", "dom.iterable"], "types": []}, ` +
+		`"include": ["*.ts"]}`
+	spreadNodeConfiguration = `{"compilerOptions": {"strict": true, "noEmit": true, "module": "esnext", ` +
+		`"moduleResolution": "bundler", "target": "es2022", "lib": ["es2022"], "types": ["server"]}, ` +
+		`"include": ["*.ts"]}`
+)
+
+// spreadNodePackage declares globals as @types/node does: an interface beside a var, and fetch's headers by a class of
+// a module.
+var spreadNodePackage = map[string]string{
+	"node_modules/@types/server/package.json": `{"name": "@types/server", "types": "index.d.ts"}`,
+	"node_modules/@types/server/index.d.ts": "import { Headers as ServerHeaders } from './fetch';\ndeclare global {\n" +
+		"\tinterface Storage {\n\t\t[key: string]: any;\n\t\tgetItem(key: string): string | null;\n\t}\n" +
+		"\tvar Storage: { new (): Storage };\n\tvar localStorage: Storage;\n" +
+		"\tinterface URL {\n\t\treadonly href: string;\n\t}\n\tvar URL: { new (text: string): URL };\n" +
+		"\tinterface RequestInit {\n\t\theaders?: string[][] | Record<string, string> | ServerHeaders;\n\t}\n" +
+		"\tclass Stored {\n\t\tsize: number;\n\t}\n}\n",
+	"node_modules/places/package.json": `{"name": "places", "types": "index.d.ts"}`,
+	"node_modules/places/index.d.ts":   "export declare class Location {\n\tpath: string;\n\tgo(): void;\n}\n",
+	"node_modules/@types/server/fetch.d.ts": "export declare class Headers {\n\tget(name: string): string | null;\n" +
+		"\t[Symbol.iterator](): IterableIterator<[string, string]>;\n}\n",
+}
+
+// spreadOwnClass is a program's own class called name, with a method, and a copy of an instance.
+func spreadOwnClass(name string) string {
+	return "export class " + name + " {\n\tpath = '/';\n\tgo(): void {}\n}\n" +
+		"export const copy = { ...new " + name + "() };"
+}
+
+// runSpread runs the rule over text under configuration, with an installed package's files beside it where given.
+func runSpread(
+	test *testing.T,
+	text string,
+	configuration string,
+	installed map[string]string,
+) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithSetup(test, NoMisusedSpread, map[string]string{"Copy.ts": text}, "Copy.ts",
+		func(directory string) {
+			written := map[string]string{"tsconfig.json": configuration}
+			for name, contents := range installed {
+				written[name] = contents
+			}
+			for name, contents := range written {
+				path := filepath.Join(directory, filepath.FromSlash(name))
+				if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+					test.Fatal(makeError)
+				}
+				if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+			}
+		})
+}
+
+// TestNoMisusedSpreadOfALibrarysObject: a copy of a platform object that loses nothing its author missed is quiet, and
+// any other is told what the spread leaves out, by the type's name. Each quiet row has one beside it that differs in
+// the one thing that decides, so it can't be quiet for another reason.
+func TestNoMisusedSpreadOfALibrarysObject(test *testing.T) {
+	test.Parallel()
+	const (
+		instance    = "noClassInstanceSpreadInObject"
+		iterable    = "noIterableSpreadInObject"
+		array       = "noArraySpreadInObject"
+		byPrototype = "copies almost nothing of "
+		byClass     = "class instances will lose"
+		byHeaders   = "`new Headers(...)`"
+	)
+	browser, server := spreadLibraryConfiguration, spreadNodeConfiguration
+	for name, row := range map[string]struct {
+		text string
+		// configuration is the browser's when empty. id is "" for a copy that is quiet, and says part of what a
+		// reported one is told.
+		configuration string
+		id            string
+		says          string
+	}{
+		"an element's data attributes": {
+			text: "export const copy = (element: HTMLElement) => ({ ...element.dataset });",
+		},
+		"an element's rectangle": {
+			text: "export const copy = (element: Element) => ({ ...element.getBoundingClientRect() });",
+			id:   instance, says: byPrototype + "`DOMRect`",
+		},
+		"stored items": {text: "export const copy = { ...localStorage };"},
+		"stored items of an installed package's global": {
+			text: "export const copy = { ...localStorage };", configuration: server,
+		},
+		"a location in a test": {text: "export const copy = { ...window.location, assign: () => undefined };"},
+		"a window in a test":   {text: "export const copy = { ...window, innerWidth: 1 };"},
+		"a navigator in a test": {text: "export const copy = { ...navigator, onLine: false };", id: instance,
+			says: byPrototype + "`Navigator`"},
+		"a program's own class called DOMStringMap": {
+			text: spreadOwnClass("DOMStringMap"),
+			id:   instance, says: byClass,
+		},
+		"a program's own class called Storage": {
+			text: spreadOwnClass("Storage"),
+			id:   instance, says: byClass,
+		},
+		"a program's own class called Location": {
+			text: spreadOwnClass("Location"),
+			id:   instance, says: byClass,
+		},
+		"a program's own class called Window": {
+			text: spreadOwnClass("Window"),
+			id:   instance, says: byClass,
+		},
+		"an installed package's own class called Location": {
+			text:          "import { Location } from 'places';\nexport const copy = { ...new Location() };",
+			configuration: server, id: instance, says: byClass,
+		},
+		"a script's own global class called Location": {
+			text:          "class Location {\n\tpath = '/';\n\tgo(): void {}\n}\nconst copy = { ...new Location() };",
+			configuration: server, id: instance, says: byClass,
+		},
+		"a location, or a class with a method": {
+			text: "export class Place {\n\tpath = '/';\n\tgo(): void {}\n}\n" +
+				"export const copy = (place: Location | Place) => ({ ...place });",
+			id: instance, says: byClass,
+		},
+		"some of a style": {
+			text: "export const copy = (style: Partial<CSSStyleDeclaration>) => ({ ...style });",
+		},
+		"a program's own class that can be iterated": {
+			text: "export class Basket {\n\titems: string[] = [];\n" +
+				"\t[Symbol.iterator](): Iterator<string> { return this.items.values(); }\n}\n" +
+				"export const copy = { ...new Basket() };",
+			id: iterable, says: "Iterable",
+		},
+		"a whole style, which Firefox copies none of": {
+			text: "export const copy = (element: HTMLElement) => ({ ...element.style });",
+			id:   iterable, says: "Iterable",
+		},
+		"an error with its message copied by hand": {
+			text: "export const copy = (error: Error) => ({ ...error, message: error.message, stack: error.stack });",
+		},
+		"an error with a message of the copy's own, written before it": {
+			text: "export const copy = (error: TypeError, message: string) => ({ message, ...error });",
+		},
+		"an error with only its name copied": {
+			text: "export const copy = (error: Error) => ({ ...error, name: error.name });",
+			id:   instance, says: "leaves out the `message`, `name` and `stack` of `Error`",
+		},
+		"an error with a code of the copy's own": {
+			text: "export const copy = (error: Error) => ({ ...error, code: 1 });",
+			id:   instance, says: "leaves out the `message`, `name` and `stack` of `Error`",
+		},
+		"an error whose message was taken from it first": {
+			text: "export function copy(error: Error): object {\n\tconst { message } = error;\n" +
+				"\treturn { ...error, message };\n}",
+		},
+		"several errors in one, its message and its errors copied by hand": {
+			text: "export const copy = (error: AggregateError) => " +
+				"({ ...error, message: error.message, errors: error.errors });",
+		},
+		"several errors in one, and only its message copied": {
+			text: "export const copy = (error: AggregateError) => ({ ...error, message: error.message });",
+			id:   instance, says: "leaves out the `errors`, `message`, `name` and `stack` of `AggregateError`",
+		},
+		"another type's copy that writes a message": {
+			text: "export const copy = (event: Event) => ({ ...event, message: 'seen' });",
+			id:   instance, says: byPrototype + "`Event`",
+		},
+		"a program's own error, its message copied by hand and its method lost": {
+			text: "export class ShopError extends Error {\n\tadvice(): string { return 'call'; }\n}\n" +
+				"export const copy = (error: ShopError) => ({ ...error, message: error.message });",
+			id: instance, says: byClass,
+		},
+		"a request": {
+			text: "export const copy = (request: Request) => ({ ...request, headers: {} });",
+			id:   instance, says: byPrototype + "`Request`",
+		},
+		"a request or its options": {
+			text: "export const copy = (options: Request | RequestInit) => ({ ...options });",
+			id:   instance, says: byPrototype + "`Request`",
+		},
+		"a request's options": {text: "export const copy = (options: RequestInit) => ({ ...options });"},
+		"a program's own type called Request": {
+			text: "export interface Request { url: string }\n" +
+				"export const copy = (request: Request) => ({ ...request });",
+		},
+		"an installed package's global": {
+			text: "export const copy = { ...new URL('https://example.com/') };", configuration: server,
+			id: instance, says: byPrototype + "`URL`",
+		},
+		"an installed package's global class, which may keep its data": {
+			text: "export const copy = { ...new Stored() };", configuration: server, id: instance, says: byClass,
+		},
+		"a value typed Object": {
+			text: "export const copy = (value: Object) => ({ ...value });", id: instance, says: byClass,
+		},
+		"headers": {
+			text: "export const copy = (headers: Headers) => ({ ...headers });", id: iterable, says: byHeaders,
+		},
+		"what fetch takes as headers": {
+			text: "export const copy = (options: RequestInit) => ({ ...options.headers });", id: array, says: byHeaders,
+		},
+		"what an installed package's fetch takes as headers": {
+			text: "export const copy = (options: RequestInit) => ({ ...options.headers });", configuration: server,
+			id: array, says: byHeaders,
+		},
+		"headers as a plain record": {
+			text: "export const copy = (headers: Record<string, string>) => ({ ...headers });",
+		},
+		"an array": {
+			text: "export const copy = (list: string[]) => ({ ...list });", id: array, says: "a list of indices",
+		},
+		"a set": {text: "export const copy = (set: Set<string>) => ({ ...set });", id: iterable, says: "Iterable"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			configuration, installed := browser, map[string]string(nil)
+			if row.configuration != "" {
+				configuration, installed = row.configuration, spreadNodePackage
+			}
+			result := runSpread(test, row.text, configuration, installed)
+			if row.id == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, row.id)
+			for _, diagnostic := range result.Diagnostics {
+				if !strings.Contains(diagnostic.Message.Description, row.says) {
+					test.Errorf("it says %q, want it to say %q", diagnostic.Message.Description, row.says)
+				}
+			}
 		})
 	}
 }
