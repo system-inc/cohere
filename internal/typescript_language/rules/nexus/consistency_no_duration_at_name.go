@@ -48,6 +48,8 @@ const momentWord = "at"
 //	invalid: interface RowInterface { createdAt: Duration }
 //	invalid: interface RowInterface { expiresAt?: Duration | null }
 //	invalid: const startedAt = clock.monotonicDuration()
+//	valid:   const RowFields = { createdAt: Schema.instant(), age: Schema.duration() }
+//	invalid: const RowFields = { createdAt: Schema.duration() }
 //
 // It is a rule of its own beside nexus/consistency-require-time-unit, which asks what a bare number of time should be.
 // That one is about a value with no unit, and its words are every time word. This one is about a value whose type
@@ -64,6 +66,11 @@ const momentWord = "at"
 // `RowInterface['createdAt']` under that same name, is judged there, once, and one a library or an External type
 // declares is never ours, nor is a member that opens with a capital, another vocabulary's word, or a
 // key of a value a test makes up for a parameter that declares nothing of it (isMadeUpTestKey).
+//
+// A schema's field, `createdAt: Schema.duration()`, is judged as the member it declares is, by what it holds
+// (schema_field_reader.go). One that takes another field under its name is judged at that one, and one that gives it a
+// name of its own, `endedAt: RetryFields.timeout`, is reported under its own, which is the wrong one wherever its value
+// comes from. require-time-unit reports a field only where all it holds is a number, so the two never report one field.
 //
 // Duration is the class the program's `@nexus/source/time/Duration` exports, known by its symbol, so a class of that
 // name declared anywhere else is none, and an alias of it, a subclass, a type parameter it bounds and an intersection
@@ -124,13 +131,23 @@ var ConsistencyNoDurationAtName = rule.Rule[rule.NoOptions]{
 			}
 			return nil
 		}
+		fields := newSchemaFieldReader(program, ruleContext.TypeChecker)
+		kindsOfField := func(node *ast.Node) timeKinds { return judgment.kindsOfTypes(fields.typesHeld(node)) }
 		return declaredTimeNameListeners(ruleContext, program, ruleContext.FilePathFromRoot(), declaredTimeName{
 			saysTime:       endsInAt,
 			holdsWrongType: func(node *ast.Node) bool { return holdsDuration(judgment.kindsOfName(node)) },
+			holdsWrongField: func(node *ast.Node) bool {
+				return holdsDuration(kindsOfField(node)) && !fields.repeatsSource(node)
+			},
 			report: func(node *ast.Node, name string) {
+				// A field's own type is its schema's, so what it holds is asked first.
+				kinds := kindsOfField(node)
+				if kinds == 0 {
+					kinds = judgment.kindsOfName(node)
+				}
 				ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
 					Id:          durationAtNameText.Id,
-					Description: durationAtNameSays(judgment, node, name),
+					Description: durationAtNameSays(judgment, kinds, name),
 				})
 			},
 		})
@@ -156,12 +173,12 @@ func holdsDuration(kinds timeKinds) bool {
 	return kinds&timeKindDuration != 0 && kinds&^(timeKindDuration|timeKindInstant|timeKindInstantNumber) == 0
 }
 
-// durationAtNameSays is the message for a name, each of nexus's classes named only where the program's nexus has it.
-// StopWatch and Deadline are looked for here, on a finding, so a file with none never asks.
-func durationAtNameSays(judgment *timeValueJudgment, node *ast.Node, name string) string {
+// durationAtNameSays is the message for a name that holds a value of kinds, each of nexus's classes named only where
+// the program's nexus has it. StopWatch and Deadline are looked for here, on a finding, so a file with none never asks.
+func durationAtNameSays(judgment *timeValueJudgment, kinds timeKinds, name string) string {
 	values := map[string]string{"name": name}
 	holds, moment := durationAtNameAlone, durationAtNameNoInstant
-	if judgment.kindsOfName(node) != timeKindDuration {
+	if kinds != timeKindDuration {
 		holds = durationAtNameBeside
 	}
 	if judgment.hasInstant() {

@@ -175,6 +175,20 @@ func (judgment *timeValueJudgment) kindsOfName(name *ast.Node) timeKinds {
 	return judgment.kindsOfType(declaredNameType(judgment.capability.ruleContext, name), 0)
 }
 
+// kindsOfTypes is the kinds of time value any of several types is, as a union of them would be, and none where one may
+// be something else.
+func (judgment *timeValueJudgment) kindsOfTypes(given []*checker.Type) timeKinds {
+	kinds := timeKinds(0)
+	for _, each := range given {
+		eachKinds := judgment.kindsOfType(each, 0)
+		if eachKinds == 0 {
+			return 0
+		}
+		kinds |= eachKinds
+	}
+	return kinds
+}
+
 // hasTimeValues reports whether the program has a type for any of the kinds the judgment was asked about.
 func (judgment *timeValueJudgment) hasTimeValues() bool {
 	judgment.readTypes()
