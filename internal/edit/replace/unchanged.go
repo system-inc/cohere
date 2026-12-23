@@ -18,8 +18,9 @@ const (
 	Already
 	// Changed is the target left holding what somebody saved, or gone where somebody removed it.
 	Changed
-	// Unsettled comes only with an error, one after the swap: the target may hold the new contents, and temporary, which
-	// the error names, what came out of it. A caller that writes several files as one has this one to put back too.
+	// Unsettled comes only with an error, one after the swap: the target may hold the new contents, and temporary,
+	// which the error names, what came out of it. A caller that writes several files as one has this one to put back
+	// too.
 	Unsettled
 )
 
