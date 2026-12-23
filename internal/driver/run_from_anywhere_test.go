@@ -1,9 +1,7 @@
 package driver
 
 import (
-	"bytes"
 	"cmp"
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,17 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
-	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // incrementalFixtureConfiguration is a tsconfig that names a build-info path inside the project, so a test can watch
-// that cohere never writes there, and keeps its own build info in the cache directory instead.
+// that cohere never writes there.
 const incrementalFixtureConfiguration = `{
     "compilerOptions": {
         "target": "ES2022",
@@ -38,8 +34,8 @@ const incrementalFixtureConfiguration = `{
 }`
 
 // typesBuildInfos is every incremental build info a run at root kept in its cache directory, and fails the test when
-// the config's own build-info path in the tree holds one. The project's own program keeps none, since its warm runs
-// replay through the types section (program.FusedCheck), so a run of a project with no runtime keeps none at all.
+// the config's own build-info path in the tree holds one. A run keeps none, whatever its tsconfig says of
+// `incremental`, since a warm run replays through the types section (startTypeCheck).
 func typesBuildInfos(test *testing.T, root string) []string {
 	test.Helper()
 	if _, statError := os.Stat(filepath.Join(root, "tsconfig.tsbuildinfo")); !os.IsNotExist(statError) {
@@ -491,88 +487,6 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 			test.Errorf("the failure does not say what it looked for:\n%s", output)
 		}
 	})
-}
-
-// checkTypes checks graph through store and returns the diagnostics of its project files, persisting the build info
-// only when persist is set.
-func checkTypes(
-	invocation *cohereInvocation,
-	graph *program.Graph,
-	store program.BuildInformationStore,
-	persist bool,
-) []*ast.Diagnostic {
-	check := startTypeCheck(invocation, context.Background(), graph, store, nil)
-	return finishTypeCheck(invocation, context.Background(), check, graph.ProjectFiles(), persist)
-}
-
-// TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo holds the type check's own half of the `--no-fix` promise, for
-// a program that keeps build info as a runtime's does, below the flag wiring the whole-command test covers.
-//
-// Both halves are asserted. Not writing is the fix; still reading is what keeps a `--no-fix` run warm,
-// and a version that skipped the session entirely would satisfy the first half while making every
-// CI run cold. The warm half is observed through findings: a planted error must still be found on a
-// run that read a build info recorded before the error existed.
-func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
-	test.Parallel()
-	ownInvocation := isolatedInvocation()
-	root := fixtureProject(test)
-	cacheDirectory := test.TempDir()
-	store := program.BuildInformationStore{Directory: cacheDirectory, Binary: "a test's binary"}
-	// The build info is kept in the cache directory alone, and the config's own path in the tree stays empty.
-	treeBuildInformation := filepath.Join(root, "tsconfig.tsbuildinfo")
-	keptBuildInformation := func() string {
-		test.Helper()
-		kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
-		if globError != nil {
-			test.Fatal(globError)
-		}
-		if len(kept) != 1 {
-			return ""
-		}
-		return kept[0]
-	}
-
-	build := func() *program.Graph {
-		test.Helper()
-		graph, buildError := program.Build(
-			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: root},
-		)
-		if buildError != nil {
-			test.Fatal(buildError)
-		}
-		return graph
-	}
-
-	graph := build()
-	checkTypes(ownInvocation, graph, store, false)
-	if kept := keptBuildInformation(); kept != "" {
-		test.Fatalf("persist=false wrote the build info %s", kept)
-	}
-
-	graph = build()
-	checkTypes(ownInvocation, graph, store, true)
-	buildInformation := keptBuildInformation()
-	if _, statError := os.Stat(treeBuildInformation); !os.IsNotExist(statError) {
-		test.Fatalf("persist=true wrote the build info into the tree it judged (stat: %v)", statError)
-	}
-	before, readError := os.ReadFile(buildInformation)
-	if readError != nil {
-		test.Fatalf("persist=true wrote nothing, so the assertion above cannot distinguish the flag: %v", readError)
-	}
-
-	writeTree(test, root, map[string]string{"index.ts": "export const value: number = \"planted\";\n"})
-	graph = build()
-	diagnostics := checkTypes(ownInvocation, graph, store, false)
-	if len(diagnostics) == 0 {
-		test.Error("a planted type error was not found by a run that read a build info and did not write one")
-	}
-	after, readError := os.ReadFile(buildInformation)
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	if !bytes.Equal(before, after) {
-		test.Error("persist=false rewrote an existing build info")
-	}
 }
 
 // verboseArguments asks for the verbose view, which is the account these tests read: everything a run

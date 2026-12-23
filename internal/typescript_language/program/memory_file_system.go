@@ -19,7 +19,7 @@ import (
 // typescript-go has a map-backed test filesystem of its own, vfstest.FromMap, but it is generic, and a
 // generic function cannot cross the shim's linkname. This is the read half of it, which is all a build
 // asks of a filesystem: paths are case-sensitive and slash-separated, nothing is a symbolic link, and every
-// write fails, since a build that writes (an incremental session's build info) has nowhere to write to.
+// write fails, since a build that writes has nowhere to write to.
 //
 // Safe for concurrent use: it is never written after NewMemoryFS returns.
 type MemoryFileSystem struct {

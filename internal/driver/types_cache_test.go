@@ -13,8 +13,7 @@ import (
 )
 
 // A run the run cache does not record, scoped and flagged the way the editor's save is, replays the types
-// section too, and after an edit it still reports what a cold run of the same scope does (#hfv0ae3). Before,
-// such a run read and rewrote the incremental build info whatever its scope.
+// section too, and after an edit it still reports what a cold run of the same scope does (#hfv0ae3).
 func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

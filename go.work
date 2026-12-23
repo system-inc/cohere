@@ -13,7 +13,6 @@ use (
 	./libraries/typescript_shim/compiler
 	./libraries/typescript_shim/core
 	./libraries/typescript_shim/format
-	./libraries/typescript_shim/incremental
 	./libraries/typescript_shim/locale
 	./libraries/typescript_shim/parser
 	./libraries/typescript_shim/scanner
@@ -33,3 +32,7 @@ use (
 	./modules/strace_events
 	./modules/unicode_properties
 )
+
+// The compiler, which each shim requires at v0.0.0 and our fork holds. Said here and not in go.mod, where go would want
+// the compiler's own requirements listed too.
+replace github.com/microsoft/TypeScript/tsc v0.0.0 => ./libraries/typescript_go/tsc
