@@ -2,15 +2,23 @@
     "rules": {
         "TypeScript": "nexus/import-require-node-namespace"
     },
+    "phrases": {
+        "reach": {
+            "found": "",
+            "another": ". A file here answers to '{{source}}' or 'node:{{bare}}' and may not be Node's own module, so check which one this code means before you change this import.",
+            "missing": ". The Node types here declare '{{source}}' and not 'node:{{bare}}', so update `@types/node` before you change this import.",
+            "unread": ". Before you change this import, check that '{{source}}' is Node's own module, which can't be read here."
+        }
+    },
     "messages": {
         "requireCorrectAlias": {
             "text": "Node namespace alias must be '{{expected}}', got '{{actual}}'. The alias is the Node-prefixed expansion of the module, so a reader forty lines down knows what they are looking at without finding the import. Use: import * as {{expected}} from 'node:{{bare}}'"
         },
         "requireNamespaceImport": {
-            "text": "Node built-in '{{source}}' must use a namespace import, so every call site says which module it came from. Use: import * as {{expected}} from 'node:{{bare}}'"
+            "text": "Node built-in '{{source}}' must use a namespace import, so every call site says which module it came from. Use: import * as {{expected}} from 'node:{{bare}}'<<reach>>"
         },
         "requireNodePrefix": {
-            "text": "Node built-in '{{source}}' must use the 'node:' prefix, which says the module is Node's rather than a package that happens to share its name. Use: import * as {{expected}} from 'node:{{bare}}'"
+            "text": "Node built-in '{{source}}' must use the 'node:' prefix, which says the module is Node's rather than a package that happens to share its name. Use: import * as {{expected}} from 'node:{{bare}}'<<reach>>"
         }
     }
 }
