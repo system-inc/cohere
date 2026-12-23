@@ -24,7 +24,8 @@ var topLevelDescriptions = map[string]string{
 
 	"departures": "For each rule this file sets differently from the file it extends, the reason why, in a " +
 		"sentence. Required inside our tiers, optional outside them. cohere reports every departure on every run, " +
-		"so it stays visible rather than becoming a quiet exception. An entry that departs from nothing is refused.",
+		"so it stays visible rather than becoming a quiet exception. An entry for a rule this file sets as the file " +
+		"it extends does is a finding, which cohere --fix takes out, and one for a rule it doesn't set is refused.",
 
 	"reasons": "For each rule this file turns off in its own rules, why, in a sentence. Required inside our tiers, " +
 		"where cohere refuses to load an off no file explains, and optional outside them. cohere prints the reason " +

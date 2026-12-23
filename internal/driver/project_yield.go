@@ -22,13 +22,17 @@ type projectYield struct {
 	// before it reads any, so none is checked or named (see discovery.swiftYield). Left out of the encoding when empty,
 	// so a run that ignores none keeps the replay key it had.
 	Ignored []string `json:"ignored,omitempty"`
+
+	// RootSettings is whether another project's run reports what the repository's own settings file restates
+	// (settingsReporter). Left out of the encoding when false, so the run that does report keeps the replay key it had.
+	RootSettings bool `json:"rootSettings,omitempty"`
 }
 
 // yieldsNothing is whether the run leaves nothing to others, so no file is written for it and its replay key is the
 // one a run that is not one of several has.
 func (yield projectYield) yieldsNothing() bool {
 	return len(yield.Files) == 0 && len(yield.Directories) == 0 && len(yield.LeftOutExtensions) == 0 &&
-		len(yield.Ignored) == 0
+		len(yield.Ignored) == 0 && !yield.RootSettings
 }
 
 // yieldedFiles is the run's yielded files as the set program.Options.Yielded takes, nil when it yields none.
