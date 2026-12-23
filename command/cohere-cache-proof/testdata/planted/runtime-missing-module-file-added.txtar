@@ -1,4 +1,9 @@
 In a second runtime with `incremental`, `late.ts` is added, so the error on `./late` in `source/tools/Consumer.ts` should change.
+types: 22
+empty: cohere keeps no type error that names another file or is worded from the program on installed
+empty: cohere keeps no type error that names another file or is worded from the program on dispatched
+empty: cohere keeps no type error that names another file or is worded from the program on one checker
+empty: cohere keeps no type error that names another file or is worded from the program on bare
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
@@ -27,6 +32,17 @@ export const toolTwo = 1;
 -- before/tsconfig.json --
 {"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true},"include":["*.ts","source"]}
 -- before/tsconfig.node.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true,"incremental":true},"include":["source"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "verbatimModuleSyntax": true,
+        "incremental": true
+    },
+    "include": ["source"]
+}
 -- after/source/tools/late.ts --
 export const late = 1;
