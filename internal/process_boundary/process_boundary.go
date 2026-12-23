@@ -14,6 +14,10 @@ import (
 	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
+// unheardExitCode is what a run ends with when the process that would have read its answer is gone: what a shell reports
+// of a termination, 128 and `SIGTERM`'s 15, since that is what the run was stopped by, seen from its side.
+const unheardExitCode = 128 + 15
+
 // Run is the one place the process exits, and the one place a run reads the process: it hands driver.RunRequest
 // the process's command line, environment, working directory, executable and standard files, and exits with the code
 // RunRequest returns, which went through the run's own finishing, since os.Exit runs no deferred call.
@@ -54,8 +58,10 @@ func Run() {
 		Errors:                 os.Stderr,
 		VerdictFile:            verdictFile,
 		ReleaseStandardFiles:   releaseStandardFiles,
-		StopUnheard:            stopUnheard,
-		Started:                driver.ProcessStart(),
-		Provenance:             provenance.Current(),
+		// Nothing is flushed or finished: the caller stopped this run, and what it had written so far is whole, as it
+		// is when a caller kills cohere itself.
+		StopUnheard: func() { os.Exit(unheardExitCode) },
+		Started:     driver.ProcessStart(),
+		Provenance:  provenance.Current(),
 	}))
 }
