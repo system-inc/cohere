@@ -169,6 +169,42 @@ func TestAComponentUsedOtherwiseInAnotherFileIsReported(test *testing.T) {
 			"Page.tsx": rendering,
 			"Call.ts":  "export const called = import('./Case.tsx').then(({ Card }) => Card({ title: 't' }));\n",
 		}},
+		"taken by a pattern from a const that holds the namespace": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts":  namespace + "const Kit = UI;\nconst { Card } = Kit;\n" + calling,
+		}},
+		"taken by a pattern from a parameter the namespace types": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts": namespace + "export function first({ Card }: Partial<typeof UI>): unknown {\n" +
+				"\treturn Card?.({ title: 't' });\n}\n",
+		}},
+		"taken by a pattern under an export's new name": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Index.ts": "export { Card as Shown } from './Case.tsx';\n",
+			"Call.ts": "import * as Index from './Index.ts';\nconst { Shown } = Index;\n" +
+				"export const called = Shown({ title: 't' });\n",
+		}},
+		"taken by a pattern as a dynamic import's default": {added: "export default Card;\n", others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts": "const { default: Shown } = await import('./Case.tsx');\n" +
+				"export const called = Shown({ title: 't' });\n",
+		}},
+		"taken by a pattern from an exported namespace block": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Kit.ts":   "import { Card } from './Case.tsx';\nexport namespace Kit {\n\texport const Shown = Card;\n}\n",
+			"Call.ts": "import { Kit } from './Kit.ts';\nconst { Shown } = Kit;\n" +
+				"export const called = Shown({ title: 't' });\n",
+		}},
+		"taken by a pattern from a file's own namespace block": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts": "import { Card } from './Case.tsx';\nnamespace Kit {\n\texport const Shown = Card;\n}\n" +
+				"const { Shown } = Kit;\nexport const called = Shown({ title: 't' });\n",
+		}},
+		"taken by a pattern from an object literal": {others: map[string]string{
+			"Page.tsx": rendering,
+			"Call.ts": "import { Card } from './Case.tsx';\nconst parts = { Card };\nconst { Card: Shown } = parts;\n" +
+				"export const called = Shown({ title: 't' });\n",
+		}},
 		"taken by a destructuring assignment": {others: map[string]string{
 			"Page.tsx": rendering, "Call.ts": namespace + "let Card: typeof UI.Card;\n({ Card } = UI);\n" + calling,
 		}},

@@ -87,12 +87,13 @@ func declarationsNamed(typeChecker *checker.Checker, identifier *ast.Node) []*as
  *     const { Card } = UI      a binding pattern's element, a parameter's among them
  *     ({ Card } = UI)          a destructuring assignment's property, whose own name is the binding it writes
  *
- * It is nil for any other node, and for a key that isn't written out.
+ * It is nil for any other node, for a key that isn't written out, and for one that members lacks (memberNamesOf), which
+ * reads no function or const, so no type is asked for.
  */
-func declarationsRead(typeChecker *checker.Checker, node *ast.Node) []*ast.Node {
+func declarationsRead(typeChecker *checker.Checker, members map[string]bool, node *ast.Node) []*ast.Node {
 	switch node.Kind {
 	case ast.KindElementAccessExpression:
-		if key := memberKeyWritten(node); key != nil {
+		if key := memberKeyWritten(node); key != nil && members[key.Text()] {
 			return declarationsOf(typeChecker, typeChecker.GetSymbolAtLocation(key))
 		}
 	case ast.KindBindingElement:
@@ -103,12 +104,13 @@ func declarationsRead(typeChecker *checker.Checker, node *ast.Node) []*ast.Node 
 		if name == nil {
 			name = node.Name()
 		}
-		if key := ast.GetPropertyNameForPropertyNameNode(name); key != ast.InternalSymbolNameMissing {
+		if key := ast.GetPropertyNameForPropertyNameNode(name); members[key] {
 			return declarationsOf(typeChecker,
 				typeChecker.GetPropertyOfType(typeChecker.GetTypeAtLocation(node.Parent), key))
 		}
 	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
-		if name := node.Name(); name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral {
+		name := node.Name()
+		if (name.Kind == ast.KindIdentifier || name.Kind == ast.KindStringLiteral) && members[name.Text()] {
 			return declarationsOf(typeChecker, typeChecker.GetPropertySymbolOfDestructuringAssignment(name))
 		}
 	}

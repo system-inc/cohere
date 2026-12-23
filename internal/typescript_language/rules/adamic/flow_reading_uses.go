@@ -137,6 +137,7 @@ func (reading *flowReading) usesIn(sourceFile *ast.SourceFile) []copyUse {
 				writtenUsesOf(reading.typeChecker, reading.program, value)...)
 		}
 	}
+	members := memberNamesOf(reading.program)
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		switch node.Kind {
@@ -153,7 +154,7 @@ func (reading *flowReading) usesIn(sourceFile *ast.SourceFile) []copyUse {
 				}
 			}
 		}
-		for _, declaration := range declarationsRead(reading.typeChecker, node) {
+		for _, declaration := range declarationsRead(reading.typeChecker, members, node) {
 			add(declaration, node)
 		}
 		node.ForEachChild(visit)
