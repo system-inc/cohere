@@ -195,7 +195,8 @@ func (judgment *schemaFieldJudgment) formSchemaOf(property *ast.Node) *ast.Node 
 		}
 	case ast.KindShorthandPropertyAssignment:
 		if property.Name().Text() == schemaFieldFormProperty {
-			return judgment.constInitializer(
+			return constInitializerInFile(
+				judgment.ruleContext,
 				judgment.ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(property))
 		}
 	}
@@ -216,7 +217,10 @@ func (judgment *schemaFieldJudgment) judgeFormSchema(value *ast.Node) {
 			}
 			return
 		case ast.KindIdentifier:
-			followed = judgment.constInitializer(judgment.ruleContext.TypeChecker.GetSymbolAtLocation(root))
+			followed = constInitializerInFile(
+				judgment.ruleContext,
+				judgment.ruleContext.TypeChecker.GetSymbolAtLocation(root),
+			)
 			if followed == nil {
 				return
 			}
@@ -226,15 +230,15 @@ func (judgment *schemaFieldJudgment) judgeFormSchema(value *ast.Node) {
 	}
 }
 
-// constInitializer is what a const of this file holds, and nil for any other binding: an import, whose schema is
-// declared in a file the rule reports nothing in, a parameter, a `let`, a destructured name.
-func (judgment *schemaFieldJudgment) constInitializer(symbol *ast.Symbol) *ast.Node {
+// constInitializerInFile is what a const of the judged file holds, and nil for any other binding: an import, whose
+// value is written in a file the rule reports nothing in, a parameter, a `let`, a destructured name.
+func constInitializerInFile(ruleContext rule.Context, symbol *ast.Symbol) *ast.Node {
 	if symbol == nil || symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		return nil
 	}
 	declaration := symbol.ValueDeclaration()
 	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration ||
-		ast.GetSourceFileOfNode(declaration) != judgment.ruleContext.SourceFile ||
+		ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile ||
 		declaration.Parent == nil || declaration.Parent.Flags&ast.NodeFlagsBlockScoped != ast.NodeFlagsConst {
 		return nil
 	}

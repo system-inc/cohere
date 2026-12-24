@@ -1,8 +1,8 @@
 {
-    "about": "The words nexus/consistency-require-time-unit reads a number's name by, word by word as the house splits a name. A name ending in one of the Ending words, or opening with one of the Opening words, says it is a time: a Duration for a span, an Instant for a moment, which is what the finding asks for. An Ending word may be several with a space between, as retry after is, where none of them says it alone. An Opening word decides before an Ending word, so elapsedTime is a span. A name that says In and then one of the units, as timeoutInMilliseconds does, names its unit and is left alone, since a number of time that must stay, where another system or storage holds it, names its unit (#fq6sjh9). A word's unitExample is a name that says its unit, which the finding offers beside the Duration, for a time often held as a count a schema reads, as a person's age in years is.",
+    "about": "The words nexus/consistency-require-time-unit reads a number's name by, word by word as the house splits a name. A name ending in one of the Ending words, or opening with one of the Opening words, says it is a time: a Duration for a span, an Instant for a moment, which is what the finding asks for, or Either where the word is said of both, as time is in startTime and loadTime, and the finding offers both. A word may be several with a space between, as retry after is, where none of them says it alone, and the longest one that fits decides. An Opening word decides before an Ending word, so elapsedTime is a span. A name that says In and then one of the units, as timeoutInMilliseconds does, names its unit and is left alone, since a number of time that must stay, where another system or storage holds it, names its unit (#fq6sjh9). A word's unitExample is a name that says its unit, which the finding offers beside the Duration, for a time often held as a count a schema reads, as a person's age in years is.",
     "words": [
         { "word": "at", "position": "Ending", "kind": "Instant" },
-        { "word": "time", "position": "Ending", "kind": "Instant" },
+        { "word": "time", "position": "Ending", "kind": "Either" },
         { "word": "timeout", "position": "Ending", "kind": "Duration" },
         { "word": "delay", "position": "Ending", "kind": "Duration" },
         { "word": "ttl", "position": "Ending", "kind": "Duration" },
@@ -14,7 +14,10 @@
         { "word": "retry after", "position": "Ending", "kind": "Duration" },
         { "word": "time start", "position": "Ending", "kind": "Duration" },
         { "word": "time end", "position": "Ending", "kind": "Duration" },
-        { "word": "expires", "position": "Opening", "kind": "Instant" },
+        { "word": "expires", "position": "Opening", "kind": "Either" },
+        { "word": "expires at", "position": "Opening", "kind": "Instant" },
+        { "word": "expires in", "position": "Opening", "kind": "Duration" },
+        { "word": "expires after", "position": "Opening", "kind": "Duration" },
         { "word": "elapsed", "position": "Opening", "kind": "Duration" }
     ],
     "units": [
