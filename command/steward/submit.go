@@ -28,13 +28,13 @@ import (
 //     refused naming it, before any check runs, since a push never overwrites one.
 //  3. Quick checks, here: the merge onto the queue, the title, subjects and task, the commit messages and the Swift
 //     guard (preflightOnlyQuick). The first refusal exits 1, so a bad subject answers in seconds with nothing asked.
-//  4. The box: one job at that merge runs go vet, the module sums, cohere, the documentation check and every test. The
-//     first submit of a head asks for it, says its id and exits submitNotYet with nothing pushed. The job's ending
-//     lands on the task, and the same line run again reads it: still running exits submitNotYet, red exits 1 with the
-//     box's words, and green goes on. Where Loom can't take the job, submit says so and runs its checks here, in the
-//     pool: the whole preflight, then cohere on what the change touches (submitChecks), and no test. A Mac is asked
-//     beside the box for the tests of the packages the change touches, and its red refuses as the box's does; one that
-//     never came is said and holds nothing (submit_mac.go).
+//  4. The box: one job at that merge runs go vet, the module sums, cohere, the documentation check, every test and
+//     every planted cache case. The first submit of a head asks for it, says its id and exits submitNotYet with nothing
+//     pushed. The job's ending lands on the task, and the same line run again reads it: still running exits
+//     submitNotYet, red exits 1 with the box's words, and green goes on. Where Loom can't take the job, submit says so
+//     and runs its checks here, in the pool: the whole preflight, then cohere on what the change touches
+//     (submitChecks), and no test. A Mac is asked beside the box for the tests of the packages the change touches, and
+//     its red refuses as the box's does; one that never came is said and holds nothing (submit_mac.go).
 //  5. Green: the head is pushed to the branch on origin, never forced, and the pull request opened onto main with gh,
 //     its body each check's line, the main the box tested and what no box could check, so its reviewer reads what was
 //     checked and what wasn't. Its address is the last line said. With --dry-run it says what it would ask or open, and
