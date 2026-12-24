@@ -50,8 +50,12 @@ const nodeBuiltinCleanSubject = "export const settings = 1;\n"
 const nodeBuiltinStaticImport = "import * as NodeFileSystem from 'node:fs';\n" +
 	"export const exists = NodeFileSystem.existsSync;\n"
 
-// nodeBuiltinFiles is the fixture's program with source as the subject, nexus's File among its files when withNexus
-// says so.
+// nodeBuiltinNexusOthers are nexus's other modules a message names, on disk beside File.
+var nodeBuiltinNexusOthers = []string{"file-system/Directory", "file-system/Path", "system/Program", "system/Machine",
+	"time/Clock", "encoding/Hash"}
+
+// nodeBuiltinFiles is the fixture's program with source as the subject, nexus's File and the modules beside it among
+// its files when withNexus says so.
 func nodeBuiltinFiles(source string, withNexus bool) map[string]string {
 	files := map[string]string{
 		"tsconfig.json":    nodeBuiltinTsconfig,
@@ -59,6 +63,9 @@ func nodeBuiltinFiles(source string, withNexus bool) map[string]string {
 	}
 	if withNexus {
 		files[nodeBuiltinNexusFile] = nodeBuiltinNexusModule
+		for _, module := range nodeBuiltinNexusOthers {
+			files["libraries/nexus/source/"+module+".ts"] = "export {};\n"
+		}
 	}
 	return files
 }
@@ -190,6 +197,30 @@ func TestImportNoNodeBuiltinNamesTheReplacement(test *testing.T) {
 					test.Errorf("the message doesn't name %s: %q", name, result.Diagnostics[0].Message.Description)
 				}
 			}
+		})
+	}
+}
+
+// A message names a module only where the project's nexus has it. One that has File and not the module in a built-in's
+// place has nothing to name yet, so the finding is the general one, and each message is judged by its own modules.
+func TestImportNoNodeBuiltinNamesOnlyWhatNexusHas(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct{ builtin, lacks, wantId string }{
+		{"node:fs", "file-system/Path", "fileSystemImport"},
+		{"node:fs", "file-system/Directory", "nodeBuiltinImport"},
+		{"node:path", "file-system/Path", "nodeBuiltinImport"},
+		{"node:child_process", "system/Program", "nodeBuiltinImport"},
+		{"node:perf_hooks", "time/Clock", "nodeBuiltinImport"},
+		{"node:os", "system/Machine", "nodeBuiltinImport"},
+		{"node:os", "file-system/Directory", "nodeBuiltinImport"},
+		{"node:crypto", "encoding/Hash", "nodeBuiltinImport"},
+	} {
+		test.Run(row.builtin+" without "+row.lacks, func(test *testing.T) {
+			test.Parallel()
+			files := nodeBuiltinFiles("import * as Builtin from '"+row.builtin+"';\nvoid Builtin;\n", true)
+			delete(files, "libraries/nexus/source/"+row.lacks+".ts")
+			result := rule_testing.RunTypedFiles(test, ImportNoNodeBuiltin, files, nodeBuiltinSubject)
+			rule_testing.ExpectFindings(test, result, row.wantId)
 		})
 	}
 }

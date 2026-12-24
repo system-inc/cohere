@@ -1,8 +1,11 @@
 package structure
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -26,7 +29,11 @@ func messageWindowLocalStorage() rule.Message {
 	return rule.Message{Id: messageWindowLocalStorageText.Id, Description: messageWindowLocalStorageText.Render(nil)}
 }
 
-// StorageNoDirectLocalStorage flags any direct use of localStorage outside the service.
+// localStorageServiceModule is the module the rule sends a file to.
+const localStorageServiceModule = "@structure/source/services/local-storage/LocalStorageService"
+
+// StorageNoDirectLocalStorage flags any direct use of localStorage outside the service, in a project that can import
+// the service (mapped_module.CanImport). A project without it has only localStorage.
 //
 //	valid:   localStorageService.set('key', value)
 //	valid:   localStorage.getItem('key')          inside services/local-storage/
@@ -61,8 +68,10 @@ func messageWindowLocalStorage() rule.Message {
 // gate.
 var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 	Name: "structure/storage-no-direct-local-storage",
-	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
-	ProgramReads: rule.ReadsCompilerOptions,
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits, and whether the
+	// program can import the service reads its `paths` and whether a file is there.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: localStorageServiceFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if FileContextFor(
 			ruleContext.SourceFile.FileName().AsString(),
@@ -73,6 +82,12 @@ var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
+		// Asked at a finding, so a file with none asks nothing outside itself.
+		report := func(node *ast.Node, message func() rule.Message) {
+			if mapped_module.CanImport(ruleContext.Program, localStorageServiceModule) {
+				ruleContext.ReportNode(node, message())
+			}
+		}
 		return rule.Listeners{
 			ast.KindIdentifier: func(node *ast.Node) {
 				if node.Text() != "localStorage" {
@@ -93,14 +108,14 @@ var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 					if access.Name() == node {
 						receiver := ast.SkipParentheses(access.Expression)
 						if receiver != nil && receiver.Kind == ast.KindIdentifier && receiver.Text() == "window" {
-							ruleContext.ReportNode(parent, messageWindowLocalStorage())
+							report(parent, messageWindowLocalStorage)
 						}
 						// A `localStorage` property on anything else is somebody's own field.
 						return
 					}
 
 					// `localStorage.getItem(...)`, where the identifier is the receiver.
-					ruleContext.ReportNode(node, messageDirectLocalStorage())
+					report(node, messageDirectLocalStorage)
 
 				case ast.KindPropertyAssignment:
 					// A key named localStorage is a name, not a use. `{ localStorage: x }` stores
@@ -109,7 +124,7 @@ var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 					if parent.AsPropertyAssignment().Name() == node {
 						return
 					}
-					ruleContext.ReportNode(node, messageDirectLocalStorage())
+					report(node, messageDirectLocalStorage)
 
 				case ast.KindPropertyDeclaration, ast.KindMethodDeclaration,
 					ast.KindGetAccessor, ast.KindSetAccessor,
@@ -125,12 +140,12 @@ var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 					if declaredName(parent) == node {
 						return
 					}
-					ruleContext.ReportNode(node, messageDirectLocalStorage())
+					report(node, messageDirectLocalStorage)
 
 				default:
 					// Every other position is the value being used: an argument, an initializer, a
 					// return, an element of an array.
-					ruleContext.ReportNode(node, messageDirectLocalStorage())
+					report(node, messageDirectLocalStorage)
 				}
 			},
 		}
@@ -169,4 +184,9 @@ func declaredName(node *ast.Node) *ast.Node {
 		return node.AsImportSpecifier().Name()
 	}
 	return nil
+}
+
+// localStorageServiceFingerprint is the rule's program fingerprint: whether the program can import the service.
+func localStorageServiceFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mapped_module.CanImportFingerprint(program, []string{localStorageServiceModule})
 }

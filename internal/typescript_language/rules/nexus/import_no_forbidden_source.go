@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -106,12 +107,13 @@ var forbiddenSources = []forbiddenSource{
 //	invalid: const { motion } = require('framer-motion')
 //	invalid: const module = await import('next/image')
 //
-// The import is reported in every project. The fix rewrites only the specifier string, never the import clause, so it
-// is offered only where code that worked still does (forbiddenRewriteOf): the replacement resolves, with types, from
-// the file it would be written in, and exports every name the import takes, a default among them. A project without
-// the package would stop building after it, one install can stand in a monorepo's folder and not in the next, and a
-// default import of a module with none is an error. Everywhere else the message says what to do first, and a note
-// says why there is no fix.
+// An import whose replacement is Structure's is reported in a program that can import it (mapped_module.CanImport), and
+// one of `framer-motion`, which anybody can replace, in every project. The fix rewrites only the specifier string,
+// never the import clause, so it is offered only where code that worked still does (forbiddenRewriteOf): the
+// replacement resolves, with types, from the file it would be written in, and exports every name the import takes, a
+// default among them. A project without the package would stop building after it, one install can stand in a monorepo's
+// folder and not in the next, and a default import of a module with none is an error. Everywhere else the message says
+// what to do first, and a note says why there is no fix.
 //
 // A `require` in a TypeScript file never gets the fix. TypeScript types what it gives as any and resolves nothing for
 // it, so a rewrite that broke it would be caught by no type error. In a JavaScript file it is an import like the rest.
@@ -151,6 +153,10 @@ var ImportNoForbiddenSource = rule.Rule[rule.NoOptions]{
 			if specifier == nil || slices.ContainsFunc(forbidden.Owners, func(owner string) bool {
 				return strings.Contains(fromRoot, owner)
 			}) {
+				return
+			}
+			if forbidden.Provider == structureProvider &&
+				!mapped_module.CanImport(ruleContext.Program, forbidden.Replacement) {
 				return
 			}
 			rewrite := forbiddenRewriteOf(ruleContext.Program, ruleContext.SourceFile, node, specifier, forbidden)
@@ -264,10 +270,10 @@ func forbiddenRewriteOf(
 }
 
 // forbiddenSourceFingerprint is the rule's program fingerprint: each import of a forbidden source that gets no fix and
-// why, by its file and its place among the file's, since a `require` and an `import()` of one name can resolve apart.
-// That is all a verdict reads outside its file. An install or an upgrade that lets the replacement stand takes the
-// import out and a removal puts it in, so each verdict is judged again, while a project whose every import can be
-// rewritten holds one hash whatever it imports.
+// why, by its file and its place among the file's, since a `require` and an `import()` of one name can resolve apart,
+// and which of Structure's replacements the program can import. That is all a verdict reads outside its file. An
+// install or an upgrade that lets the replacement stand takes the import out and a removal puts it in, so each verdict
+// is judged again, while a project whose every import can be rewritten holds one hash whatever it imports.
 func forbiddenSourceFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	withheld := []string{}
 	for _, file := range program.SourceFiles() {
@@ -290,12 +296,20 @@ func forbiddenSourceFingerprint(program rule.Program, _ rule.Given[rule.NoOption
 		file.AsNode().ForEachChild(visit)
 	}
 	slices.Sort(withheld)
-	return sha256.Sum256([]byte(strings.Join(withheld, "\n")))
+	var ours []string
+	for _, forbidden := range forbiddenSources {
+		if forbidden.Provider == structureProvider {
+			ours = append(ours, forbidden.Replacement)
+		}
+	}
+	importable := mapped_module.CanImportFingerprint(program, ours)
+	return sha256.Sum256(append(importable[:], strings.Join(withheld, "\n")...))
 }
 
 // importsForbiddenSource says whether one of the imports the compiler listed for a file names a forbidden source, so
 // only such a file's tree is walked. It lists a `require` in a JavaScript file alone. One in a TypeScript file gets no
-// fix whatever is installed, so the fingerprint has nothing to hold of it, and no file's text is searched for one:
+// fix whatever is installed, and whether it is reported is held by which replacements can be imported, so the
+// fingerprint has nothing to hold of it here, and no file's text is searched for one:
 // searching every file's on every run would add about 3% to a run after a small edit.
 func importsForbiddenSource(file *ast.SourceFile) bool {
 	return slices.ContainsFunc(file.Imports(), func(specifier *ast.Node) bool {

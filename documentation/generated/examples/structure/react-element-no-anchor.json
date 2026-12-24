@@ -1,7 +1,22 @@
 {
     "rule": "structure/react-element-no-anchor",
+    "firing": {
+        "file": "source/Page.tsx",
+        "source": "export const page = <a href=\"/about\">About</a>;\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 21,
+                "endLine": 1,
+                "endColumn": 38,
+                "messageId": "noAnchorElement",
+                "message": "This is a raw <a> element. Use the Link component from @structure/source/components/navigation/Link instead. Link is where client-side navigation, prefetching, and the external-link handling live, so an <a> written directly does a full page load and drops all of it, and it does so without failing anything."
+            }
+        ]
+    },
     "clean": {
-        "file": "/repository/source/api/Thing.ts",
+        "file": "source/api/Thing.ts",
         "source": "export const value = 1;\n"
-    }
+    },
+    "assertedMessageIds": ["noAnchorElement"]
 }
