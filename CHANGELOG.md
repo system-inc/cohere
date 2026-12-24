@@ -658,6 +658,9 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- `nexus/correctness-no-instant-operator` knows nexus's `TimeOfDay` by that name, at `@nexus/source/time/TimeOfDay`
+  (#kp0njhn). A nexus that still calls it `CalendarTimeOfDay` is judged as before, and the message says the name yours
+  has.
 - The word "engine" is gone from what cohere prints and reads (#9gjmwgs). Go is checked by cohere-go, the
   hidden mode `cohere go-language` (was `cohere go-engine`), and a script that starts one reads the new names:
   `COHERE_PROJECT_KIND` (was `COHERE_PROJECT_ENGINE`) with the values `TypeScriptProgram`, `SwiftPackage`,
