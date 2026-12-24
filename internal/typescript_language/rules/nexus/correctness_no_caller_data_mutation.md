@@ -94,6 +94,10 @@ function toPublicCopy(member: MemberType): MemberType {
 }
 ```
 
+A spread copies one level, and the objects inside stay the caller's. Where a helper writes `member.address.street`,
+`moveOut({ ...member })` is reported, and so is a copy kept in a variable first. A copy with an address of its own is
+silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's given it by `copy.address = ...`.
+
 A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
 The finding stands at the first call in a function that isn't one.
 
@@ -124,8 +128,10 @@ What this lets go:
 - a call from another file;
 - a module's own shared value handed to a helper, `fillCard(blankCard, name)`. A direct write to a module's value was
   never reported either;
-- a shallow copy handed to a helper that changes something inside it, `strip({ ...member })` where `strip` writes
-  `member.address.street`, and a value another function of the file gave back;
+- a shallow copy made another way than by a spread in the function itself: `Object.assign({}, member)`,
+  `members.map((member) => ({ ...member }))`, or one another function of the file gave back;
+- a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
+  the rule doesn't ask which comes first;
 - a method a subclass overrides, which is read as the class wrote it;
 - a `toString` or a `toJSON` of the project's that `String(order)` or `JSON.stringify(order)` runs;
 - a `Date`'s setter or an `Object.assign` on a module's own value, neither of which the rule reads as a write.

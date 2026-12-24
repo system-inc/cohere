@@ -569,7 +569,7 @@ func (reader *callerDataMutationActReader) isCallbackOnHandedOrMade(
 //
 // Mutates: seen as isHandedOrMade does, whose recursion this is part of
 func (reader *callerDataMutationActReader) areWritesHandedOrMade(symbol *ast.Symbol, seen map[*ast.Node]bool) bool {
-	for _, name := range correctnessNoCallerDataMutationWritesTo(reader.ruleContext, symbol) {
+	for _, name := range correctnessNoCallerDataMutationWritesTo(reader.ruleContext, symbol, "") {
 		assigned := type_checking.AssignedValue(name)
 		if assigned == nil || !reader.isHandedOrMade(assigned, seen) {
 			return false

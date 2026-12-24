@@ -579,6 +579,160 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 	})
 }
 
+// A copy made by a spread shares the objects inside what it copies, so a helper that changes something in one of those
+// changes the caller's data through the copy. A copy that puts its own object there first shares nothing of it.
+func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
+	test.Parallel()
+
+	const rename = "function rename(cart: CartInterface): void { cart.owner.name = ''; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a copy written in the call", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { rename({ ...cart }); return 1; }",
+		}, []string{"call rename({ ...cart })"}},
+		{"a copy kept first", []string{
+			rename,
+			"export function renamed(cart: CartInterface): CartInterface { const copy = { ...cart }; rename(copy); return copy; }",
+		}, []string{"call rename(copy)"}},
+		{"a new object that holds the caller's", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { rename({ items: [], owner: cart.owner }); return 1; }",
+		}, []string{"call rename({ items: [], owner: cart.owner })"}},
+		{"what a pattern leaves", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { const { items, ...rest } = cart; rename({ ...rest, items }); return 1; }",
+		}, []string{"call rename({ ...rest, items })"}},
+		{"to a helper that takes the property by a pattern", []string{
+			"function rename({ owner }: CartInterface): void { owner.name = ''; }",
+			"export function renamed(cart: CartInterface): number { const { owner } = cart; rename({ items: [], owner }); return 1; }",
+		}, []string{"call rename({ items: [], owner })"}},
+		{"to a helper that has another name for the object", []string{
+			"function rename(cart: CartInterface): void { const owner = cart.owner; owner.name = ''; }",
+			"export function renamed(cart: CartInterface): number { rename({ ...cart }); return 1; }",
+		}, []string{"call rename({ ...cart })"}},
+		{"to a helper that hands it to another", []string{
+			rename,
+			"function clear(cart: CartInterface): void { rename(cart); }",
+			"export function cleared(cart: CartInterface): number { clear({ ...cart }); return 1; }",
+		}, []string{"call clear({ ...cart })"}},
+		{"what `...rest` takes, handed straight on", []string{
+			"function rename(held: { owner: { name: string } }): void { held.owner.name = ''; }",
+			"export function renamed(cart: CartInterface): number { const { items, ...rest } = cart; rename(rest); return items.length; }",
+		}, []string{"call rename(rest)"}},
+		{"what `...rest` takes from a copy", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number {",
+			"    const { items, ...rest } = { ...cart };",
+			"    rename({ ...rest, items });",
+			"    return 1;",
+			"}",
+		}, []string{"call rename({ ...rest, items })"}},
+		{"a copy spread after the new object, which it replaces", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { rename({ owner: { name: '' }, ...cart }); return 1; }",
+		}, []string{"call rename({ owner: { name: '' }, ...cart })"}},
+		{"a copy before something that may leave the object as it is", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number {",
+			"    const made: Partial<CartInterface> = {};",
+			"    rename({ ...cart, ...made });",
+			"    return 1;",
+			"}",
+		}, []string{"call rename({ ...cart, ...made })"}},
+		{"a copy before a name worked out as it runs", []string{
+			rename,
+			"export function renamed(cart: CartInterface, key: string): number { rename({ ...cart, [key]: {} }); return 1; }",
+		}, []string{"call rename({ ...cart, [key]: {} })"}},
+		{"a copy given an object only where it has none", []string{
+			rename,
+			"export function renamed(cart: CartInterface): CartInterface {",
+			"    const copy = { ...cart };",
+			"    copy.owner ??= { name: '' };",
+			"    rename(copy);",
+			"    return copy;",
+			"}",
+		}, []string{"call rename(copy)"}},
+
+		{"a copy with an object of its own there", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { rename({ ...cart, owner: { ...cart.owner } }); return 1; }",
+		}, nil},
+		{"a copy with an object of its own there, by a name in brackets", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { rename({ ...cart, ['owner']: { name: '' } }); return 1; }",
+		}, nil},
+		{"a copy before something that always brings its own", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number {",
+			"    const made = { owner: { name: '' } };",
+			"    rename({ ...cart, ...made });",
+			"    return 1;",
+			"}",
+		}, nil},
+		{"what `...rest` leaves out, made new", []string{
+			rename,
+			"export function renamed(cart: CartInterface): string {",
+			"    const { owner, ...rest } = cart;",
+			"    rename({ owner: { name: '' }, ...rest });",
+			"    return owner.name;",
+			"}",
+		}, nil},
+		{"what `...rest` takes, given one afterwards", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number {",
+			"    const { items, ...rest } = cart;",
+			"    rest.owner = { ...cart.owner };",
+			"    rename({ ...rest, items });",
+			"    return 1;",
+			"}",
+		}, nil},
+		{"a copy all the way down", []string{
+			rename,
+			"declare function structuredClone<Value>(value: Value): Value;",
+			"export function renamed(cart: CartInterface): number { rename(structuredClone(cart)); return 1; }",
+		}, nil},
+		{"a copy given one afterwards", []string{
+			rename,
+			"export function renamed(cart: CartInterface): CartInterface {",
+			"    const copy = { ...cart };",
+			"    copy.owner = { ...cart.owner };",
+			"    rename(copy);",
+			"    return copy;",
+			"}",
+		}, nil},
+		{"a copy to a helper that changes the copy itself", []string{
+			"function empty(cart: CartInterface): void { cart.items = []; }",
+			"export function emptied(cart: CartInterface): number { empty({ ...cart }); return 1; }",
+		}, nil},
+	})
+}
+
+// Each shares an object inside the caller's data and isn't reported: the page names them as what the rule lets go.
+func TestAShallowCopyTheRuleLetsGo(test *testing.T) {
+	test.Parallel()
+
+	const rename = "function rename(cart: CartInterface): void { cart.owner.name = ''; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"made by Object.assign", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { rename(Object.assign({}, cart)); return 1; }",
+		}, nil},
+		{"made in a callback", []string{
+			"function renameAll(carts: CartInterface[]): void { for(const cart of carts) cart.owner.name = ''; }",
+			"export function renamed(carts: CartInterface[]): number { renameAll(carts.map((cart) => ({ ...cart }))); return 1; }",
+		}, nil},
+		{"given an object of its own only after the call", []string{
+			rename,
+			"export function renamed(cart: CartInterface): CartInterface {",
+			"    const copy = { ...cart };",
+			"    rename(copy);",
+			"    copy.owner = { ...cart.owner };",
+			"    return copy;",
+			"}",
+		}, nil},
+	})
+}
+
 // The finding at a call names the helper that makes the change and says what to do about it.
 func TestTheFindingAtACallNamesTheHelper(test *testing.T) {
 	test.Parallel()

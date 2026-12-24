@@ -408,10 +408,13 @@ func correctnessNoCallerDataMutationExemption(
 }
 
 // callerDataMutationReached is the parameter a value is reached from, and how many arrays or keyed objects deep in
-// it: 0 for the parameter's own value or a property of it, 1 for an element of either, and so on.
+// it: 0 for the parameter's own value or a property of it, 1 for an element of either, and so on. property is the first
+// step on the way there where that is a property, `address` for `member.address`, and empty for the parameter's own
+// value and for an element.
 type callerDataMutationReached struct {
 	parameter *ast.Symbol
 	depth     int
+	property  string
 }
 
 // correctnessNoCallerDataMutationReach follows value identity, keeping the array container separate from its elements,
@@ -422,11 +425,12 @@ func correctnessNoCallerDataMutationReach(
 	expression *ast.Node,
 	depth int,
 ) *callerDataMutationReached {
-	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, false, map[*ast.Node]bool{})
+	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", false, map[*ast.Node]bool{})
 }
 
-// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, or nil. Asked
-// of an argument handed to a helper, it also follows the ways callerDataMutationHandedSource knows.
+// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, by way of
+// property where that is named, or nil. Asked of an argument handed to a helper, it also follows the ways
+// callerDataMutationHandedSource knows.
 //
 // Mutates: seen the recursion marks each expression on the way down and unmarks it on the way back, so one set
 // bounds a whole walk's cycles
@@ -434,6 +438,7 @@ func correctnessNoCallerDataMutationOrigin(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
+	property string,
 	isHandedOver bool,
 	seen map[*ast.Node]bool,
 ) *callerDataMutationReached {
@@ -442,13 +447,28 @@ func correctnessNoCallerDataMutationOrigin(
 	}
 	seen[expression] = true
 	defer delete(seen, expression)
-	next := func(node *ast.Node, depth int) *callerDataMutationReached {
-		return correctnessNoCallerDataMutationOrigin(ruleContext, node, depth, isHandedOver, seen)
+	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
+		return correctnessNoCallerDataMutationOrigin(
+			ruleContext,
+			from.expression,
+			from.depth,
+			from.property,
+			isHandedOver,
+			seen,
+		)
+	}
+	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
+	next := func(node *ast.Node, nodeDepth int) *callerDataMutationReached {
+		if nodeDepth == depth {
+			return follow(callerDataMutationHanded{expression: node, depth: depth, property: property})
+		}
+		return follow(callerDataMutationHanded{expression: node, depth: nodeDepth})
 	}
 	unwrapped := ast.SkipParentheses(expression)
 	if isHandedOver {
-		for _, source := range callerDataMutationHandedSource(ruleContext, ruleContext.Program, unwrapped, depth) {
-			if origin := next(source.expression, source.depth); origin != nil {
+		sources := callerDataMutationHandedSource(ruleContext, ruleContext.Program, unwrapped, depth, property)
+		for _, source := range sources {
+			if origin := follow(source); origin != nil {
 				return origin
 			}
 		}
@@ -460,7 +480,8 @@ func correctnessNoCallerDataMutationOrigin(
 		// Do not let an alias turn a host-owned property (such as element.dataset) into
 		// project data merely because its new receiver is an identifier.
 		if correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
-			return next(unwrapped.AsPropertyAccessExpression().Expression, depth)
+			access := unwrapped.AsPropertyAccessExpression()
+			return follow(callerDataMutationHanded{access.Expression, depth, access.Name().Text()})
 		}
 	case ast.KindElementAccessExpression:
 		access := unwrapped.AsElementAccessExpression()
@@ -545,12 +566,12 @@ func correctnessNoCallerDataMutationOrigin(
 			}
 		}
 	case ast.KindIdentifier:
-		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
+		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			function := parameter.Parent
 			if function != nil && !correctnessNoCallerDataMutationIsCallback(function) &&
 				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-				return &callerDataMutationReached{parameter: symbol, depth: depth}
+				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
 			return nil
 		}
@@ -576,6 +597,9 @@ func correctnessNoCallerDataMutationOrigin(
 				)
 			}
 			if initializer := declaration.Initializer(); initializer != nil {
+				if isHandedOver && correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
+					return nil
+				}
 				return next(initializer, depth)
 			}
 			list := declaration.Parent
@@ -875,20 +899,49 @@ func correctnessNoCallerDataMutationIsCallback(function *ast.Node) bool {
 // correctnessNoCallerDataMutationIsReassigned says whether anything writes a variable or a parameter after it's
 // declared.
 func correctnessNoCallerDataMutationIsReassigned(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol)) != 0
+	return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "")) != 0
 }
 
-// correctnessNoCallerDataMutationWritesTo is every place a variable's or a parameter's name is written, in the order
-// they stand. The file's written names are found in one walk, on the first ask: a long function asks about each of its
-// names, and a walk for each would cost its length squared.
-func correctnessNoCallerDataMutationWritesTo(ruleContext rule.Context, symbol *ast.Symbol) []*ast.Node {
-	writtenByName := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-names",
-		func() map[string][]*ast.Node {
-			names := map[string][]*ast.Node{}
+// correctnessNoCallerDataMutationIsPropertyWritten says whether a variable's property is given another value,
+// `copy.address = { ...copy.address }`, after which a copy no longer shares the one it was made with. Where in the
+// function that stands isn't asked.
+func correctnessNoCallerDataMutationIsPropertyWritten(
+	ruleContext rule.Context,
+	symbol *ast.Symbol,
+	property string,
+) bool {
+	return property != "" && len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, property)) != 0
+}
+
+// correctnessNoCallerDataMutationWritten is a name that is written, or a name whose property is given a value by a
+// plain `=`. property is empty for the name itself.
+type correctnessNoCallerDataMutationWritten struct {
+	name     string
+	property string
+}
+
+// correctnessNoCallerDataMutationWritesTo is every mention of a variable or a parameter that writes it, or that writes
+// property of it where one is named, in the order they stand. The file's are found in one walk, on the first ask: a
+// long function asks about each of its names, and a walk for each would cost its length squared.
+func correctnessNoCallerDataMutationWritesTo(
+	ruleContext rule.Context,
+	symbol *ast.Symbol,
+	property string,
+) []*ast.Node {
+	inFile := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-names",
+		func() map[correctnessNoCallerDataMutationWritten][]*ast.Node {
+			names := map[correctnessNoCallerDataMutationWritten][]*ast.Node{}
 			var visit ast.Visitor
 			visit = func(node *ast.Node) bool {
 				if node.Kind == ast.KindIdentifier && reference.WritesToBinding(node) {
-					names[node.Text()] = append(names[node.Text()], node)
+					written := correctnessNoCallerDataMutationWritten{name: node.Text()}
+					names[written] = append(names[written], node)
+				}
+				if node.Kind == ast.KindPropertyAccessExpression && type_checking.AssignedValue(node) != nil {
+					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
+						written := correctnessNoCallerDataMutationWritten{holder.Text(), node.Name().Text()}
+						names[written] = append(names[written], holder)
+					}
 				}
 				return node.ForEachChild(visit)
 			}
@@ -896,7 +949,7 @@ func correctnessNoCallerDataMutationWritesTo(ruleContext rule.Context, symbol *a
 			return names
 		})
 	var written []*ast.Node
-	for _, name := range writtenByName[symbol.Name()] {
+	for _, name := range inFile[correctnessNoCallerDataMutationWritten{symbol.Name(), property}] {
 		if reference.ReadSymbol(ruleContext.TypeChecker, name) == symbol {
 			written = append(written, name)
 		}
