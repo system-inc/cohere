@@ -843,6 +843,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	} else {
 		if runFix || runLint {
 			lintAhead = startLintConfigAhead(invocation, location)
+			startNestedSettingsAhead(invocation, location)
 		}
 		buildStart := time.Now()
 		contentPack := openContentPack(invocation, location.Root)
@@ -892,6 +893,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 					release()
 				}
 			}(weak.Make(graph.Program))
+			// What the caches' keys are made of reads the program alone, so it's made beside the settings.
+			if invocation.runCache != nil {
+				graph.StartTypeGraph()
+			}
 		}
 
 		// The build saw every file the compiler read. The lint config is read by the command, not the compiler, so
@@ -1894,6 +1899,7 @@ func configureLint(
 		location,
 		lintConfiguration,
 		invocation.listing(),
+		invocation.nestedSettingsAhead,
 	)
 	if attachNestedConfigurationsError != nil {
 		return nil, attachNestedConfigurationsError

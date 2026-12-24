@@ -1,5 +1,7 @@
 package rule
 
+import "github.com/microsoft/TypeScript/tsc/shim/ast"
+
 // Traits is what a rule declares about itself apart from how it runs: the facts the walk, the findings cache,
 // the coverage report and the docs read without running it. Each field means what the Rule field of the same
 // name means, and traitsOf copies them, so the framework reads `subject.NeedsTypeChecker` off an Entry or a
@@ -21,6 +23,9 @@ type Traits struct {
 
 	// KeepsParts is whether the rule declares AnswerKept, so the walk hands it what it kept (KeptParts).
 	KeepsParts bool
+
+	// FindsNothingIn is the rule's own, nil when it declares none (Rule.FindsNothingIn).
+	FindsNothingIn func(sourceFile *ast.SourceFile) bool
 }
 
 // ReadsOtherFiles reports whether the rule judges a fact about files beyond the one it is handed, an importer, a

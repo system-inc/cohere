@@ -38,17 +38,10 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 	TypeReachReason:  "it is judged again on every run and never kept (#vjfs45f), so nothing of it is keyed",
 	ProgramReads:     rule.ReadsDefaultLibrary | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
+	FindsNothingIn:   func(file *ast.SourceFile) bool { return ambientFormsOf(file) == ambientForms{} },
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		file := ruleContext.SourceFile
-		if file == nil || file.IsDeclarationFile {
-			return nil
-		}
-		// An Adamic `.a` file is TypeScript, so ask source_name what each name is treated as.
-		switch strings.ToLower(
-			filepath.Ext(source_name.TreatedAs(tspath.GetBaseFileName(file.FileName().AsString()))),
-		) {
-		case ".ts", ".tsx":
-		default:
+		if file == nil {
 			return nil
 		}
 		forms := ambientFormsOf(file)
@@ -203,10 +196,20 @@ type ambientForms struct {
 	declare bool
 }
 
-// ambientFormsOf is file's forms, read off its directives and its text, never its types. The word `declare` in a
+// ambientFormsOf is the forms the rule judges in file, none for a declaration file or one that isn't TypeScript, read
+// off its directives and its text, never its types. The word `declare` in a
 // comment or a string counts, and costs only a listener that finds nothing. A keyword spelled with an escape is a
 // `declare` the text doesn't show and a syntax error the parser records, so a file with one counts too.
 func ambientFormsOf(file *ast.SourceFile) ambientForms {
+	if file.IsDeclarationFile {
+		return ambientForms{}
+	}
+	// An Adamic `.a` file is TypeScript, so ask source_name what each name is treated as.
+	switch strings.ToLower(filepath.Ext(source_name.TreatedAs(tspath.GetBaseFileName(file.FileName().AsString())))) {
+	case ".ts", ".tsx":
+	default:
+		return ambientForms{}
+	}
 	return ambientForms{
 		reference: len(file.ReferencedFiles) > 0 || len(file.TypeReferenceDirectives) > 0 ||
 			len(file.LibReferenceDirectives) > 0,

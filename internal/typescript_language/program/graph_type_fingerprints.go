@@ -58,9 +58,27 @@ func (graph *Graph) TypeFingerprints() map[tspath.PathKey][sha256.Size]byte {
 //
 // Computed once per graph. A walk keyed on both fingerprints asked for it twice, about 45ms each on ahra
 // and all of it before the first worker starts (#zqsdzbq). The callers only read what it returns.
+//
+// One asked for first of a graph that let go of its program is a mistake in cohere, and panics: made of nothing, it
+// would give every file the same key whatever it says.
 func (graph *Graph) typeGraph() *typeGraphParts {
-	graph.typeGraphOnce.Do(func() { graph.typeGraphParts = graph.computeTypeGraph() })
+	graph.typeGraphOnce.Do(graph.makeTypeGraph)
+	if graph.typeGraphParts.contents == nil {
+		// Invariant: a run asks for its keys before it lets go of the program they are of.
+		panic("program: a fingerprint was first asked for after the graph let go of its program (Graph.LetGo)")
+	}
 	return &graph.typeGraphParts
+}
+
+// makeTypeGraph makes typeGraph's answer. Only typeGraphOnce calls it.
+func (graph *Graph) makeTypeGraph() {
+	graph.typeGraphParts = graph.computeTypeGraph()
+}
+
+// StartTypeGraph begins the type graph on a goroutine of its own and returns at once. Whoever asks for a fingerprint
+// first waits for it, and so does LetGo, since it reads the program. One that starts only after LetGo makes nothing.
+func (graph *Graph) StartTypeGraph() {
+	go graph.typeGraphOnce.Do(graph.makeTypeGraph)
 }
 
 func (graph *Graph) computeTypeGraph() typeGraphParts {

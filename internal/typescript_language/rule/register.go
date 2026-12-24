@@ -52,6 +52,7 @@ func traitsOf[Options any](subject Rule[Options]) Traits {
 		Guards:                  subject.Guards,
 		HasProgramFingerprint:   subject.ProgramFingerprint != nil,
 		KeepsParts:              subject.AnswerKept != nil,
+		FindsNothingIn:          subject.FindsNothingIn,
 	}
 }
 

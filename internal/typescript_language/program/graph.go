@@ -247,6 +247,11 @@ func (graph *Graph) LetGo() {
 	if graph.Program == nil {
 		return
 	}
+	// A type graph begun ahead (StartTypeGraph) reads the program on a goroutine of its own, where a panic ends the
+	// process: one being made is waited for, and one that hasn't started never will.
+	graph.typeGraphOnce.Do(func() {
+		// Nothing is made: nobody may ask for a fingerprint once the program is gone.
+	})
 	rule.LetGoOf(graph.Program)
 	graph.Program, graph.FusedCheck = nil, nil
 	if graph.inOrder != nil {
@@ -1137,10 +1142,18 @@ func (graph *Graph) walkOnce(
 						// can decide which findings exist (HashRuleSet).
 						walkRules, walkSlots = nil, nil
 						for index, subject := range selection.applicable {
-							if !replays[subject.Name] {
-								walkRules = append(walkRules, subject)
-								walkSlots = append(walkSlots, selection.slots[index])
+							if replays[subject.Name] {
+								continue
 							}
+							// Counted as offered, as a rule that declines a file is. Readiness records what each
+							// rule measured of a file, so there every rule is handed it.
+							if subject.FindsNothingIn != nil && graph.Readiness == nil &&
+								subject.FindsNothingIn(sourceFile) {
+								localOffered[subject.Name]++
+								continue
+							}
+							walkRules = append(walkRules, subject)
+							walkSlots = append(walkSlots, selection.slots[index])
 						}
 						if hits.isThisRuns {
 							localKeptFiles = append(localKeptFiles, sourceFile.FileName().AsString())

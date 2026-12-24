@@ -102,6 +102,7 @@ func writeTypeScriptDuplicates(
 			location,
 			loaded,
 			invocation.listing(),
+			nil,
 		); attachNestedConfigurationsError != nil {
 			writeDuplicatesReport(
 				invocation,

@@ -55,7 +55,7 @@ func TestAPackTrustsTheCheckStatsAndTheRunClockRefusesAChangeAfterThem(test *tes
 	// This run: the clock starts, then the check stats every input and notes them.
 	readSince := time.Now()
 	snapshot := NewStatSnapshot()
-	if checkNotingError := recorded.CheckNoting("key", snapshot); checkNotingError != nil {
+	if checkNotingError := recorded.CheckNoting("key", snapshot, nil); checkNotingError != nil {
 		test.Fatalf("an unchanged input missed: %v", checkNotingError)
 	}
 	if _, noted := snapshot.identityOf(file); !noted {

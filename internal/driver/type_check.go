@@ -285,6 +285,7 @@ func typesPhaseSettings(
 		location,
 		loaded,
 		nil,
+		nil,
 	); attachNestedConfigurationsError != nil {
 		return nil, attachNestedConfigurationsError
 	}
