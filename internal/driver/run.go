@@ -22,7 +22,6 @@ import (
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // processStart is stamped before anything else runs, so the phase line can say how much of the run its own numbers
@@ -1325,7 +1324,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return newTypeGuard(invocation, backgroundContext, location, over, rebuild)
 		}
 		rebuilding := programRebuild{
-			invocation: invocation, build: rebuild, everything: lintScope.Everything, guardOf: guardOf,
+			invocation: invocation, location: location, build: rebuild, everything: lintScope.Everything,
+			guardOf: guardOf,
 		}
 		outcome, fixed, applyProposedFixesError := settleFixes(
 			fixedProgram{graph: graph, files: projectFiles, guard: guardOf(graph)},

@@ -10,6 +10,7 @@ import (
 // programRebuild is how a run makes its program again once its files changed.
 type programRebuild struct {
 	invocation *cohereInvocation
+	location   projectLocation
 	// build is the project's program with overlay's texts in place of the disk's.
 	build func(overlay map[string]string) (*program.Graph, time.Duration, error)
 	// everything is whether the whole project is in scope.
@@ -32,6 +33,7 @@ func (rebuild programRebuild) after(over fixedProgram, writtenSince int, changed
 		return fixedProgram{}, buildError
 	}
 	carryCaches(rebuild.invocation.baseCaches(), over.graph, graph)
+	handOnFindings(rebuild.invocation, rebuild.location, over.graph, graph)
 	// The scope survives the rebuild. Taking every project file here turned a run scoped to one named path, or to what
 	// changed, into a whole-tree run the moment a fixer landed: the graph line said `1 in scope` and the types and lint
 	// lines then reported every file in the program, with nothing saying the scope had been dropped.

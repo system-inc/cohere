@@ -108,17 +108,17 @@ func TestARecordedRunsFindingsAreOfTheOptionsItRead(test *testing.T) {
 	}
 }
 
-// A run that formats its own tsconfig keeps nothing for the next, and says so with why, in each view that says why a
-// cache wasn't used.
-func TestARunThatKeepsNothingForAMovedConfigurationSaysWhy(test *testing.T) {
+// A run that formats its own tsconfig leaves the next to check every file again, and says so with why, in each view
+// that says why a cache wasn't used.
+func TestARunWhoseConfigurationMovedSaysWhatTheNextPays(test *testing.T) {
 	test.Parallel()
 	saved := savedConfigurations()["the tsconfig"]
 	for _, view := range []string{"--json", "--verbose"} {
 		root := test.TempDir()
 		writeTree(test, root, saved.files)
 		writeTree(test, root, map[string]string{saved.path: saved.clean})
-		if output, _ := runInProcess(test, root, nil, view); !strings.Contains(output, keptNoneForAMovedConfiguration) {
-			test.Errorf("%s doesn't say why nothing was kept:\n%s", view, output)
+		if output, _ := runInProcess(test, root, nil, view); !strings.Contains(output, movedConfiguration) {
+			test.Errorf("%s doesn't say what the next run pays:\n%s", view, output)
 		}
 	}
 }

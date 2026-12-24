@@ -33,7 +33,14 @@ type Result struct {
 	// files alone (ResultForFiles) can count its own.
 	ReplayedFiles map[string]bool
 
-	// TypeAwareRerun and ShapeKeyedRerun are how many of the replayed files ran their content-keyed and
+	// KeptFiles is the files this walk served with what an earlier walk of this run found (FindingsReuse.After), by
+	// file name. They are none of FilesReplayed's: this run judged them.
+	//
+	// In a run with several runtimes it is the base program's own alone: the files a runtime's program serves so aren't
+	// added, so what the run says it kept is then too few and never too many.
+	KeptFiles map[string]bool
+
+	// TypeAwareRerun and ShapeKeyedRerun are how many of the replayed and the kept files ran their content-keyed and
 	// their shape-keyed type-aware rules again, because something they import changed. The difference
 	// between the two is what shapes saved.
 	TypeAwareRerun  int
@@ -82,6 +89,7 @@ func ResultForFiles(result Result, keep func(fileName string) bool) Result {
 	kept.Adamic = keepFiles(result.Adamic, keep)
 	kept.ReplayedFiles = keepFiles(result.ReplayedFiles, keep)
 	kept.FilesReplayed = len(kept.ReplayedFiles)
+	kept.KeptFiles = keepFiles(result.KeptFiles, keep)
 	return kept
 }
 

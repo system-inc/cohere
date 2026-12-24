@@ -4,10 +4,11 @@ import "crypto/sha256"
 
 // classHits is which of a file's classes replay: pure, the two type-aware ones, the design-system rules and the
 // derived ones. The others need pure. A derived rule replays alone (derivedKeys): derivedReplays is the ones that
-// do, and derived is whether all of them do.
+// do, and derived is whether all of them do. isThisRuns is whether an earlier walk of this run gave the answers.
 type classHits struct {
 	pure, typed, shaped, design, derived bool
 	derivedReplays                       []string
+	isThisRuns                           bool
 }
 
 // withDerived is hits with the derived rules that replay: each one whose key is the entry's for it, and whose types
