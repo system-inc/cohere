@@ -51,15 +51,15 @@ func TestConsistencyNoRepeatedModulePathNameFires(test *testing.T) {
 			"/project/source/components/toggle-group/ToggleGroup.tsx",
 			"components/toggle-group/ToggleGroup.tsx", "components/ToggleGroup.tsx", "toggle-group",
 		},
-		// Deeper than a domain's own folder under ahra's root.
+		// Deeper than a domain's own folder.
 		{
-			"/project/modules/environments/systems/scenes/Scenes.ts",
-			"systems/scenes/Scenes.ts", "systems/Scenes.ts", "scenes",
+			"/project/modules/library/rooms/shelves/Shelves.ts",
+			"rooms/shelves/Shelves.ts", "rooms/Shelves.ts", "shelves",
 		},
-		// The nearest root is read, so below Structure's `source/modules` a module's domain is its first folder.
+		// The nearest root is read, so below a `source/modules` folder a module's domain is its first folder.
 		{
-			"/project/source/modules/support/ops/components/ticket/Ticket.tsx",
-			"components/ticket/Ticket.tsx", "components/Ticket.tsx", "ticket",
+			"/project/source/modules/library/loans/components/slip/Slip.tsx",
+			"components/slip/Slip.tsx", "components/Slip.tsx", "slip",
 		},
 		// The name is read up to its first dot.
 		{
@@ -119,7 +119,7 @@ func TestConsistencyNoRepeatedModulePathNameStaysSilent(test *testing.T) {
 	cases := []string{
 		// A domain holds a module of its own name, the domain being the first word of every path in it.
 		"/project/source/environment/Environment.ts",
-		"/project/modules/porings/Porings.ts",
+		"/project/modules/shelves/Shelves.ts",
 		"/project/modules/standard-streams/StandardStreams.ts",
 		"/project/source/modules/account/Account.ts",
 		// A root holds one too, for the same reason.

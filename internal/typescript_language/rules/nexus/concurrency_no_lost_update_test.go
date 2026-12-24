@@ -127,8 +127,8 @@ func concurrencyNoLostUpdateSource(lines ...string) string {
 
 // Each case is a whole file after the prelude and the number of findings it must produce. The
 // reporting half is the four shapes the rule was written for, then the paths that reach them; the silent
-// half starts with the shapes upstream `require-atomic-updates` reported on ahra (none a
-// read-modify-write), reduced, then the near misses the conditions exist to separate.
+// half starts with shapes upstream `require-atomic-updates` reports that are no read-modify-write,
+// then the near misses the conditions exist to separate.
 func TestConcurrencyNoLostUpdate(test *testing.T) {
 	test.Parallel()
 
@@ -233,7 +233,7 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		{"the target read as a subscript", concurrencyNoLostUpdateSource(
 			"export async function f() { state.count = table[state.count] + (await next()); }"), 1},
 
-		// Silent: the shapes upstream reported on ahra.
+		// Silent: shapes upstream reports that lose no update.
 		{"a timestamp after an await", concurrencyNoLostUpdateSource(
 			"export async function f() { const items = await load(); use(items); state.lastRunAt = Date.now(); }"), 0},
 		{"restoring a saved handler in finally", concurrencyNoLostUpdateSource(

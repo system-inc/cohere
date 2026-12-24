@@ -207,7 +207,7 @@ func TestCorrectnessRequireDrainedChildOutputFires(test *testing.T) {
 			{"child.on('close', resolve)", "stdout", "close"},
 			{"child.on('close', resolve)", "stderr", "close"},
 		}},
-		// The shape of the promise wrappers in ahra: stdout collected, stderr left as a pipe.
+		// The usual shape of a promise wrapper: stdout collected, stderr left as a pipe.
 		{"spawned inside a promise that resolves on close", []string{
 			"export function run(): Promise<string> {",
 			"    return new Promise(function(resolve) {",

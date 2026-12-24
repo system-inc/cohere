@@ -146,11 +146,10 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 		"/project/source/Environment.d.mts",
 		"/project/source/Environment.d.cts",
 		// A brand opens the name as its owner spells it.
-		"/project/modules/apple/imessage/iMessageBridge.ts",
-		"/project/modules/apple/imessage/iMessageWherePlace.ts",
-		"/project/modules/apple/imessage/iMessage.ts",
+		"/project/source/messages/iMessageThread.ts",
+		"/project/source/messages/iMessage.ts",
 		// A timestamped migration with a PascalCase rest.
-		"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts",
+		"/project/source/migrations/2026-05-24-22-42-56-CreateOrderTables.ts",
 		// Next.js route and convention files, and the file it writes.
 		"/project/app/(main-layout)/[id]/page.tsx",
 		"/project/app/layout.tsx",
@@ -226,9 +225,9 @@ func TestConsistencyRequirePascalCaseFileNameSpellsRoleSegments(test *testing.T)
 			"Calendar.WebBrowser.Scenes.tsx",
 		},
 		{
-			"/project/source/VideoService.validateOperation.test.ts",
-			"VideoService.validateOperation.test.ts",
-			"VideoService.ValidateOperation.Test.ts",
+			"/project/source/OrderService.validateTotal.test.ts",
+			"OrderService.validateTotal.test.ts",
+			"OrderService.ValidateTotal.Test.ts",
 		},
 		{"/project/source/Order.Test.helpers.ts", "Order.Test.helpers.ts", "Order.Test.Helpers.ts"},
 		{"/project/source/Dog.test.a", "Dog.test.a", "Dog.Test.a"},
@@ -485,12 +484,12 @@ func TestConsistencyRequirePascalCaseFileNameReadsAMigrationsTimestamp(test *tes
 		fileName string
 		reported bool
 	}{
-		{"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts", false},
-		{"/project/modules/os/migrations/2026-05-24-CreateTables.ts", true},
-		{"/project/modules/os/migrations/2026-05-24-22-42-56-createTables.ts", true},
-		{"/project/modules/os/migrations/2026-05-24-22-42-5-CreateTables.ts", true},
-		{"/project/modules/os/migrations/2026_05_24_22_42_56_CreateTables.ts", true},
-		{"/project/modules/os/migrations/2026-05-24-22-42-56-.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-56-CreateOrderTables.ts", false},
+		{"/project/source/migrations/2026-05-24-CreateTables.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-56-createTables.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-5-CreateTables.ts", true},
+		{"/project/source/migrations/2026_05_24_22_42_56_CreateTables.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-56-.ts", true},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {

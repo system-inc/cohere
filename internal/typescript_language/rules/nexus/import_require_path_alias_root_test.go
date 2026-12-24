@@ -15,7 +15,7 @@ import (
  *
  * A committed absolute root is right on one machine in one checkout. Everywhere else no file is
  * under it, the rule declines every file, and the silence reads exactly like a tree with no deep
- * imports. ahra pinned `/Users/someone/Projects/ahra` and the rule went dark in every worktree.
+ * imports. A root pinned to `/Users/someone/Projects/shop` leaves the rule dark in every worktree.
  *
  * Each accepting case asserts the root the rule will actually use, and each refusing case asserts
  * the error names repositoryRoot, so a decoder that refused everything, or accepted everything as
@@ -57,7 +57,7 @@ func TestImportRequirePathAliasRootIsAnchored(test *testing.T) {
 		root string
 		want string
 	}{
-		// The spelling ahra should commit: the config's own directory, on every machine.
+		// The spelling a project should commit: the config's own directory, on every machine.
 		{"dot is the config's directory", ".", configurationDirectory},
 		// Relative to the config file, not to the project root and not to the process.
 		{"a relative path resolves against the config", "project", projectRoot},

@@ -11,10 +11,8 @@ const propertyAliasFile = "/repository/source/Thing.ts"
 // Every case runs through the typed harness, because four exemptions ask the checker and production
 // always has one.
 //
-// The first two cases are the shapes of the only live violations in the ahra tree, each of which
-// carries an `eslint-disable-next-line` for this rule. They are the closest thing to an answer key
-// this rule has: it is ours, so there is no upstream corpus, and the tree reports zero findings
-// precisely because those sites are suppressed.
+// The rule is ours, so there is no upstream corpus to check it against, and these cases are its answer
+// key.
 
 func TestConsistencyNoPropertyAliasFires(test *testing.T) {
 	test.Parallel()
@@ -94,7 +92,7 @@ func TestConsistencyNoPropertyAliasFires(test *testing.T) {
 		// The hatch is for hooks, and only hooks. This rule reports when it fails to find the
 		// exemption, so its polarity is inverted from most: a hatch that is too wide loses
 		// findings quietly, and a hatch that is too narrow manufactures accusations against
-		// correct files. About half of the alias-shaped declarations on the ahra tree are exempted
+		// correct files. About half of the alias-shaped declarations on a large project are exempted
 		// by this hatch alone, so both directions get a case.
 		// The two exemptions of #nd52037, each from the side that must still report. A write to the
 		// source before the snapshot, or after its last read, leaves the reach reading what the local
@@ -245,8 +243,8 @@ func TestConsistencyNoPropertyAliasStaysSilent(test *testing.T) {
 			"computed access",
 			"export function run(record: RecordInterface, name: string) {\n    const key = record[name];\n    return key;\n}\n",
 		},
-		// Optional chains, which are about one in three of the alias-shaped declarations on the
-		// ahra tree and a large exempted group. ESTree wraps `a?.b` in a ChainExpression, so the
+		// Optional chains, which are about one in three of the alias-shaped declarations on a
+		// large project and a large exempted group. ESTree wraps `a?.b` in a ChainExpression, so the
 		// original's `init.type !== 'MemberExpression'` test rejects it before doing anything;
 		// typescript-go has no wrapper, so the exemption has to be written here or the rule accuses
 		// correct files.

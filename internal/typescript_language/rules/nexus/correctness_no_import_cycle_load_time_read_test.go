@@ -60,127 +60,54 @@ func correctnessNoImportCycleLoadTimeReadExpect(test *testing.T, result rule_tes
 }
 
 const (
-	correctnessNoImportCycleLoadTimeReadIdentifiersFile = "/repository/nexus/source/protocols/base/errors/BaseErrorIdentifiers.ts"
-	correctnessNoImportCycleLoadTimeReadBaseErrorFile   = "/repository/nexus/source/protocols/base/errors/BaseError.ts"
-	correctnessNoImportCycleLoadTimeReadRateLimiterFile = "/repository/nexus/source/modules/rate-limiter/RateLimiterModuleErrors.ts"
+	correctnessNoImportCycleLoadTimeReadShelvesFile   = "/repository/source/Shelves.ts"
+	correctnessNoImportCycleLoadTimeReadShelfNameFile = "/repository/source/ShelfName.ts"
+	correctnessNoImportCycleLoadTimeReadMapShelfFile  = "/repository/source/MapShelf.ts"
 )
 
-// correctnessNoImportCycleLoadTimeReadBaseErrors models the three-file cycle in Nexus's
-// `source/protocols/base/errors/` in ahra on 2026-10-03, trimmed to what makes it a cycle: the
-// identifiers file spreads every module's declarations at top level, the rate limiter's declarations
-// import the identifier keys back for `isRateLimitErrorData`, and `BaseError.ts` imports them too for
-// `isBaseErrorData`. `fixed` is the fix the doc comment names: the rate limiter's wire-shape guard
-// moves to a file of its own, so the declarations file imports nothing back.
-func correctnessNoImportCycleLoadTimeReadBaseErrors(fixed bool) map[string]string {
-	rateLimitGuard := []string{
-		"export interface RateLimitErrorDataInterface extends BaseErrorDataInterface {",
-		"    readonly identifier: 'RateLimitExceeded';",
-		"}",
-		"export function isRateLimitErrorData(error: unknown): error is RateLimitErrorDataInterface {",
-		"    if(!isBaseErrorData(error)) {",
-		"        return false;",
-		"    }",
-		"    return (error as RateLimitErrorDataInterface).identifier === BaseErrorIdentifierKeys.RateLimitExceeded;",
-		"}",
-	}
-	rateLimitGuardImports := []string{
-		"import type { BaseErrorDataInterface } from '../../protocols/base/errors/BaseError';",
-		"import { isBaseErrorData } from '../../protocols/base/errors/BaseError';",
-		"import { BaseErrorIdentifierKeys } from '../../protocols/base/errors/BaseErrorIdentifiers';",
-	}
-	rateLimiterDeclarations := []string{
-		"import type { BaseErrorDeclarationsType } from '../../protocols/base/errors/BaseErrorDeclaration';",
-		"import { typeOnly } from '../../types/ObjectTypes';",
-		"export const RateLimiterModuleErrors = {",
-		"    RateLimitExceeded: { statusCode: 429, data: typeOnly<{ limit: number; remaining: number }>() },",
-		"    RateLimiterNotConfigured: { statusCode: 500 },",
-		"    RateLimitCheckFailed: {},",
-		"} as const satisfies BaseErrorDeclarationsType;",
-	}
+// correctnessNoImportCycleLoadTimeReadShelves is a cycle of three files. `Shelves.ts` spreads two shelves
+// at top level, and `MapShelf.ts`, one of them, imports it back, by itself and through `ShelfName.ts`, for a check that
+// reads it only inside a function. The other shelf imports nothing. `fixed` moves the check to a file of its own, so
+// the map shelf imports nothing back.
+func correctnessNoImportCycleLoadTimeReadShelves(fixed bool) map[string]string {
+	shelf := "export const MapShelf = { maps: 3 } as const satisfies Record<string, number>;"
+	check := strings.Join([]string{
+		"import { isShelfName } from './ShelfName';",
+		"import { Shelves } from './Shelves';",
+		"export function hasMaps(name: string): boolean { return isShelfName(name) && Shelves.maps > 0; }",
+	}, "\n")
 	files := map[string]string{
-		correctnessNoImportCycleLoadTimeReadIdentifiersFile: strings.Join([]string{
-			"import { AccountModuleErrors } from '../../../modules/account/AccountModuleErrors';",
-			"import { RateLimiterModuleErrors } from '../../../modules/rate-limiter/RateLimiterModuleErrors';",
-			"import type { BaseErrorDeclarationsType } from './BaseErrorDeclaration';",
-			"import { BaseErrors } from './BaseErrors';",
-			"export const BaseErrorIdentifiers = {",
-			"    ...BaseErrors,",
-			"    ...AccountModuleErrors,",
-			"    ...RateLimiterModuleErrors,",
-			"} as const satisfies BaseErrorDeclarationsType;",
-			"export type BaseErrorIdentifierType = keyof typeof BaseErrorIdentifiers;",
-			"export const BaseErrorIdentifierKeys = Object.fromEntries(",
-			"    Object.keys(BaseErrorIdentifiers).map(function(key) {",
-			"        return [key, key];",
-			"    }),",
-			") as { [Key in BaseErrorIdentifierType]: Key };",
+		correctnessNoImportCycleLoadTimeReadShelvesFile: strings.Join([]string{
+			"import { AtlasShelf } from './AtlasShelf';",
+			"import { MapShelf } from './MapShelf';",
+			"export const Shelves = { ...AtlasShelf, ...MapShelf } as const satisfies Record<string, number>;",
 		}, "\n"),
-		correctnessNoImportCycleLoadTimeReadBaseErrorFile: strings.Join([]string{
-			"import { BaseErrorIdentifierKeys } from './BaseErrorIdentifiers';",
-			"import type { BaseErrorIdentifierType } from './BaseErrorIdentifiers';",
-			"export interface BaseErrorDataInterface {",
-			"    readonly identifier: BaseErrorIdentifierType;",
-			"}",
-			"export function isBaseErrorData(error: unknown): error is BaseErrorDataInterface {",
-			"    return typeof error === 'object' && error !== null && 'identifier' in error &&",
-			"        typeof error.identifier === 'string' && error.identifier in BaseErrorIdentifierKeys;",
-			"}",
-			"export class BaseError extends Error {}",
+		correctnessNoImportCycleLoadTimeReadShelfNameFile: strings.Join([]string{
+			"import { Shelves } from './Shelves';",
+			"export function isShelfName(name: string): boolean { return name in Shelves; }",
 		}, "\n"),
-		"/repository/nexus/source/protocols/base/errors/BaseErrors.ts": strings.Join([]string{
-			"import type { BaseErrorDeclarationsType } from './BaseErrorDeclaration';",
-			"export const BaseErrors = {",
-			"    InternalServerError: { statusCode: 500 },",
-			"} as const satisfies BaseErrorDeclarationsType;",
-		}, "\n"),
-		"/repository/nexus/source/protocols/base/errors/BaseErrorDeclaration.ts": strings.Join([]string{
-			"export interface BaseErrorDeclarationInterface {",
-			"    readonly statusCode?: number;",
-			"    readonly data?: unknown;",
-			"}",
-			"export type BaseErrorDeclarationsType = Readonly<Record<string, BaseErrorDeclarationInterface>>;",
-		}, "\n"),
-		"/repository/nexus/source/types/ObjectTypes.ts": strings.Join([]string{
-			"export function typeOnly<Shape>(): Shape {",
-			"    return undefined as Shape;",
-			"}",
-		}, "\n"),
-		"/repository/nexus/source/modules/account/AccountModuleErrors.ts": strings.Join([]string{
-			"import type { BaseErrorDeclarationsType } from '../../protocols/base/errors/BaseErrorDeclaration';",
-			"export const AccountModuleErrors = {",
-			"    AccountNotFound: { statusCode: 404 },",
-			"} as const satisfies BaseErrorDeclarationsType;",
-		}, "\n"),
+		"/repository/source/AtlasShelf.ts": "export const AtlasShelf = { atlases: 2 };",
 	}
 	if fixed {
-		files[correctnessNoImportCycleLoadTimeReadRateLimiterFile] = strings.Join(rateLimiterDeclarations, "\n")
-		files["/repository/nexus/source/modules/rate-limiter/RateLimitErrorData.ts"] = strings.Join(
-			append(rateLimitGuardImports, rateLimitGuard...),
-			"\n",
-		)
+		files[correctnessNoImportCycleLoadTimeReadMapShelfFile] = shelf
+		files["/repository/source/MapCheck.ts"] = check
 	} else {
-		files[correctnessNoImportCycleLoadTimeReadRateLimiterFile] = strings.Join(
-			append(append(rateLimitGuardImports, rateLimiterDeclarations...), rateLimitGuard...),
-			"\n",
-		)
+		files[correctnessNoImportCycleLoadTimeReadMapShelfFile] = check + "\n" + shelf
 	}
 	return files
 }
 
-// The real site: the spread of the one module in the cycle is reported, the two outside it are not.
-func TestCorrectnessNoImportCycleLoadTimeReadFiresOnBaseErrorIdentifiers(test *testing.T) {
+// The spread of the shelf in the cycle is reported, and the one outside it is not.
+func TestCorrectnessNoImportCycleLoadTimeReadFiresOnASpreadOfTheCycle(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessNoImportCycleLoadTimeReadRun(
 		test,
-		correctnessNoImportCycleLoadTimeReadBaseErrors(false),
-		correctnessNoImportCycleLoadTimeReadIdentifiersFile,
+		correctnessNoImportCycleLoadTimeReadShelves(false),
+		correctnessNoImportCycleLoadTimeReadShelvesFile,
 	)
-	correctnessNoImportCycleLoadTimeReadExpect(test, result, "RateLimiterModuleErrors")
-	if !strings.Contains(
-		result.Diagnostics[0].Message.Description,
-		"BaseErrorIdentifiers.ts → RateLimiterModuleErrors.ts → BaseErrorIdentifiers.ts",
-	) {
+	correctnessNoImportCycleLoadTimeReadExpect(test, result, "MapShelf")
+	if !strings.Contains(result.Diagnostics[0].Message.Description, "Shelves.ts → MapShelf.ts → Shelves.ts") {
 		test.Fatalf("the message should name the cycle, got %q", result.Diagnostics[0].Message.Description)
 	}
 }
@@ -192,35 +119,34 @@ func TestCorrectnessNoImportCycleLoadTimeReadJudgesTheSameWhereverTheProjectSits
 	test.Parallel()
 
 	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessNoImportCycleLoadTimeRead,
-		[]string{"work/node_modules/project"}, correctnessNoImportCycleLoadTimeReadBaseErrors(false),
-		correctnessNoImportCycleLoadTimeReadIdentifiersFile, rule.Given[rule.NoOptions]{}, true)
+		[]string{"work/node_modules/project"}, correctnessNoImportCycleLoadTimeReadShelves(false),
+		correctnessNoImportCycleLoadTimeReadShelvesFile, rule.Given[rule.NoOptions]{}, true)
 }
 
-// The other two members of the cycle only read the identifier keys inside functions.
-func TestCorrectnessNoImportCycleLoadTimeReadStaysSilentOnTheRestOfTheBaseErrorCycle(test *testing.T) {
+// The other two members of the cycle read the shelves only inside functions.
+func TestCorrectnessNoImportCycleLoadTimeReadStaysSilentOnTheRestOfTheCycle(test *testing.T) {
 	test.Parallel()
 
 	for _, subject := range []string{
-		correctnessNoImportCycleLoadTimeReadRateLimiterFile,
-		correctnessNoImportCycleLoadTimeReadBaseErrorFile,
+		correctnessNoImportCycleLoadTimeReadMapShelfFile,
+		correctnessNoImportCycleLoadTimeReadShelfNameFile,
 	} {
 		rule_testing.ExpectClean(test, correctnessNoImportCycleLoadTimeReadRun(
 			test,
-			correctnessNoImportCycleLoadTimeReadBaseErrors(false),
+			correctnessNoImportCycleLoadTimeReadShelves(false),
 			subject,
 		))
 	}
 }
 
-// After the fix the guard lives beside the declarations rather than in them, nothing imports back
-// into the identifiers file from the rate limiter's declarations, and the spread is silent.
-func TestCorrectnessNoImportCycleLoadTimeReadStaysSilentOnFixedBaseErrorIdentifiers(test *testing.T) {
+// With the check in a file of its own, the map shelf imports nothing back and its spread is silent.
+func TestCorrectnessNoImportCycleLoadTimeReadStaysSilentOnASpreadOutsideTheCycle(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(test, correctnessNoImportCycleLoadTimeReadRun(
 		test,
-		correctnessNoImportCycleLoadTimeReadBaseErrors(true),
-		correctnessNoImportCycleLoadTimeReadIdentifiersFile,
+		correctnessNoImportCycleLoadTimeReadShelves(true),
+		correctnessNoImportCycleLoadTimeReadShelvesFile,
 	))
 }
 
@@ -602,8 +528,7 @@ func TestCorrectnessNoImportCycleLoadTimeReadStaysSilentThroughATypeOnlyReExport
 	)
 }
 
-// correctnessNoImportCycleLoadTimeReadJsxPair runs the rule on a JSX pair modelled on the component
-// cycles in ahra (`TaskRowExpandable.tsx` and `TaskRowExpandedChildren.tsx` render each other).
+// correctnessNoImportCycleLoadTimeReadJsxPair runs the rule on a JSX pair whose components render each other.
 // `element` is A.tsx's top-level use of B.tsx's component; `component` is how B.tsx declares it.
 func correctnessNoImportCycleLoadTimeReadJsxPair(
 	test *testing.T,
