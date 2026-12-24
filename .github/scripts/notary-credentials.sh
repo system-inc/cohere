@@ -7,9 +7,10 @@
 # notarytool checks the key with App Store Connect as it stores it, so a runner whose DNS misses once fails the whole
 # release: debfc0bb's darwin-x64 build failed here on NSURLErrorDomain -1003, "A server with the specified hostname
 # could not be found", for appstoreconnect.apple.com (#b83wmzd). A network error, an NSURLErrorDomain failure with no
-# HTTP status, is asked again, three attempts in all, 10 s then 30 s apart. An answer that carries an HTTP status is
-# App Store Connect's own, a refused key among them (401 or 403), and fails at once, since asking again can't change
-# it. Anything else fails at once too, saying it was neither.
+# HTTP status, is asked again, three attempts in all, 10 s then 30 s apart. notarytool writes that `statusCode: nil`,
+# with the network error's own number after it, which is no status (run 51537139424). An answer that carries an HTTP
+# status is App Store Connect's own, a refused key among them (401 or 403), and fails at once, since asking again can't
+# change it. Anything else fails at once too, saying it was neither.
 set -euo pipefail
 
 # store_command runs notarytool's store. Replaced in check by a stand-in.
@@ -37,7 +38,7 @@ store() {
             rm -f "$output"
             return 0
         fi
-        if grep -Eq 'HTTP status code: [0-9]+|statusCode[^0-9]*[0-9]{3}' "$output"; then
+        if grep -Eq 'HTTP status code: [0-9]+|statusCode: *[0-9]{3}' "$output"; then
             rm -f "$output"
             echo "App Store Connect refused the notarization credentials with an HTTP status, so they aren't asked again"
             return 1
@@ -70,7 +71,7 @@ check_case() {
         store_command() {
             echo x >> "$scratch/asked"
             if [ "$(wc -l < "$scratch/asked")" -le "$network" ]; then
-                echo 'Error: Error Domain=NSURLErrorDomain Code=-1003 "A server with the specified hostname could not be found."'
+                echo 'Error: HTTPError(statusCode: nil, error: Error Domain=NSURLErrorDomain Code=-1003 "A server with the specified hostname could not be found.")'
                 return 1
             fi
             case $after in
