@@ -142,20 +142,6 @@ var ownTextShapesClaimRows = []shapesClaimRow{
 				"export declare function currentRandom(): RandomAdapterInterface;\n",
 		},
 	},
-	// A key is named where its type declares it, and here only when nothing does.
-	{
-		rule: "nexus/boundary-no-product-name",
-		files: map[string]string{
-			"Order.ts": "export const shop = 'corner';\n// What a customer placed.\n" +
-				"export interface OrderType {\n\tisForPhi: string;\n}\n",
-			"Caller.ts": "import type { OrderType } from './Order';\n" +
-				"export const order: OrderType = { isForPhi: 'late' };\n",
-		},
-		judged: "Caller.ts",
-		edited: map[string]string{
-			"Order.ts": "export const shop = 'corner';\nexport type OrderType = Record<string, string>;\n",
-		},
-	},
 	// Brackets are the way past `private`, which the member's declaration says.
 	{
 		rule:   "@typescript-eslint/dot-notation",

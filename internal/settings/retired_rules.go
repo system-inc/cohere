@@ -31,6 +31,9 @@ var retiredRules = map[string]retirement{
 	"base/correctness-require-orm-column-declare": {
 		why: "TypeScript itself reports a decorated field that keeps its `declare`",
 	},
+	"nexus/boundary-no-product-name": {
+		why: "each company decides which names to keep out of its own libraries",
+	},
 	"nexus/correctness-require-json-decode": {
 		why:       "it judges `JSON.stringify` as well",
 		renamedTo: "nexus/correctness-no-raw-json",
