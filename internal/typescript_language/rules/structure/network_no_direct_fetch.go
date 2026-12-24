@@ -17,9 +17,29 @@ import (
 var networkNoDirectFetchText = policy.MessageOf("structure/network-no-direct-fetch", "noDirectFetch")
 
 // messageNoDirectFetch is the finding, rendered when it is reported so the text comes from the current catalog.
-func messageNoDirectFetch() rule.Message {
-	return rule.Message{Id: networkNoDirectFetchText.Id, Description: networkNoDirectFetchText.Render(nil)}
+//
+// networkServiceModule is where the file's settings say NetworkService is, which the program was asked for already.
+// Nexus's Http is another library's, so it is named only to a program that can import it.
+func messageNoDirectFetch(program rule.Program, networkServiceModule string) rule.Message {
+	elsewhere := networkNoDirectFetchPageAlone
+	if mapped_module.CanImport(program, httpModule) {
+		elsewhere = networkNoDirectFetchWithHttp
+	}
+	return rule.Message{
+		Id: networkNoDirectFetchText.Id,
+		Description: networkNoDirectFetchText.Render(
+			map[string]string{"networkServiceModule": networkServiceModule}, elsewhere),
+	}
 }
+
+// What the message says of code that is no page: nexus's Http, or nothing.
+var (
+	networkNoDirectFetchWithHttp  = networkNoDirectFetchText.Option("elsewhere", "library")
+	networkNoDirectFetchPageAlone = networkNoDirectFetchText.Option("elsewhere", "none")
+)
+
+// httpModule is the module of nexus the message sends code that is no page to.
+const httpModule = "@nexus/source/protocols/Http"
 
 // networkServiceName is the class the finding points a page to.
 const networkServiceName = "NetworkService"
@@ -134,7 +154,8 @@ var NetworkNoDirectFetch = rule.Rule[NetworkNoDirectFetchOptions]{
 		return rule.Listeners{
 			ast.KindCallExpression: func(node *ast.Node) {
 				if isFetchCallee(node.AsCallExpression().Expression) && readReachesNetworkService() {
-					ruleContext.ReportNode(node, messageNoDirectFetch())
+					ruleContext.ReportNode(node,
+						messageNoDirectFetch(ruleContext.Program, configured.NetworkServiceModule))
 				}
 			},
 		}
@@ -142,8 +163,8 @@ var NetworkNoDirectFetch = rule.Rule[NetworkNoDirectFetchOptions]{
 }
 
 // networkServiceFingerprint is the rule's program fingerprint: each file the settings' NetworkService module maps to,
-// and everything those files import, since what it exports decides whether a file is judged. Settings that name no
-// module read no file.
+// and everything those files import, since what it exports decides whether a file is judged, with whether the program
+// can import nexus's Http, which the message names. Settings that name no module read no file.
 func networkServiceFingerprint(
 	program rule.Program,
 	options rule.Given[NetworkNoDirectFetchOptions],
@@ -152,7 +173,9 @@ func networkServiceFingerprint(
 	if configured.NetworkServiceModule == "" {
 		return mapped_module.FilesContentFingerprint(program, nil)
 	}
-	return mapped_module.FilesContentFingerprint(program, []string{configured.NetworkServiceModule})
+	service := mapped_module.FilesContentFingerprint(program, []string{configured.NetworkServiceModule})
+	http := mapped_module.CanImportFingerprint(program, []string{httpModule})
+	return sha256.Sum256(append(service[:], http[:]...))
 }
 
 // fetchGlobalObjects are the globals fetch can be reached through.

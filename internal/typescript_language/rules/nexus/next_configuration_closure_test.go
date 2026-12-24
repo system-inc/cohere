@@ -101,17 +101,18 @@ func nextClosureRules() []nextClosureRule {
 	}
 }
 
-// nextClosureFiles is the fixture's program: nexus's File, Process and EnvironmentVariables, so the first three rules
-// judge it, Node's `process`, source at the subject, and extra, the next.config and any other file a case writes.
+// nextClosureFiles is the fixture's program: nexus's File, Path, Process and EnvironmentVariables, so the first three
+// rules judge it, Node's `process`, source at the subject, and extra, the next.config and any other file a case writes.
 func nextClosureFiles(source string, extra map[string]string) map[string]string {
 	files := map[string]string{
-		"tsconfig.json":                   nextClosureTsconfig,
-		"types/node-globals.d.ts":         nextClosureNodeGlobals,
-		nodeBuiltinNexusFile:              nodeBuiltinNexusModule,
-		workingDirectoryProcessFile:       workingDirectoryProcessFixture,
-		environmentVariableCapabilityFile: environmentVariableCapabilityFixture,
-		"source/world/World.ts":           "export const world = 1;\n",
-		nextClosureSubject:                source,
+		"tsconfig.json":                              nextClosureTsconfig,
+		"types/node-globals.d.ts":                    nextClosureNodeGlobals,
+		nodeBuiltinNexusFile:                         nodeBuiltinNexusModule,
+		"libraries/nexus/source/file-system/Path.ts": "export {};\n",
+		workingDirectoryProcessFile:                  workingDirectoryProcessFixture,
+		environmentVariableCapabilityFile:            environmentVariableCapabilityFixture,
+		"source/world/World.ts":                      "export const world = 1;\n",
+		nextClosureSubject:                           source,
 	}
 	for name, contents := range extra {
 		files[name] = contents
