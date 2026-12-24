@@ -24,10 +24,24 @@ const (
 	waitsForTheCaught waiting = "TheCaught"
 )
 
-// promiseJudgment is one asking of NothingGetsOut. Wherever it finds that something may get out, the whole answer is
-// no, so nothing it has said yes to on the way is ever taken back.
+// standing is where in the function asked about a promise is given.
+type standing string
+
+const (
+	// atItsEnd is the promise the function gives back, or ends by waiting for, there or in a function it only calls.
+	atItsEnd standing = "AtItsEnd"
+
+	// inside is any other: one a `catch` waits for, say.
+	inside standing = "Inside"
+)
+
+// promiseJudgment is one asking of FateOf. Wherever it finds that something may get out, the whole answer is GetsOut,
+// so nothing it has said yes to on the way is ever taken back.
 type promiseJudgment struct {
 	ruleContext rule.Context
+
+	// isUnheard is whether the `.catch` at the function's end was found to be empty.
+	isUnheard bool
 
 	// entered is each function being judged or judged already. One that is asked about again from its own body, as a
 	// job that starts itself over in its `catch`, lets out only what the rest of it does.
@@ -76,7 +90,8 @@ func (judgment *promiseJudgment) functionWrittenIn(expression *ast.Node) *ast.No
 	return nil
 }
 
-func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node) bool {
+// isFunctionCaught is whether function catches every failure of its own. stands is where the promise it gives is.
+func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node, stands standing) bool {
 	if function == nil || ast.GetFunctionFlags(function)&ast.FunctionFlagsGenerator != 0 {
 		return false
 	}
@@ -89,13 +104,13 @@ func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node) bool {
 	}
 	body := function.Body()
 	if body == nil || body.Kind != ast.KindBlock {
-		return body != nil && judgment.isCaught(body)
+		return body != nil && judgment.isCaught(body, stands)
 	}
 	statements := body.Statements()
 	if len(statements) == 1 {
 		// A function that only calls another, as `() => { return save(text); }` does.
 		if only := statements[0]; ast.IsReturnStatement(only) || ast.IsExpressionStatement(only) {
-			return only.Expression() != nil && judgment.isCaught(only.Expression())
+			return only.Expression() != nil && judgment.isCaught(only.Expression(), stands)
 		}
 	}
 	return judgment.isWorkInOneTry(statements)
@@ -141,7 +156,7 @@ func (judgment *promiseJudgment) isCalm(code *ast.Node, waits waiting) bool {
 		case ast.KindThrowStatement:
 			return true
 		case ast.KindAwaitExpression:
-			return waits == waitsForNothing || !judgment.isCaught(node.Expression())
+			return waits == waitsForNothing || !judgment.isCaught(node.Expression(), inside)
 		case ast.KindForOfStatement:
 			return node.AsForInOrOfStatement().AwaitModifier != nil
 		case ast.KindVariableDeclarationList:
@@ -179,15 +194,18 @@ func (judgment *promiseJudgment) handsOnPromise(node *ast.Node) bool {
 func (judgment *promiseJudgment) givesLoosePromise(expression *ast.Node) bool {
 	typeChecker := judgment.ruleContext.TypeChecker
 	return unread_value.MayBePromise(typeChecker, expression, typeChecker.GetTypeAtLocation(expression)) &&
-		!judgment.isCaught(expression)
+		!judgment.isCaught(expression, inside)
 }
 
 // isCaught is whether the promise expression gives is seen to be caught: by a `.catch(...)` at its end, with any
 // `.finally(...)` after it, or by the function it calls. What the call is handed runs outside it, so that is calm too.
-func (judgment *promiseJudgment) isCaught(expression *ast.Node) bool {
+//
+// An empty `.catch` is let pass only where stands is atItsEnd, and is remembered. Anywhere else it's one failure of
+// several that goes unheard, and isn't what the function comes to.
+func (judgment *promiseJudgment) isCaught(expression *ast.Node, stands standing) bool {
 	call := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
 	if ast.IsAwaitExpression(call) {
-		return judgment.isCaught(call.Expression())
+		return judgment.isCaught(call.Expression(), stands)
 	}
 	if !ast.IsCallExpression(call) || slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool {
 		return !judgment.isCalm(argument, waitsForNothing)
@@ -196,7 +214,7 @@ func (judgment *promiseJudgment) isCaught(expression *ast.Node) bool {
 	}
 	callee := call.Expression()
 	if !ast.IsPropertyAccessExpression(callee) {
-		return judgment.isFunctionCaught(judgment.functionOf(callee))
+		return judgment.isFunctionCaught(judgment.functionOf(callee), stands)
 	}
 	promise := callee.Expression()
 	if len(call.Arguments()) != 1 || !type_checking.IsThenableType(
@@ -206,10 +224,16 @@ func (judgment *promiseJudgment) isCaught(expression *ast.Node) bool {
 	switch callee.Name().Text() {
 	case "catch":
 		handler := call.Arguments()[0]
-		return judgment.isCalm(promise, waitsForNothing) && judgment.isHandlerCalm(handler) &&
-			!judgment.isEmptyHandler(handler)
+		if !judgment.isCalm(promise, waitsForNothing) || !judgment.isHandlerCalm(handler) {
+			return false
+		}
+		if judgment.isEmptyHandler(handler) {
+			judgment.isUnheard = true
+			return stands == atItsEnd
+		}
+		return true
 	case "finally":
-		return judgment.isCaught(promise) && judgment.isHandlerCalm(call.Arguments()[0])
+		return judgment.isCaught(promise, stands) && judgment.isHandlerCalm(call.Arguments()[0])
 	}
 	return false
 }
@@ -223,7 +247,7 @@ func (judgment *promiseJudgment) isHandlerCalm(handler *ast.Node) bool {
 		return judgment.isPlainFunction(handler)
 	}
 	if ast.IsAsyncFunction(function) {
-		return judgment.isFunctionCaught(function)
+		return judgment.isFunctionCaught(function, inside)
 	}
 	body := function.Body()
 	if body.Kind != ast.KindBlock && judgment.givesLoosePromise(body) {

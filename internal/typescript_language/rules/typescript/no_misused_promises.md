@@ -59,7 +59,8 @@ them in the one file:
 - A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches.
 - A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
 - `return load()` in a `try` with no `await`, which the `catch` never sees, and `void load()`.
-- `.catch(() => {})`, unless a comment in it says why. `no-empty` says the same of `catch {}`.
+- `.catch(() => {})`, unless a comment in it says why. `no-empty` says the same of `catch {}`. Where that is all that's
+  wrong, the finding says so: "Nothing hears of a failure in this function: the `.catch` at its end is empty."
 - Whatever can't be seen: a function from another file, a parameter, a method, one out of a hook's result.
 
 **What others have to say**

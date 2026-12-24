@@ -5,6 +5,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/caught_promise"
 )
 
 // longestTypeInWords is how many characters of a type a finding prints. A longer one buries what the finding says to
@@ -13,20 +14,32 @@ const longestTypeInWords = 60
 
 // voidPlaceWords says what a finding of no-misused-promises says of a place voidPlaces found.
 type voidPlaceWords struct {
-	typeChecker *checker.Checker
+	ruleContext rule.Context
 }
 
-// nobodyWaits is what a finding says of a function that gives back a promise, put where the type wanted gives nothing
-// back. opening says where the function went and that nothing waits for it.
+// nobodyWaits is what a finding says of value, a function that gives back a promise, put where the type wanted gives
+// nothing back. opening says where the function went and that nothing waits for it.
 //
 // What to do depends on whose type it is. The project's own can be changed to wait. A library's can't, so there the
 // function has to look after itself.
-func (words voidPlaceWords) nobodyWaits(opening string, wanted *checker.Type) string {
-	return words.nobodyWaitsIn(opening, "", wanted)
+func (words voidPlaceWords) nobodyWaits(value *ast.Node, opening string, wanted *checker.Type) string {
+	return words.nobodyWaitsIn(value, opening, "", wanted)
 }
 
 // nobodyWaitsIn is nobodyWaits for a type that where, words of its own, says how to find.
-func (words voidPlaceWords) nobodyWaitsIn(opening string, where string, wanted *checker.Type) string {
+//
+// Where all that's wrong is a `.catch` with nothing in it, the function does look after itself, and told to catch the
+// failure inside, its reader would find that done. So the finding speaks of the `.catch`.
+func (words voidPlaceWords) nobodyWaitsIn(
+	value *ast.Node,
+	opening string,
+	where string,
+	wanted *checker.Type,
+) string {
+	if fateOfUnwaited(words.ruleContext, value) == caught_promise.Unheard {
+		return "Nothing hears of a failure in this function: the `.catch` at its end is empty. Say in it what should " +
+			"happen then, or in a comment why nothing should."
+	}
 	function := words.voidFunctionIn(wanted)
 	if isLibraryType(function) {
 		return opening + ". Nothing catches a failure that gets out of it, so catch it inside the function. " +
@@ -37,24 +50,25 @@ func (words voidPlaceWords) nobodyWaitsIn(opening string, where string, wanted *
 		"not, catch any failure inside the function, because nothing else does."
 }
 
-// ofArgument is nobodyWaits for an argument of call, which names what is called. That takes the function and may
+// ofArgument is nobodyWaits for value, an argument of call, which names what is called. That takes the function and may
 // start it now or keep it for later, as `addEventListener` does, so the words say no more than that.
-func (words voidPlaceWords) ofArgument(call *ast.Node, wanted *checker.Type) string {
+func (words voidPlaceWords) ofArgument(call *ast.Node, value *ast.Node, wanted *checker.Type) string {
 	name := writtenName(lastNameOf(call.Expression()))
 	switch {
 	case name == "forEach" && isLibraryType(words.voidFunctionIn(wanted)):
 		return "`forEach` starts this function for each item and waits for none of them. To take them one at a time, " +
 			"use a `for ... of` loop with `await` in it. To run them together, `await Promise.all(...)` over a `map`."
 	case name == "":
-		return words.nobodyWaits(nothingWaitsFor(nil), wanted)
+		return words.nobodyWaits(value, nothingWaitsFor(nil), wanted)
 	}
-	return words.nobodyWaits("`"+name+"` takes this function, and nothing waits for it when it runs", wanted)
+	return words.nobodyWaits(value, "`"+name+"` takes this function, and nothing waits for it when it runs", wanted)
 }
 
-// ofInheritedMember is nobodyWaits for a member of a class or an interface, which says where its type comes from.
-func (words voidPlaceWords) ofInheritedMember(member *ast.Node, inherited inheritedMember) string {
-	where := " in `" + words.typeChecker.TypeToString(inherited.heritageType) + "`"
-	return words.nobodyWaitsIn(nothingWaitsFor(member.Name()), where, inherited.wanted)
+// ofInheritedMember is nobodyWaits for value, that of member of a class or an interface, and says where its type comes
+// from. value is nil where a class only declares it.
+func (words voidPlaceWords) ofInheritedMember(member *ast.Node, value *ast.Node, inherited inheritedMember) string {
+	where := " in `" + words.ruleContext.TypeChecker.TypeToString(inherited.heritageType) + "`"
+	return words.nobodyWaitsIn(value, nothingWaitsFor(member.Name()), where, inherited.wanted)
 }
 
 // nothingWaitsFor opens a finding about a function kept under name, a property's or a variable's, and about one kept
@@ -90,9 +104,9 @@ func lastNameOf(expression *ast.Node) *ast.Node {
 // `() => void` of `(() => void) | undefined`.
 func (words voidPlaceWords) voidFunctionIn(wanted *checker.Type) *checker.Type {
 	for part := range type_checking.UnionTypePartsSequence(wanted) {
-		for _, signature := range type_checking.GetCallSignatures(words.typeChecker, part) {
+		for _, signature := range type_checking.GetCallSignatures(words.ruleContext.TypeChecker, part) {
 			if type_checking.IsTypeFlagSet(
-				checker.CheckerGetReturnTypeOfSignature(words.typeChecker, signature),
+				checker.CheckerGetReturnTypeOfSignature(words.ruleContext.TypeChecker, signature),
 				checker.TypeFlagsVoid,
 			) {
 				return part
@@ -111,9 +125,9 @@ func isLibraryType(function *checker.Type) bool {
 // is printed by its name, to look for, and as what it stands for, to change. Where that's too long the name is left,
 // and where that is too, nothing.
 func (words voidPlaceWords) typeInBrackets(function *checker.Type) string {
-	name := type_checking.StableTypeText(words.typeChecker, function)
-	if signatures := type_checking.GetCallSignatures(words.typeChecker, function); len(signatures) == 1 {
-		shape := type_checking.StableSignatureText(words.typeChecker, signatures[0])
+	name := type_checking.StableTypeText(words.ruleContext.TypeChecker, function)
+	if signatures := type_checking.GetCallSignatures(words.ruleContext.TypeChecker, function); len(signatures) == 1 {
+		shape := type_checking.StableSignatureText(words.ruleContext.TypeChecker, signatures[0])
 		if shape != name && len(name)+len(shape) <= longestTypeInWords {
 			return " (`" + name + "`, which is `" + shape + "`)"
 		}

@@ -265,7 +265,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checked := settings.checkedVoidPlaces()
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
-		words := voidPlaceWords{typeChecker: ruleContext.TypeChecker}
+		words := voidPlaceWords{ruleContext: ruleContext}
 
 		checkArrayPredicates := func(node *ast.Node) {
 			parent := node.Parent
@@ -408,10 +408,13 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		}
 
 		checkJsxAttribute := func(node *ast.JsxAttribute) {
-			if wanted := places.ofAttribute(node); wanted != nil &&
-				!losesNothing(ruleContext, node.Initializer.AsJsxExpression().Expression) {
+			wanted := places.ofAttribute(node)
+			if wanted == nil {
+				return
+			}
+			if value := node.Initializer.AsJsxExpression().Expression; !losesNothing(ruleContext, value) {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage(
-					words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+					words.nobodyWaits(value, nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
@@ -425,7 +428,8 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			misused := places.ofArguments(node)
 			for index, argument := range node.Arguments() {
 				if wanted := misused[index]; wanted != nil && !losesNothing(ruleContext, argument) {
-					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(words.ofArgument(node, wanted)))
+					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(
+						words.ofArgument(node, argument, wanted)))
 				}
 			}
 		}
@@ -441,12 +445,12 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				if ast.IsPropertyDeclaration(nodeMember) {
 					value = nodeMember.Initializer()
 				}
-				if len(misused) == 0 || value != nil && losesNothing(ruleContext, value) {
+				if len(misused) == 0 || losesNothing(ruleContext, value) {
 					continue
 				}
 				for _, inherited := range misused {
 					ruleContext.ReportNode(nodeMember, buildVoidReturnInheritedMethodMessage(
-						words.ofInheritedMember(nodeMember, inherited)))
+						words.ofInheritedMember(nodeMember, value, inherited)))
 				}
 			}
 		}
@@ -473,27 +477,27 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				reported = value.Type()
 			}
 			ruleContext.ReportNode(reported, buildVoidReturnPropertyMessage(
-				words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+				words.nobodyWaits(value, nothingWaitsFor(node.Name()), wanted)))
 		}
 
 		checkReturnStatement := func(node *ast.ReturnStatement) {
 			if wanted := places.ofReturn(node); wanted != nil {
 				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage(
-					words.nobodyWaits(nothingWaitsFor(nil), wanted)))
+					words.nobodyWaits(node.Expression, nothingWaitsFor(nil), wanted)))
 			}
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
 			if wanted := places.ofAssignment(node); wanted != nil && !losesNothing(ruleContext, node.Right) {
 				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage(
-					words.nobodyWaits(nothingWaitsFor(lastNameOf(node.Left)), wanted)))
+					words.nobodyWaits(node.Right, nothingWaitsFor(lastNameOf(node.Left)), wanted)))
 			}
 		}
 
 		checkVariableDeclaration := func(node *ast.VariableDeclaration) {
 			if wanted := places.ofVariable(node); wanted != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage(
-					words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+					words.nobodyWaits(node.Initializer, nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
@@ -575,9 +579,17 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 // nothing by that, by three things that must all hold. A library calls it, so nobody could have waited. It has no
 // answer to give. And every failure is caught inside it. The first is asked first, since it costs the least to see.
 func losesNothing(ruleContext rule.Context, value *ast.Node) bool {
-	return libraryPlaces{voidPlaces{typeChecker: ruleContext.TypeChecker}}.isLibrarysPlace(value) &&
-		caught_promise.HasNothingToTell(ruleContext, value) &&
-		caught_promise.NothingGetsOut(ruleContext, value)
+	return fateOfUnwaited(ruleContext, value) == caught_promise.Caught
+}
+
+// fateOfUnwaited is what becomes of the failures of value, and GetsOut where more than a failure may be lost: an
+// answer, or the waiting that code of our own could have done. value is nil for a class's member with no value yet.
+func fateOfUnwaited(ruleContext rule.Context, value *ast.Node) caught_promise.Fate {
+	places := libraryPlaces{voidPlaces{typeChecker: ruleContext.TypeChecker}}
+	if value == nil || !places.isLibrarysPlace(value) || !caught_promise.HasNothingToTell(ruleContext, value) {
+		return caught_promise.GetsOut
+	}
+	return caught_promise.FateOf(ruleContext, value)
 }
 
 // isSometimesThenable reports whether any member of a value's union type is thenable, upstream's

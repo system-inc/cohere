@@ -15,13 +15,34 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// NothingGetsOut is whether every failure of given, a function where it is handed over or an object's or a class's
-// method, is seen to be caught inside it.
+// Fate is what becomes of the failures of a function that gives back a promise.
+type Fate string
+
+const (
+	// GetsOut is a function some failure may get out of, and any that can't be seen to catch them all.
+	GetsOut Fate = "GetsOut"
+
+	// Unheard is one that would be Caught, but for the `.catch` at its end, which holds nothing: `.catch(() => {})`,
+	// with no comment to say why.
+	Unheard Fate = "Unheard"
+
+	// Caught is one whose every failure is caught inside it.
+	Caught Fate = "Caught"
+)
+
+// FateOf is what is seen to become of every failure of given, a function where it is handed over or an object's or a
+// class's method.
 //
 // A plain call may fail anywhere, and is let pass before the `try`, after it and in the `catch`: `setError(error)`
 // fails no more quietly there than in a callback that isn't `async`. `JSON.parse` and `new URL` are the two whose whole
 // point is to throw on what they're given, so those are not.
-func NothingGetsOut(ruleContext rule.Context, given *ast.Node) bool {
+func FateOf(ruleContext rule.Context, given *ast.Node) Fate {
 	judgment := &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}}
-	return judgment.isFunctionCaught(judgment.functionOf(given))
+	switch {
+	case !judgment.isFunctionCaught(judgment.functionOf(given), atItsEnd):
+		return GetsOut
+	case judgment.isUnheard:
+		return Unheard
+	}
+	return Caught
 }
