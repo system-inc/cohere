@@ -562,9 +562,10 @@ export declare function nameOf(kennel: Kennel<{ readonly name: string }>): strin
 }
 
 // TestInvariantMutableKnownFalseFindingInTheIteratorClass: a known false finding, pinned so that taking it away is
-// seen. The library's one class compares what `includes` is given and never reads it as a Dog, and nothing goes wrong
-// in Node. nominal-class reports the same line where it's on, and this rule does where the target is the library's
-// interface, whatever nominal-class says.
+// seen. Behind `chunks()`, the library's one class builds the array `toArray()` hands back and each array in it, and
+// the walk takes only the outer one as built. Nobody holds the inner ones either, so nothing goes wrong. nominal-class
+// reports the same line where it's on, and this rule does where the target is the library's interface, whatever
+// nominal-class says.
 func TestInvariantMutableKnownFalseFindingInTheIteratorClass(test *testing.T) {
 	test.Parallel()
 	steps := `/// <reference lib="esnext" />
@@ -578,7 +579,7 @@ declare const dogs: Steps<Dog>;
 	class := map[string]string{"Case.ts": steps + `export const all: Steps<Animal> = dogs;`}
 	ambientCheckTypes(test, class)
 	alone := runInvariantMutableBeside(test, class, rule_testing.GuardOffHere, rule_testing.GuardOnEverywhere)
-	rule_testing.ExpectFindings(test, alone, "methodParameterNarrowed")
+	rule_testing.ExpectFindings(test, alone, "mutableWidening")
 	expectSpans(test, class["Case.ts"], alone, "dogs")
 	rule_testing.ExpectClean(test,
 		runInvariantMutableBeside(test, class, rule_testing.GuardOnEverywhere, rule_testing.GuardOnEverywhere))
@@ -586,7 +587,7 @@ declare const dogs: Steps<Dog>;
 
 	seen := steps + `export const all: IteratorObject<Animal, undefined, unknown> = dogs;`
 	result := runInvariantMutable(test, seen)
-	rule_testing.ExpectFindings(test, result, "methodParameterNarrowed")
+	rule_testing.ExpectFindings(test, result, "mutableWidening")
 	expectSpans(test, seen, result, "dogs")
 }
 
