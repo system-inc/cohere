@@ -17,8 +17,8 @@ import (
 
 // TestEverySkipSaysWhichKindItIs reads every rule's source, on purpose, and lives in this package alone so that
 // only it reruns when a rule changes. Each Skip gives its reason, and each SkipCovered names a declared cover and
-// gives its reason, as a string literal a reader can find. A skip with no reason is a rule that checked nothing and
-// said nothing, which is the failure Skip exists to end.
+// gives its reason, in words a reader can find (skipReasonFault). A skip with no reason is a rule that checked nothing
+// and said nothing, which is the failure Skip exists to end.
 func TestEverySkipSaysWhichKindItIs(test *testing.T) {
 	test.Parallel()
 	covers := map[string]bool{"CoverTypeCheck": true, "CoverNodeBuffer": true}
@@ -53,18 +53,8 @@ func TestEverySkipSaysWhichKindItIs(test *testing.T) {
 				test.Errorf("%s: %s gives no reason", path, selector.Sel.Name)
 				return true
 			}
-			literal, isLiteral := call.Args[reasonIndex].(*ast.BasicLit)
-			if !isLiteral || literal.Kind != token.STRING {
-				test.Errorf("%s: %s's reason is not a string literal", path, selector.Sel.Name)
-				return true
-			}
-			reason, unquoteError := strconv.Unquote(literal.Value)
-			if unquoteError != nil {
-				test.Errorf("%s: %s's reason does not unquote: %v", path, selector.Sel.Name, unquoteError)
-				return true
-			}
-			if strings.TrimSpace(reason) == "" {
-				test.Errorf("%s: %s's reason is empty", path, selector.Sel.Name)
+			if fault := skipReasonFault(call.Args[reasonIndex]); fault != "" {
+				test.Errorf("%s: %s's reason %s", path, selector.Sel.Name, fault)
 			}
 			return true
 		})
@@ -76,5 +66,63 @@ func TestEverySkipSaysWhichKindItIs(test *testing.T) {
 	// The walk finding no skip at all would pass every assertion above, so it must find the ones that exist.
 	if calls == 0 {
 		test.Fatal("found no Skip or SkipCovered call under ../../rules, so nothing was checked")
+	}
+}
+
+// skipReasonFault is what's wrong with a skip's reason, and empty when nothing is. A reader who sees a skip printed
+// searches the rules for its words, so a reason is a string literal, or opens with one that has more joined to it by
+// `+`, the names of what the rule met there.
+func skipReasonFault(reason ast.Expr) string {
+	opening := reason
+	for {
+		joined, isJoined := opening.(*ast.BinaryExpr)
+		if !isJoined || joined.Op != token.ADD {
+			break
+		}
+		opening = joined.X
+	}
+	literal, isLiteral := opening.(*ast.BasicLit)
+	if !isLiteral || literal.Kind != token.STRING {
+		return "does not open with a string literal"
+	}
+	words, unquoteError := strconv.Unquote(literal.Value)
+	if unquoteError != nil {
+		return "does not unquote: " + unquoteError.Error()
+	}
+	if strings.TrimSpace(words) == "" {
+		return "opens with no words"
+	}
+	return ""
+}
+
+// A reason passes when its opening words are written in the call, whatever is joined after them, and is refused when a
+// reader would have no words to search for.
+func TestASkipsReasonOpensWithWrittenWords(test *testing.T) {
+	test.Parallel()
+	const opensElsewhere = "does not open with a string literal"
+	const opensEmpty = "opens with no words"
+	for source, want := range map[string]string{
+		`"strictNullChecks is off"`:                             "",
+		"`strictNullChecks is off`":                             "",
+		`"no plain list of names in " + names`:                  "",
+		`"no plain list of names in " + names + ", so nothing"`: "",
+		`"the list in " + strings.Join(names, ", ")`:            "",
+		`reason`:                           opensElsewhere,
+		`names + " can't be read"`:         opensElsewhere,
+		`names + " can't be read" + where`: opensElsewhere,
+		`fmt.Sprintf("no %s", name)`:       opensElsewhere,
+		`5`:                                opensElsewhere,
+		`""`:                               opensEmpty,
+		`"  "`:                             opensEmpty,
+		`"" + names`:                       opensEmpty,
+		`" \t" + names + " can't be read"`: opensEmpty,
+	} {
+		reason, parseError := parser.ParseExpr(source)
+		if parseError != nil {
+			test.Fatalf("%s: %v", source, parseError)
+		}
+		if fault := skipReasonFault(reason); fault != want {
+			test.Errorf("%s: the fault is %q, want %q", source, fault, want)
+		}
 	}
 }
