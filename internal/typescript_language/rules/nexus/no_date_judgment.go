@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -18,6 +19,8 @@ type noDateJudgment struct {
 	// date is the global Date, whose own signatures, with those of the interface its value is typed with, are no
 	// library's edge.
 	date *globalDate
+	// home is the platform's Date's home, whose function makes a library's Date.
+	home *nativeDateHome
 	// asked tells code that asks whether something is a Date from code that holds one.
 	asked *askedDate
 	// readsWallClock is whether the file is the clock's adapter, where the platform's wall-clock read is the clock's
@@ -33,6 +36,7 @@ func newNoDateJudgment(ruleContext rule.Context, program rule.Program) *noDateJu
 		program:     program,
 		instants:    newTimeValueJudgment(ruleContext, program, timeKindInstant),
 		date:        date,
+		home:        newNativeDateHome(ruleContext, program),
 		asked:       newAskedDate(ruleContext, date),
 	}
 }
@@ -163,7 +167,7 @@ func (judgment *noDateJudgment) checkValue(node *ast.Node) {
 	if judgment.isMemberArgument(node, noDateFromDate) {
 		return
 	}
-	if judgment.isMemberCall(node, noDateToDate) {
+	if judgment.home.isLibraryDateCall(node) || judgment.isMemberCall(node, noDateToDate) {
 		if judgment.isLibraryDateDestination(node) {
 			return
 		}
@@ -228,16 +232,41 @@ func (judgment *noDateJudgment) isMemberCall(node *ast.Node, member string) bool
 	return false
 }
 
-// isLibraryDateDestination says whether a value, inside any parentheses or non-null assertion, is handed straight to a
-// library's slot typed Date: a call's or a `new`'s argument for such a parameter, an object literal's property for
-// such a property, or a JSX attribute for such a prop (isLibraryDateSlot).
+// chosenInto is an expression with whatever passes its value on as it is around it: parentheses, non-null assertions,
+// and the choices it is one value of, `?:`, `??` and `||`.
+func chosenInto(node *ast.Node) *ast.Node {
+	for {
+		outer := outermost(node)
+		parent := outer.Parent
+		if parent == nil {
+			return outer
+		}
+		switch parent.Kind {
+		case ast.KindConditionalExpression:
+			if parent.AsConditionalExpression().Condition == outer {
+				return outer
+			}
+		case ast.KindBinaryExpression:
+			operator := parent.AsBinaryExpression().OperatorToken.Kind
+			if operator != ast.KindQuestionQuestionToken && operator != ast.KindBarBarToken {
+				return outer
+			}
+		default:
+			return outer
+		}
+		node = parent
+	}
+}
+
+// isLibraryDateDestination says whether a value, itself or as what a choice around it picks (chosenInto), is handed
+// straight to a library's slot typed Date: a call's or a `new`'s argument for such a parameter, an object literal's
+// property for such a property, or a JSX attribute for such a prop (isLibraryDateSlot).
 func (judgment *noDateJudgment) isLibraryDateDestination(node *ast.Node) bool {
-	outer := outermost(node)
+	outer := chosenInto(node)
 	parent := outer.Parent
 	if parent == nil {
 		return false
 	}
-	typeChecker := judgment.ruleContext.TypeChecker
 	switch parent.Kind {
 	case ast.KindCallExpression, ast.KindNewExpression:
 		return judgment.isLibraryDateParameter(parent, outer)
@@ -249,11 +278,7 @@ func (judgment *noDateJudgment) isLibraryDateDestination(node *ast.Node) bool {
 		if !named {
 			return false
 		}
-		contextual := typeChecker.GetContextualType(parent.Parent, checker.ContextFlagsNone)
-		if contextual == nil {
-			return false
-		}
-		return judgment.isLibraryDateSlot(typeChecker.GetPropertyOfType(contextual, name))
+		return judgment.isLibraryDateProperty(parent.Parent, name)
 	case ast.KindJsxExpression:
 		attribute := parent.Parent
 		if attribute == nil || attribute.Kind != ast.KindJsxAttribute || attribute.Parent == nil ||
@@ -262,13 +287,29 @@ func (judgment *noDateJudgment) isLibraryDateDestination(node *ast.Node) bool {
 		}
 		// The attribute's own symbol is declared where it is written, so the prop is read off the props type the
 		// element's attributes are contextually typed by.
-		contextual := typeChecker.GetContextualType(attribute.Parent, checker.ContextFlagsNone)
-		if contextual == nil {
-			return false
-		}
-		return judgment.isLibraryDateSlot(typeChecker.GetPropertyOfType(contextual, attribute.Name().Text()))
+		return judgment.isLibraryDateProperty(attribute.Parent, attribute.Name().Text())
 	}
 	return false
+}
+
+// isLibraryDateProperty says whether the property an object literal or an element's attributes name is a library's
+// slot typed Date in every type its contextual type offers that has it, and at least one does. R2 takes its metadata
+// as an object or as `Headers`, so the union of the two has no such property and the object has.
+func (judgment *noDateJudgment) isLibraryDateProperty(literal *ast.Node, name string) bool {
+	typeChecker := judgment.ruleContext.TypeChecker
+	contextual := typeChecker.GetContextualType(literal, checker.ContextFlagsNone)
+	isFound := false
+	for _, alternative := range type_checking.ContextualUnionAlternatives(typeChecker, contextual) {
+		property := typeChecker.GetPropertyOfType(alternative, name)
+		if property == nil {
+			continue
+		}
+		if !judgment.isLibraryDateSlot(property) {
+			return false
+		}
+		isFound = true
+	}
+	return isFound
 }
 
 // isLibraryDateParameter says whether argument is handed to a parameter of call's resolved signature, a rest one
@@ -365,24 +406,44 @@ func propertyNameText(name *ast.Node) (string, bool) {
 	return "", false
 }
 
+// checkHomeImports reports what the file imports of the platform's Date's home that is a test's alone.
+func (judgment *noDateJudgment) checkHomeImports() {
+	for _, taken := range judgment.home.importsForTests() {
+		judgment.report(taken, noDateHomeImport)
+	}
+}
+
 // report reports node under a message id, naming Instant's module, what the program holds an instant as, nexus's class
 // or the marked bigint its Instant's functions take, and the call that makes a library's Date of one, where the
-// program's Instant has it.
+// program has it: the platform's Date's home's, or else the program's Instant's.
 func (judgment *noDateJudgment) report(node *ast.Node, id string) {
 	held, operand := instantCapabilityName, "instant"
 	if judgment.instants.holdsInstantNumbers() {
 		held, operand = instantTypeName, "..."
 	}
+	way := noDateNoWay
 	toDate, hasToDate := judgment.instants.instantMember(noDateToDate, operand)
+	if hasToDate {
+		way = noDateMemberWay
+	}
+	values := map[string]string{"module": instantCapabilityModule, "held": held}
+	// A Date kept is named by the call that made it, and every other message by the way the program has.
+	if judgment.home.makesLibraryDates && (id != noDateToDateKept || judgment.home.isLibraryDateCall(node)) {
+		way, toDate, hasToDate = noDateHomeWay, nativeDateForLibrary+"("+operand+")", true
+	}
 	options := []policy.MessageOption{}
 	if waysOut, says := noDateWaysOut[id]; says {
-		options = append(options, waysOut[hasToDate])
+		options = append(options, waysOut[way])
+		if way == noDateHomeWay {
+			values["home"] = nativeDateModule
+		}
 	} else if !hasToDate {
 		// The Date was made by a function of Instant's own, and an instant has no such member.
 		toDate, hasToDate = instantCapabilityName+"."+noDateToDate+"(...)", true
 	}
-	values := map[string]string{"module": instantCapabilityModule, "held": held}
-	if hasToDate {
+	if id == noDateHomeImport {
+		values["home"] = nativeDateModule
+	} else if hasToDate {
 		values["toDate"] = toDate
 	}
 	judgment.ruleContext.ReportNode(node, rule.Message{
