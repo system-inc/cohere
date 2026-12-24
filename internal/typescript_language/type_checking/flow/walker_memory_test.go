@@ -16,14 +16,33 @@ func TestAPairIsJudgedAtEveryMeetingAndGoneIntoOnce(test *testing.T) {
 	test.Parallel()
 	const declarations = `interface Ring<N> { readonly next: Ring<N>; readonly held: N }
 interface Twice<N> { readonly one: { readonly kept: Held<N> }; readonly two: Held<N> }
-interface Held<N> { readonly held: N }`
+interface Held<N> { readonly held: N }
+interface Makers { readonly one: () => Held<number>; readonly two: () => Held<number> }
+class Made { readonly held: 1 = 1; }
+const written = (): Held<1> => ({ held: 1 });
+const built = (): Held<1> => new Made();
+const writtenTwice = { one: written, two: written };
+const builtThenWritten = { one: built, two: written };`
 	for name, row := range map[string]struct {
 		source, target string
+		newContainer   bool
 		judged         []string
 	}{
-		"a type that holds itself": {`Ring<1>`, `Ring<number>`, []string{"", ".next", ".held"}},
+		"a type that holds itself": {`Ring<1>`, `Ring<number>`, false, []string{"", ".next", ".held"}},
 		"a type met at two places": {
-			`Twice<1>`, `Twice<number>`, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+			`Twice<1>`, `Twice<number>`, false, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+		},
+		// The new ring's own slots are spared and the held one's aren't, so those alone are judged once more.
+		"a new value of a type that holds itself": {
+			`Ring<1>`, `Ring<number>`, true, []string{"", ".next", ".next.next", ".next.held", ".held"},
+		},
+		"a value written as one literal at two places": {
+			`typeof writtenTwice`, `Makers`, false, []string{"", ".one", ".one()", ".one().held", ".two", ".two()"},
+		},
+		// The literal's own slots are judged, since the first meeting may have been too deep to judge them.
+		"a value built and then written as a literal": {
+			`typeof builtThenWritten`, `Makers`, false,
+			[]string{"", ".one", ".one()", ".one().held", ".two", ".two()", ".two().held"},
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -31,11 +50,11 @@ interface Held<N> { readonly held: N }`
 			withTypes(test, declarations, map[string]string{"source": row.source, "target": row.target},
 				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
 					var judged []string
-					NewWalker(typeChecker).Walk(Site{Source: named("source"), Target: named("target")},
-						func(pair Pair) (bool, bool) {
-							judged = append(judged, PathText(pair.Path))
-							return false, true
-						})
+					site := Site{Source: named("source"), Target: named("target"), NewContainer: row.newContainer}
+					NewWalker(typeChecker).Walk(site, func(pair Pair) (bool, bool) {
+						judged = append(judged, PathText(pair.Path))
+						return false, true
+					})
 					if !slices.Equal(judged, row.judged) {
 						test.Errorf("the walk judged %q, want %q", judged, row.judged)
 					}
