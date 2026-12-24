@@ -11,7 +11,7 @@ import (
 // in a project without the DOM's types.
 const inPlaceAmbient = `interface Console { log(...values: unknown[]): void }
 declare var console: Console;
-interface Box { size: number; valueOf(): number; grow(): number }
+interface Box { size: number; valueOf(): number; grow(): number; settle(): number }
 declare function log(...values: unknown[]): void;
 declare function advance(date: Date): boolean;
 declare function addDays(date: Date, count: number): Date;
@@ -82,6 +82,8 @@ while(key in taken) { delete taken[key]; }`},
 		{"handed to a function", `while(day < end) { advance(day); }`},
 		{"handed to a function and awaited", `
 async function run() { while(day < end) { await advance(day); await pause(); } }`},
+		{"handed over in a for update", `for(; day < end; advance(day)) { log(1); }`},
+		{"handed over and its answer dropped", `while(day < end) { void advance(day); }`},
 		{"handed over behind a condition", `while(day < end) { isLate && advance(day); }`},
 		{"handed over in a branch", `while(day < end) { isLate ? log(1) : advance(day); }`},
 		{"handed over beside another update", `for(let index = 0; day < end; advance(day), index++) { log(index); }`},
@@ -154,6 +156,15 @@ function newest(...dates: Date[]): Date | undefined { dates.sort(); return dates
 while(day < end) { log(newest(day)); }`, both},
 		{"a function elsewhere that changes it and answers", `while(day < end) { nights.push(takeRow(day)); }`, both},
 		{"a function asked about it", `while(day < end) { if(advance(day)) { log(1); } }`, both},
+		{"a function asked about it before another", `while(day < end) { advance(day) && log(1); }`, both},
+		{"a function asked about it to choose", `while(day < end) { advance(day) ? log(1) : log(2); }`, both},
+		{"a function asked about it in a for condition", `for(; day < end && advance(day);) { log(1); }`, both},
+		{"a function whose answer is kept", `
+let last = '';
+while(day < end) { last = printDay(day); }
+log(last);`, both},
+		{"a method of the project's own that only begins like a setter", `
+while(box < limit) { log(box.settle()); }`, []string{"box", "limit"}},
 		{"a callback that answers about it", `while(day < end) { log(days.filter((other) => advance(day))); }`, both},
 		{"printed on the console", `while(day < end) { console.log(day); }`, both},
 		{"put in a list", `while(day < end) { days.push(day); }`, both},

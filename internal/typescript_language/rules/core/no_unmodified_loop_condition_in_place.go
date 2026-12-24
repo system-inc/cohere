@@ -87,8 +87,7 @@ func isReadForWhatItHolds(identifier *ast.Node) bool {
 		case ast.KindBinaryExpression:
 			operator := parent.AsBinaryExpression().OperatorToken.Kind
 			if !ast.IsLogicalOrCoalescingBinaryOperator(operator) {
-				return operator != ast.KindInstanceOfKeyword &&
-					(ast.IsRelationalOperatorOrHigher(operator) || ast.IsBitwiseOperator(operator))
+				return operator != ast.KindInstanceOfKeyword && ast.IsRelationalOperatorOrHigher(operator)
 			}
 		default:
 			return false
