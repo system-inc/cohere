@@ -4,11 +4,11 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,15 +80,15 @@ func turnsRun(test *testing.T, atOnce int, available string, variables ...string
 	environment := append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
 		"TMPDIR="+test.TempDir(), "integrateJob=1", "GATE_LOG="+log)
 	gateScript := strings.Replace(sharedBoxGate, boxAvailableMemoryLine,
-		"availableMemory() { printf '%s' '"+available+"'; }", 1)
+		`availableMemory() { printf '%s' "$available"; }`, 1)
 	if gateScript == sharedBoxGate {
 		test.Fatal("the gate holds no line reading the memory available")
 	}
 	script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
-		fmt.Sprintf("shift 5\nbesideAsked=off\npartsAtOnce=%d\n", atOnce) + gateScript
+		`partsAtOnce="$6"; available="$7"; ` + "shift 7\nbesideAsked=off\n" + gateScript
 	installedNode, installedNodeDigest := standInNode(test)
 	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode, installedNodeDigest,
-		"./internal/edit,./internal/go_language@AtOnce", "./...")
+		"./internal/edit,./internal/go_language@AtOnce", strconv.Itoa(atOnce), available, "./...")
 	gate.Dir, gate.Env, gate.SysProcAttr = tree, withTestsKept(append(environment, variables...)), ownGroup()
 	var output bytes.Buffer
 	gate.Stdout, gate.Stderr = &output, &output
