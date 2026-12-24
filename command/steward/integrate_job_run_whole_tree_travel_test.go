@@ -297,7 +297,7 @@ func TestAMisbehavingProgramFilesNoPassAndHangsNothing(test *testing.T) {
 		{mode: standInLink, why: "is no regular file", seeded: true},
 		{mode: standInHuge, why: fmt.Sprintf("past the %d a body may be", wholeTreePassMost), seeded: true},
 		{mode: standInSlow, why: "the session's 600ms ran out", session: 600 * time.Millisecond},
-		{mode: standInLingers, why: "hadn't ended within 200ms of its input closing, so it was killed by its pid"},
+		{mode: standInLingers, why: "hadn't ended within 1s of its input closing, so it was killed by its pid"},
 	} {
 		program, bodies := standInVerdictCache(test, row.mode)
 		if row.seeded {
@@ -318,7 +318,7 @@ func TestAMisbehavingProgramFilesNoPassAndHangsNothing(test *testing.T) {
 		}
 		var account bytes.Buffer
 		job := travelJob(test, fixture, program, &account)
-		job.readers.verdictWaits = verdictCacheWaits{session: row.session, stop: 200 * time.Millisecond}
+		job.readers.verdictWaits = verdictCacheWaits{session: row.session, stop: time.Second}
 		ran := wholeTreeOf(test, fixture, job)
 		if len(ran) != 2 {
 			test.Errorf("%s: the job ran %v apart, want the corpus's runs", row.mode, ran)

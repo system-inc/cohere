@@ -145,7 +145,7 @@ const boxWorkUnmovedMarker = "steward-gate: work unmoved "
 // sharedBoxTestTimeout is how long one package's tests may run on a shared box, past go test's default of 10 minutes:
 // there every package builds and runs on an empty cache beside every other, and internal/go_language alone took 484s on
 // an idle Sun2, so in the whole run it crossed 600s and failed a landing that changed none of it (#er5mbvc, Nov 16).
-// The gap's own bound, gateGapBound, still ends a run that hangs.
+// It also ends a test binary that hangs. It bounds each package's binary alone, never the whole stage.
 const sharedBoxTestTimeout = "30m"
 
 // sharedBoxSystemPath is the system's own directories on the tests' path, after the pinned toolchain and node: the

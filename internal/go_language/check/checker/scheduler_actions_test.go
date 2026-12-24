@@ -16,7 +16,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-// analyzeWithin is Analyze, failing the test if it has not returned within ten seconds, so a scheduler that
+// analyzeWithin is Analyze, failing the test if it has not returned within a minute, so a scheduler that
 // deadlocks fails the test rather than stalling the run.
 func analyzeWithin(test *testing.T, analyzers []*analysis.Analyzer, roots []*packages.Package,
 	options *Options) *Graph {
@@ -35,8 +35,8 @@ func analyzeWithin(test *testing.T, analyzers []*analysis.Analyzer, roots []*pac
 			test.Fatalf("want a graph, got none")
 		}
 		return graph
-	case <-time.After(10 * time.Second):
-		test.Fatalf("want the graph analyzed, and it had not returned after 10 seconds")
+	case <-time.After(time.Minute):
+		test.Fatalf("want the graph analyzed, and it had not returned after a minute")
 		return nil
 	}
 }

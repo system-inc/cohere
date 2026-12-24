@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
@@ -149,25 +148,21 @@ func TestTheSwiftTestsStartOnlyAfterTheGoTestsEnd(test *testing.T) {
 }
 
 // A red Go test ends the job before the Swift tests' step, so swift never starts: the stand-in, which would sleep 60
-// s, is never called, and the job ends well inside that, its red the tests', SwiftTests Skipped.
+// s, is never called, so the job can't have waited for it, its red the tests', SwiftTests Skipped.
 func TestARedGoTestLeavesTheSwiftTestsUnstarted(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	environment := fixture.withMarkingSwift(swiftTestsPassing)
 	fixture.reply("swift.sleeps", "")
 	fixture.reply("tests.fails", "example.com/fixture/alpha")
-	started := time.Now()
 	ran := fixture.integrateJob(fixture.merged(), environment...)
-	took := time.Since(started)
 	if ran.exit != 1 || ran.integrated != "" {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 			ran.lastLine, ran.errors)
 	}
-	// Timing assertion: a job that waited out swift takes its 60 s sleep, and this one takes a few seconds, so 45 s
-	// leaves a loaded pool room; the count of swift's calls says the same without a clock.
-	if calls := fixture.swiftTestsCalls(); calls != 0 || fixture.replied("swift.started") || took > 45*time.Second {
-		test.Errorf("swift ran %d times after a red Go test and the job took %s, want swift never run and the job "+
-			"in seconds:\n%s", calls, took, ran.errors)
+	// The stand-in counts its call as it starts, so a job that waited for swift is one whose count says it ran.
+	if calls := fixture.swiftTestsCalls(); calls != 0 || fixture.replied("swift.started") {
+		test.Errorf("swift ran %d times after a red Go test, want it never run:\n%s", calls, ran.errors)
 	}
 	if said := failedStepSaid(test, ran.errors); said != (reportFailedStep{Step: "tests"}) ||
 		!fixture.stepFailed(ran, "Tests") || !fixture.stepSkipped(ran, "SwiftTests") {
@@ -328,7 +323,7 @@ func TestAFillAndAProofStartNothingBeside(test *testing.T) {
 	}
 }
 
-// A check before the tests that refuses ends the job in seconds with nothing started beside the tests (#1j7qd09): a
+// A check before the tests that refuses ends the job with nothing started beside the tests (#1j7qd09): a
 // red vet, before a Swift package whose stand-in swift would sleep 60 s and a generator to document, never runs swift
 // or the documentation, and the job never says either ran, stopped or ended beside.
 func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
@@ -337,12 +332,11 @@ func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
 	fixture.documented()
 	environment := fixture.withMarkingSwift(swiftTestsPassing)
 	fixture.reply("swift.sleeps", "")
-	started := time.Now()
 	ran := fixture.integrateJob(fixture.merged(), append(environment, "INTEGRATE_JOB_GO_FAILS= vet ")...)
-	took := time.Since(started)
 	if ran.exit != 1 || !fixture.stepFailed(ran, "Vet") {
 		test.Fatalf("the integrate job exited %d, want 1 with Vet Failed:\n%s", ran.exit, ran.errors)
 	}
+	// A stand-in counts its call as it starts, so a job that waited for either is one whose count says it ran.
 	if calls, checks := fixture.swiftTestsCalls(), fixture.documentationChecks(); calls != 0 || checks != 0 ||
 		fixture.replied("swift.started") {
 		test.Errorf("swift ran %d times and the documentation check %d after vet refused, want neither:\n%s", calls,
@@ -354,12 +348,6 @@ func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
 				test.Errorf("the job says %q after vet refused:\n%s", said, ran.errors)
 			}
 		}
-	}
-	// Timing assertion: a job that started swift waits out at least its interrupt, and one that waited out its sleep
-	// takes 60 s, while this one takes a few seconds, so 45 s leaves a loaded pool room; the counts above say the same
-	// without a clock.
-	if took > 45*time.Second {
-		test.Errorf("the job took %s after vet refused, want it to end in seconds", took)
 	}
 }
 
