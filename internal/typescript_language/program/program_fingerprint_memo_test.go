@@ -2,6 +2,7 @@ package program
 
 import (
 	"crypto/sha256"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,43 @@ import (
 type memoOptions struct {
 	folder string
 	accept func(name string) bool
+}
+
+// A fingerprint that panics answers no asker, and the walk names the rule with its panic once, whether it was asked for
+// or only begun (#hx41vaa). A rule whose fingerprint was computed is not named.
+func TestTheMemoNamesEachFingerprintThatPanicked(test *testing.T) {
+	test.Parallel()
+	bound := func(name string, fingerprint func() [sha256.Size]byte) rule.Bound {
+		return rule.Bind(rule.Rule[rule.NoOptions]{
+			Name:         name,
+			ProgramReads: rule.ReadsOtherFiles,
+			ProgramFingerprint: func(rule.Program, rule.Given[rule.NoOptions]) [sha256.Size]byte {
+				return fingerprint()
+			},
+		}, rule.Configured(rule.NoOptions{}))
+	}
+	memo := newProgramFingerprintMemo(true)
+	asked := bound("test-asked", func() [sha256.Size]byte { panic("asked") })
+	var wait sync.WaitGroup
+	for range 16 {
+		wait.Go(func() {
+			if _, usable := memo.fingerprint(&Graph{}, asked, "", ""); usable {
+				test.Error("a fingerprint that panicked was answered as one to key by")
+			}
+		})
+	}
+	wait.Wait()
+	memo.begin(&Graph{}, bound("test-begun", func() [sha256.Size]byte { panic("begun") }), "", "")
+	memo.begin(&Graph{}, bound("test-computed", func() [sha256.Size]byte { return [sha256.Size]byte{1} }), "", "")
+
+	named := []string{}
+	for _, crash := range memo.crashes(&Graph{}) {
+		named = append(named, crash.RuleName+": "+crash.Cause.Error())
+	}
+	slices.Sort(named)
+	if want := []string{"test-asked: asked", "test-begun: begun"}; !slices.Equal(named, want) {
+		test.Errorf("the memo names %v, want %v", named, want)
+	}
 }
 
 // Repositories whose options decode to equal values share one fingerprint, and one whose options decode to another
