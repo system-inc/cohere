@@ -173,7 +173,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // Some methods are handed a record to fill in, and that is their contract rather than a side effect.
 // A scheduled job's abstract `run(entity, context)` in Base is the case: the scheduler persists
 // `entity` after `run` returns, so every override writes its outcome onto it. Stating that at each of
-// api's 26 overrides says one sentence 26 times. So the method that defines the contract says it once,
+// them says one sentence over and over. So the method that defines the contract says it once,
 // on the parameter:
 //
 //	// The scheduler persists the record after run returns.

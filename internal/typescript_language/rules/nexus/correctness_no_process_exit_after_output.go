@@ -127,9 +127,9 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 //     process.exit(1) })`) runs before the marker the previous point relies on, so it is not
 //     recorded either. As a guard against an exit the walk would pass through unseen, letting a write
 //     after it count toward a later exit, a function with an unrecorded exit is skipped whole, so the
-//     catch-binding exit costs its function's findings. The guard never fired on ahra, counted by a
-//     probe, and a mutant removing it survives: the only exit it skips sits in a default that is
-//     itself skipped whenever the error has the field, so every path past it also runs without it.
+//     catch-binding exit costs its function's findings. A mutant removing the guard survives: the only
+//     exit it skips sits in a default that is itself skipped whenever the error has the field, so every
+//     path past it also runs without it.
 //   - **A `finally` block is laid out twice**, once for normal completion and once for the path that
 //     leaves through `return` or `throw`, and both are walked. A finding is per exit call, and the
 //     normal copy reaches it with the same writes whenever the `try` completes, so the second copy

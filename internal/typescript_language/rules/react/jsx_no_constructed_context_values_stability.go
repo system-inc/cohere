@@ -33,8 +33,8 @@ import (
 // This is a deliberate divergence from upstream, recorded in `jsx_no_constructed_context_values.md`.
 
 // jsxNoConstructedContextValuesStabilityDepthLimit bounds the walk through identifiers, memos and
-// callee bodies. Real chains measured in ahra are at most three hops; the limit exists for cycles
-// the visited set does not catch, such as a recursive function reached through two names.
+// callee bodies. In practice a chain is a few hops; the limit exists for cycles the visited set does not
+// catch, such as a recursive function reached through two names.
 const jsxNoConstructedContextValuesStabilityDepthLimit = 8
 
 // jsxNoConstructedContextValuesInstability is why a memo's dependency changes every render.

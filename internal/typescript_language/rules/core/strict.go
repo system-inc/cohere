@@ -173,10 +173,10 @@ func messageStrictWrapFor(description string) rule.Message {
 // `strict: false` tsconfig changes nothing here (CompilerImpliesStrict cites the compiler's lines).
 //
 // Without this, a test file with no import or export, which is a script by TypeScript's module
-// detection, was asked for a directive in every top-level function. That is api's Base
-// ProjectSecrets.Test.ts, where ESLint was silent because its flat config parses every `.ts` file as
-// a module (#hks3djf). ESLint's silence was right for a different reason. The file is strict because
-// the compiler says so, not because it is a module, so here it reads `implied` rather than `module`.
+// detection, was asked for a directive in every top-level function. ESLint is silent on such a file
+// because its flat config parses every `.ts` file as a module (#hks3djf). Its silence is right for a
+// different reason. The file is strict because the compiler says so, not because it is a module, so here
+// it reads `implied` rather than `module`.
 //
 // A JavaScript file is left on the script arms. A `.js` or `.cjs` file in these repositories is run as
 // written rather than emitted, so a sloppy one really does run sloppy.

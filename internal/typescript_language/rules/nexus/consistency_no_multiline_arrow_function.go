@@ -192,7 +192,7 @@ func usesThis(node *ast.Node) bool {
 // node's leading trivia. An arrow written inside a multi-line array literal is preceded by a newline
 // and indentation, so measuring from Pos() puts its start on the previous line and a genuinely
 // single-line `() => {}` reads as spanning two. That is the exact case this exemption exists for,
-// and it produced the one false finding this rule had on the ahra tree.
+// and measuring from Pos() would report it falsely.
 func spansOneLine(sourceFile *ast.SourceFile, node *ast.Node) bool {
 	tokenRange := rule.TokenRange(sourceFile, node)
 	startLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, tokenRange.Pos())
