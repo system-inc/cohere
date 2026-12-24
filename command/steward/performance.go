@@ -47,7 +47,8 @@ import (
 //     cores, or, with nothing sampled, whose one-minute load before or after passes a quarter of them
 //     (performanceBusy), records no numbers, its record saying why it skipped them, and the landing says why and that
 //     a later landing measures (#6ex523f).
-//   - A test-only landing measures too, and Go is the only language measured.
+//   - A test-only landing measures too. Go and TypeScript are measured, TypeScript over a project written for it
+//     (performance_typescript.go), and Swift isn't.
 //
 // A tree with no command/cohere, every integrate job test's fixture, has no cohere to time, and lands saying so.
 // cohere's own tree always has it.
@@ -133,7 +134,8 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 // writes schema 2. Schema 6 adds each row's instructions and cycles, compared and comparedBy, each compared row's
 // percent change and the count that decided it, level and doubted (#rc690m8), and each row's memory and why each row
 // not compared isn't (#0v38gvz); it renames nothing, and a schema 4 record is still read as a baseline for its binary
-// alone (performanceBaselineOnlySchema). Schema 5 is another record's, steward-go's Baseline.
+// alone (performanceBaselineOnlySchema). Schema 5 is another record's, steward-go's Baseline. checks.typescript raises
+// none either, since a record from before it reads as one that timed no TypeScript (#tsspeed).
 const performanceSchema = 6
 
 // performanceSettleBlock waits, before the measurement's runs, for the box's busy cores to settle at or under a
@@ -203,6 +205,8 @@ const performanceCpuSampleLine = `cpuSample() {
 //     two untimed warm runs there and the warm rounds, and at the root one timeline run. Each run says what it checked
 //     in cohere's own words, its lint record's files walked and its summary's findings, and refuses without them. Then
 //     it says the timeline's record, the box's idle share sampled across the runs, and its load after.
+//   - It writes the TypeScript project before the box settles, and times it after the timeline run, over stores of its
+//     own, saying what stopped it if anything did (performance_typescript.go).
 //
 // Each phase says its milliseconds, so what costs what can be read.
 func performanceScript(referenceTag string) string {
@@ -350,7 +354,7 @@ loadNow() {
 }
 # One sample of the whole box's CPU, which the settle waits on and the sampler takes across the runs.
 ` + performanceCpuSampleLine + `
-` + performanceSettleBlock + `say "load before $(loadNow)"
+` + performanceTypeScriptWrite + performanceSettleBlock + `say "load before $(loadNow)"
 say "top before $(LC_ALL=C ps -Ao pid,user,pcpu,comm -r 2>/dev/null </dev/null | awk 'NR > 1 && NR <= 6 {
   name = $4; sub(/.*\//, "", name); top = top (top == "" ? "" : "; ") $1 " " $2 " " $3 " " name } END { print top }' |
   cut -b 1-400)"
@@ -395,13 +399,25 @@ counted() {
 # instructions and the cycles it took. Then it says the memory the run had: the limit it started under and what was
 # free, by its types record, what that limit was raised to, by its lint record, and its peak, each - when nothing said
 # it. A run that checked less reads faster, so a run with no record of what it checked measures nothing and refuses.
+# The TypeScript project is run as a person runs cohere, whose one summary record says all of that, and how many files
+# it judged and didn't take from its cache. The files a formatter would change are findings of the rule fix in its
+# records and in no count of its summary's, so they are left out of the count here.
 run() {
   runMode=$1; runTree=$2; runRound=$3; shift 3
   where="$base/$runTree"; runNamed=$(named "$runTree")
+  if [ "$runTree" = ` + performanceTypeScriptTree + ` ]; then
+    given=(COHERE_SYSTEM_CACHE="$base/typescript-system"); asked=(--json --no-fix)
+    walkedIn="summary filesInScope"; limitIn="summary limitBytes"; availableIn="summary availableBytes"
+    raisedIn="summary raisedToBytes"
+  else
+    given=(COHERE_SYSTEM_CACHE="$base/system" COHERE_GO_CHILD=1)
+    asked=(go-language --contract 4 --root "$where" --no-fix)
+    walkedIn="lint filesWalked"; limitIn="types limitBytes"; availableIn="types availableBytes"
+    raisedIn="lint memoryLimitRaisedTo"
+  fi
   rm -f run.jsonl run.err
-  if (cd "$where" && "${clean[@]}" PWD="$where" COHERE_SYSTEM_CACHE="$base/system" COHERE_GO_CHILD=1 \
-    /usr/bin/time -l "$base/cohere" go-language --contract 4 --root "$where" --no-fix "$@" > "$base/run.jsonl" \
-    2> "$base/run.err"); then
+  if (cd "$where" && "${clean[@]}" PWD="$where" "${given[@]}" \
+    /usr/bin/time -l "$base/cohere" "${asked[@]}" "$@" > "$base/run.jsonl" 2> "$base/run.err"); then
     runCode=0
   else
     runCode=$?
@@ -409,24 +425,30 @@ run() {
   times=$(grep -E ' real +[0-9.]+ user +[0-9.]+ sys' run.err | tail -n 1 |
     awk '{ printf "%d %d %d", $1 * 1000 + 0.5, $3 * 1000 + 0.5, $5 * 1000 + 0.5 }' || true)
   [ -n "$times" ] || refuse "the $runMode run at $runNamed printed no times: $(tail -n 1 run.err)"
-  findings=$(grep -c '"kind":"finding"' run.jsonl || true)
-  walked=$(recorded lint filesWalked)
+  findings=$(awk '/"kind":"finding"/ && !/"rule":"fix"/ { found++ } END { print found + 0 }' run.jsonl)
+  # Unquoted, for the record's kind and the field in it.
+  walked=$(recorded $walkedIn)
   [ -n "$walked" ] ||
-    refuse "the $runMode run at $runNamed, round $runRound, printed no lint record: $(unrecordedSaid)"
+    refuse "the $runMode run at $runNamed, round $runRound, printed no ${walkedIn% *} record: $(unrecordedSaid)"
   summarized=$(recorded summary findings)
   [ -n "$summarized" ] ||
     refuse "the $runMode run at $runNamed, round $runRound, printed no summary record: $(unrecordedSaid)"
+  # A type error stops a run before its rules, so what it took is no run of the project.
+  typeErrors=0; [ "$runTree" != ` + performanceTypeScriptTree + ` ] || typeErrors=$(recorded summary typeErrors)
+  [ "${typeErrors:-0}" -eq 0 ] ||
+    refuse "the $runMode run at $runNamed, round $runRound, found $typeErrors type errors: $(unrecordedSaid)"
   say "run $runMode $runTree $runRound $times $runCode $findings $walked $summarized \
 $(counted "instructions retired") $(counted "cycles elapsed")"
-  limit=$(recorded types limitBytes); available=$(recorded types availableBytes)
-  raised=$(recorded lint memoryLimitRaisedTo)
+  limit=$(recorded $limitIn); available=$(recorded $availableIn); raised=$(recorded $raisedIn)
   say "memory $runMode $runTree $runRound ${limit:--} ${available:--} ${raised:--} $(counted "peak memory footprint")"
+  [ "$runTree" != ` + performanceTypeScriptTree + ` ] ||
+    say "judged $runMode $runTree $runRound $(recorded summary checked)"
   # A measured run at the root ends as the gate's did, with nothing found, so a finding there refuses the measurement,
   # and the refusal names what it saw (#4s7cnhq): the run's finding records, at most 20, each whole, the rest counted
-  # from the run's own total. The reference's findings at its exit 1 are that older tree's honest run, and are never
-  # said.
+  # from the run's own total. The reference's findings at its exit 1 are that older tree's honest run, and the
+  # TypeScript project's are planted, so neither is ever said.
   # awk rather than grep and head, which pipefail would end on head's early close.
-  if [ "$findings" -gt 0 ] && { [ "$runTree" != ` + performanceReferenceTree + ` ] || [ "$runCode" -ne 1 ]; }; then
+  if [ "$findings" -gt 0 ] && { [ "$runTree" = root ] || [ "$runCode" -ne 1 ]; }; then
     awk '/"kind":"finding"/ && said < 20 { said++; print }' run.jsonl |
       while IFS= read -r record; do say "finding $runMode $runTree $runRound $record"; done
   fi
@@ -457,7 +479,7 @@ rounds cold ` + performanceReferenceTree + ` "$fills" "$referenceRounds" --no-ca
 rounds warm ` + performanceReferenceTree + ` "$fills" "$warmRounds"
 rounds timeline root 0 1 --no-cache --timeline
 say "timeline $(grep -m 1 '"kind":"timeline"' run.jsonl || true)"
-: > cpu.stop
+` + performanceTypeScriptRuns() + `: > cpu.stop
 wait "$sampler" || true
 trap - EXIT
 say "cpu every ${cpuInterval:-2} $(awk 'NF >= 6 { printf "%s ", $(NF - 3) }' cpu.samples 2>/dev/null || true)"
@@ -474,11 +496,13 @@ type performanceSpread struct {
 }
 
 // performanceChecked is what a row's rounds checked, each the same: the files cohere walked and the findings it
-// printed. A row that checked less does less, so the note compares only rows that checked the same files, and at the
-// root found the same (performanceRowUnlike).
+// printed, and, of the TypeScript project's rows alone, how many of the files it judged afresh, the rest taken from its
+// cache. A row that checked less does less, so the note compares only rows that checked the same files, at the root
+// found the same, and judged as many (performanceRowUnlike).
 type performanceChecked struct {
-	Files    int `json:"files"`
-	Findings int `json:"findings"`
+	Files    int  `json:"files"`
+	Findings int  `json:"findings"`
+	Judged   *int `json:"judged,omitempty"`
 }
 
 // performanceRow is a row's wall, user and system times, the instructions it retired and the cycles it took, what its
@@ -535,12 +559,14 @@ type performanceTimelineRows struct {
 	Root performanceTimeline `json:"root"`
 }
 
-// performanceChecks is cohere-go's measurement.
+// performanceChecks is cohere-go's measurement, and beside it cohere's over the TypeScript project, nil in a record
+// from before it was timed and in one it couldn't be timed for.
 type performanceChecks struct {
-	Rounds   performanceRounds       `json:"rounds"`
-	Cold     performanceColdRows     `json:"cold"`
-	Warm     performanceWarmRows     `json:"warm"`
-	Timeline performanceTimelineRows `json:"timeline"`
+	Rounds     performanceRounds            `json:"rounds"`
+	Cold       performanceColdRows          `json:"cold"`
+	Warm       performanceWarmRows          `json:"warm"`
+	Timeline   performanceTimelineRows      `json:"timeline"`
+	TypeScript *performanceTypeScriptChecks `json:"typescript,omitempty"`
 }
 
 // performanceMachine is the box measured on by name, the one the integrate job ran on or `steward measure`'s, its cores
@@ -621,7 +647,8 @@ type performanceFile struct {
 
 // performanceRun is one run of cohere the script said: its row's mode and tree, its round, "fill" for an untimed one,
 // its times in milliseconds, its exit, how many findings it printed, the files its lint record walked and the findings
-// its summary counted, its instructions and cycles, both 0 when its report said neither, and the memory it had.
+// its summary counted, its instructions and cycles, both 0 when its report said neither, the memory it had, and the
+// files it judged afresh, nil for a run that says none, as every Go one.
 type performanceRun struct {
 	mode, tree, round               string
 	wall, user, system              int64
@@ -629,6 +656,7 @@ type performanceRun struct {
 	filesWalked, findingsSummarized int
 	instructions, cycles            int64
 	memory                          performanceMemory
+	judged                          *int
 }
 
 // performanceMeasurement is everything the script said, and box, the name of the box it ran on, which it never says.
@@ -653,6 +681,17 @@ type performanceMeasurement struct {
 	// most 20 of each.
 	findings map[string][]contract.FindingRecord
 	timeline *contract.TimelineRecord
+	// typeScript is the digest of the TypeScript project the script wrote, and typeScriptUntimed why its rows weren't
+	// timed whole, empty when they were (performanceTypeScriptUntimed).
+	typeScript, typeScriptUntimed string
+}
+
+// lastRunIs reports whether the run the script said last is the one key names (performanceRunKey), so a line about a
+// run is never read as another's.
+func (measurement performanceMeasurement) lastRunIs(key string) bool {
+	last := len(measurement.runs) - 1
+	return last >= 0 && performanceRunKey(measurement.runs[last].mode, measurement.runs[last].tree,
+		measurement.runs[last].round) == key
 }
 
 // performanceRunKey names a run by its row's mode and tree and its round, as the script's run and finding lines say
@@ -698,6 +737,15 @@ var performanceRows = []struct {
 		func(checks *performanceChecks) performanceRow { return checks.Cold.Reference }},
 	{"warm.reference", "warm", performanceReferenceTree, performanceWarmLevelPercent, performanceWarmCyclesPercent,
 		func(checks *performanceChecks) performanceRow { return checks.Warm.Reference }},
+	{"typescript.cold", "cold", performanceTypeScriptTree, performanceTypeScriptLevelPercent,
+		performanceTypeScriptCyclesPercent, performanceTypeScriptRow(
+			func(checks *performanceTypeScriptChecks) performanceRow { return checks.Cold })},
+	{"typescript.edit", performanceEditMode, performanceTypeScriptTree, performanceTypeScriptLevelPercent,
+		performanceTypeScriptEditCyclesPercent, performanceTypeScriptRow(
+			func(checks *performanceTypeScriptChecks) performanceRow { return checks.Edit })},
+	{"typescript.typeEdit", performanceTypeEditMode, performanceTypeScriptTree, performanceTypeScriptLevelPercent,
+		performanceTypeScriptEditCyclesPercent, performanceTypeScriptRow(
+			func(checks *performanceTypeScriptChecks) performanceRow { return checks.TypeEdit })},
 }
 
 // cohereToMeasure says whether gating's tree has a cohere to measure, a command/cohere. A tree without one comes with
@@ -795,6 +843,9 @@ func landMeasurement(
 	}
 	fmt.Fprintf(streams.Errors, "steward: %s measured %s in %s: %s\n", box, shortCommit(gating),
 		time.Since(taken.started).Round(time.Second), strings.Join(measurement.phases, ", "))
+	if said := performanceTypeScriptSaid(measurement); said != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s %s\n", box, said)
+	}
 	fmt.Fprintf(streams.Errors, "steward: %s took %s\n", box, performanceRatesSaid(record))
 	fmt.Fprintf(streams.Errors, "steward: %s, %s\n", box, performanceMemorySaid(record))
 	if grown := performanceMemoryGrown(record, baseline); grown != "" {
@@ -1034,6 +1085,9 @@ func measure(arguments []string) int {
 		performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}, time.Now())
 	baseline := readPerformanceBaseline(baselineSetting)
 	current.Against = baselineAgainst(baseline)
+	if said := performanceTypeScriptSaid(measurement); said != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s %s\n", performanceBox, said)
+	}
 	fmt.Fprintf(streams.Errors, "steward: %s took %s\n", performanceBox, performanceRatesSaid(current))
 	fmt.Fprintf(streams.Errors, "steward: %s, %s\n", performanceBox, performanceMemorySaid(current))
 	if grown := performanceMemoryGrown(current, baseline); grown != "" {
@@ -1289,13 +1343,26 @@ func readPerformance(
 			if memoryProblem != "" {
 				return performanceMeasurement{}, memoryProblem
 			}
-			last := len(measurement.runs) - 1
-			if last < 0 || performanceRunKey(measurement.runs[last].mode, measurement.runs[last].tree,
-				measurement.runs[last].round) != key {
+			if !measurement.lastRunIs(key) {
 				return performanceMeasurement{}, fmt.Sprintf("%s's memory line %q follows another run's line", box,
 					rest)
 			}
-			measurement.runs[last].memory = memory
+			measurement.runs[len(measurement.runs)-1].memory = memory
+		case "judged":
+			fields := strings.Fields(rest)
+			if len(fields) != 4 || !measurement.lastRunIs(performanceRunKey(fields[0], fields[1], fields[2])) {
+				return performanceMeasurement{}, fmt.Sprintf("%s's judged line %q doesn't read as the run before it "+
+					"and a count of files", box, rest)
+			}
+			judged, judgedError := strconv.Atoi(fields[3])
+			if judgedError != nil || judged < 0 {
+				return performanceMeasurement{}, fmt.Sprintf("%s's judged line %q counts no files", box, rest)
+			}
+			measurement.runs[len(measurement.runs)-1].judged = &judged
+		case "typescript":
+			measurement.typeScript = strings.TrimSpace(rest)
+		case "typescript-refused":
+			measurement.typeScriptUntimed = strings.TrimSpace(rest)
 		case "finding":
 			fields := strings.SplitN(rest, " ", 4)
 			var finding contract.FindingRecord
@@ -1342,60 +1409,96 @@ func readPerformance(
 	case measurement.timeline == nil:
 		return performanceMeasurement{}, box + "'s timeline run printed no timeline record"
 	}
+	if problem := performanceRunsProblem(measurement, referenceTag, false, []performanceRowRounds{
+		{"cold", "root", performanceColdRounds},
+		{"cold", performanceReferenceTree, performanceReferenceRounds},
+		{"warm", performanceReferenceTree, performanceWarmRounds},
+		{"timeline", "root", 1},
+	}); problem != "" {
+		return performanceMeasurement{}, problem
+	}
+	measurement.typeScriptUntimed = performanceTypeScriptUntimed(measurement, referenceTag)
+	return measurement, ""
+}
+
+// performanceRowRounds is a row the script runs, by its mode and tree, and how many timed rounds it takes.
+type performanceRowRounds struct {
+	mode, tree string
+	rounds     int
+}
+
+// performanceRunsProblem is why measurement's runs, those of the TypeScript project alone or every other, are no
+// measurement of rows, empty when they are: a run ended badly or found something where the gate found nothing, or a
+// row's rounds are too few or checked different things.
+func performanceRunsProblem(
+	measurement performanceMeasurement,
+	referenceTag string,
+	isTypeScript bool,
+	rows []performanceRowRounds,
+) string {
+	box := measurement.box
 	for _, run := range measurement.runs {
+		if (run.tree == performanceTypeScriptTree) != isTypeScript {
+			continue
+		}
 		// cohere's summary counts the finding records it wrote, so a count of the lines that differs means the
 		// stream was cut or read wrong, and what the run checked can't be said.
 		if run.findingsPrinted != run.findingsSummarized {
-			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, printed %d findings and its "+
+			return fmt.Sprintf("%s's %s run at %s, round %s, printed %d findings and its "+
 				"summary counts %d", box, run.mode, performanceTreeNamed(run.tree, referenceTag), run.round,
 				run.findingsPrinted, run.findingsSummarized)
 		}
 		clean := run.exit == 0 && run.findingsPrinted == 0
 		// The reference is an older tree, in which today's rules may find something: cohere then exits 1 with what
-		// it found printed, which is that tree's honest run. Any other end there, and anything found at the root, where
-		// the gate found nothing, refuses.
-		if run.tree == performanceReferenceTree {
+		// it found printed, which is that tree's honest run. So is the TypeScript project's, whose findings are
+		// planted. Any other end there, and anything found at the root, where the gate found nothing, refuses.
+		if run.tree != "root" {
 			clean = clean || (run.exit == 1 && run.findingsPrinted > 0)
 		}
 		if !clean {
-			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, exited %d with %d findings, "+
+			return fmt.Sprintf("%s's %s run at %s, round %s, exited %d with %d findings, "+
 				"and a measured run at the root ends 0 with none, as the gate's did%s", box, run.mode,
 				performanceTreeNamed(run.tree, referenceTag), run.round, run.exit, run.findingsPrinted,
 				performanceFindingsSaidOf(run, measurement.findings[performanceRunKey(run.mode, run.tree, run.round)]))
 		}
 	}
-	for _, row := range []struct {
-		mode, tree string
-		rounds     int
-	}{
-		{"cold", "root", performanceColdRounds},
-		{"cold", performanceReferenceTree, performanceReferenceRounds},
-		{"warm", performanceReferenceTree, performanceWarmRounds},
-		{"timeline", "root", 1},
-	} {
+	for _, row := range rows {
 		timed := timedRuns(measurement.runs, row.mode, row.tree)
 		if len(timed) != row.rounds {
-			return performanceMeasurement{}, fmt.Sprintf("%s's measurement timed the %s row at %s %d times, not %d",
+			return fmt.Sprintf("%s's measurement timed the %s row at %s %d times, not %d",
 				box, row.mode, performanceTreeNamed(row.tree, referenceTag), len(timed), row.rounds)
 		}
 		// The gate decides what is correct, but a row whose rounds checked different things measures nothing: its
 		// median is of runs that did different work.
 		for _, run := range timed[min(1, len(timed)):] {
 			if run.filesWalked != timed[0].filesWalked || run.findingsPrinted != timed[0].findingsPrinted {
-				return performanceMeasurement{}, fmt.Sprintf("%s's %s row at %s checked %d files and %d findings in "+
+				return fmt.Sprintf("%s's %s row at %s checked %d files and %d findings in "+
 					"round %s, and %d files and %d findings in round %s, so its rounds measured different things",
 					box, row.mode, performanceTreeNamed(row.tree, referenceTag), timed[0].filesWalked,
 					timed[0].findingsPrinted, timed[0].round, run.filesWalked, run.findingsPrinted, run.round)
 			}
+			if judged, first := judgedSaid(run), judgedSaid(timed[0]); judged != first {
+				return fmt.Sprintf("%s's %s row at %s judged %s files in round %s and %s in round %s, so its rounds "+
+					"measured different things", box, row.mode, performanceTreeNamed(row.tree, referenceTag), first,
+					timed[0].round, judged, run.round)
+			}
 			if (run.instructions == 0) != (timed[0].instructions == 0) {
-				return performanceMeasurement{}, fmt.Sprintf("%s's %s row at %s counted %d instructions in round %s "+
+				return fmt.Sprintf("%s's %s row at %s counted %d instructions in round %s "+
 					"and %d in round %s, so its rounds weren't all counted", box, row.mode,
 					performanceTreeNamed(row.tree, referenceTag), timed[0].instructions, timed[0].round,
 					run.instructions, run.round)
 			}
 		}
 	}
-	return measurement, ""
+	return ""
+}
+
+// judgedSaid is how many files run judged afresh as a sentence says it, "no count of" when it said none.
+func judgedSaid(run performanceRun) string {
+	if run.judged == nil {
+		return "no count of"
+	}
+	return strconv.Itoa(*run.judged)
 }
 
 // performanceTreeNamed is a tree of the script's rows as a person reads it: the reference by its tag, referenceTag,
@@ -1500,7 +1603,8 @@ func rowOf(runs []performanceRun, mode string, tree string) performanceRow {
 	timed := timedRuns(runs, mode, tree)
 	checked := &performanceChecked{}
 	if len(timed) > 0 {
-		checked = &performanceChecked{Files: timed[0].filesWalked, Findings: timed[0].findingsPrinted}
+		checked = &performanceChecked{Files: timed[0].filesWalked, Findings: timed[0].findingsPrinted,
+			Judged: timed[0].judged}
 	}
 	of := func(measure func(run performanceRun) int64) performanceSpread {
 		values := []int64{}
@@ -1602,6 +1706,7 @@ func performanceFileOf(
 				Builds:   areas["builds.end"],
 				Run:      areas["run.end"],
 			}},
+			TypeScript: performanceTypeScriptOf(measurement),
 		},
 	}
 }

@@ -13,11 +13,6 @@ import (
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 )
 
-// pinnedDigest is the project's digest, which every landing's record of its TypeScript times names. A change to the
-// project starts those times over, since two landings compare only over the same project, so it is always on purpose:
-// whoever makes one writes the new digest here.
-const pinnedDigest = "67e28cbd4b0e78c2709139843511114135823167"
-
 // madeOnce is the project's files, made once for every test that only reads them.
 var madeOnce = sync.OnceValues(Files)
 
@@ -43,10 +38,10 @@ func TestTheProjectIsTheSameBytesEveryTime(test *testing.T) {
 	if first != second {
 		test.Errorf("two makings of the project have the digests %s and %s", first, second)
 	}
-	if first != pinnedDigest {
-		test.Errorf("the project's digest is %s, and pinnedDigest says %s: if the project was meant to change, write "+
+	if first != PinnedDigest {
+		test.Errorf("the project's digest is %s, and PinnedDigest says %s: if the project was meant to change, write "+
 			"the new digest there, and the next landing's TypeScript times compare with none before it", first,
-			pinnedDigest)
+			PinnedDigest)
 	}
 }
 

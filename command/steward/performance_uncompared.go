@@ -14,7 +14,7 @@ type performanceUncompared struct {
 	PeakPercent   int   `json:"peakPercent,omitempty"`
 	// CyclesPerSecond is how many cycles a row whose work is hidden took for each second of its CPU time.
 	CyclesPerSecond int64 `json:"cyclesPerSecond,omitempty"`
-	// This and Last are what each side checked, of rows that checked or found too differently.
+	// This and Last are what each side checked, of rows that checked, found or judged too differently.
 	This *performanceChecked `json:"this,omitempty"`
 	Last *performanceChecked `json:"last,omitempty"`
 	Said string              `json:"said"`
@@ -32,7 +32,7 @@ const (
 	performanceHiddenWork performanceUncomparedReason = "HiddenWork"
 	// performanceNoMemorySaid is a row whose rounds, on Side, don't say what memory they had.
 	performanceNoMemorySaid performanceUncomparedReason = "NoMemorySaid"
-	// performanceNotCounted is a row with no instructions or cycles on Side.
+	// performanceNotCounted is a row with no instructions or cycles on Side, or not timed there at all.
 	performanceNotCounted performanceUncomparedReason = "NotCounted"
 	// performanceNoCheckedSaid is a row that doesn't say, on one side or both, what it checked.
 	performanceNoCheckedSaid performanceUncomparedReason = "NoCheckedSaid"
@@ -40,7 +40,11 @@ const (
 	performanceOtherChecked performanceUncomparedReason = "OtherChecked"
 	// performanceFoundNothing is a row that finds nothing where the last one found something, Last.
 	performanceFoundNothing performanceUncomparedReason = "FoundNothing"
-	// performanceOtherReference is a reference row of records that ran at two references.
+	// performanceOtherJudged is a row of the TypeScript project whose sides judged other numbers of files afresh, This
+	// and Last.
+	performanceOtherJudged performanceUncomparedReason = "OtherJudged"
+	// performanceOtherReference is a reference row of records that ran at two references, or a row of the TypeScript
+	// project of records that ran over two of them.
 	performanceOtherReference performanceUncomparedReason = "OtherReference"
 )
 
