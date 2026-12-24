@@ -94,6 +94,18 @@ while(day < end) { nights.push(step(day)); }`},
 		{"the same as an arrow function", `
 const step = (date: Date) => date.setDate(date.getDate() + 1);
 while(day < end) { log(step(day)); }`},
+		{"handed over inside an object", `
+declare function travel(stay: { day: Date; nights: number }): void;
+while(day < end) { travel({ day, nights: 2 }); }`},
+		{"handed over in a named field", `
+declare function travel(stay: { from: Date }): void;
+while(day < end) { travel({ from: day }); }`},
+		{"handed over in an object in an object", `
+declare function travel(trip: { stay: { day: Date } }): void;
+while(day < end) { travel({ stay: { day } }); }`},
+		{"handed by a short callback to a function of this file that changes it", `
+function serve(night: string, date: Date): void { log(night); date.setDate(date.getDate() + 1); }
+while(day < end) { nights.forEach((night) => serve(night, day)); }`},
 		{"a function the loop calls", `
 while(day < end) { step(); }
 function step(): void { day.setDate(day.getDate() + 1); }`},
@@ -187,6 +199,14 @@ while(box < limit) { log(box.settle()); }`, []string{"box", "limit"}},
 		{"a callback that answers about it", `while(day < end) { log(days.filter((other) => advance(day))); }`, both},
 		{"printed on the console", `while(day < end) { console.log(day); }`, both},
 		{"put in a list", `while(day < end) { days.push(day); }`, both},
+		{"put in a list inside an object", `
+const visits: { day: Date }[] = [];
+while(day < end) { visits.push({ day }); }`, both},
+		{"a function asked about an object it is in", `
+declare function titleOf(stay: { day: Date }): string;
+while(day < end) { log(titleOf({ day })); }`, both},
+		{"handed by a short callback to a function that can't be read", `
+while(day < end) { nights.forEach(() => advance(day)); }`, both},
 		{"copied from, by a library function", `
 declare const other: Box;
 while(box < limit) { Object.assign(other, box); }`, []string{"box", "limit"}},
@@ -293,9 +313,16 @@ while(day < end) { step(day); }`},
 		{"it is handed the date in a list", `
 function step(dates: Date[]): void { dates[0]?.setDate(4); }
 while(day < end) { step([day]); }`},
-		{"it hands the date on inside an object, by the library", `
-function step(date: Date): void { move.call(null, { date }); }
-function move(given: { date: Date }): void { given.date.setDate(4); }
+		{"it asks one that is handed the date inside an object", `
+function step(date: Date): void { log(move({ date })); }
+function move(given: { date: Date }): number { return given.date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it asks one that the library hands the date inside an object", `
+function step(date: Date): void { log(move.call(null, { date })); }
+function move(given: { date: Date }): number { return given.date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it may give its parameter another date before it changes one", `
+function step(date: Date): void { if(isLate) { date = new Date(date); } date.setDate(4); }
 while(day < end) { step(day); }`},
 		{"it changes the date by a default's name", `
 function step(date: Date, next = date): void { next.setDate(4); }
@@ -413,6 +440,16 @@ while(day < end) { print(day); }`},
 		{"it says what this is", `
 function print(this: void, date: Date, other: Date): void { other.setDate(date.getDate()); }
 while(day < end) { print(day, start); }`},
+		{"it only gives its parameter another date", `
+function skip(date: Date, days: number): void { date = new Date(date.getTime() + days); }
+while(day < end) { skip(day, 10); }`},
+		{"it only gives its parameter what another answers", `
+function skip(date: Date): void { date = addDays(date, 1); log(date.getTime()); }
+while(day < end) { skip(day); }`},
+		{"it only takes another date for its parameter out of an object", `
+declare function following(date: Date): { date: Date };
+function skip(date: Date): void { ({ date } = following(date)); }
+while(day < end) { skip(day); }`},
 		{"it changes the other one", `
 function copy(from: Date, to: Date): void { to.setTime(from.getTime()); }
 while(day < end) { copy(day, start); }`},

@@ -6,3 +6,7 @@ still reported, and so is `printHours(day);` where the function is in the same f
 which can't change that way, and `node !== last`, which asks which object it is. With Day.js, Luxon or date-fns, look
 yourself for `day.add(1, 'day');`: it gives back a new day and changes nothing, and the rule takes it for a step, as it
 is in Moment. It also takes `printHours(day);` for one when the function is imported.
+
+That rule and `no-loop-func` now see a name written short in an object, as ESLint does. `({ page } = next(page));` steps
+`while(page < last)`, which was reported. In a loop, a function that holds on to a changing `i` by `{ i }` is reported,
+which was missed.

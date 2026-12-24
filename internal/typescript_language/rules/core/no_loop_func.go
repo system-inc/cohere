@@ -687,13 +687,17 @@ func functionInLoopIsUnder(node *ast.Node, ancestor *ast.Node) bool {
 //
 // `LocalSymbol` is the fallback an exported declaration needs: the checker hands an exported
 // declaration its own truncated symbol while the merged list lives there instead.
+//
+// `{ i }` reads the variable `i`, and `({ i } = next())` writes it, where the checker names the
+// property. eslint-scope counts both as references to the variable, and so does reference.ReadSymbol.
 func functionInLoopDeclarationFor(ruleContext rule.Context, identifier *ast.Node) *ast.Node {
 	if ruleContext.TypeChecker == nil {
 		return nil
 	}
 	// This file's declarations only: a position is compared below, and positions in two files do not
 	// compare.
-	declarations := rule.DeclarationsIn(ruleContext.SourceFile, ruleContext.TypeChecker.GetSymbolAtLocation(identifier))
+	declarations := rule.DeclarationsIn(
+		ruleContext.SourceFile, reference.ReadSymbol(ruleContext.TypeChecker, identifier))
 	if len(declarations) == 0 {
 		return nil
 	}

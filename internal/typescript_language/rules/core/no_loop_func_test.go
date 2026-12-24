@@ -76,6 +76,27 @@ func TestNoFunctionInLoopSeesAWriteThroughACast(test *testing.T) {
 	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoFunctionInLoop, functionInLoopFile, read))
 }
 
+// TestNoFunctionInLoopSeesANameWrittenShort: `{ i }` in a function holds on to the variable i, and `({ i } = next())`
+// writes it. ESLint 10.16.0 gives the same answer on every row.
+func TestNoFunctionInLoopSeesANameWrittenShort(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"let i = 0; for (; i < 3; i++) { use(() => ({ i })); }",
+		"let i = 0; while (more()) { ({ i } = next()); use(() => i); }",
+	} {
+		rule_testing.ExpectFindings(test,
+			rule_testing.RunTyped(test, NoFunctionInLoop, functionInLoopFile, source), "unsafeRefs")
+	}
+	for _, source := range []string{
+		"let i = 0; while (more()) { use(() => ({ i })); }",
+		"for (let i = 0; i < 3; i++) { use(() => ({ i })); }",
+		"let i = 0; while (more()) { use({ i }); use(() => i); }",
+	} {
+		rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoFunctionInLoop, functionInLoopFile, source))
+	}
+}
+
 // TestNoFunctionInLoopSpans asserts where the finding points.
 //
 // Upstream reports on the function node, so the span runs from the function's first token to its
