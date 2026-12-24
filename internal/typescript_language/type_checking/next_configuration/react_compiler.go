@@ -31,13 +31,15 @@ import (
 // `satisfies`, a `const` to its initializer, an import to the export it names in the file it resolves to, a function
 // Next calls, or one called where an object is wanted, to the one thing it can return, and an object's spreads in
 // order, a later key winning. A value it can't settle that way, any other call, a condition, a `let`, a parameter, a
-// binding changed or handed to a call in a file it read, a package's export, is Undecided, with the reason and where.
-// It never guesses.
+// binding changed, handed to a call or held under a second name in a file it read, a package's export, is Undecided,
+// with the reason and where. It never guesses.
 //
 // What it can't see, and says so: `__NEXT_ENABLE_REACT_COMPILER`, an environment variable that turns the compiler on
-// where next.config sets no `reactCompiler`; a change to the configuration from a file the reader never opened; and
-// how turbopack wires the plugin, beyond its per-file prefilter. The per-file answer follows Next's webpack loader
-// and the plugin's `sources`.
+// where next.config sets no `reactCompiler`; a change to the configuration made in a file it isn't read from, or
+// through a value such a file made out of the configuration's, a namespace it exports again or an object holding one; a
+// change through a module loaded by anything but an import, `import()` or `require()` of its name; and how turbopack
+// wires the plugin, beyond its per-file prefilter. The per-file answer follows Next's webpack loader and the plugin's
+// `sources`.
 
 // ReactCompilerState is whether Next runs the React Compiler.
 type ReactCompilerState string
@@ -298,8 +300,28 @@ func readReactCompiler(program rule.Program, reading *reactCompilerReading) Reac
 	return ReactCompiler{State: ReactCompilerOff, Reason: "the project has no next.config, " + unreadEnvironmentNote}
 }
 
-// readReactCompilerFrom reads `reactCompiler` from next.config's default export.
+// readReactCompilerFrom reads `reactCompiler` from next.config's default export, and is Undecided where a value it was
+// read from could be changed through a second import or by a function's other caller.
 func readReactCompilerFrom(
+	program rule.Program,
+	reading *reactCompilerReading,
+	configuration *ast.SourceFile,
+) ReactCompiler {
+	answer := readDefaultExport(program, reading, configuration)
+	if answer.State == ReactCompilerUndecided {
+		return answer
+	}
+	if reason := secondImportReason(program, reading); reason != "" {
+		return undecided(reason)
+	}
+	if reason := handedBackReason(program, reading); reason != "" {
+		return undecided(reason)
+	}
+	return answer
+}
+
+// readDefaultExport reads `reactCompiler` from next.config's default export as it is written.
+func readDefaultExport(
 	program rule.Program,
 	reading *reactCompilerReading,
 	configuration *ast.SourceFile,
@@ -308,6 +330,7 @@ func readReactCompilerFrom(
 	if exportedReason != "" {
 		return undecided(exportedReason)
 	}
+	reading.follow(exported)
 	settings, settingsReason := objectOf(program, reading, exported, defaultExportPlace, 0)
 	if settingsReason != "" {
 		return undecided("next.config's default export " + settingsReason)
@@ -642,7 +665,7 @@ func booleanOf(program rule.Program, reading *reactCompilerReading, value *ast.N
 
 // bindingValue is the expression a name holds: a `const`'s initializer, a function, or the export an import names, read
 // from the file it resolves to. A name inside a function is the function's own where the function declares it
-// (localBinding), and the module's otherwise. A binding changed or handed to a call in its file, an object a function
+// (localBinding), and the module's otherwise. A binding changed or handed to a call in its file, an object its file
 // hands on under another name (handedOn), a `let` or `var`, and anything else is a reason instead.
 func bindingValue(
 	program rule.Program,
@@ -660,9 +683,19 @@ func bindingValue(
 	if reason != "" {
 		return nil, reason
 	}
-	if handed := handedOn(identifier); handed != nil && canBeChanged(value) {
-		return nil, name + " is handed on at " + location(program, handed) +
-			", where it could be changed under another name"
+	if reading.comparing {
+		return value, ""
+	}
+	scope := ast.GetSourceFileOfNode(identifier).AsNode()
+	if isLocal {
+		scope = ast.GetContainingFunction(value)
+	}
+	if reason = handedOnReason(program, reading, name, value, handedOn(identifier, value, scope)); reason != "" {
+		return nil, reason
+	}
+	reading.follow(value)
+	if canBeChanged(value) {
+		reading.followOut(identifier, scope)
 	}
 	return value, ""
 }
@@ -708,11 +741,12 @@ func moduleBindingValue(
 		case ast.KindImportDeclaration:
 			bindings := imports.BindingsOf(statement)
 			if bindings.Default != nil && bindings.Default.Text() == name {
-				return importedValue(program, reading, file, statement, "default", depth)
+				return importedValue(program, reading, file, statement, bindings.Default, "default", depth)
 			}
 			for _, element := range bindings.Named {
 				if element.Name().Text() == name {
-					return importedValue(program, reading, file, statement, imports.ImportedNameOf(element), depth)
+					return importedValue(program, reading, file, statement, element, imports.ImportedNameOf(element),
+						depth)
 				}
 			}
 			if bindings.Namespace != nil && bindings.Namespace.Name().Text() == name {
@@ -745,20 +779,42 @@ func moduleBindingValue(
 	return nil, name + " at " + location(program, identifier) + " is no module-scope binding cohere can read"
 }
 
-// importedValue is the export an import declaration names, read from the file its specifier resolves to.
+// importedValue is the export an import declaration takes as taken, read from the file its specifier resolves to.
 func importedValue(
 	program rule.Program,
 	reading *reactCompilerReading,
 	file *ast.SourceFile,
 	declaration *ast.Node,
+	taken *ast.Node,
 	exportName string,
 	depth int,
 ) (*ast.Node, string) {
-	target, targetReason := resolvedFile(program, reading, file, declaration.AsImportDeclaration().ModuleSpecifier)
+	specifier := declaration.AsImportDeclaration().ModuleSpecifier
+	return takenValue(program, reading, file, specifier, taken, exportName, depth)
+}
+
+// takenValue is what file takes from the module specifier names, under exportName there, as taken, an import's or an
+// export's specifier, or why it can't be read.
+func takenValue(
+	program rule.Program,
+	reading *reactCompilerReading,
+	file *ast.SourceFile,
+	specifier *ast.Node,
+	taken *ast.Node,
+	exportName string,
+	depth int,
+) (*ast.Node, string) {
+	target, targetReason := resolvedFile(program, reading, file, specifier)
 	if targetReason != "" {
 		return nil, targetReason
 	}
-	return exportedValue(program, reading, target, exportName, depth+1)
+	value, valueReason := exportedValue(program, reading, target, exportName, depth+1)
+	if valueReason != "" {
+		return nil, valueReason
+	}
+	reading.take(taken)
+	reading.follow(value)
+	return value, ""
 }
 
 // resolvedFile is the program's file a module specifier of file resolves to, opened for the reading. The resolution
@@ -792,10 +848,32 @@ func resolvedFile(
 	return target, ""
 }
 
-// exportedValue is the expression a file exports under exportName: `export default`, `export =` or
+// exportedValue is what a file exports under exportName (exportedExpression), or why it can't be read, a file that
+// might export another default once it has run (exportedAgain) among the reasons.
+func exportedValue(
+	program rule.Program,
+	reading *reactCompilerReading,
+	file *ast.SourceFile,
+	exportName string,
+	depth int,
+) (*ast.Node, string) {
+	value, reason := exportedExpression(program, reading, file, exportName, depth)
+	if reason != "" {
+		return nil, reason
+	}
+	if exportName == "default" {
+		if again := exportedAgain(program, file, value); again != nil {
+			return nil, "`module.exports` is set or reached again at " + location(program, again) +
+				", where the default export could be changed"
+		}
+	}
+	return value, ""
+}
+
+// exportedExpression is the expression a file exports under exportName: `export default`, `export =` or the first
 // `module.exports =` for the default, an exported `const` or function, or an export clause naming a binding of the file
 // or of a file it re-exports from.
-func exportedValue(
+func exportedExpression(
 	program rule.Program,
 	reading *reactCompilerReading,
 	file *ast.SourceFile,
@@ -843,10 +921,16 @@ func exportedValue(
 			if statement.Kind == ast.KindClassDeclaration {
 				return nil, "the export at " + location(program, statement) + " is a class"
 			}
-			if declared != nil {
-				return moduleBindingValue(program, reading, declared, depth)
+			if declared == nil {
+				return statement, ""
 			}
-			return statement, ""
+			function, functionReason := moduleBindingValue(program, reading, declared, depth)
+			if functionReason != "" {
+				return nil, functionReason
+			}
+			// A function can't be changed, so this only notes who else calls it.
+			handedOnReason(program, reading, declared.Text(), function, handedOn(declared, function, file.AsNode()))
+			return function, ""
 		case ast.KindExportDeclaration:
 			declaration := statement.AsExportDeclaration()
 			if declaration.IsTypeOnly {
@@ -873,11 +957,7 @@ func exportedValue(
 				if declaration.ModuleSpecifier == nil {
 					return bindingValue(program, reading, local, depth)
 				}
-				target, targetReason := resolvedFile(program, reading, file, declaration.ModuleSpecifier)
-				if targetReason != "" {
-					return nil, targetReason
-				}
-				return exportedValue(program, reading, target, local.Text(), depth+1)
+				return takenValue(program, reading, file, declaration.ModuleSpecifier, element, local.Text(), depth)
 			}
 		}
 	}
