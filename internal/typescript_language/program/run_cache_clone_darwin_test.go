@@ -33,6 +33,11 @@ func TestAFolderClonedIntoAListedOneIsNoticed(test *testing.T) {
 		if errors.Is(cloneError, unix.ENOTSUP) {
 			test.Skip("this disk clones nothing")
 		}
+		// A landing runs its tests in a sandbox that refuses a clone. TestAFolderWhoseSizeAloneMovedIsNoticed holds
+		// there what one leaves behind.
+		if errors.Is(cloneError, unix.EPERM) {
+			test.Skip("the sandbox this runs in allows no clone")
+		}
 		if cloneError != nil {
 			test.Fatal(cloneError)
 		}

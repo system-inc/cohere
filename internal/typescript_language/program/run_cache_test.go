@@ -303,6 +303,33 @@ func TestRunCacheDoubtIsAMiss(test *testing.T) {
 	})
 }
 
+// A folder whose size alone moved is noticed, which is all that a folder cloned into it on a Mac leaves behind
+// (#ajc7hxw).
+func TestAFolderWhoseSizeAloneMovedIsNoticed(test *testing.T) {
+	test.Parallel()
+	tree := newRunCacheTree(test)
+	cache := tree.record(test)
+	if checkError := cache.Check(tree.key); checkError != nil {
+		test.Fatalf("an unchanged tree misses, so this proves nothing: %v", checkError)
+	}
+	folders := 0
+	for index := range cache.Inputs {
+		input := &cache.Inputs[index]
+		if !input.Directory || input.ExistenceOnly || !input.Exists {
+			continue
+		}
+		folders++
+		input.Size++
+		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrorRunCacheMiss) {
+			test.Errorf("%s recorded with another size is not noticed: %v", input.Path, checkError)
+		}
+		input.Size--
+	}
+	if folders == 0 {
+		test.Error("the run listed no folder, so this proves nothing")
+	}
+}
+
 // Recording watches the directories itself, so a caller cannot ship a cache blind to added files.
 //
 // The design's hole was a file added under an include glob. If the directories were the caller's
