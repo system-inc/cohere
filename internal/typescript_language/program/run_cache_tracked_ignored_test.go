@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -112,7 +111,7 @@ func (tree *trackedIgnoredTree) recorded(keyed bool) *program.RunCache {
 	}
 	// Nil roots record every holding directory, as a TypeScript run's record does.
 	cache, recordError := program.RecordRunCacheWithin(nil, "key", files, nil, nil, nil, []byte("output\n"), 0,
-		time.Time{}, keys)
+		program.RunStart{}, keys)
 	if recordError != nil {
 		tree.test.Fatal(recordError)
 	}
@@ -246,7 +245,7 @@ func TestAWorktreesIndexNamedThroughALinkReplays(test *testing.T) {
 	}
 	files := []string{tree.index, filepath.Join(worktree, "main.go")}
 	cache, recordError := program.RecordRunCacheWithin(nil, "key", files, nil, nil, nil, []byte("output\n"), 0,
-		time.Time{},
+		program.RunStart{},
 		map[string]program.TrackedIgnoredKey{tree.index: {Root: worktree, Digest: digest}})
 	if recordError != nil {
 		test.Fatal(recordError)

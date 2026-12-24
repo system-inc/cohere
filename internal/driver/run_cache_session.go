@@ -36,11 +36,11 @@ type runCacheSession struct {
 	// replayed and did not explains itself (#547dhjz). The slot says the same of its findings.
 	missed string
 
-	// readSince is when the run began reading its inputs. An input changed at or after it keeps the run from
+	// start is when the run began reading its inputs. An input changed at or after it keeps the run from
 	// being recorded.
-	readSince time.Time
+	start program.RunStart
 
-	// clockUnstamped is why readSince is the process's clock rather than a filesystem stamp, empty when it is a
+	// clockUnstamped is why its clock is the process's clock rather than a filesystem stamp, empty when it is a
 	// stamp. Such a run is never recorded: the process's clock lags a Linux stamp, so a file added just after it
 	// could carry a time from before it (#6cmmpm1).
 	clockUnstamped string
@@ -128,7 +128,7 @@ func (session *runCacheSession) record(exitCode int) *program.RunCache {
 	files := slices.Concat(present, session.extraFiles, session.extraProbed)
 	probed = append(probed, session.extraProbed...)
 	absent = append(absent, session.extraAbsent...)
-	// Taken before the record, which refuses a run whose index changed after readSince, so each digest is of the
+	// Taken before the record, which refuses a run whose index changed after its start, so each digest is of the
 	// bytes the run read and the record holds.
 	trackedIgnored := session.trackedIgnoredKeys()
 	cache, recordRunCacheError := program.RecordRunCacheWithin(
@@ -140,7 +140,7 @@ func (session *runCacheSession) record(exitCode int) *program.RunCache {
 		probed,
 		recordedOutput(session.stdout.buffer.Bytes(), session.printedAnchor()),
 		exitCode,
-		session.readSince,
+		session.start,
 		trackedIgnored,
 	)
 	if recordRunCacheError != nil {
