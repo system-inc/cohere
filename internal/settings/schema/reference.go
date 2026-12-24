@@ -180,7 +180,11 @@ func reference(ruleNames []string) (string, error) {
 		case recognition.Marker != "":
 			recognizedBy = "`" + recognition.Marker + "` at the project's root"
 			if len(recognition.Directories) > 0 {
-				recognizedBy += ", with the directories `" + strings.Join(recognition.Directories, "` and `") + "`"
+				withDirectories := ", with the directories `"
+				if len(recognition.Directories) == 1 {
+					withDirectories = ", with the directory `"
+				}
+				recognizedBy += withDirectories + strings.Join(recognition.Directories, "` and `") + "`"
 			}
 		case recognition.AliasRoot != "":
 			recognizedBy = "the `paths` of the project the run stands in mapping `" + recognition.AliasRoot +
