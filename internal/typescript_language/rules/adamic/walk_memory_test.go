@@ -252,3 +252,206 @@ const seen: { readonly deep: Deep<SeenDoor>; readonly held: Pen<Animal> } = yard
 		})
 	}
 }
+
+// TestAWalkGoesIntoAPairAgainWhereItsPartsAreHeld: a value just built has slots no one else holds, so the walk passes
+// them by, and the same two types held by someone are walked in full, whichever comes first. Every row is a program tsc
+// 6.0.3 accepts and Node throws a TypeError on (#ks3mzze).
+func TestAWalkGoesIntoAPairAgainWhereItsPartsAreHeld(test *testing.T) {
+	test.Parallel()
+	const held = animals + `interface Pen<X> { pet: X }
+interface Crate<X> { readonly pets: X[] }
+interface Ring<X> { pet: X; readonly next: Ring<X> | undefined }
+const kennel: Dog[] = [rex];
+`
+	one := func(source string) twoMembers { return twoMembers{source: held + source} }
+	for name, row := range map[string]struct {
+		members twoMembers
+		id      string
+		span    string
+	}{
+		"a pen a function builds and one it holds": {twoMembers{
+			held + `const pen: Pen<Dog> = { pet: rex };
+const yard = { make: (): Pen<Dog> => ({ pet: rex }), home: pen };
+const seen: { ONE; TWO } = yard;`,
+			`readonly make: () => Pen<Animal>`, `readonly home: Pen<Animal>`,
+		}, "mutableWidening", "yard"},
+		// Both crates are built, and only one of them holds an array built with it.
+		"a literal's own array and one it was given": {twoMembers{
+			held + `const fresh = (): Crate<Dog> => ({ pets: [rex] });
+const given = (): Crate<Dog> => ({ pets: kennel });
+const yard = { fresh, given };
+const seen: { ONE; TWO } = yard;`,
+			`readonly fresh: () => Crate<Animal>`, `readonly given: () => Crate<Animal>`,
+		}, "mutableWidening", "yard"},
+		// Seen as a tuple, the crate is the first literal alone, and as an array it is either of the two.
+		"a literal alone and beside another": {twoMembers{
+			held + `const make = (): readonly [Crate<Dog>, Crate<Dog>] => [{ pets: [rex] }, { pets: kennel }];
+const yard = { one: make, all: make };
+const seen: { ONE; TWO } = yard;`,
+			`readonly one: () => readonly [Crate<Animal>, object]`, `readonly all: () => readonly Crate<Animal>[]`,
+		}, "mutableWidening", "yard"},
+		// Two lists of two crates start with the same one: the first row, and the first crate of each row. Only the
+		// second list has the crate that holds the kennel's own array.
+		"two lists that start with one literal": {twoMembers{
+			held + `type Rows = readonly [readonly [Crate<Dog>, Crate<Dog>], readonly [Crate<Dog>]];
+const make = (): Rows => [[{ pets: [rex] }, { pets: [rex] }], [{ pets: kennel }]];
+const yard = { one: make, all: make };
+const seen: { ONE; TWO } = yard;`,
+			`readonly one: () => readonly [readonly Crate<Animal>[], object]`,
+			`readonly all: () => readonly (readonly [Crate<Animal>, ...object[]])[]`,
+		}, "mutableWidening", "yard"},
+		// Sink<X>['put'] is the method's own type in a field, whose parameters the walk pairs as a function's.
+		"a method and a field of its type": {twoMembers{
+			held + `interface Sink<X> { ONE; TWO }
+declare const dogs: Sink<Dog>;
+const seen: Sink<Animal> = dogs;`,
+			`readonly run: Sink<X>['put']`, `put(pet: X): void`,
+		}, "methodParameterNarrowed", "dogs"},
+		// The pet lies in a member of the union the two slots hold, and that member's own slots are the held pen's.
+		"a pen that may be missing, built and held": {twoMembers{
+			held + `class DogPen { pet: Dog = rex; }
+declare const pen: Pen<Dog> | undefined;
+const yard = { make: (): Pen<Dog> | undefined => new DogPen(), home: pen };
+const seen: { ONE; TWO } = yard;`,
+			`readonly make: () => Pen<Animal> | undefined`, `readonly home: Pen<Animal> | undefined`,
+		}, "mutableWidening", "yard"},
+		// The held tag has nothing to write, so the walk goes on, and into the crate after it in full.
+		"a crate after a tag built and held": {twoMembers{
+			held + `interface Tag<X> { readonly pet: X }
+class DogTag { readonly pet: Dog = rex; }
+declare const tag: Tag<Dog>;
+declare const crate: Crate<Dog>;
+const yard = { make: (): Tag<Dog> => new DogTag(), tag, crate };
+const seen: { ONE; TWO; readonly crate: Crate<Animal> } = yard;`,
+			`readonly make: () => Tag<Animal>`, `readonly tag: Tag<Animal>`,
+		}, "mutableWidening", "yard"},
+		"a new ring and the one it holds": {one(`class DogRing {
+	pet: Dog = rex;
+	readonly next: DogRing | undefined;
+	constructor(next: DogRing | undefined) { this.next = next; }
+}
+declare const first: DogRing;
+const seen: Ring<Animal> = new DogRing(first);`), "mutableWidening", "new DogRing(first)"},
+		"a new element and the one it holds": {one(`declare const first: Ring<Dog>;
+const all: Ring<Animal>[] = [...['a'].map((): Ring<Dog> => ({ pet: rex, next: first }))];`),
+			"mutableWidening", "['a'].map((): Ring<Dog> => ({ pet: rex, next: first }))"},
+	} {
+		orders := row.members.inEachOrder()
+		if row.members.one == "" {
+			orders = map[string]string{"in the one order it has": row.members.source}
+		}
+		for order, source := range orders {
+			test.Run(name+", "+order, func(test *testing.T) {
+				test.Parallel()
+				if count := typeErrorCount(test, source); count != 0 {
+					test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
+				}
+				result := runInvariantMutable(test, source)
+				rule_testing.ExpectFindings(test, result, row.id)
+				expectSpans(test, source, result, row.span)
+			})
+		}
+	}
+	test.Run("two pens a function builds", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test, runInvariantMutable(test, held+
+			`const yard = { one: (): Pen<Dog> => ({ pet: rex }), two: (): Pen<Dog> => ({ pet: rex }) };
+const seen: { readonly one: () => Pen<Animal>; readonly two: () => Pen<Animal> } = yard;`))
+	})
+}
+
+// TestAWalkMeetsNothingLaterForASecondLook: what a type holds is met as near the top as if the type were gone into
+// once, though it comes back just built after it was held, or held after it was built. Going into it again on the way
+// would meet its last field first two steps deeper, past the walk's end, and pass it by at the top (#y1hm78d). Each
+// row's hole lies at the walk's last step, a write that throws in Node.
+func TestAWalkMeetsNothingLaterForASecondLook(test *testing.T) {
+	test.Parallel()
+	const rings = animals + `interface Far<X> {
+	readonly a: { readonly b: { readonly c: { readonly d: { readonly e: { readonly f: { pet: X } } } } } };
+}
+declare const far: Far<Dog>;
+`
+	for name, row := range map[string]struct{ source, span string }{
+		"held, after it was built": {`class DogRing {
+	readonly next: DogRing | undefined = undefined;
+	readonly far: Far<Dog> = far;
+}
+interface Rings { readonly next: Rings | undefined; readonly far: Far<Animal> }
+const seen: Rings = new DogRing();`, "new DogRing()"},
+		"built, after it was held": {`class DogRing {
+	readonly copy = (): DogRing => new DogRing();
+	readonly far: Far<Dog> = far;
+}
+interface Rings { readonly copy: () => Rings; readonly far: Far<Animal> }
+declare const dogs: DogRing;
+const seen: Rings = dogs;`, "dogs"},
+		"written as a literal, after it was built": {`class DogRing {
+	readonly copy: () => DogRing = (): DogRing => ({ copy: this.copy, far: far });
+	readonly far: Far<Dog> = far;
+}
+interface Rings { readonly copy: () => Rings; readonly far: Far<Animal> }
+const seen: Rings = new DogRing();`, "new DogRing()"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := rings + row.source
+			if count := typeErrorCount(test, source); count != 0 {
+				test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
+			}
+			result := runInvariantMutable(test, source)
+			rule_testing.ExpectFindings(test, result, "mutableWidening")
+			expectSpans(test, source, result, row.span)
+		})
+	}
+}
+
+// TestAWalkJudgesALiteralsOwnSlotsAfterTheSamePairJustBuilt: a value built out of view covers what lies inside the same
+// one written as a literal, and not its own slots, which the first may have met past the walk's last step. Here the far
+// shelf's `home` lies one step too deep, and the near one's a step from the top. tsc 6.0.3 accepts it, and a Cat put in
+// the near shelf's kennel throws in Node.
+func TestAWalkJudgesALiteralsOwnSlotsAfterTheSamePairJustBuilt(test *testing.T) {
+	test.Parallel()
+	for order, source := range (twoMembers{
+		animals + `interface Shelf<X> { readonly home: X }
+interface Deep<X> {
+	readonly a: { readonly b: { readonly c: { readonly d: { readonly e: { readonly f: X } } } } };
+}
+class Kennel<X> { pet: X; constructor(pet: X) { this.pet = pet; } }
+declare const mine: Kennel<Dog>;
+class DogShelf { readonly home: Kennel<Dog> = mine; }
+const far = (): Shelf<Kennel<Dog>> => new DogShelf();
+const near = (): Shelf<Kennel<Dog>> => ({ home: mine });
+const yard = { deep: { a: { b: { c: { d: { e: { f: far } } } } } }, near };
+const seen: { ONE; TWO } = yard;`,
+		`readonly deep: Deep<() => Shelf<Kennel<Animal>>>`, `readonly near: () => Shelf<Kennel<Animal>>`,
+	}).inEachOrder() {
+		test.Run(order, func(test *testing.T) {
+			test.Parallel()
+			if count := typeErrorCount(test, source); count != 0 {
+				test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
+			}
+			result := runAdamic(test, NominalClass, source)
+			rule_testing.ExpectFindings(test, result, "typeArgumentsDiffer")
+			expectSpans(test, source, result, "yard")
+		})
+	}
+}
+
+// TestAWalkKnownGapPastASpread: a known gap, pinned so that closing it is seen. A spread's own `pets` is written again
+// after it, so the walk passes that field by, and doesn't come back for it in the copy a spread litter makes of its
+// own type. tsc 6.0.3 accepts it and Node throws. With nothing written after it, the spread is reported.
+func TestAWalkKnownGapPastASpread(test *testing.T) {
+	test.Parallel()
+	const litters = animals + `const kennel: Dog[] = [rex];
+class Litter { readonly pets: Dog[] = kennel; readonly copy = (): Litter => new Litter(); }
+declare const litter: Litter;
+interface Litters { readonly pets: Animal[]; readonly copy: () => Litters }
+`
+	source := litters + `const seen: Litters = { ...litter, pets: [] };`
+	if count := typeErrorCount(test, source); count != 0 {
+		test.Fatalf("%d type errors, so it is not a program tsc accepts", count)
+	}
+	rule_testing.ExpectClean(test, runInvariantMutable(test, source))
+	held := litters + `const seen: Litters = { ...litter };`
+	rule_testing.ExpectFindings(test, runInvariantMutable(test, held), "mutableWidening")
+}
