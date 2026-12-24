@@ -14,7 +14,7 @@ jobs:
         strategy:
             matrix:
                 include:
-                    - { system: linux, processor: amd64, package: cohere-linux-x64 }
+                    - { system: darwin, processor: amd64, package: cohere-darwin-x64 }
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
@@ -72,10 +72,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64 }
-                    - { runner: ubuntu-latest, node: 18, package: cohere-linux-x64 }
+                    - { runner: macos-26-intel, node: 24, package: cohere-darwin-x64 }
         runs-on: ${{ matrix.runner }}
-        timeout-minutes: 40
+        timeout-minutes: 20
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
@@ -90,9 +89,7 @@ jobs:
                   name: ${{ matrix.package }}
             - shell: bash
               # Under the job's own limit, so a step that runs over still leaves its log.
-              timeout-minutes: 35
-              env:
-                  REVIEW_ONLY: changed
+              timeout-minutes: 15
               run: |
                   tar -xf packages.tar
                   bash .github/scripts/launcher-review.sh 2>&1 | tee review.txt
