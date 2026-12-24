@@ -1996,6 +1996,120 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: bash .github/scripts/cache-supersede.sh
 
+    # This release's cached runs, held to its cold ones over a generated project of 3,000 files, which the planted cases
+    # of ten files say nothing about (#48wbdaj). It starts beside the builds and takes the Linux package as soon as that
+    # one build ends, so it is done before the Mac builds are: about 12 minutes after plan, where the earliest
+    # publish read on Dec 23 began at 19. No job needs it, since one that did would be held by a lost runner.
+    # cached-walk.sh says what stops a release and what doesn't. Its last two steps are the verdict `publish` reads.
+    cached-walk:
+        needs: plan
+        runs-on: ubuntu-latest
+        # The run isn't over until this job is, and the next release waits for the run, so a lost runner costs this much.
+        # The wait below has 10 minutes and the walk 15.
+        timeout-minutes: 30
+        # Red here says a cached run differs, and it is publish that refuses the release for it.
+        continue-on-error: true
+        permissions:
+            contents: read
+            actions: read
+        steps:
+            - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              timeout-minutes: 5
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
+              timeout-minutes: 5
+
+            # Two attempts of five minutes: setup-go has no timeout of its own.
+            # From here to the walk a step that fails is passed over: the walk then finds something missing and says it
+            # checked nothing, and the job ends green (cached-walk.sh says why).
+            - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            # The workspace is off because go.work names the TypeScript submodule, which this job never checks out and
+            # neither command reads.
+            - name: Build the walk and the project's writer
+              continue-on-error: true
+              env:
+                  GOWORK: "off"
+              run: |
+                  bash .github/scripts/cached-walk.sh check
+                  go build -o "$RUNNER_TEMP/proof" ./command/cohere-cache-proof
+                  go build -o "$RUNNER_TEMP/write" ./internal/testing/generated_project/tools/write
+
+            - name: Wait for the Linux package
+              continue-on-error: true
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  JOB_WAIT_SECONDS: 600
+              run: bash .github/scripts/wait-for-job.sh "build-other (linux-x64, linux/amd64)"
+
+            - uses: actions/download-artifact@v4
+              id: package-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  name: platform-linux-x64
+                  path: ${{ runner.temp }}
+
+            - name: Download the Linux package again, since the first try did not finish
+              if: steps.package-first.outcome != 'success'
+              continue-on-error: true
+              uses: actions/download-artifact@v4
+              timeout-minutes: 5
+              with:
+                  name: platform-linux-x64
+                  path: ${{ runner.temp }}
+
+            - name: Hold the cached runs to cold ones
+              id: walk
+              run: |
+                  tar -xf "$RUNNER_TEMP/platform-linux-x64.tar" -C "$RUNNER_TEMP" || echo "no Linux package came"
+                  mkdir "$RUNNER_TEMP/walked"
+                  bash .github/scripts/cached-walk.sh walk "${{ needs.plan.outputs.version }}" \
+                      "$RUNNER_TEMP/dist/cohere-linux-x64/bin/cohere" "$RUNNER_TEMP/proof" "$RUNNER_TEMP/write" \
+                      "$RUNNER_TEMP/walked"
+
+            # The verdict first: a runner lost during the upload after it would otherwise leave none, and a release the
+            # walk had failed would publish.
+            - name: A cached run differed
+              if: ${{ failure() && steps.walk.outputs.verdict == 'Differs' }}
+              run: echo "publish reads this step's name and refuses the release"
+
+            # What a person needs to run a difference again. Its loss costs only that.
+            - name: Keep what a difference needs to be run again
+              if: ${{ failure() && steps.walk.outputs.verdict == 'Differs' }}
+              continue-on-error: true
+              timeout-minutes: 5
+              uses: actions/upload-artifact@v4
+              with:
+                  name: cached-walk-differences
+                  path: |
+                      ${{ runner.temp }}/walked/walk/steps.jsonl
+                      ${{ runner.temp }}/walked/walk/differences
+                  include-hidden-files: true
+
+            - name: Every cached run agreed
+              if: steps.walk.outputs.verdict == 'Agrees'
+              run: echo "publish reads this step's name and goes on"
+
     publish:
         # After every proof, so a package one of them refused is never on the registry.
         needs: [plan, assemble, attestations, arm64-proven, darwin-x64, windows, windows-tests, clean-machine]
@@ -2013,11 +2127,12 @@ jobs:
         # at 10 minutes a round for three rounds, and the rest of the job takes a few, so the ceiling sits above all
         # of them rather than cutting a wait short.
         timeout-minutes: 75
-        # id-token for trusted publishing and npm's provenance, which sign with this run's identity. The tag, the
-        # GitHub release and the installs are release-page's.
+        # id-token for trusted publishing and npm's provenance, which sign with this run's identity, and actions to read
+        # how the cached walk ended. The tag, the GitHub release and the installs are release-page's.
         permissions:
             contents: read
             id-token: write
+            actions: read
 
         steps:
             # The wait for npm's source and nothing else, before the downloads, since a checkout cleans the directory
@@ -2044,6 +2159,12 @@ jobs:
                       .github/scripts
                       internal/release/npm_registry
                       internal/release/tools/wait_for_npm
+
+            # Before anything is downloaded, since a release whose cached runs differ from its cold ones goes no further.
+            - name: Refuse a release whose cached runs differ
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: bash .github/scripts/cached-walk.sh hold "${{ needs.plan.outputs.version }}"
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
