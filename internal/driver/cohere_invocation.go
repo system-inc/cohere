@@ -124,10 +124,10 @@ type cohereInvocation struct {
 	// `--verbose` and in `--json`; empty when the run cache served it, every cache is off, or no language asked
 	// (#1rckjwz).
 	runCacheRefused string
-	// runCacheClock is when the run began reading its inputs, the time a recording's inputs must not have changed
-	// since. Set by startRunCacheClock.
-	runCacheClock time.Time
-	// runCacheClockUnstamped is why runCacheClock is the process's clock rather than a filesystem stamp, empty when it
+	// runCacheStart is when the run began reading its inputs, the time a recording's inputs must not have changed
+	// since, with the folders its project was under then. Set by startRunCacheClock.
+	runCacheStart program.RunStart
+	// runCacheClockUnstamped is why its clock is the process's clock rather than a filesystem stamp, empty when it
 	// is a stamp. A run whose clock is not a stamp is never recorded (see runCacheSession.record).
 	runCacheClockUnstamped string
 	// runCacheCheckStats is what the run cache's check statted this run, nil when no check ran. A pack opened after

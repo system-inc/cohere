@@ -209,7 +209,7 @@ func TestNothingIsKeptOfAPathThatLedElsewhere(test *testing.T) {
 				test.Errorf("with the folders holding inputs, the record is refused: %t (%v)", isRefused, heldError)
 			}
 			_, recordError := RecordRunCacheWithin([]string{}, "key", []string{input}, nil, nil, nil, nil, 0,
-				readSince, nil)
+				RunStart{Clock: readSince}, nil)
 			switch {
 			case moved.moved == "" && recordError != nil:
 				test.Errorf("a run whose path leads where it did is not recorded: %v", recordError)
@@ -296,7 +296,7 @@ func TestAPathThatLeadsNowhereIsTakenAsPlaced(test *testing.T) {
 	tree := newRepointedTree(test)
 	tree.link(test, "round/first", "second")
 	tree.link(test, "round/second", "first")
-	since := tree.clock(test).UnixNano()
+	since := RunStart{Clock: tree.clock(test)}
 	for _, name := range []string{"round/first/index.ts", "gone/index.ts"} {
 		if placed := stepsPlacedSince([]string{tree.path(name)}, since, nil); placed[0] == "" {
 			test.Errorf("%s is taken as leading where it did", name)
@@ -320,11 +320,14 @@ func TestAStepAtTheClockIsTakenAsPlaced(test *testing.T) {
 		nanoseconds, _ := changeTimeAndInode(path, information)
 		changed = append(changed, nanoseconds)
 	}
-	if placed := stepsPlacedSince([]string{link}, slices.Min(changed), nil); placed[0] == "" {
+	at := func(nanoseconds int64) string {
+		return stepsPlacedSince([]string{link}, RunStart{Clock: time.Unix(0, nanoseconds)}, nil)[0]
+	}
+	if at(slices.Min(changed)) == "" {
 		test.Error("a link made at the clock is taken as there before it")
 	}
-	if placed := stepsPlacedSince([]string{link}, slices.Max(changed)+1, nil); placed[0] != "" {
-		test.Errorf("a link made before the clock is answered %q", placed[0])
+	if placed := at(slices.Max(changed) + 1); placed != "" {
+		test.Errorf("a link made before the clock is answered %q", placed)
 	}
 }
 
@@ -341,7 +344,7 @@ func TestEachPathIsAnsweredForItself(test *testing.T) {
 		paths[index] = tree.path(name + "/scope")
 	}
 	tree.link(test, "common", "versions/one")
-	since := tree.clock(test).UnixNano()
+	since := RunStart{Clock: tree.clock(test)}
 	for index := 0; index < count; index += 3 {
 		tree.link(test, fmt.Sprintf("links/%02d", index), "../versions/two")
 	}
@@ -356,5 +359,171 @@ func TestEachPathIsAnsweredForItself(test *testing.T) {
 	}
 	if placed := stepsPlacedSince(nil, since, nil); len(placed) != 0 {
 		test.Errorf("no paths are answered %q", placed)
+	}
+}
+
+// Folders above a project gain things all day: a landing's tests each make one in a folder where something else is
+// written too. A run under them is recorded, and one whose folder is another by the end is still refused, whatever that
+// one gains. Before a run knew what its folders were as it began, every one here was refused (#d8er4m1).
+func TestABusyFolderIsToldFromOnePutThere(test *testing.T) {
+	test.Parallel()
+	const input = "work/temporary/one/project/index.ts"
+	isBusy := func(test *testing.T, tree repointedTree) {
+		tree.write(test, "work/beside.txt", "beside\n")
+		tree.write(test, "work/temporary/another/file.ts", "export const another = 1;\n")
+	}
+	swap := func(test *testing.T, tree repointedTree) {
+		tree.move(test, "work/temporary", "work/gone")
+		tree.move(test, "work/waiting", "work/temporary")
+	}
+	awayAndBack := func(test *testing.T, tree repointedTree) {
+		tree.move(test, "work/temporary", "work/gone")
+		tree.move(test, "work/gone", "work/temporary")
+	}
+	both := func(first, second func(*testing.T, repointedTree)) func(*testing.T, repointedTree) {
+		return func(test *testing.T, tree repointedTree) {
+			first(test, tree)
+			second(test, tree)
+		}
+	}
+	for name, row := range map[string]struct {
+		during func(test *testing.T, tree repointedTree)
+		moved  string
+	}{
+		"nothing moves": {func(*testing.T, repointedTree) {
+			// The run reads and leaves everything alone.
+		}, ""},
+		"both folders gain":                  {isBusy, ""},
+		"the project's folder is swapped":    {swap, "work/temporary"},
+		"it is swapped, and both gain after": {both(swap, isBusy), "work/temporary"},
+		"both gain, and it is swapped after": {both(isBusy, swap), "work/temporary"},
+		"it is moved away and back":          {awayAndBack, "work/temporary"},
+		"both gain, and it is moved away and back after": {both(isBusy, func(test *testing.T, tree repointedTree) {
+			// Past the tick the gain was stamped in, on a file system that stamps by ticks.
+			time.Sleep(20 * time.Millisecond)
+			awayAndBack(test, tree)
+		}), "work/temporary"},
+		"a folder unknown at the start gains under one that does": {func(test *testing.T, tree repointedTree) {
+			tree.write(test, "outside/beside.txt", "beside\n")
+			tree.write(test, "outside/library/late.ts", "export const late = 1;\n")
+		}, "outside/library"},
+		// A move nothing tells: the folder is the one that was there, and what it gained hides its move.
+		"it is moved away and back, and then gains": {func(test *testing.T, tree repointedTree) {
+			awayAndBack(test, tree)
+			// Past the tick the move was stamped in, on a file system that stamps by ticks.
+			time.Sleep(20 * time.Millisecond)
+			isBusy(test, tree)
+		}, ""},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			tree := newRepointedTree(test)
+			tree.write(test, input, "export const index = 1;\n")
+			tree.write(test, "work/waiting/one/project/index.ts", "export const index = 2;\n")
+			tree.write(test, "outside/library/folder/library.ts", "export const library = 1;\n")
+			start := NewRunStart(tree.clock(test), tree.path("work/temporary/one/project"))
+			row.during(test, tree)
+			_, recordError := RecordRunCacheWithin([]string{}, "key",
+				[]string{tree.path(input), tree.path("outside/library/folder/library.ts")}, nil, nil, nil, nil, 0,
+				start, nil)
+			switch {
+			case row.moved == "" && recordError != nil:
+				test.Errorf("a run whose folders are the ones it began under is not recorded: %v", recordError)
+			case row.moved != "" && (recordError == nil ||
+				!strings.Contains(recordError.Error(), tree.path(row.moved)+" was put there")):
+				test.Errorf("the record is wanted refused for %s, and it is %v", row.moved, recordError)
+			}
+		})
+	}
+}
+
+// The folders a run begins under are found by where they really are, since a step is named so, whether or not the
+// project is reached through a link.
+func TestARunsFoldersAreThoseItsProjectIsReallyIn(test *testing.T) {
+	test.Parallel()
+	tree := newRepointedTree(test)
+	tree.link(test, "shared/current", "../versions/one")
+	// Before any of the folders was made, as a folder's times may be when it gained something as the run began.
+	clock := time.Unix(1, 0)
+	direct := NewRunStart(clock, tree.path("versions/one/scope"))
+	linked := NewRunStart(clock, tree.path("shared/current/scope"))
+	for _, name := range []string{"versions", "versions/one", "versions/one/scope"} {
+		if _, isKept := direct.folders[tree.path(name)]; !isKept {
+			test.Errorf("%s isn't among the folders of a project in it: %v", name, direct.folders)
+		}
+	}
+	for path, identity := range direct.folders {
+		if linked.folders[path] != identity {
+			test.Errorf("reached through a link, %s is %v, want %v", path, linked.folders[path], identity)
+		}
+	}
+	if _, isKept := linked.folders[tree.path("shared/current")]; isKept {
+		test.Error("a link is kept as a folder")
+	}
+}
+
+// Which folder is at a path is its inode on its device. A folder on another device has the inode of the one it hides
+// whenever both are the top of their file systems, and one nobody noted, or whose inode the system doesn't give, is not
+// known to be any.
+func TestAFolderIsKnownByItsInodeOnItsDevice(test *testing.T) {
+	test.Parallel()
+	tree := newRepointedTree(test)
+	tree.write(test, "work/index.ts", "export const index = 1;\n")
+	path := tree.path("work")
+	information, statError := os.Lstat(path)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	changed, inode := changeTimeAndInode(path, information)
+	identity := folderIdentityOf(information, inode)
+	stat, isGiven := identityFromInformation(information)
+	if isGiven && (stat.device == 0 || stat.device != identity.device) {
+		test.Errorf("a folder on device %d is noted on %d", stat.device, identity.device)
+	}
+	for name, row := range map[string]struct {
+		folders map[string]folderIdentity
+		inode   uint64
+		holding uint64
+		is      bool
+	}{
+		"the folder it was": {map[string]folderIdentity{path: identity}, inode, identity.device, true},
+		// It may be of a file system mounted since, with the device number of one that left.
+		"the top of a mounted file system": {
+			map[string]folderIdentity{path: identity}, inode, identity.device + 1, false,
+		},
+		"another inode": {map[string]folderIdentity{
+			path: {device: identity.device, inode: inode + 1},
+		}, inode, identity.device, false},
+		"another device": {map[string]folderIdentity{
+			path: {device: identity.device + 1, inode: inode},
+		}, inode, identity.device, false},
+		"nobody noted it": {map[string]folderIdentity{}, inode, identity.device, false},
+		"no inode at either end": {
+			map[string]folderIdentity{path: {device: identity.device}}, 0, identity.device, false,
+		},
+	} {
+		start := RunStart{folders: row.folders}
+		if is := start.onlyGained(path, information, changed, row.inode, row.holding); is != row.is {
+			test.Errorf("%s: taken as the one that was there: %t", name, is)
+		}
+	}
+}
+
+// A link is never the folder that was there, though a file system may give one made where a folder was deleted the
+// folder's own inode, and what it leads to can have been there all along.
+func TestALinkWithAFoldersInodeIsNotThatFolder(test *testing.T) {
+	test.Parallel()
+	tree := newRepointedTree(test)
+	tree.link(test, "current", "versions/one")
+	path := tree.path("current")
+	information, statError := os.Lstat(path)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	_, inode := changeTimeAndInode(path, information)
+	identity := folderIdentityOf(information, inode)
+	start := RunStart{folders: map[string]folderIdentity{path: identity}}
+	if start.onlyGained(path, information, information.ModTime().UnixNano(), inode, identity.device) {
+		test.Error("a link is taken as the folder that was there")
 	}
 }

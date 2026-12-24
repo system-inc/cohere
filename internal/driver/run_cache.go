@@ -432,7 +432,7 @@ func beginRunCacheSession(
 		anchor:          anchor,
 		recorder:        program.NewInputRecorder(),
 		// See startRunCacheClock: before discovery reads anything, after the cache directory exists.
-		readSince:      invocation.runCacheClock,
+		start:          invocation.runCacheStart,
 		clockUnstamped: invocation.runCacheClockUnstamped,
 	}
 	if profiled {
@@ -496,7 +496,7 @@ func startRunCacheClock(
 	if locateError == nil && !invocation.cacheOff && !answersOnly(given) {
 		prepareNestedCacheDirectories(invocation, runWriteRepositoryRoot(invocation, location))
 	}
-	invocation.runCacheClock = time.Now()
+	invocation.runCacheStart = program.RunStart{Clock: time.Now()}
 	if !eligible {
 		return
 	}
@@ -511,7 +511,7 @@ func startRunCacheClock(
 		invocation.runCacheClockUnstamped = filesystemClockError.Error()
 		return
 	}
-	invocation.runCacheClock = stamp
+	invocation.runCacheStart = program.NewRunStart(stamp, location.Root)
 }
 
 // prepareCacheDirectory creates the project's cache directory before anything is read or recorded, and

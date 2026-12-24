@@ -67,7 +67,7 @@ func TestRecordRunCacheWithinKeepsNoDirectoryOutsideTheRoots(test *testing.T) {
 	tree := newWithinTree(test)
 	files := []string{tree.source, tree.staticcheckConfiguration, tree.gitIndex}
 	within, withinError := program.RecordRunCacheWithin([]string{tree.root}, "key", files, []string{tree.listed},
-		nil, nil, nil, 0, time.Time{}, nil)
+		nil, nil, nil, 0, program.RunStart{}, nil)
 	if withinError != nil {
 		test.Fatal(withinError)
 	}
@@ -123,7 +123,7 @@ func TestARecordHoldsEveryListingToTheClock(test *testing.T) {
 		"one the build only asked of": {files: []string{tree.listed}, probed: []string{tree.listed}, isRecorded: true},
 	} {
 		_, recordError := program.RecordRunCacheWithin(row.roots, "key", append(row.files, tree.source), row.listed,
-			nil, row.probed, nil, 0, readSince, nil)
+			nil, row.probed, nil, 0, program.RunStart{Clock: readSince}, nil)
 		if row.isRecorded != (recordError == nil) ||
 			recordError != nil && !strings.Contains(recordError.Error(), tree.listed) {
 			test.Errorf("%s: recorded is wanted %t, and it is %v", name, row.isRecorded, recordError)

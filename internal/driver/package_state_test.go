@@ -21,7 +21,7 @@ type packageState struct {
 	streams                    *runStreams
 	runCache                   *runCacheSession
 	runCacheRefused            string
-	runCacheClock              time.Time
+	runCacheStart              program.RunStart
 	runCacheClockUnstamped     string
 	runCacheCheckStats         *program.StatSnapshot
 	pendingTypes               *programCaches
@@ -92,7 +92,7 @@ func capturePackageState() packageState {
 		streams:                    testInvocation.streams,
 		runCache:                   testInvocation.runCache,
 		runCacheRefused:            testInvocation.runCacheRefused,
-		runCacheClock:              testInvocation.runCacheClock,
+		runCacheStart:              testInvocation.runCacheStart,
 		runCacheClockUnstamped:     testInvocation.runCacheClockUnstamped,
 		runCacheCheckStats:         testInvocation.runCacheCheckStats,
 		pendingTypes:               testInvocation.pendingTypes,
@@ -151,7 +151,7 @@ func (state packageState) restore() {
 	testInvocation.streams = state.streams
 	testInvocation.runCache = state.runCache
 	testInvocation.runCacheRefused = state.runCacheRefused
-	testInvocation.runCacheClock = state.runCacheClock
+	testInvocation.runCacheStart = state.runCacheStart
 	testInvocation.runCacheClockUnstamped = state.runCacheClockUnstamped
 	testInvocation.runCacheCheckStats = state.runCacheCheckStats
 	testInvocation.pendingTypes = state.pendingTypes
