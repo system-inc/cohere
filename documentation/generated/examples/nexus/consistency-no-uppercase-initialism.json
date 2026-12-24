@@ -24,8 +24,10 @@
         "uppercaseInitialism",
         "uppercaseInitialismFileName",
         "uppercaseInitialismFileNameUnspelled",
+        "uppercaseInitialismGlobal",
         "uppercaseInitialismKind",
         "uppercaseInitialismKindUnspelled",
+        "uppercaseInitialismTaken",
         "uppercaseInitialismUnspelled"
     ],
     "assertsFix": true

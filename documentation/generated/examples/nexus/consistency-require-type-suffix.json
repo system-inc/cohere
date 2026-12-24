@@ -22,7 +22,15 @@
         "externalAfterRoleWord",
         "noConstEnumSuffix",
         "noImplementationSuffix",
+        "noImplementationSuffixGlobal",
+        "noImplementationSuffixTaken",
         "noInterfaceSuffix",
-        "noTypeAliasSuffix"
+        "noInterfaceSuffixGlobal",
+        "noInterfaceSuffixOthersInUse",
+        "noInterfaceSuffixTaken",
+        "noTypeAliasSuffix",
+        "noTypeAliasSuffixGlobal",
+        "noTypeAliasSuffixOthersInUse",
+        "noTypeAliasSuffixTaken"
     ]
 }

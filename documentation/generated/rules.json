@@ -9176,7 +9176,12 @@
             "origin": "own",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["interfacePrefix"],
+            "messageIds": [
+                "interfacePrefix",
+                "interfacePrefixGlobal",
+                "interfacePrefixTaken",
+                "interfacePrefixUnspelled"
+            ],
             "sets": [
                 {
                     "set": "cohere:next",
@@ -9777,8 +9782,10 @@
                 "uppercaseInitialism",
                 "uppercaseInitialismFileName",
                 "uppercaseInitialismFileNameUnspelled",
+                "uppercaseInitialismGlobal",
                 "uppercaseInitialismKind",
                 "uppercaseInitialismKindUnspelled",
+                "uppercaseInitialismTaken",
                 "uppercaseInitialismUnspelled"
             ],
             "fixKind": "fix",
@@ -10513,8 +10520,16 @@
                 "externalAfterRoleWord",
                 "noConstEnumSuffix",
                 "noImplementationSuffix",
+                "noImplementationSuffixGlobal",
+                "noImplementationSuffixTaken",
                 "noInterfaceSuffix",
-                "noTypeAliasSuffix"
+                "noInterfaceSuffixGlobal",
+                "noInterfaceSuffixOthersInUse",
+                "noInterfaceSuffixTaken",
+                "noTypeAliasSuffix",
+                "noTypeAliasSuffixGlobal",
+                "noTypeAliasSuffixOthersInUse",
+                "noTypeAliasSuffixTaken"
             ],
             "sets": [
                 {

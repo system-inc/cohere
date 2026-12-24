@@ -18,5 +18,10 @@
         "file": "/repository/source/Order.ts",
         "source": "export class Order {}\n"
     },
-    "assertedMessageIds": ["interfacePrefix"]
+    "assertedMessageIds": [
+        "interfacePrefix",
+        "interfacePrefixGlobal",
+        "interfacePrefixTaken",
+        "interfacePrefixUnspelled"
+    ]
 }
