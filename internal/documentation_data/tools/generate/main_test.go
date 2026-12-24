@@ -41,6 +41,7 @@ func moduleCopy(test *testing.T) string {
 		"internal/documentation_data/SwiftPortVerdicts.json",
 		"swift_language/Rules.json",
 		"CHANGELOG.md",
+		"documentation/changelog/2026-11/05-bbp9r1k.md",
 		paths.RuleNamesPath,
 	} {
 		copyFile(relative)

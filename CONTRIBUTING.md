@@ -676,20 +676,25 @@ From 1.0.0, what each part means, as Kirk set it:
   options changed, a setting like an ignore pattern changed. A project takes that by taking the minor.
 - **Patch** can only relax or fix: a rule turned off, a severity lowered, a bug fixed.
 
-`CHANGELOG.md` has one section per series, `## 0.2`. It holds the `Built with go1.N.P.` line, the newest patch
-go.dev/dl lists for the minor `go.mod` names (#v68jygt), and what changed in cohere outside the rule sets, which
-each pull request writes as it lands. The release installs exactly that Go, and its plan job refuses a section
+A pull request that changes what cohere does says so in a file of its own, in `documentation/changelog`: a folder for the
+month and a file named for the day and the task, `2026-12/24-9en2kz6.md`, holding a paragraph or two for the person who
+runs cohere, with no heading. Two changes made at once are two files, so they never conflict, and no file grows with each
+change (#9en2kz6). A release's notes list the entries that the release before it doesn't hold. The documentation check
+refuses an entry by another name, and one written in `CHANGELOG.md`.
+
+`CHANGELOG.md` has one section per series, `## 0.2`, which holds the `Built with go1.N.P.` line alone, the newest patch
+go.dev/dl lists for the minor `go.mod` names (#v68jygt). The release installs exactly that Go, and its plan job refuses a section
 that names none, names two, or names an older patch. A released cohere lists Go packages in process only for a
 user whose `go` is that exact patch, so the newest is the one most users match.
 
 The rule sets are where most of a release's visible change lives, and they can be read exactly, so each
-release's GitHub notes list them, generated at the cut against the release before:
+release's GitHub notes list what changed in them too, generated at the cut against the release before:
 
 ```sh
 go run ./internal/release/tools/changelog --version 0.2.393 --previous 0.2.375
 ```
 
-That diffs every set between the tag `v0.2.375` and `HEAD` and prints one heading per changed set, listing each
+That prints the entries added between the tag `v0.2.375` and `HEAD`, then diffs every set between them and prints one heading per changed set, listing each
 rule turned on or off, each severity and option change, and each other setting that moved. Each release is tagged
 `v<version>`, which is what the next one diffs against.
 

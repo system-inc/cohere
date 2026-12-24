@@ -157,11 +157,13 @@ func TestRenderNamesEverySetThatChanged(test *testing.T) {
 	if diffError != nil {
 		test.Fatal(diffError)
 	}
-	section, renderError := Render("1.1.0", "2026-10-03", changed, nil)
+	entries := []string{"One change (#aaaaaaa).", "Another (#bbbbbbb)."}
+	section, renderError := Render("1.1.0", "2026-10-03", entries, changed, nil)
 	if renderError != nil {
 		test.Fatal(renderError)
 	}
-	want := "## 1.1.0 (2026-10-03)\n\n### `cohere:typescript`\n\n- On: `c (error)`\n"
+	want := "## 1.1.0 (2026-10-03)\n\nOne change (#aaaaaaa).\n\nAnother (#bbbbbbb).\n\n" +
+		"### `cohere:typescript`\n\n- On: `c (error)`\n"
 	if section != want || bump != Minor {
 		test.Fatalf("rendered (bump %s):\n%s\nwant:\n%s", bump, section, want)
 	}
@@ -225,12 +227,12 @@ func TestDiffSetComparesValuesByWhatTheyDecodeTo(test *testing.T) {
 // turning no rules on.
 func TestRenderRefusesAFirstReleaseSetItCannotRead(test *testing.T) {
 	test.Parallel()
-	section, renderError := Render("0.1.0", "2026-11-05", nil, map[string][]byte{"broken": []byte(`{"rules":`)})
+	section, renderError := Render("0.1.0", "2026-11-05", nil, nil, map[string][]byte{"broken": []byte(`{"rules":`)})
 	if renderError == nil || !strings.Contains(renderError.Error(), "cohere:broken") {
 		test.Fatalf("rendered %q with error %v, want the broken set refused by name", section, renderError)
 	}
 	first := map[string][]byte{"base": []byte(`{"rules":{"a":"error","b":"off"}}`)}
-	section, renderError = Render("0.1.0", "2026-11-05", nil, first)
+	section, renderError = Render("0.1.0", "2026-11-05", nil, nil, first)
 	if renderError != nil {
 		test.Fatal(renderError)
 	}
