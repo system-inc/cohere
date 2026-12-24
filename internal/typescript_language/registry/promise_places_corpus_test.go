@@ -16,7 +16,8 @@ import (
 // report nothing it didn't by itself. Each rule has the row's options where the row is its own, and none otherwise.
 func TestNoPlaceOfUpstreamsRowsLosesItsLastFinding(test *testing.T) {
 	test.Parallel()
-	const promises, voids = "no-misused-promises", "strict-void-return"
+	const promises = "no-misused-promises"
+	const voids = "strict-void-return"
 	corpusAt := slices.IndexFunc(eslintCorpora, func(corpus eslintCorpus) bool {
 		return corpus.prefix == "@typescript-eslint/"
 	})
