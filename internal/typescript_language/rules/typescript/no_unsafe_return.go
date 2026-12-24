@@ -53,6 +53,20 @@ import (
 // and the rule stays silent on a real finding. Upstream asks for the contextual type instead for a
 // function expression and an arrow, and falls back to the node's own type when there is none.
 //
+// # A promise of unchecked data, with `async` or without it
+//
+//	invalid: function load(reply: Response): Promise<Person> { return reply.json(); }
+//	valid:   function load(reply: Response): Promise<unknown> { return reply.json(); }
+//	valid:   function load(reply: Response) { return reply.json(); }
+//
+// Upstream reports the first only where it is `async`, and otherwise leaves the `any` to whoever awaits
+// it. They are told they have a Person, so nobody hears of it. The rule departs from upstream there and
+// reports both (#yc7pnyb), where a type is promised by the function's annotation or by the place it is
+// handed to (unsafeReturnPromisedType). The words go further than upstream's for both, since the mend is
+// to check the data, or to be given the check (unsafeReturnPromiseAdvice), and dropping `async` or adding
+// it changes nothing. Where a callback inside the
+// returned chain is reported for the same `any`, the return is quiet (unsafeReturnChain).
+//
 // # The `this` branch, and why no fixture in this package can produce its id
 //
 // Upstream runs this rule's whole corpus under `tsconfig.noImplicitThis.json`, and our harness pins
@@ -65,7 +79,8 @@ import (
 // # Cost
 //
 // Two anchors. A return statement with no argument returns immediately, and a concise arrow body is
-// a single kind test on the parent, so the checker is asked only where there is a value to judge.
+// a single kind test on the parent, so the checker is asked only where there is a value to judge. What
+// is promised is asked only of a `Promise<any>`, and the callbacks only where a type is.
 var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unsafe-return",
 
@@ -109,18 +124,32 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 	if ruleContext.TypeChecker == nil {
 		return
 	}
+	chain := &unsafeReturnChain{ruleContext: ruleContext, program: ruleContext.Program, readFor: returnNode}
+	if message, isUnsafe := judgeUnsafeReturn(ruleContext, returnNode, chain); isUnsafe {
+		ruleContext.ReportNode(reportingNode, message)
+	}
+}
 
+// judgeUnsafeReturn is what the rule says of returning returnNode, and whether it says anything. chain reads where a
+// returned promise came from, and is the one the return around it is read by where returnNode is a callback's.
+//
+// Mutates: chain follows the constants returnNode is made of
+func judgeUnsafeReturn(
+	ruleContext rule.Context,
+	returnNode *ast.Node,
+	chain *unsafeReturnChain,
+) (rule.Message, bool) {
 	functionNode := type_checking.GetParentFunctionNode(returnNode)
 	if functionNode == nil {
 		// Upstream marks this unreachable with an istanbul directive. Kept as a guard rather than
 		// a panic, because our parser recovers from broken source and can hand back a return
 		// outside any function.
-		return
+		return rule.Message{}, false
 	}
 
 	returnNodeType := ruleContext.TypeChecker.GetTypeAtLocation(returnNode)
 	if returnNodeType == nil {
-		return
+		return rule.Message{}, false
 	}
 	anyType := type_checking.DiscriminateAnyType(
 		returnNodeType,
@@ -132,7 +161,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 
 	functionType := unsafeReturnFunctionType(ruleContext, functionNode)
 	if functionType == nil {
-		return
+		return rule.Message{}, false
 	}
 	// Upstream uses `tsutils.getCallSignaturesOfType`, which flattens a union and an intersection.
 	// The shelf's `GetCallSignatures` does not, and the difference is not academic: an arrow passed
@@ -155,7 +184,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 			if returnNodeType == signatureReturnType ||
 				type_checking.IsTypeFlagSet(signatureReturnType,
 					checker.TypeFlagsAny|checker.TypeFlagsUnknown) {
-				return
+				return rule.Message{}, false
 			}
 			if !isAsync {
 				continue
@@ -168,7 +197,7 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 				(awaitedSignatureReturnType != nil &&
 					type_checking.IsTypeFlagSet(awaitedSignatureReturnType,
 						checker.TypeFlagsAny|checker.TypeFlagsUnknown)) {
-				return
+				return rule.Message{}, false
 			}
 		}
 	}
@@ -183,23 +212,28 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 			}
 			if anyType == type_checking.DiscriminatedAnyTypeAny &&
 				type_checking.IsTypeUnknownType(functionReturnType) {
-				return
+				return rule.Message{}, false
 			}
 			if anyType == type_checking.DiscriminatedAnyTypeAnyArray &&
 				type_checking.IsTypeUnknownArrayType(functionReturnType, ruleContext.TypeChecker) {
-				return
+				return rule.Message{}, false
 			}
 			awaitedType := checker.CheckerGetAwaitedType(ruleContext.TypeChecker, functionReturnType)
 			if awaitedType != nil && anyType == type_checking.DiscriminatedAnyTypePromiseAny &&
 				type_checking.IsTypeUnknownType(awaitedType) {
-				return
+				return rule.Message{}, false
 			}
 		}
 
-		// A `Promise<any>` returned from a synchronous function is not an unsafe return: the
-		// promise is the value, and the `any` inside it is somebody else's problem at the await.
-		if anyType == type_checking.DiscriminatedAnyTypePromiseAny && !isAsync {
-			return
+		// Upstream lets every `Promise<any>` out of a function that isn't async, since the promise is the
+		// value, and leaves the `any` to whoever awaits it. Where the function promises a type, whoever
+		// awaits it is told they have that type, so nobody would hear of it (#yc7pnyb).
+		var promisedType *checker.Type
+		if anyType == type_checking.DiscriminatedAnyTypePromiseAny {
+			promisedType = unsafeReturnPromisedType(ruleContext, functionNode, callSignatures)
+			if !isAsync && (promisedType == nil || chain.isSaidInCallback(returnNode)) {
+				return rule.Message{}, false
+			}
 		}
 
 		messageId := "unsafeReturn"
@@ -216,9 +250,14 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 			}
 		}
 
-		ruleContext.ReportNode(reportingNode, unsafeReturnMessageFor(messageId,
-			unsafeReturnTypeText(anyType, constrainedReturnNodeType)))
-		return
+		message := unsafeReturnMessageFor(messageId, unsafeReturnTypeText(anyType, constrainedReturnNodeType))
+		if promisedType != nil {
+			fromTheStart := &unsafeReturnChain{
+				ruleContext: ruleContext, program: ruleContext.Program, readFor: returnNode,
+			}
+			message.Description += unsafeReturnPromiseAdvice(ruleContext, fromTheStart, promisedType)
+		}
+		return message, true
 	}
 
 	// The value is not itself `any`, so the remaining question is whether it carries one in a
@@ -233,22 +272,22 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 	// report inputs upstream is silent on.
 	directSignatures := type_checking.GetCallSignatures(ruleContext.TypeChecker, functionType)
 	if len(directSignatures) == 0 {
-		return
+		return rule.Message{}, false
 	}
 	functionReturnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, directSignatures[0])
 	if functionReturnType == nil {
-		return
+		return rule.Message{}, false
 	}
 	receiver, sender, unsafe := type_checking.IsUnsafeAssignment(returnNodeType, functionReturnType,
 		ruleContext.TypeChecker, returnNode)
 	if !unsafe {
-		return
+		return rule.Message{}, false
 	}
-	ruleContext.ReportNode(reportingNode, rule.Message{
+	return rule.Message{
 		Id: "unsafeReturnAssignment",
 		Description: "Unsafe return of type `" + ruleContext.TypeChecker.TypeToString(sender) +
 			"` from function with return type `" + ruleContext.TypeChecker.TypeToString(receiver) + "`.",
-	})
+	}, true
 }
 
 // unsafeReturnFunctionType answers the type whose call signatures describe what this function
