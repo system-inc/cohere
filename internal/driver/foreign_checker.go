@@ -10,6 +10,9 @@ import (
 // testCheckersVariable is the instrument testCheckerCount reads.
 const testCheckersVariable = "COHERE_TEST_CHECKERS"
 
+// testForeignCheckersVariable has a run walk every file on a checker other than its own (program.walkQueue).
+const testForeignCheckersVariable = "COHERE_TEST_FOREIGN_CHECKERS"
+
 // testCheckerCount is how many checkers the run's graphs are built with under the COHERE_TEST_CHECKERS instrument,
 // read from the run's own environment, and zero, the build's default of one per core, without it or for a value that
 // is no count. The foreign checker test compares one checker against several, which a process's `GOMAXPROCS` decided
@@ -50,6 +53,6 @@ func reportForeignCheckers(invocation *cohereInvocation, graph *program.Graph, w
 //
 // Mutates: graph its walks do as the test asks
 func setTestInstruments(invocation *cohereInvocation, graph *program.Graph) {
-	graph.WalkOnForeignCheckers = invocation.environmentValue("COHERE_TEST_FOREIGN_CHECKERS") != ""
+	graph.WalkOnForeignCheckers = invocation.environmentValue(testForeignCheckersVariable) != ""
 	graph.CheckerCrashesOn = invocation.environmentValue(testCheckerCrashVariable)
 }

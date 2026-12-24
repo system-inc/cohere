@@ -145,9 +145,8 @@ type runGaps struct {
 	// file, rule and pattern.
 	PatternTimeouts []patternTimeout `json:"patternTimeouts,omitempty"`
 	// RulesStopped is each rule cohere stopped on a file when its types ran out (rule.ErrorTypesRanOut), whose verdict
-	// there is missing, sorted by file and rule. A gap that makes the run incomplete and doesn't fail it: whether
-	// TypeScript's checker gives up on a type can rest on which checker is asked, and so on how many there are, until
-	// a stopped rule is asked again on one that has checked the project in order (#yrws4jw).
+	// there is missing, sorted by file and rule. It fails the run, as a crash does: the rule was asked again on a
+	// checker that had checked the project in order (program.Graph.Walk), so it is stopped on any machine (#yrws4jw).
 	RulesStopped []stoppedRule `json:"rulesStopped,omitempty"`
 	// TypesRanOut is each file, by its path from the root, that holds a type TypeScript's checker gave up on in a run
 	// that linted (nameTypesThatRanOut): a rule that read the type was answered `any`, so a finding may be missing. A

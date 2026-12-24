@@ -1651,7 +1651,7 @@
                                     "path": { "type": "string", "description": "The file it was stopped on." }
                                 }
                             },
-                            "description": "Each rule stopped on a file since a question of its own asked more of TypeScript's checker than it works out, sorted by file and rule. Its verdict on the file is missing, and the file's other rules ran. The run is incomplete, and doesn't fail for it. Absent when there are none."
+                            "description": "Each rule stopped on a file since a question of its own asked more of TypeScript's checker than it works out, sorted by file and rule. The rule was asked again on a checker that had checked the whole project in order, so it is stopped on any machine. Its verdict on the file is missing, and the file's other rules ran. It fails the run, as a crash does. Absent when there are none."
                         },
                         "typesRanOut": {
                             "type": "array",

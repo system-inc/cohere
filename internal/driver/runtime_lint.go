@@ -181,8 +181,10 @@ type runtimeLint struct {
 	options       *core.CompilerOptions
 	elapsed       time.Duration
 	unreadImports []program.UnresolvedDynamicImport
-	// typesRanOut is the files whose types its program's checkers gave up on (program.Graph.GaveUpIn).
-	typesRanOut []string
+	// typesRanOut is the files whose types the checkers that judged it gave up on (program.Graph.GaveUpIn), and
+	// judgedInOrderFor what a judgment in order took (program.Graph.JudgedInOrderFor).
+	typesRanOut      []string
+	judgedInOrderFor time.Duration
 }
 
 // lintRuntime walks the files runtime loads at run time in runtimeGraph, its program, with lint's rules, configured as
@@ -232,7 +234,8 @@ func lintRuntime(
 	}
 	if len(files) > 0 && len(request.rules) > 0 {
 		configureLintFrom(runtimeGraph, configuration, location.Root, invocation)
-		runtimeGraph.RuleSettingsFrom = graph
+		runtimeGraph.RuleSettingsFrom, runtimeGraph.ReportsTypes = graph, graph.ReportsTypes
+		runtimeGraph.WalkOnForeignCheckers = invocation.environmentValue(testForeignCheckersVariable) != ""
 		// This walk leaves out the rules that read other files, so in a file the project's own program walks with them
 		// (lintBaseShare) it judges a directive's names for the rules it ran and no more, and that walk judges the
 		// rest. In a file that walk never dispatches, no rule of its applying, this walk judges every verdict.
@@ -257,7 +260,8 @@ func lintRuntime(
 			return runtimeLint{}, fmt.Errorf("running rules under the %s runtime: %w", runtime.label(), walkError)
 		}
 		walked.result = result
-		walked.typesRanOut = runtimeGraph.GaveUpIn(callerContext)
+		walked.typesRanOut = runtimeGraph.Judge().GaveUpIn(callerContext)
+		walked.judgedInOrderFor = runtimeGraph.JudgedInOrderFor()
 	}
 	walked.elapsed = time.Since(walkStart)
 	return walked, nil
