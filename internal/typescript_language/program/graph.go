@@ -205,6 +205,11 @@ func (graph *Graph) LetGo() {
 	if graph.Program == nil {
 		return
 	}
+	// A type graph begun ahead (StartTypeGraph) reads the program on a goroutine of its own, where a panic ends the
+	// process: one being made is waited for, and one that hasn't started never will.
+	graph.typeGraphOnce.Do(func() {
+		// Nothing is made: nobody may ask for a fingerprint once the program is gone.
+	})
 	rule.LetGoOf(graph.Program)
 	graph.Program, graph.FusedCheck = nil, nil
 }

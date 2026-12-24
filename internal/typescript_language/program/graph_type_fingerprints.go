@@ -61,6 +61,12 @@ func (graph *Graph) typeGraph() *typeGraphParts {
 	return &graph.typeGraphParts
 }
 
+// StartTypeGraph begins the type graph on a goroutine of its own and returns at once. Whoever asks for a fingerprint
+// first waits for it, and so does LetGo, since it reads the program.
+func (graph *Graph) StartTypeGraph() {
+	go graph.typeGraph()
+}
+
 func (graph *Graph) computeTypeGraph() typeGraphParts {
 	allFiles := graph.Program.GetSourceFiles()
 	facts := graph.typeFactsInParallel(allFiles)

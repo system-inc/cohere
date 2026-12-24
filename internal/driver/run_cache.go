@@ -395,17 +395,13 @@ func beginRunCacheSession(
 	// Every input's stat is noted as it is checked, so a run that misses hands them to the content pack rather
 	// than statting each file again (#kdee854). See program.StatSnapshot.
 	invocation.runCacheCheckStats = program.NewStatSnapshot()
-	checked := stored.CheckNoting(key, invocation.runCacheCheckStats)
+	reused := newReusedSections(directory, identity, sections, anchor)
+	checked := stored.CheckNoting(key, invocation.runCacheCheckStats, reused.begin)
 	if checked == nil && !profiled {
 		release()
 		return nil, runCacheReplay{replayed: true, exitCode: replayRunCache(invocation, stored, anchor)}
 	}
-	var sectionsError error
-	if sections.Findings || sections.Shapes || sections.Types {
-		var reused *program.CacheTable
-		reused, sectionsError = program.ReadCacheTable(directory, identity, sections, anchor)
-		table.Findings, table.Shapes, table.Types = reused.Findings, reused.Shapes, reused.Types
-	}
+	sectionsError := reused.takeInto(table)
 	release()
 	for _, readError := range []error{readCacheTableError, sectionsError} {
 		if errors.Is(readError, program.ErrorCacheTableUnreadable) ||

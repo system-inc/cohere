@@ -56,7 +56,7 @@ func TestTheCheckedStatsAnswerAsTheDiskDoes(test *testing.T) {
 		test.Fatal(recordRunCacheError)
 	}
 	snapshot := NewStatSnapshot()
-	if checkNotingError := recorded.CheckNoting("key", snapshot); checkNotingError != nil {
+	if checkNotingError := recorded.CheckNoting("key", snapshot, nil); checkNotingError != nil {
 		test.Fatalf("an untouched tree missed: %v", checkNotingError)
 	}
 

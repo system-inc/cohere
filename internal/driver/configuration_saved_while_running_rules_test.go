@@ -134,10 +134,18 @@ type settingsMoved struct {
 	edited string
 }
 
+// librarySettingsReadAhead names the one of settingsThatMove a run reads beside the build (startNestedSettingsAhead).
+const librarySettingsReadAhead = "a library's own settings, naming their sets"
+
 // settingsThatMove is each such file, below the repository `project` is in.
 func settingsThatMove() map[string]settingsMoved {
 	oneLine := settings_fixture.CohereTypeScript(`{"rules":{"max-lines":["error",{"max":1}]}}`)
 	manyLines := settings_fixture.CohereTypeScript(`{"rules":{"max-lines":["error",{"max":9}]}}`)
+	// Settings that name their sets are read beside the build, where those that name none wait for the program.
+	named := func(lines int) string {
+		return settings_fixture.CohereTypeScript(
+			fmt.Sprintf(`{"extends":["cohere:typescript"],"rules":{"max-lines":["error",{"max":%d}]}}`, lines))
+	}
 	const capability = "export function defineCapability(): void {}\n"
 	const otherwise = "export function defineSomethingElse(): void {}\n"
 	const mapsNexus = `{"compilerOptions":{"paths":{"@nexus/*":["../nexus/*"]}}}`
@@ -152,6 +160,13 @@ func settingsThatMove() map[string]settingsMoved {
 		},
 		"a library's own settings": {
 			map[string]string{library + "Cohere.ts": oneLine}, library + "Cohere.ts", manyLines,
+		},
+		librarySettingsReadAhead: {
+			map[string]string{
+				// A run reads ahead what the .gitmodules at its own root declares.
+				"project/.gitmodules": "[submodule \"library\"]\n\tpath = source/library\n\turl = ../library\n",
+				library + "Cohere.ts": named(1),
+			}, library + "Cohere.ts", named(9),
 		},
 		"a tsconfig a library's extends": {map[string]string{
 			library + ".gitignore":    ".nuxt/\n",
@@ -202,7 +217,15 @@ func (moved settingsMoved) deleteIn(test *testing.T, root string) {
 // it printed. during is what happens once it has read its settings.
 func findingsPrinted(test *testing.T, root string, during func(), arguments ...string) (findings string, all string) {
 	test.Helper()
-	output, _ := runInProcessAs(test, inProcessRun{afterSettings: during}, filepath.Join(root, "project"), nil,
+	return findingsPrintedAs(test, inProcessRun{afterSettings: during}, root, arguments...)
+}
+
+// findingsPrintedAs is findingsPrinted of a run as run names.
+func findingsPrintedAs(
+	test *testing.T, run inProcessRun, root string, arguments ...string,
+) (findings string, all string) {
+	test.Helper()
+	output, _ := runInProcessAs(test, run, filepath.Join(root, "project"), nil,
 		append([]string{"--no-fix", "--no-format", "--json"}, arguments...)...)
 	var lines []string
 	for _, line := range strings.Split(output, "\n") {
@@ -242,6 +265,27 @@ func TestSettingsDeletedWhileARunIsGoingLeaveNoOldAnswers(test *testing.T) {
 			test.Parallel()
 			root := moved.write(test)
 			before, _ := findingsPrinted(test, root, func() { moved.deleteIn(test, root) })
+			holdToCold(test, root, before)
+		})
+	}
+}
+
+// A library's settings are read beside the build and taken once it is done. Deleted or edited in between, they leave
+// none of their answers for the next run: what is on record is that they were there, as they were read.
+func TestSettingsMovedAfterTheyAreReadAheadLeaveNoOldAnswers(test *testing.T) {
+	test.Parallel()
+	moved := settingsThatMove()[librarySettingsReadAhead]
+	for name, move := range map[string]func(test *testing.T, root string){
+		"deleted": moved.deleteIn,
+		"edited": func(test *testing.T, root string) {
+			test.Helper()
+			writeTree(test, root, map[string]string{moved.path: moved.edited})
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := moved.write(test)
+			before, _ := findingsPrintedAs(test, inProcessRun{afterSettingsAhead: func() { move(test, root) }}, root)
 			holdToCold(test, root, before)
 		})
 	}

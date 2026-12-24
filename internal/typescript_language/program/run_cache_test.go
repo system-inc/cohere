@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -118,6 +119,23 @@ func TestRunCacheHitsWhenNothingChanged(test *testing.T) {
 	cache := tree.record(test)
 	if checkError := cache.Check(tree.key); checkError != nil {
 		test.Fatalf("an untouched tree missed, so every invalidation test below is vacuous: %v", checkError)
+	}
+}
+
+// A check says it missed as soon as it finds a moved input, so its caller can begin what only a miss needs, and says
+// nothing on a hit, where that work would be thrown away.
+func TestACheckSaysItMissedAndNothingOnAHit(test *testing.T) {
+	test.Parallel()
+	tree := newRunCacheTree(test)
+	cache := tree.record(test)
+	var missed atomic.Int32
+	onMiss := func() { missed.Add(1) }
+	if checkError := cache.CheckNoting(tree.key, nil, onMiss); checkError != nil || missed.Load() != 0 {
+		test.Fatalf("an untouched tree says it missed %d times (%v)", missed.Load(), checkError)
+	}
+	writeFile(test, tree.absent[0], "{}")
+	if checkError := cache.CheckNoting(tree.key, nil, onMiss); checkError == nil || missed.Load() != 1 {
+		test.Errorf("one moved input says it missed %d times (%v)", missed.Load(), checkError)
 	}
 }
 

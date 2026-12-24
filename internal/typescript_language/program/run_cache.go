@@ -474,12 +474,15 @@ func signatureOf(path string) (RunCacheInput, error) {
 // was recorded with. The first mismatch is the answer; there is no partial hit, because a run's
 // verdict is a property of all its inputs together.
 func (cache *RunCache) Check(key string) error {
-	return cache.CheckNoting(key, nil)
+	return cache.CheckNoting(key, nil, nil)
 }
 
 // CheckNoting is Check, noting in snapshot what it found at every path it statted, so the build and the content
 // pack can use stats this run already took rather than take each again (#kdee854). A nil snapshot notes nothing.
-func (cache *RunCache) CheckNoting(key string, snapshot *StatSnapshot) error {
+//
+// onMiss, when not nil, is called as soon as the first input is found moved, with the rest still to check, so a caller
+// can begin what only a run that misses needs. It may be called from any worker, and more than once.
+func (cache *RunCache) CheckNoting(key string, snapshot *StatSnapshot, onMiss func()) error {
 	if cache == nil {
 		return fmt.Errorf("%w: no cache", ErrorRunCacheMiss)
 	}
@@ -499,7 +502,7 @@ func (cache *RunCache) CheckNoting(key string, snapshot *StatSnapshot) error {
 		// an empty list is a manifest that was written wrong, not a run that read nothing.
 		return fmt.Errorf("%w: the manifest records no inputs", ErrorRunCacheMiss)
 	}
-	return cache.changedInput(snapshot)
+	return cache.changedInput(snapshot, onMiss)
 }
 
 // ChangedInput reports the first recorded input whose signature no longer matches the disk, nil when every
@@ -509,11 +512,12 @@ func (cache *RunCache) CheckNoting(key string, snapshot *StatSnapshot) error {
 // The input named is the earliest recorded one that moved, whichever worker found it, so a run that misses
 // says the same thing every time rather than the first thing a worker happened to reach (#547dhjz).
 func (cache *RunCache) ChangedInput() error {
-	return cache.changedInput(nil)
+	return cache.changedInput(nil, nil)
 }
 
-// changedInput is ChangedInput, noting what each stat found in snapshot when it is not nil.
-func (cache *RunCache) changedInput(snapshot *StatSnapshot) error {
+// changedInput is ChangedInput, noting what each stat found in snapshot when it is not nil, and calling onMiss as
+// CheckNoting says.
+func (cache *RunCache) changedInput(snapshot *StatSnapshot, onMiss func()) error {
 	workers := min(runtime.NumCPU(), 8)
 	var mutex sync.Mutex
 	var mismatch error
@@ -527,6 +531,9 @@ func (cache *RunCache) changedInput(snapshot *StatSnapshot) error {
 			defer waitGroup.Done()
 			for index := range next {
 				if stillMatchesError := cache.Inputs[index].stillMatches(snapshot); stillMatchesError != nil {
+					if onMiss != nil {
+						onMiss()
+					}
 					mutex.Lock()
 					if index < earliest {
 						earliest, mismatch = index, stillMatchesError

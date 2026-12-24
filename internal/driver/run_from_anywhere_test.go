@@ -262,6 +262,10 @@ type inProcessRun struct {
 	afterBuild func(configurationFileName string)
 	// afterSettings is what the test does once the run has read its settings (cohereInvocation.afterSettings).
 	afterSettings func()
+	// afterSettingsAhead is what the test does once the run has built a program and holds the settings of every
+	// submodule it read beside the build, taken by nothing yet (startNestedSettingsAhead). A test that names it names
+	// no afterBuild, and a run that read none ahead fails it.
+	afterSettingsAhead func()
 }
 
 // runInProcessAs is runInProcess as run names, its build and its children.
@@ -422,6 +426,14 @@ func runRequestForTest(
 	}
 	invocation := newRequestInvocation(request)
 	invocation.afterBuild, invocation.afterSettings = run.afterBuild, run.afterSettings
+	if run.afterSettingsAhead != nil {
+		invocation.afterBuild = func(string) {
+			if invocation.nestedSettingsAhead.countRead() == 0 {
+				test.Error("the run read no submodule's settings ahead, so nothing could move after they were read")
+			}
+			run.afterSettingsAhead()
+		}
+	}
 	exitCode := runInvocation(invocation)
 	if refusal.reached.Load() {
 		test.Errorf("the run in %s reached a cohere child it was never handed, so its exit %d is the seam's refusal, "+
