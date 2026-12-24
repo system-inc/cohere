@@ -385,11 +385,11 @@ func checkNestedRepositories(
 		}
 
 		// Not writing it costs the next check a format of files already formatted, never a skip.
-		if saveChangedError := record.saveChanged(enumeration.Files); saveChangedError != nil {
+		if saveError := record.save(enumeration.Files); saveError != nil {
 			check.Unsaved = append(check.Unsaved, fmt.Sprintf(
 				"the format record of nested repository %s could not be written: %v",
 				relative,
-				firstLine(saveChangedError.Error()),
+				firstLine(saveError.Error()),
 			))
 		}
 	}
