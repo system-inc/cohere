@@ -53,10 +53,16 @@ func withoutInterfacePrefix(node *ast.Node, name string) (plainTypeName, bool) {
 // Three kinds of name have those letters and keep them. One opens with an initialism or a word of that same list, the I
 // its first letter: `IDBStore`, `ISODate`, `IOsVersion`. One opens with a brand policy/Brands.json lists, its small i
 // written as the capital a type opens with: `IPhoneModel`. And one opens with inlineFrameWord.
+//
+// A name in screaming snake case, `IHTTP_STATUS`, opens with none either, with a type's suffix after it or without one.
+// Such a spelling is most often another system's, copied whole, and the I with it.
 func cutInterfacePrefix(name string) (string, bool) {
 	plainName, opensWithLetter := strings.CutPrefix(name, interfacePrefix)
 	if !opensWithLetter || (!opensWithWord(plainName) && !word_casing.OpensWithListedWord(plainName)) ||
 		word_casing.OpensWithListedWord(name) {
+		return name, false
+	}
+	if isScreamingSnakeCase(withoutTypeSuffix(name)) {
 		return name, false
 	}
 	spelledAsOwned := strings.ToLower(interfacePrefix) + plainName

@@ -24,6 +24,10 @@ var (
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismTaken",
 	)
+	uppercaseInitialismGlobalText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismGlobal",
+	)
 	uppercaseInitialismFileNameText = policy.MessageOf(
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismFileName",
@@ -103,8 +107,9 @@ const jsonSerializationMethod = "toJSON"
 var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-uppercase-initialism",
 	NeedsTypeChecker: true,
-	// Whether a contract's declaration is a package's is the program's answer (rule.IsDeclaredByAContract).
-	ProgramReads: rule.ReadsModuleResolution,
+	// Whether a contract's declaration is a package's (rule.IsDeclaredByAContract), and whether a name to suggest is a
+	// global's (isNameOfGlobal), are the program's answers.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	TypeReach:    rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -352,7 +357,7 @@ func judgeUppercaseInitialismType(ruleContext rule.Context, node *ast.Node) {
 
 // judgeUppercaseInitialismPrefixedType judges a type's name that opens with the interface prefix, `IAPIResponse`. The
 // name it suggests has the prefix off, `ApiResponse`, since nexus/consistency-no-interface-prefix refuses the name with
-// it on, and where the file has that name already it asks for another, as that rule does.
+// it on, and where the file or a global has that name already it asks for another, as that rule does.
 func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.Node, plainName plainTypeName) {
 	name := node.Name()
 	if word_casing.WordCased(name.Text()) == name.Text() || word_casing.IsScreamingWord(name.Text()) {
@@ -364,6 +369,8 @@ func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.No
 		text, suggestion = uppercaseInitialismUnspelledText, ""
 	case isNameTaken(node, plainName.text):
 		text = uppercaseInitialismTakenText
+	case isNameOfGlobal(ruleContext, plainName.text):
+		text = uppercaseInitialismGlobalText
 	}
 	ruleContext.ReportNode(name, uppercaseInitialismMessage(text, name.Text(), suggestion))
 }

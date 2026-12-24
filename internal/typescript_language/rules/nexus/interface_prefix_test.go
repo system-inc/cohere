@@ -159,7 +159,8 @@ func interfacePrefixFiles(source string) map[string]string {
 			"interface IntrinsicElements { [name: string]: unknown } }\n",
 		"node_modules/editor/package.json": `{ "name": "editor", "version": "1.0.0", "types": "index.d.ts" }`,
 		"node_modules/editor/index.d.ts": "export interface IEditorOptions { language: string }\n" +
-			"export interface Position { line: number }\ndeclare global { interface IGlobalEditor { language: string } }\n",
+			"export interface Position { line: number }\n" +
+			"declare global { interface IGlobalEditor { language: string } interface EditorTool { name: string } }\n",
 		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
 			`"module": "ESNext", "moduleResolution": "bundler", "moduleDetection": "force", "types": [], ` +
 			`"jsx": "preserve" }, "include": ["source"] }`,
@@ -299,6 +300,83 @@ func TestTheInitialismRuleNamesAFileWithoutTheInterfacePrefix(test *testing.T) {
 		if said := result.Diagnostics[0].Message.Description; !strings.Contains(said, `"`+suggestedName+`"`) {
 			test.Errorf("%s is told %q, want it to name %s", fileName, said, suggestedName)
 		}
+	}
+}
+
+// A name in screaming snake case is most often an outside system's own, so its I is left on it, with a type's suffix
+// after it or without one. The initialism rule leaves the name whole, as it leaves `HTTP_STATUS`.
+func TestAScreamingSnakeCaseNameKeepsItsI(test *testing.T) {
+	test.Parallel()
+
+	for _, name := range []string{"IURL_MAP", "IHTTP_STATUS", "IUI_2", "IDB_CONFIG"} {
+		for _, source := range []string{
+			"export type " + name + " = { id: string };\n",
+			"export interface " + name + " { id: string }\n",
+			"export class " + name + " {}\n",
+			"export enum " + name + " { Open }\n",
+		} {
+			rule_testing.ExpectClean(test,
+				rule_testing.Run(test, ConsistencyNoInterfacePrefix, interfacePrefixFile, source))
+			rule_testing.ExpectClean(test,
+				rule_testing.Run(test, ConsistencyNoUppercaseInitialism, interfacePrefixFile, source))
+		}
+		for _, suffix := range []string{"Type", "Interface"} {
+			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoInterfacePrefix, interfacePrefixFile,
+				"export type "+name+suffix+" = { id: string };\n"))
+		}
+	}
+}
+
+// A name the language, the platform or an installed package gives as a global is not one to take, since a type of that
+// name hides the global from the code around it. A type's suffix keeps most names clear of one.
+func TestNoGlobalsNameIsSuggestedForAPrefixedOne(test *testing.T) {
+	test.Parallel()
+
+	isGlobal := func(name string) string { return `"` + name + `" is already the name of a global` }
+	prefix := rule.Bind(ConsistencyNoInterfacePrefix, rule.Given[rule.NoOptions]{})
+	initialism := rule.Bind(ConsistencyNoUppercaseInitialism, rule.Given[ProjectRootOptions]{})
+	for _, testCase := range []struct {
+		name    string
+		subject rule.Bound
+		source  string
+		says    string
+	}{
+		{"a class named as the language's", prefix, "export class IMap {}\n", isGlobal("Map")},
+		{"a class named as the language's error", prefix, "export class IError { text = ''; }\n", isGlobal("Error")},
+		{"an enum named as the platform's", prefix, "export enum IEvent { Open }\n", isGlobal("Event")},
+		{"a class named as a type with no value", prefix, "export class IRecord {}\n", isGlobal("Record")},
+		{"a class named as a value with no type", prefix, "export class IImage {}\n", isGlobal("Image")},
+		{"a class expression, whose own body would lose it", prefix,
+			"export const store = class IMap { held = new Map<string, string>(); };\n", isGlobal("Map")},
+		{"a class in a namespace", prefix, "export namespace Shop { export class IMap {} }\n", isGlobal("Map")},
+		{"an export", prefix, "interface Place { at: string }\nexport type { Place as IEvent };\n", isGlobal("Event")},
+		{"a class named as an installed package's global", prefix, "import 'editor';\nexport class IEditorTool {}\n",
+			isGlobal("EditorTool")},
+		{"an interface whose suffix the platform's name has", prefix,
+			"export interface IResizeObserverOptions { box: string }\n", isGlobal("ResizeObserverOptions")},
+		{"an interface", prefix, "export interface IMap { id: string }\n", `Name it "MapInterface".`},
+		{"a type alias", prefix, "export type IError = { text: string };\n", `Name it "ErrorType".`},
+		{"a class whose plain name no library has", prefix, "export class IOrder {}\n", `Name it "Order".`},
+		{"a class beside the file's own type of the global's name", prefix,
+			"export class Map {}\nexport class IMap {}\n", `this file already has a "Map"`},
+		{"the initialism rule, which names no suffix", initialism,
+			"export interface IJSONWebKey { kty: string }\n", isGlobal("JsonWebKey")},
+		{"the initialism rule on a name no library has", initialism,
+			"export interface IJSONWebLock { id: string }\n", `Use "JsonWebLock"`},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := interfacePrefixFiles(testCase.source)
+			files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"lib": ["ES2022"]`,
+				`"lib": ["ES2022", "DOM"]`, 1)
+			result := rule_testing.RunTypedVerbatimFilesBound(test, testCase.subject, files, "source/Subject.tsx")
+			if len(result.Diagnostics) != 1 {
+				test.Fatalf("%d findings, want 1", len(result.Diagnostics))
+			}
+			if said := result.Diagnostics[0].Message.Description; !strings.Contains(said, testCase.says) {
+				test.Errorf("it says %q, want %q in it", said, testCase.says)
+			}
+		})
 	}
 }
 

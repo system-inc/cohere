@@ -13,6 +13,9 @@
         "interfacePrefixTaken": {
             "text": "<<prefix>>, and this file already has a \"{{suggestedName}}\". Give it a name that says how the two differ. <<oneWord>>"
         },
+        "interfacePrefixGlobal": {
+            "text": "<<prefix>>, and \"{{suggestedName}}\" is already the name of a global, which a type of that name would hide. Give it a name that says how the two differ. <<oneWord>>"
+        },
         "interfacePrefixUnspelled": {
             "text": "<<prefix>>. Take it off, and give each word of the name one capital. No name is suggested, since where this name's words split is a guess."
         }

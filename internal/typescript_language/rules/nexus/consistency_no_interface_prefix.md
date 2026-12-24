@@ -5,7 +5,7 @@
 | **Recommendation**     | **Yes**, at error in `cohere:style`, beside `nexus/consistency-require-type-suffix` |
 | Plugin                 | cohere-native, `nexus`                                                           |
 | Auto-fixable           | no, deliberately (a rename moves every use, across files the rule doesn't see)   |
-| Needs type information | only to tell a name someone else gave                                            |
+| Needs type information | only to tell a name someone else gave, and a global's                            |
 
 ## What it checks
 
@@ -23,7 +23,9 @@ it, and both messages name `OrderInterface`. `nexus/consistency-no-uppercase-ini
 `ApiResponse`. One function, `withoutInterfacePrefix`, says which names have the prefix, and all three rules ask it, so
 none suggests a name another refuses.
 
-Where the file already has the name it would suggest, the message asks for one that says how the two differ.
+Where the file already has the name it would suggest, the message asks for one that says how the two differ. It does the
+same where that name is a global's, from TypeScript's own libraries or an installed package: `class IMap` is not told
+`Map`, which would hide the language's own.
 
 ## When the I belongs to the word
 
@@ -37,6 +39,8 @@ Write it as one word. An index node is an `InodeInterface`, and the message offe
   letters say a kind as the `I` does. And `IAgreeCheckboxProps` beside `IAgreeCheckbox`: the name without its `Props`,
   `Properties` or `Options` is a function or a constant the file declares or imports. Only the file itself is read, so
   an edit elsewhere can't change the answer.
+- A name in screaming snake case, `IHTTP_STATUS`, with a type's suffix or without one. Such a spelling most often copies
+  another system's.
 - A name that starts with a brand `policy/Brands.json` lists, its small i written as a capital:
   `IMessageThreadInterface`, `IPhoneModelType`, `ICalEventInterface`. `IPadding` is no iPad, so it is reported.
 - A name that starts with `IFrame`, HTML's iframe: `IFrameProperties`. `IFramework` is reported.

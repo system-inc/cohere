@@ -14,6 +14,8 @@ var (
 	interfacePrefixText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefix")
 	// interfacePrefixTakenText is for a name whose plain name the file already has.
 	interfacePrefixTakenText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefixTaken")
+	// interfacePrefixGlobalText is for a name whose plain name is a global's.
+	interfacePrefixGlobalText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefixGlobal")
 	// interfacePrefixUnspelledText is for a name whose words split at a guess, so no plain name is suggested.
 	interfacePrefixUnspelledText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefixUnspelled")
 )
@@ -54,15 +56,18 @@ var (
 // A name whose own file shows the I is a letter of its own: `ITerm` beside `PTerm`, and `IAgreeCheckboxProps` beside
 // the component `IAgreeCheckbox` (isLetterOfItsOwn).
 //
+// A name in screaming snake case, `IHTTP_STATUS`, which most often copies another system's spelling.
+//
 // A name someone else gave (isNamedElsewhere), as nexus/consistency-require-type-suffix leaves it: a declaration that
 // merges with a library's, one that restates TypeScript's own `IArguments`, and an export of a module the program does
 // not implement.
 //
 // # What it says
 //
-// The plain name, with the suffix and the casing the two rules beside it ask for. Where the file has that name already
-// it asks for one that says how the two differ. And it says what to do where the I belongs to the word, as an index
-// node's does: spelled as one word, `InodeInterface`, the name passes.
+// The plain name, with the suffix and the casing the two rules beside it ask for. Where the file has that name already,
+// or it is a global's, as `Map` is for `class IMap` (isNameOfGlobal), it asks for one that says how the two differ. And
+// it says what to do where the I belongs to the word, as an index node's does: spelled as one word, `InodeInterface`,
+// the name passes.
 //
 // # What it misses
 //
@@ -75,8 +80,8 @@ var (
 // A rename moves every use, across files the rule doesn't see, and the plain name may be taken.
 var ConsistencyNoInterfacePrefix = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-no-interface-prefix",
-	// The checker and the library reads answer whether a name is someone else's, and only for a name that has the
-	// prefix.
+	// The checker and the library reads answer whether a name is someone else's, and whether the one to suggest is a
+	// global's, and only for a name that has the prefix.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
@@ -90,7 +95,7 @@ var ConsistencyNoInterfacePrefix = rule.Rule[rule.NoOptions]{
 			if !hasPrefix || isNamedElsewhere(ruleContext, node) {
 				return
 			}
-			ruleContext.ReportNode(name, messageInterfacePrefix(node, name.Text(), plainName))
+			ruleContext.ReportNode(name, messageInterfacePrefix(ruleContext, node, name.Text(), plainName))
 		}
 		return rule.Listeners{
 			ast.KindInterfaceDeclaration: judge,
@@ -107,9 +112,14 @@ var ConsistencyNoInterfacePrefix = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// messageInterfacePrefix is the finding for name, the prefixed name of node: the name to take, or that the file has it
-// already, or that its words split at a guess.
-func messageInterfacePrefix(node *ast.Node, name string, plainName plainTypeName) rule.Message {
+// messageInterfacePrefix is the finding for name, the prefixed name of node: the name to take, or that the file or a
+// global has it already, or that its words split at a guess.
+func messageInterfacePrefix(
+	ruleContext rule.Context,
+	node *ast.Node,
+	name string,
+	plainName plainTypeName,
+) rule.Message {
 	if !plainName.isCertain {
 		return rule.Message{
 			Id:          interfacePrefixUnspelledText.Id,
@@ -118,8 +128,11 @@ func messageInterfacePrefix(node *ast.Node, name string, plainName plainTypeName
 	}
 	suggestedName := nameWithTypeSuffix(node, plainName.text)
 	text := interfacePrefixText
-	if isNameTaken(node, suggestedName) {
+	switch {
+	case isNameTaken(node, suggestedName):
 		text = interfacePrefixTakenText
+	case isNameOfGlobal(ruleContext, suggestedName):
+		text = interfacePrefixGlobalText
 	}
 	first, size := utf8.DecodeRuneInString(plainName.text)
 	oneWord := interfacePrefix + string(unicode.ToLower(first)) + plainName.text[size:]
@@ -153,6 +166,17 @@ func isTypeRenamedAtExport(specifier *ast.Node) bool {
 	const typeKinds = ast.SymbolFlagsClass | ast.SymbolFlagsInterface | ast.SymbolFlagsTypeAlias | ast.SymbolFlagsEnum
 	symbol := symbolInFile(declaration, original.Text())
 	return symbol != nil && symbol.Flags()&typeKinds != 0
+}
+
+// isNameOfGlobal is whether name is a global's that a default library or an installed package declares: the language's
+// `Map`, the platform's `Event`, a type or a value. A type that took the name would hide the global from the code
+// around it, a class expression's from its own body. A global the program declares itself is not asked about.
+func isNameOfGlobal(ruleContext rule.Context, name string) bool {
+	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+		return false
+	}
+	return rule.IsDeclaredByLibrary(ruleContext.Program,
+		ruleContext.TypeChecker.GetGlobalSymbol(name, ast.SymbolFlagsAll, nil))
 }
 
 // isNameTaken is whether node, renamed name, would meet something else of that name in its file. A class expression's
