@@ -18,8 +18,8 @@ func correctnessRequireMatchingInjectTypeCaseName(index int) string {
 //
 // One of our own rules, so there is no corpus and every case is invented, which is the situation
 // the brief warns makes a fixture worthless as evidence: it encodes the same belief as the port. The
-// mitigation is that the original is executable. Each source below was written into
-// api-phi-health, linted through the real rule with a real program, and the verdict recorded here is
+// mitigation is that the original is executable. Each source below was written into a project built on Base, linted
+// through the real rule with a real program, and the verdict recorded here is
 // what the original produced.
 //
 // A type-aware rule needs the program, so these went through the project service on a real file
@@ -51,8 +51,8 @@ func TestInjectTypeMatchesParameterStaysSilent(test *testing.T) {
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function PlainInject(): ParameterDecorator;\ndeclare const Namespace: { inject<T>(): TypedParameterDecorator<T> };\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nclass SubService extends Service { extra = true; }\nexport class C { constructor(@TypedInject<Service>() private u: Service | Other) {} }\n",
 		// A union contract. `boolean` is `true | false`, so with the artifact `undefined` the brand
 		// has three members and two survive the strip; keeping the unstripped union reported every
-		// correct site, since `boolean | undefined` is not assignable to `boolean`. Found by phi_api
-		// on api-phi-health (#n2nb03e), where Base's own ESLint rule stayed silent.
+		// correct site, since `boolean | undefined` is not assignable to `boolean`. Found by a parity check (#n2nb03e),
+		// where Base's own ESLint rule stayed silent.
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<boolean>() private flag: boolean) {} }\n",
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<Service | Other>() private either: Service | Other) {} }\n",
 		// The option form standard decorators leave: the same call as an entry of a method

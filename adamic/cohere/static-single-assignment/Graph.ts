@@ -13,7 +13,7 @@
  *
  * Where the port differs from the Go: the Go keeps each pass's working memory in a sync.Pool between
  * calls, and hands Graph callbacks made once with it, because each was an allocation per lowered
- * function on a cold ahra run (#rwsffzm, #p4h0p54). Those are Go's costs, measured on Go; here each
+ * function on a cold run of a large project (#rwsffzm, #p4h0p54). Those are Go's costs, measured on Go; here each
  * pass makes its working memory per call, and the traversal is unchanged.
  */
 

@@ -13,8 +13,8 @@ import (
 //
 // A root holding several projects prints a summary for each (`.`, `. (Formats)`, `swift_language`), and they run side
 // by side, so the run is all of them: the longest summary time, every finding, and a cache use that holds for
-// every project. Reading only the last one timed a Swift project on ahra and missed cohere-go that never
-// ran on cohere's root (#7z52pqf).
+// every project. Reading only the last one timed the Swift project of a repository that also holds TypeScript, and
+// missed cohere-go that never ran on cohere's root (#7z52pqf).
 type RunOutput struct {
 	// SummarySeconds is cohere's own wall clock for the run: the longest project's.
 	SummarySeconds float64

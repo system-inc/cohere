@@ -101,10 +101,10 @@ func (matcher *Matcher) TrackedIgnoredDigest(scope string) (string, error) {
 
 // entryDirectories is the matcher of every directory holding one of entries, by its path relative to the root, ""
 // for the root. Each is stepped into from its parent's, a level of the tree at a time and a level's directories
-// across workers, since each reads its own ignore file: ahra's index names 1,790 directories, and entered one after
-// another on a loaded machine they cost about 140ms (#m1daxxk). No directory is asked whether it holds a `.git`, as
-// Enter asks: an entry inside a repository of its own is one no walk of this one reaches, and deciding it by these
-// rules only ever costs a miss.
+// across workers, since each reads its own ignore file: a large project's index names 1,790 directories, and entered
+// one after another on a loaded machine they cost about 140ms (#m1daxxk). No directory is asked whether it holds a
+// `.git`, as Enter asks: an entry inside a repository of its own is one no walk of this one reaches, and deciding it by
+// these rules only ever costs a miss.
 func (matcher *Matcher) entryDirectories(entries []indexEntry) (map[string]*Matcher, error) {
 	var levels [][]string
 	seen := map[string]bool{"": true}

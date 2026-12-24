@@ -48,7 +48,7 @@ public struct ProcessRunner: Sendable {
     /*
      This process's temporary folder: `TMPDIR` when it names one, else Foundation's. Foundation's ignores `TMPDIR` on
      macOS and answers the user's `/var/folders/.../T` whatever it says, and a sandbox that lets a run write only in
-     its own folder and hands it that folder as `TMPDIR` (ahra's commit verify does) refuses every write there with
+     its own folder and hands it that folder as `TMPDIR` (a commit check can) refuses every write there with
      "Operation not permitted", so no tool's output file could be made and a loose script was never checked
      (#mhb1zrj). Everything cohere-swift writes for a moment goes under this, never Foundation's.
      */

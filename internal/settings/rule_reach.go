@@ -4,7 +4,7 @@ package settings
 // key asked once.
 //
 // Matching one key to the inherited spellings of its ruling compares it with every key the layers
-// below wrote, and each comparison asked the whole registry about both keys again: on ahra that was a
+// below wrote, and each comparison asked the whole registry about both keys again: on a large project that was a
 // fresh 464-name scan, and a fresh map, for every pair, and it was 590ms of every run, the whole of
 // what the run spent outside its phases (#kgv1pry). A key reaches the same rules every time it is
 // asked, so each is asked once per load. One load runs on one goroutine, so a plain map does.

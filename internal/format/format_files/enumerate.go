@@ -146,8 +146,8 @@ func Enumerate(root string, handles func(fileName string) bool) (Enumeration, er
 //
 // A bare run's format walk ahead passes discovery's listings (#g3046x5). Walking the disk, it lstat'd every
 // entry and twice more per directory, and each of those syscalls handed it back to a run queue full of the
-// program's loaders, so it finished about 370ms into a cold ahra run and the early format pass began there.
-// Read from the listings it finishes in tens of milliseconds.
+// program's loaders, so it finished about 370ms into a cold run of a large project and the early format pass began
+// there. Read from the listings it finishes in tens of milliseconds.
 func EnumerateListed(root string, handles func(fileName string) bool, listing gitignore.Listing) (Enumeration, error) {
 	treeWalker, newWalkerError := newWalker(root, handles, listing)
 	if newWalkerError != nil {

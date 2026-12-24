@@ -145,7 +145,7 @@ const (
 // own returns read back (`return void log();` infers `undefined`, and a generic context like
 // `forEachChild`'s `T | undefined` or `Array.from`'s mapper `U` is instantiated from the callback it
 // types), so the type records the spelling rather than an intent, and neither reading is safe: see
-// the arm in the classifier for the ahra cases each one got wrong. A declared `(): undefined` is the
+// the arm in the classifier for the real cases each one got wrong. A declared `(): undefined` is the
 // author's and stays a value.
 //
 // An overloaded function declaration with no annotation on its implementation is judged by its

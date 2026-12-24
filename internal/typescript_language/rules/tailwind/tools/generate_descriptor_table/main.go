@@ -32,7 +32,7 @@
 // `Namespaces` and `KeysByNamespace` are keyed on the repository's own `@theme`, so a committed
 // table would bake one repository's tokens into a file claiming to describe Tailwind, which is the
 // bug the native port exists to fix. Measured while writing this: generating against
-// ~/Projects/ahra and ~/Projects/connected/www-connected-app produces byte-identical `roots` arrays
+// two of our own projects produces byte-identical `roots` arrays
 // and different namespace sets, and a synthetic theme whose only colour token is `--color-weird-1`
 // yields a `--color-weird` namespace that changes the reading on 20 roots. So the descriptor
 // *structure* is framework-invariant and the namespace axis is not, and only a table generated

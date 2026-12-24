@@ -425,7 +425,7 @@ func TestRunCacheReplaysOutputAndExitCodeThroughDisk(test *testing.T) {
 // directories as well as reading files. An earlier Record stamped every entry of files as a file, so a
 // directory arrived as one and every check reported it "changed between file and directory". The cache
 // then never hit, which no other test here could see: they all handed in files only. Found by running
-// the untouched-tree check against the real ahra tree.
+// the untouched-tree check against a real project.
 func TestRunCacheRecordsADirectoryAmongTheFilesAsADirectory(test *testing.T) {
 	test.Parallel()
 	tree := newRunCacheTree(test)

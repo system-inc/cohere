@@ -20,7 +20,7 @@ import (
 // internal/text_rules/file_name_words reads through the same Find.
 //
 // The names are every word of cohere-go rule's fixtures, the names find_equivalence_test.go reads for the
-// vocabulary (this repository's words, the ahra tree's identifiers, and every abbreviation in every form), and each
+// vocabulary (this repository's words, a large project's identifiers, and every abbreviation in every form), and each
 // prefix entry's abbreviation, in either case, followed by each allowed segment, as in `dbInnoDbRows` and
 // `DbInnoDbRows`, the one shape that reaches an early prefix's allowed-segment exemption, which no code in this
 // repository holds. A word is a run of letters, digits, underscores and dollar signs, so every identifier is one, and

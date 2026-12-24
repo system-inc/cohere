@@ -89,8 +89,8 @@ struct BuildInputSnapshotTests {
 
     /*
      A bare run after a `--no-fix` one reads its records, and a `--no-fix` run after a bare one reads those: whether a
-     check may resolve is not what it reads (`TypesPhase.arguments(for:)`). Measured Dec 2 on ahraos-macos: a bare run
-     after a gate's `--no-fix --json` checked all 616 files again with nothing changed, 12.4s (#se9msvb). Red under:
+     check may resolve is not what it reads (`TypesPhase.arguments(for:)`). Measured Dec 2 on a small project: a bare
+     run after a gate's `--no-fix --json` checked all 616 files again with nothing changed, 12.4s (#se9msvb). Red under:
      the snapshot keyed on `--disable-automatic-resolution`.
      */
     @Test func aRunThatMayResolveReadsARunThatMayNot() async throws {

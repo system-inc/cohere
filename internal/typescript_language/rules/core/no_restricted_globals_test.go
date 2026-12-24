@@ -493,7 +493,7 @@ func TestDecodeNoRestrictedGlobalsOptions(test *testing.T) {
 }
 
 // TestNoRestrictedGlobalsJudgesOnlyValueReferences pins the names that spell a restricted global
-// without reading it (#g5b8q7e), found when the confusing-browser-globals list was run over ahra.
+// without reading it (#g5b8q7e), found when the confusing-browser-globals list was run over a large project.
 //
 // An intrinsic JSX tag is named by HTML, an attribute by the component, and a destructuring or
 // object-literal key by the object's type. None reads the global. They reported because the key's

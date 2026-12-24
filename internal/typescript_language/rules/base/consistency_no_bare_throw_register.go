@@ -9,10 +9,9 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 //
 // No Decode entry, because the original's `schema` is `[]` and the rule reads no options at all.
 //
-// Registered and not enabled. `api-phi-health` carries no settings file of its own, and ahra's
-// config names no `base/` keys because base is that project's layer rather than ahra's. Where these
-// rules get turned on is a decision for whoever owns that configuration, and a port that enabled
-// itself would be making it silently.
+// Registered and not enabled. A Structure project's config names no `base/` keys, because base is the layer of projects
+// built on Base. Where these rules get turned on is a decision for whoever owns that configuration, and a port that
+// enabled itself would be making it silently.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyNoBareThrow})
 }

@@ -56,7 +56,7 @@ func (graph *Graph) TypeFingerprints() map[tspath.PathKey][sha256.Size]byte {
 // typeGraph is what every fingerprint is built over: the global component's own files, the import edges between the
 // files that show their types to importers, and every file's content hash and resolutions.
 //
-// Computed once per graph. A walk keyed on both fingerprints asked for it twice, about 45ms each on ahra
+// Computed once per graph. A walk keyed on both fingerprints asked for it twice, about 45ms each on a large project
 // and all of it before the first worker starts (#zqsdzbq). The callers only read what it returns.
 //
 // One asked for first of a graph that let go of its program is a mistake in cohere, and panics: made of nothing, it
@@ -237,7 +237,7 @@ type typeFacts struct {
 
 // typeFactsInParallel reads every file's facts, one for one with files. The texts and resolutions are already in
 // memory; this is the only per-run cost the fingerprints add over the walk, and it's on the path to the first walk
-// worker, where one file at a time it cost tens of milliseconds on ahra.
+// worker, where one file at a time it cost tens of milliseconds on a large project.
 func (graph *Graph) typeFactsInParallel(files []*ast.SourceFile) []typeFacts {
 	facts := make([]typeFacts, len(files))
 	workers := runtime.NumCPU()

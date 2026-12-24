@@ -14,7 +14,7 @@ import Synchronization
  it stands, the rule the types phase applies to `.dia` records, because an older one describes text that is
  no longer there.
 
- Measured on Presence: 2,531 units, listed in 9ms.
+ Measured on a large project: 2,531 units, listed in 9ms.
 
  `@safe` though it holds the store and the library's C functions: they are private, bound in `init` and called
  only in the readers at the bottom of this class, and every string the library lends there is copied into Swift
@@ -500,8 +500,8 @@ import Synchronization
 
         /*
          Where the first `.sdk/` in the path ends, found byte by byte. Foundation's `range(of:)` compares as text,
-         and filling Presence's units asks this of every file a Clang module read: 291 samples of the 840 the fill
-         took (#nkk91tv), where this scan takes a twelfth of the time. On a mismatch the match restarts at the
+         and filling a large project's units asks this of every file a Clang module read: 291 samples of the 840 the
+         fill took (#nkk91tv), where this scan takes a twelfth of the time. On a mismatch the match restarts at the
          byte itself only when it is the marker's `.`, since no shorter part of `.sdk/` begins it again.
          */
         static func rootEnd(in path: String) -> String.Index? {
@@ -526,9 +526,9 @@ import Synchronization
     }
 
     /*
-     Every unit in the store, read once. Measured on Presence: 2,531 units, listed in 9ms. Each unit's file is read
-     side by side, its reader touching only what `init` bound, since opening and reading them one at a time was most
-     of the 840 samples the fill took there (#nkk91tv); the units are then built in the order the store listed
+     Every unit in the store, read once. Measured on a large project: 2,531 units, listed in 9ms. Each unit's file is
+     read side by side, its reader touching only what `init` bound, since opening and reading them one at a time was
+     most of the 840 samples the fill took there (#nkk91tv); the units are then built in the order the store listed
      them, on this thread, where the SDK roots are resolved.
      */
     func units() -> [Unit] {

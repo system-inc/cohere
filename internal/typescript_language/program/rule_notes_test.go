@@ -139,7 +139,7 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 
 // The caller-data rule notes each write a MutatedType contract excuses, under the marked method and
 // parameter and the file declaring them. The contract sits in another file, as Base's scheduler does
-// for api's jobs, and is reached through the override; the neighbouring parameter is a finding and no
+// for a project's jobs, and is reached through the override; the neighbouring parameter is a finding and no
 // note (#tnn31qs).
 func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 	test.Parallel()

@@ -121,7 +121,7 @@ type token struct {
 }
 
 // noNodes is an empty node list made a property value once. A Nodes{} given to createNode is boxed into its
-// value on every node that has one, which was 1.5M of the conversion's allocations on ahra for identifiers'
+// value on every node that has one, which was 1.5M of the conversion's allocations on a large project for identifiers'
 // decorators alone (#fyw36kf). Sharing one is safe: nothing can be stored in an empty list, and appending to
 // it moves the result to new memory.
 var noNodes Value = Nodes{}

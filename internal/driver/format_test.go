@@ -309,7 +309,7 @@ func TestAnUnhandledFileIsNeverHandedToTheFormatter(test *testing.T) {
 //
 // A nil formatter reaching this code means formatting was not requested, and that must show up in the
 // coverage line rather than as a tree that reports itself perfectly formatted. The reason says so,
-// not that no formatter is configured: a plain --no-fix run on ahra, which has a format block, printed
+// not that no formatter is configured: a plain --no-fix run on a project with a format block printed
 // `11 not formatted (11 no formatter is configured)`.
 func TestAnUnrequestedFormatSkipsWithAReason(test *testing.T) {
 	test.Parallel()

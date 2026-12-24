@@ -102,12 +102,11 @@ func DecodeNoUselessDefaultAssignmentOptions(raw []byte) (NoUselessDefaultAssign
 // has no node to point at, and the surrounding harness reports per node; more importantly the
 // finding says nothing about the code, it says something about the configuration. The decline is
 // made once per file in Run and recorded through Skip, so --coverage names the rule and the reason
-// rather than letting a declined file read as a clean one (#pa7k7zv). Every project here resolves
-// `strictNullChecks` on, ahra and www by TypeScript 6's default and api by writing `strict`, so the
-// skip fires only on a project that turns it off (#6ar414z). Measured on the installed 8.67.0 build: under an
-// unstrict project, upstream emits the `noStrictNullCheck` finding and the real one; under the
-// option, only the real one. The three corpus cases written against an unstrict project keep their
-// real findings here, which is the half that is about the code.
+// rather than letting a declined file read as a clean one (#pa7k7zv). Our own projects resolve `strictNullChecks` on,
+// by TypeScript 6's default or by writing `strict`, so the skip fires only on a project that turns it off (#6ar414z).
+// Measured on the installed 8.67.0 build: under an unstrict project, upstream emits the `noStrictNullCheck` finding and
+// the real one; under the option, only the real one. The three corpus cases written against an unstrict project keep
+// their real findings here, which is the half that is about the code.
 //
 // # Cost
 //

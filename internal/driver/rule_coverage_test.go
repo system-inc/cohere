@@ -204,7 +204,7 @@ func TestCoverageSeparatesUnwiredFromOfferedAndSilent(test *testing.T) {
 
 // A rule that ran is counted on the default line and not named there.
 //
-// Naming every rule that ran and found nothing is the wall this replaced: 370 of them on ahra, which
+// Naming every rule that ran and found nothing is the wall this replaced: 370 of them on a large project, which
 // buried the lines a reader must act on. The count is the honest summary, and the names are one flag
 // away.
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary

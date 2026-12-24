@@ -76,7 +76,7 @@ type treeFormatter interface {
 const unparseableSkipReason = "the file does not parse, so there is nothing to format"
 
 // formatPassLimit bounds how many times one file is formatted while its text keeps changing. Every
-// non-idempotent input measured on ahra settled on the second pass, so a third that still changes
+// non-idempotent input measured on a large project settled on the second pass, so a third that still changes
 // something is a printer defect to report, not a file to keep formatting.
 const formatPassLimit = 3
 
@@ -102,7 +102,7 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 		if formatter == nil {
 			// Said as what happened. A nil formatter is a run that did not ask to format, and every repository
 			// cohere gates has a format block, so "no formatter is configured" was false on every plain
-			// --no-fix run: `11 not formatted (11 no formatter is configured)` on ahra, which has one.
+			// --no-fix run: `11 not formatted (11 no formatter is configured)` on a project that has one.
 			return "", fmt.Errorf("%w: not requested", edit.ErrorSkipped)
 		}
 
@@ -201,8 +201,8 @@ func extensionOf(fileName string) string {
 // format reports as one that did not format rather than as a perfectly formatted tree.
 //
 // The formatter is cohere's native printers. They replaced the goja Prettier fork when they matched it
-// on every file of ahra, www-phi-health and api-phi-health, and when a whole-tree run of each language
-// over the same ahra snapshot wrote the same bytes. The fork has since left the repository (#mjecaaw);
+// on every file of three large projects, and when a whole-tree run of each language over the same snapshot of one wrote
+// the same bytes. The fork has since left the repository (#mjecaaw);
 // the tests hold the printers to its recorded answers.
 //
 // workingDirectory is the run's, where the format options resolve from.

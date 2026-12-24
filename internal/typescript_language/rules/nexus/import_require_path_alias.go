@@ -34,7 +34,7 @@ type ImportRequirePathAliasOptions struct {
 	// A hand-written list is a second copy of what the tsconfig already says, and the copy is the
 	// one that drifts: a project that renames a directory or adds an alias updates the tsconfig
 	// because the compiler makes it, and nothing makes it update this list. It is also why the rule
-	// stayed in ahra alone. Every Structure project spells the same three aliases in the same
+	// stayed in one project alone. Every Structure project spells the same three aliases in the same
 	// tsconfig it extends, so a library can turn the rule on for all of them only by reading that.
 	//
 	// Off unless asked for, so a config that names no aliases means what it meant before, which is
@@ -118,7 +118,7 @@ func decodeImportRequirePathAliasOptions(raw []byte, base rule.OptionsBase) (Imp
 		)
 	}
 
-	// Existing is not enough, and the worktree is why. In an ahra worktree the pinned
+	// Existing is not enough, and the worktree is why. In a project's worktree the pinned
 	// `/Users/someone/Projects/ahra` exists, it is just another checkout, so not one file this run
 	// checks is under it. A root is useful only if it holds the project or sits inside it; a root
 	// beside the project makes the rule inert for every file it is handed.

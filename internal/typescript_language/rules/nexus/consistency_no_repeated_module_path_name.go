@@ -21,8 +21,8 @@ var consistencyNoRepeatedModulePathNameText = policy.MessageOf(
 )
 
 // defaultDomainRootNames are the folder names a domain root goes by when the config names none: Structure's and
-// nexus's `source`, and ahra's `modules`. The census of 2026-12-09 read ahra, Structure and nexus with these two
-// alone (#f7hk2gy).
+// nexus's `source`, and an application's `modules`. The census of 2026-12-09 read a large project, Structure and nexus
+// with these two alone (#f7hk2gy).
 var defaultDomainRootNames = []string{"source", "modules"}
 
 // modulePathNameSeparators removes the hyphens and underscores from a folder's or a file stem's name, so

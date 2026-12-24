@@ -6,7 +6,7 @@ import (
 )
 
 // lintCacheWire is the findings section as encoded. Rule lists are stored once and referenced by index:
-// on ahra 3,605 entries share 4 distinct rule lists and 24 listening lists, and writing each out in full
+// on a large project 3,605 entries share 4 distinct rule lists and 24 listening lists, and writing each out in full
 // once made the file 53 MB. Lists of derived fingerprints are stored the same way: written out for each of 3,600
 // entries, 45 of them came to 8.6 MB.
 type lintCacheWire struct {

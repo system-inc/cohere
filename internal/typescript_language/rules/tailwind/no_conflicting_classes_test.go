@@ -194,7 +194,7 @@ func TestNoConflictingClassesReportsAtTheClass(test *testing.T) {
 
 // TestNoConflictingClassesInTemplateRuns reads the static runs of a template with holes (#j9yk44e).
 //
-// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with ahra's theme.
+// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with a project's theme.
 // Each piece of a template is judged as a literal, so two classes collide only within one piece:
 //
 //	`flex block ${x}`                    flex and block, one finding each
@@ -478,7 +478,7 @@ func TestRepositoryUtilitiesAreCompiledRatherThanLookedUp(test *testing.T) {
 // list.
 //
 // So `synthetic-static` and its kind fall through to `StaticDeclaredProperties`, which carries names
-// ahra declares in its own stylesheet and nothing from any other repository. The consequence is that
+// one repository declares in its own stylesheet and nothing from any other repository. The consequence is that
 // a repository's static `@utility` blocks are resolvable exactly when the generated table happens to
 // contain them.
 //

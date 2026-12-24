@@ -273,7 +273,7 @@ var awaitThenablePromiseAggregators = map[string]bool{
 //
 // Upstream reads the name through `getStaticMemberAccessValue`, which also resolves a constant
 // variable inside brackets (`const key = 'all'; Promise[key]`). That form is not followed here and
-// stays silent; nothing in the corpus or the ahra tree writes it.
+// stays silent; nothing in the corpus or a large project measured writes it.
 func awaitThenableIsPromiseAggregatorCall(ruleContext rule.Context, call *ast.Node) bool {
 	callee := ast.SkipParentheses(call.Expression())
 	var receiver *ast.Node

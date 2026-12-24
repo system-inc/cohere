@@ -157,7 +157,7 @@ func classOrderOptionsFrom(configured EnforceConsistentClassOrderOptions) classO
 // (class_tokens.go). A literal with a repeat is not ordered at all until the repeat is gone.
 //
 // Prettier's plugin sorted every list in our trees until it left, which is why this fix exists: on
-// a tree the plugin sorted it must change nothing, and the rule reported nothing on ahra before or
+// a tree the plugin sorted it must change nothing, and the rule reported nothing on a large project before or
 // after the null semantics above were widened.
 //
 // A literal whose source text differs from its value is reported and not fixed. An escape like

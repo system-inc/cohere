@@ -14,15 +14,15 @@ import (
 )
 
 // cohere runs and dies, so the collector mostly buys nothing: memory it frees is handed back to an
-// operating system that would reclaim all of it at exit a few seconds later. Measured on a cold ahra run
+// operating system that would reclaim all of it at exit a few seconds later. Measured on a cold run of a large project
 // (#nvv3bjy, 2026-10-02, interleaved at the same load): the default collector spends about 27% of the
 // run's CPU, between the collections themselves (6% by gctrace) and the mark assists and write barriers
 // it puts on the allocating goroutines. With collection off the run allocates about 11 GB and keeps it.
 //
 // So collection is off, under a ceiling at half the memory available when the run starts. Available
 // rather than physical, because several cohere runs share one machine (one per worktree, one per agent),
-// and ten cold ahra runs would hold 110 GB. Half rather than all, so a run leaves room for whatever starts
-// beside it. On a quiet 128 GB machine the ceiling is never reached and nothing is collected; on a 16 GB
+// and ten cold runs of a large project would hold 110 GB. Half rather than all, so a run leaves room for whatever
+// starts beside it. On a quiet 128 GB machine the ceiling is never reached and nothing is collected; on a 16 GB
 // runner it is about 7 GB and the collector wakes late; on a 7 GB runner it collects about as often as the
 // default does, and the run never swaps.
 //

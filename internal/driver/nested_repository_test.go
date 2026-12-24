@@ -19,8 +19,8 @@ import (
 )
 
 // nestedTree writes a project whose library is a declared submodule, with a submodule declared inside
-// the library, the shape of ahra, libraries/structure and libraries/structure/libraries/nexus, and a
-// clone under projects/ that nobody declared, as ahra holds.
+// the library, the shape of a project on Structure, with libraries/structure and libraries/structure/libraries/nexus,
+// and a clone under projects/ that nobody declared.
 func nestedTree(test *testing.T) string {
 	test.Helper()
 	root := test.TempDir()

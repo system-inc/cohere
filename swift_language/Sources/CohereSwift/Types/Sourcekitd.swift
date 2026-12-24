@@ -8,7 +8,7 @@ import Synchronization
 
  This is the approach the design calls (b). It answers per file, in the context of the file's module, with the
  compiler's own diagnostics and the type of every expression, so a rule can ask what a value is instead of
- guessing from its spelling. Measured on ahraos-macos: the first file of a process 0.19 to 1.1s, later
+ guessing from its spelling. Measured on a small project: the first file of a process 0.19 to 1.1s, later
  files 0.09 to 0.25s each; an injected `let x: Int = "nope"` comes back as the compiler's own error at its
  line and column, and a `var` never mutated as its warning with the fix-it.
 
@@ -277,7 +277,7 @@ import Synchronization
      `indexSource`), but `source.request.index_to_store` runs on the AST its AST manager already holds, as
      `source.request.diagnostics` does, and while the document is open that AST matches it, so the file is checked
      once. Clang modules and system modules are left out, so the store holds this file's unit and record and nothing
-     else: no dependency is indexed again for it. Measured on ahraos-presence's body edit, 2026-11-07 (#ng5b4nx): the
+     else: no dependency is indexed again for it. Measured on a large project's body edit, 2026-11-07 (#ng5b4nx): the
      lint phase, which had asked `indexsource`, fell from 0.79s to 0.30s, and the types phase took no longer.
 
      A store that could not be written is said beside the diagnostics, never thrown over them: the diagnostics stand

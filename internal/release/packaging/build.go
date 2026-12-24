@@ -129,7 +129,7 @@ type StagedPackage struct {
 // It is `e89b0b39`, where formatting options started coming only from CohereSettings.json's format
 // block. A binary from before it does not know that block, and in a repository whose package.json
 // no longer has a prettier key it formats silently with Prettier's defaults rather than failing:
-// one printed 2-space indentation over api's GraphQL. A repository that pins a published version
+// one printed 2-space indentation over a project's GraphQL. A repository that pins a published version
 // gets that version's binary and nothing newer can intervene, so the only place to stop it is here,
 // before it is published.
 //
@@ -831,7 +831,7 @@ const PolicyDirectoryName = "policy"
 // them, each one a consumer's own check reads from the install rather than from a copy, so `pnpm update`
 // moves both at once. Shouting.json is the one list of capitals the shouting rules allow (#158ma2r).
 // Abbreviations.json and KeywordTerms.json are the abbreviation vocabulary and the keyword spellings
-// beside it, which ahra's ESLint twin compares its copies with at the cohere it pins (#qmjvt3a).
+// beside it, which the rules' ESLint twin compares its copies with at the cohere it pins (#qmjvt3a).
 var ShippedPolicyFileNames = []string{"Shouting.json", "Abbreviations.json", "KeywordTerms.json"}
 
 // stageShippedPolicies copies the shipped vocabularies into the dispatcher package. One that is missing,

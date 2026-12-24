@@ -23,8 +23,8 @@ type correctnessRequireOrmColumnNullableParityFinding struct {
 // TestOrmColumnNullableParityStaysSilent and its Fires twin are measured, not invented.
 //
 // A base rule has no upstream corpus, so every verdict below was produced by loading the real
-// `CorrectnessRequireOrmColumnNullableParityRule` out of api-phi-health and driving it over the eslint interface
-// against the same source text, with a real program so the type questions are answered.
+// `CorrectnessRequireOrmColumnNullableParityRule` out of a project built on Base and driving it over the eslint
+// interface against the same source text, with a real program so the type questions are answered.
 //
 // Three clean rows are the ones a reading of the source would get wrong: a property written with a
 // question mark is already nullable, `any` and `unknown` count as nullable because the claim was

@@ -15,8 +15,8 @@ import (
 // chainOf).
 //
 // A directory's answer is kept for the Resolver's life, which is one run: a Prettier config or a
-// settings file appearing mid-run is not seen until the next one. Measured on ahra's 3,926 program
-// files (#mtf2sxt): 888 directories resolving afresh re-read and re-parsed one of 3 chains each, about
+// settings file appearing mid-run is not seen until the next one. Measured on a project of 3,926 program files
+// (#mtf2sxt): 888 directories resolving afresh re-read and re-parsed one of 3 chains each, about
 // 1.8ms and 2.6 megabytes a directory, most of the formatter's processor time.
 type Resolver struct {
 	mutex       sync.Mutex

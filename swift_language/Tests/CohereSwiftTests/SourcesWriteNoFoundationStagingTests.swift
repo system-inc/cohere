@@ -5,8 +5,8 @@ import Testing
 
 /*
  Nothing in Sources writes through Foundation's staging or into Foundation's temporary directory (#mhb1zrj). Each
- refuses to work in a sandbox that lets a run write only in its own folder, handed to it as `TMPDIR` (ahra's commit
- verify): `FileManager.createFile(atPath:)`, an `.atomic` write and `write(atomically:)` stage the file in the user's
+ refuses to work in a sandbox that lets a run write only in its own folder, handed to it as `TMPDIR` (a commit check
+ can): `FileManager.createFile(atPath:)`, an `.atomic` write and `write(atomically:)` stage the file in the user's
  `/var/folders/.../T/TemporaryItems`, and `FileManager.default.temporaryDirectory` is that `T` whatever `TMPDIR` says.
  `FileWrite` and `ProcessRunner.processTemporaryDirectory` are the ways in. The check reads tokens, so a comment or a
  string that names one of these, as a rule's documentation does, is not a use.

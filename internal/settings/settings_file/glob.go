@@ -57,8 +57,8 @@ func LiteralPrefix(pattern string) string {
 // Glob is a pattern compiled once: each of its brace alternatives, already split into segments.
 //
 // Match expands the braces and splits both the pattern and the path on every call. Resolve asks every
-// ignore pattern and every override pattern about every file, so that was 484K objects on a cold ahra
-// run (#hsd2dfb). A Config compiles its patterns once (see Config.globs) and splits each path once, and
+// ignore pattern and every override pattern about every file, so that was 484K objects on a cold run of a large project
+// (#hsd2dfb). A Config compiles its patterns once (see Config.globs) and splits each path once, and
 // matching then allocates nothing. The matching itself is matchSegments either way, so the answer is
 // the same.
 type Glob [][]string

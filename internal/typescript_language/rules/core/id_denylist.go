@@ -111,7 +111,7 @@ var messageIdDenylistRestrictedPrivate = rule.Message{
 //
 // # The rule denies nothing until it is configured, and that is the whole reason it measured zero
 //
-// The audit beside this file records "violations in ahra: none" with a recommendation of Yes. That
+// The audit beside this file records no violations, with a recommendation of Yes. That
 // zero is not evidence the tree is clean, because the rule cannot report anything without an
 // option naming what to deny, and nothing names one. It is the class of zero the standard calls
 // out: an unconfigured options-driven rule is indistinguishable from a clean tree in a findings
@@ -123,7 +123,7 @@ var messageIdDenylistRestrictedPrivate = rule.Message{
 // A sibling port in this batch found `react/prefer-exact-props` carrying the same audit verdict as
 // this rule -- "Yes, violations: none" -- while being structurally incapable of firing here: its
 // only reporting path reads `settings.propWrapperFunctions`, a shared ESLint setting that
-// `rule.Context` has no path to and that ahra configures nowhere. The ruling is at
+// `rule.Context` has no path to and that our config sets nowhere. The ruling is at
 // `internal/typescript_language/rules/react/forbid_prop_types.go:158-183`. So the audit's zero cannot by itself
 // tell a clean tree from a rule that cannot report at all, and both readings had to be separated
 // here rather than assumed.

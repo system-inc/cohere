@@ -164,7 +164,7 @@ func TestJsxNoDuplicatePropsMessageText(test *testing.T) {
 // Every fail case upstream ships writes at most two copies of one name, and every one of them is
 // self-closing, so several distinct rules produce identical results on all nine. These inputs are
 // the ones that separate them, and each was measured against the release oxlint binary at
-// `~/Projects/system/oxc/target/release/oxlint` before being written down.
+// oxc's own `target/release/oxlint` before being written down.
 func TestJsxNoDuplicatePropsBeyondUpstreamCorpus(test *testing.T) {
 	test.Parallel()
 

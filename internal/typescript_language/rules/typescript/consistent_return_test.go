@@ -989,7 +989,7 @@ async function foo(flag: boolean): Weird {
 // TestConsistentReturnSuppressingTheFirstReturnMovesTheExpectation is the shape found on real source.
 //
 // This is the case that proves the void filter has to be an input to the judgment rather than a
-// filter over its findings, and it was found by running the rule over the ahra tree rather than
+// filter over its findings, and it was found by running the rule over a large project rather than
 // reasoned about. Two of the tree's findings appear under the extension that the bare core rule does
 // not report at all, which looks backwards for a rule that only ever suppresses.
 //

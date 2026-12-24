@@ -16,8 +16,8 @@
 //
 // # The seam, and the measurement that put it exactly here
 //
-// The observation already on the record is that generating against ~/Projects/ahra and
-// www-connected-app produces byte-identical `roots` arrays. That is true and it is *not* evidence of
+// The observation already on the record is that generating against two of our own projects produces
+// byte-identical `roots` arrays. That is true and it is *not* evidence of
 // framework invariance: those two repositories share the Structure submodule, so they share its
 // `@theme` and its `@utility` blocks, and the agreement is a shared dependency rather than a
 // property of Tailwind. Taking it as invariance would have shipped Structure's tokens as framework

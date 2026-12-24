@@ -52,7 +52,7 @@ type NoConcatenatedClassesOptions struct {
 //
 // A `+` is a seam too, `'px-' + size`, when the string is read at all (isConcatenatedLiteral). Only a
 // selector with matchers reaches a `+` operand: one with none reads a direct string and nothing
-// nested, so under ahra's legacy settings upstream was silent on `'px-' + size` and on
+// nested, so under a project's legacy settings upstream was silent on `'px-' + size` and on
 // `'bg-[' + color + ']'`, and with its defaults it reports both. An earlier version of this comment
 // read that silence as upstream's rule, measured under those settings (#btxd64n).
 //

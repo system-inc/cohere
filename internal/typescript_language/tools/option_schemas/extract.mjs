@@ -8,8 +8,8 @@
  *         --samples internal/typescript_language/option_schema/testdata/samples.json
  *
  * Each `--home` is a directory whose node_modules resolves some of the plugins. A package is taken from
- * the first home that has it, so ahra serves ESLint and every plugin but boundaries, which only
- * api-phi-health installs. The rule list is cohere's own documentation/generated/rules.json: every row whose origin is
+ * the first home that has it, so one project can serve ESLint and most plugins and another the rest.
+ * The rule list is cohere's own documentation/generated/rules.json: every row whose origin is
  * an ESLint plugin or ESLint core.
  *
  * This is a regeneration tool, and nothing runs it. Its two outputs are committed. schemas.json is

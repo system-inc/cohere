@@ -108,7 +108,7 @@ var NoUselessReturn = rule.Rule[rule.NoOptions]{
 				// return; } }` reports the inner return and not the outer one.
 				//
 				// Only a root whose own code holds a bare `return;` can report, so only those are
-				// built. On a cold ahra run that is 4.4% of roots and 13% of the blocks every root
+				// built. On a cold run of a large project that is 4.4% of roots and 13% of the blocks every root
 				// used to cost (#tmn9n27).
 				for _, root := range codePathRoots(ruleContext, node) {
 					if root.BareReturn {

@@ -93,7 +93,7 @@ var correctnessNoMockOnModuleNamespaceMockMethods = map[string]bool{
 // the program emits ES modules: `.mts` and `.mjs` always, and the rest when the `module` option is
 // an ES version or `preserve`. Under `node16`/`nodenext` a `.ts` file's format comes from the
 // nearest `package.json`, which a rule cannot read without leaving the findings cache, so those are
-// declined, a missed finding in a tree configured that way. ahra sets `"module": "esnext"`.
+// declined, a missed finding in a tree configured that way.
 //
 // # No fix
 //

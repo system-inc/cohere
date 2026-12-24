@@ -144,9 +144,9 @@ var consistencyRequireFakeInTestsFolderText = policy.MessageOf(
 // The fingerprint is the verdict, so a run that replays every file still builds it once. The build reads what the
 // judgment needs and no more: every file's resolved imports, which tell test support from the product and the
 // product's imports from none; every test's paths, by a walk of its tree; and the product's text, once, for the names
-// of the folders still standing. On ahra that is about 75 ms of the walk's CPU, against about 300 ms before two
-// costs were found: a test's absolute path outside the project was asked about on disk, `/home/ahra/...` an automount
-// that answered in tens of milliseconds, and every product file was searched once per candidate folder.
+// of the folders still standing. On a large project that is about 75 ms of the walk's CPU, against about 300 ms before
+// two costs were found: a test's absolute path outside the project was asked about on disk, `/home/someone/...` an
+// automount that answered in tens of milliseconds, and every product file was searched once per candidate folder.
 var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]{
 	Name:               "nexus/consistency-require-test-material-in-tests-folder",
 	NoListener:         rule.NoListenerAnswersInRun,

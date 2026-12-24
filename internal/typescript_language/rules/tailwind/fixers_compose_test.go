@@ -20,7 +20,7 @@ import (
 // and a third that finds nothing.
 //
 // The wanted text is what Prettier's Tailwind plugin wrote for the same input, run on 2026-10-02 with
-// ahra's pinned prettier-plugin-tailwindcss 0.8.1 and its own theme.css:
+// prettier-plugin-tailwindcss 0.8.1 and a project's own theme.css:
 //
 //	"  items-center flex p-2 flex   peer  "  ->  "peer flex items-center p-2"
 //

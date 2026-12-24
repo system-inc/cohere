@@ -525,7 +525,7 @@ func noUnsafeAssignmentCheckAtRange(
 ) bool {
 	// Upstream resolves the receiver first. It is read only for an `any` sender and for a sender
 	// IsUnsafeAssignment could find unsafe, so it is resolved only then: for a JSX attribute it
-	// resolves the element's props, which was 0.8s of CPU on ahra for attributes whose value could
+	// resolves the element's props, which was 0.8s of CPU on a large project for attributes whose value could
 	// never be unsafe (#hekjpw3).
 	senderType := ruleContext.TypeChecker.GetTypeAtLocation(senderNode)
 	if senderType == nil || !type_checking.CanBeUnsafeAssignment(ruleContext.TypeChecker, senderType) {

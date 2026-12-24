@@ -20,7 +20,7 @@ const (
 	schemaNameEntityFile    = "libraries/nexus/source/schema/object/EntitySchema.ts"
 	schemaNameStatusFile    = "libraries/nexus/source/schema/object/StatusEntitySchema.ts"
 	schemaNameFactoryFile   = "libraries/nexus/source/schema/Schema.ts"
-	// Where ahra's nexus has the two entity modules.
+	// Where an older nexus has the two entity modules.
 	schemaNameOlderEntityFile = "libraries/nexus/source/schema/EntitySchema.ts"
 	schemaNameOlderStatusFile = "libraries/nexus/source/schema/StatusEntitySchema.ts"
 )
@@ -151,7 +151,7 @@ export class StatusEntitySchema<Shared extends ObjectShapeType, ByStatus extends
 }
 `
 
-// schemaNameOlderEntity is schemaNameEntity as ahra's nexus has it: the facts are the interface's own members.
+// schemaNameOlderEntity is schemaNameEntity as an older nexus has it: the facts are the interface's own members.
 const schemaNameOlderEntity = `
 import { ObjectSchema, type ObjectOutputType, type ObjectShapeType } from '@nexus/source/schema/ObjectSchema';
 import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
@@ -191,7 +191,7 @@ export function entitySchema<Shape extends ObjectShapeType>(
 }
 `
 
-// schemaNameOlderStatus is schemaNameStatus as ahra's nexus has it.
+// schemaNameOlderStatus is schemaNameStatus as an older nexus has it.
 const schemaNameOlderStatus = `
 import { BaseSchema, type ObjectOutputType, type ObjectShapeType } from '@nexus/source/schema/ObjectSchema';
 import type { StoredEntitySchemaInterface } from '@nexus/source/schema/EntitySchema';
@@ -298,8 +298,8 @@ export class LedgerRecordSchema implements EntitySchemaInterface, SchemaInterfac
 const schemaNameProbeJob = "Schema.entity('ProbeJob', { id: Schema.string() }, ['id'], " +
 	"{ byStatus: { Pending: {}, Done: { result: Schema.string() } } });\n"
 
-// schemaNameFactMembers are the members nexus's EntitySchemaInterface asks for, as ahra's nexus has them and as
-// api's and www's do.
+// schemaNameFactMembers are the members nexus's EntitySchemaInterface asks for, as an older nexus has them and as a
+// newer one does.
 const schemaNameFactMembers = "    readonly name = 'Kept';\n    readonly shape = {};\n" +
 	"    readonly primaryKey = ['id'];\n    readonly indexes = [];\n    readonly uniques = [];\n" +
 	"    readonly relations = {};\n    readonly definition = {\n        identifier: 'Kept', primaryKey: ['id'], " +
@@ -336,7 +336,8 @@ func schemaNameFiles(source string) map[string]string {
 	}
 }
 
-// schemaNameOlderFiles is schemaNameFiles with nexus's entity modules where ahra's nexus has them, and as it has them.
+// schemaNameOlderFiles is schemaNameFiles with nexus's entity modules where an older nexus has them, and as it has
+// them.
 func schemaNameOlderFiles(source string) map[string]string {
 	files := schemaNameFiles(source)
 	delete(files, schemaNameEntityFile)
@@ -828,8 +829,8 @@ func TestConsistencyRequireSchemaNameTellsAnEntityWhereverNexusDeclaresIt(test *
 		files map[string]string
 		want  []string
 	}{
-		{"where api's and www's nexus has it", schemaNameFiles(source), told},
-		{"where ahra's nexus has it", schemaNameOlderFiles(source), told},
+		{"where a newer nexus has it", schemaNameFiles(source), told},
+		{"where an older nexus has it", schemaNameOlderFiles(source), told},
 		{"in a file no nexus has had it in", schemaNameGateCase{
 			edits: map[string][]string{"*": {"@nexus/source/schema/object/EntitySchema", "@nexus/source/records/Kept"}},
 			moves: elsewhere,

@@ -9,7 +9,7 @@ import (
 
 // DirectoryListings are directory listings a run has already read, for a build to serve its own listings
 // from (Options.Listings): discovery reads every directory the repository keeps, and the tsconfig's include
-// enumeration then read 2,399 of the same directories again, one at a time, 68ms of a cold ahra run
+// enumeration then read 2,399 of the same directories again, one at a time, 68ms of a cold run of a large project
 // (#bjv0tg4, from cache's trace on #g3046x5).
 //
 // A listing is the entries as os.ReadDir returned them, and a build reads it the way the real disk answers

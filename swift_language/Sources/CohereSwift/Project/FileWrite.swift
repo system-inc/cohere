@@ -4,7 +4,7 @@ import Foundation
  How cohere-swift writes a file, the one place it does (#mhb1zrj). Foundation's own ways stage the file in the user's
  `/var/folders/.../T/TemporaryItems` first, whatever folder it is for: `FileManager.createFile(atPath:contents:)`,
  `Data.write(to:options: .atomic)` and `String.write(to:atomically: true)`. A sandbox that lets a run write only in
- its own folder refuses that folder (ahra's commit verify does), so each of those writes failed there: measured
+ its own folder refuses that folder (a commit check can), so each of those writes failed there: measured
  2026-12-15 under its profile, every one failed in the run's own `TMPDIR`, where these succeeded. Nothing here touches
  a folder other than the target's own. `SourcesWriteNoFoundationStagingTests` fails when Sources gains one of
  Foundation's again.

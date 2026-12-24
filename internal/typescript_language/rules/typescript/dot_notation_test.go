@@ -112,8 +112,8 @@ func TestDotNotationUpstreamCorpus(test *testing.T) {
 	}
 }
 
-// The fixture pair through the default harness, on api's shape: a test reaching a protected hook through
-// brackets, which the dot form would make a type error (#qv7evaa)
+// The fixture pair through the default harness, on a shape a server's tests write: a test reaching a protected hook
+// through brackets, which the dot form would make a type error (#qv7evaa)
 func TestDotNotationFixturePair(test *testing.T) {
 	test.Parallel()
 

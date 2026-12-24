@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// startedInTree writes ahra's shape with real git: a top repository holding a TypeScript program and one tracked
+// startedInTree writes a nested shape with real git: a top repository holding a TypeScript program and one tracked
 // Swift file, so a run there is a root of several projects; a middle repository, its submodule; and a leaf, the
 // middle's submodule, whose `.git` is a file naming a git directory two superprojects up, as nexus's is. Every
 // committed file is in the standard format. It returns the top and the leaf.
@@ -84,13 +84,13 @@ func typeScriptSection(test *testing.T, output string) string {
 }
 
 // TestARunInsideASubmoduleFormatsTheSubmoduleAtARootOfSeveralProjects: a run started inside a library formats the
-// library, also where the project above holds more than one language, as ahra holds Swift beside its TypeScript.
+// library, also where the project above holds more than one language, Swift beside TypeScript.
 //
 // Such a root runs each project as a child standing in the project's directory. Taking that directory for where the
-// run began, a run in ahra's nexus would write ahra and never nexus, its fix run reading green over nexus's new
-// unformatted files while ahra's `--no-fix` called them nexus's drift (#wzmrf71). So each child is told where the
-// run began (startedInVariable), and its run cache is keyed on the repository it writes, so a run in the library and
-// a run at the top, from the same root and with the same arguments, never replay each other.
+// run began, a run in the project's nexus would write the project and never nexus, its fix run reading green over
+// nexus's new unformatted files while the project's `--no-fix` called them nexus's drift (#wzmrf71). So each child is
+// told where the run began (startedInVariable), and its run cache is keyed on the repository it writes, so a run in the
+// library and a run at the top, from the same root and with the same arguments, never replay each other.
 //
 // In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestARunInsideASubmoduleFormatsTheSubmoduleAtARootOfSeveralProjects(test *testing.T) {

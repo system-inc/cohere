@@ -36,7 +36,7 @@ import (
 // It was measured and left unwired once, and the reversal is worth keeping because the measurement
 // method is the same and only the tree changed. On 2026-08-25, with 212 rules, walking with only the
 // uncacheable ones saved about 9%: the walk visits every node whatever the rule set, so with light
-// rules there was little left to skip. On 2026-10-02, with 464 rules, the same experiment on ahra's real
+// rules there was little left to skip. On 2026-10-02, with 464 rules, the same experiment on a large project's real
 // config, each walk on a freshly built graph:
 //
 //	walk, all 464 rules                     about 2.56s
@@ -48,7 +48,7 @@ import (
 // The 1.37s was first published here as 0.4s, measured on a graph whose earlier walks had already
 // paid for type checking: the checker computes types lazily and whichever walk asks first pays, so a
 // later walk looks cheap for a reason that has nothing to do with its rules. Every walk is now on a fresh graph. A real
-// one-file-changed run on ahra saved about 1.1s of the fix phase, close to that ceiling.
+// one-file-changed run on a large project saved about 1.1s of the fix phase, close to that ceiling.
 //
 // The node count is identical across rule sets, so the walk itself still cannot be skipped; what grew
 // is the work rules do at each node. Type-aware rules are cached on a type fingerprint as well as the
@@ -314,7 +314,7 @@ func HashRuleSet(ruleNames []string) [sha256.Size]byte {
 // 5: entries carry type-aware rules and the type fingerprint they were produced under.
 //
 // 4: rule lists are stored once and referenced by index, and hashes are hex. Version 3 wrote each
-// entry's applied and listening rules out in full; on ahra 3,605 entries shared 4 distinct rule lists
+// entry's applied and listening rules out in full; on a large project 3,605 entries shared 4 distinct rule lists
 // and 24 listening lists, and the file was 53 MB and 113ms to decode, a tenth of what the cache saves.
 // Versions 1 and 2 were a binary layout of offsets into an interned blob, replaced because adding
 // fields to it was where its "an encoder forgot a field" bug had shipped four times.
@@ -439,7 +439,7 @@ func (cache *LintCache) Store(entry LintCacheEntry) {
 // NeedsTypeChecker used to disqualify too, on the reasoning that a type-aware rule's answer depends on
 // what the file imports. It does, and that is now in its key: Graph.TypeFingerprints hashes a file's
 // import closure and everything global, so an edit to anything the file's types come from changes
-// the fingerprint and re-runs the rule. Measured on ahra before the change: 164 of the 172 rules this
+// the fingerprint and re-runs the rule. Measured on a large project before the change: 164 of the 172 rules this
 // excluded were excluded for the type checker alone.
 //
 // ReadsDesignSystem is keyed on the design system's read set, everything its load asked the file system about,
@@ -503,8 +503,8 @@ func (cache *LintCache) wire() *lintCacheWire {
 		PartsKeys:    cache.PartsKeys,
 	}
 	// Interned by a cheap key, the length and the two ends, and confirmed by comparing names, never by joining
-	// a list into one string: ahra's entries hold about 18,000 lists of up to ~250 names, and joining each cost
-	// about 25ms of every recording run to find 31 distinct ones (#a66sfmh).
+	// a list into one string: a large project's entries hold about 18,000 lists of up to ~250 names, and joining each
+	// cost about 25ms of every recording run to find 31 distinct ones (#a66sfmh).
 	type listKey struct {
 		length      int
 		first, last string

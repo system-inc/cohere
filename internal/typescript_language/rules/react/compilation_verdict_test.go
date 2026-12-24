@@ -21,7 +21,7 @@ import (
 // compilerOn is a next.config turning the compiler on as Structure's NextConfiguration does, `reactCompiler: true`.
 const compilerOn = "export default { reactCompiler: true };\n"
 
-// noConfiguration is a row's configuration when the project has no next.config at all, as api has none.
+// noConfiguration is a row's configuration when the project has no next.config at all, as a server has none.
 const noConfiguration = "-"
 
 // compilationRowFile is where each row's component lives.

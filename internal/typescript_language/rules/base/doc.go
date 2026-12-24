@@ -1,7 +1,7 @@
 // Package base holds the rules that check Base's own conventions.
 //
-// Base is the backend framework `api-phi-health` is built on, at
-// `libraries/base/source/` in that repository. These rules are named for it the way
+// Base is our backend framework, which a project built on it holds at `libraries/base/source/`.
+// These rules are named for it the way
 // `react` and `typescript` are named for the plugins they came from, except that
 // nothing upstream ships them: Base is ours, and so is every rule here.
 //

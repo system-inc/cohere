@@ -8,7 +8,7 @@ import (
 
 // Arena is where one format's tree comes from: its nodes, and the properties each node holds, cut from
 // chunks that are reset when the file is printed and reused for the next (#fyw36kf). New made each node and
-// its properties on the heap, two allocations per node, 9.1M of formatting's allocations on ahra.
+// its properties on the heap, two allocations per node, 9.1M of formatting's allocations on a large project.
 //
 // A nil *Arena allocates on the heap, as New does. Under the cohere_poison build tag a released node reads
 // as poisonedNodeType, so a node read after its file was printed changes the output where a test sees it.

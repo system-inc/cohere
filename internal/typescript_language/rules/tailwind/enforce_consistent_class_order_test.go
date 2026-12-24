@@ -749,7 +749,7 @@ func TestClassOrderFixturesActuallyRan(test *testing.T) {
 }
 
 // TestClassOrderSortsTemplateRunsLikeThePlugin pins the template half, each case quoted from what
-// Prettier's Tailwind plugin wrote for the same input on 2026-10-02 (ahra's pinned 0.8.1).
+// Prettier's Tailwind plugin wrote for the same input on 2026-10-02 (version 0.8.1).
 //
 // Each static run sorts on its own, and a class glued to a hole stays put: `px-` is half of a class
 // the hole completes. Whitespace is left exactly where it was, since collapsing it is

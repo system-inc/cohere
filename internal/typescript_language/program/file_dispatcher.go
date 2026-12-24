@@ -16,8 +16,8 @@ import (
 //
 // Everything a rule was handed for a file used to be made for that file: a Report closure, a RecordNote
 // closure and a containment per rule, a wrapping closure per listener, and the merged table's slices. Over
-// 484 rules and 3,978 files that was about 370 MB of a cold ahra run's allocation, for answers that do not
-// change between files (#9jpmqm9). Now each rule has one slot per worker, made the first time the worker
+// 484 rules and 3,978 files that was about 370 MB of the allocation of a cold run of a large project, for answers that
+// do not change between files (#9jpmqm9). Now each rule has one slot per worker, made the first time the worker
 // meets the rule, and the slot's closures read the file being dispatched from the dispatcher.
 //
 // That makes a rule's Report good only while its file is being dispatched, which is what rule.Context
@@ -42,8 +42,8 @@ type fileDispatcher struct {
 
 	// listeners is the merged dispatch table of the file being dispatched, indexed by kind. A kind may have
 	// listeners from several rules, so each holds a slice, and a slice index rather than a map key, since the
-	// walk reads it once per node: about 100ms of CPU across a cold ahra walk (#zqsdzbq). Kept across files:
-	// after each walk the kinds in used are emptied, and their backing arrays serve the next file.
+	// walk reads it once per node: about 100ms of CPU across a cold walk of a large project (#zqsdzbq). Kept across
+	// files: after each walk the kinds in used are emptied, and their backing arrays serve the next file.
 	listeners [][]listenerCall
 	used      []ast.Kind
 
@@ -439,8 +439,8 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// filed every dead directive for a prefixed rule as unported (#6dc4f7k).
 	//
 	// Only directives read it, and most files have none, so it is built only for a file that has one:
-	// built for every file it was 42 MB of a cold ahra run's allocation, nearly all of it read by nothing
-	// (#9jpmqm9).
+	// built for every file it was 42 MB of the allocation of a cold run of a large project, nearly all of it read by
+	// nothing (#9jpmqm9).
 	//
 	// For a replayed file, every rule applicable to it, since the replayed ones ran too, only earlier.
 	var ranRule map[string]bool

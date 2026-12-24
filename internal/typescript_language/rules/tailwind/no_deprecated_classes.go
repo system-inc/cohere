@@ -381,7 +381,7 @@ func tailwindAtLeast(major int, minor int) bool {
 // they upgrade, while reporting renames that have not happened yet is noise on correct code.
 //
 // Cut rather than Split, because this runs for every deprecation entry against every class the rule
-// reads and Split allocates its slice each time: 670K objects on a cold ahra run (#smshtp5). Cutting
+// reads and Split allocates its slice each time: 670K objects on a cold run of a large project (#smshtp5). Cutting
 // at the first two dots reads the same two fields without allocating, and parsing on every call keeps
 // a test's pinned version working with no cache to invalidate.
 func parseTailwindVersion(version string) (int, int) {

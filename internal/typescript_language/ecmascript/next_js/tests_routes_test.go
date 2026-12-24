@@ -20,7 +20,7 @@ func TestATestsFolderHoldingAPageOrARouteIsARoute(test *testing.T) {
 		want      []string
 	}{
 		{
-			"www-connected-app's route",
+			"a route in a route group",
 			[]string{"/project/app/(main-layout)/tests/page.tsx", "/project/app/(main-layout)/tests/TestsPage.tsx"},
 			[]string{"/app/(main-layout)/tests"},
 		},

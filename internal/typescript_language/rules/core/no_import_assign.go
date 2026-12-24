@@ -126,9 +126,9 @@ var NoImportAssign = rule.Rule[rule.NoOptions]{
 		// Each import declaration on the shared walk, including one inside a `declare module` block,
 		// which can hold its own. The writes to its names are read from the file's identifier index.
 		//
-		// Each declaration once walked the whole file for writes to its names (198ms on ahra). Then
+		// Each declaration once walked the whole file for writes to its names (198ms on a large project). Then
 		// every import was anchored from the file node and the file walked once against all of them,
-		// still 57ms of rule CPU on a cold ahra run (#fcac58b). The index is built once per file for
+		// still 57ms of rule CPU on a cold run of it (#fcac58b). The index is built once per file for
 		// every rule that asks, so each name's writes are read from the few identifiers spelled like
 		// it, and the rule walks nothing itself.
 		//

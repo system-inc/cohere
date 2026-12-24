@@ -83,14 +83,14 @@ func TestVerboseNamesANestedRepositorysOffsWithTheirReasons(test *testing.T) {
 }
 
 // A set's coverage reason under a nested repository names the repository whose files it judges (#r1wsj43): a
-// cohere:system-inc/base reason was written for api, and the library's files are the library's.
+// cohere:system-inc/base reason was written for a server, and the library's files are the library's.
 func TestASetsCoverageReasonUnderANestedRepositoryNamesIt(test *testing.T) {
 	test.Parallel()
 	root := writeLibraryRepository(test, `{"extends":"./NexusCohere.jsonc","rules":{}}`,
 		`{"extends":"cohere:system-inc/base"}`,
 		map[string]string{"Root.ts": "export const root = 1;\n", "library/Thing.ts": "export const thing = 1;\n"})
 	output, _ := runCohereInProcess(test, root, "--no-fix", "--lint", "--coverage")
-	want := "off for library's files by cohere:system-inc/base because api has no Next.js"
+	want := "off for library's files by cohere:system-inc/base because A server has no Next.js"
 	if !strings.Contains(output, want) {
 		test.Errorf("the coverage account does not say %q:\n%s", want, output)
 	}

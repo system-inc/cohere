@@ -28,7 +28,7 @@ import (
 //	'' + size                silent
 //
 // The `+` verdicts are 4.7.0 with its defaults, measured again for #btxd64n. They were recorded here
-// as silent, measured under ahra's legacy settings, whose selectors have no matchers and so never
+// as silent, measured under a project's legacy settings, whose selectors have no matchers and so never
 // reach a `+` operand.
 
 func TestNoConcatenatedClassesReportsGluedFragments(test *testing.T) {

@@ -26,7 +26,7 @@ import (
 // whether `template.tsx` should be exempt from those is their question rather than this list's.
 //
 // The base name alone decides, as it does in `FileContextFor`, so a `page.tsx` outside an app
-// directory is exempt too. Measured, there is none in the ahra tree, and such a file's name is
+// directory is exempt too. Measured, there is none in a large project, and such a file's name is
 // lowercase, which no component name can match anyway.
 var conventionFileBaseNames = map[string]bool{
 	"page":             true,

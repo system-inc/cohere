@@ -60,7 +60,7 @@ func (*Node) isValue() {}
 // New makes a node with its properties in the order given.
 //
 // The properties are allocated at their final length, rather than grown one Set at a time: growing them
-// was 3.5M of the conversion's 11.9M allocations on ahra's 3,926 program files (#k8cht0w). The slice is only
+// was 3.5M of the conversion's 11.9M allocations on a project of 3,926 program files (#k8cht0w). The slice is only
 // read, so a caller's literal stays on its stack.
 func New(nodeType string, start int, end int, properties []Property) *Node {
 	node := &Node{nodeType: nodeType, Range: [2]int{start, end}, properties: make([]property, 0, len(properties))}

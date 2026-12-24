@@ -41,7 +41,7 @@ func runVariantOrderFixture(test *testing.T, fileName string, source string) rul
 
 // TestEnforceConsistentVariantOrderReports covers the cases upstream reports.
 //
-// Every source here was run through upstream on the ahra tree and reported, with the replacement
+// Every source here was run through upstream on a large project and reported, with the replacement
 // this rule prints matching upstream's character for character.
 func TestEnforceConsistentVariantOrderReports(test *testing.T) {
 	test.Parallel()
@@ -109,7 +109,7 @@ func TestEnforceConsistentVariantOrderReports(test *testing.T) {
 
 // TestEnforceConsistentVariantOrderInTemplateRuns reads the static runs of a template with holes.
 //
-// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with ahra's theme:
+// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with a project's theme:
 // each piece of a template is judged as a literal, the class glued to a hole included, and each
 // finding lands on its own class.
 //

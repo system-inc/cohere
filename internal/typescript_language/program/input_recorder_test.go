@@ -14,7 +14,7 @@ import (
 // disk in another form, and only a path genuinely not there is recorded absent.
 //
 // Module resolution asks whether `./Graph.css` is a directory, the answer is no, and the file is right
-// there. Recording that no as absence made an untouched ahra tree miss on a four-month-old stylesheet,
+// there. Recording that no as absence made an untouched project miss on a four-month-old stylesheet,
 // so the cache could never hit. Built through the real Build so the probe reaches the recorder the way
 // the compiler sends it, not the way a test imagines it does.
 func TestInputRecorderRecordsAFileProbedAsADirectoryAsPresent(test *testing.T) {

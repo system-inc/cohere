@@ -95,9 +95,9 @@ var NoFunctionReassignment = rule.Rule[rule.NoOptions]{
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// Each function on the shared walk, reading the writes to its name from the file's identifier
 		// index. Each function used to walk the whole file for writes to its name, which made this
-		// simple rule one of the tree's slowest (177ms on ahra); then the file was walked twice from
-		// the file node, once for the names and once for the writes, still 76ms of rule CPU on a cold
-		// ahra run (#fcac58b). The index is built once per file for every rule that asks, so a name's
+		// simple rule one of the tree's slowest (177ms on a large project); then the file was walked twice from
+		// the file node, once for the names and once for the writes, still 76ms of rule CPU on a cold run of it
+		// (#fcac58b). The index is built once per file for every rule that asks, so a name's
 		// writes are read from the few identifiers spelled like it.
 		//
 		// The anchors already judged, because overloads of one function share one declaration, and

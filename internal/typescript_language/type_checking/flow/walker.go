@@ -208,8 +208,8 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 
 // Walker relates the sites of one file, keeping what each walk would otherwise allocate for itself: the
 // pairs a walk has gone into, the path to the pair it is on, and which pairs are assignable. One serves every rule
-// that walks the file (WalkerFor), so the three rules also share what they ask the checker. Measured on a
-// cold ahra run, the per-walk maps, paths and pair lists, the per-site judges and each rule finding every
+// that walks the file (WalkerFor), so the three rules also share what they ask the checker. Measured on a cold run of a
+// large project, the per-walk maps, paths and pair lists, the per-site judges and each rule finding every
 // site again were most of the three rules' 3.85M objects (#m6tyg79).
 //
 // Not safe for concurrent use, and it does not need to be: a file's rules run one at a time on the goroutine

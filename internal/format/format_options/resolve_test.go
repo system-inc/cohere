@@ -345,8 +345,8 @@ func TestAChainRefusesWhatOneFileWouldBeRefusedFor(test *testing.T) {
 
 // TestALeftoverIsRefusedEvenWhenItAgrees: old Prettier config is refused whatever it says. Agreeing
 // with the Nexus tier today is no reason to keep a second statement of the options that nothing reads,
-// since nothing would notice the day it stopped agreeing. ahra's move was the last one the tolerance
-// served (#dv5ng7g).
+// since nothing would notice the day it stopped agreeing. One project's move was the last one the tolerance served
+// (#dv5ng7g).
 func TestALeftoverIsRefusedEvenWhenItAgrees(test *testing.T) {
 	test.Parallel()
 	for name, leftover := range map[string]struct{ file, contents string }{

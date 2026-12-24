@@ -5,7 +5,7 @@ import SwiftFormat
 /*
  What the formatter said last time about each file, kept in cohere-swift's scratch so a warm run does not format
  every file again to learn that nothing moved. Formatting is most of a warm run's fix phase: 1,548 samples of it
- on ahraos-presence under `--no-fix`, every file every run, for a verdict that changes only when the file does.
+ on a large project under `--no-fix`, every file every run, for a verdict that changes only when the file does.
 
  A verdict is the formatter's answer to one text under one standard format, so the entry holds a fingerprint of
  each thing that answer reads, and replays only when every one still holds:

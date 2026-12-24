@@ -3,7 +3,7 @@
 // The extension's gate in a real VS Code, from its .vsix, in a profile with nothing else in it.
 //
 //     node test-vscode/run.js <path.vsix> <project folder> <cohere binary>
-//     node test-vscode/run.js dist/cohere-1.0.0.vsix ~/Projects/ahra ~/.local/bin/cohere
+//     node test-vscode/run.js dist/cohere-1.0.0.vsix path/to/a/project ~/.local/bin/cohere
 //
 // Three cases, each in a fresh profile: the user data and extensions directories are new and empty, the
 // .vsix is installed with VS Code's own `--install-extension`, and the only settings are the two the
@@ -50,8 +50,8 @@ function freshProfile() {
             {
                 'editor.defaultFormatter': 'system-inc.cohere',
                 'editor.formatOnSave': true,
-                // A project's .vscode/settings.json outranks the user's, and ahra's still names Prettier until
-                // `s doctor` rewrites it. A language's own setting outranks any setting for every language, at
+                // A project's .vscode/settings.json outranks the user's, and one may still name Prettier.
+                // A language's own setting outranks any setting for every language, at
                 // any scope, so this stands in for the project's for the probe's language.
                 '[typescript]': { 'editor.defaultFormatter': 'system-inc.cohere' },
             },

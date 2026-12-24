@@ -594,7 +594,7 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 
 // writeFormatSection replaces the format record's file and touches no other. The record is saved where the
 // format phase ends, mid-run, for any run that formats, writing or not; its own file makes that a write of
-// the record alone, about a megabyte on ahra, where it used to be a read and a write of the whole table
+// the record alone, about a megabyte on a large project, where it used to be a read and a write of the whole table
 // (#45ekc65). It is errorTableHeld when another run holds the table, and nothing is written.
 func writeFormatSection(invocation *cohereInvocation, root string, section *program.FormatSection) error {
 	if invocation.cacheOff {

@@ -20,7 +20,7 @@ import (
 // computation answers those roots. It does, and this holds it rather than leaving the claim in a
 // commit message where a reader pointing the tool at a new repository will not find it.
 //
-// The corpus cannot substitute for this file. ahra and www-connected-app vendor the same Structure
+// The corpus cannot substitute for this file. Its two projects vendor the same Structure
 // submodule, so a fact they agree on may be a fact about the submodule, which is how five generated
 // tables carried one repository's tokens as framework facts for as long as they did.
 func TestTheUnseenRepositorysRootsAreAnswered(test *testing.T) {

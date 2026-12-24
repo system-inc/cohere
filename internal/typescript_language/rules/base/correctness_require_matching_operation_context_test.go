@@ -21,7 +21,7 @@ func graphQlOperationContextCaseName(index int) string {
 // type whose symbol is not `GraphQlOperationContext`, and every case would report wrongBaseType for
 // a reason that has nothing to do with what it was written to test.
 //
-// That is not hypothetical. The first oracle run against api-phi-health reported wrongBaseType on a
+// That is not hypothetical. The first oracle run against a project built on Base reported wrongBaseType on a
 // parameter that plainly was an operation context, because the seeded file imported the type from
 // the decorator's module rather than its own. The two live in different files there.
 const graphQlOperationContextPreamble = "declare class GraphQlOperationContext<K> { key: K; }\n" +
@@ -45,7 +45,7 @@ const graphQlOperationContextPreamble = "declare class GraphQlOperationContext<K
 //
 // There is no upstream corpus for this rule: it is ours, and the TypeScript implementation is the
 // spec. So these cases were written from that source and then checked against it, by driving the
-// real ESLint rule over api-phi-health and over seeded files. Where a case's verdict here disagreed
+// real ESLint rule over a project built on Base and over seeded files. Where a case's verdict here disagreed
 // with that run, the run won.
 func TestGraphQlOperationContextMatchesReturnStaysSilent(test *testing.T) {
 	test.Parallel()
@@ -140,8 +140,8 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		wantMessage string
 		wantSpan    string
 	}{
-		// The plain mismatch, measured against the real ESLint rule on a seeded file in
-		// api-phi-health: same id, same single finding. Its text names no factory, so it reads true
+		// The plain mismatch, measured against the real ESLint rule on a seeded file in a project built on Base:
+		// same id, same single finding. Its text names no factory, so it reads true
 		// under either of the factory's names.
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",

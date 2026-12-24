@@ -25,7 +25,7 @@ import (
 // a build serves an unchanged file from memory instead of opening it (#j9d5nm6).
 //
 // Opening is what it saves. On macOS, open() costs about 20 to 40us and the kernel runs them one at a
-// time, so the program's 10,270 files on ahra took 130 to 250ms of wall to open whether one loader asked
+// time, so the program's 10,270 files on a large project took 130 to 250ms of wall to open whether one loader asked
 // or sixteen did, a third to a half of the graph phase. stat costs 3 to 6us and does run in parallel: the
 // same files take about 10ms across sixteen loaders (#zqsdzbq, lever 8).
 //
@@ -64,8 +64,8 @@ import (
 // # Why a served file is a view of the mapping, not a copy
 //
 // A served entry is a string over the mapped bytes (#kdee854, 1b): copying them was 76 MB and about 11,300
-// allocations on every ahra run that built a graph, and 8.5ms of serving. Three things make the view safe.
-// The mapping is never unmapped, so it outlives every string over it and every substring the compiler and
+// allocations on every run of a large project that built a graph, and 8.5ms of serving. Three things make the view
+// safe. The mapping is never unmapped, so it outlives every string over it and every substring the compiler and
 // the rules cut from those. The bytes under it never change: the pack's writers append past a data file's
 // end or write a new generation and unlink the old, and an unlinked file stays whole under its mapping. And
 // it is mapped read-only, so nothing in the process can write through it.

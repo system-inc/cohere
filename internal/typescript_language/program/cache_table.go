@@ -26,8 +26,8 @@ import (
 //
 // # Why a file per section
 //
-// They shared one file until 2026-10-04, and replacing any section re-encoded all of them. Measured on
-// ahra's 16 MB table: the format record encodes alone in 0.5ms, and saving it cost a 15ms read and a 21ms
+// They shared one file until 2026-10-04, and replacing any section re-encoded all of them. Measured on a large
+// project's 16 MB table: the format record encodes alone in 0.5ms, and saving it cost a 15ms read and a 21ms
 // write of everything else. Three quarters of the bytes were the recorded runs, about 38,000 inputs per
 // invocation, which only a replay reads, and only its own. Since every section carries its own proof, no
 // section depends on another being written in the same instant, so the files need no atomicity across
@@ -36,7 +36,7 @@ import (
 //
 // # Why gob
 //
-// The two JSON files were 7.9 MB and 1.45 MB on ahra, decoding in 14ms and 3ms and encoding in 7ms and
+// The two JSON files were 7.9 MB and 1.45 MB on a large project, decoding in 14ms and 3ms and encoding in 7ms and
 // 25ms. Measured on #6tfmk0b: decode was about 6% of a replay, so speed was not the reason. The reason is
 // that gob is written by reflection over the structs themselves. The lint cache's history is an encoder
 // that forgot a field, shipped four times across a hand-written binary layout and a JSON one, and a

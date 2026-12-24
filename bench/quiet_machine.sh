@@ -38,7 +38,7 @@
 #   first   `cohere` in a fresh copy of the tree with no cache of any kind: what a developer's first run
 #           pays, cache writes and incremental build info included. Measured beside cold, because a first
 #           run doing more than cold is a cliff nothing else here would show: on 2026-10-04 a first run
-#           on www-ahra-ai took 8.6s against 0.8s cold (#0q6nmnt). Its runs go to first.tsv, apart from
+#           on a small Next site took 8.6s against 0.8s cold (#0q6nmnt). Its runs go to first.tsv, apart from
 #           the runs table the record reads, and the summary flags a quiet median more than 25% over
 #           cold's. Its template, a cache-free clone of the copy, is made and checked only when first is asked for
 # The edit is a comment line, inserted above a `return` statement, so the file's bytes and every
@@ -69,7 +69,7 @@
 # what is timed.
 #
 # Cold runs are bimodal on this Mac, and the slow mode follows idleness, so back-to-back runs understate it
-# (#g3046x5, 2026-10-06). In about half of quiet cold runs on ahra every file syscall costs about three times
+# (#g3046x5, 2026-10-06). In about half of quiet cold runs on a large project every file syscall costs about three times
 # as much from the process's first milliseconds: discovery's sys 0.5 to 0.95s against 0.2 to 0.3s, the
 # graph's 2.1 to 2.9s against 1.2 to 1.4s, about 0.1s of wall. It is set before the build and moved by
 # nothing in it: capping the build's concurrent reads at 12 or 8, or turning the early format pass off, left
@@ -115,7 +115,7 @@
 #                        build_arguments). The record keeps which, and the builds the cold runs checked (default
 #                        every)
 #   --generate COMMAND   the project's own generator, run in the copy once, with no network, before its
-#                        tree is hashed, so the copy holds what a checkout's generators wrote, as ahra's route
+#                        tree is hashed, so the copy holds what a checkout's generators wrote, as a Next project's route
 #                        types: `NEXT_TELEMETRY_DISABLED=1 node_modules/.bin/next typegen` (see run_generator)
 #   --link PATH          an input git ignores and no generator can make, relative to the project, linked from
 #                        the checkout into the copy and named in the header with its content's hash, as
