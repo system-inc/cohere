@@ -70,6 +70,16 @@ var (
 // its own where the source's says none. A key only an index signature gives, `Record<string, number>`, names an entry
 // rather than a time, and is left alone.
 //
+// A timer's handle is no time, though a browser's types write it a number, and a name that holds one is left alone. Its
+// file says so (timer_handle_search.go): the name is given what the platform's setTimeout, setInterval,
+// requestAnimationFrame or requestIdleCallback answers, a browser's, a Worker's or React Native's, it is handed to the
+// function that clears one, or it is typed `ReturnType<typeof setTimeout>`. A name the file also gives a length, `5000`
+// or the wait of a timer, is judged.
+//
+// Known limits. A handle is still reported on a member or an exported name given it in another file, on what a function
+// of ours answers that its own file never clears, and on what a getter answers. A length goes unreported where a
+// declaration file of the project's describes a global setTimeout of its own, whose answer is no handle.
+//
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
 //
@@ -95,6 +105,9 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 		}
 		fromRoot := ruleContext.FilePathFromRoot()
 		fields := newSchemaFieldReader(ruleContext.Program, ruleContext.TypeChecker)
+		handles := timerHandles{
+			ruleContext: ruleContext, program: ruleContext.Program, globals: newGlobalSymbols(),
+		}
 		return declaredTimeNameListeners(ruleContext, ruleContext.Program, fromRoot, declaredTimeName{
 			saysTime: func(name string) bool {
 				_, found := timeWordOfName(name)
@@ -108,7 +121,8 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 			},
 			report: func(node *ast.Node, name string) {
 				word, found := timeWordOfName(name)
-				if !found {
+				// Asked last, since it may read the file's uses of the name, and nearly every name is settled before.
+				if !found || handles.isNameOfOne(node) {
 					return
 				}
 				// A member that renames the one its type is taken from holds that one's time, and so does a schema's
