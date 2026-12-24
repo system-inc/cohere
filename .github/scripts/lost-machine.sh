@@ -16,7 +16,9 @@
 # release.yml's `lost-machine` job runs this beside the builds, on Ubuntu, and hands `died` to `end-lost-release`, which
 # ends the run. They are two jobs because GitHub drops what a job said and its log when the run is ended under it, and
 # this one's words are the reason. A run is never ended while it publishes: publish needs every job watched here, so
-# while one of them stands open, nothing has been published.
+# while one of them stands open, nothing has been published. The cached walk is the one job beside them that publish
+# doesn't need, so it is passed over: with its machine lost the release goes on, and ending the run for it would throw
+# away the builds, or cut a publish off with some packages out and some not.
 #
 # It exits 0 only when there is nothing left to watch for, and 1 when the release needs another attempt, so GitHub runs
 # it again with the jobs that failed. The job may fail without changing the release's own answer.
@@ -30,6 +32,8 @@ longest=${LOST_MACHINE_WATCH_SECONDS:-6600}
 pause=${LOST_MACHINE_PAUSE_SECONDS:-45}
 # The last job a Mac runs before the publish. Whatever way the builds before it end, GitHub lists it as ended too.
 last_job=${LOST_MACHINE_LAST_JOB:-darwin-x64}
+# The jobs publish doesn't need, as a JSON list of names.
+not_needed='["cached-walk"]'
 moves_files='^(Set up job|Set up Node|Run actions/(cache|checkout|download-artifact|setup-go|setup-node|upload-artifact)|Check out|Download|Restore|Upload)'
 
 # jobs_of prints a run's jobs as GitHub lists them. Replaced in check.
@@ -42,10 +46,12 @@ rest() {
     sleep "$pause"
 }
 
-# open_too_long reads a run's jobs and names the first step that moves files and has stayed open too long.
+# open_too_long reads a run's jobs and names the first step that moves files and has stayed open too long, in a job
+# publish needs.
 open_too_long() {
-    jq -r --arg moves "$moves_files" --argjson silence "$silence" '
-        [.jobs[] | select(.status == "in_progress") | .name as $job | .steps[]
+    jq -r --arg moves "$moves_files" --argjson silence "$silence" --argjson passed_over "$not_needed" '
+        [.jobs[] | select(.status == "in_progress") | .name as $job
+            | select($passed_over | index($job) | not) | .steps[]
             | select(.status == "in_progress" and .started_at != null and (.name | test($moves)))
             | select((now - (.started_at | fromdateiso8601)) > $silence)
             | "\($job), at \"\(.name)\" since \(.started_at)"] | first // empty'
@@ -125,12 +131,13 @@ check() {
             failed=1
         fi
     }
-    local gone slow building brief proof other passed skipped broke
+    local gone slow building brief proof other walk passed skipped broke
     gone=$(job "build-mac (darwin-x64)" in_progress null "Run actions/checkout@v4" in_progress "$old")
     other=$(job "build-mac (darwin-x64)" in_progress null "Run actions/cache@v4" in_progress "$old")
     slow=$(job "build-mac (darwin-x64)" in_progress null "Run actions/checkout@v4" in_progress "$recent")
     building=$(job "build-mac (darwin-x64)" in_progress null "Stage this Mac's platform package" in_progress "$old")
     proof=$(job arm64-proven in_progress null "Wait until an Apple silicon Mac has proven it" in_progress "$old")
+    walk=$(job cached-walk in_progress null "Run actions/checkout@v4" in_progress "$old")
     brief=$(job "build-mac (darwin-x64)" in_progress null "Run actions/checkout@v4" completed "$old")
     passed=$(job darwin-x64 completed '"success"' "Set up job" completed "$old")
     skipped=$(job darwin-x64 completed '"skipped"' "Set up job" completed "$old")
@@ -140,6 +147,8 @@ check() {
     expect "a checkout open for one minute" "still going" 0 "[$slow]"
     expect "a build open for ten minutes" "still going" 0 "[$building]"
     expect "a wait for our own Mac open for ten minutes" "still going" 0 "[$proof]"
+    expect "the cached walk's checkout open for ten minutes beside a build" "still going" 0 "[$building,$walk]"
+    expect "a Mac's checkout open beside the cached walk's" "this release: build-mac (darwin-x64)" 1 "[$walk,$gone]"
     expect "a checkout that ended" "still going" 0 "[$brief]"
     expect "a step seen once and then gone" "still going" 0 "[$gone]"$'\n'"[$building]"
     expect "two steps, each seen once" "still going" 0 "[$gone]"$'\n'"[$other]"$'\n'"[$building]"

@@ -289,6 +289,7 @@ jobs:
                   bash .github/scripts/release-version.sh check
                   bash .github/scripts/npm-publish.sh check
                   bash .github/scripts/lost-machine.sh check
+                  bash .github/scripts/cached-walk.sh check
                   picked=$(bash .github/scripts/release-version.sh)
                   version=0.2.${picked%%$'\t'*}
                   echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -2298,7 +2299,8 @@ jobs:
     # This release's cached runs, held to its cold ones over a generated project of 3,000 files, which the planted cases
     # of ten files say nothing about (#48wbdaj). It starts beside the builds and takes the Linux package as soon as that
     # one build ends, so it is done before the Mac builds are: about 15 minutes after plan, where the earliest
-    # publish read on Dec 23 began at 19. No job needs it, since one that did would be held by a lost runner.
+    # publish read on Dec 23 began at 19. No job needs it, since one that did would be held by a lost runner, and
+    # lost-machine.sh passes over it by this name, so its machine lost never ends the run.
     # cached-walk.sh says what stops a release and what doesn't. Its last two steps are the verdict `publish` reads.
     cached-walk:
         needs: plan
@@ -2349,7 +2351,6 @@ jobs:
               env:
                   GOWORK: 'off'
               run: |
-                  bash .github/scripts/cached-walk.sh check
                   go build -o "$RUNNER_TEMP/proof" ./command/cohere-cache-proof
                   go build -o "$RUNNER_TEMP/write" ./internal/testing/generated_project/tools/write
 
@@ -2423,9 +2424,9 @@ jobs:
             cancel-in-progress: false
         runs-on: ubuntu-latest
         # The wait for npm to serve the platform packages is bounded at 30 minutes (wait_for_npm), the dispatcher's
-        # at 10 minutes a round for three rounds, and the rest of the job takes a few, so the ceiling sits above all
-        # of them rather than cutting a wait short.
-        timeout-minutes: 75
+        # at 10 minutes a round for three rounds, the wait for the cached walk's verdict at 10, and the rest of the job
+        # takes a few, so the ceiling sits above all of them rather than cutting a publish off with some packages out.
+        timeout-minutes: 85
         # id-token for trusted publishing and npm's provenance, which sign with this run's identity, and actions to read
         # how the cached walk ended. The tag, the GitHub release and the installs are release-page's.
         permissions:
