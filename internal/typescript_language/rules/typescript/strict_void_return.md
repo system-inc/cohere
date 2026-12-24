@@ -71,8 +71,8 @@ later(() => names.map(save)); // this rule: a list of promises
 const jobs: (() => void)[] = [async () => { await save(); }]; // this rule: an item of a list
 ```
 
-Upstream reports the first line by both rules. `no-misused-promises` says what goes wrong there, that nobody waits, and
-what to do about it, so this rule leaves it the place (#f3b03hs).
+Upstream reports the first line by both rules. `no-misused-promises` says what goes wrong there, that nothing waits for
+the function when it runs, and what to do about it, so this rule leaves it the place (#f3b03hs).
 
 It leaves only what that rule really reports. This rule still speaks:
 

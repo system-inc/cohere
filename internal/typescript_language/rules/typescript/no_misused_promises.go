@@ -178,7 +178,7 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 //
 // Upstream says that a promise was returned "where a void return was expected", which is true and says neither what
 // goes wrong nor what to do, so people wrap the call to quiet it and the failure is as lost as before. The six
-// void-return messages say instead who starts the function, that nobody waits for it, and what to do about it, under
+// void-return messages say instead where the function went, that nothing waits for it, and what to do about it, under
 // upstream's ids (voidPlaces.nobodyWaits, #f3b03hs). strict-void-return leaves the places reported here to this rule.
 //
 // # There are no fixes and no suggestions
@@ -403,7 +403,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checkJsxAttribute := func(node *ast.JsxAttribute) {
 			if wanted := places.ofAttribute(node); wanted != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage(
-					places.nobodyWaits(whateverCalls(node.Name()), wanted)))
+					places.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
@@ -453,27 +453,27 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				value = value.Type()
 			}
 			ruleContext.ReportNode(value, buildVoidReturnPropertyMessage(
-				places.nobodyWaits(whateverCalls(node.Name()), wanted)))
+				places.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
 		}
 
 		checkReturnStatement := func(node *ast.ReturnStatement) {
 			if wanted := places.ofReturn(node); wanted != nil {
 				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage(
-					places.nobodyWaits(whateverCalls(nil), wanted)))
+					places.nobodyWaits(nothingWaitsFor(nil), wanted)))
 			}
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
 			if wanted := places.ofAssignment(node); wanted != nil {
 				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage(
-					places.nobodyWaits(whateverCalls(lastNameOf(node.Left)), wanted)))
+					places.nobodyWaits(nothingWaitsFor(lastNameOf(node.Left)), wanted)))
 			}
 		}
 
 		checkVariableDeclaration := func(node *ast.VariableDeclaration) {
 			if wanted := places.ofVariable(node); wanted != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage(
-					places.nobodyWaits(whateverCalls(node.Name()), wanted)))
+					places.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 

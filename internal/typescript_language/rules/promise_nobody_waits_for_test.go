@@ -14,7 +14,10 @@ import (
 const promiseNobodyWaitsForLibrary = `export interface Emitter {
 	on(event: string, listener: (...given: any[]) => void): this;
 }
-export interface Button { onpress: (() => void) | null }
+export interface Button {
+	onpress: (() => void) | null;
+	addEventListener(event: string, listener: (event: string) => void): void;
+}
 export type Handler = (event: string) => void;
 export declare class Component { mounted(): void }
 export declare const emitter: Emitter;
@@ -258,8 +261,9 @@ func promiseInALibrarysPlace(opening string) string {
 
 // promiseInOurPlace is what one says where the project's own type does, printed in brackets as printed.
 func promiseInOurPlace(opening string, printed string) string {
-	return opening + " gives nothing back" + printed + ". If it should wait, let that type give back `Promise<void>` " +
-		"and `await` it there. If not, catch any failure inside the function, because nothing else does."
+	return opening + " gives nothing back" + printed + ". If something should wait, let that type give back " +
+		"`Promise<void>` and `await` it where it's called. If not, catch any failure inside the function, because " +
+		"nothing else does."
 }
 
 // TestAFindingSaysWhoDoesNotWaitAndWhatToDo holds every word of the findings about a promise nobody waits for, by who
@@ -272,114 +276,124 @@ func TestAFindingSaysWhoDoesNotWaitAndWhatToDo(test *testing.T) {
 	}{
 		"a library calls it": {
 			`setInterval(async () => {}, 20);`,
-			promiseInALibrarysPlace("`setInterval` starts this function and doesn't wait for it"),
+			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
 		},
 		"a library calls it, given by name": {
 			`emitter.on('paid', load);`,
-			promiseInALibrarysPlace("`on` starts this function and doesn't wait for it"),
+			promiseInALibrarysPlace("`on` takes this function, and nothing waits for it when it runs"),
 		},
 		"a library calls it, by a property": {
 			`button.onpress = async () => {};`,
-			promiseInALibrarysPlace("Whatever calls `onpress` starts this function and doesn't wait for it"),
+			promiseInALibrarysPlace("Nothing waits for `onpress` when it runs"),
 		},
 		"a library calls it, by an attribute": {
 			`<button onClick={async () => {}} />;`,
-			promiseInALibrarysPlace("Whatever calls `onClick` starts this function and doesn't wait for it"),
+			promiseInALibrarysPlace("Nothing waits for `onClick` when it runs"),
 		},
 		"a library calls it, by a method of its class": {
 			`class Page extends Component { async mounted() {} }`,
-			promiseInALibrarysPlace("Whatever calls `mounted` starts this function and doesn't wait for it"),
+			promiseInALibrarysPlace("Nothing waits for `mounted` when it runs"),
 		},
 		"a library's type for a function of ours": {
 			`const run: Handler = async () => {};`,
-			promiseInALibrarysPlace("Whatever calls `run` starts this function and doesn't wait for it"),
+			promiseInALibrarysPlace("Nothing waits for `run` when it runs"),
 		},
 		"a library's type, and no name": {
 			`function make(): Handler { return async () => {}; }`,
-			promiseInALibrarysPlace("Whatever calls this function doesn't wait for it"),
+			promiseInALibrarysPlace("Nothing waits for this function when it runs"),
 		},
 
 		"our own code calls it": {
 			`check('an invoice', async () => {});`,
-			promiseInOurPlace("`check` starts this function and doesn't wait for it, since its type",
+			promiseInOurPlace("`check` takes this function, and nothing waits for it when it runs, since its type",
 				" (`(id: string) => void`)"),
 		},
 		"our own code calls it, given by name": {
 			`check('an invoice', load);`,
-			promiseInOurPlace("`check` starts this function and doesn't wait for it, since its type",
+			promiseInOurPlace("`check` takes this function, and nothing waits for it when it runs, since its type",
 				" (`(id: string) => void`)"),
 		},
 		"a type with a name": {
 			`declare function enqueue(task: Task): void; enqueue(async () => {});`,
-			promiseInOurPlace("`enqueue` starts this function and doesn't wait for it, since its type",
+			promiseInOurPlace("`enqueue` takes this function, and nothing waits for it when it runs, since its type",
 				" (`Task`, which is `() => void`)"),
 		},
 		"an interface": {
 			`interface Listener { (name: string): void }
 declare function listen(listener: Listener): void; listen(async () => {});`,
-			promiseInOurPlace("`listen` starts this function and doesn't wait for it, since its type",
+			promiseInOurPlace("`listen` takes this function, and nothing waits for it when it runs, since its type",
 				" (`Listener`, which is `(name: string) => void`)"),
 		},
 		"a type made of another": {
 			`type Listener<Value> = (value: Value) => void;
 declare function listen(listener: Listener<string>): void; listen(async () => {});`,
-			promiseInOurPlace("`listen` starts this function and doesn't wait for it, since its type",
+			promiseInOurPlace("`listen` takes this function, and nothing waits for it when it runs, since its type",
 				" (`Listener<string>`, which is `(value: string) => void`)"),
 		},
 		"a type called in two ways": {
 			`interface Step { (): void; (wait: number): void }
 declare function take(step: Step): void; take(async () => {});`,
-			promiseInOurPlace("`take` starts this function and doesn't wait for it, since its type", " (`Step`)"),
+			promiseInOurPlace("`take` takes this function, and nothing waits for it when it runs, since its type",
+				" (`Step`)"),
 		},
 		"one of two types": {
 			`declare function ask(run: (() => string) | (() => void)): void; ask(async () => {});`,
-			promiseInOurPlace("`ask` starts this function and doesn't wait for it, since its type", " (`() => void`)"),
+			promiseInOurPlace("`ask` takes this function, and nothing waits for it when it runs, since its type",
+				" (`() => void`)"),
 		},
 		"a long type": {
 			`declare function draw(
 	paint: (canvas: string, width: number, height: number, depth: number) => void): void;
 draw(async () => {});`,
-			promiseInOurPlace("`draw` starts this function and doesn't wait for it, since its type", ""),
+			promiseInOurPlace("`draw` takes this function, and nothing waits for it when it runs, since its type", ""),
 		},
 		"a long type with a name": {
 			`type Painter = (canvas: string, width: number, height: number) => void;
 declare function draw(paint: Painter): void; draw(async () => {});`,
-			promiseInOurPlace("`draw` starts this function and doesn't wait for it, since its type", " (`Painter`)"),
+			promiseInOurPlace("`draw` takes this function, and nothing waits for it when it runs, since its type",
+				" (`Painter`)"),
 		},
 		"a property": {
 			`const dialog: { onConfirm?: () => void } = { onConfirm: async () => {} };`,
-			promiseInOurPlace("Whatever calls `onConfirm` starts this function and doesn't wait for it, since its type",
-				" (`() => void`)"),
+			promiseInOurPlace("Nothing waits for `onConfirm` when it runs, since its type", " (`() => void`)"),
 		},
 		"an attribute": {
 			`<Dialog onConfirm={async () => {}} />;`,
-			promiseInOurPlace("Whatever calls `onConfirm` starts this function and doesn't wait for it, since its type",
-				" (`() => void`)"),
+			promiseInOurPlace("Nothing waits for `onConfirm` when it runs, since its type", " (`() => void`)"),
 		},
 		"a method of a type of ours": {
 			`class Door implements Panel { async open() {} }`,
-			promiseInOurPlace("Whatever calls `open` starts this function and doesn't wait for it, since its type in "+
-				"`Panel`", " (`() => void`)"),
+			promiseInOurPlace("Nothing waits for `open` when it runs, since its type in `Panel`", " (`() => void`)"),
 		},
 		"a property whose name is worked out": {
 			`const key: string = 'a'; const steps: Record<string, Task> = { [key]: async () => {} };`,
-			promiseInOurPlace("Whatever calls this function doesn't wait for it, since its type",
+			promiseInOurPlace("Nothing waits for this function when it runs, since its type",
 				" (`Task`, which is `() => void`)"),
 		},
 		"given back, which has no name": {
 			`function make(): Task { return async () => {}; }`,
-			promiseInOurPlace("Whatever calls this function doesn't wait for it, since its type",
+			promiseInOurPlace("Nothing waits for this function when it runs, since its type",
 				" (`Task`, which is `() => void`)"),
 		},
 		"handed to what has no name": {
 			`declare const checks: Record<string, (run: Task) => void>; checks['a'](async () => {});`,
-			promiseInOurPlace("Whatever calls this function doesn't wait for it, since its type",
+			promiseInOurPlace("Nothing waits for this function when it runs, since its type",
 				" (`Task`, which is `() => void`)"),
 		},
 		"kept in a list of ours": {
 			`const hooks: Task[] = []; hooks.push(async () => {});`,
-			promiseInOurPlace("Whatever calls this function doesn't wait for it, since its type",
+			promiseInOurPlace("`push` takes this function, and nothing waits for it when it runs, since its type",
 				" (`Task`, which is `() => void`)"),
+		},
+		"kept by a function of ours": {
+			`const hooks: Task[] = []; function onShutdown(hook: Task) { hooks.push(hook); }
+onShutdown(async () => {});`,
+			promiseInOurPlace("`onShutdown` takes this function, and nothing waits for it when it runs, since its type",
+				" (`Task`, which is `() => void`)"),
+		},
+		"kept by a library": {
+			`button.addEventListener('press', async () => {});`,
+			promiseInALibrarysPlace("`addEventListener` takes this function, and nothing waits for it when it runs"),
 		},
 
 		"forEach": {
@@ -390,7 +404,7 @@ declare function draw(paint: Painter): void; draw(async () => {});`,
 		},
 		"a forEach of our own": {
 			`declare function forEach(run: () => void): void; forEach(async () => {});`,
-			promiseInOurPlace("`forEach` starts this function and doesn't wait for it, since its type",
+			promiseInOurPlace("`forEach` takes this function, and nothing waits for it when it runs, since its type",
 				" (`() => void`)"),
 		},
 	} {

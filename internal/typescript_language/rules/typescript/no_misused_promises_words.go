@@ -12,7 +12,7 @@ import (
 const longestTypeInWords = 60
 
 // nobodyWaits is what a finding says of a function that gives back a promise, put where the type wanted gives nothing
-// back. opening says who calls the function and that nobody waits for it.
+// back. opening says where the function went and that nothing waits for it.
 //
 // What to do depends on whose type it is. The project's own can be changed to wait. A library's can't, so there the
 // function has to look after itself.
@@ -28,39 +28,37 @@ func (places voidPlaces) nobodyWaitsIn(opening string, where string, wanted *che
 			"Whatever has to happen after it belongs inside it too."
 	}
 	return opening + ", since its type" + where + " gives nothing back" + places.typeInBrackets(function) +
-		". If it should wait, let that type give back `Promise<void>` and `await` it there. If not, catch any " +
-		"failure inside the function, because nothing else does."
+		". If something should wait, let that type give back `Promise<void>` and `await` it where it's called. If " +
+		"not, catch any failure inside the function, because nothing else does."
 }
 
-// argumentWords is nobodyWaits for an argument of call, which names what is called.
+// argumentWords is nobodyWaits for an argument of call, which names what is called. That takes the function and may
+// start it now or keep it for later, as `addEventListener` does, so the words say no more than that.
 func (places voidPlaces) argumentWords(call *ast.Node, wanted *checker.Type) string {
 	name := writtenName(lastNameOf(call.Expression()))
-	isLibrarys := isLibraryType(places.voidFunctionIn(wanted))
 	switch {
-	case isLibrarys && name == "forEach":
+	case name == "forEach" && isLibraryType(places.voidFunctionIn(wanted)):
 		return "`forEach` starts this function for each item and waits for none of them. To take them one at a time, " +
 			"use a `for ... of` loop with `await` in it. To run them together, `await Promise.all(...)` over a `map`."
-	case name == "" || !isLibrarys && isLibraryType(places.typeChecker.GetTypeAtLocation(call.Expression())):
-		// A library's function that is given a type of the project's only keeps the function, as `hooks.push(close)`
-		// does. Who calls it is somewhere else.
-		return places.nobodyWaits(whateverCalls(nil), wanted)
+	case name == "":
+		return places.nobodyWaits(nothingWaitsFor(nil), wanted)
 	}
-	return places.nobodyWaits("`"+name+"` starts this function and doesn't wait for it", wanted)
+	return places.nobodyWaits("`"+name+"` takes this function, and nothing waits for it when it runs", wanted)
 }
 
 // inheritedWords is nobodyWaits for a member of a class or an interface, which says where its type comes from.
 func (places voidPlaces) inheritedWords(member *ast.Node, inherited inheritedMember) string {
 	where := " in `" + places.typeChecker.TypeToString(inherited.heritageType) + "`"
-	return places.nobodyWaitsIn(whateverCalls(member.Name()), where, inherited.wanted)
+	return places.nobodyWaitsIn(nothingWaitsFor(member.Name()), where, inherited.wanted)
 }
 
-// whateverCalls opens a finding about a function kept under name, a property's or a variable's, and about one kept
+// nothingWaitsFor opens a finding about a function kept under name, a property's or a variable's, and about one kept
 // under none, where name is nil or is worked out as the program runs.
-func whateverCalls(name *ast.Node) string {
+func nothingWaitsFor(name *ast.Node) string {
 	if written := writtenName(name); written != "" {
-		return "Whatever calls `" + written + "` starts this function and doesn't wait for it"
+		return "Nothing waits for `" + written + "` when it runs"
 	}
-	return "Whatever calls this function doesn't wait for it"
+	return "Nothing waits for this function when it runs"
 }
 
 // writtenName is name as it's written, and empty where it isn't a plain name.
