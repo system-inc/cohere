@@ -96,7 +96,8 @@ func TestSubmitNeverWaitsForAMacThatDoesNotCome(test *testing.T) {
 		exit     int
 		says     []string
 	}{
-		"still in line": {`{"state":"Queued"}`, "", "", 0, []string{missing, submitMacJob + " is still in line"}},
+		"still in line": {`{"state":"Queued"}`, "", "", 0, []string{missing, submitMacJob + " is still in line for " +
+			"one, and its ending lands on the task"}},
 		"stopped at its ceiling": {`{"state":"Ended","outcome":"Exit","exit":143,"outcomeWhy":"its ceiling came"}`, "",
 			"", 0, []string{missing, submitMacJob + " ended with no verdict: its ceiling came"}},
 		"lost with its machine": {`{"state":"Ended","outcome":"Infrastructure","exit":null}`, "", "", 0,
@@ -268,14 +269,27 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 	}
 }
 
-// A Mac whose tree isn't the merge asked about judges nothing, and neither does one told of no package.
+// A Mac whose tree isn't the merge asked about, by what Loom says of it, judges nothing, and neither does one told of
+// no package. One whose tree is does, with no word asked of git.
 func TestAMacJudgesOnlyTheMergeItWasAsked(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)
-	for _, arguments := range [][]string{{strings.Repeat("0", 40), "alpha"}, {strings.Repeat("0", 40)}} {
-		ran := fixture.submit(nil, append([]string{submitOnMacFlag}, arguments...)...)
-		if ran.exit != submitBoxNoVerdict || !strings.HasPrefix(ran.output, submitBoxMarker+"no verdict: ") {
-			test.Errorf("%q: exit %d saying %q, want %d and why", arguments, ran.exit, ran.output, submitBoxNoVerdict)
+	merge := strings.Repeat("a", 40)
+	for name, row := range map[string]struct {
+		held     string
+		packages []string
+		judges   bool
+	}{
+		"another commit's tree": {strings.Repeat("b", 40), []string{"alpha"}, false},
+		"a tree of no name":     {"", []string{"alpha"}, false},
+		"no package":            {merge, nil, false},
+		"the merge's tree":      {merge, []string{"alpha"}, true},
+	} {
+		ran := fixture.submit([]string{integrateJobCommitVariable + "=" + row.held},
+			append([]string{submitOnMacFlag, merge}, row.packages...)...)
+		isRefused := ran.exit == submitBoxNoVerdict && strings.HasPrefix(ran.output, submitBoxMarker+"no verdict: ")
+		if isRefused == row.judges || row.judges && !strings.Contains(ran.output, "the tests of alpha: ") {
+			test.Errorf("%s: exit %d saying %q, judged should be %t", name, ran.exit, ran.output, row.judges)
 		}
 	}
 }

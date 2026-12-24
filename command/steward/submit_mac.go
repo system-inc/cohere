@@ -71,13 +71,8 @@ func submitMacPackages(worktree string, changed []string) ([]string, error) {
 	}
 	folders := []string{}
 	for _, file := range changed {
-		// Everything below a testdata folder is the package's above it.
-		outer, _, isFixture := strings.Cut("/"+file, "/testdata/")
 		folder := path.Dir(file)
-		if isFixture {
-			folder = path.Clean("." + outer)
-		}
-		if isFixture || !strings.HasSuffix(file, ".go") {
+		if !strings.HasSuffix(file, ".go") || slices.Contains(strings.Split(file, "/"), "testdata") {
 			for folder != "." && goFiles[folder] == nil {
 				folder = path.Dir(folder)
 			}
@@ -85,7 +80,7 @@ func submitMacPackages(worktree string, changed []string) ([]string, error) {
 				continue
 			}
 		}
-		if goFiles[folder] != nil && !slices.Contains(folders, folder) {
+		if !slices.Contains(folders, folder) {
 			folders = append(folders, folder)
 		}
 	}
@@ -148,7 +143,8 @@ func submitMacRead(loom submitLoom, record submitBoxRecord) (submitMacAnswer, er
 	}
 	switch job.State {
 	case "Queued":
-		answer.state, answer.why = submitBoxAsked, record.Mac.Job+" is still in line for one"
+		answer.state = submitBoxAsked
+		answer.why = record.Mac.Job + " is still in line for one, and its ending lands on the task"
 		return answer, nil
 	case "Ended":
 	default:

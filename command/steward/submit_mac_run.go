@@ -26,15 +26,20 @@ const submitOnMacFlag = "--on-mac"
 const submitMacTestsMost = "12m"
 
 // submitOnMac tests the packages arguments names after the merge, and returns 0 when all pass, 1 when one fails and
-// submitBoxNoVerdict when the tree isn't that merge.
+// submitBoxNoVerdict when the tree isn't that merge. Loom lays a Mac's tree with no git of its own and names its commit
+// in integrateJobCommitVariable, so that is what is asked.
 func submitOnMac(arguments []string) int {
 	if len(arguments) < 2 {
 		return submitBoxRefused("submit " + submitOnMacFlag + " takes the merge and the packages to test")
 	}
 	merge, packages := arguments[0], arguments[1:]
-	tree, treeError := submitBoxTree(merge)
-	if treeError != nil {
-		return submitBoxRefused(treeError.Error())
+	tree, directoryError := os.Getwd()
+	if directoryError != nil {
+		return submitBoxRefused(directoryError.Error())
+	}
+	if held := os.Getenv(integrateJobCommitVariable); held != merge {
+		return submitBoxRefused(fmt.Sprintf("%s says the tree is of %q and not of the merge %s",
+			integrateJobCommitVariable, held, merge))
 	}
 	testing := startSubmitMacTests(tree, packages, preflightOnlyGoEnvironment(os.Environ()), tagged_tests.Rows)
 	var said strings.Builder
