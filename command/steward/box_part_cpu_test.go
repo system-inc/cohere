@@ -100,8 +100,8 @@ var partCpuLine = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(boxCpuMarker) + 
 // Each test part the stage ran says its own CPU on a line of its own just before its step line (#ca09g8n): its wall,
 // as its step says it, and the user and system seconds of what it ran, the stand-in go's loop giving each part that
 // ran a go test user seconds above zero, run one after another or beside each other. A part stopped before it started
-// says none. The account reads them a line a part, then the parts' CPU summed against the box's cores times the
-// slowest part's wall.
+// says none. The account reads them a line a part, then the parts' CPU summed, the time they took together and how,
+// and the cores that kept busy.
 func TestEachTestPartSaysItsOwnCpu(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
@@ -186,9 +186,13 @@ func TestEachTestPartSaysItsOwnCpu(test *testing.T) {
 					test.Errorf("the account says %q, want %q", lines[index], want)
 				}
 			}
+			how := "one after another"
+			if slices.Contains(row.variables, "besideAsked=on") {
+				how = "beside each other"
+			}
 			summary := regexp.MustCompile(`^parts cpu [0-9]+\.[0-9]s summed over ` + strconv.Itoa(parts) +
-				` parts, against 16 cores times the slowest part's wall [0-9]+s, [0-9]+s: ` +
-				`(a ratio of [0-9]+\.[0-9]{2}|no ratio, since that is 0s)$`)
+				` parts, which took [0-9]+s ` + how + `: ` +
+				`([0-9]+\.[0-9] of 16 cores busy on average|too short to say how many of its cores were busy)$`)
 			if !summary.MatchString(lines[len(lines)-1]) {
 				test.Errorf("the account sums the parts' CPU as %q", lines[len(lines)-1])
 			}
@@ -196,41 +200,61 @@ func TestEachTestPartSaysItsOwnCpu(test *testing.T) {
 	}
 }
 
-// The parts' CPU, summed, is held against the box's cores times the slowest part's wall, and a line whose fields
-// don't read is passed over. A run that said no part's CPU has no lines, nor does a box whose slowest wall is 0s give
-// a ratio.
-func TestThePartsCpuIsSummedAgainstTheBoxsCores(test *testing.T) {
+// The cores the parts kept busy are their CPU summed over the time they took together: their walls summed when they ran
+// one after another, and the stage's own wall when they ran at once. The account's own lane ran beside the others, so
+// its CPU counts and its wall only where it outlasted them. A line whose fields don't read is passed over, a run that
+// said no part's CPU has no lines, and one that took no whole second says no cores.
+func TestTheCoresThePartsKeptBusyAreSaid(test *testing.T) {
 	test.Parallel()
-	output := []byte(strings.Join([]string{
+	driver := "sharded:example.com/fixture/internal/driver"
+	said := func(lines ...string) []byte { return []byte(strings.Join(lines, "\n") + "\n") }
+	three := []string{
 		boxCpuMarker + "tests 40 30.5 2.0",
 		boxStepMarker + "tests 40",
-		boxCpuMarker + "sharded:example.com/fixture/internal/driver 181 2010.3 140.2",
+		boxCpuMarker + driver + " 181 2010.3 140.2",
 		boxCpuMarker + "unread 1 x 0.1",
 		boxCpuMarker + "short 1 0.1",
-		boxStepMarker + "sharded:example.com/fixture/internal/driver 181",
+		boxStepMarker + driver + " 181",
 		boxRaceMarker,
 		boxCpuMarker + "race 100 200.0 7.0",
-	}, "\n") + "\n")
-	want := []string{
-		"part tests wall 40s, user 30.5s, sys 2.0s",
-		"part sharded:example.com/fixture/internal/driver wall 181s, user 2010.3s, sys 140.2s",
-		"part race wall 100s, user 200.0s, sys 7.0s",
-		"parts cpu 2390.0s summed over 3 parts, against 16 cores times the slowest part's wall 181s, 2896s: a " +
-			"ratio of 0.83",
 	}
-	if lines := partsCpuLines(output, 16); !slices.Equal(lines, want) {
-		test.Errorf("the account's CPU lines are\n%q, want\n%q", lines, want)
+	parts := []string{
+		"part tests wall 40s, user 30.5s, sys 2.0s",
+		"part " + driver + " wall 181s, user 2010.3s, sys 140.2s",
+		"part race wall 100s, user 200.0s, sys 7.0s",
+	}
+	lane := func(wall string) string { return boxCpuMarker + "own-go " + wall + " 600.0 10.0" }
+	for _, row := range []struct {
+		name    string
+		output  []byte
+		summary string
+	}{
+		{"one after another", said(three...), "parts cpu 2390.0s summed over 3 parts, which took 321s one after " +
+			"another: 7.4 of 16 cores busy on average"},
+		{"at once", said(slices.Concat(three[:6], []string{boxStepMarker + "beside 190"}, three[6:])...),
+			"parts cpu 2390.0s summed over 3 parts, which took 190s beside each other: 12.6 of 16 cores busy on " +
+				"average"},
+		{"with a lane inside them", said(append(slices.Clone(three), lane("150"))...), "parts cpu 3000.0s summed " +
+			"over 4 parts, which took 321s one after another: 9.3 of 16 cores busy on average"},
+		{"with a lane that outlasted them", said(append(slices.Clone(three), lane("400"))...), "parts cpu 3000.0s " +
+			"summed over 4 parts, which took 400s one after another: 7.5 of 16 cores busy on average"},
+	} {
+		lines := partsCpuLines(row.output, 16)
+		if len(lines) < len(parts)+1 || !slices.Equal(lines[:len(parts)], parts) || lines[len(lines)-1] != row.summary {
+			test.Errorf("%s: the account's CPU lines are\n%q, want\n%q, then\n%q", row.name, lines, parts, row.summary)
+		}
 	}
 	if lines := partsCpuLines([]byte(boxStepMarker+"tests 40\n"), 16); lines != nil {
 		test.Errorf("a run that said no CPU has the lines %q", lines)
 	}
 	idle := partsCpuLines([]byte(boxCpuMarker+"race-runs 0 0.0 0.0\n"), 16)
-	if len(idle) != 2 || !strings.HasSuffix(idle[1], ", 0s: no ratio, since that is 0s") {
-		test.Errorf("a run whose slowest wall is 0s sums its CPU as %q", idle)
+	if len(idle) != 2 || !strings.HasSuffix(idle[1], "took 0s one after another: too short to say how many of its "+
+		"cores were busy") {
+		test.Errorf("a run that took no whole second sums its CPU as %q", idle)
 	}
 }
 
-// The integrate job's account says each part's CPU the script printed, then the sum against this box's cores, on the
+// The integrate job's account says each part's CPU the script printed, then the cores of its box they kept busy, on the
 // script's road, after the steps of the box.
 func TestTheIntegrateJobsAccountSaysEachPartsCpu(test *testing.T) {
 	test.Parallel()
@@ -247,12 +271,11 @@ func TestTheIntegrateJobsAccountSaysEachPartsCpu(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	cores := macBoxCores()
 	if missing := accountMissing(ran.errors, "tests part tests wall 1s, user 0.8s, sys 0.2s",
 		"tests part sharded:"+partsCommand+" wall 38s, user 71.0s, sys 3.0s",
 		"tests part race wall 1s, user 1.6s, sys 0.4s",
-		fmt.Sprintf("tests parts cpu 77.0s summed over 3 parts, against %d cores times the slowest part's wall 38s, "+
-			"%ds: a ratio of %.2f", cores, 38*cores, 77/float64(38*cores))); len(missing) > 0 {
+		fmt.Sprintf("tests parts cpu 77.0s summed over 3 parts, which took 40s one after another: 1.9 of %d cores "+
+			"busy on average", macBoxCores())); len(missing) > 0 {
 		test.Errorf("the account doesn't say %q:\n%s", missing, ran.errors)
 	}
 }
