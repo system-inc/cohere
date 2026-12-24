@@ -25,11 +25,13 @@ type Inputs struct {
 	Files []string
 
 	// Directories are the directories whose listing decides which packages or files exist: every directory under a
-	// module root, or a local replacement's, that `./...` could reach, and each package directory and embedded
-	// directory among them. A directory outside them, of the standard library or the module cache, is the
-	// toolchain's or a pinned version's, which `VERSION`, go.mod and go.sum stand for. None is above a module root, nor
-	// in the build cache, nor a directory whose name starts with `.` or below one, such as the root's `.cache`: the
-	// run, or the driver around it, writes there, and a listing that moves on every run would never replay.
+	// module root, or a local replacement's, that `./...` could reach, each package directory and embedded directory
+	// among them, each folder between a package and its module's root (foldersBetween), and each on the way to another
+	// place in the build a package could come to be (moduleGraph.otherPlaces). A directory outside them, of the
+	// standard library or the module cache, is the toolchain's or a pinned version's, which `VERSION`, go.mod and
+	// go.sum stand for. None is above a module root, nor in the build cache, nor a directory whose name starts with `.`
+	// or below one, such as the root's `.cache`: the run, or the driver around it, writes there, and a listing that
+	// moves on every run would never replay.
 	Directories []string
 
 	// Absent are paths whose absence the load depends on: a go.work above a module root while none is in use, and a
@@ -70,7 +72,9 @@ func collectInputs(
 	set := &inputSet{files: map[string]bool{}, directories: map[string]bool{}, absent: map[string]bool{}}
 	moduleRoots := map[string]bool{}
 	localReplacements := map[string]bool{}
+	otherModules := map[string]bool{}
 	packageDirectories := map[string]bool{}
+	graph := readModuleGraph(workspace, reported)
 	packages.Visit(roots, nil, func(visited *packages.Package) {
 		for _, file := range slices.Concat(visited.GoFiles, visited.CompiledGoFiles, visited.OtherFiles,
 			visited.EmbedFiles, visited.IgnoredFiles) {
@@ -78,6 +82,11 @@ func collectInputs(
 		}
 		if visited.Dir != "" {
 			packageDirectories[filepath.Clean(visited.Dir)] = true
+			if visited.Module != nil && visited.Module.Dir != "" {
+				for _, folder := range foldersBetween(visited.Module.Dir, visited.Dir) {
+					packageDirectories[folder] = true
+				}
+			}
 			// An embed pattern can name a directory, whose files go list globs, so each directory between an
 			// embedded file and its package is listed too: a file added beside an embedded one changes the match.
 			for _, file := range visited.EmbedFiles {
@@ -89,6 +98,7 @@ func collectInputs(
 			}
 		}
 		set.addModule(workspace, visited.Module, moduleRoots, localReplacements)
+		set.addOtherPlaces(graph, visited.PkgPath, visited.Module, otherModules)
 	})
 	for _, file := range census {
 		set.files[filepath.Clean(file)] = true
@@ -111,7 +121,7 @@ func collectInputs(
 	if reported.moduleFile != "" && reported.moduleFile != os.DevNull {
 		moduleRoots[filepath.Dir(filepath.Clean(reported.moduleFile))] = true
 	}
-	set.addModuleGraph(workspace, reported, moduleRoots)
+	set.addModuleGraph(graph, reported, moduleRoots)
 	set.addAbsentWorkspaceFiles(workspace, reported.workspaceFile, moduleRoots)
 	if overlay := goFlagFile(workspace, reported.goFlags, "overlay"); overlay != "" {
 		set.addFileOrAbsent(overlay)
@@ -123,7 +133,8 @@ func collectInputs(
 		set.addFileOrAbsent(filepath.Join(root, "vendor", "modules.txt"))
 		set.addReachableDirectories(root, walks)
 	}
-	walked := slices.Concat(slices.Sorted(maps.Keys(moduleRoots)), slices.Sorted(maps.Keys(localReplacements)))
+	named := slices.Concat(slices.Sorted(maps.Keys(moduleRoots)), slices.Sorted(maps.Keys(localReplacements)),
+		slices.Sorted(maps.Keys(otherModules)))
 	for _, root := range slices.Sorted(maps.Keys(localReplacements)) {
 		set.addReachableDirectories(root, walks)
 	}
@@ -131,7 +142,7 @@ func collectInputs(
 		set.directories[directory] = true
 	}
 	for directory := range set.directories {
-		if !listable(directory, moduleRoots, walked, reported.buildCache) {
+		if !listable(directory, moduleRoots, named, reported.buildCache) {
 			delete(set.directories, directory)
 		}
 	}
@@ -149,11 +160,11 @@ func collectInputs(
 	}
 }
 
-// listable reports whether a directory's listing may be an input: a walked root or inside one, above no module root,
+// listable reports whether a directory's listing may be an input: one of named or inside one, above no module root,
 // which a replacement by a parent directory would be, and outside the build cache, which `GOCACHE` can put inside a
 // module and go writes during the run. The walk never enters a directory whose name starts with `.`, so the root's
 // `.cache`, where the driver and cohere-go write, is never one.
-func listable(directory string, moduleRoots map[string]bool, walked []string, buildCache string) bool {
+func listable(directory string, moduleRoots map[string]bool, named []string, buildCache string) bool {
 	for root := range moduleRoots {
 		if inside(directory, root) {
 			return false
@@ -162,5 +173,5 @@ func listable(directory string, moduleRoots map[string]bool, walked []string, bu
 	if buildCache != "" && (directory == filepath.Clean(buildCache) || inside(filepath.Clean(buildCache), directory)) {
 		return false
 	}
-	return slices.ContainsFunc(walked, func(root string) bool { return directory == root || inside(root, directory) })
+	return slices.ContainsFunc(named, func(root string) bool { return directory == root || inside(root, directory) })
 }

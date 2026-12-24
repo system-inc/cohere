@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
@@ -28,9 +29,11 @@ import (
 // moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
 // less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
 // go-language where 1 said go-engine (#9gjmwgs), 3 is 2's naming every file go chooses versions by (readModuleGraph,
-// #hpz25fs), and 5 is 3's under a fingerprint read ahead of it and again behind it (listingAhead, #ybe1md5), so a
-// listing an earlier cohere kept without a file is asked again. 4 was kept under less, by no release.
-const listingFormatVersion = "go-language-listing-5"
+// #hpz25fs), 5 is 3's under a fingerprint read ahead of it and again behind it (listingAhead, #ybe1md5), 6 is 5's
+// naming the folders between a package and its module's root (#dkj0aby), and 7 is 6's naming each other place a listed
+// package could come to be (otherPlaces, #xsfay35), so a listing an earlier cohere kept without a file is asked again.
+// 4 was kept under less, by no release.
+const listingFormatVersion = "go-language-listing-7"
 
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
@@ -244,11 +247,11 @@ func keepListing(goEnvironment *GoEnvironment, listed *listing, ahead *listingAh
 }
 
 // listingInputs is listed as the store keeps it but for its fingerprint: the roots the patterns walk, every directory
-// of a listed package that can move, and the module files of the workspace, of every module such a package is in, and
-// of every module that decides a version whether or not a package of it is listed (readModuleGraph), vendor's
-// modules.txt among them. It reports whether the listing may be kept, or remembered for the run
-// (Fingerprints.remember), at all: one with an error in it, an import that does not resolve, say, which another ask
-// could answer otherwise, never is.
+// of a listed package that can move, each other place one could come to be (otherPlaces), and the module files of the
+// workspace, of every module such a package is in, and of every module that decides a version whether or not a package
+// of it is listed (readModuleGraph), vendor's modules.txt among them. It reports whether the listing may be kept, or
+// remembered for the run (Fingerprints.remember), at all: one with an error in it, an import that does not resolve,
+// say, which another ask could answer otherwise, never is.
 //
 // A package's directory is left out only when it cannot move: one in the module cache whose module has a version,
 // which the cache never rewrites under that version, and one in the toolchain's root that is in no module, the
@@ -281,6 +284,18 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 	}
 	for _, listedPackage := range listed.packages {
 		module := listedPackage.Module
+		if module != nil {
+			// One in the module cache too, since a module read from a folder can come to hold its import path as well.
+			for _, place := range graph.otherPlaces(listedPackage.ImportPath, module.Path) {
+				for _, folder := range place.folders {
+					directories[folder] = true
+				}
+				if place.unseen != "" {
+					// Read as absent now, and as a doubt once it's a folder, so either way the next run lists.
+					moduleFiles[place.unseen] = true
+				}
+			}
+		}
 		versioned := module != nil && module.Version != "" && (module.Replace == nil || module.Replace.Version != "")
 		immutable := isUnder(listedPackage.Directory, []string{moduleCache}) && versioned ||
 			isUnder(listedPackage.Directory, []string{toolchainRoot}) && module == nil
@@ -289,6 +304,9 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 		}
 		directories[listedPackage.Directory] = true
 		if module != nil && module.Dir != "" {
+			for _, folder := range foldersBetween(module.Dir, listedPackage.Directory) {
+				directories[folder] = true
+			}
 			for _, name := range moduleFileNames {
 				moduleFiles[filepath.Join(module.Dir, filepath.FromSlash(name))] = true
 			}
@@ -471,10 +489,11 @@ func readDirectories(
 }
 
 // moduleFileDigest is the sha256 of one module file's bytes, read from disk. It reports whether the file is absent,
-// and whether it could be read: a file that is absent was read as absent.
+// and whether it could be read: a file that is absent was read as absent, one below a plain file too, as
+// vendor/modules.txt is beside a script named vendor (#dkj0aby).
 func moduleFileDigest(file string) ([sha256.Size]byte, bool, bool) {
 	contents, readError := os.ReadFile(file)
-	if errors.Is(readError, fs.ErrNotExist) {
+	if errors.Is(readError, fs.ErrNotExist) || errors.Is(readError, syscall.ENOTDIR) {
 		return [sha256.Size]byte{}, true, true
 	}
 	if readError != nil {

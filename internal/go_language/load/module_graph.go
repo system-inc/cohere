@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 )
 
 // moduleFileNames are the files of a module's own directory, by their slash paths below it, that go reads of a main
@@ -26,10 +28,20 @@ type moduleGraph struct {
 	// replaced are the directories of the modules a directory replaces.
 	replaced []string
 
+	// folders are the modules of the build whose folder can move, each with its path: a main module whose go.mod can be
+	// read, and one a directory replaces, by the path it's replaced under.
+	folders []folderModule
+
 	// files are the go.work in use, its sums and the modules.txt beside it, each main module's go.mod, go.sum and
 	// modules.txt, the file `-modfile` names in the go.mod's place with its sums, and the go.mod of every module a
 	// directory replaces. Each is absolute, sorted and once, and may be absent.
 	files []string
+}
+
+// folderModule is a module go reads from a folder that can move, where every other is the module cache's.
+type folderModule struct {
+	path      string
+	directory string
 }
 
 // readModuleGraph is the module graph of a load in workspace, absolute, under reported. go builds against the highest
@@ -98,6 +110,7 @@ func (graph *moduleGraph) readMain(directory string, declared string) {
 	}
 	if parsed.Module != nil {
 		graph.paths[directory] = parsed.Module.Mod.Path
+		graph.folders = append(graph.folders, folderModule{path: parsed.Module.Mod.Path, directory: directory})
 	}
 	graph.addReplacements(directory, parsed.Replace)
 }
@@ -132,9 +145,81 @@ func (graph *moduleGraph) addReplacements(directory string, replaces []*modfile.
 		if replace.New.Version == "" {
 			replaced := absoluteFrom(directory, replace.New.Path)
 			graph.replaced = append(graph.replaced, replaced)
+			graph.folders = append(graph.folders, folderModule{path: replace.Old.Path, directory: replaced})
 			graph.files = append(graph.files, filepath.Join(replaced, "go.mod"))
 		}
 	}
+}
+
+// otherPlace is where a module go didn't find a package in would hold it, as far as the folders to it are there.
+type otherPlace struct {
+	// module is the module's directory.
+	module string
+
+	// folders are the ones there now on the way from the module's directory to the package's place. The last of them
+	// is the place itself, the one whose go.mod ends the module, or the one the next is missing from, and the module's
+	// directory is among them only where it's that last.
+	folders []string
+
+	// unseen is the missing folder where the entries of the last of folders wouldn't tell of its making, since go's
+	// walk leaves out its name (package_walk.Skips), and empty otherwise.
+	unseen string
+}
+
+// otherPlaces are where else in the build importPath, found in the module owner, could come to be: in each other
+// module read from a folder whose path begins it. go looks for a package in the modules whose path begins its import
+// path, the main ones and those they require first, and refuses one two of them hold, `ambiguous import: found package
+// ... in multiple modules`, or takes the only one it finds first, so a first Go file saved in one of these changes what
+// an import of it means though no file or folder of a listed package moves (#xsfay35). It counts a folder below a
+// module as the module's only where no go.mod is in it or between the two, so the way there ends at one (go1.27.4's
+// cmd/go/internal/modload/import.go, importFromModules and dirInModule).
+func (graph moduleGraph) otherPlaces(importPath string, owner string) []otherPlace {
+	var places []otherPlace
+	for _, module := range graph.folders {
+		below, begins := strings.CutPrefix(importPath, module.path)
+		if !begins || module.path == owner || below != "" && !strings.HasPrefix(below, "/") {
+			continue
+		}
+		place := otherPlace{module: module.directory}
+		reached := module.directory
+		for element := range strings.SplitSeq(strings.TrimPrefix(below, "/"), "/") {
+			next := filepath.Join(reached, element)
+			if element == "" || !isFolder(next) {
+				if package_walk.Skips(element) {
+					place.unseen = next
+				}
+				break
+			}
+			reached = next
+			place.folders = append(place.folders, reached)
+			if exists(filepath.Join(reached, "go.mod")) {
+				break
+			}
+		}
+		if reached == module.directory {
+			place.folders = append(place.folders, reached)
+		}
+		places = append(places, place)
+	}
+	return places
+}
+
+// foldersBetween are the folders between directory, a package's, and moduleRoot, its module's directory, neither of the
+// two among them. A go.mod made in one takes the package out of the module, though nothing of the package moves, and
+// go's walk enters none below a folder it leaves out by name, as testdata, so both the kept listing and the inputs
+// name each (#dkj0aby).
+func foldersBetween(moduleRoot string, directory string) []string {
+	var folders []string
+	for each := filepath.Dir(directory); inside(moduleRoot, each); each = filepath.Dir(each) {
+		folders = append(folders, each)
+	}
+	return folders
+}
+
+// isFolder reports whether path is a directory, or a link to one.
+func isFolder(path string) bool {
+	information, statError := os.Stat(path)
+	return statError == nil && information.IsDir()
 }
 
 // absoluteFrom is path, slash separated or the system's, cleaned, from directory when it is relative.
