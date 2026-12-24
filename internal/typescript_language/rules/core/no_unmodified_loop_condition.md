@@ -29,8 +29,9 @@ cohere leaves such a loop alone when all three hold (`changesInPlace`):
 - **The condition reads what the object holds:** `<`, `>`, `<=`, `>=`, arithmetic, `+day`, a template, or `key in taken`.
   `===`, `!==`, `==`, `!=`, `instanceof`, `!node` and a bare `node` ask which object it is, so they are still reported.
 - **The loop does something to it:** it writes or deletes a field, or makes a call whose value nobody reads,
-  `day.setDate(4);` or `advance(day);`. A call whose value is read counts only where the change can be seen: a `set...`
-  method of the default library, or a function of the same file that changes its parameter.
+  `day.setDate(4);`, `advance(day);` or `travel({ day, nights });`. A call whose value is read counts only where the
+  change can be seen: a `set...` method of the default library, or a function of the same file that changes its
+  parameter.
 - **Its type leaves room for an object.** `log(count);` can't change a number.
 
 So a loop that forgot its step, with only `nights.push(formatDay(day));` left in it, is still reported. A function of the
@@ -51,8 +52,9 @@ while(day < departure) {
 }
 ```
 
-That goes for a function declaration, a function in a `const` and a private method. Where the body gives the object
-another name, `const next = day;`, or puts it in an object that goes elsewhere, the call still counts as a step.
+That goes for a function declaration, a function in a `const` and a private method. One that only gives its parameter a
+new value, `day = addDays(day, 1);`, is no step either: the loop's own `day` stays as it was. Where the body gives the
+object another name, `const next = day;`, or hands it on inside another object, the call still counts as a step.
 
 **Loops it misses:**
 
@@ -64,13 +66,20 @@ another name, `const next = day;`, or puts it in an object that goes elsewhere, 
   and give back a new one, so there the loop never ends and nothing is reported. If your library does that, look for a
   call whose result is dropped, and write `day = day.add(1, 'day');`.
 - `printHours(day);` is taken as a step where the function can't be read: it's imported or declared elsewhere, handed in
-  as a parameter, held in a `let` or a field, or a method that can be overridden or replaced. If a loop hangs there, look
-  for the line that should move the day on.
+  as a parameter, held in a `let` or a field, or a method that can be overridden or replaced. `printHours({ day });` is
+  always taken for one. If a loop hangs there, look for the line that should move the day on.
+- A step counts wherever it stands and whatever it does: in an `if` that's never true, after a `continue`, or setting the
+  same day again.
 
-**Loops it still reports though they end:** an imported function that changes the object and whose value is read,
-`rows.push(takeRow(day))`, a short arrow function that hands it over, `guests.forEach(() => advance(day))`, a change made
-through another name for the same object, and a flag cleared by a function that an object of the loop calls back,
-`deck.onFull(() => { isFull = true; })` before `while(!isFull) { deck.load(card); }`.
+**Loops it still reports though they end:**
+
+- An imported function changes the object and its value is read, `rows.push(takeRow(day))`. That goes for a short arrow
+  function too, `guests.forEach(() => advance(day))` with an imported `advance`.
+- The step is in an arrow function that the loop calls, `const nextDay = () => { day.setDate(day.getDate() + 1); };`. In a
+  `function nextDay() { ... }` it is seen.
+- The object is changed through another name for it.
+- A flag is cleared by a function that an object of the loop calls back, `deck.onFull(() => { isFull = true; })` before
+  `while(!isFull) { deck.load(card); }`.
 
 ### A write while the loop waits
 
@@ -93,10 +102,11 @@ closure beside the async IIFE that runs the loop, and a flag set by a helper rea
 the registered handler. None of ESLint's 37 imported cases moved.
 
 Fixtures: `TestNoUnmodifiedLoopConditionSeesAWriterThatRunsWhileTheLoopIsSuspended` in
-`no_unmodified_loop_condition_test.go`. Nine silent rows (those three, a generator `yield`, an
+`no_unmodified_loop_condition_test.go`. Ten silent rows (those three, a generator `yield`, an
 enclosing function's own write, a hoisted handler declared after the loop and registered before it,
 an `await` in the update clause, a closure registered by an enclosing function after starting the
-loop, a hoisted handler further out registered after the loop starts) and ten reporting rows that
+loop, a hoisted handler further out registered after the loop starts, one that `export { halt }`
+hands to other files) and ten reporting rows that
 keep the detector alive (an awaiting loop with no writer, a handler beside a loop that never
 suspends, an `await` in a nested function, an `await` only in a `for` initializer, a write in the
 loop's own activation, a closure created after the loop, hoisted writers never registered or

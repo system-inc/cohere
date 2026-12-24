@@ -82,6 +82,27 @@ func TestNoUnmodifiedLoopConditionSeesAWriteThroughACast(test *testing.T) {
 		rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, read), "loopConditionNotModified")
 }
 
+// TestNoUnmodifiedLoopConditionSeesANameWrittenShort: `({ page } = next(page))` writes page, and `use({ page })` reads
+// it. ESLint 10.16.0 gives the same answer on every row.
+func TestNoUnmodifiedLoopConditionSeesANameWrittenShort(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"let page = 1; while (page < 9) { ({ page } = next(page)); }",
+		"let page = 1; while (page < 9) { ({ page = 2 } = next(page)); }",
+	} {
+		rule_testing.ExpectClean(test,
+			rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, source))
+	}
+	for _, source := range []string{
+		"let page = 1; while (page < 9) { use({ page }); }",
+		"let page = 1; let other = 0; while (page < 9) { ({ page: other } = next(page)); }",
+	} {
+		result := rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, source)
+		rule_testing.ExpectFindings(test, result, "loopConditionNotModified")
+	}
+}
+
 // TestNoUnmodifiedLoopConditionOptionOnlyCasesAreRecordedNotAsserted keeps the version gap visible.
 //
 // The clone at 10.9.1 adds `checkConditionalExpressions`; the installed build at 10.8.1 has an empty
@@ -657,6 +678,20 @@ process.on('SIGINT', halt);
 function halt(): void {
     stop = true;
 }
+`, false},
+
+		{"a hoisted handler further out that the file exports by its name", `
+let stop = false;
+async function run() {
+    while(!stop) {
+        await sleep();
+    }
+}
+run();
+function halt(): void {
+    stop = true;
+}
+export { halt };
 `, false},
 
 		{"an await only in a for initializer, which runs once", `
