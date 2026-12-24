@@ -651,6 +651,9 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   itself loads, and, by a relative path, one that loads nothing through an alias, which Node may run before the loader
   that finds aliases. `nexus/import-require-path-alias` lets the second kind reach it from any depth and still asks for
   the alias on every other deep import. A project whose nexus has no such file sees no change.
+- `nexus/correctness-no-instant-operator` knows nexus's `TimeOfDay` by that name, at `@nexus/source/time/TimeOfDay`
+  (#kp0njhn). A nexus that still calls it `CalendarTimeOfDay` is judged as before, and the message says the name yours
+  has.
 - A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only

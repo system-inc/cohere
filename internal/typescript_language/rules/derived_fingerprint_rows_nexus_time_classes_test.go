@@ -26,7 +26,7 @@ func timeClassFingerprintRows() []fingerprintRow {
 		})
 	}
 	for _, class := range []string{
-		"Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "CalendarTimeOfDay",
+		"Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "TimeOfDay", "CalendarTimeOfDay",
 	} {
 		// The judged file holds values of the class from the file that declares it, and the module exports it from
 		// there, so the class is in the judged file's types on both sides of the edit and the module is in neither.

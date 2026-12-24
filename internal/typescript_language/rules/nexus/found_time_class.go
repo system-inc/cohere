@@ -22,12 +22,12 @@ const (
 	timeKindCalendarDate
 	timeKindCalendarMonth
 	timeKindCalendarDateTime
-	timeKindCalendarTimeOfDay
+	timeKindTimeOfDay
 )
 
 // timeKindsOfClasses are the kinds nexus declares as classes.
 const timeKindsOfClasses = timeKindInstant | timeKindDuration | timeKindCalendarDate | timeKindCalendarMonth |
-	timeKindCalendarDateTime | timeKindCalendarTimeOfDay
+	timeKindCalendarDateTime | timeKindTimeOfDay
 
 // durationModule is the module nexus's Duration lives in, and durationClassName the class it exports.
 const (
@@ -52,14 +52,17 @@ type timeClass struct {
 // entry here and is left alone until it has one: a rule can't find it by its shape, since only a value's own type leads
 // to its class, and that would ask the type of every comparison in a program whose nexus has no such class.
 // TimeInterval has `equals` and no order, so it is none of these.
+//
+// TimeOfDay has two entries of one kind, since an older nexus names it CalendarTimeOfDay. A message says the name the
+// program has.
 var timeClasses = []timeClass{
 	{kind: timeKindInstant, name: instantCapabilityName, module: instantCapabilityModule},
 	{kind: timeKindDuration, name: durationClassName, module: durationModule},
 	{kind: timeKindCalendarDate, name: calendarDateClassName, module: calendarDateModule},
 	{kind: timeKindCalendarMonth, name: "CalendarMonth", module: "@nexus/source/time/CalendarMonth"},
 	{kind: timeKindCalendarDateTime, name: "CalendarDateTime", module: "@nexus/source/time/CalendarDateTime"},
-	{kind: timeKindCalendarTimeOfDay, name: "CalendarTimeOfDay",
-		module: "@nexus/source/time/CalendarTimeOfDay"},
+	{kind: timeKindTimeOfDay, name: "TimeOfDay", module: "@nexus/source/time/TimeOfDay"},
+	{kind: timeKindTimeOfDay, name: "CalendarTimeOfDay", module: "@nexus/source/time/CalendarTimeOfDay"},
 }
 
 // timeClassFingerprint is the program fingerprint of a rule that judges all six classes: each file their modules'
