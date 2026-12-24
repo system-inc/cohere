@@ -25,10 +25,9 @@ import (
 func TestARunThatStoppedARuleHoldsWhatRestsOnTypes(test *testing.T) {
 	restorePackageStateAfter(test)
 	const paused = "export function paused(): void {\n    debugger;\n}\n"
-	for depth, isRepaired := range map[string]bool{"5000": false, "50": true} {
+	for depth, isRepaired := range map[string]bool{"5000": false, "20": true} {
 		graph, directory := buildNarrowFixtureGraph(test, map[string]string{
-			"Deep.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-				"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" +
+			"Deep.ts": deepType +
 				"export type Depth = Deep<" + depth + ">;\n",
 			"Paused.ts": paused,
 		})
@@ -95,7 +94,7 @@ func TestARepairThatRestsOnMadeUpTypesIsHeld(test *testing.T) {
 	restorePackageStateAfter(test)
 	const second = "import type { Inner } from './Inner';\nexport function second(value: Inner): void {\n" +
 		"    debugger;\n    later;\n}\ndeclare const later: number;\n"
-	for depth, isHeld := range map[string]bool{"5000": true, "50": false} {
+	for depth, isHeld := range map[string]bool{"5000": true, "20": false} {
 		expects := ""
 		if isHeld {
 			expects = "// @ts-expect-error: deeper than the checker goes\n"
@@ -104,8 +103,7 @@ func TestARepairThatRestsOnMadeUpTypesIsHeld(test *testing.T) {
 		writeTree(test, directory, map[string]string{
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"esnext","target":"esnext",` +
 				`"moduleResolution":"bundler"},"include":["*.ts"]}`,
-			"Inner.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-				"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" + expects +
+			"Inner.ts": deepType + expects +
 				"export type Inner = Deep<" + depth + ">;\n",
 			"Second.ts": second,
 		})
@@ -265,10 +263,9 @@ func deepProject(test *testing.T) string {
 	test.Helper()
 	root := writeOneTypeScriptProject(test)
 	writeTree(test, root, map[string]string{
-		"source/First.ts":  "import type { Depth } from './Depth';\nexport interface First { readonly held: Depth }\n",
-		"source/Second.ts": "import type { Depth } from './Depth';\nexport interface Second { readonly held: Depth }\n",
-		"source/Depth.d.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\nexport type Depth = Deep<5000>;\n",
+		"source/First.ts":   "import type { Depth } from './Depth';\nexport interface First { readonly held: Depth }\n",
+		"source/Second.ts":  "import type { Depth } from './Depth';\nexport interface Second { readonly held: Depth }\n",
+		"source/Depth.d.ts": deepType + "export type Depth = Deep<5000>;\n",
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"skipLibCheck":true,"target":"es2022",` +
 			`"module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	})
@@ -282,7 +279,7 @@ func TestATypeErrorTwoFilesShareIsNotLostWithTheFirst(test *testing.T) {
 	root := deepProject(test)
 	arguments := []string{"--types", "--no-fix", "--no-format", "--single-threaded"}
 	output, exitCode := runCohereInProcess(test, root, arguments...)
-	if exitCode == 0 || !strings.Contains(output, "TS2589") || strings.Contains(output, "Second.ts") {
+	if exitCode == 0 || !strings.Contains(output, "TS5114") || strings.Contains(output, "Second.ts") {
 		test.Fatalf("the first run doesn't say the error of First.ts alone:\n%s", output)
 	}
 	want := "nothing of this run's files is kept: TypeScript's checker gave up on a type in source/First.ts"
@@ -297,7 +294,7 @@ func TestATypeErrorTwoFilesShareIsNotLostWithTheFirst(test *testing.T) {
 		test.Fatalf("with First.ts mended and no cache, Second.ts has no error, so this shows nothing:\n%s", cold)
 	}
 	if output, exitCode = runCohereInProcess(test, root, arguments...); exitCode == 0 ||
-		!strings.Contains(output, "TS2589") {
+		!strings.Contains(output, "TS5114") {
 		test.Errorf("with First.ts mended the run lost Second.ts's error, exit %d:\n%s", exitCode, output)
 	}
 }

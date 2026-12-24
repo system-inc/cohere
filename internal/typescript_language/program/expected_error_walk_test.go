@@ -27,7 +27,7 @@ func expectingGraph(test *testing.T, count int, depth int) *program.Graph {
 		"tsconfig.json": strings.Replace(minimalConfiguration, `"noEmit": true`,
 			`"noEmit": true, "skipLibCheck": true`, 1),
 		"base.ts": "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n",
+			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]> & { deep: Size };\n",
 		"unchecked.d.ts": "import type { Deep } from './base';\nexport type Unchecked = Deep<9000>;\n",
 	}
 	expects := "    // @ts-expect-error: deeper than the checker goes\n"
@@ -89,7 +89,7 @@ func TestAFileTakenFromItsCheckerStopsNoRule(test *testing.T) {
 	}{
 		"types given up on, in a walk that checks":    {5000, true},
 		"types given up on, in a walk that doesn't":   {5000, false},
-		"types all worked out, in a walk that checks": {50, true},
+		"types all worked out, in a walk that checks": {8, true},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -230,8 +230,11 @@ func expectingBuild(test *testing.T, files map[string]string, checkers int) *pro
 	return graph
 }
 
+// deepType is a type that nests as deep as it is told, twenty or so at the most, past which the checker gives up on it
+// at once, as TS5114. The intersection is what makes that cheap: without it the type ends in a tail call, which the
+// checker follows a thousand times before it says TS2589, at 35 times the cost (#fxdsexm).
 const deepType = "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-	"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n"
+	"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]> & { deep: Size };\n"
 
 // A file that imports a type is judged by a checker that may never have checked the file it comes from. No rule there
 // is stopped for a property that file expects the error of, on one checker or on many.

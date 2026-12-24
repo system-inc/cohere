@@ -16,7 +16,7 @@ func TestOnlyAFileThatGaveUpIsCheckedAgain(test *testing.T) {
 	for name, text := range map[string]string{
 		"tsconfig.json": `{ "compilerOptions": { "noEmit": true, "strict": true, "types": [] }, "include": ["*.ts"] }`,
 		"deep.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" +
+			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]> & { deep: Size };\n" +
 			"// @ts-expect-error: deeper than the checker goes\nexport type Held = Deep<5000>;\n",
 		"ordinary.ts": "// @ts-expect-error: a number is no string\nexport const wrong: string = 1;\n",
 		"plain.ts":    "export const plain = 1;\n",
