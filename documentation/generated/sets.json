@@ -597,7 +597,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 394,
+        "rulesOn": 391,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -894,7 +894,6 @@
                 "prefer-template",
                 "preserve-caught-error",
                 "radix",
-                "react-hooks/config",
                 "react-hooks/error-boundaries",
                 "react-hooks/exhaustive-deps",
                 "react-hooks/gating",
@@ -916,8 +915,6 @@
                 "react/checked-requires-onchange-or-readonly",
                 "react/default-props-match-prop-types",
                 "react/display-name",
-                "react/forbid-dom-props",
-                "react/forbid-elements",
                 "react/forbid-foreign-prop-types",
                 "react/forbid-prop-types",
                 "react/forward-ref-uses-ref",
@@ -2197,13 +2194,13 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 459,
+        "rulesOn": 456,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 159,
+            "written": 156,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -2260,13 +2257,13 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 510,
+        "rulesOn": 507,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 212,
+            "written": 209,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -2366,13 +2363,13 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 511,
+        "rulesOn": 508,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 211,
+            "written": 208,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -3182,13 +3179,13 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 495,
+        "rulesOn": 492,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 197,
+            "written": 194,
             "consumers": [
                 {
                     "chain": "the Structure chain",

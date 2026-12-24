@@ -614,6 +614,12 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- `cohere:react` and the sets built on it leave out three rules that could report nothing there (#bkq2skx):
+  `react-hooks/config`, which judges a table no project can hand cohere, and `react/forbid-elements` and
+  `react/forbid-dom-props`, which report only what a list of yours names. cohere still has all three. To use one of the
+  last two, name it in your `Cohere.ts` with a severity and its list, as in
+  `'react/forbid-elements': ['error', { forbid: ['marquee'] }]`. A project that already does sees the same findings. A
+  `departures` entry for one of the three is refused as departing from nothing, so remove it.
 - The word "engine" is gone from what cohere prints and reads (#9gjmwgs). Go is checked by cohere-go, the
   hidden mode `cohere go-language` (was `cohere go-engine`), and a script that starts one reads the new names:
   `COHERE_PROJECT_KIND` (was `COHERE_PROJECT_ENGINE`) with the values `TypeScriptProgram`, `SwiftPackage`,

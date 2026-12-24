@@ -2,7 +2,6 @@
     "extends": "cohere:typescript",
     "plugins": ["react", "react-hooks"],
     "rules": {
-        "react-hooks/config": "error",
         "react/forward-ref-uses-ref": "error",
         "react-hooks/error-boundaries": "error",
         "react/no-did-mount-set-state": "error",
@@ -56,10 +55,8 @@
         "react/no-object-type-as-default-prop": "error",
         "react/iframe-missing-sandbox": "error",
         "react/forbid-foreign-prop-types": "error",
-        "react/forbid-elements": "error",
         "react/no-adjacent-inline-elements": "error",
         "react/jsx-no-script-url": "error",
-        "react/forbid-dom-props": "error",
         "react/style-prop-object": "error",
         "react/no-arrow-function-lifecycle": "error",
         "react/jsx-fragments": "error",

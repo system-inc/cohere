@@ -55,6 +55,13 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 		"nexus/boundary-no-product-name": "Named only in the sets that judge Nexus, Base and Structure from " +
 			"their own roots (library_sets.Ons and Offs), and in no consumer set: a shared library names no product, " +
 			"and a product's own project names it freely (#4de1x11, Kirk on #1ddjmw7).",
+		"react-hooks/config": "Judges the React Compiler's module type table, which a build hands the compiler as a " +
+			"function and cohere has no way to read, and the compiler's own default table holds no mistake, so " +
+			"nothing a project writes makes it report (#bkq2skx).",
+		"react/forbid-dom-props": "Reports only the props a project's own list names, and no set gives a list, so a " +
+			"project turns it on beside its list (#bkq2skx).",
+		"react/forbid-elements": "Reports only the elements a project's own list names, and no set gives a list, so " +
+			"a project turns it on beside its list (#bkq2skx).",
 	}
 
 	rules := All()
