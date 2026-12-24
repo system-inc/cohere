@@ -691,6 +691,12 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   valid declaration merging, as lib.es5.d.ts's own `interface Array<T>` plus `declare var Array`. A project
   that wants it turns it on in its own settings. A `no-redeclare` disable comment is now unused, and so an
   error: delete it.
+- `@typescript-eslint/no-misused-spread` no longer reports a copy that loses nothing its author missed, and says what to
+  do about the ones that do (#pfkn5cr). `{ ...element.dataset }`, `{ ...localStorage }`, a test's
+  `{ ...window.location, assign: stub }`, a `Partial<CSSStyleDeclaration>`, and an error whose `name` and `message` the
+  new object writes are quiet now. A copy of a `Request` is told to use `new Request(request, { ... })`, a `Headers` to
+  go through `new Headers(...)`, and other platform objects and errors which members to read by name, where each was
+  told only that it would lose its class prototype or become a list of indices. Nothing is reported that wasn't before.
 - `adamic/invariant-mutable`, `adamic/nominal-class` and the rules that share their walk report a hole they passed by
   when the same two types were met twice in one value (#ks3mzze). What a function has just built is nobody else's yet,
   so its own fields are left alone, and then the same type in a value somebody does hold was taken for done. The held
