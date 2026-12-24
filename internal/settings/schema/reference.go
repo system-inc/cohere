@@ -209,10 +209,11 @@ func reference(ruleNames []string) (string, error) {
 
 	write("## Rules\n\n")
 	write("cohere implements %d rules. `cohere --rules` lists them for your project's language, and\n", len(ruleNames))
-	write(
-		"`cohere --rules-enabled` lists the ones your settings turn on. A name cohere does not implement is accepted:\n",
-	)
-	write("it records a decision about a rule, and is reported as unported rather than refused.\n\n")
+	write("`cohere --rules-enabled` lists the ones your settings turn on.\n\n")
+	write("A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off\n")
+	write("and whichever linter it comes from, and nothing is checked until you correct it or take it out.\n\n")
+	write("A disable comment may name another linter's rule, one of ESLint's own or a plugin's: that name silences\n")
+	write("nothing here, and `--verbose` counts it. Any other name cohere doesn't have is reported on the comment.\n\n")
 	groups := map[string][]string{}
 	for _, name := range ruleNames {
 		namespace := "core"

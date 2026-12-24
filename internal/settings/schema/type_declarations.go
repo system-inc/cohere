@@ -91,8 +91,8 @@ func renderTypeDeclarations(project *schemaNode, catalogs RuleCatalogs) (string,
 			}
 			description := definition.Description
 			if name == "rules" {
-				// The JSON schema leaves rule names open so an unknown one is a decision cohere counts; the declaration
-				// closes them, and its comment says what it holds.
+				// The JSON schema leaves rule names open, and the load refuses an unknown one; the declaration closes
+				// them, and its comment says what it holds.
 				description = "Each rule cohere implements, and its setting. A name cohere does not implement is a type error here."
 			}
 			output.WriteString(comment(description) + "export type " + typeName + " = " + rendered + ";\n\n")
