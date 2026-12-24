@@ -44,12 +44,7 @@ func loadLintConfigurationOver(
 ) (*settings.Configuration, error) {
 	if !usesDetectedSets(location) {
 		if nested {
-			return settings.LoadNestedFor(
-				location.LintConfigFileName,
-				location.Root,
-				location.EnclosingRoot,
-				registeredRuleNames(),
-			)
+			return loadNamedNestedConfiguration(location)
 		}
 		return loadOwnLintConfiguration(location)
 	}
@@ -119,6 +114,16 @@ func registeredRuleNames() []string {
 		names = append(names, registered.Name)
 	}
 	return names
+}
+
+// loadNamedNestedConfiguration is a nested repository's settings when they name their own sets.
+func loadNamedNestedConfiguration(location projectLocation) (*settings.Configuration, error) {
+	return settings.LoadNestedFor(
+		location.LintConfigFileName,
+		location.Root,
+		location.EnclosingRoot,
+		registeredRuleNames(),
+	)
 }
 
 // refuseMissingNamedSettings is the error for a settings file --lint-configuration named that isn't there, nil when it

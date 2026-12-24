@@ -96,7 +96,7 @@ func TestABuildAnsweredFromTheCheckBuildsTheProgramTheDiskDoes(test *testing.T) 
 	// The untouched tree.
 	recorded := record()
 	snapshot := program.NewStatSnapshot()
-	if checkNotingError := recorded.CheckNoting("key", snapshot); checkNotingError != nil {
+	if checkNotingError := recorded.CheckNoting("key", snapshot, nil); checkNotingError != nil {
 		test.Fatalf("the untouched tree missed: %v", checkNotingError)
 	}
 	fromDisk, _ := build(nil, nil)
@@ -118,7 +118,7 @@ func TestABuildAnsweredFromTheCheckBuildsTheProgramTheDiskDoes(test *testing.T) 
 	time.Sleep(10 * time.Millisecond)
 	write("source/helper.ts", "export const a = 'text';\n")
 	snapshot = program.NewStatSnapshot()
-	if checkNotingError := recorded.CheckNoting("key", snapshot); checkNotingError == nil {
+	if checkNotingError := recorded.CheckNoting("key", snapshot, nil); checkNotingError == nil {
 		test.Fatal("the check replayed over a created module")
 	}
 	fromDisk, _ = build(nil, nil)

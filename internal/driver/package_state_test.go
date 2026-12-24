@@ -31,6 +31,7 @@ type packageState struct {
 	contentPack                *program.ContentPack
 	contentPackRoot            string
 	aheadFormatWalk            *formatWalkAhead
+	nestedSettingsAhead        *nestedSettingsAhead
 	formatIgnores              *formatIgnores
 	fixCrashes                 []runCrash
 	discoveredIgnores          []ignoreAccount
@@ -101,6 +102,7 @@ func capturePackageState() packageState {
 		contentPack:                testInvocation.contentPack,
 		contentPackRoot:            testInvocation.contentPackRoot,
 		aheadFormatWalk:            testInvocation.aheadFormatWalk,
+		nestedSettingsAhead:        testInvocation.nestedSettingsAhead,
 		formatIgnores:              testInvocation.formatIgnores,
 		fixCrashes:                 testInvocation.fixCrashes,
 		discoveredIgnores:          testInvocation.discoveredIgnores,
@@ -159,6 +161,7 @@ func (state packageState) restore() {
 	testInvocation.contentPack = state.contentPack
 	testInvocation.contentPackRoot = state.contentPackRoot
 	testInvocation.aheadFormatWalk = state.aheadFormatWalk
+	testInvocation.nestedSettingsAhead = state.nestedSettingsAhead
 	testInvocation.formatIgnores = state.formatIgnores
 	testInvocation.fixCrashes = state.fixCrashes
 	testInvocation.discoveredIgnores = state.discoveredIgnores

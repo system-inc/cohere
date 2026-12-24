@@ -88,6 +88,9 @@ type cohereInvocation struct {
 	// aheadFormatWalk is the walk startFormatWalkAhead began, nil once taken or when none was.
 	aheadFormatWalk *formatWalkAhead
 
+	// nestedSettingsAhead is the submodules' settings startNestedSettingsAhead began reading, nil when none was begun.
+	nestedSettingsAhead *nestedSettingsAhead
+
 	// formatIgnores gathers the format transform's findings about format-ignore directives, nil until the run
 	// decides whether it writes (see format_ignores.go).
 	formatIgnores *formatIgnores

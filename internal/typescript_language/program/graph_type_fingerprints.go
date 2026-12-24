@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
@@ -59,6 +60,17 @@ func (graph *Graph) TypeFingerprints() map[tspath.PathKey][sha256.Size]byte {
 func (graph *Graph) typeGraph() *typeGraphParts {
 	graph.typeGraphOnce.Do(func() { graph.typeGraphParts = graph.computeTypeGraph() })
 	return &graph.typeGraphParts
+}
+
+// StartTypeGraph begins the type graph on a goroutine of its own and returns at once. Whoever asks for a fingerprint
+// first waits for it.
+func (graph *Graph) StartTypeGraph() {
+	// Weakly, so one that starts only after the run let go of the graph finds it gone and never keeps it.
+	go func(started weak.Pointer[Graph]) {
+		if graph := started.Value(); graph != nil {
+			graph.typeGraph()
+		}
+	}(weak.Make(graph))
 }
 
 func (graph *Graph) computeTypeGraph() typeGraphParts {

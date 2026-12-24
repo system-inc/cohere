@@ -63,6 +63,7 @@ type nestedConfigurations struct {
 // the parent decided not to check it, as loom's `libraries/**` does its Structure submodule.
 //
 // listing, the run's own, answers which folders hold a settings file or a `.git`, nil for a run that asks the disk.
+// ahead is the settings read beside the build, nil for a run that began none.
 //
 // Mutates: lintConfiguration it dispatches each nested repository's files to that repository's configuration
 func attachNestedConfigurations(
@@ -70,6 +71,7 @@ func attachNestedConfigurations(
 	location projectLocation,
 	lintConfiguration *settings.Configuration,
 	listing gitignore.Listing,
+	ahead *nestedSettingsAhead,
 ) (nestedConfigurations, error) {
 	found := nestedConfigurations{governed: map[string][]string{}, enclosingRoot: location.Root}
 	resolver := settings_file.NewGoverningResolver(location.Root).WithListing(listing)
@@ -151,13 +153,17 @@ func attachNestedConfigurations(
 		if !reached {
 			continue
 		}
-		nested, loadError := loadLintConfigurationOver(files, graph, projectLocation{
+		where := projectLocation{
 			Root:               directory,
 			Kind:               location.Kind,
 			LintConfigFileName: governing.File,
 			EnclosingRoot:      location.Root,
 			WorkingDirectory:   location.WorkingDirectory,
-		}, true)
+		}
+		nested, loadError, isRead := ahead.take(where)
+		if !isRead {
+			nested, loadError = loadLintConfigurationOver(files, graph, where, true)
+		}
 		if loadError != nil {
 			return found, fmt.Errorf("loading %s: %w", relativeWhereBelow(location.Root, governing.File), loadError)
 		}
