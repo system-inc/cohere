@@ -36,7 +36,8 @@ func runUnsafeReturnPromiseRows(test *testing.T, rows map[string]unsafeReturnPro
 			for _, diagnostic := range result.Diagnostics {
 				reported = append(reported, text[diagnostic.Range.Pos():diagnostic.Range.End()])
 				said := diagnostic.Message.Description
-				saysToCheck := strings.HasSuffix(said, "Check the data before you return it.")
+				saysToCheck := strings.HasSuffix(said, " as `unknown` and check it before you return it.") ||
+					strings.HasSuffix(said, "Take the check as an argument, or promise `unknown`.")
 				if saysToCheck != strings.Contains(said, "`Promise<any>`") {
 					test.Errorf("a promise's finding says to check the data, and no other: %s", said)
 				}
@@ -130,6 +131,78 @@ function load(): Promise<Person> { return client.get<Person>('/person'); }`, nil
 			`function load(): Promise<Person> { return reply.json() as Promise<Person>; }`, nil,
 		},
 	})
+}
+
+// TestNoUnsafeReturnSaysWhoCanCheck: a function that promises a type of its own choosing is told to check the data, and
+// one that promises whatever its caller asks for, which it can't check against, to be given the check (#yc7pnyb).
+func TestNoUnsafeReturnSaysWhoCanCheck(test *testing.T) {
+	test.Parallel()
+	chosen := func(name string) string {
+		return "Unsafe return of a value of type `Promise<any>`. Nothing has checked what it resolves to, and this " +
+			"code can't, since whoever calls it chooses `" + name +
+			"`. Take the check as an argument, or promise `unknown`."
+	}
+	for name, row := range map[string]struct{ source, says string }{
+		"a type of its own": {
+			`function load(): Promise<Person> { return reply.json(); }`, unsafeReturnOfPromise("Person"),
+		},
+		"a type of its own, in a function that takes any key": {
+			`function load<Key>(key: Key): Promise<Person> { console.log(key); return reply.json(); }`,
+			unsafeReturnOfPromise("Person"),
+		},
+		"a type of its own, in a class that holds any type": {
+			`class Client<Body> { load(): Promise<Person> { return reply.json(); } }`, unsafeReturnOfPromise("Person"),
+		},
+		"a type whose method takes any type": {
+			`interface Box { map<Next>(change: (value: string) => Next): Next }
+function load(): Promise<Box> { return reply.json(); }`, unsafeReturnOfPromise("Box"),
+		},
+		"the class itself": {
+			`class Client { load(): Promise<this> { return reply.json(); } }`, unsafeReturnOfPromise("this"),
+		},
+
+		"the caller's type": {
+			`function load<Body>(): Promise<Body> { return reply.json(); }`, chosen("Body"),
+		},
+		"the caller's type, async": {
+			`async function load<Body>(): Promise<Body> { return reply.json(); }`, chosen("Body"),
+		},
+		"the type its class was made with": {
+			`class Client<Body> { load(): Promise<Body> { return reply.json(); } }`, chosen("Body"),
+		},
+		"a list of the caller's type": {
+			`function load<Body>(): Promise<Body[]> { return reply.json(); }`, chosen("Body"),
+		},
+		"the caller's type or nothing": {
+			`function load<Body>(): Promise<Body | undefined> { return reply.json(); }`, chosen("Body"),
+		},
+		"a part of the caller's type": {
+			`function load<Body, Name extends keyof Body>(name: Name): Promise<Body[Name]> { return reply.json(); }`,
+			chosen("Body"),
+		},
+		"the caller's type in an object": {
+			`function load<Body>(): Promise<{ data: Body; total: number }> { return reply.json(); }`, chosen("Body"),
+		},
+		"the caller's type in a named one": {
+			`interface Page<Item> { items: Item[] }
+function load<Body>(): Promise<Page<Body>> { return reply.json(); }`, chosen("Body"),
+		},
+		"the caller's type through an alias": {
+			`function load<Body>(): Promise<Partial<Body>> { return reply.json(); }`, chosen("Body"),
+		},
+		"the caller's type, wanted inside": {
+			`function load<Body>(): Body { return query<Body>({ load: () => reply.json() }); }`, chosen("Body"),
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoUnsafeReturn, "file.ts", unsafeReturnPromiseDeclarations+row.source)
+			rule_testing.ExpectFindings(test, result, "unsafeReturn")
+			if said := result.Diagnostics[0].Message.Description; said != row.says {
+				test.Errorf("it says\n%s\nwant\n%s", said, row.says)
+			}
+		})
+	}
 }
 
 // TestNoUnsafeReturnSaysOneLossOnce: a chain of callbacks has two functions that could each speak of one loss, and one

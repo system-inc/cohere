@@ -156,3 +156,66 @@ func unsafeReturnReportsACallback(ruleContext rule.Context, call *ast.Node) bool
 		})
 	})
 }
+
+// unsafeReturnPromiseAdvice is what a finding of a `Promise<any>` goes on to say, where promised is what whoever awaits
+// it is told they get. It says to take the data as `unknown`, since a check of the `any` itself is reported at each
+// member it reads. A function that returns whatever type it's asked for has nothing to check against, so it's told to
+// be given the check.
+func unsafeReturnPromiseAdvice(ruleContext rule.Context, promised *checker.Type) string {
+	if chosen := unsafeReturnChosenType(ruleContext, promised, 0); chosen != "" {
+		return " Nothing has checked what it resolves to, and this code can't, since whoever calls it chooses `" +
+			chosen + "`. Take the check as an argument, or promise `unknown`."
+	}
+	return " Nothing has checked what it resolves to, and whoever awaits it is told it's `" +
+		ruleContext.TypeChecker.TypeToString(promised) +
+		"`. Take the data as `unknown` and check it before you return it."
+}
+
+// unsafeReturnChosenDepth is how many types in unsafeReturnChosenType looks. A type parameter deeper than that is told
+// as a type like any other.
+const unsafeReturnChosenDepth = 5
+
+/*
+ * unsafeReturnChosenType is the name of a type parameter promised is or holds, `Body` in `Body`, `Body[]`,
+ * `Page<Body>` and `{ data: Body }`, and "" where it holds none. It is read from what the type is made of and never
+ * from a type declared elsewhere by name: a Person whose method has a type parameter of its own is a Person. A class's
+ * own `this` is no parameter anybody chooses.
+ */
+func unsafeReturnChosenType(ruleContext rule.Context, promised *checker.Type, depth int) string {
+	if promised == nil || depth > unsafeReturnChosenDepth {
+		return ""
+	}
+	firstOf := func(parts []*checker.Type) string {
+		for _, part := range parts {
+			if chosen := unsafeReturnChosenType(ruleContext, part, depth+1); chosen != "" {
+				return chosen
+			}
+		}
+		return ""
+	}
+	flags := checker.FlagsOfType(promised)
+	switch alias := checker.AliasOfType(promised); {
+	case promised.IsTypeParameter():
+		if symbol := promised.Symbol(); symbol != nil && symbol.Flags()&ast.SymbolFlagsTypeParameter != 0 {
+			return symbol.Name()
+		}
+		return ""
+	case alias != nil && len(alias.TypeArguments()) > 0:
+		return firstOf(alias.TypeArguments())
+	case flags&checker.TypeFlagsUnionOrIntersection != 0:
+		return firstOf(promised.Types())
+	case flags&checker.TypeFlagsIndexedAccess != 0:
+		access := promised.AsIndexedAccessType()
+		return firstOf([]*checker.Type{access.ObjectType(), access.IndexType()})
+	case isTypeReferenceType(promised):
+		return firstOf(ruleContext.TypeChecker.GetTypeArguments(promised))
+	case flags&checker.TypeFlagsObject != 0 &&
+		checker.ObjectFlagsOfType(promised)&checker.ObjectFlagsAnonymous != 0:
+		var properties []*checker.Type
+		for _, property := range ruleContext.TypeChecker.GetPropertiesOfType(promised) {
+			properties = append(properties, ruleContext.TypeChecker.GetTypeOfSymbol(property))
+		}
+		return firstOf(properties)
+	}
+	return ""
+}

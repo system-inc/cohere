@@ -63,7 +63,8 @@ import (
 // it. They are told they have a Person, so nobody hears of it. The rule departs from upstream there and
 // reports both (#yc7pnyb), where a type is promised by the function's annotation or by the place it is
 // handed to (unsafeReturnPromisedType). The words go further than upstream's for both, since the mend is
-// to check the data, and dropping `async` or adding it changes nothing. Where a callback inside the
+// to check the data, or to be given the check (unsafeReturnPromiseAdvice), and dropping `async` or adding
+// it changes nothing. Where a callback inside the
 // returned chain is reported for the same `any`, the return is quiet (unsafeReturnIsSaidInCallback).
 //
 // # The `this` branch, and why no fixture in this package can produce its id
@@ -243,8 +244,7 @@ func judgeUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node) (rule.Mes
 
 		message := unsafeReturnMessageFor(messageId, unsafeReturnTypeText(anyType, constrainedReturnNodeType))
 		if promisedType != nil {
-			message.Description += " Nothing has checked what it resolves to, and whoever awaits it is told it's `" +
-				ruleContext.TypeChecker.TypeToString(promisedType) + "`. Check the data before you return it."
+			message.Description += unsafeReturnPromiseAdvice(ruleContext, promisedType)
 		}
 		return message, true
 	}

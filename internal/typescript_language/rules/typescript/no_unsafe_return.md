@@ -24,7 +24,8 @@ function load(reply: Response): Promise<Person> {
 `async` function, and otherwise leaves the `any` to whoever awaits it. But they are told they have a `Person`, so no
 rule speaks there, and the first wrong reply fails somewhere else. Cohere reports both, with the same words (#yc7pnyb).
 
-**What to do.** Check the data, with a schema's `parse` or a test of your own, and return what the check gives:
+**What to do.** Take the data as `unknown`, check it with a schema's `parse` or a test of your own, and return what the
+check gives. A check of the `any` itself is reported at each member it reads.
 
 ```ts
 function load(reply: Response): Promise<Person> {
@@ -32,9 +33,18 @@ function load(reply: Response): Promise<Person> {
 }
 ```
 
-Or promise `unknown`, and let the caller check. A function that loads whatever type it's asked for,
-`get<Body>(path: string): Promise<Body>`, can't check by itself: have it take the check, `(data: unknown) => Body`, or
-promise `unknown`. Adding `async` or taking it away changes nothing.
+Or promise `unknown`, and let the caller check. A function that loads whatever type it's asked for has nothing to check
+against, and its message says so. Have it take the check:
+
+```ts
+function get<Body>(path: string, check: (data: unknown) => Body): Promise<Body> {
+    return fetch(path)
+        .then((reply) => reply.json())
+        .then(check);
+}
+```
+
+Adding `async` or taking it away changes nothing.
 
 **Where it's quiet**
 
@@ -50,6 +60,8 @@ promise `unknown`. Adding `async` or taking it away changes nothing.
   `return JSON.parse(text)` in the same function is reported (#c9dp0bk).
 - A function given by name isn't read as a function that returns `any`: `{ read: JSON.parse }` passes where `read` is
   to return a `Person`, and `{ read: (text) => JSON.parse(text) }` is reported (#99wss7f).
+- A chain kept in a `let` that is written again is not followed back to its callback, so where the callback is reported
+  for the data, the return of the variable is reported for it too.
 
 ## Why this recommendation
 
