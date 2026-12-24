@@ -7,158 +7,130 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
-// The Enter modules an entry imports first, each by the name every entry writes it as. EnterBuildEnvironment is the
-// one a Next entry imports, which the build aliases per bundle to the Enter module for that bundle's world, and which
-// enters nothing unaliased; EnterCloudflareWorkerEnvironment is a Worker's; EnterWebBrowserEnvironment the browser's.
+// The modules the fix writes, each by the name a Worker's main imports it as: Nexus's Enter module for a Worker's
+// world, and Base's preload, which prepares a Worker and, where it imports that Enter module first, enters for it.
 const (
-	enterBuildEnvironmentModule            = "@nexus/source/environment/EnterBuildEnvironment"
 	enterCloudflareWorkerEnvironmentModule = "@nexus/source/environment/EnterCloudflareWorkerEnvironment"
-	enterWebBrowserEnvironmentModule       = "@nexus/source/environment/EnterWebBrowserEnvironment"
+	workerPreloadModule                    = "@base/source/foundation/startup/WorkerPreload"
 )
 
-// The rule's messages by id, whose wording lives in
-// `policy/messages/typescript/correctness-require-environment-entered-first.json`: an entry Next starts, and a Worker's
-// main.
-const (
-	environmentEnteredFirstNextEntry  = "nextEntry"
-	environmentEnteredFirstWorkerMain = "workerMain"
-)
+// environmentEnteredFirstText is the rule's message, whose wording lives in
+// `policy/messages/typescript/correctness-require-environment-entered-first.json`.
+var environmentEnteredFirstText = policy.MessageOf("nexus/correctness-require-environment-entered-first", "workerMain")
 
-// environmentEnteredFirstTexts are the rule's messages by id.
-var environmentEnteredFirstTexts = map[string]policy.MessageHandle{
-	environmentEnteredFirstNextEntry: policy.MessageOf("nexus/correctness-require-environment-entered-first",
-		environmentEnteredFirstNextEntry),
-	environmentEnteredFirstWorkerMain: policy.MessageOf("nexus/correctness-require-environment-entered-first",
-		environmentEnteredFirstWorkerMain),
-}
-
-// CorrectnessRequireEnvironmentEnteredFirst reports an entry that doesn't import its Enter module first. Nexus's
-// Environment.ts finds no environment of its own: each entry enters one by importing an Enter module before any other
-// module, so the environment's imports load as part of the entry, never partway through Nexus's own load (#kpfs3f6). An
-// entry that forgets has every capability it asks refuse, at runtime or in `next build`'s prerendering, and that is a
-// fact of the file's structure lint sees before the runtime does.
+// CorrectnessRequireEnvironmentEnteredFirst reports a Worker's main that doesn't enter its environment first. Nexus's
+// Environment.ts finds no environment of its own: a program enters one by importing an Enter module before any other
+// module, so the environment's imports load as part of the main, never partway through Nexus's own load (#kpfs3f6). A
+// main that forgets has every capability it asks refuse at runtime, and that is a fact of the file's structure lint
+// sees before the runtime does.
 //
-//	invalid: // app/layout.tsx
-//	         import { RootLayout } from '@structure/source/layouts/RootLayout';
+//	invalid: // workers/orders/OrdersWorkerMain.ts, a Worker's main
+//	         import { OrdersRoutes } from '@project/source/orders/OrdersRoutes';
 //	         fix: // Dependencies - Nexus
-//	              import '@nexus/source/environment/EnterBuildEnvironment';
-//	valid:   // app/layout.tsx
-//	         import '@nexus/source/environment/EnterBuildEnvironment';
-//	         import { RootLayout } from '@structure/source/layouts/RootLayout';
-//	valid:   // app/shop/layout.tsx, below app/layout.tsx
-//	         import { ShopLayout } from '@project/source/layouts/ShopLayout';
+//	              import '@nexus/source/environment/EnterCloudflareWorkerEnvironment';
+//	valid:   import '@nexus/source/environment/EnterCloudflareWorkerEnvironment';
+//	         import { OrdersRoutes } from '@project/source/orders/OrdersRoutes';
+//	valid:   // where WorkerPreload.ts imports that Enter module first
+//	         import '@base/source/foundation/startup/WorkerPreload';
+//	         import { OrdersRoutes } from '@project/source/orders/OrdersRoutes';
 //
 // # Which files
 //
-// The entries Next starts on its own, each told by Next's own grammar for its name and where it sits (next_js):
-//
-//   - a root layout: a `layout` file under an app directory, when no folder between it and its app directory holds a
-//     layout, which covers a route group's, `app/(main)/layout.tsx` under an app with no `app/layout.tsx`. The folders
-//     are each one module_roots.WithinRouteDirectory reads as within the app directory, and a folder holds a layout
-//     when the program holds one there. A nested layout, a page, a template, `not-found`, `error` and `loading` aren't
-//     judged: Next renders each inside its root layout's route module, whose import is evaluated before any render or
-//     `generate*` call asks a capability;
-//   - `global-error`, which replaces the root layout, a route handler, `route`, and every metadata route, `sitemap`,
-//     `robots`, `manifest`, `icon`, `apple-icon`, `opengraph-image` and `twitter-image`, an image's numbered spelling
-//     among them (next_js.IsOwnRouteModule), each under an app directory;
-//   - `middleware` and `proxy`, Next 16's name for it, at the project root or in its `src` folder;
-//   - `instrumentation-client`, the browser's entry, there too.
-//
-// And a Worker's main, read from its wrangler config (rule.OptionsBase.Workers), which workerd starts on its own. A
-// container's main runs under Node's launcher, which enters first already, and is no Worker's main.
+// A Worker's main, read from its wrangler config (rule.OptionsBase.Workers), which workerd starts on its own. A
+// container's main runs under Node's launcher, which enters first already, and is no Worker's main. A file Next starts
+// is none either: a project's build puts the import that enters first in each, so the rule says nothing of one,
+// whether it writes the import itself or not.
 //
 // # What it asks
 //
 // The file's first statement that loads a module, an import declaration, a re-export from a module or an
 // `import x = require(...)`, after any directive prologue and comments, is a side-effect import, one that binds
-// nothing, of the entry's Enter module. A declaration the compiler erases loads nothing, so it is never the first:
-// `import type`, `export type ... from`, and one naming only bindings marked `type`, unless the program sets
-// `verbatimModuleSyntax`, which keeps that last one as a load, read as nexus/correctness-no-load-time-work reads
-// them (noLoadTimeWorkErases). The entry's Enter module is:
+// nothing, of one of two:
 //
-//   - a Next entry imports `@nexus/source/environment/EnterBuildEnvironment`. `instrumentation-client` may import
-//     `@nexus/source/environment/EnterWebBrowserEnvironment` instead, the world its bundle always runs in. Middleware
-//     and proxy have no exception: OpenNext runs middleware and the server in one isolate, and whichever enters first
-//     is the environment both run in, so middleware takes the server's alias, which a Node build alone turns into a
-//     Worker's environment for Next's Edge sandbox;
-//   - a Worker's main imports `@nexus/source/environment/EnterCloudflareWorkerEnvironment`.
+//   - the Enter module itself, `@nexus/source/environment/EnterCloudflareWorkerEnvironment`;
+//   - a module whose own first statement that loads a module is a side-effect import of the Enter module, as Base's
+//     WorkerPreload is. It is told by what it does, never by its name, so a preload that doesn't enter is no way in.
+//     One step and no more: a module that enters through a second one is reported, so a reader opens one file to see
+//     the environment entered.
 //
-// The import is told by the name it's written with, not by the file it resolves to, since the build aliases
-// EnterBuildEnvironment by that name, and a relative path to the same file is never aliased. First, rather than
-// anywhere, is the one position that needs no argument and stays right as the file grows, which is what
-// EnterNodeEnvironment.ts's header tells a Node entry.
+// A declaration the compiler erases loads nothing, so it is never the first: `import type`, `export type ... from`,
+// and one naming only bindings marked `type`, unless the program sets `verbatimModuleSyntax`, which keeps that last one
+// as a load, read as nexus/correctness-no-load-time-work reads them (noLoadTimeWorkErases).
+//
+// Each import is told by the file it loads, so a relative path enters as an alias does. First, rather than anywhere, is
+// the one position that needs no argument and stays right as the file grows.
 //
 // # The fix
 //
-// The import is written as the file's first, under the `// Dependencies - Nexus` header, above the first statement
-// that loads a module and the comments on the lines over it, below a description a blank line sets apart. A side-effect
-// import is a barrier structure/consistency-require-organized-imports keeps where it's written, so the next run's
-// organizer and formatter leave it there. No fix where the file already imports the module bare further down, since
-// a second copy would load nothing and moving the first is the author's, or where the file is a script, whose
-// top-level names an import would make a module's.
+// The import is written as the file's first, under its group's header, above the first statement that loads a module
+// and the comments on the lines over it, below a description a blank line sets apart. It is Base's WorkerPreload where
+// the program has one that enters, so a main says one line, and the Enter module otherwise. A side-effect import is a
+// barrier structure/consistency-require-organized-imports keeps where it's written, so the next run's organizer and
+// formatter leave it there. No fix where an import further down enters already, since a second would load nothing and
+// moving the first is the author's, or where the file is a script, whose top-level names an import would make a
+// module's.
 //
 // # Which programs
 //
 // Only one whose Nexus has the Enter module, found by the name the program's `paths` map, as
-// nexus/correctness-require-instant finds Instant: EnterBuildEnvironment for the Next entries and
-// EnterCloudflareWorkerEnvironment for a Worker's main, so a program on an older Nexus is never told to import a
-// module its Nexus lacks.
+// nexus/correctness-require-instant finds Instant, so a program on an older Nexus is never told to import a module its
+// Nexus lacks.
 var CorrectnessRequireEnvironmentEnteredFirst = rule.Rule[WorkersOptions]{
 	Name: "nexus/correctness-require-environment-entered-first",
 
-	// Whether the program's Nexus has each Enter module is where its `paths` map the module's name, a compiler option,
-	// and whether a file sits there, and whether a layout is a root reads which folders of the program hold a layout.
-	// The fingerprint holds both, and the worker mains the run's wrangler configs name.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// Where the program's Nexus keeps the Enter module is where its `paths` map the module's name, a compiler option,
+	// and whether a file sits there. Which file a main's import loads is the main's own module resolution, whose key
+	// holds the statements of each file it imports, so an edit to a preload judges the main again. Base's preload is
+	// one the fix names where the main doesn't import it, so the fingerprint holds whether it enters, with the mains
+	// the run's wrangler configs name.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: environmentEnteredFirstFingerprint,
+	TypeReach:          rule.TypeReachShapes,
 
-	// It judges the file's statements in Run, and a file that is no entry has none it judges.
+	// It judges the file's statements in Run, and a file that is no Worker's main has none it judges.
 	NoListener: rule.NoListenerAnswersInRun,
 
 	Run: func(ruleContext rule.Context, options rule.Given[WorkersOptions]) rule.Listeners {
-		if ruleContext.Program == nil || ruleContext.SourceFile == nil || ruleContext.SourceFile.IsDeclarationFile {
+		if ruleContext.Program == nil || ruleContext.SourceFile == nil || ruleContext.SourceFile.IsDeclarationFile ||
+			!isWorkerMain(ruleContext.Program, ruleContext.SourceFile.FileName().AsString(), options) ||
+			!mapped_module.ProgramHas(ruleContext.Program, enterCloudflareWorkerEnvironmentModule) {
 			return nil
 		}
-		program := environmentEnteredFirstProgramFor(ruleContext.Program)
-		entry, judged := program.entryOf(ruleContext.SourceFile.FileName().AsString(), options)
-		if !judged {
-			return nil
-		}
-		judgeEnvironmentEnteredFirst(ruleContext, program, entry)
+		judgeEnvironmentEnteredFirst(ruleContext)
 		return nil
 	},
 }
 
-// judgeEnvironmentEnteredFirst reports the entry when its first statement that loads a module is not a side-effect
-// import of one of the modules it may enter through, with the fix that writes the import first where one is safe.
-func judgeEnvironmentEnteredFirst(
-	ruleContext rule.Context,
-	program *environmentEnteredFirstProgram,
-	entry environmentEnteredFirstEntry,
-) {
+// judgeEnvironmentEnteredFirst reports the main when its first statement that loads a module doesn't enter, with the
+// fix that writes an import that does where one is safe.
+func judgeEnvironmentEnteredFirst(ruleContext rule.Context) {
 	sourceFile := ruleContext.SourceFile
-	first := firstModuleLoad(sourceFile, ruleContext.Program.Options().VerbatimModuleSyntax.IsTrue())
-	if first != nil && slices.Contains(entry.accepted, bareImportModule(first)) {
+	entering := environmentEnteringOf(ruleContext.Program)
+	first := entering.firstModuleLoad(sourceFile)
+	if first != nil && entering.enters(sourceFile, first) {
 		return
 	}
+	module := entering.moduleToImport()
 	message := rule.Message{
-		Id: entry.messageId,
-		Description: environmentEnteredFirstTexts[entry.messageId].Render(map[string]string{
-			"file":   strings.TrimPrefix(rule.PathFromRoot(program.projectRoot, sourceFile.FileName().AsString()), "/"),
-			"module": entry.module,
+		Id: environmentEnteredFirstText.Id,
+		Description: environmentEnteredFirstText.Render(map[string]string{
+			"file": strings.TrimPrefix(
+				rule.PathFromRoot(rule.ProjectRoot(ruleContext.Program), sourceFile.FileName().AsString()), "/"),
+			"module": module,
 		}),
 	}
 	reported := core.NewTextRange(0, 0)
 	if first != nil {
 		reported = rule.TokenRange(sourceFile, first)
 	}
-	fix, fixable := entryEnterFix(ruleContext, first, entry.module)
+	fix, fixable := entryEnterFix(ruleContext, entering, first, module)
 	if !fixable {
 		ruleContext.ReportRange(reported, message)
 		return
@@ -166,14 +138,19 @@ func judgeEnvironmentEnteredFirst(
 	ruleContext.ReportRangeWithFixes(reported, message, fix)
 }
 
-// entryEnterFix writes the import of module as the file's first, under its group's header, and false where the file
-// already imports it bare further down or is a script.
-func entryEnterFix(ruleContext rule.Context, first *ast.Node, module string) (rule.Fix, bool) {
+// entryEnterFix writes the import of module as the file's first, under its group's header, and false where an import
+// further down enters already or the file is a script.
+func entryEnterFix(
+	ruleContext rule.Context,
+	entering environmentEntering,
+	first *ast.Node,
+	module string,
+) (rule.Fix, bool) {
 	sourceFile := ruleContext.SourceFile
 	if slices.ContainsFunc(sourceFile.Statements.Nodes, func(statement *ast.Node) bool {
-		return bareImportModule(statement) == module
+		return entering.enters(sourceFile, statement)
 	}) {
-		ruleContext.Note("no fix: the file imports the module below another import")
+		ruleContext.Note("no fix: an import below another enters already")
 		return rule.Fix{}, false
 	}
 	if !ast.IsExternalModule(sourceFile) {
@@ -188,53 +165,25 @@ func entryEnterFix(ruleContext rule.Context, first *ast.Node, module string) (ru
 	return rule.ReplaceRange(core.NewTextRange(position, position), header+"\nimport '"+module+"';\n\n"), true
 }
 
-// firstModuleLoad is the file's first top-level statement that loads a module, in the order a module's requests are
-// evaluated: an import declaration, a re-export from a module, or an `import x = require(...)`, each but one the
-// compiler erases (noLoadTimeWorkErases), verbatim being the program's `verbatimModuleSyntax`. Nil for a file that
-// loads none.
-func firstModuleLoad(sourceFile *ast.SourceFile, verbatim bool) *ast.Node {
-	for _, statement := range sourceFile.Statements.Nodes {
-		switch statement.Kind {
-		case ast.KindImportDeclaration:
-			if !noLoadTimeWorkErases(statement, verbatim) {
-				return statement
-			}
-		case ast.KindExportDeclaration:
-			if statement.AsExportDeclaration().ModuleSpecifier != nil && !noLoadTimeWorkErases(statement, verbatim) {
-				return statement
-			}
-		case ast.KindImportEqualsDeclaration:
-			if statement.AsImportEqualsDeclaration().ModuleReference.Kind == ast.KindExternalModuleReference &&
-				!statement.IsTypeOnly() {
-				return statement
-			}
-		}
+// isWorkerMain says whether the file is a `main` one of the run's wrangler configs names.
+func isWorkerMain(program rule.Program, fileName string, options rule.Given[WorkersOptions]) bool {
+	settings, configured := options.Read()
+	if !configured {
+		return false
 	}
-	return nil
+	return slices.ContainsFunc(settings.Workers, func(worker workerd.Worker) bool {
+		return worker.Entry == fileName ||
+			(!program.UseCaseSensitiveFileNames() && strings.EqualFold(worker.Entry, fileName))
+	})
 }
 
-// bareImportModule is the module a side-effect import names, `import './x'`, as it is written, and empty for any
-// other statement.
-func bareImportModule(statement *ast.Node) string {
-	if !noLoadTimeWorkIsBareImport(statement) {
-		return ""
-	}
-	return importSpecifierText(statement)
-}
-
-// environmentEnteredFirstFingerprint is the rule's program fingerprint: the files each Enter module's name maps to, by
-// path, the program's layouts under an app directory, by path, and the worker mains the run's wrangler configs name.
-// An edit that adds or removes a layout, or maps an Enter module, moves it; an edit inside any file leaves it.
+// environmentEnteredFirstFingerprint is the rule's program fingerprint: the files the Enter module's name maps to, by
+// path, the mains the run's wrangler configs name, and the module a main is told to import, which says whether Base's
+// preload enters. Any other edit inside a file leaves it.
 func environmentEnteredFirstFingerprint(program rule.Program, options rule.Given[WorkersOptions]) [sha256.Size]byte {
 	hash := sha256.New()
-	modules := mapped_module.FilesFingerprint(program,
-		[]string{enterBuildEnvironmentModule, enterCloudflareWorkerEnvironmentModule})
+	modules := mapped_module.FilesFingerprint(program, []string{enterCloudflareWorkerEnvironmentModule})
 	hash.Write(modules[:])
-	for _, layout := range environmentEnteredFirstProgramFor(program).layouts {
-		hash.Write([]byte(rule.FingerprintPath(program, layout)))
-		hash.Write([]byte{0})
-	}
-	hash.Write([]byte{1})
 	if settings, configured := options.Read(); configured {
 		var mains []string
 		for _, worker := range settings.Workers {
@@ -245,6 +194,7 @@ func environmentEnteredFirstFingerprint(program rule.Program, options rule.Given
 			hash.Write([]byte(main))
 			hash.Write([]byte{0})
 		}
+		hash.Write([]byte(environmentEnteringOf(program).moduleToImport()))
 	}
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))

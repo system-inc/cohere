@@ -11434,7 +11434,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["nextEntry", "workerMain"],
+            "messageIds": ["workerMain"],
             "fixKind": "fix",
             "sets": [
                 {

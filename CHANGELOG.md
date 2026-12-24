@@ -658,6 +658,12 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- `nexus/correctness-require-environment-entered-first` judges a Worker's main and no file Next starts (#30a0wca). A
+  project's build puts the import that enters the environment into each file Next starts, so one passes with the line or
+  without it, and `--fix` writes none there. Take this release together with a Structure whose build does that, since
+  nothing else checks those files. A Worker's main enters by importing
+  `@nexus/source/environment/EnterCloudflareWorkerEnvironment` first, or a module that itself imports it first, as
+  Base's `WorkerPreload` does. A preload that doesn't is reported. Where your Base's does, `--fix` writes that one line.
 - `nexus/correctness-no-load-time-work` leaves the files Next starts from your project's root or its `src` folder,
   `instrumentation`, `middleware`, `proxy` and `instrumentation-client`, and what only they load (#666qyya). A module
   that `register()` imports was reported, though loading it is how the server starts.
