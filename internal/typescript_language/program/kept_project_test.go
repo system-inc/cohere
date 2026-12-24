@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -36,6 +38,10 @@ type keptProject struct {
 	walksTwice bool
 	// fix, when set, edits Paint.ts after a walk, which then walks it and Also.ts again before anything is written.
 	fix func()
+	// isGuarded has the rule trust settingsGuardName, with both an error in every file but the one named guardWarnsIn,
+	// where an override has the guard only warn.
+	isGuarded    bool
+	guardWarnsIn string
 }
 
 func newKeptProject(test *testing.T, files map[string]string) *keptProject {
@@ -101,6 +107,22 @@ func (project *keptProject) build() *program.Graph {
 	if buildError != nil {
 		project.test.Fatal(buildError)
 	}
+	if project.isGuarded {
+		on := settings.RuleSetting{Severity: settings.SeverityError}
+		graph.LintConfiguration = &settings.Configuration{
+			Root:  project.root,
+			Rules: map[string]settings.RuleSetting{settingsGuardName: on, exportsRuleName: on},
+		}
+		if project.guardWarnsIn != "" {
+			graph.LintConfiguration.Overrides = []settings.Override{{
+				Files: []string{project.guardWarnsIn},
+				Rules: map[string]settings.RuleSetting{settingsGuardName: {Severity: settings.SeverityWarn}},
+				File:  filepath.Join(project.root, "Cohere.ts"),
+			}}
+		}
+		graph.RegisteredRuleNames = []string{settingsGuardName, exportsRuleName}
+		graph.RegisteredGuardNames = []string{settingsGuardName}
+	}
 	return graph
 }
 
@@ -111,6 +133,7 @@ func (project *keptProject) walkOf(graph *program.Graph, files []*ast.SourceFile
 	project.test.Helper()
 	project.isWalking.Store(true)
 	defer project.isWalking.Store(false)
+	run.isGuarded = project.isGuarded
 	result, walkError := graph.Walk(
 		context.Background(),
 		files,
@@ -136,7 +159,9 @@ func (project *keptProject) walk(run *exportsRun, isCached bool) (program.Result
 	if isCached {
 		graph.Shapes, _ = graph.FileShapes(nil)
 		findings := project.read(program.CacheTableSections{Findings: true}, anchor).Findings
-		graph.FindingsReuse = program.NewFindingsReuse([sha256.Size]byte{9}, findings, anchor)
+		// The findings' key holds where a guard only warns, as a run's does (findingsCacheKey in internal/driver).
+		key := sha256.Sum256([]byte(strings.Join(graph.RulesWeakenedSomewhere(), "\x00")))
+		graph.FindingsReuse = program.NewFindingsReuse(key, findings, anchor)
 		graph.FindingsReuse.KeepParts(func() *program.KeptPartsSection { return project.readParts(anchor) })
 	}
 	result := project.walkOf(graph, graph.ProjectFiles(), run)
