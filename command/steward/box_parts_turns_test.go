@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
 
 // turnsGo stands in for a box's go whose three parts, the module's run, the plain -race run and the narrowed one, say
@@ -62,6 +63,13 @@ esac
 // what it left running was stopped as the integrate job stops it.
 func turnsRun(test *testing.T, atOnce int, available string, variables ...string) (string, []string, error) {
 	test.Helper()
+	return turnsRunInOrder(test, boxPartsLongestFirst, atOnce, available, variables...)
+}
+
+// turnsRunInOrder is turnsRun with the parts' order longestFirst in place of boxPartsLongestFirst.
+func turnsRunInOrder(test *testing.T, longestFirst string, atOnce int, available string,
+	variables ...string) (string, []string, error) {
+	test.Helper()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
 	goroot := filepath.Join(test.TempDir(), "go")
@@ -84,12 +92,18 @@ func turnsRun(test *testing.T, atOnce int, available string, variables ...string
 	if gateScript == sharedBoxGate {
 		test.Fatal("the gate holds no line reading the memory available")
 	}
+	ordered := `partsLongestFirst="` + boxPartsLongestFirst + `"`
+	if strings.Count(gateScript, ordered) != 1 {
+		test.Fatal("the gate holds no line saying the parts' order")
+	}
+	gateScript = strings.Replace(gateScript, ordered, `partsLongestFirst="$longestFirst"`, 1)
 	script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
-		`partsAtOnce="$6"; available="$7"; ` + "shift 7\nbesideAsked=off\n" + gateScript
+		`partsAtOnce="$6"; available="$7"; longestFirst="$8"; ` + "shift 8\nbesideAsked=off\n" + gateScript
 	installedNode, installedNodeDigest := standInNode(test)
 	// Handed on its input, as an integrate job hands its own (runIntegrateJobScript).
 	gate := exec.Command("bash", "-s", "--", goroot, digest, installedNode, installedNodeDigest,
-		"./internal/edit,./internal/go_language@AtOnce", strconv.Itoa(atOnce), available, "./...")
+		"./internal/edit,./internal/go_language@AtOnce", strconv.Itoa(atOnce), available, longestFirst,
+		"./...")
 	gate.Stdin = strings.NewReader(script)
 	gate.Dir, gate.Env, gate.SysProcAttr = tree, withTestsKept(append(environment, variables...)), ownGroup()
 	var output bytes.Buffer
@@ -173,6 +187,46 @@ func TestTestPartsTakeTurnsTheLongestFirst(test *testing.T) {
 				test.Errorf("the account says the parts ran as %q", way)
 			}
 		})
+	}
+}
+
+// The order said is the order the parts start in: a part named first starts first, though the script comes to it last,
+// and one not named waits for all that are.
+func TestThePartsStartInTheOrderSaid(test *testing.T) {
+	test.Parallel()
+	said, events, gateError := turnsRunInOrder(test, "race-runs tests", 2, "96", "GATE_MEETS=race-runs tests")
+	if gateError != nil {
+		test.Fatalf("the gate failed (%v):\n%s", gateError, said)
+	}
+	starts := slices.DeleteFunc(slices.Clone(events), func(event string) bool {
+		return strings.HasPrefix(event, "end ")
+	})
+	if len(starts) != 3 || starts[2] != "start race" || events[2] == "start race" {
+		test.Errorf("the parts ran as %q, want race, named by no one, last and once another ended", events)
+	}
+}
+
+// Every name in the order is a part a landing can have, so one renamed or gone is found here rather than left to run
+// last, and none is named twice.
+func TestEveryPartInTheOrderExists(test *testing.T) {
+	test.Parallel()
+	parts := []string{"tests", "race", "race-runs", wholeTreeJobStep, wholeTreeRaceJobStep}
+	for line := range strings.SplitSeq(boxShardTable, "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			parts = append(parts, "sharded:"+fields[0], "race-sharded:"+fields[0])
+		}
+	}
+	for _, row := range tagged_tests.Rows {
+		parts = append(parts, tagged_tests.JobStep(row), tagged_tests.RaceJobStep(row))
+	}
+	ordered := strings.Fields(boxPartsLongestFirst)
+	for index, name := range ordered {
+		if !slices.Contains(parts, name) || slices.Contains(ordered[:index], name) {
+			test.Errorf("the order names %s, which is no part of a landing's or is named before", name)
+		}
+	}
+	if len(ordered) < 12 {
+		test.Errorf("the order names %d parts, want the 12 that took over a minute", len(ordered))
 	}
 }
 
