@@ -244,3 +244,29 @@ func TestTheClosureOfACycleAndOfRootsInAnyOrder(test *testing.T) {
 		test.Error("the roots' order moved the fingerprint")
 	}
 }
+
+// A file that augments one the closure reached adds to its types, so what it says and what it reaches are in the hash,
+// though nothing in the closure imports it. The type fingerprint once held both for every file, and now holds them for
+// those who see the augmented module alone, which a rule's judged file may not (#whk2bgh). A file that augments two is
+// found from either. Reaches still answers by imports.
+func TestTheFingerprintHoldsWhatAugmentsTheClosure(test *testing.T) {
+	test.Parallel()
+	files := func(kind string) map[string]string {
+		return map[string]string{
+			"Root.ts":    "import type { Box } from './Library';\nexport type Root = Box;\n",
+			"Library.ts": "export interface Box { name: string }\n",
+			"Augment.ts": "import type { Kind } from './Keys';\n" +
+				"declare module './Another' { interface Other { value: number } }\n" +
+				"declare module './Library' { interface Box { value: Kind } }\n",
+			"Another.ts": "export interface Other { name: string }\n",
+			"Keys.ts":    "export type Kind = " + kind + ";\n",
+		}
+	}
+	names, before := closureProbe(test, files("number"), "Root.ts")
+	if want := []string{"Library.ts", "Root.ts"}; !slices.Equal(names, want) {
+		test.Errorf("Root.ts reaches %q by its imports, want %q", names, want)
+	}
+	if _, after := closureProbe(test, files("string"), "Root.ts"); after == before {
+		test.Error("the fingerprint held still while a type an augmentation adds to its closure changed")
+	}
+}

@@ -1,0 +1,35 @@
+`Keys.ts` changes what `Augment.ts` adds to `events`, a module `@types/node` declares, where the project has an `events.ts` too.
+-- before/Augment.ts --
+import type { Kind } from './Keys';
+
+declare module 'events' {
+    interface Box {
+        value: Kind;
+    }
+}
+-- before/Consumer.ts --
+/// <reference types="node" />
+import type { Box } from 'node:events';
+
+export function negated(box: Box): number {
+    return -box.value;
+}
+-- before/Keys.ts --
+export type Kind = number;
+-- before/events.ts --
+export const own = 1;
+-- before/node_modules/@types/node/index.d.ts --
+declare module 'events' {
+    export interface Box {
+        kind: string;
+    }
+}
+declare module 'node:events' {
+    export * from 'events';
+}
+-- before/node_modules/@types/node/package.json --
+{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","paths":{"*":["./*"]}},"include":["*.ts"]}
+-- after/Keys.ts --
+export type Kind = string;

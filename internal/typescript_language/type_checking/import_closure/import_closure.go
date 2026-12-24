@@ -9,10 +9,13 @@
 // The walk follows what the compiler resolved each import to: an import and a re-export, one written for types alone, a
 // type's `import('./a')`, a dynamic import, a `require`, a JSON module, an installed declaration file, the JSX runtime
 // a TSX file imports without writing it, a module the file augments and a `/// <reference types>`. It goes on out of
-// every file it reaches, one the tsconfig doesn't name among them. It doesn't follow a `/// <reference path>` or look
-// for a file that augments one it reached. What those bring into a type is declared globally or in a `declare module`,
-// with no import to follow, and the type fingerprint folds every file declaring so into the key of each rule that reads
-// types (program.Graph.TypeFingerprints). So a rule asking for a closure, here or through mapped_module, declares
+// every file it reaches, one the tsconfig doesn't name among them. It doesn't follow a `/// <reference path>`. What one
+// brings into a type is declared globally, with no import to follow, and the type fingerprint folds every file that
+// declares a global, and all it imports, into the key of each rule that reads types (program.Graph.TypeFingerprints).
+// That fingerprint shows a file that only augments modules of the project to those who see one of them alone, and a
+// rule may ask of a type its judged file never imports, so the hash goes on from each file it reached to the ones that
+// augment it (program_facts.Augmenting, #whk2bgh). Reaches doesn't, since it answers whether one module imports
+// another. So a rule asking for a closure, here or through mapped_module, declares
 // NeedsTypeChecker, and the guard TestARuleReadingAnImportClosureReadsTypes refuses one that doesn't.
 //
 // The hash holds each file's text, or its shape in place of the text for a rule that claims to read no more of another
@@ -59,6 +62,9 @@ var importingFiles struct {
 	closures map[*ast.SourceFile]map[*ast.SourceFile]bool
 	sums     map[sumKey][sha256.Size]byte
 	order    *program_facts.LoadOrder
+
+	// augmenting is program_facts.Augmenting, nil until a hash first asks for it.
+	augmenting map[tspath.PathKey][]*ast.SourceFile
 }
 
 // sumKey is a file and which of its two sums is meant: the one holding its shape, or the one holding its text.
@@ -75,7 +81,7 @@ func Fingerprint(program rule.Program, roots []*ast.SourceFile) [sha256.Size]byt
 	importingFiles.Lock()
 	defer importingFiles.Unlock()
 	forgetOtherPrograms(program)
-	files := closureOf(program, roots)
+	files := closureOf(program, roots, augmentingIn(program))
 	order := loadOrderOf(program)
 	held := order.NewFileSet()
 	sums := make([][sha256.Size]byte, 0, len(files))
@@ -105,14 +111,19 @@ func Reaches(program rule.Program, from *ast.SourceFile, to *ast.SourceFile) boo
 	forgetOtherPrograms(program)
 	closure, walked := importingFiles.closures[from]
 	if !walked {
-		closure = closureOf(program, []*ast.SourceFile{from})
+		closure = closureOf(program, []*ast.SourceFile{from}, nil)
 		importingFiles.closures[from] = closure
 	}
 	return closure[to]
 }
 
-// closureOf is every file of roots and every file those import, transitively. The caller holds importingFiles' lock.
-func closureOf(program rule.Program, roots []*ast.SourceFile) map[*ast.SourceFile]bool {
+// closureOf is every file of roots, every file those import and every file augmenting says augments one, transitively.
+// The caller holds importingFiles' lock.
+func closureOf(
+	program rule.Program,
+	roots []*ast.SourceFile,
+	augmenting map[tspath.PathKey][]*ast.SourceFile,
+) map[*ast.SourceFile]bool {
 	reached := make(map[*ast.SourceFile]bool, len(roots))
 	var queue []*ast.SourceFile
 	reach := func(file *ast.SourceFile) {
@@ -128,8 +139,20 @@ func closureOf(program rule.Program, roots []*ast.SourceFile) map[*ast.SourceFil
 		for _, imported := range readImports(program, queue[next]).imported {
 			reach(imported)
 		}
+		for _, file := range augmenting[queue[next].PathKey()] {
+			reach(file)
+		}
 	}
 	return reached
+}
+
+// augmentingIn is the files that augment each file of program, read once per program. The caller holds
+// importingFiles' lock.
+func augmentingIn(program rule.Program) map[tspath.PathKey][]*ast.SourceFile {
+	if importingFiles.augmenting == nil {
+		importingFiles.augmenting = program.Augmentations()
+	}
+	return importingFiles.augmenting
 }
 
 // forgetOtherPrograms drops what was read of any program but this one. The caller holds importingFiles' lock.
@@ -140,6 +163,7 @@ func forgetOtherPrograms(program rule.Program) {
 		importingFiles.closures = map[*ast.SourceFile]map[*ast.SourceFile]bool{}
 		importingFiles.sums = map[sumKey][sha256.Size]byte{}
 		importingFiles.order = nil
+		importingFiles.augmenting = nil
 	}
 }
 
@@ -181,8 +205,8 @@ func sumOf(program rule.Program, file *ast.SourceFile) [sha256.Size]byte {
 }
 
 // loadOrderOf is the order program loaded its files in, read once per program. The files every file sees the types of
-// are those whose declarations the compiler merges beyond their imports, and what they import. The caller holds
-// importingFiles' lock.
+// are those whose declarations the compiler merges beyond their imports, every augmenting file among them, and what
+// they import. The caller holds importingFiles' lock.
 func loadOrderOf(program rule.Program) *program_facts.LoadOrder {
 	if importingFiles.order != nil {
 		return importingFiles.order
@@ -195,7 +219,7 @@ func loadOrderOf(program rule.Program) *program_facts.LoadOrder {
 		}
 	}
 	shared := map[tspath.PathKey]bool{}
-	for file := range closureOf(program, beyond) {
+	for file := range closureOf(program, beyond, nil) {
 		shared[file.PathKey()] = true
 	}
 	importingFiles.order = program_facts.NewLoadOrder(files, shared, func(file *ast.SourceFile) string {

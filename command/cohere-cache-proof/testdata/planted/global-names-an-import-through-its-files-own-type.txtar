@@ -1,0 +1,19 @@
+`Keys.ts` changes a type that `Global.ts` makes global only by way of a type of its own, for `Consumer.ts`, which imports neither.
+-- before/Consumer.ts --
+export function negated(value: Shared): number {
+    return -value;
+}
+-- before/Global.ts --
+import type { Kind } from './Keys';
+
+type Local = Kind;
+
+declare global {
+    type Shared = Local;
+}
+-- before/Keys.ts --
+export type Kind = number;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Keys.ts --
+export type Kind = string;

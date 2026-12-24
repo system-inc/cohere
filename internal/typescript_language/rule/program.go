@@ -74,6 +74,10 @@ type Program interface {
 	// those. The hash names each path as FingerprintPath does.
 	FileResolutions(file *ast.SourceFile) ([sha256.Size]byte, []*ast.SourceFile)
 
+	// ReadsOtherFiles: for each module, by its path, the files that add to it and show nobody else anything
+	// (program_facts.Augmenting), worked out at each call.
+	Augmentations() map[tspath.PathKey][]*ast.SourceFile
+
 	// ReadsOtherFiles: the shape the run took of file (program.FileShape), for a program fingerprint to hold in place
 	// of its text. False for a rule that doesn't claim TypeReachShapes, whose fingerprint has to hold the text, and for
 	// a file the run took no shape of.

@@ -148,6 +148,11 @@ func (view *programView) FileResolutions(file *ast.SourceFile) ([sha256.Size]byt
 	return sum, files
 }
 
+func (view *programView) Augmentations() map[tspath.PathKey][]*ast.SourceFile {
+	view.require(ReadsOtherFiles, "Augmentations")
+	return program_facts.Augmenting(view.program, view.program.SourceFiles())
+}
+
 func (view *programView) FileShape(file *ast.SourceFile) (string, bool) {
 	view.require(ReadsOtherFiles, "FileShape")
 	if view.typeReach != TypeReachShapes || view.shapeOf == nil {
