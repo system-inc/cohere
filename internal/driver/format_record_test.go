@@ -487,3 +487,69 @@ func TestTheRecordHoldsInACopyAndFollowsTheRelease(test *testing.T) {
 		})
 	}
 }
+
+// A run that learned nothing of any file leaves the record's own file as it was, and one that learned something writes
+// it (#krx0yrx). The write replaces the file, so a file that is still the same one was not written.
+func TestARunThatLearnedNothingLeavesTheRecordAsItWas(test *testing.T) {
+	test.Parallel()
+	fixture := newRecordFixture(test)
+	recorded := func() os.FileInfo {
+		test.Helper()
+		information, statError := os.Stat(filepath.Join(cache_directory.For(fixture.root, "."), "format.gob"))
+		if statError != nil {
+			test.Fatal(statError)
+		}
+		return information
+	}
+	for _, name := range []string{"A.ts", "B.ts"} {
+		aged(test, fixture.path(name))
+	}
+	steps := []struct {
+		name      string
+		change    func()
+		isWritten bool
+	}{
+		{"nothing changed, and each file's size and time are learned", func() {
+			// The files are as they were when the record was first written.
+		}, true},
+		{"nothing changed", func() {
+			// The files are as the record has them.
+		}, false},
+		{"a file formats under other options", func() {
+			fixture.formatter.options = func(string) (string, error) { return "printWidth 80", nil }
+		}, true},
+		{"nothing changed, and each file's size and time are learned again", func() {
+			// New options left new entries, which have neither yet.
+		}, true},
+		{"nothing changed under the other options", func() {
+			// The files are as the record has them.
+		}, false},
+		{"a file is gone", func() {
+			if removeError := os.Remove(fixture.path("B.ts")); removeError != nil {
+				test.Fatal(removeError)
+			}
+		}, true},
+		{"the record is another formatter's, and no file is left to format", func() {
+			stored := readFormatSection(fixture.invocation, fixture.root)
+			stored.Key = "another cohere"
+			if writeError := writeFormatSection(fixture.invocation, fixture.root, stored); writeError != nil {
+				test.Fatal(writeError)
+			}
+			if removeError := os.Remove(fixture.path("A.ts")); removeError != nil {
+				test.Fatal(removeError)
+			}
+		}, true},
+		{"no file is left to format, and the record says so", func() {
+			// The record is this formatter's now, with nothing in it.
+		}, false},
+	}
+	fixture.formatEverything(test)
+	for _, step := range steps {
+		step.change()
+		before := recorded()
+		fixture.formatEverything(test)
+		if isWritten := !os.SameFile(before, recorded()); isWritten != step.isWritten {
+			test.Errorf("%s: the record is written: %t, want %t", step.name, isWritten, step.isWritten)
+		}
+	}
+}
