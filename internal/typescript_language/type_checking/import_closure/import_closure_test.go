@@ -1,4 +1,4 @@
-package import_closure
+package import_closure_test
 
 import (
 	"crypto/sha256"
@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/import_closure"
 )
 
 // closureConfiguration resolves modules as a bundler does, reads JSON modules, and gives a TSX file a JSX runtime the
@@ -60,12 +61,12 @@ func closureProbeUnder(
 			}
 			for _, file := range ruleContext.Program.SourceFiles() {
 				if slices.ContainsFunc(rootFiles, func(root *ast.SourceFile) bool {
-					return Reaches(ruleContext.Program, root, file)
+					return import_closure.Reaches(ruleContext.Program, root, file)
 				}) {
 					names = append(names, rule.FingerprintPath(ruleContext.Program, file.FileName().AsString()))
 				}
 			}
-			fingerprint = Fingerprint(ruleContext.Program, rootFiles)
+			fingerprint = import_closure.Fingerprint(ruleContext.Program, rootFiles)
 			return nil
 		},
 	}

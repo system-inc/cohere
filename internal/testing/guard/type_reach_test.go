@@ -390,11 +390,15 @@ var ownFileTextReaders = map[string]bool{
 //     rule.InstalledPackageManifestsFingerprint hashes the package.json of every installed package the program loaded a
 //     file of;
 //   - module_roots.PackageEntries reads the files a package.json starts, whose names a fingerprint holds;
+//   - mapped_module.CanImport asks whether a file is where the program's `paths` map a module's name, in the program or
+//     on disk, and mapped_module.CanImportFingerprint holds the answer;
 //   - next_configuration.ReactCompilerFor and ReactCompilerOf read next.config and the files it spreads, whose whole
 //     text ReactCompilerFingerprint hashes.
 var keyedReaders = map[string]string{
 	"next_configuration.ReactCompilerFor": "next_configuration.ReactCompilerFingerprint",
 	"next_configuration.ReactCompilerOf":  "next_configuration.ReactCompilerFingerprint",
+
+	"mapped_module.CanImport": "mapped_module.CanImportFingerprint",
 
 	"rule.InstalledPackageVersion":      "rule.InstalledPackageVersion",
 	"rule.InstalledPackageDependencies": "rule.InstalledPackageManifestsFingerprint",
