@@ -2,9 +2,15 @@
     "rules": {
         "TypeScript": "adamic/no-optional-widening"
     },
+    "phrases": {
+        "trust": {
+            "held": "",
+            "withdrawn": " With exact consts trusted this would pass, and that trust needs {{guard}} on for every linted file, but the settings turn it off for {{where}}."
+        }
+    },
     "messages": {
         "optionalWidening": {
-            "text": "`{{slot}}` is a '{{source}}', seen here as '{{target}}', which adds the optional property `{{property}}` that '{{source}}' does not declare. A '{{source}}' can still carry a `{{property}}` of any type, since an earlier, wider value may have been seen as it, and tsc now gives that property the optional one's type: the value reads as a '{{propertyType}}' and holds something else. Declare `{{property}}` in the source's type, or build the value with the property named."
+            "text": "`{{slot}}` is a '{{source}}', seen here as '{{target}}', which adds the optional property `{{property}}` that '{{source}}' does not declare. A '{{source}}' can still carry a `{{property}}` of any type, since an earlier, wider value may have been seen as it, and tsc now gives that property the optional one's type: the value reads as a '{{propertyType}}' and holds something else. Declare `{{property}}` in the source's type, or build the value with the property named.<<trust>>"
         },
         "exactWidening": {
             "text": "`{{slot}}` is a '{{source}}' that holds exactly the keys its type names, seen here as '{{target}}', which adds the writable optional property `{{property}}`. A write through this view gives the value a `{{property}}` that every other name for it hides, and code that trusts its keys, such as a spread of it, then copies a value nobody declared. Make `{{property}}` readonly in this type, declare it in the source, or copy the value into a new literal."
