@@ -636,7 +636,9 @@ func TestAnEditBehindAnAugmentationReplaysTheFilesThatNeverSeeIt(test *testing.T
 	row := reachRow{edited: "deep.ts", files: map[string]string{
 		"deep.ts": "export type Deep = TYPE;\n",
 		"keys.ts": "import type { Deep } from \"./deep\";\nexport type Held = Deep;\n",
-		"lib.ts":  "export interface Box {\n  kind: string;\n}\n",
+		// The comment has the words of an augmentation, as one that tells a project how to add to a module does.
+		"lib.ts": "/**\n * Add to it with\n *   declare module \"./lib\" {}\n * or\n *   declare global {}\n */\n" +
+			"export interface Box {\n  kind: string;\n}\n",
 		"augment.ts": "import type { Held } from \"./keys\";\n" +
 			"declare module \"./lib\" {\n  interface Box { value: Held }\n}\n",
 		"consumer.ts": boxConsumer,
@@ -667,6 +669,35 @@ func TestAnEditBehindAnAugmentationReplaysTheFilesThatNeverSeeIt(test *testing.T
 				test.Errorf("%d replayed files were judged again by the type-aware rule, want 4", rerun)
 			}
 		})
+	}
+}
+
+// The compiler merges nothing from an augmentation that isn't at the top level of its file, so a key may leave such a
+// file to those who import it (program_facts.DeclaresBeyondItsImports).
+func TestAnAugmentationInsideAnotherBlockMergesNothing(test *testing.T) {
+	test.Parallel()
+	for name, augment := range map[string]string{
+		"at the top level":   "export {};\ndeclare global {\n  type GlobalKind = number;\n}\n",
+		"inside a namespace": "export namespace Held {\n  declare global {\n    type GlobalKind = number;\n  }\n}\n",
+		"inside a function":  "export function held() {\n  declare global {\n    type GlobalKind = number;\n  }\n}\n",
+		"inside a block":     "export {};\n{\n  declare global {\n    type GlobalKind = number;\n  }\n}\n",
+	} {
+		root := writeReachRow(test, reachRow{edited: "consumer.ts", files: map[string]string{
+			"augment.ts": augment, "consumer.ts": "export type Used = GlobalKind;\n",
+		}}, "number")
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root,
+		})
+		if buildError != nil {
+			test.Fatal(buildError)
+		}
+		isMissing := false
+		for _, diagnostic := range graph.AllDiagnosticParts(context.Background()).Semantic {
+			isMissing = isMissing || diagnostic.Code() == 2304
+		}
+		if isWanted := name != "at the top level"; isMissing != isWanted {
+			test.Errorf("%s: another file misses the type: %t, want %t", name, isMissing, isWanted)
+		}
 	}
 }
 

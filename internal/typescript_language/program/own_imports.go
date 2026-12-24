@@ -12,7 +12,7 @@ type OwnImports struct {
 	// Of is what each file imports, a type's import and a re-export among them, in the order it names them.
 	Of map[tspath.PathKey][]tspath.PathKey
 	// Everywhere is the files that can change another's types without being imported
-	// (program_facts.ReachesBeyondItsImports), as one that declares a global can.
+	// (program_facts.DeclaresBeyondItsImports), as one that declares a global can.
 	Everywhere []tspath.PathKey
 }
 

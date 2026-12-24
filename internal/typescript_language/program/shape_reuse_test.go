@@ -893,11 +893,10 @@ func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T
 			comment, commentCache, commentShapes := shapeWalk(test, root, rules, cache, shapes)
 			ran := counter.snapshot()
 			cold := plainWalk(test, root, rules)
-			// Global scripts and augmentations participate in the checker's content-keyed global
-			// component. The module-only cases can replay; globals conservatively rerun.
-			global := positive || tc.name == "global-augmentation-inside-function"
+			// Scripts are in the checker's content-keyed global component, so a comment in one runs the consumer again.
+			// The modules replay, the one with an augmentation inside a function too, which merges nothing.
 			commentRuns := 0
-			if global {
+			if positive {
 				commentRuns = 1
 			}
 			if ran["consumer.ts"] != commentRuns || comment.ShapeKeyedRerun != commentRuns {
