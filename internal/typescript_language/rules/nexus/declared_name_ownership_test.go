@@ -97,7 +97,8 @@ pipe({ startedAt: 'now', span }, (held) => ({ endsAt: held.span }));
 // a boolean in the function is still found by the rule that reads types, though it hears the key after them. The last
 // rows ask each question about a literal's surroundings first and alone, so none of them is safe only because another
 // came before it. Each row's source is its own: rows with the same files share a program and its checker, where the
-// first to ask decides for the rest.
+// first to ask decides for the rest. And each of its keys reads as a question already, so the rule that reads types
+// asks nothing of a key before the row's question is put to the next one.
 func TestDeclaredNameOwnershipLeavesACallsTypesToTheRulesAfterIt(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -131,14 +132,14 @@ func TestDeclaredNameOwnershipLeavesACallsTypesToTheRulesAfterIt(test *testing.T
 				func(ruleContext rule.Context, member *ast.Node) {
 					abbreviatedUnderUnresolvedContract(ruleContext, member.Parent)
 				})),
-			"pipe({ page: { isOpen: true } }, (held) => ({ ready: held.page.isOpen }));", []string{"ready"},
+			"pipe({ hasPage: { isOpen: true } }, (held) => ({ ready: held.hasPage.isOpen }));", []string{"ready"},
 		},
 		{
 			"whether a literal in a list is under a missing type", ownershipBeforeBooleans(askedOfEachKey(
 				func(ruleContext rule.Context, member *ast.Node) {
 					abbreviatedUnderUnresolvedContract(ruleContext, member.Parent)
 				})),
-			"pipe({ rows: [{ isOpen: true }] }, (held) => ({ ready: held.rows[0]!.isOpen }));", []string{"ready"},
+			"pipe({ hasRows: [{ isOpen: true }] }, (held) => ({ ready: held.hasRows[0]!.isOpen }));", []string{"ready"},
 		},
 	} {
 		test.Run(row.name, func(test *testing.T) {
