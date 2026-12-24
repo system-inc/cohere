@@ -21,8 +21,11 @@ type ruleSettingsMemo struct {
 	registeredOnce sync.Once
 	registered     map[string]bool
 
-	lintedOnce sync.Once
-	linted     []lintedResolution
+	// linted is lintedResolutions's answer, and isLintedRead whether it was read whole. A read that panics keeps
+	// nothing, so the next rule to ask reads again rather than being told of no file.
+	lintedMutex  sync.Mutex
+	linted       []lintedResolution
+	isLintedRead bool
 
 	// offSomewhere is RuleOffSomewhere's answer by rule name, filled as rules ask.
 	offSomewhereMutex sync.Mutex
@@ -89,46 +92,60 @@ func (graph *Graph) lintedResolutions() []lintedResolution {
 	if graph.RuleSettingsFrom != nil {
 		return graph.RuleSettingsFrom.lintedResolutions()
 	}
-	graph.ruleSettings.lintedOnce.Do(func() {
-		graph.resolveProjectFiles()
-		files := make([]lintedResolution, 0, len(graph.ProjectFiles()))
-		for _, sourceFile := range graph.ProjectFiles() {
-			path := sourceFile.FileName().AsString()
-			relative := path
-			if rooted, relativeError := filepath.Rel(graph.LintConfiguration.Root, path); relativeError == nil {
-				relative = filepath.ToSlash(rooted)
-			}
-			files = append(files, lintedResolution{file: relative, path: path})
-		}
-		sort.Slice(files, func(first, second int) bool { return files[first].file < files[second].file })
-		seen := map[*settings.ResolutionIdentity]bool{}
-		for _, file := range files {
-			resolution := graph.LintConfiguration.Resolve(file.path)
-			if resolution.Ignored {
-				continue
-			}
-			// A resolution with no identity is unique, so it is kept whatever came before it.
-			if identity := resolution.Identity(); identity != nil {
-				if seen[identity] {
-					continue
-				}
-				seen[identity] = true
-			}
-			file.resolution = resolution
-			graph.ruleSettings.linted = append(graph.ruleSettings.linted, file)
-		}
-	})
+	graph.ruleSettings.lintedMutex.Lock()
+	defer graph.ruleSettings.lintedMutex.Unlock()
+	if !graph.ruleSettings.isLintedRead {
+		graph.ruleSettings.linted = graph.readLintedResolutions()
+		graph.ruleSettings.isLintedRead = true
+	}
 	return graph.ruleSettings.linted
 }
 
+// readLintedResolutions reads lintedResolutions's answer from the program and the configuration.
+func (graph *Graph) readLintedResolutions() []lintedResolution {
+	graph.resolveProjectFiles()
+	files := make([]lintedResolution, 0, len(graph.ProjectFiles()))
+	for _, sourceFile := range graph.ProjectFiles() {
+		path := sourceFile.FileName().AsString()
+		relative := path
+		if rooted, relativeError := filepath.Rel(graph.LintConfiguration.Root, path); relativeError == nil {
+			relative = filepath.ToSlash(rooted)
+		}
+		files = append(files, lintedResolution{file: relative, path: path})
+	}
+	sort.Slice(files, func(first, second int) bool { return files[first].file < files[second].file })
+	var linted []lintedResolution
+	seen := map[*settings.ResolutionIdentity]bool{}
+	for _, file := range files {
+		resolution := graph.LintConfiguration.Resolve(file.path)
+		if resolution.Ignored {
+			continue
+		}
+		// A resolution with no identity is unique, so it is kept whatever came before it.
+		if identity := resolution.Identity(); identity != nil {
+			if seen[identity] {
+				continue
+			}
+			seen[identity] = true
+		}
+		file.resolution = resolution
+		linted = append(linted, file)
+	}
+	return linted
+}
+
 // resolveProjectFiles resolves the settings of every project file on every core, so the pass over the files that asked,
-// and each one after it, reads answers the configuration keeps (settings.Configuration.Resolve).
+// and each one after it, reads answers the configuration keeps (settings.Configuration.Resolve). A file whose
+// resolution panics keeps no answer, and the pass resolves it again, where the asking rule's boundary catches the
+// panic: one left on a goroutine of its own would end the process.
 func (graph *Graph) resolveProjectFiles() {
 	files := graph.ProjectFiles()
 	workers := graph.Workers()
 	var waitGroup sync.WaitGroup
 	for worker := range workers {
 		waitGroup.Go(func() {
+			// Ignored: the pass that asked meets the same panic, and its rule is named for it.
+			defer func() { _ = recover() }()
 			for index := worker; index < len(files); index += workers {
 				graph.LintConfiguration.Resolve(files[index].FileName().AsString())
 			}
