@@ -12,6 +12,45 @@
 
 Disallow returning a value with type `any` from a function
 
+## Deliberate divergence: a promise of unchecked data, without `async` too
+
+```ts
+function load(reply: Response): Promise<Person> {
+    return reply.json(); // reported, as it is in an `async` function
+}
+```
+
+`reply.json()` is a `Promise<any>`: nobody has checked what comes back. Upstream reports this return only in an
+`async` function, and otherwise leaves the `any` to whoever awaits it. But they are told they have a `Person`, so no
+rule speaks there, and the first wrong reply fails somewhere else. Cohere reports both, with the same words (#yc7pnyb).
+
+**What to do.** Check the data, with a schema's `parse` or a test of your own, and return what the check gives:
+
+```ts
+function load(reply: Response): Promise<Person> {
+    return reply.json().then((data: unknown) => parsePerson(data));
+}
+```
+
+Or promise `unknown`, and let the caller check. A function that loads whatever type it's asked for,
+`get<Body>(path: string): Promise<Body>`, can't check by itself: have it take the check, `(data: unknown) => Body`, or
+promise `unknown`. Adding `async` or taking it away changes nothing.
+
+**Where it's quiet**
+
+- Nothing is promised: a function with no return type that is handed nowhere. Its caller gets the `any`, and hears
+  about it there.
+- `any` or `unknown` is promised, or nothing at all, `Promise<void>`.
+- A callback in the returned chain is already reported for the same data, as `data.person` is in
+  `return get(url).then((reply) => reply.json()).then((data) => data.person)`.
+
+## Known limits
+
+- A generator's `yield` isn't read: `function* read(): Generator<Person> { yield JSON.parse(text); }` passes, though
+  `return JSON.parse(text)` in the same function is reported (#c9dp0bk).
+- A function given by name isn't read as a function that returns `any`: `{ read: JSON.parse }` passes where `read` is
+  to return a `Person`, and `{ read: (text) => JSON.parse(text) }` is reported (#99wss7f).
+
 ## Why this recommendation
 
 4 of 6 sampled sites are the same @cloudflare/workers-types `Buffer: any` artifact; the genuine signal is the JSON.parse returns in Structure.ts/StructureDoctor.ts, which is a smaller real cleanup than 52 suggests.

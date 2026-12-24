@@ -28,7 +28,7 @@ func ConstantStringIn(ruleContext rule.Context, expression *ast.Node) (string, b
 		if node.Kind == ast.KindRegularExpressionLiteral {
 			return node.Text(), true, true
 		}
-		initializer, symbol := constantInitializer(ruleContext, node)
+		initializer, symbol := ConstantInitializer(ruleContext, node)
 		// A binding read inside its own initializer, `const a = a + 'x'`, has no value to give.
 		if initializer == nil || following[symbol] {
 			return "", false, false
@@ -41,9 +41,9 @@ func ConstantStringIn(ruleContext rule.Context, expression *ast.Node) (string, b
 	return text, isConstant
 }
 
-// constantInitializer returns the initializer a name's binding was declared with, when the binding
-// counts as constant, and the symbol it read.
-func constantInitializer(ruleContext rule.Context, name *ast.Node) (*ast.Node, *ast.Symbol) {
+// ConstantInitializer returns the initializer a name's binding was declared with, when the binding
+// counts as constant (ConstantStringIn says when), and the symbol it read. Nil for any other node.
+func ConstantInitializer(ruleContext rule.Context, name *ast.Node) (*ast.Node, *ast.Symbol) {
 	symbol := ReadSymbol(ruleContext.TypeChecker, name)
 	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
 	if symbol == nil || len(declarations) != 1 || rule.IsDeclaredOnlyInDeclarationFiles(symbol) {
@@ -108,7 +108,7 @@ func IsConstantRegExpIn(ruleContext rule.Context, expression *ast.Node) bool {
 			if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 				return false
 			}
-			initializer, symbol := constantInitializer(ruleContext, current)
+			initializer, symbol := ConstantInitializer(ruleContext, current)
 			if initializer == nil || following[symbol] {
 				return false
 			}

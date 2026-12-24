@@ -26,7 +26,8 @@ func noUnsafeReturnCaseName(index int) string {
 // was declared is safe, and so is `any[]` into `unknown[]` and `Promise<any>` into a function whose
 // awaited return is `unknown`, because `unknown` forces the caller to narrow. An explicit `any`
 // return annotation is a decision the author made and is respected. And a `Promise<any>` returned
-// from a synchronous function is not this rule's finding.
+// from a synchronous function that promises no type is not this rule's finding
+// (TestNoUnsafeReturnReadsAPromiseWithoutAsync has the ones that do).
 func TestNoUnsafeReturnStaysSilent(test *testing.T) {
 	test.Parallel()
 
@@ -103,6 +104,12 @@ type noUnsafeReturnFinding struct {
 	wantMessage string
 }
 
+// unsafeReturnOfPromise is the message for a `Promise<any>` returned where promised is what it's to resolve to.
+func unsafeReturnOfPromise(promised string) string {
+	return "Unsafe return of a value of type `Promise<any>`. Nothing has checked what it resolves to, and whoever " +
+		"awaits it is told it's `" + promised + "`. Check the data before you return it."
+}
+
 // TestNoUnsafeReturnFires is upstream's thirty-two reporting cases verbatim, at the verdicts this
 // harness can observe.
 //
@@ -110,7 +117,8 @@ type noUnsafeReturnFinding struct {
 // compiler options rather than upstream's. Thirty-one are identical under both settings. The
 // thirty-second is the `return this` case, which reports twice either way while its id moves from
 // `unsafeReturnThis` to `unsafeReturn`; it is pinned at ours and the other is recorded in the rule's
-// doc comment so the branch is not read as unported.
+// doc comment so the branch is not read as unported. The four that return a `Promise<any>` where a
+// type is promised say more than upstream does (unsafeReturnOfPromise, #yc7pnyb).
 func TestNoUnsafeReturnFires(test *testing.T) {
 	test.Parallel()
 
@@ -339,7 +347,7 @@ func TestNoUnsafeReturnFires(test *testing.T) {
 				{
 					wantSpan:    "return value;",
 					wantId:      "unsafeReturn",
-					wantMessage: "Unsafe return of a value of type `Promise<any>`.",
+					wantMessage: unsafeReturnOfPromise("number"),
 				},
 			},
 		},
@@ -379,7 +387,7 @@ func TestNoUnsafeReturnFires(test *testing.T) {
 				{
 					wantSpan:    "return Promise.resolve<any>({});",
 					wantId:      "unsafeReturn",
-					wantMessage: "Unsafe return of a value of type `Promise<any>`.",
+					wantMessage: unsafeReturnOfPromise("object"),
 				},
 			},
 		},
@@ -389,7 +397,7 @@ func TestNoUnsafeReturnFires(test *testing.T) {
 				{
 					wantSpan:    "return Promise.resolve<Promise<Promise<any>>>({} as Promise<any>);",
 					wantId:      "unsafeReturn",
-					wantMessage: "Unsafe return of a value of type `Promise<any>`.",
+					wantMessage: unsafeReturnOfPromise("object"),
 				},
 			},
 		},
@@ -399,7 +407,7 @@ func TestNoUnsafeReturnFires(test *testing.T) {
 				{
 					wantSpan:    "return {} as Promise<Promise<Promise<Promise<any>>>>;",
 					wantId:      "unsafeReturn",
-					wantMessage: "Unsafe return of a value of type `Promise<any>`.",
+					wantMessage: unsafeReturnOfPromise("object"),
 				},
 			},
 		},
