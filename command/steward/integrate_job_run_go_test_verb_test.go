@@ -111,8 +111,8 @@ exit "$status"
 // example.com/module. With VERB_MEET set, a run of VERB_ACCOUNT_RUN's says its threads, and whether VERB_GATE reached
 // it, and meets (verbMeet) as plain or race. The one VERB_ACCOUNT_UNENDED names, plain or race, leaves a folder where
 // the account's lane writes its end, so the end is never written, and after VERB_MEET_SECONDS, or 10, writes that end
-// itself, a passing one, saying so. With VERB_LANE_UNENDED set it also leaves a link to nowhere where the lane writes
-// its own end, so the lane's write of it fails and the lane exits without it.
+// itself, a passing one, saying so. With VERB_LANE_UNENDED set it also leaves a folder where the lane writes its
+// own end before moving it into place, so the lane's write of it fails and the lane exits without it.
 const verbBoxGo = `#!/bin/bash
 ` + verbMeet + `case "$1" in
 env) [ "$2" = GOOS ] && echo "${VERB_GOOS:-darwin}"; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
@@ -158,7 +158,7 @@ test)
     if [ "${VERB_ACCOUNT_UNENDED:-}" = "$party" ]; then
       for unended in "$TMPDIR"/cohere-gate-beside.*; do
         mkdir "$unended/own-go-$party.ending"
-        [ -z "${VERB_LANE_UNENDED:-}" ] || ln -s "$unended/nowhere/own-go.end" "$unended/own-go.end"
+        [ -z "${VERB_LANE_UNENDED:-}" ] || mkdir "$unended/own-go.said"
         (
           sleep "${VERB_MEET_SECONDS:-10}"
           echo "0 1" > "$unended/own-go-$party.end"

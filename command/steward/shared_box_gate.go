@@ -709,8 +709,9 @@ besideJob() {
 # read says none, and the job is printed as before.
 ` + boxCpuSeconds + `# endSaid writes $2, the end of the job $1, beside its name and
 # moves it there whole: the shell empties a file before it writes it, so an end written in its place could be read empty
-# by a stage looking for it, and a job that passed taken for one that failed.
-endSaid() { echo "$2" > "$beside/$1.ending" && mv "$beside/$1.ending" "$beside/$1.end"; }
+# by a stage looking for it, and a job that passed taken for one that failed. Its name is no other writer's, so what
+# stops this one never stops another job's fallback from writing its end.
+endSaid() { echo "$2" > "$beside/$1.said" && mv "$beside/$1.said" "$beside/$1.end"; }
 ended() {
   local said cpuShell cpuUser cpuSystem
   said="$1 $(($(date +%s) - $2))"
