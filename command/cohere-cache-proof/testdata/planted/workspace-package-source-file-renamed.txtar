@@ -6,10 +6,16 @@ export const low = Level.Low;
 -- before/node_modules/@app/levels -> ../../packages/levels --
 -- before/packages/levels/dist/index.d.ts --
 export declare const enum Level {
-    Low = 1
+    Low = 1,
 }
 -- before/packages/levels/package.json --
-{"name":"@app/levels","version":"1.0.0","type":"module","types":"./dist/index.d.ts","main":"./dist/index.js"}
+{
+    "name": "@app/levels",
+    "version": "1.0.0",
+    "type": "module",
+    "types": "./dist/index.d.ts",
+    "main": "./dist/index.js"
+}
 -- before/packages/levels/source/index.ts --
 export const enum Level {
     Low = 1,
