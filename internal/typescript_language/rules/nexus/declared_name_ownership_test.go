@@ -38,6 +38,19 @@ func ownershipBeforeBooleans[Options any](asking rule.Rule[Options]) rule.Rule[r
 	return both
 }
 
+// askedOfEachKey is a rule that reports nothing and puts ask to each key of an object literal it hears.
+func askedOfEachKey(ask func(ruleContext rule.Context, member *ast.Node)) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Run: func(ruleContext rule.Context, _ rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{ast.KindIdentifier: func(node *ast.Node) {
+				if node.Parent.Kind == ast.KindPropertyAssignment && node.Parent.Name() == node {
+					ask(ruleContext, node.Parent)
+				}
+			}}
+		},
+	}
+}
+
 // Asking whose a literal's key is leaves the call around the literal with the types it really has. The checker types a
 // function's parameters once, so were the call first resolved without the literal, `held` would be unknown for every
 // later question, and the same rule would miss the name in the function.
@@ -81,7 +94,9 @@ pipe({ startedAt: 'now', span }, (held) => ({ endsAt: held.span }));
 }
 
 // The rules that judge a name by its words alone never read its type, so what they leave behind shows in another rule:
-// a boolean in the function is still found by the rule that reads types, though it hears the key after them.
+// a boolean in the function is still found by the rule that reads types, though it hears the key after them. The last
+// rows ask each question about a literal's surroundings first and alone, so none of them is safe only because another
+// came before it.
 func TestDeclaredNameOwnershipLeavesACallsTypesToTheRulesAfterIt(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -97,6 +112,32 @@ func TestDeclaredNameOwnershipLeavesACallsTypesToTheRulesAfterIt(test *testing.T
 		{
 			"a replaced word", ownershipBeforeBooleans(ConsistencyNoReplacedWord),
 			"pipe({ hasFetched: true }, (held) => ({ ready: held.hasFetched }));", []string{"hasFetched", "ready"},
+		},
+		{
+			"whether a key follows its context", ownershipBeforeBooleans(askedOfEachKey(
+				func(ruleContext rule.Context, member *ast.Node) {
+					keyFollowsContextualType(ruleContext, member, member.Name())
+				})),
+			"pipe({ isOpen: true }, (held) => ({ ready: held.isOpen }));", []string{"ready"},
+		},
+		{
+			"whether a key names a record's entry", ownershipBeforeBooleans(askedOfEachKey(
+				func(ruleContext rule.Context, member *ast.Node) { namesRecordEntry(ruleContext, member.Name()) })),
+			"pipe({ isOpen: true }, (held) => ({ ready: held.isOpen }));", []string{"ready"},
+		},
+		{
+			"whether a literal in another is under a missing type", ownershipBeforeBooleans(askedOfEachKey(
+				func(ruleContext rule.Context, member *ast.Node) {
+					abbreviatedUnderUnresolvedContract(ruleContext, member.Parent)
+				})),
+			"pipe({ page: { isOpen: true } }, (held) => ({ ready: held.page.isOpen }));", []string{"ready"},
+		},
+		{
+			"whether a literal in a list is under a missing type", ownershipBeforeBooleans(askedOfEachKey(
+				func(ruleContext rule.Context, member *ast.Node) {
+					abbreviatedUnderUnresolvedContract(ruleContext, member.Parent)
+				})),
+			"pipe([{ isOpen: true }], (held) => ({ ready: held[0]!.isOpen }));", []string{"ready"},
 		},
 	} {
 		test.Run(row.name, func(test *testing.T) {
