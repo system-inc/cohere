@@ -900,9 +900,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}(weak.Make(graph.Program))
 		}
 
-		// The build saw every file the compiler read. The lint config is read by the command, not the
-		// compiler, so it is named here, with every file it extends: a base edited alone changes what runs.
-		declareLintConfigInputs(invocation, location.LintConfigFileName, location.Root)
+		// The build saw every file the compiler read. The lint config is read by the command, not the compiler, so
+		// configureLint names what that was.
 		declareRunCacheInputs(invocation, location.ConfigurationFileName)
 	}
 
@@ -1886,6 +1885,11 @@ func configureLint(
 	if attachNestedConfigurationsError != nil {
 		return nil, attachNestedConfigurationsError
 	}
+	if invocation.afterSettings != nil {
+		invocation.afterSettings()
+	}
+	// With every file it extends: a base edited alone changes what runs.
+	declareSettingsInputs(invocation, lintConfiguration, location.LintConfigFileName)
 	declareNestedLintConfigInputs(invocation, lintConfiguration, nested)
 	// A wrangler config that can't be read fails the run as an unreadable lint config does: read as "no workers", every
 	// file it runs on workerd would go unjudged without a word.

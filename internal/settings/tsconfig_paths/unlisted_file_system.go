@@ -13,17 +13,45 @@ import (
 // directory checks alone.
 //
 // It keeps the text of each file one parse reads, by its cleaned path, which it asked for and could not read, and which
-// answered it otherwise the second time (Mapping.Digests, Mapping.Absent). One parse reads on one goroutine, so nothing
-// guards them.
+// answered it otherwise the second time (Mapping.Digests, Mapping.Absent), and each path it looked for where there was
+// nothing (Mapping.Missing). One parse reads on one goroutine, so nothing guards them.
 type unlistedFileSystem struct {
 	vfs.FS
 	texts  map[string]string
 	absent map[string]bool
 	moved  map[string]bool
+	// missing is each path the parse asked about in any way, with nothing there in any form: a no to `is this a file`
+	// is also the answer a directory gives.
+	missing map[string]bool
+}
+
+// newUnlistedFileSystem is disk for one parse.
+func newUnlistedFileSystem(disk vfs.FS) *unlistedFileSystem {
+	return &unlistedFileSystem{FS: disk, texts: map[string]string{}, absent: map[string]bool{},
+		moved: map[string]bool{}, missing: map[string]bool{}}
 }
 
 func (*unlistedFileSystem) GetAccessibleEntries(tspath.RootedDirectoryPath) vfs.Entries {
 	return vfs.Entries{}
+}
+
+func (fileSystem *unlistedFileSystem) FileExists(path tspath.RootedFilePath) bool {
+	exists := fileSystem.FS.FileExists(path)
+	fileSystem.keepMissing(path.AsString(), exists)
+	return exists
+}
+
+func (fileSystem *unlistedFileSystem) DirectoryExists(path tspath.RootedDirectoryPath) bool {
+	exists := fileSystem.FS.DirectoryExists(path)
+	fileSystem.keepMissing(path.AsString(), exists)
+	return exists
+}
+
+// keepMissing keeps path as missing unless isFound, or something else is there.
+func (fileSystem *unlistedFileSystem) keepMissing(path string, isFound bool) {
+	if !isFound && fileSystem.FS.Stat(tspath.RootedPath(path)) == nil {
+		fileSystem.missing[filepath.Clean(filepath.FromSlash(path))] = true
+	}
 }
 
 func (fileSystem *unlistedFileSystem) ReadFile(path tspath.RootedFilePath) (string, bool) {

@@ -202,6 +202,9 @@ type cohereInvocation struct {
 	// afterBuild is told the tsconfig of each program the run builds, once it is built and before anything else reads
 	// one. Only a test sets it, to save a file at that very moment.
 	afterBuild func(configurationFileName string)
+	// afterSettings is told when the run has read every settings file and has yet to declare one as an input. Only a
+	// test sets it, to delete a file at that very moment.
+	afterSettings func()
 }
 
 // newCohereInvocation is a run's state before anything has run: the streams it was handed, the verdict descriptor main

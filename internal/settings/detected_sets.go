@@ -97,22 +97,6 @@ func IsZeroConfiguration(path string, projectDirectory string, enclosingDirector
 	return true, nil
 }
 
-// DetectedSetsSources is every source a zero-config configuration at path reads: the detected sets, then the
-// project's own file and what it extends when there is one. Anything keyed on a configuration's bytes
-// reads these, so an edit to the project's file still changes the key. projectDirectory and enclosingDirectory are as
-// IsZeroConfiguration reads them.
-func DetectedSetsSources(path string, projectDirectory string, enclosingDirectory string) ([]string, error) {
-	sources := []string{}
-	if _, statError := os.Stat(path); statError == nil {
-		own, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory, enclosingDirectory)
-		if sourcesOfError != nil {
-			return nil, sourcesOfError
-		}
-		sources = append(sources, own...)
-	}
-	return append(sources, TailwindSetName, NextSetName, ReactSetName, TypeScriptSetName), nil
-}
-
 // OwnSettingsOf returns the `settings` the project's own file at path and the files it extends write,
 // merged as Load merges them (settingsOf), which zero config's detection reads before LoadDetectedSets runs, or nil
 // when there is no file or its chain writes none. projectDirectory and enclosingDirectory are as IsZeroConfiguration

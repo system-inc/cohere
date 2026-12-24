@@ -813,46 +813,60 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
-// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read.
-// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory, and
-// enclosingDirectory the run's own project when the config is a nested repository's, empty otherwise
-// (settings_chain.ReadLayers). An embedded set is named as `cohere:<name>`, which no file is; a caller that stats what
-// it is handed takes configuration.SourcesOnDisk of it.
+// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read,
+// its library recognized by its own directory's tsconfig. An embedded set is named as `cohere:<name>`, which no file
+// is; a caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
 //
 // The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
 // so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
 // which name inputs, from naming none.
-func lintConfigSources(path string, projectDirectory string, enclosingDirectory string) []string {
-	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory, enclosingDirectory)
+func lintConfigSources(path string) []string {
+	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil || len(sources) == 0 {
 		return []string{path}
 	}
 	return sources
 }
 
-// declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
-// absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
-// run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
-// replayed. Its absence is the input, since creating the file changes what runs.
+// declareSettingsInputs adds what configuration was read from to this run's inputs, each source present or absent as
+// its reader found it, never as the disk has it by now: a file deleted since the read would be on record as absent
+// beside answers that used it, and the next run would replay them (#fnxg0d6). One that was there and is gone, or was
+// saved since, refuses the record instead (program.RecordRunCacheWithin).
 //
-// projectDirectory is the project whose tsconfig recognizes its library (settings_chain.ReadLayers). The config is
-// the run's own, so it names no enclosing project.
-func declareLintConfigInputs(invocation *cohereInvocation, path string, projectDirectory string) {
+// settingsFiles are the files the settings are looked for in. One that is none of the sources wasn't there. Zero config
+// is the default settings file missing (#e0tybvv), and its absence is an input, since creating the file changes what
+// runs.
+func declareSettingsInputs(
+	invocation *cohereInvocation,
+	configuration *settings.Configuration,
+	settingsFiles ...string,
+) {
 	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path, projectDirectory, "")) {
-		if _, statError := os.Stat(source); statError == nil {
-			session.extraFiles = append(session.extraFiles, source)
+	named := map[string]bool{}
+	for _, source := range configuration.SourceDigests {
+		// An embedded set has no file.
+		if settings_file.IsSet(source.Path) {
+			continue
+		}
+		named[source.Path] = true
+		if source.IsAbsent {
+			session.extraAbsent = append(session.extraAbsent, source.Path)
 		} else {
-			session.extraAbsent = append(session.extraAbsent, source)
+			session.extraFiles = append(session.extraFiles, source.Path)
+		}
+	}
+	for _, settingsFile := range settingsFiles {
+		if !named[settingsFile] {
+			session.extraAbsent = append(session.extraAbsent, settingsFile)
 		}
 	}
 }
 
 // declareNestedLintConfigInputs adds what each nested repository's configuration was read from to this run's inputs,
-// as declareLintConfigInputs adds the run's: its chain, each file present or absent, and both names of its settings
+// as declareSettingsInputs adds the run's: its chain, each file present or absent, and both names of its settings
 // file, so one created where a repository kept none misses. And every directory between a program file and the
 // settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
 // refuses or reads as a new repository, misses too (#r1wsj43). And the git ignore files and index a nested
@@ -860,10 +874,10 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string, projectD
 // out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
 //
 // And the markers and directories a repository's Marker rows looked for, and the enclosing tsconfig chain its
-// AliasRoot row read (settings_file.Detection.TreeInputs), each present or absent, a file by its bytes and a directory
-// by its own signature, so a marker written, edited away from its export or deleted, a directory made or removed, or
-// an alias moved in a tsconfig the program under --tsconfig never reads, misses and the repository is recognized
-// afresh (#c8hbhd2).
+// AliasRoot row read (settings_file.Detection.TreeInputs), each present or absent as the row found it
+// (settings_file.Detection.WasThere), a file by its bytes and a directory by its own signature, so a marker written,
+// edited away from its export or deleted, a directory made or removed, or an alias moved in a tsconfig the program
+// under --tsconfig never reads, misses and the repository is recognized afresh (#c8hbhd2).
 // The run's own project needs none of these: its key holds its outcome, detected afresh (libraryOutcome), and holds no
 // nested repository's.
 func declareNestedLintConfigInputs(
@@ -876,22 +890,24 @@ func declareNestedLintConfigInputs(
 		return
 	}
 	for _, repository := range lintConfiguration.Nested() {
-		sources := settings_file.SourcesOnDisk(detectedSetsSources(nestedLocation(repository, nested.enclosingRoot)))
-		sources = append(sources, settings_file.CandidatesIn(repository.Directory)...)
-		for _, source := range sources {
-			if _, statError := os.Stat(source); statError == nil {
-				session.extraFiles = append(session.extraFiles, source)
-			} else {
-				session.extraAbsent = append(session.extraAbsent, source)
-			}
+		declareSettingsInputs(
+			invocation,
+			repository.Configuration,
+			settings_file.CandidatesIn(repository.Directory)...,
+		)
+		// The detection its sets were taken from, and one made now where the load kept none: its file names its sets,
+		// or it has neither a file nor a library, which a marker written since would change.
+		detection := repository.Configuration.Detection
+		if detection == nil {
+			detection = settings_chain.DetectionOf(repository.SettingsFile, repository.Directory, nested.enclosingRoot)
 		}
-		detection := settings_chain.DetectionOf(repository.SettingsFile, repository.Directory, nested.enclosingRoot)
 		for _, path := range detection.TreeInputs() {
+			isThere, isLookedAt := detection.WasThere(path)
 			information, statError := os.Stat(path)
 			switch {
-			case statError != nil:
+			case isLookedAt && !isThere, !isLookedAt && statError != nil:
 				session.extraAbsent = append(session.extraAbsent, path)
-			case information.IsDir():
+			case statError == nil && information.IsDir():
 				session.extraDirectories = append(session.extraDirectories, path)
 			default:
 				session.extraFiles = append(session.extraFiles, path)
@@ -1021,7 +1037,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		if settings_file.IsFileName(filepath.Base(path)) {
 			session.extraFiles = append(
 				session.extraFiles,
-				settings_file.SourcesOnDisk(lintConfigSources(path, "", ""))...,
+				settings_file.SourcesOnDisk(lintConfigSources(path))...,
 			)
 			continue
 		}

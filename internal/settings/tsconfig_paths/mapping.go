@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -35,6 +37,11 @@ type Mapping struct {
 	// Absent are those of Files the parse found nothing at, such as a tsconfig a framework has yet to write. The
 	// mapping is what it is because they weren't there, so a cache's key says that of them.
 	Absent map[string]bool
+
+	// Missing are the paths the parse looked for and found nothing at, sorted: `./generated/tsconfig` and the same with
+	// `.json` for an `extends` neither is there for, which names none of Files, and each folder a package was looked
+	// for in. A file written at one of them may change the mapping, and nothing else read here would say so.
+	Missing []string
 
 	// entries are the `paths` patterns in the order the declaring file wrote them, each with its targets as written.
 	entries []entry
@@ -99,8 +106,13 @@ func (mapping *Mapping) Resolve(specifier string) (Resolution, bool) {
 }
 
 // stillReads reports whether every file the mapping was read from still holds the text the parse read, through the
-// parse's own reader, which takes a byte order mark off.
+// parse's own reader, which takes a byte order mark off, and nothing is at a path where the parse found nothing.
 func (mapping *Mapping) stillReads() bool {
+	for _, path := range mapping.Missing {
+		if osvfs.FS().Stat(tspath.RootedPath(tspath.NormalizePath(path))) != nil {
+			return false
+		}
+	}
 	for path, digest := range mapping.Digests {
 		text, isRead := osvfs.FS().ReadFile(tspath.RootedFilePath(tspath.NormalizePath(path)))
 		if !isRead || sha256.Sum256([]byte(text)) != digest {
@@ -141,8 +153,7 @@ func Read(path string) (*Mapping, error) {
 	fileName := tspath.RootedFilePath(tspath.NormalizePath(absolute))
 	// Ignored: the diagnostics, for the reason given above. A tsconfig that can't be read at all parses to nil and
 	// reads as one with no `paths`.
-	read := &unlistedFileSystem{FS: osvfs.FS(), texts: map[string]string{}, absent: map[string]bool{},
-		moved: map[string]bool{}}
+	read := newUnlistedFileSystem(osvfs.FS())
 	parsed, _ := tsoptions.GetParsedCommandLineOfConfigFile(
 		fileName,
 		&core.CompilerOptions{},
@@ -165,6 +176,7 @@ func Read(path string) (*Mapping, error) {
 	}
 
 	mapping.Digests, mapping.Absent = read.answersFor(mapping.Files)
+	mapping.Missing = slices.Sorted(maps.Keys(read.missing))
 	// A file with no digest changed under the parse or wasn't there: the next ask parses again rather than trusting
 	// this.
 	if len(mapping.Digests) == len(mapping.Files) {

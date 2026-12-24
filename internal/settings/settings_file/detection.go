@@ -94,9 +94,12 @@ type Detection struct {
 	// absent are those of inputs that weren't there to read.
 	absent map[string]bool
 
-	// treeInputs are the markers and directories the Marker rows looked for, and the enclosing tsconfig chain an
-	// AliasRoot row read (TreeInputs).
+	// treeInputs are the paths the tsconfig's parse looked for and didn't find, the markers and directories the Marker
+	// rows looked for, and the enclosing tsconfig chain an AliasRoot row read (TreeInputs).
 	treeInputs []string
+
+	// lookedAt is whether each of treeInputs was there, for those a row looked at (WasThere).
+	lookedAt map[string]bool
 
 	// WrittenFiles are the files the project's settings file names in `extends`, as written, when it names only files:
 	// they follow the recognized sets. Empty when it leaves `extends` out, or there is no settings file.
@@ -126,18 +129,52 @@ func (detection *Detection) inputs() []string {
 	return inputs
 }
 
-// TreeInputs are the markers and directories the Marker rows looked for, and the enclosing project's tsconfig and every
-// file it extends that an AliasRoot row read, absolute, present or absent, in the table's order, up to the row that
-// matched, and nil for no detection. Whether each is there, what a marker exports and where the enclosing tsconfig maps
-// the alias decide those rows, so a cache whose key holds no outcome keys on these: a run under --tsconfig builds its
-// program from another file, so nothing else declares the enclosing tsconfig for the nested repository. They are not
-// among inputs: every reader of those reads them as settings files are read, and a marker is TypeScript, a directory
-// has no bytes, and any of them may be absent.
+// TreeInputs are the paths the tsconfig's parse looked for and didn't find (tsconfig_paths.Mapping.Missing), then the
+// markers and directories the Marker rows looked for, and the enclosing project's tsconfig, every file it extends and
+// every path its parse didn't find, that an AliasRoot row read, absolute, present or absent, in the table's order, up
+// to the row that matched, and nil for no detection. Whether each is there, what a marker exports and where the
+// enclosing tsconfig maps the alias decide those rows, so a cache whose key holds no outcome keys on these: a run under
+// --tsconfig builds its program from another file, so nothing else declares the enclosing tsconfig for the nested
+// repository. They are not among inputs: every reader of those reads them as settings files are read, and a marker is
+// TypeScript, a directory has no bytes, and any of them may be absent.
 func (detection *Detection) TreeInputs() []string {
 	if detection == nil {
 		return nil
 	}
 	return detection.treeInputs
+}
+
+// WasThere is whether path, one of TreeInputs, was there when a row looked at it, and whether any did: a row whose
+// marker isn't there never looks at its directories. A record of the run says this rather than what is on disk by then,
+// since the library was recognized by it.
+func (detection *Detection) WasThere(path string) (isThere bool, isLookedAt bool) {
+	isThere, isLookedAt = detection.lookedAt[path]
+	return isThere, isLookedAt
+}
+
+// lookAt is statOrAbsent for one of the project's TreeInputs, its answer kept for WasThere.
+func (detection *Detection) lookAt(path string, purpose string) (fs.FileInfo, error) {
+	information, statError := statOrAbsent(path, purpose)
+	if statError == nil {
+		detection.keepLook(path, information != nil)
+	}
+	return information, statError
+}
+
+// addMissing adds the paths mapping's parse looked for and didn't find to TreeInputs.
+func (detection *Detection) addMissing(mapping *tsconfig_paths.Mapping) {
+	for _, path := range mapping.Missing {
+		detection.treeInputs = append(detection.treeInputs, path)
+		detection.keepLook(path, false)
+	}
+}
+
+// keepLook keeps whether path was there, for WasThere.
+func (detection *Detection) keepLook(path string, isThere bool) {
+	if detection.lookedAt == nil {
+		detection.lookedAt = map[string]bool{}
+	}
+	detection.lookedAt[path] = isThere
 }
 
 // Outcome is what the detection concluded, for a cache's key: the library recognized, how the row reached it, the
@@ -247,6 +284,7 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 		detection.TsconfigFiles = mapping.Files
 		detection.digests = maps.Clone(mapping.Digests)
 		detection.absent = mapping.Absent
+		detection.addMissing(mapping)
 	}
 	for _, recognition := range Recognitions {
 		var found *Recognized
@@ -348,7 +386,7 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		directories = append(directories, filepath.Join(detection.ProjectDirectory, filepath.FromSlash(directory)))
 	}
 	detection.treeInputs = append(append(detection.treeInputs, marker), directories...)
-	information, statError := statOrAbsent(marker, ownRepositoryPurpose(recognition))
+	information, statError := detection.lookAt(marker, ownRepositoryPurpose(recognition))
 	if statError != nil || information == nil || !information.Mode().IsRegular() {
 		return nil, statError
 	}
@@ -357,7 +395,7 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		return nil, exportsNameError
 	}
 	for _, directory := range directories {
-		directoryInformation, directoryStatError := statOrAbsent(directory, ownRepositoryPurpose(recognition))
+		directoryInformation, directoryStatError := detection.lookAt(directory, ownRepositoryPurpose(recognition))
 		if directoryStatError != nil || directoryInformation == nil || !directoryInformation.IsDir() {
 			return nil, directoryStatError
 		}
@@ -402,8 +440,15 @@ func (detection *Detection) byAliasRoot(recognition Recognition) (*Recognized, e
 	}
 	// The tsconfig whether or not it is there, since writing one can map the alias, and every file it extends.
 	detection.treeInputs = append(detection.treeInputs, tsconfig)
-	if mapping != nil {
+	if mapping == nil {
+		detection.keepLook(tsconfig, false)
+	} else {
+		detection.addMissing(mapping)
 		for _, file := range mapping.Files {
+			// One with neither answer changed under the parse, or was read by another spelling, and is left unsaid.
+			if _, isRead := mapping.Digests[file]; isRead || mapping.Absent[file] {
+				detection.keepLook(file, isRead)
+			}
 			if !slices.Contains(detection.treeInputs, file) {
 				detection.treeInputs = append(detection.treeInputs, file)
 			}

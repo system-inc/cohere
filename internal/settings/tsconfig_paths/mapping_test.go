@@ -166,3 +166,47 @@ func TestAnEditedTsconfigIsReadAgain(test *testing.T) {
 		test.Errorf("after the extended file was edited the mapping still resolved to %s", resolution.Path)
 	}
 }
+
+// A path the parse looked for and found nothing at is missing, however `extends` spells it, and a file written there is
+// read by the next ask. A folder beside the file that was meant isn't missing: it is there, and calling it absent would
+// keep a run that asked from ever being replayed.
+func TestAPathTheParseDidNotFindIsMissingUntilItIsWritten(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		extends string
+		files   map[string]string
+		missing []string
+	}{
+		"no extension":              {"./made/base", nil, []string{"made/base", "made/base.json"}},
+		"found by its extension":    {"./base", map[string]string{"base.json": "{}"}, []string{"base"}},
+		"a folder of the same name": {"./base", map[string]string{"base.json": "{}", "base/Kept.ts": ""}, nil},
+	} {
+		root := test.TempDir()
+		writeFiles(test, root, row.files)
+		writeFiles(test, root, map[string]string{"tsconfig.json": `{"extends": "` + row.extends + `"}`})
+		mapping, readError := Read(filepath.Join(root, "tsconfig.json"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		var want []string
+		for _, path := range row.missing {
+			want = append(want, filepath.Join(root, filepath.FromSlash(path)))
+		}
+		if !slices.Equal(mapping.Missing, want) {
+			test.Errorf("%s: missing are %v, want %v", name, mapping.Missing, want)
+		}
+		if len(row.missing) == 0 {
+			continue
+		}
+		writeFiles(test, root, map[string]string{
+			row.missing[0]: `{"compilerOptions": {"paths": {"@nexus/*": ["./nexus/*"]}}}`,
+		})
+		again, readError := Read(filepath.Join(root, "tsconfig.json"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if _, matched := again.Resolve("@nexus/Capability"); !matched {
+			test.Errorf("%s: the file written at %s isn't read", name, row.missing[0])
+		}
+	}
+}

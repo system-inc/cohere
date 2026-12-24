@@ -37,8 +37,7 @@ func TestAFileThatChangesUnderTheParseIsMarked(test *testing.T) {
 		"there at last":  {[]string{missing, "{}"}, true},
 		"never there":    {[]string{missing, missing}, false},
 	} {
-		read := &unlistedFileSystem{FS: &changingFile{texts: row.texts}, texts: map[string]string{},
-			absent: map[string]bool{}, moved: map[string]bool{}}
+		read := newUnlistedFileSystem(&changingFile{texts: row.texts})
 		for range len(row.texts) {
 			read.ReadFile("/project/tsconfig.json")
 		}
@@ -49,15 +48,19 @@ func TestAFileThatChangesUnderTheParseIsMarked(test *testing.T) {
 }
 
 // A file is absent only when the parse asked for it by that path and found nothing. One read under another spelling is
-// there, so it is known by neither a digest nor its absence, and no key is taken from it.
+// there, so it is known by neither a digest nor its absence, and no key is taken from it. Neither is one from a file
+// that answered the parse two ways, saved or deleted between its reads.
 func TestAFileIsAbsentOnlyWhereTheParseLooked(test *testing.T) {
 	test.Parallel()
-	read := &unlistedFileSystem{FS: &changingFile{texts: []string{"{}", missing}}, texts: map[string]string{},
-		absent: map[string]bool{}, moved: map[string]bool{}}
+	read := newUnlistedFileSystem(&changingFile{texts: []string{"{}", missing, "{}", "{ }", "{}", missing}})
 	read.ReadFile("/project/linked/base.json")
 	read.ReadFile("/project/generated.json")
+	for _, moved := range []string{"/project/saved.json", "/project/deleted.json"} {
+		read.ReadFile(tspath.RootedFilePath(moved))
+		read.ReadFile(tspath.RootedFilePath(moved))
+	}
 	digests, absent := read.answersFor([]string{"/project/linked/base.json", "/project/generated.json",
-		"/project/real/base.json"})
+		"/project/real/base.json", "/project/saved.json", "/project/deleted.json"})
 	if _, isKnown := digests["/project/linked/base.json"]; !isKnown || len(digests) != 1 {
 		test.Errorf("the digests are %v, want the one file read", digests)
 	}

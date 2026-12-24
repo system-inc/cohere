@@ -4,10 +4,12 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
@@ -295,6 +297,29 @@ func TestASettingsFingerprintIsOfWhatWasLoaded(test *testing.T) {
 				test.Error("a load of the source as saved has the fingerprint of the one before it")
 			}
 		})
+	}
+}
+
+// Each source of a run's settings is an input as its reader found it, there or absent, whatever is on disk by now, a
+// set cohere carries is none, and a settings file that is no source wasn't there. A project with no files has no other
+// input that says so: every folder above a file it checks is one.
+func TestSettingsAreInputsAsTheirReaderFoundThem(test *testing.T) {
+	test.Parallel()
+	invocation := isolatedInvocation()
+	invocation.runCache = &runCacheSession{}
+	declareSettingsInputs(invocation, &settings.Configuration{SourceDigests: []settings_file.SourceDigest{
+		{Path: "/project/Base.ts", Digest: sha256.Sum256([]byte("{}"))},
+		{Path: "/project/tsconfig.json"},
+		{Path: "/project/generated.json", IsAbsent: true},
+		{Path: settings_file.SetPrefix + "typescript"},
+	}}, "/project/Cohere.ts", "/project/Base.ts")
+	if files := invocation.runCache.extraFiles; !slices.Equal(files,
+		[]string{"/project/Base.ts", "/project/tsconfig.json"}) {
+		test.Errorf("the files are %v, want the two the reader found, one it can't answer for among them", files)
+	}
+	if absent := invocation.runCache.extraAbsent; !slices.Equal(absent,
+		[]string{"/project/generated.json", "/project/Cohere.ts"}) {
+		test.Errorf("absent are %v, want the one the reader looked for and the settings nobody has written", absent)
 	}
 }
 
