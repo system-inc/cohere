@@ -175,6 +175,13 @@ while(day < end) { log(newest(day)); }`, both},
 let last = '';
 while(day < end) { last = printDay(day); }
 log(last);`, both},
+		{"a function asked, that asks the box's own method", `
+function ask(given: Box): number { return given.grow(); }
+while(box < limit) { log(ask(box)); }`, []string{"box", "limit"}},
+		{"a function asked, that uses arguments", `
+function ask(date: Date): number { return arguments.length + date.getHours(); }
+while(day < end) { log(ask(day)); }`, both},
+		{"another name for it", `while(day < end) { const next = day; log(next.getTime()); }`, both},
 		{"a method of the project's own that only begins like a setter", `
 while(box < limit) { log(box.settle()); }`, []string{"box", "limit"}},
 		{"a callback that answers about it", `while(day < end) { log(days.filter((other) => advance(day))); }`, both},
@@ -208,6 +215,248 @@ while(!waiting) { log(waiting); }`, []string{"waiting"}},
 			test.Parallel()
 			if names := inPlaceReported(test, testCase.source); !slices.Equal(names, testCase.reports) {
 				test.Errorf("reported %v, want %v", names, testCase.reports)
+			}
+		})
+	}
+}
+
+// A function of this file is read where nobody reads what a call of it gives back. It is a step when its body changes
+// the object, and stays a possible one where the body loses sight of it or another body may run. Each loop is quiet.
+func TestNoUnmodifiedLoopConditionReadsAFunctionThatMayStep(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		source string
+	}{
+		{"it changes the date", `
+function step(date: Date): void { date.setDate(date.getDate() + 1); }
+while(day < end) { step(day); }`},
+		{"it hands the date to another that changes it", `
+function step(date: Date): void { move(date); }
+function move(date: Date): void { date.setDate(date.getDate() + 1); }
+while(day < end) { step(day); }`},
+		{"it hands the date to one that can't be read", `
+function step(date: Date): void { advance(date); }
+while(day < end) { step(day); }`},
+		{"it calls itself and changes the date", `
+function step(date: Date, times: number): void { if(times > 0) { step(date, times - 1); date.setDate(4); } }
+while(day < end) { step(day, 2); }`},
+		{"it gives back what the box's own method answers", `
+function step(given: Box): number { return given.grow(); }
+while(box < limit) { step(box); }`},
+		{"a short arrow function gives it back", `
+const step = (given: Box) => given.grow();
+while(box < limit) { step(box); }`},
+		{"it is asked once and called once", `
+function step(given: Box): number { return given.grow(); }
+while(box < limit) { log(step(box)); step(box); }`},
+		{"it gathers its parameters", `
+function step(...dates: Date[]): void { dates[0]?.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it takes its parameter apart", `
+declare const tray: { parts: number[]; valueOf(): number };
+function fill({ parts }: { parts: number[] }): void { parts.push(1); }
+while(tray < limit) { fill(tray); }`},
+		{"it uses arguments", `
+function step(date: Date): void { (arguments[0] as Date).setDate(4); }
+while(day < end) { step(day); }`},
+		{"it names no parameter", `
+const step: (date: Date) => void = function() { (arguments[0] as Date).setDate(4); };
+while(day < end) { step(day); }`},
+		{"it is handed a list first", `
+declare const pair: [number, number];
+function step(first: number, second: number, date: Date): void { date.setDate(first + second); }
+while(day < end) { step(...pair, day); }`},
+		{"it says what this is", `
+function step(this: void, date: Date): void { date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date and then names another", `
+function step(date: Date): void { date.setDate(4); date = new Date(date); log(date.getTime()); }
+while(day < end) { step(day); }`},
+		{"it changes the date by another name", `
+function step(date: Date): void { const next = date; next.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date by another name given later", `
+function step(date: Date): void { let next; next = date; next.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date by a name it may have", `
+function step(date: Date): void { const next = isLate ? date : start; next.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date by a name that falls back on it", `
+declare const chosen: Date | undefined;
+function step(date: Date): void { const next = chosen ?? date; next.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date by a name given after a comma", `
+function step(date: Date): void { const next = (log(1), date); next.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it is handed the date in a list", `
+function step(dates: Date[]): void { dates[0]?.setDate(4); }
+while(day < end) { step([day]); }`},
+		{"it hands the date on inside an object, by the library", `
+function step(date: Date): void { move.call(null, { date }); }
+function move(given: { date: Date }): void { given.date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date by a default's name", `
+function step(date: Date, next = date): void { next.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it changes the date inside an object", `
+function step(date: Date): void { const held = { date }; held.date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it hands the date on inside an object", `
+function step(date: Date): void { move({ date }); }
+function move(given: { date: Date }): void { given.date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it hands the date on inside a named field", `
+function step(date: Date): void { move({ held: date }); }
+function move(given: { held: Date }): void { given.held.setDate(4); }
+while(day < end) { step(day); }`},
+		{"a function inside it gives the date back", `
+function step(date: Date): void { const held = () => date; held().setDate(4); }
+while(day < end) { step(day); }`},
+		{"it hands the date to a template's function", `
+function step(date: Date): void { move` + "`${date}`" + `; }
+function move(_texts: TemplateStringsArray, date: Date): void { date.setDate(4); }
+while(day < end) { step(day); }`},
+		{"it gives the loop's name another date", `
+let night = new Date(0);
+const step = (from: Date): void => { night = addDays(from, 1); };
+while(night < end) { step(night); }`},
+		{"it changes the date by the loop's name", `
+const step = (from: Date): void => { day.setDate(from.getDate() + 1); };
+while(day < end) { step(day); }`},
+		{"a private method", `
+class Walk {
+    run(): void { while(day < end) { this.step(day); } }
+    private step(date: Date): void { date.setDate(4); }
+}`},
+		{"a method a subclass can override", `
+class Walk {
+    run(): void { while(day < end) { this.step(day); } }
+    protected step(date: Date): void { log(date.getTime()); }
+}`},
+		{"a field that can hold another function", `
+class Walk {
+    run(): void { while(day < end) { this.step(day); } }
+    private step = (date: Date): void => { log(date.getTime()); };
+}`},
+		{"a private getter that gives a function", `
+class Walk {
+    run(): void { while(day < end) { this.step(day); } }
+    private get step(): (date: Date) => boolean { return advance; }
+}`},
+		{"an object's method, which can be given another", `
+const calendar = { step(date: Date): void { log(date.getTime()); } };
+while(day < end) { calendar.step(day); }`},
+		{"a let, which can be given another function", `
+let step = (date: Date): void => { log(date.getTime()); };
+step = (date) => { date.setDate(4); };
+while(day < end) { step(day); }`},
+		{"a const that is given a function by its name", `
+const step = advance;
+while(day < end) { step(day); }`},
+		{"a parameter", `
+function run(step: (date: Date) => void): void { while(day < end) { step(day); } }`},
+		{"an imported function", `while(day < end) { takeRow(day); }`},
+		{"a function that is only declared here", `
+declare function move(date: Date): void;
+while(day < end) { move(day); }`},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if names := inPlaceReported(test, testCase.source); len(names) != 0 {
+				test.Errorf("reported %v, want nothing", names)
+			}
+		})
+	}
+}
+
+// A loop whose step is forgotten, with only a call left in it that nobody reads. The function is in the same file and
+// changes nothing, so the loop is reported.
+func TestNoUnmodifiedLoopConditionReadsAFunctionThatDoesNotStep(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		source string
+	}{
+		{"it reads the date", `
+function printHours(date: Date): void { log(date.getHours()); }
+while(day < end) { printHours(day); }`},
+		{"it is written after the loop", `
+while(day < end) { printHours(day); }
+export function printHours(date: Date): void { log(date.getHours()); }`},
+		{"an arrow function prints the date", `
+const print = (date: Date) => console.log(date);
+while(day < end) { print(day); }`},
+		{"an async function is awaited", `
+async function print(date: Date): Promise<void> { await pause(); log(date.getHours()); }
+async function run(): Promise<void> { while(day < end) { await print(day); } }`},
+		{"it hands the date to another that reads it", `
+function print(date: Date): void { printHours(date); }
+function printHours(date: Date): void { log(date.getHours()); }
+while(day < end) { print(day); }`},
+		{"it calls itself and reads the date", `
+const print = function again(date: Date, times: number): void { if(times > 0) { again(date, times - 1); } };
+while(day < end) { print(day, 2); }`},
+		{"two that call each other", `
+function print(date: Date, times: number): void { if(times > 0) { printAgain(date, times); } }
+function printAgain(date: Date, times: number): void { print(date, times - 1); }
+while(day < end) { print(day, 2); }`},
+		{"it has a value of its own to fall back on", `
+function print(date: Date = start): void { log(date.getHours()); }
+while(day < end) { print(day); }`},
+		{"it says what this is", `
+function print(this: void, date: Date, other: Date): void { other.setDate(date.getDate()); }
+while(day < end) { print(day, start); }`},
+		{"it changes the other one", `
+function copy(from: Date, to: Date): void { to.setTime(from.getTime()); }
+while(day < end) { copy(day, start); }`},
+		{"it has two ways to be called", `
+function print(): void;
+function print(date: Date): void;
+function print(date?: Date): void { log(date?.getHours()); }
+while(day < end) { print(day); }`},
+		{"it puts something else in an object", `
+declare const command: { arguments: string[] };
+function print(date: Date): void { const hours = date.getHours(); const row = { hours }; log(row, command.arguments); }
+while(day < end) { print(day); }`},
+		{"a function inside it answers about the date", `
+function print(date: Date): void { log(nights.map(() => date.getHours())); }
+while(day < end) { print(day); }`},
+		{"it puts the date in a list", `
+const visits: { date: Date; at: Date }[] = [];
+function keep(date: Date): void { visits.push({ date, at: date }); console.log([date]); }
+while(day < end) { keep(day); }`},
+		{"it compares the date", `
+function print(date: Date | undefined): void {
+    if(!date) { return; }
+    if(date) { log(1); }
+    if(isLate && date > start) { log(typeof date, ` + "`${date}`" + `, date ? 1 : 2); }
+}
+while(day < end) { print(day); }`},
+		{"it gives the date back", `
+function print(date: Date): Date { log(date.getHours()); return date; }
+while(day < end) { print(day); }`},
+		{"it gives back what another answers about the date", `
+function print(date: Date): string { return format(date); }
+function format(date: Date): string { return String(date.getHours()); }
+while(day < end) { print(day); }`},
+		{"a private method", `
+class Walk {
+    run(): void { while(day < end) { this.print(day); } }
+    private print(date: Date): void { log(date.getHours()); }
+}`},
+		{"a method with a private name", `
+class Walk {
+    run(): void { while(day < end) { this.#print(day); } }
+    #print(date: Date): void { log(date.getHours()); }
+}`},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if names := inPlaceReported(test, testCase.source); !slices.Equal(names, []string{"day", "end"}) {
+				test.Errorf("reported %v, want day and end", names)
 			}
 		})
 	}

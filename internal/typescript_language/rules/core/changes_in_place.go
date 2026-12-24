@@ -6,7 +6,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/scope"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -28,7 +27,8 @@ import (
 // A call is made for what it changes when nobody reads its value, `advance(day);`. In `nights.push(formatDay(day))`
 // somebody does, and that line alone is what is left of a loop that forgot its step, which is the mistake the rule is
 // for. A call whose value is read counts only where the change can be seen: a library's `set...` method, or a function
-// of this file that changes its parameter.
+// of this file that changes its parameter. `printHours(day);` forgets the step as well, and nobody reads its value, so
+// a function whose body is certain to be the one in this file is read there too (functionReading).
 //
 // It is asked only of a name about to be reported, and the type last of all, so a file with no such loop pays nothing.
 type changesInPlace struct {
@@ -57,9 +57,10 @@ func (changes changesInPlace) reach(condition *unmodifiedLoopCondition) bool {
 	if !isReadForWhatItHolds(condition.identifier) {
 		return false
 	}
+	loop := functionReading{loopName: condition.declaration, read: map[readParameter]bool{}}
 	for _, identifier := range changes.referencesByDeclaration[condition.declaration] {
 		if unmodifiedLoopHasModifierInLoop(changes.ruleContext, condition, identifier,
-			changes.referencesByDeclaration) && changes.isChange(identifier, true) {
+			changes.referencesByDeclaration) && changes.isChange(identifier, loop) {
 			return changes.mayHoldObject(condition.identifier)
 		}
 	}
@@ -96,9 +97,9 @@ func isReadForWhatItHolds(identifier *ast.Node) bool {
 }
 
 // isChange reports whether an occurrence of a name is there to change the object it holds: a field of it written or
-// deleted, one of its methods called, or the object handed to a function. followsFunctions lets a function of this file
-// be read for what it does to its parameter, one level in.
-func (changes changesInPlace) isChange(identifier *ast.Node, followsFunctions bool) bool {
+// deleted, one of its methods called, or the object handed to a function. within is the function the occurrence is read
+// in, which the loop reaches by a call, and has none for the loop itself.
+func (changes changesInPlace) isChange(identifier *ast.Node, within functionReading) bool {
 	value := pastErasedWrappers(identifier)
 	isMember := false
 	for ast.IsAccessExpression(value.Parent) && accessedObject(value.Parent) == value {
@@ -108,11 +109,12 @@ func (changes changesInPlace) isChange(identifier *ast.Node, followsFunctions bo
 			return true
 		}
 		if ast.IsCallExpression(value.Parent) && value.Parent.Expression() == value {
-			return isUnread(value.Parent) || changes.isLibrarySetter(member)
+			return isUnread(value.Parent, within) || changes.isLibrarySetter(member)
 		}
 		isMember = true
 	}
-	return !isMember && changes.isHandedToBeChanged(value, followsFunctions)
+	return !isMember && (changes.isHandedToBeChanged(value, within) ||
+		within.isUnread && changes.goesOutOfSight(value, within))
 }
 
 // isLibrarySetter reports whether member is a `set...` method of the default library, `day.setDate`, which changes its
@@ -123,8 +125,9 @@ func (changes changesInPlace) isLibrarySetter(member *ast.Node) bool {
 			changes.program, changes.ruleContext.TypeChecker.GetSymbolAtLocation(member.Name()))
 }
 
-// isHandedToBeChanged reports whether value, the object itself, is an argument of a call that may change it.
-func (changes changesInPlace) isHandedToBeChanged(value *ast.Node, followsFunctions bool) bool {
+// isHandedToBeChanged reports whether value, the object itself, is an argument of a call that may change it. A function
+// of this file is read. Any other may change it where nobody reads the call's value.
+func (changes changesInPlace) isHandedToBeChanged(value *ast.Node, within functionReading) bool {
 	argument := value
 	for ast.IsArrayLiteralExpression(argument.Parent) {
 		// `Reflect.apply(advance, null, [day])` hands the day on.
@@ -143,8 +146,14 @@ func (changes changesInPlace) isHandedToBeChanged(value *ast.Node, followsFuncti
 			return false
 		}
 	}
-	return isUnread(call) ||
-		followsFunctions && argument == value && changes.isChangedByFunctionHere(callee, call, argument)
+	declarations := changes.declarationsOf(callee)
+	if isUnread(call, within) && (argument != value || !isAlwaysTheseFunctions(declarations)) {
+		return true
+	}
+	return argument == value && slices.ContainsFunc(declarations, func(declaration *ast.Node) bool {
+		function := functionDeclaredBy(declaration)
+		return function != nil && function.Body() != nil && changes.isChangedByBody(function, call, argument, within)
+	})
 }
 
 // isLibraryFunction reports whether callee is a function the default library declares, or a method of the global
@@ -190,15 +199,17 @@ func (changes changesInPlace) handsArgumentsOn(callee *ast.Node, call *ast.Node,
 }
 
 // isUnread reports whether nobody reads the value of a call: it is a statement or a loop's update, or stands where its
-// value goes on to one, `await advance(day);`. The short body of a function, `() => advance(day)`, counts as read,
-// since the one who calls the function may be asking.
-func isUnread(call *ast.Node) bool {
+// value goes on to one, `await advance(day);`. What a function gives back, `() => advance(day)`, counts as read, since
+// the one who calls the function may be asking, unless that call is known and nobody reads it (functionReading).
+func isUnread(call *ast.Node, within functionReading) bool {
 	child := pastErasedWrappers(call)
 	for {
 		parent := child.Parent
 		switch parent.Kind {
 		case ast.KindExpressionStatement, ast.KindVoidExpression:
 			return true
+		case ast.KindReturnStatement, ast.KindArrowFunction:
+			return within.givesBack(child)
 		case ast.KindForStatement:
 			return parent.AsForStatement().Condition != child
 		case ast.KindAwaitExpression:
@@ -220,55 +231,6 @@ func isUnread(call *ast.Node) bool {
 		}
 		child = pastErasedWrappers(parent)
 	}
-}
-
-// isChangedByFunctionHere reports whether callee is a function of this file that changes the parameter argument is
-// handed as. A parameter the function gives another value, `day = new Date(day)`, no longer holds what it was handed.
-func (changes changesInPlace) isChangedByFunctionHere(callee *ast.Node, call *ast.Node, argument *ast.Node) bool {
-	name := callee
-	if ast.IsPropertyAccessExpression(callee) {
-		name = callee.Name()
-	}
-	if !ast.IsIdentifier(name) {
-		return false
-	}
-	position := slices.Index(call.Arguments(), argument)
-	symbol := changes.ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	for _, declaration := range rule.DeclarationsIn(changes.ruleContext.SourceFile, symbol) {
-		function := functionDeclaredBy(declaration)
-		if function == nil || position >= len(function.Parameters()) {
-			continue
-		}
-		parameter := function.Parameters()[position]
-		if parameter.AsParameterDeclaration().DotDotDotToken != nil {
-			continue
-		}
-		occurrences := changes.referencesByDeclaration[parameter]
-		if !slices.ContainsFunc(occurrences, reference.WritesToBinding) &&
-			slices.ContainsFunc(occurrences, func(occurrence *ast.Node) bool {
-				return changes.isChange(occurrence, false)
-			}) {
-			return true
-		}
-	}
-	return false
-}
-
-// functionDeclaredBy is the function a declaration names: itself, or the one its name is given, and nil for any other.
-func functionDeclaredBy(declaration *ast.Node) *ast.Node {
-	if ast.IsFunctionLikeDeclaration(declaration) {
-		return declaration
-	}
-	if !ast.IsVariableDeclaration(declaration) && !ast.IsPropertyAssignment(declaration) &&
-		!ast.IsPropertyDeclaration(declaration) {
-		return nil
-	}
-	if given := declaration.Initializer(); given != nil {
-		if function := pastErasedWrappersWithin(given); ast.IsFunctionExpressionOrArrowFunction(function) {
-			return function
-		}
-	}
-	return nil
 }
 
 // mayHoldObject reports whether the type of a name leaves room for an object. A type that is all numbers, strings,

@@ -38,9 +38,30 @@ default library doesn't change what it's handed, so `days.push(day);` and `conso
 `Object.assign`, `Reflect.set` and their like do, for their first argument, and so does one that hands the object to a
 function of yours, `advance.call(null, day)`.
 
-**A loop it misses:** `day.add(1, 'day');` is taken as a step, since Moment's `add` changes the day. Day.js, Luxon and
-date-fns leave it alone and give back a new one, so there the loop never ends and nothing is reported. If your library
-does that, look for a call whose result is dropped, and write `day = day.add(1, 'day');`.
+A function of the same file is read, along with the ones it hands the object to. `printHours` changes nothing, so this
+loop is reported too:
+
+```ts
+function printHours(day: Date): void {
+    console.log(day.getHours());
+}
+
+while(day < departure) {
+    printHours(day);
+}
+```
+
+That goes for a function declaration, a function in a `const` and a private method. Where the body gives the object
+another name, `const next = day;`, or puts it in an object that goes elsewhere, the call still counts as a step.
+
+**Loops it misses:**
+
+- `day.add(1, 'day');` is taken as a step, since Moment's `add` changes the day. Day.js, Luxon and date-fns leave it alone
+  and give back a new one, so there the loop never ends and nothing is reported. If your library does that, look for a
+  call whose result is dropped, and write `day = day.add(1, 'day');`.
+- `printHours(day);` is taken as a step where the function can't be read: it's imported or declared elsewhere, handed in
+  as a parameter, held in a `let` or a field, or a method that can be overridden or replaced. If a loop hangs there, look
+  for the line that should move the day on.
 
 **Loops it still reports though they end:** an imported function that changes the object and whose value is read,
 `rows.push(takeRow(day))`, a short arrow function that hands it over, `guests.forEach(() => advance(day))`, a change made
