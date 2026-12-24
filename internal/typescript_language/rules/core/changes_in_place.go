@@ -292,10 +292,11 @@ const erasedWrappers = ast.OEKParentheses | ast.OEKAssertions
 
 // pastErasedWrappers is the outermost expression that is expression once those are gone.
 func pastErasedWrappers(expression *ast.Node) *ast.Node {
-	for ast.IsOuterExpression(expression.Parent, erasedWrappers) {
-		expression = expression.Parent
+	outermost := expression
+	for ast.IsOuterExpression(outermost.Parent, erasedWrappers) {
+		outermost = outermost.Parent
 	}
-	return expression
+	return outermost
 }
 
 // pastErasedWrappersWithin is the expression they stand around.

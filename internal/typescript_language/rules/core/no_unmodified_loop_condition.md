@@ -62,6 +62,9 @@ was handed to a method of an object before the loop, and the loop calls a method
 (`unmodifiedLoopWriterIsCalledBack`). `process.on('SIGINT', () => { isRunning = false; })` beside
 `while(isRunning) { work(); }` is still reported, since a loop that never waits never lets the signal in.
 
+**A loop it misses:** any method of the object counts, even one that only answers, so
+`while(!isFull) { log(deck.count()); }` isn't reported though nothing in it fills the deck.
+
 ### A write while the loop waits
 
 Upstream credits a write only when it sits in the loop, or in a function declaration whose name the
