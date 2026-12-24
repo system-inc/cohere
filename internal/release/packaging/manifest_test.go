@@ -214,7 +214,9 @@ func TestLauncherHoldsTheNoFallbackRule(test *testing.T) {
 
 	// The historical defect, spelled out: resolving to a bare name and letting the shell find
 	// something. If this ever appears, the launcher can spawn a stranger.
-	for _, forbidden := range []string{"spawnSync('cohere'", `spawnSync("cohere"`, "PATH"} {
+	for _, forbidden := range []string{
+		"spawnSync('cohere'", `spawnSync("cohere"`, "spawn('cohere'", `spawn("cohere"`, "PATH",
+	} {
 		if strings.Contains(launcher, forbidden) {
 			test.Errorf("the launcher contains %q, which is the fallback-to-PATH bug this rule forbids", forbidden)
 		}
@@ -224,12 +226,21 @@ func TestLauncherHoldsTheNoFallbackRule(test *testing.T) {
 func TestLauncherDoesNotReportSuccessForASignalledRun(test *testing.T) {
 	test.Parallel()
 
-	// spawnSync reports a null status when the child is killed by a signal, and null is falsy, so
-	// the obvious implementation exits zero for a run that was terminated. That is a green gate over
-	// a killed process.
+	// Node reports a null status when the child is killed by a signal, and null is falsy, so the obvious
+	// implementation exits zero for a run that was terminated. That is a green gate over a killed process.
+	// Both ways the launcher starts a child, spawn and spawnSync, end in the one function that checks it, and
+	// check-launcher.sh runs it over a child that dies.
 	launcher := DispatcherLauncher()
-	if !strings.Contains(launcher, "result.status === null") {
-		test.Errorf("the launcher never checks for a null status, so a signalled run would exit zero")
+	for _, held := range []string{
+		"if (status !== null) {",
+		"child.on('close', exitAsChild);",
+		// Linux gives a container's first process no signal it doesn't handle, so there cohere replaces it.
+		"process.pid === 1 ||",
+		"exitAsChild(result.status, result.signal);",
+	} {
+		if !strings.Contains(launcher, held) {
+			test.Errorf("the launcher no longer holds %q, so a signalled run could exit zero", held)
+		}
 	}
 }
 

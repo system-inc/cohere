@@ -8,7 +8,7 @@
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
-# elsewhere the script holds eighteen cases rather than twenty. Eight of them are the update notice's, which a
+# elsewhere the script holds twenty-nine cases rather than thirty-one. Eight of them are the update notice's, which a
 # global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
 # (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
@@ -26,11 +26,11 @@ platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
 # Mac package missing it fails its cases rather than skipping them.
-cases=18
+cases=29
 ships_swift=false
 case "$platform" in
     darwin-*)
-        cases=20
+        cases=31
         ships_swift=true
         ;;
 esac
@@ -315,6 +315,291 @@ if [ -e "$root/shim-runs" ]; then
     fail "$name: the launcher ran the shim $(cat "$root/shim-runs") times"
     cat "$log.out" "$log.err"
 elif refused "$name" "$root/cohere-shim" "a script rather than a cohere binary"; then
+    pass "$name"
+fi
+
+# Linux's spawn hands a file that is no program to a shell, and an empty one is a script that succeeds: a gate over
+# nothing, green.
+name="an override that is no program is refused"
+install no-program
+: > "$root/empty"
+chmod +x "$root/empty"
+launch run COHERE_BINARY="$root/empty"
+if refused "$name" "$root/empty" "no program for this system"; then
+    pass "$name"
+fi
+
+# The early return (#r246brh). The launcher runs cohere as a child, exits with the code cohere writes to descriptor 3
+# the moment it writes it, and leaves cohere to finish alone, as cohere-dispatch does.
+#
+# The first cases put Node itself in cohere's place, a native binary the override takes, so each one decides when the
+# child answers, how it dies and when it ends. The rest run the staged cohere over a small project.
+node_binary=$(node -p process.execPath)
+
+# launch_child <log> <script> [<variable=value>...] runs the launcher over a child that runs the script, unwaited
+# unless a variable asks, with the case's directory in ROOT.
+launch_child() {
+    log="$root/$1"
+    local script="$2"
+    shift 2
+    status=0
+    (cd "$root" && env -u CI -u COHERE_WAIT -u COHERE_VERDICT_FD HOME="$home" ROOT="$root" \
+        COHERE_BINARY="$node_binary" "$@" node "$launcher" -e "$script") > "$log.out" 2> "$log.err" || status=$?
+}
+
+# wait_for_file <file> waits up to 15 s for a child left alone to write the file.
+wait_for_file() {
+    local waited=0
+    while [ "$waited" -lt 150 ]; do
+        [ -e "$1" ] && return 0
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+# exited <case> <code>: the last launch exited with the code.
+exited() {
+    if [ "$status" -eq "$2" ]; then
+        return 0
+    fi
+    fail "$1: the launcher exited $status, want $2"
+    cat "$log.out" "$log.err"
+    return 1
+}
+
+# The child can't end until this case says so, after the launcher has returned, so no timing decides it.
+name="the launcher exits with the verdict while cohere is still running"
+install verdict
+launch_child run '
+    const fs = require("node:fs");
+    fs.writeSync(Number(process.env.COHERE_VERDICT_FD), Buffer.from([5]));
+    const started = Date.now();
+    const timer = setInterval(() => {
+        if (fs.existsSync(process.env.ROOT + "/returned") || Date.now() - started > 30000) {
+            clearInterval(timer);
+            fs.writeFileSync(process.env.ROOT + "/finished", "");
+        }
+    }, 50);
+'
+if exited "$name" 5; then
+    if [ -e "$root/finished" ]; then
+        fail "$name: the launcher waited for the child to end"
+    else
+        touch "$root/returned"
+        if wait_for_file "$root/finished"; then
+            pass "$name"
+        else
+            fail "$name: the child never finished once the launcher had returned"
+        fi
+    fi
+fi
+
+name="a child that ends without a verdict gives its own exit code"
+install unanswered-exit
+launch_child run 'process.exit(3)'
+if exited "$name" 3; then
+    pass "$name"
+fi
+
+# 134 is 128 and SIGABRT's 6. A launcher that read the null status of a killed child as fine would exit zero.
+name="a child killed before its verdict never exits zero"
+install unanswered-crash
+launch_child run 'process.abort()'
+if exited "$name" 134; then
+    pass "$name"
+fi
+
+name="CI and COHERE_WAIT wait for the whole run"
+install waited
+waits=true
+for variable in CI=true COHERE_WAIT=1; do
+    rm -f "$root/finished"
+    launch_child "run-$variable" '
+        if (process.env.COHERE_VERDICT_FD !== undefined) {
+            process.exit(9);
+        }
+        setTimeout(() => {
+            require("node:fs").writeFileSync(process.env.ROOT + "/finished", "");
+            process.exit(6);
+        }, 500);
+    ' "$variable"
+    if ! exited "$name, $variable" 6; then
+        waits=false
+    elif [ ! -e "$root/finished" ]; then
+        fail "$name, $variable: the launcher returned before the child ended"
+        waits=false
+    fi
+done
+if [ "$waits" = true ]; then
+    pass "$name"
+fi
+
+# stop_launcher <ready file> <launcher argument>... starts the launcher as a supervisor does, tells it alone to stop once
+# the ready file is there, or once it has a child when that is -, and prints how it ended and whether its child then did.
+# -15 is an end by the signal itself, which a shell can't tell from an exit of 143, and stops a script only for the
+# first. The child has ended once its stdout, a pipe it holds alone by then, ends. Its stdin is held open and never
+# written, so one that reads it waits for as long as it is let live.
+stop_launcher() {
+    (cd "$root" && env -u CI -u COHERE_WAIT -u COHERE_VERDICT_FD HOME="$home" ROOT="$root" python3 -c '
+import os, select, subprocess, sys, time
+
+launcher, ready, arguments = sys.argv[1], sys.argv[2], sys.argv[3:]
+
+
+def started(process):
+    if ready != "-":
+        return os.path.exists(ready)
+    return subprocess.run(["pgrep", "-P", str(process.pid)], stdout=subprocess.DEVNULL).returncode == 0
+
+
+process = subprocess.Popen(["node", launcher, *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+until = time.time() + 15
+while not started(process) and time.time() < until:
+    time.sleep(0.02)
+if not started(process):
+    process.kill()
+    sys.exit("the child never started")
+process.terminate()
+code = process.wait()
+until, ended = time.time() + 15, False
+while not ended and time.time() < until:
+    if select.select([process.stdout], [], [], 0.2)[0]:
+        ended = not os.read(process.stdout.fileno(), 4096)
+print(code, "ended" if ended else "running")
+' "$launcher" "$@")
+}
+
+name="a launcher told to stop dies of the signal, and its child sees it gone"
+install stopped
+# The stand-in's own descriptor 3 ends when the launcher does, which is what cohere watches for.
+ended=$(COHERE_BINARY="$node_binary" stop_launcher "$root/ready" -e '
+    const verdict = new (require("node:net").Socket)({ fd: Number(process.env.COHERE_VERDICT_FD) });
+    verdict.on("close", () => process.exit(0));
+    verdict.resume();
+    setTimeout(() => process.exit(9), 40000);
+    require("node:fs").writeFileSync(process.env.ROOT + "/ready", "");
+') || true
+if [ "$ended" = "-15 ended" ]; then
+    pass "$name"
+else
+    fail "$name: want \"-15 ended\", got \"$ended\""
+fi
+
+# project <case> <text> installs the packages into a small project whose Module.ts holds the text, written as the
+# formatter leaves it, with one lint rule on.
+project() {
+    install "$1"
+    cat > "$root/tsconfig.json" << 'TSCONFIG'
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true
+    },
+    "include": ["*.ts"]
+}
+TSCONFIG
+    cat > "$root/Cohere.ts" << 'CONFIGURATION'
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: { 'no-debugger': 'error' },
+} satisfies CohereConfigurationInterface;
+CONFIGURATION
+    printf '%s\n' 'node_modules/' 'home/' '.cache/' > "$root/.gitignore"
+    printf '%s\n' "$2" > "$root/Module.ts"
+}
+
+# check_project <log> [<variable=value>...] runs `cohere --no-fix --verbose` through the launcher over the case's
+# project, and captures its output through a pipe, as a hook or an agent does.
+check_project() {
+    log="$root/home/$1"
+    shift
+    status=0
+    captured=$(cd "$root" && env -u CI -u COHERE_WAIT -u COHERE_VERDICT_FD -u COHERE_BINARY -u XDG_CACHE_HOME \
+        HOME="$home" "$@" node "$launcher" --no-fix --verbose 2>&1) || status=$?
+    echo "$captured" > "$log.out"
+    : > "$log.err"
+}
+
+# comparable prints the last run's output with what differs between any two runs left out: times, sizes and clocks.
+comparable() {
+    sed -E -e '/^ *(total|memory:) /d' -e "s#$root#ROOT#g" -e 's/[0-9]+(\.[0-9]+)?(ms|s|µs| GB)/D/g' \
+        -e 's/[0-9]{2}:[0-9]{2}:[0-9]{2}/T/g' "$log.out"
+}
+
+# same_as_waited <case> <directory> <code> <says> <text>: a project whose one file holds the text gives the same
+# output and exit code whether the launcher returns early or waits, the code and a line that says what it's about.
+same_as_waited() {
+    project "$2-waited" "$5"
+    check_project run COHERE_WAIT=1
+    if ! exited "$1, waited" "$3"; then
+        return
+    fi
+    comparable > "$proofs/$2-waited.txt"
+    if ! grep -Fq -- "$4" "$proofs/$2-waited.txt"; then
+        fail "$1: the run that waited never said \"$4\", so this proves nothing about it"
+        cat "$log.out"
+        return
+    fi
+    project "$2-early" "$5"
+    check_project run
+    if ! exited "$1, returning early" "$3"; then
+        return
+    fi
+    comparable > "$proofs/$2-early.txt"
+    if diff "$proofs/$2-waited.txt" "$proofs/$2-early.txt"; then
+        pass "$1"
+    else
+        fail "$1: returning early changed what the caller sees, above"
+    fi
+}
+
+same_as_waited "a clean run answered early says what a waited one says" clean 0 "types: 0 diagnostics" \
+    'export const clean = 1;'
+same_as_waited "a finding answered early says what a waited one says" finding 1 "no-debugger" \
+    $'export function stop() {\n    debugger;\n}'
+same_as_waited "a type error answered early says what a waited one says" type-error 1 "TS2322" \
+    "export const broken: number = 'text';"
+
+# The real cohere, reading a file from a stdin that never ends, so it ends only by noticing.
+name="cohere stops when its launcher is stopped before the answer"
+project unheard 'export const clean = 1;'
+ended=$(stop_launcher - --fix --stdin-filepath Module.ts) || true
+if [ "$ended" = "-15 ended" ]; then
+    pass "$name"
+else
+    fail "$name: want \"-15 ended\", got \"$ended\""
+fi
+
+# What the early return must not cost. The cache is written after the caller has gone, and the next run starts at once,
+# so by the third run a comment added to a file its importer reads re-checks that file alone and every other file's types
+# replay, exactly as they do when each run is waited for.
+name="runs answered early keep the cache a waited run keeps"
+kept=true
+for mode in waited early; do
+    project "kept-$mode" 'export const made = 1;'
+    printf '%s\n' "import { made } from './Module';" '' 'export const value = made;' > "$root/Importer.ts"
+    wait_for_all=0
+    [ "$mode" = waited ] && wait_for_all=1
+    for run in first second third; do
+        check_project "$run" COHERE_WAIT="$wait_for_all"
+        if ! exited "$name, $mode, its $run run" 0; then
+            kept=false
+            break 2
+        fi
+        echo "// After the $run run." >> "$root/Module.ts"
+    done
+    if ! grep -Fq "2 of 3 files' semantic diagnostics replayed from cache" "$log.out"; then
+        fail "$name: $mode, the third run checked the importer again"
+        cat "$log.out"
+        kept=false
+    fi
+done
+if [ "$kept" = true ]; then
     pass "$name"
 fi
 
