@@ -13,7 +13,9 @@ import (
 // written somewhere else. Node's own `process` is declared the way Node declares it.
 const caughtPromiseLibrary = `declare namespace NodeJS {
 	interface Process { exit(code?: number): never; abort(): never; fail(): never }
+	interface Domain { exit(): never }
 }
+declare var domain: NodeJS.Domain;
 declare var process: NodeJS.Process;
 declare module 'jobs' { export interface Process { exit(): never } export const worker: Process }
 declare module 'react' {
@@ -130,15 +132,16 @@ func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
 		"a constant by name":               `const tick = async () => { try { await save(text); } catch { show(''); } }; judge(tick);`,
 		"a variable never written again": `let tick = async () => { try { await save(text); } catch { show(''); } };
 judge(tick);`,
-		"useCallback":                    `const tick = useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
-		"React.useCallback":              `const tick = React.useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(() => tick());`,
-		"useCallback in place":           `judge(useCallback(async () => { try { await save(text); } catch { show(''); } }, []));`,
-		"a caught wait in a catch":       `judge(async () => { try { await save(text); } catch { await store('failed'); } });`,
-		"plain work after":               `judge(async () => { try { await save(text); } catch { show(''); } show('done'); });`,
-		"a caught wait after":            `judge(async () => { try { await save(text); } catch { show(''); } await store('done'); });`,
-		"an empty handler that says why": `judge(() => save(text).catch(() => { /* tried again in a second */ }));`,
-		"a handler that gives something": `judge(() => save(text).catch(() => null));`,
-		"an empty .finally":              `judge(() => save(text).catch(show).finally(() => {}));`,
+		"useCallback":                                  `const tick = useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
+		"React.useCallback":                            `const tick = React.useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(() => tick());`,
+		"useCallback in place":                         `judge(useCallback(async () => { try { await save(text); } catch { show(''); } }, []));`,
+		"a caught wait in a catch":                     `judge(async () => { try { await save(text); } catch { await store('failed'); } });`,
+		"plain work after":                             `judge(async () => { try { await save(text); } catch { show(''); } show('done'); });`,
+		"a caught wait after":                          `judge(async () => { try { await save(text); } catch { show(''); } await store('done'); });`,
+		"an empty handler that says why":               `judge(() => save(text).catch(() => { /* tried again in a second */ }));`,
+		"a handler that gives nothing of what it does": `judge(() => save(text).catch((error) => void show(error)));`,
+		"a handler that gives something":               `judge(() => save(text).catch(() => null));`,
+		"an empty .finally":                            `judge(() => save(text).catch(show).finally(() => {}));`,
 		"a caught wait in a finally": `judge(async () => {
 	try { await save(text); } catch { show(''); } finally { await save('').catch(show); }
 });`,
@@ -166,6 +169,7 @@ func TestAnEmptyCatchAtTheEndIsUnheard(test *testing.T) {
 		"a return":                 `judge(() => save(text).catch(() => { return; }));`,
 		"a return of undefined":    `judge(() => save(text).catch(() => { return undefined; }));`,
 		"a return of void 0":       `judge(() => save(text).catch(function () { return void 0; }));`,
+		"a reason after the call":  "judge(() => save(text).catch(() => {})); // tried again",
 		"a reason beside the call": `judge(() => /* tried again */ save(text).catch(() => undefined));`,
 		"in a function called":     `const tick = () => save(text).catch(() => {}); judge(() => tick());`,
 	})
@@ -219,6 +223,7 @@ judge(async () => { try { await save(text); } catch { program.exit(1); } });`,
 		"a process of ours": `const process = { exit(code: number): never { throw new Error(String(code)); } };
 judge(async () => { try { await save(text); } catch { process.exit(1); } });`,
 		"a process of a library's":  `import { worker } from 'jobs'; judge(async () => { try { await save(text); } catch { worker.exit(); } });`,
+		"an exit of Node's domain":  `judge(async () => { try { await save(text); } catch { domain.exit(); } });`,
 		"another way out of Node's": `judge(async () => { try { await save(text); } catch { process.fail(); } });`,
 		"a Node's exit we add to": `declare global { namespace NodeJS { interface Process { exit(reason: string): never } } }
 judge(async () => { try { await save(text); } catch { process.exit('a'); } });`,

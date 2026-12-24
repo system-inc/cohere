@@ -17,13 +17,14 @@ declare function beginAll(options: Options[]): void;
 declare function Ours(given: Options & { more?: Options }): JSX.Element;
 `
 
-// TestALibraryThatCallsTheFunctionIsAskedOfNobody: a library that calls a function writes out what it calls it with, and
-// nobody else could have waited for it, however its events or its options are typed (#gz30c3q).
+// TestALibraryThatCallsTheFunctionIsAskedOfNobody: a library that calls a function writes out what it calls it with,
+// and nobody else could have waited for it, however its events or its options are typed (#gz30c3q).
 func TestALibraryThatCallsTheFunctionIsAskedOfNobody(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
 		"an emitter that writes its listener": `declare const bus: Bus<{ paid: string }>; bus.on('paid', poll);`,
 		"an emitter typed as Node's":          `new EventEmitter<{ save: [] }>().on('save', poll);`,
+		"an event Node's isn't typed for":     `new EventEmitter<{ save: [] }>().on('open', poll);`,
 		"an emitter of ours, extended":        `class Orders extends EventEmitter<{ save: [string] }> {} new Orders().on('save', poll);`,
 		"each of the rest":                    `new EventEmitter<{}>().onAll(poll, poll);`,
 		"an attribute of its component":       `<Field onPick={poll} />;`,
@@ -72,6 +73,7 @@ func TestALibraryThatHoldsTheFunctionForUsIsAskedOfUs(test *testing.T) {
 		"a method that gives what we hand in":       `accept<void>({ run: poll });`,
 		"a value of its component":                  `<Field<() => void> value={poll} />;`,
 		"a component of ours":                       `<Ours onDone={poll} />;`,
+		"a function half ours":                      `declare const both: typeof setInterval & ((run: () => void) => string); both(poll);`,
 		"a function of ours":                        `begin({ onDone: poll });`,
 		"a function of ours, inside an option":      `begin({ hooks: { onOpen: poll } });`,
 		"a function of ours, in brackets":           `begin(({ onDone: poll }));`,
