@@ -88,6 +88,13 @@ func DecodeStrictVoidReturnOptions(raw []byte) (StrictVoidReturnOptions, error) 
 // Twelve anchors, most of them common, but each exits on a cheap syntactic test before the
 // contextual type is requested. The checker is consulted only for an expression sitting in a
 // position that could expect a function.
+//
+// # Deliberate divergence: a value nobody reads
+//
+// Upstream reports `later(() => save())` whatever `save` gives back. Here a short body, or a function given by name, is
+// quiet where it is a statement in fewer characters: it does something, and what it gives back is no promise, no
+// function nobody calls and no answer to a question (unread_value.IsStatement, #f3b03hs). A written-out `return value`
+// is still reported. In a promise's setup function `no-promise-executor-return` speaks instead (isLeftToExecutorRule).
 var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	Name: "@typescript-eslint/strict-void-return",
 
@@ -95,13 +102,18 @@ var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
+	// Whether a method that only answers, as `name.trim()` does, is the default library's.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+
+	Guards: []string{strictVoidReturnExecutorGuard},
+
 	Run: func(ruleContext rule.Context, options rule.Given[StrictVoidReturnOptions]) rule.Listeners {
 		settings, isSettings := options.Read()
 		if !isSettings {
 			settings = DefaultStrictVoidReturnSettings()
 		}
 
-		state := &strictVoidReturnState{ruleContext: ruleContext, settings: settings}
+		state := newStrictVoidReturnState(ruleContext, ruleContext.Program, settings)
 
 		return rule.Listeners{
 			ast.KindCallExpression: state.checkCall,

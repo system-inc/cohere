@@ -12,6 +12,31 @@
 
 Require expressions of type void to appear in statement position
 
+## Deliberate divergence: an arrow whose value nobody reads
+
+```ts
+names.forEach((name) => log(name)); // quiet
+names.filter((name) => log(name)); // reported: it always gives an empty list
+```
+
+Upstream reports both. Where the type says nobody reads what a callback gives back, `() => log(name)` can't mislead
+anyone, and braces only make it longer (#f3b03hs). So an arrow is quiet where the place it's written in declares `void`:
+a parameter, a property, a variable, a JSX attribute. The browser's `setTimeout` and `setInterval` count too, though
+their types only say `Function`. `return resolve(value)`, the early way out of the function a `new Promise` runs, is
+quiet as well.
+
+Neither of upstream's options does this. `ignoreArrowShorthand` spares the `filter` above.
+`ignoreVoidReturningFunctions` asks what type the checker works out, and for `map` and `.catch` it works out `void` from
+the arrow itself.
+
+**What is still reported**
+
+- An arrow whose value is read: `map`, `filter`, `some`, and a `then` or `catch`, which hands it down the chain.
+- A place whose type is `any` or `unknown`. That is right for `JSON.parse`'s callback, and says too much of
+  `socket.onopen = () => setOpen(true)`.
+- An arrow with no type around it, `const toggle = () => setOpen(true)`.
+- `window.setTimeout(...)`: only the timers by their bare names are known.
+
 ## Where cohere is deliberately quieter than ESLint
 
 Upstream asks whether an expression's type has `TypeFlags.VoidLike`, which is void OR undefined, so an

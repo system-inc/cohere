@@ -3,6 +3,7 @@ package core
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/unread_value"
 )
 
 var messageNoPromiseExecutorReturn = rule.Message{
@@ -67,7 +68,7 @@ func DecodeNoPromiseExecutorReturnOptions(raw []byte) (NoPromiseExecutorReturnOp
 // # Three questions, and the middle one is the port
 //
 // Is this function a promise executor: it is the first argument to a `new` on an identifier spelled
-// `Promise` that resolves to the global. `resolvesToAGlobal` answers the last part, probed against
+// `Promise` that resolves to the global (unread_value.IsPromiseSetup). The last part was probed against
 // all six of upstream's shadowing cases before being built on: a `let`, a `var` declared after the
 // call, a parameter, a block-scoped `const`, and a named function expression each resolve to one
 // declaration outside a declaration file, while the real global resolves to five inside one.
@@ -116,6 +117,12 @@ func DecodeNoPromiseExecutorReturnOptions(raw []byte) (NoPromiseExecutorReturnOp
 // inputs, an unnamed function expression and an unnamed class expression as a concise body: upstream
 // considers `wrapBraces` and declines, because `{function () {}}` is a block containing a function
 // declaration with no name, which is a syntax error. A named one is fine and gets the suggestion.
+//
+// # Deliberate divergence: a short body that forgets nothing
+//
+// `(resolve) => setTimeout(resolve, ms)` gives back a timer nobody wants, and `resolve` is where it belongs, so it is
+// quiet, as `return resolve(value)` is on the way out of a longer one. `setTimeout(() => resolve, ms)` never calls it
+// and is reported (promiseExecutorIsLeftAlone, #f3b03hs).
 var NoPromiseExecutorReturn = rule.Rule[NoPromiseExecutorReturnOptions]{
 	TypeReach:        rule.TypeReachShapes,
 	Name:             "no-promise-executor-return",
@@ -128,20 +135,8 @@ var NoPromiseExecutorReturn = rule.Rule[NoPromiseExecutorReturnOptions]{
 		allowVoid := settings.AllowVoid != nil && *settings.AllowVoid
 
 		reportArrowBody := func(node *ast.Node) {
-			// Without this the rule goes completely silent under the plain harness rather than
-			// crashing, which is the more dangerous failure: every clean fixture would pass
-			// vacuously. `TestNoPromiseExecutorReturnRequiresTheTypedHarness` pins it.
-			//
-			// A mutation removing this guard survives, and that is subsumption rather than a blind
-			// spot: the only checker use on this path is inside `isPromiseExecutorFunction`, which
-			// reaches `resolvesToAGlobal`, whose own first line returns false on a nil checker. So
-			// no input can distinguish the two versions today. Widening the typed-harness test to
-			// cover both listeners did not kill it, which confirmed the mechanism rather than a
-			// missing case.
-			//
-			// Kept anyway. The verdict names the callers that exist right now and expires the moment
-			// a second checker call is added to this listener, and a typed rule reading the checker
-			// without guarding is the shape three shipped rules got wrong.
+			// Which `Promise` this is, and what the body gives back, are the checker's to say.
+			// `TestNoPromiseExecutorReturnRequiresTheTypedHarness` holds the rule quiet without one.
 			if ruleContext.TypeChecker == nil {
 				return
 			}
@@ -150,7 +145,7 @@ var NoPromiseExecutorReturn = rule.Rule[NoPromiseExecutorReturnOptions]{
 			if body == nil || body.Kind == ast.KindBlock {
 				return
 			}
-			if !isPromiseExecutorFunction(ruleContext, node) {
+			if !unread_value.IsPromiseSetup(ruleContext, node) || promiseExecutorIsLeftAlone(ruleContext, node) {
 				return
 			}
 			// `=> void 0` is already saying the value is discarded, which is what allowVoid asks
@@ -186,7 +181,8 @@ var NoPromiseExecutorReturn = rule.Rule[NoPromiseExecutorReturnOptions]{
 					return
 				}
 				enclosing := enclosingFunctionOf(node)
-				if enclosing == nil || !isPromiseExecutorFunction(ruleContext, enclosing) {
+				if enclosing == nil || !unread_value.IsPromiseSetup(ruleContext, enclosing) ||
+					unread_value.Settles(ruleContext, enclosing, argument) {
 					return
 				}
 
@@ -206,34 +202,15 @@ var NoPromiseExecutorReturn = rule.Rule[NoPromiseExecutorReturnOptions]{
 	},
 }
 
-// isPromiseExecutorFunction reports whether a function node is the executor of a `new Promise`.
-//
-// Upstream's four conditions, in the same order: the parent is a `new`, this node is its first
-// argument, the callee is a bare identifier spelled `Promise`, and that identifier resolves to the
-// global rather than to something in scope.
-//
-// The first-argument test is what keeps `new Promise(foo, (resolve, reject) => 1)` clean, and the
-// identifier test is what keeps `new Promise.foo(...)` and `new foo.Promise(...)` clean, since
-// neither callee is an identifier at all.
-func isPromiseExecutorFunction(ruleContext rule.Context, node *ast.Node) bool {
-	parent := node.Parent
-	if parent == nil || parent.Kind != ast.KindNewExpression {
-		return false
+// promiseExecutorIsLeftAlone is whether executor, an arrow with a short body, forgets nothing by giving a value back:
+// it calls `resolve` or hands it on, and what it gives back isn't a promise whose failure would be lost.
+func promiseExecutorIsLeftAlone(ruleContext rule.Context, executor *ast.Node) bool {
+	body := executor.Body()
+	if unread_value.Settles(ruleContext, executor, body) {
+		return true
 	}
-	newExpression := parent.AsNewExpression()
-	// `new Promise` with no argument list at all parses with nil Arguments, so the nil test comes
-	// before the index.
-	if newExpression.Arguments == nil || len(newExpression.Arguments.Nodes) == 0 {
-		return false
-	}
-	if newExpression.Arguments.Nodes[0] != node {
-		return false
-	}
-	callee := newExpression.Expression
-	if callee == nil || !ast.IsIdentifier(callee) || callee.Text() != "Promise" {
-		return false
-	}
-	return resolvesToAGlobal(ruleContext, callee)
+	return unread_value.HandsOnResolve(ruleContext, executor) &&
+		!unread_value.MayBePromise(ruleContext.TypeChecker, body, ruleContext.TypeChecker.GetTypeAtLocation(body))
 }
 
 // promiseExecutorCanWrapInBraces reports whether `{}` around a concise body would still parse.

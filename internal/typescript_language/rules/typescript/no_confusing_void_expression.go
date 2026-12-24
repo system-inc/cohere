@@ -5,6 +5,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/unread_value"
 )
 
 // NoConfusingVoidExpressionSettings is the decoded option surface.
@@ -152,12 +153,22 @@ var messageInvalidVoidExpressionWrapVoid = rule.Message{
 // Upstream ships a fix on the arrow arm and on both return arms, and a suggestion on the generic
 // arm under `ignoreVoidOperator`. Two of the three fixes are reproduced here and the third is
 // declined; see `noConfusingVoidExpressionReturnFix` for which and why.
+//
+// # Deliberate divergence: an arrow whose value nobody reads
+//
+// Upstream reports `onClick={() => toggle(id)}`. Its options spare either every arrow, `filter((name) => log(name))`
+// among them, or every place the checker works out as `void` from the arrow itself. Here an arrow is quiet where the
+// place it's written in declares `void`, and so is `return resolve(value)` in a promise's setup function
+// (unread_value.NobodyReads and Settles, #f3b03hs).
 var NoConfusingVoidExpression = rule.Rule[NoConfusingVoidExpressionSettings]{
 	Name: "@typescript-eslint/no-confusing-void-expression",
 
 	// Every judgment is a question about a type, so the checker is not optional here.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
+
+	// Whether a `setTimeout` is the browser's.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoConfusingVoidExpressionSettings]) rule.Listeners {
 		settings, ok := options.Read()
@@ -170,7 +181,7 @@ var NoConfusingVoidExpression = rule.Rule[NoConfusingVoidExpressionSettings]{
 		repairedArrows := map[*ast.Node]bool{}
 
 		check := func(node *ast.Node) {
-			checkConfusingVoidExpression(ruleContext, node, settings, repairedArrows)
+			checkConfusingVoidExpression(ruleContext, ruleContext.Program, node, settings, repairedArrows)
 		}
 
 		return rule.Listeners{
@@ -184,7 +195,7 @@ var NoConfusingVoidExpression = rule.Rule[NoConfusingVoidExpressionSettings]{
 // checkConfusingVoidExpression judges one void-capable expression.
 //
 // Mutates: repairedArrows the run tracks across every check which arrows already carry their repair
-func checkConfusingVoidExpression(ruleContext rule.Context, node *ast.Node,
+func checkConfusingVoidExpression(ruleContext rule.Context, program rule.Program, node *ast.Node,
 	settings NoConfusingVoidExpressionSettings, repairedArrows map[*ast.Node]bool) {
 
 	if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -217,6 +228,11 @@ func checkConfusingVoidExpression(ruleContext rule.Context, node *ast.Node,
 			isConfusingVoidReturningFunction(ruleContext, invalidAncestor) {
 			return
 		}
+		// An async arrow gives back a promise, and one nobody waits for is another question.
+		if !ast.HasSyntacticModifier(invalidAncestor, ast.ModifierFlagsAsync) &&
+			unread_value.NobodyReads(ruleContext, program, invalidAncestor) {
+			return
+		}
 		if settings.IgnoreVoidOperator {
 			ruleContext.ReportNodeWithFixes(node, messageInvalidVoidExpressionArrowWrapVoid,
 				noConfusingVoidExpressionWrapFix(ruleContext, node))
@@ -242,6 +258,11 @@ func checkConfusingVoidExpression(ruleContext rule.Context, node *ast.Node,
 				isConfusingVoidReturningFunction(ruleContext, function) {
 				return
 			}
+		}
+		// `return resolve(value)` is the usual early way out of a promise's setup function.
+		if setup := confusingVoidParentFunction(invalidAncestor); setup != nil &&
+			unread_value.IsPromiseSetup(ruleContext, setup) && unread_value.Settles(ruleContext, setup, node) {
+			return
 		}
 		if settings.IgnoreVoidOperator {
 			ruleContext.ReportNodeWithFixes(node, messageInvalidVoidExpressionReturnWrapVoid,
