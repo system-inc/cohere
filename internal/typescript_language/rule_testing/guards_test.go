@@ -148,6 +148,9 @@ func TestAGuardIsComparedAsSevereAsTheFixtureSaysTheOtherIs(test *testing.T) {
 	}
 }
 
+// guardProbeTraits is what the probe declares of itself.
+var guardProbeTraits = rule.Bind(guardProbe, rule.Given[rule.NoOptions]{}).Traits
+
 // guardProbeOptions is what the guard may be told to look at.
 type guardProbeOptions struct {
 	Looks bool
@@ -191,9 +194,6 @@ func TestARuleIsToldTheOptionsAGuardRunsWith(test *testing.T) {
 		})
 	}
 }
-
-// guardProbeTraits is what the probe declares of itself.
-var guardProbeTraits = rule.Bind(guardProbe, rule.Given[rule.NoOptions]{}).Traits
 
 // A guard that is on and whose options the fixture did not say panics, naming it.
 func TestAGuardWithoutTheFixturesOptionsPanics(test *testing.T) {
