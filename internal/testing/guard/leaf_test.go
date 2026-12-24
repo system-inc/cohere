@@ -102,11 +102,6 @@ var allowedRuleImports = map[string]bool{
 	// internal/text_rules/abbreviation and internal/text_rules/file_name_words, all on this list, so it is a leaf by
 	// its imports, and it changes only when the reading does.
 	"github.com/system-inc/cohere/internal/text_rules/replaced_words": true,
-	// The product-names reading nexus/boundary-no-product-name asks of a library's names, comments and strings: which
-	// word or domain names a product (#4de1x11). It imports only the standard library, policy and
-	// internal/text_rules/file_name_words, both on this list, so it is a leaf by its imports, and it changes only when
-	// the reading does.
-	"github.com/system-inc/cohere/internal/text_rules/product_names": true,
 	// What a directory below a Go module's own is to the module, and which files go reads as source, as go's walk of
 	// ./... decides them: the Go side's census and nexus/consistency-require-separated-folder-words read one decision,
 	// so the TypeScript rule leaves a Go package's folders to its cohere-go twin by the walk the census takes

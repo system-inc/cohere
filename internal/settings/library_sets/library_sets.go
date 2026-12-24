@@ -385,14 +385,6 @@ type Off struct {
 // for an Off every such library holds. A library that keeps one says the same debt in it (Library.OwnSettingsFile).
 var librariesWithoutSettingsFile = librarySetNamesWithoutSettingsFile(Libraries)
 
-// sharedLibrarySets are the sets of the libraries every product's projects share, Nexus, Base and Structure, by
-// `extends` name: every library set but Phi's own nexus-project.
-var sharedLibrarySets = []string{
-	"cohere:system-inc/nexus",
-	"cohere:system-inc/base-library",
-	"cohere:system-inc/structure-library",
-}
-
 // librarySetNamesWithoutSettingsFile are the sets, by `extends` name and in order, of the libraries that keep no
 // settings file of their own.
 func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
@@ -492,15 +484,6 @@ type On struct {
 
 // Ons are the rules the library sets turn on over the union, each with why, in order.
 var Ons = []On{
-	{
-		Rule:      "nexus/boundary-no-product-name",
-		Libraries: sharedLibrarySets,
-		Reason: "Nexus, Base and Structure are shared by the projects of Phi, Connected, ahra and Loom, so none " +
-			"names a product: an example takes a neutral name and what a product owns lives in its own project " +
-			"(Kirk, #1ddjmw7; #4de1x11). It holds the libraries' own code, and no consumer set carries it, so a " +
-			"product's own project names it freely. nexus-project is Phi's own library, shared between Phi's api " +
-			"and www, so its set leaves the rule out.",
-	},
 	{
 		Rule: "nexus/correctness-no-load-time-work",
 		Libraries: []string{

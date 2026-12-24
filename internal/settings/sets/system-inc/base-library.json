@@ -59,7 +59,6 @@
             }
         ],
         "nexus/boundary-no-nexus-outside-import": "error",
-        "nexus/boundary-no-product-name": "error",
         "nexus/boundary-no-project-import": [
             "error",
             {

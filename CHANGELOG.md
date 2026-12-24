@@ -14,6 +14,11 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+The rule `nexus/boundary-no-product-name` is gone (#tvfb09r). cohere holds what's wrong everywhere, and which names a
+company keeps out of its own libraries is that company's to decide. If your `Cohere.ts` names the rule, remove the entry
+before you update, since cohere won't run on a settings file that names a rule it doesn't have. A disable comment that
+names it is reported until you remove it.
+
 A `tsconfig.json` saved while cohere is starting no longer hides errors from the runs after it (#fnxg0d6). cohere read
 the file once to check your code and again to name what it kept of the answers, so a save between the two left the old
 options' answers under the new ones: turning `strict` on just as a run began could leave every cached run saying there
