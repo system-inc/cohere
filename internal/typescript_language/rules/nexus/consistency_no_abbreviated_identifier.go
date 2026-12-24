@@ -478,12 +478,7 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 		if ruleContext.TypeChecker == nil {
 			return true
 		}
-		// The question below takes nothing from the literal, so a call around it is resolved with the literal's part
-		// of its types unknown, and the checker types a function's parameters only once. Asking the ordinary question
-		// first resolves that call whole, so a function in it keeps the types the call really gives, whichever rule
-		// reads them later. The checker keeps the answer, so a literal's later keys cost next to nothing.
-		ruleContext.TypeChecker.GetContextualType(owner, checker.ContextFlagsNone)
-		contextual := ruleContext.TypeChecker.GetContextualType(owner, checker.ContextFlagsIgnoreNodeInferences)
+		contextual := contextualTypeApartFrom(ruleContext.TypeChecker, owner)
 		// Alternatives that disagree about whose the key is leave it ours, whatever either one says alone.
 		if abbreviatedContextOwnersDisagree(ruleContext, contextual, name.Text(), owner) {
 			return true
