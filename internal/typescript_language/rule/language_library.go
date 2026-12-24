@@ -32,7 +32,7 @@ var languageLibraryNamesRunningOtherCode = map[string]bool{
 	"AsyncDisposable": true, "AsyncDisposableStack": true, "AsyncDisposableStackConstructor": true,
 
 	// Shapes the program fills with functions of its own: a `then`, a set's `has`, a getter, a decorator's initializer.
-	"PromiseLike": true, "PromiseWithResolvers": true, "ReadonlySetLike": true,
+	"PromiseLike": true, "ReadonlySetLike": true,
 	"PropertyDescriptor": true, "PropertyDescriptorMap": true, "TypedPropertyDescriptor": true,
 	"ClassDecoratorContext": true, "ClassMethodDecoratorContext": true, "ClassGetterDecoratorContext": true,
 	"ClassSetterDecoratorContext": true, "ClassAccessorDecoratorContext": true, "ClassFieldDecoratorContext": true,
@@ -55,7 +55,6 @@ var languageLibraryNamesRunningOtherCode = map[string]bool{
 //     `save` to `Array`, has made that name partly or wholly its own.
 //   - Each has to declare something called by that name: a function, a method, or the variable, interface or class a
 //     constructor goes by. A property that holds a function, `PromiseWithResolvers.resolve`, is whatever was put in it.
-//   - A member of an object type written inside a library's signature is the program's to fill, so it answers false.
 //
 // The functions handed to the call are the caller's to read: `rows.sort(compare)` runs `compare`. So is the text a
 // value turns itself into, as `String(order)` runs a `toString` of the program's.
@@ -68,11 +67,8 @@ func IsLanguageLibraryComputation(program Program, symbol *ast.Symbol) bool {
 	}
 	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil || !isLanguageLibraryFile(program, file) || !isCalledByItsOwnName(declaration) {
-			return false
-		}
-		if name, found := languageLibraryNameHolding(declaration); !found ||
-			languageLibraryNamesRunningOtherCode[name] {
+		if file == nil || !isLanguageLibraryFile(program, file) || !isCalledByItsOwnName(declaration) ||
+			languageLibraryNamesRunningOtherCode[languageLibraryNameHolding(declaration)] {
 			return false
 		}
 	}
@@ -106,21 +102,17 @@ func isCalledByItsOwnName(declaration *ast.Node) bool {
 }
 
 // languageLibraryNameHolding is the outermost name a declaration in a library file is written under: `Array` for
-// `push`, `Reflect` for `apply`, and a function's own name. False for a member of an object type written in a
-// signature, which no name of the library's holds.
-func languageLibraryNameHolding(declaration *ast.Node) (string, bool) {
-	outermost, found := "", false
+// `push`, `Reflect` for `apply`, and a function's own name.
+func languageLibraryNameHolding(declaration *ast.Node) string {
+	outermost := ""
 	for holder := declaration; holder != nil && holder.Kind != ast.KindSourceFile; holder = holder.Parent {
-		if holder.Kind == ast.KindTypeLiteral {
-			return "", false
-		}
 		if ast.IsGlobalScopeAugmentation(holder) {
 			// `declare global { ... }` in a library file that is a module: what is inside is declared at the top.
 			break
 		}
 		if name, named := declarationOwnName(holder); named {
-			outermost, found = name, true
+			outermost = name
 		}
 	}
-	return outermost, found
+	return outermost
 }

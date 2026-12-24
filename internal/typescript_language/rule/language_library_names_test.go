@@ -16,7 +16,8 @@ import (
 // languageLibraryNamesRunningNothingElse are the names the language's library files declare whose calls run nothing
 // that the call doesn't show, or that can't be called at all. A name inside a namespace goes by its path. Before a
 // new one is added here, read what it can call: one that runs a function kept somewhere else, or a method of an
-// object the program builds, goes in languageLibraryNamesRunningOtherCode instead.
+// object the program builds, goes in languageLibraryNamesRunningOtherCode instead. A property that holds a function,
+// as PromiseWithResolvers' `resolve` does, is never taken for the language's, whichever list its interface is on.
 var languageLibraryNamesRunningNothingElse = strings.Fields(`
 	AbstractModuleSource AggregateError AggregateErrorConstructor Array ArrayBuffer ArrayBufferConstructor
 	ArrayBufferTypes ArrayBufferView ArrayConstructor ArrayIterator ArrayLike BigInt BigInt64Array
@@ -40,7 +41,8 @@ var languageLibraryNamesRunningNothingElse = strings.Fields(`
 	Intl.ResolvedSegmenterOptions Intl.SegmentData Intl.SegmentIterator Intl.Segmenter Intl.SegmenterOptions
 	Intl.Segments Intl.TextInfo Intl.WeekInfo Intl.getCanonicalLocales Intl.supportedValuesOf IteratorReturnResult
 	IteratorYieldResult JSON Map MapConstructor MapIterator Math NaN Number NumberConstructor Object
-	ObjectConstructor Promise PromiseConstructor PromiseFulfilledResult PromiseRejectedResult RangeError
+	ObjectConstructor Promise PromiseConstructor PromiseFulfilledResult PromiseRejectedResult
+	PromiseWithResolvers RangeError
 	RangeErrorConstructor RawJSON RawJSONInstance ReadonlyArray ReadonlyMap ReadonlySet ReferenceError
 	ReferenceErrorConstructor RegExp RegExpConstructor RegExpExecArray RegExpIndicesArray RegExpMatchArray
 	RegExpStringIterator Set SetConstructor SetIterator SharedArrayBuffer SharedArrayBufferConstructor String
