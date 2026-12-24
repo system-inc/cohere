@@ -181,6 +181,7 @@ func TestTestingRequireStaticRegistrationReportsAComputedName(test *testing.T) {
 
 	result := runStaticRegistration(test, staticRegistrationImport+
 		`const name = 'reads'; Test.case(name, function() {});`)
+	expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationNameId, "name")
 	want := "`Test.case` is named by a value computed as the file runs. Write its name out as a string literal, so " +
 		"every case can be found without running the file, and give values that vary to `Test.cases` or " +
 		"`Test.groups` as rows."
@@ -290,6 +291,7 @@ export function register(): void {
 
 	result = runStaticRegistration(test, staticRegistrationImport+
 		`let rows = [{ name: 'empty' }]; Test.table('reads each form', rows, function() {});`)
+	expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationRowsId, "rows")
 	want := "`Test.table`'s rows are computed as the file runs. Write them out as an array literal where it is " +
 		"registered, or in a const at the module's top level, so each of its rows can be found without running the " +
 		"file."
