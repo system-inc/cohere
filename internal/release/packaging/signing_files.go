@@ -135,7 +135,10 @@ func notarizeWithFiles(binaryPath string, zipPath string, files SigningFiles, pr
 		return fmt.Errorf("archiving %s for the notary service: %w", binaryPath, archiveError)
 	}
 	// Everything rcodesign has to say goes to stderr, Apple's log of the submission included.
-	output, outputError := exec.Command(files.Signer, fileNotaryArguments(zipPath, files)...).CombinedOutput()
+	output, outputError := submitToNotary(binaryPath, progress, time.Sleep, func() ([]byte, string, error) {
+		output, outputError := exec.Command(files.Signer, fileNotaryArguments(zipPath, files)...).CombinedOutput()
+		return output, string(output), outputError
+	})
 	if outputError != nil {
 		return fmt.Errorf("notarizing %s: %w\n%s", binaryPath, outputError, output)
 	}
