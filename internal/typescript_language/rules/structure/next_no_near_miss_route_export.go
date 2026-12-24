@@ -51,9 +51,9 @@ var pagesRouterDataFunctions = map[string]bool{
 }
 
 // nearMissWordExpansions maps a spelled-out word to the abbreviation Next's own names use, so that
-// two names differing only in how a word is spelled compare equal. Every pair is one our naming
-// rules have pushed toward the long form: `generateStaticParams` became `generateStaticParameters`
-// in phi web, and `maxDuration` was one suggestion away from `maximumDuration`.
+// two names differing only in how a word is spelled compare equal. Every pair is one a naming rule
+// that spells words out pushes toward the long form: `generateStaticParams` to
+// `generateStaticParameters`, `maxDuration` to `maximumDuration`.
 var nearMissWordExpansions = map[string]string{
 	"parameters":    "params",
 	"parameter":     "params",

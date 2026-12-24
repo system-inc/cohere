@@ -287,11 +287,8 @@ func refsCreatesJsxOrCallsHook(function *high_level_intermediate_representation.
 			// spells every hook `React.useHook` was never compiled at all, so nothing in it was
 			// checked by this rule.
 			//
-			// Found on a real file rather than by a fixture: `useKingdomLive.tsx` reads a ref
-			// during render, ESLint reported it, and this rule was silent because every hook call
-			// in that file is spelled through the namespace. `unsupported_syntax.go`'s
-			// `isCompilerHookCallee` already accepts both spellings, which is what makes this a gap
-			// rather than a decision.
+			// ESLint reports a ref read during render in such a file, and `unsupported_syntax.go`'s
+			// `isCompilerHookCallee` accepts both spellings too.
 			case *high_level_intermediate_representation.MethodCall:
 				if refsIsHookName(refsPrimitiveStringAt(function, value.Property)) {
 					return true

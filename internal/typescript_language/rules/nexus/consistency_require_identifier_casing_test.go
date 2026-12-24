@@ -354,8 +354,8 @@ func TestConsistencyRequireIdentifierCasingKeepsACapitalOnlyWithItsEvidence(test
 			// A Next page's default export, or a stub written before its markup, returns `null` and is a
 			// component all the same.
 			"a component returning null",
-			"export default function KingdomPageRoute() { return null; }\n",
-			"export default function KingdomPageRoute() { return 0; }\n",
+			"export default function ShelvesPageRoute() { return null; }\n",
+			"export default function ShelvesPageRoute() { return 0; }\n",
 		},
 		{
 			"a page that never returns",

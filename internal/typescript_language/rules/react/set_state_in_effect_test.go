@@ -679,7 +679,7 @@ func TestSetStateInEffectSeesThroughManualMemoization(test *testing.T) {
 			name:   "useCallbackWrappingASetter",
 			source: "import {useCallback, useEffect, useState} from \"./react\";\n\nfunction Component() {\n  const [state, setState] = useState(0);\n  const bump = useCallback(() => {\n    setState(1);\n  }, []);\n  useEffect(() => {\n    bump();\n  }, [bump]);\n  return state;\n}\n",
 		},
-		// Every setter after the first await, which is the shape the real site has. React reports.
+		// Every setter after the first await. React reports.
 		{
 			name:   "asyncAfterAwait",
 			source: "import {useCallback, useEffect, useState} from \"./react\";\n\nfunction Component() {\n  const [state, setState] = useState(0);\n  const load = useCallback(async () => {\n    const value = await Promise.resolve(1);\n    setState(value);\n  }, []);\n  useEffect(() => {\n    void load();\n  }, [load]);\n  return state;\n}\n",

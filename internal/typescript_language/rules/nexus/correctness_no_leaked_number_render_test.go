@@ -32,6 +32,7 @@ var correctnessNoLeakedNumberRenderPrelude = strings.Join([]string{
 	"declare const zeroOrOne: 0 | 1;",
 	"declare const countOrFalse: number | false;",
 	"declare const items: string[];",
+	"declare const book: { title: string } | null;",
 	"declare const loose: any;",
 	"declare const opaque: unknown;",
 	"type Pixels = number & { readonly unit: 'Pixels' };",
@@ -130,6 +131,8 @@ func TestCorrectnessNoLeakedNumberRenderFires(test *testing.T) {
 			[]string{"level"},
 		},
 		{"in a fragment", []string{"export const view = <>{count && <Badge />}</>;"}, []string{"count"}},
+		{"inside an object's condition", []string{"export const view = <p>{book && <>{count && <Badge />}</>}</p>;"},
+			[]string{"count"}},
 		{"in parentheses", []string{"export const view = <p>{(count) && (<Badge />)}</p>;"}, []string{"count"}},
 		{
 			"the second operand of a chain",

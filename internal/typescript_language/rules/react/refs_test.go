@@ -785,10 +785,8 @@ func TestRefsDoesNotTaintSiblingFieldsOfARefProperty(test *testing.T) {
 // bare `useRef` admitted and `React.useRef` did not. A file that imports React as a default and
 // spells every hook that way was never compiled at all, and this rule reported nothing in it.
 //
-// Found on a real file rather than by a fixture. `useKingdomLive.tsx` reads a ref during render,
-// ESLint reported it, and this rule was silent: every hook call in that file is namespaced. The
-// sibling gate in `unsupported_syntax.go` already accepted both spellings, which is what made this
-// a gap rather than a decision.
+// ESLint reports a ref read during render in such a file. The sibling gate in `unsupported_syntax.go`
+// accepts both spellings too.
 //
 // A namespaced call lowers to a `MethodCall` whose property is a `Primitive` string rather than to a
 // `PropertyLoad`, which is why matching on the property load did not work either and is worth

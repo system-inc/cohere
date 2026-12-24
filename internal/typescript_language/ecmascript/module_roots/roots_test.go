@@ -65,8 +65,8 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 
 	for _, path := range []string{
 		"/repo/libraries/structure/source/utilities/Strings.ts",
-		"/repo/app/(os-layout)/_components/profile/OsProfilePage.tsx",
-		"/repo/modules/tasks/TasksCommandLineInterface.ts",
+		"/repo/app/(shop-layout)/_components/profile/ShopProfilePage.tsx",
+		"/repo/modules/orders/OrdersCommandLineInterface.ts",
 		// A private component parked under pages/ is not a route, so it stays reportable.
 		"/repo/pages/_components/Widget.tsx",
 		// Named like a route but not in a route directory.

@@ -1,11 +1,10 @@
 package react
 
-// Rows for hir.UnwrapPreservesMemoization: a verdict per shape the design names, the ten real sites the probe found
-// reading Identical where upstream's memoization changes, each reduced and written fresh, and a row per
-// array-callback method. Every row's exact source was compiled through babel-plugin-react-compiler 1.0.0 with
-// each memo unwrapped, `useMemo(() => value, deps)` as `value` and `useCallback(fn, deps)` as `fn`, and its comment
-// says what upstream does. A row reading Undecided must never read Identical: that is the fix it keeps from a
-// fixer.
+// Rows for hir.UnwrapPreservesMemoization: a verdict per shape the design names, components whose memo a callback,
+// a closure or an array method reads, and a row per array-callback method. Every row's exact source was
+// compiled through babel-plugin-react-compiler 1.0.0 with each memo unwrapped, `useMemo(() => value, deps)` as
+// `value` and `useCallback(fn, deps)` as `fn`, and its comment says what upstream does. A row reading
+// Undecided must never read Identical: that is the fix it keeps from a fixer.
 
 import (
 	"strings"
@@ -159,8 +158,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "reads the function holding it as Undecided",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different; unwrapped, the items' range grows into the map.
-		name: "Accordion's items mapped",
+		// Upstream: Different; unwrapped, the items' range grows into the map.
+		name: "a memo's items mapped",
 		source: `export function Shelf(properties: {items: {title: string}[]; label?: string}) {
   const items = useMemo(
     function() {
@@ -179,8 +178,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "the receiver of `.map`",
 	},
 	{
-		// Reduced from a www site. Upstream: Different.
-		name: "StackPackageSelector's options found",
+		// Upstream: Different.
+		name: "options mapped, and found in a handler",
 		source: `export function PackagePicker() {
   const labels = useLabels();
   const [chosen, setChosen] = useState('');
@@ -202,8 +201,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "the receiver of `.map`",
 	},
 	{
-		// Reduced from a www site. Upstream: Different.
-		name: "ReviewsContent's reviews filtered",
+		// Upstream: Different.
+		name: "a filtered list filtered again",
 		source: `export function ReviewList(properties: {featuredOnly: boolean; limit?: number}) {
   const filtered = useMemo(function() {
     let reviews = Reviews;
@@ -224,8 +223,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "the receiver of `.filter`",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different.
-		name: "AnimatedText's tokens mapped",
+		// Upstream: Different.
+		name: "a switch's result mapped",
 		source: `export function Words(properties: {text: string; mode?: 'Word' | 'Line'; className?: string}) {
   const mode = properties.mode ?? 'Word';
   const tokens = useMemo(function() {
@@ -244,8 +243,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "the receiver of `.map`",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different.
-		name: "NotificationsContainer's references captured by a map callback",
+		// Upstream: Different.
+		name: "a WeakMap captured by a map callback",
 		source: `export function Notices(properties: {notices?: {id: string; text: string}[]}) {
   const [hovered, setHovered] = useState(false);
   const references = useMemo(function() {
@@ -266,8 +265,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "captured by the callback handed to `.map`",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different.
-		name: "ObjectTable's lookup captured by a map callback",
+		// Upstream: Different.
+		name: "a lookup captured by a map callback",
 		source: `export function FieldTable(properties: {columns?: {name: string; label: string}[]; entries: {key: string; value: string}[]}) {
   const columns = properties.columns;
   const byName = useMemo(function() {
@@ -286,8 +285,8 @@ var unwrapRows = []unwrapRow{
 		reason:   "captured by the callback handed to `.map`",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different.
-		name: "Metrics' series found from a map callback",
+		// Upstream: Different.
+		name: "a list searched from a map callback",
 		source: `export function MetricsChart(properties: {sources: {id: string; color: string}[]; metrics: Map<string, number[]>}) {
   const sources = properties.sources;
   const metricsById = properties.metrics;
@@ -309,10 +308,9 @@ var unwrapRows = []unwrapRow{
 		reason:   "captured by the callback handed to `.map`",
 	},
 	{
-		// Reduced from a Structure site, whose real form upstream reads as Different (its dependencies widen from
-		// `properties` to its paths); this reduction upstream reads as Identical, and the row holds the path the real
-		// site takes.
-		name: "SystemLogIssueDialog's handler captured by a map callback",
+		// Upstream reads this as Identical, and a longer form of it as Different, whose dependencies widen from
+		// `properties` to its paths; the row holds the path the longer form takes.
+		name: "an async handler captured by a map callback",
 		source: `export function IssueDialog(properties: {issueId: string | null; onOpenChange: (open: boolean) => void; onChanged?: () => void}) {
   const request = useIssueRequest(properties.issueId);
   const setRequest = useSetStatusRequest();
@@ -341,9 +339,9 @@ var unwrapRows = []unwrapRow{
 		reason:   "captured by the callback handed to `.map`",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different; unwrapped, `firstId` is a plain local and the loop's
+		// Upstream: Different; unwrapped, `firstId` is a plain local and the loop's
 		// scope goes.
-		name: "Table's context binding",
+		name: "a context binding only the memo reads",
 		source: `export function Grid(properties: {cell: string; children: unknown}) {
   const model = useModel();
   let firstId: string | undefined;
@@ -364,7 +362,7 @@ var unwrapRows = []unwrapRow{
 		reason:   "the only closure over the context binding `firstId`",
 	},
 	{
-		// Table's shape with a second closure reading `firstId`, so the binding stays context once the factory is
+		// The row above with a second closure reading `firstId`, so the binding stays context once the factory is
 		// gone and the context gate doesn't apply. Upstream: SameChecks, every cache check kept and only code the
 		// memo kept alive changing; the port reads Identical, the same memoization.
 		name: "a context binding another closure also reads",
@@ -389,9 +387,9 @@ var unwrapRows = []unwrapRow{
 		reason:   "",
 	},
 	{
-		// Reduced from a Structure site. Upstream: Different; the formatter only reads `total`, so the JSX freezes
+		// Upstream: Different; the formatter only reads `total`, so the JSX freezes
 		// nothing and `addCommas(total)` grows its range across `useState`.
-		name: "ChoiceDistribution's total read by a closure",
+		name: "a total read by a closure",
 		source: `export function ChartB(properties: {rows: {count: number}[]}) {
   const total = useMemo(function() {
     return properties.rows.reduce(function(sum, row) { return sum + row.count; }, 0);

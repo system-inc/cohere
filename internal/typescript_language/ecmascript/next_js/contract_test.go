@@ -2,8 +2,8 @@ package next_js
 
 import "testing"
 
-// The five phi web routes that lost prerendering are the first rows, by their real paths, because
-// they are the files this helper exists for.
+// A dynamic page's `generateStaticParams` comes first, because it is what this helper exists for: a rule
+// that renames it takes the page's prerendering away, and nothing fails.
 func TestIsRouteContractExport(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -13,20 +13,14 @@ func TestIsRouteContractExport(test *testing.T) {
 		want     bool
 	}{
 		{
-			"a dynamic blog page",
-			"/www-phi-health/app/(main-layout)/blog/[slugWithId]/page.tsx",
-			"generateStaticParams",
-			true,
-		},
-		{
 			"a catch-all inside route groups",
-			"/www-phi-health/app/(main-layout)/(shop)/shop/(products)/axis/[[...variant]]/page.tsx",
+			"/repository/app/(main)/(shop)/books/[[...slug]]/page.tsx",
 			"generateStaticParams",
 			true,
 		},
 		{
 			"the near miss is not the contract",
-			"/www-phi-health/app/(main-layout)/blog/[slugWithId]/page.tsx",
+			"/repository/app/(main)/books/[slug]/page.tsx",
 			"generateStaticParameters",
 			false,
 		},

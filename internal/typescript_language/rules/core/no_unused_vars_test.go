@@ -872,14 +872,13 @@ func TestNoUnusedVariablesJudgesOverrideParametersAsTypeScriptEslintDoes(test *t
 		source string
 		want   []string
 	}{
-		// DailyMetricsScheduledExecutable.ts:47 and SystemLogReportScheduledExecutable.ts:74.
 		{
 			"an override's unused only parameter",
 			base +
 				"export class Child extends Base {\n    override shouldRun(_previousRun: number | null): boolean { return true; }\n}\n",
 			[]string{"_previousRun"},
 		},
-		// FakeStripePaymentProcessor.ts:122: the defaulted _options reports and shields _appliedDiscount.
+		// The defaulted _options reports and shields _appliedDiscount.
 		{
 			"an override's trailing defaulted parameter",
 			base +

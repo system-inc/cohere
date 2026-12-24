@@ -696,7 +696,7 @@ func TestPreserveManualMemoizationWhereTheInlinedIdsCanOverlap(test *testing.T) 
 		reported bool
 	}{
 		{
-			name:     "a `||` default feeding a second `||`, then an allocation, as www's StackIngredients",
+			name:     "a `||` default feeding a second `||`, then an allocation",
 			reported: false,
 			source: `import React from 'react';
 declare const Day: { title: string }[];

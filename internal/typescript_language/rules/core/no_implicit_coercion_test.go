@@ -950,7 +950,7 @@ func TestNoImplicitCoercionIsSilentWhenNothingIsCoerced(test *testing.T) {
 		{name: "double not on a boolean", sourceText: "const b = !!flag;"},
 		{name: "double not on a boolean literal union", sourceText: "const b = !!yes;"},
 		{
-			name:       "DialogRoot.tsx:175, double not on a boolean expression",
+			name:       "double not on a boolean expression",
 			sourceText: "const b = loose ?? !!(\n\ttext === undefined &&\n\tflag === undefined &&\n\t!flag\n);",
 		},
 

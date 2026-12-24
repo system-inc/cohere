@@ -150,7 +150,7 @@ func parseModuleSpecifier(test *testing.T, source string) (*ast.SourceFile, *ast
 // TestReportNodeAnchorsOnTheTokenNotItsComment is the fifth symptom of one root cause, and the one
 // that makes a finding unsuppressable.
 //
-// The case is real, from modules/mcp/McpApi.ts in the tree this tool gates:
+// A destructuring with a directive above one of its names has it:
 //
 //	const {
 //	    method,

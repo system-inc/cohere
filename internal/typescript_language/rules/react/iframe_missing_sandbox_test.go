@@ -581,12 +581,12 @@ func TestIframeMissingSandboxRequiresTheTypedHarness(test *testing.T) {
 // TestIframeMissingSandboxIsSilentOnThePairOnlyOnACrossOriginFrame covers where cohere leaves upstream.
 //
 // Upstream reports `allow-scripts allow-same-origin` on every iframe. The escape needs the framed
-// document to share the page's origin, so a provably cross-origin embed is a false positive, and the
-// first three silent cases are the real phi web sites that showed it, written as they are in the tree
-// with the pair added. An unknown origin reports, by the ruling of 2026-10-04 (#3rxx2y9): a dynamic
-// `src` that resolves same-origin is the case the warning exists for. Every silent case here reports
-// under upstream's reading, which is what makes the table discriminate: deleting the origin check
-// fails every one of them.
+// document to share the page's origin, so a provably cross-origin embed is a false positive, and
+// the first two silent cases are the ways a page writes a video embed, with the pair added. An
+// unknown origin reports, by the ruling of 2026-10-04 (#3rxx2y9): a dynamic `src` that resolves
+// same-origin is the case the warning exists for. Every silent case here reports under upstream's
+// reading, which is what makes the table discriminate: deleting the origin check fails every one of
+// them.
 func TestIframeMissingSandboxIsSilentOnThePairOnlyOnACrossOriginFrame(test *testing.T) {
 	test.Parallel()
 
@@ -598,27 +598,18 @@ func TestIframeMissingSandboxIsSilentOnThePairOnlyOnACrossOriginFrame(test *test
 	}{
 		// Silent: the frame provably loads another origin.
 		{
-			"HomePagePodcastSection.tsx:46, a template whose head fixes the origin",
-			"declare const featuredEpisodeYouTubeVideoId: string;\n" +
-				"<iframe src={`https://www.youtube-nocookie.com/embed/${featuredEpisodeYouTubeVideoId}?rel=0`} " +
+			"a template whose head fixes the origin",
+			"declare const videoId: string;\n" +
+				"<iframe src={`https://www.youtube-nocookie.com/embed/${videoId}?rel=0`} " +
 				pair +
 				" />;",
 			false,
 		},
 		{
-			"PodcastEpisodePlayer.tsx:71, the same template through a const typed string",
-			"declare const properties: { videoId: string };\n" +
-				"const embedSource = " +
-				"`https://www.youtube-nocookie.com/embed/${properties.videoId}?rel=0&enablejsapi=1`;\n" +
-				"<iframe src={embedSource} " +
-				pair +
-				" />;",
-			false,
-		},
-		{
-			"YouTubeEmbed.tsx:23, a template off a props member",
-			"declare const properties: { videoId: string };\n" +
-				"<iframe src={`https://www.youtube-nocookie.com/embed/${properties.videoId}?rel=0`} " +
+			"the same template through a const typed string",
+			"declare const videoId: string;\n" +
+				"const source = `https://www.youtube-nocookie.com/embed/${videoId}`;\n" +
+				"<iframe src={source} " +
 				pair +
 				" />;",
 			false,

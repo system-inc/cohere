@@ -323,9 +323,9 @@ func TestNoUselessAssignmentConditionalWritesDoNotKill(test *testing.T) {
 		wantCount  int
 	}{
 		{
-			// The exact shape from ColorConverter.ts, which the inverted implementation reported at
-			// the initializer. Both arms write, but neither is guaranteed, so the initializer is
-			// live on the path where the chain falls through.
+			// The shape of a color conversion, which an inverted implementation reports at the
+			// initializer. Both arms write, but neither is guaranteed, so the initializer is live
+			// on the path where the chain falls through.
 			name:       "an if/else-if chain with no final else keeps the initializer live",
 			sourceText: "function f(sector: number, chroma: number, mid: number) {\n\tlet red = 0;\n\tif (sector < 1) { red = chroma; }\n\telse if (sector < 2) { red = mid; }\n\treturn red;\n}",
 			wantCount:  0,

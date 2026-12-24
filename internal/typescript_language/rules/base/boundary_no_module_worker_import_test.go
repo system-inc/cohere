@@ -177,10 +177,10 @@ func TestBoundaryNoModuleWorkerImportLeavesTestMaterial(test *testing.T) {
 func TestBoundaryNoModuleWorkerImportJudgesAFileDirectlyInTheModulesFolder(test *testing.T) {
 	test.Parallel()
 	files := moduleWorkerFiles("export const nothing = 0;\n", map[string]string{
-		"source/modules/PhiModuleKeys.ts": "import { ApiWorker } from '@project/workers/api/ApiWorker';\n" +
+		"source/modules/ModuleKeys.ts": "import { ApiWorker } from '@project/workers/api/ApiWorker';\n" +
 			"export const worker = ApiWorker;\n",
 	})
-	rule_testing.ExpectFindings(test, moduleWorkerRun(test, files, "source/modules/PhiModuleKeys.ts", "workers"),
+	rule_testing.ExpectFindings(test, moduleWorkerRun(test, files, "source/modules/ModuleKeys.ts", "workers"),
 		"moduleImportsWorker")
 }
 

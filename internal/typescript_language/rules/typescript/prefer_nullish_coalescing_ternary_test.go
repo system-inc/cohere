@@ -222,29 +222,27 @@ var preferNullishCoalescingCompiledRows = []struct {
     return <span>{label}</span>;
 }
 `, true},
-	{"an async callback inside a component, as SecretRow", `import React from 'react';
-declare function reveal(): Promise<string | null>;
-export function SecretRow(properties: { revealed: string | null }) {
-    const onCopy = React.useCallback(async function() {
-        let value: string | null = properties.revealed;
-        if(value === null) {
-            value = await reveal();
-        }
-        return value;
-    }, [properties.revealed]);
-    return <button onClick={onCopy}>copy</button>;
+	{"an async callback inside a component", `import React from 'react';
+declare function loadTitle(): Promise<string | null>;
+export function BookTitle(properties: { title: string | null }) {
+    const onOpen = React.useCallback(async function() {
+        let title: string | null = properties.title;
+        if(title === null) title = await loadTitle();
+        return title;
+    }, [properties.title]);
+    return <button onClick={onOpen}>Open</button>;
 }
 `, true},
-	{"an effect callback inside a provider, as WebSocketViaSharedWorkerProviderInternal", `import React from 'react';
-declare function createMonitor(): object;
-export function WebSocketProviderInternal(properties: { children: React.ReactNode }) {
-    const monitorReference: { current: object | null } = React.useRef(null);
+	{"an effect callback inside a component", `import React from 'react';
+declare function createPrinter(): object;
+export function PrinterStatus() {
+    const printerReference: { current: object | null } = React.useRef(null);
     React.useEffect(function() {
-        if(monitorReference.current === null) {
-            monitorReference.current = createMonitor();
+        if(printerReference.current === null) {
+            printerReference.current = createPrinter();
         }
     }, []);
-    return <>{properties.children}</>;
+    return <p>Ready</p>;
 }
 `, true},
 	{"a hook body", `import React from 'react';
@@ -362,11 +360,10 @@ export const Badge = memo(function(properties: { label: string | null }) {
 // TestPreferNullishCoalescingIfIsSilentInsideReactCompiledFunctions covers the `reactCompiler` option,
 // which is ours rather than upstream's, on the if-statement check it gates.
 //
-// The rows are shared verbatim with the tests of Nexus's ESLint plugin, whose wrapper draws the same
-// line in ESLint, so one table proves the ruling in both languages (#cn8sthd). Three are the sites the
-// waves rewrote to `??=`, each of which lost its compilation to the rewrite, in their long form:
-// SecretRow, WebSocketViaSharedWorkerProviderInternal and ChatReasoningAndTools' component body. The
-// rest pin where the compiled region ends, from the measurements recorded in the react shelf's
+// Nexus's ESLint plugin, whose wrapper draws the same line in ESLint, is tested with the same cases, so
+// the ruling holds in both languages (#cn8sthd). The first three are the places a rewrite to `??=` loses
+// a component its compilation, in their long form: its body, an async callback and an effect callback.
+// The rest pin where the compiled region ends, from the measurements recorded in the react shelf's
 // compiled.go: a bare block, an outer function whose name claims nothing, a call wrapper, a non-ASCII
 // capital, primitive props, a second parameter that is not a ref, and JSX only inside a closure.
 //

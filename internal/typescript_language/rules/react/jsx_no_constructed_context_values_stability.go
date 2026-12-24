@@ -18,8 +18,7 @@ import (
 //	return <Ctx.Provider value={value}>...
 //
 // is clean upstream while the memo recomputes on every render and every consumer re-renders exactly
-// as if the wrapper were not there. That is the shape the review found at DialogRoot, DrawerRoot,
-// TableRoot and Field: wrapping the value, which is upstream's own remedy, would have done nothing.
+// as if the wrapper were not there: wrapping the value, which is upstream's own remedy, does nothing.
 //
 // The judgment is one-sided on purpose. A dependency is reported only when the code proves it can be
 // a new identity on a render: it is built by an object, array, function, class, `new`, JSX or

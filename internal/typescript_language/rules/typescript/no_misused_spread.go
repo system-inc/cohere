@@ -38,16 +38,15 @@ type NoMisusedSpreadOptions struct {
 //
 // Upstream also reports a string spread into an array or a call (`noStringSpread`), because spread
 // yields Unicode code points and so splits a family emoji or a combining sequence that a reader
-// sees as one glyph, and it asks for `Intl.Segmenter`. Cohere drops that branch on purpose.
-// Whether a string should be walked by code point or by grapheme is
-// intent the rule cannot see, and spread is the correct code-point iteration (it is what
-// `.split("")`, which the upstream message lumps it with, gets wrong). Every string spread ahra
-// had wanted code points on purpose, and upstream's only repair, `Array.from(text)`, is the same
-// iteration under another name, which launders the finding rather than fixing anything. A finding
-// whose fix is a synonym is a false positive. That arm was the rule's only interest in a spread
-// element, so the rule now listens to object spreads and JSX spread attributes alone, and the
-// divergence is recorded in no_misused_spread.md and as gate-side entries in the differential's
-// acknowledged list.
+// sees as one glyph, and it asks for `Intl.Segmenter`. Cohere drops that branch on purpose. Whether
+// a string should be walked by code point or by grapheme is intent the rule cannot see, and spread
+// is the correct code-point iteration (it is what `.split("")`, which the upstream message lumps it
+// with, gets wrong). Its ordinary uses want code points on purpose, and upstream's only repair,
+// `Array.from(text)`, is the same iteration under another name, which launders the finding rather
+// than fixing anything. A finding whose fix is a synonym is a false positive. That arm was the
+// rule's only interest in a spread element, so the rule now listens to object spreads and JSX
+// spread attributes alone, and the divergence is recorded in no_misused_spread.md and as gate-side
+// entries in the differential's acknowledged list.
 //
 // # The object cascade
 //

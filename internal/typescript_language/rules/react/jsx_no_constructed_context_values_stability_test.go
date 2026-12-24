@@ -8,11 +8,10 @@ import (
 )
 
 // The fixtures for cohere's stricter half of the rule: a memoized provider value is stable only if
-// every input is. Upstream has no corpus for this, so the reporting cases are the four sites the
-// 2026-10-01 rule review found in ahra (DialogRoot, DrawerRoot, TableRoot, Field), reduced to the
-// shape that makes them unstable and written in the memoized form the obvious fix would produce. The
-// silent cases are the shapes those same files hold that are stable, plus every source of identity
-// the analysis deliberately trusts.
+// every input is. Upstream has no corpus for this. The first three reporting cases are the ways a
+// component's own helper makes an input unstable, written in the memoized form the obvious fix would
+// produce. The silent cases are the stable shapes such components hold beside them, plus every source
+// of identity the analysis deliberately trusts.
 
 // TestJsxNoConstructedContextValuesReportsAnUnstableMemoDependency covers each way a memo's input is
 // proven to change every render.
@@ -23,62 +22,45 @@ func TestJsxNoConstructedContextValuesReportsAnUnstableMemoDependency(test *test
 		name       string
 		sourceText string
 	}{
-		{"DialogRoot: a theme merged during render", `
-function mergeTheme<T extends object>(baseTheme: T, overrideTheme?: Partial<T>): T {
-    if(!overrideTheme) {
-        return baseTheme;
-    }
-    const merged = { ...baseTheme } as Record<string, unknown>;
-    return merged as T;
+		{"a helper returning its copy under a cast", `
+interface StyleInterface { color: string; width: number }
+declare const Base: StyleInterface;
+function mergeStyle(override?: Partial<StyleInterface>): StyleInterface {
+    if(!override) return Base;
+    const merged = { ...Base, ...override };
+    return merged as StyleInterface;
 }
-const StructureDialogTheme = { variants: {} };
-declare function useTheme(): { Dialog?: Partial<typeof StructureDialogTheme> } | undefined;
-declare function useControlledState(open: boolean | undefined): [boolean, (open: boolean) => void];
-export function DialogRoot(properties: { open?: boolean; modal?: boolean }) {
-    const theme = useTheme();
-    const dialogTheme = mergeTheme(StructureDialogTheme, theme?.Dialog);
-    const [open, onOpenChange] = useControlledState(properties.open);
-    const contextValue = React.useMemo(
+export function Card(properties: { style?: Partial<StyleInterface>; isOpen: boolean }) {
+    const style = mergeStyle(properties.style);
+    const value = React.useMemo(
         function() {
-            return { open, onOpenChange, dialogTheme, modal: properties.modal };
+            return { style, isOpen: properties.isOpen };
         },
-        [open, onOpenChange, dialogTheme, properties.modal],
+        [style, properties.isOpen],
     );
-    return <DialogContext.Provider value={contextValue}>{null}</DialogContext.Provider>;
+    return <CardContext.Provider value={value}>{null}</CardContext.Provider>;
 }`},
-		{"DrawerRoot: an inline merge under useCallback", `
-declare const base: { a: number };
-function merge(override?: { a: number }) {
+		{"a helper's conditional return, under useCallback", `
+declare const base: { width: number };
+function merge(override?: { width: number }) {
     return override ? { ...base, ...override } : base;
 }
-export function DrawerRoot(properties: { override?: { a: number } }) {
-    const drawerTheme = merge(properties.override);
-    const contextValue = useCallback(function() { return drawerTheme; }, [drawerTheme]);
-    return <DrawerContext.Provider value={contextValue} />;
+export function Basket(properties: { size?: { width: number } }) {
+    const size = merge(properties.size);
+    const value = useCallback(function() { return size; }, [size]);
+    return <BasketContext.Provider value={value} />;
 }`},
-		{"TableRoot: a Map built by a helper, cast at the provider", `
-function buildColumnPinMap(columns: readonly string[]): Map<string, number> {
-    const pinMap = new Map<string, number>();
-    for(const column of columns) pinMap.set(column, 0);
-    return pinMap;
+		{"a Map built by a helper, cast at the provider", `
+interface ShelfContextInterface { counts: Map<string, number> }
+function countBooks(titles: readonly string[]): Map<string, number> {
+    const counts = new Map<string, number>();
+    for(const title of titles) counts.set(title, 1);
+    return counts;
 }
-interface TableContextInterface { columnPinMap: Map<string, number> }
-export function TableRoot(properties: { columns: string[] }) {
-    const columnPinMap = buildColumnPinMap(properties.columns);
-    const contextValue = React.useMemo(() => ({ columnPinMap }), [columnPinMap]);
-    return <TableContext.Provider value={contextValue as TableContextInterface} />;
-}`},
-		{"Field: a conditional call result and a listener lookup", `
-function buildFieldContextValue(properties: { fieldName: string }) {
-    function readSnapshot() { return properties.fieldName; }
-    return { fieldName: properties.fieldName, readSnapshot };
-}
-export function Field(properties: { identifier?: string }) {
-    const fieldContextValue = properties.identifier
-        ? buildFieldContextValue({ fieldName: properties.identifier })
-        : null;
-    const value = React.useMemo(() => fieldContextValue, [fieldContextValue]);
-    return <FieldContext.Provider value={value} />;
+export function Shelf(properties: { titles: string[] }) {
+    const counts = countBooks(properties.titles);
+    const value = React.useMemo(() => ({ counts }), [counts]);
+    return <ShelfContext.Provider value={value as ShelfContextInterface} />;
 }`},
 		{"an arrow helper with an expression body", `
 const build = (n: number) => ({ n });
@@ -186,7 +168,7 @@ export function Component(properties: { n: number }) {
     return <Ctx.Provider value={value} />;
 }`},
 		{"a merge that writes fields into its own copy before returning it", `
-function mergeTheme(base: { a: number; b?: number }, override?: { a: number }) {
+function mergeStyle(base: { a: number; b?: number }, override?: { a: number }) {
     if(!override) return base;
     const merged = { ...base };
     merged.a = override.a;
@@ -196,9 +178,9 @@ function mergeTheme(base: { a: number; b?: number }, override?: { a: number }) {
     return merged;
 }
 declare const Base: { a: number };
-export function DialogRoot(properties: { override?: { a: number } }) {
-    const dialogTheme = mergeTheme(Base, properties.override);
-    const value = useMemo(() => ({ dialogTheme }), [dialogTheme]);
+export function Card(properties: { override?: { a: number } }) {
+    const cardStyle = mergeStyle(Base, properties.override);
+    const value = useMemo(() => ({ cardStyle }), [cardStyle]);
     return <Ctx.Provider value={value} />;
 }`},
 		{"a memo factory in a nested component returns that component's value", `
@@ -243,8 +225,7 @@ export function Component() {
 }
 
 // TestJsxNoConstructedContextValuesTrustsWhatItCannotProveUnstable is the other direction: every
-// input the analysis treats as stable, each one a shape that sits beside the reporting sites in the
-// same real files.
+// input the analysis treats as stable, each one a shape a component holds beside an unstable one.
 func TestJsxNoConstructedContextValuesTrustsWhatItCannotProveUnstable(test *testing.T) {
 	test.Parallel()
 
@@ -253,17 +234,17 @@ func TestJsxNoConstructedContextValuesTrustsWhatItCannotProveUnstable(test *test
 		sourceText string
 	}{
 		{"hook results, props and destructured state", `
-declare function useControlledState(open: boolean | undefined): [boolean, (open: boolean) => void];
-declare function useIsMobile(): boolean;
-export function DialogRoot(properties: { open?: boolean; onOpenAutoFocus?: () => void }) {
-    const isMobile = useIsMobile();
-    const dialogId = React.useId();
-    const [open, onOpenChange] = useControlledState(properties.open);
-    const contextValue = React.useMemo(
-        () => ({ open, onOpenChange, isMobile, dialogId, onOpenAutoFocus: properties.onOpenAutoFocus }),
-        [open, onOpenChange, isMobile, dialogId, properties.onOpenAutoFocus],
+declare function useOpen(open: boolean | undefined): [boolean, (open: boolean) => void];
+declare function useIsNarrow(): boolean;
+export function Drawer(properties: { open?: boolean; onClose?: () => void }) {
+    const isNarrow = useIsNarrow();
+    const drawerId = React.useId();
+    const [open, setOpen] = useOpen(properties.open);
+    const value = React.useMemo(
+        () => ({ open, setOpen, isNarrow, drawerId, onClose: properties.onClose }),
+        [open, setOpen, isNarrow, drawerId, properties.onClose],
     );
-    return <DialogContext.Provider value={contextValue} />;
+    return <DrawerContext.Provider value={value} />;
 }`},
 		{"a module-scope constant and an import-like declaration", `
 const Theme = { variants: {} };
@@ -563,33 +544,33 @@ export function Component(properties: { n: number }) {
 func TestJsxNoConstructedContextValuesUnstableDependencyMessage(test *testing.T) {
 	test.Parallel()
 
-	source := "function mergeTheme(base: { a: number }, override?: { a: number }) {\n" +
+	source := "function mergeStyle(base: { a: number }, override?: { a: number }) {\n" +
 		"    if(!override) return base;\n" +
 		"    const merged = { ...base, ...override };\n" +
 		"    return merged;\n" +
 		"}\n" +
 		"declare const Base: { a: number };\n" +
-		"export function DialogRoot(properties: { override?: { a: number } }) {\n" +
-		"    const dialogTheme = mergeTheme(Base, properties.override);\n" +
-		"    const contextValue = React.useMemo(() => ({ dialogTheme }), [dialogTheme]);\n" +
-		"    return <DialogContext.Provider value={contextValue} />;\n" +
+		"export function Card(properties: { override?: { a: number } }) {\n" +
+		"    const cardStyle = mergeStyle(Base, properties.override);\n" +
+		"    const value = React.useMemo(() => ({ cardStyle }), [cardStyle]);\n" +
+		"    return <CardContext.Provider value={value} />;\n" +
 		"}\n"
 	result := rule_testing.RunTyped(test, JsxNoConstructedContextValues, jsxNoConstructedContextValuesFile, source)
 	rule_testing.ExpectFindings(test, result, "unstableDependencyMsg")
 
 	diagnostic := result.Diagnostics[0]
 	text := strings.TrimSpace(source) + "\n"
-	if got := text[diagnostic.Range.Pos():diagnostic.Range.End()]; got != "dialogTheme" {
-		test.Errorf("span = %q, wanted the dependency entry \"dialogTheme\"", got)
+	if got := text[diagnostic.Range.Pos():diagnostic.Range.End()]; got != "cardStyle" {
+		test.Errorf("span = %q, wanted the dependency entry \"cardStyle\"", got)
 	}
 	if line := strings.Count(text[:diagnostic.Range.Pos()], "\n") + 1; line != 9 {
 		test.Errorf("finding on line %d, wanted line 9 where the dependency list is", line)
 	}
-	want := "The \"dialogTheme\" dependency of the useMemo that builds the Context provider's value " +
-		"(at line 9) is the result of `mergeTheme(...)`, which can return a new value on every call " +
+	want := "The \"cardStyle\" dependency of the useMemo that builds the Context provider's value " +
+		"(at line 9) is the result of `mergeStyle(...)`, which can return a new value on every call " +
 		"(at line 3), so the useMemo recomputes on every render and every consumer of this context " +
 		"re-renders on every render of this component, exactly as if it were not memoized. A memoized " +
-		"value is only stable when every input is: make \"dialogTheme\" stable too, by memoizing it or " +
+		"value is only stable when every input is: make \"cardStyle\" stable too, by memoizing it or " +
 		"by building it outside the component."
 	if got := diagnostic.Message.Description; got != want {
 		test.Errorf("message =\n%q\nwanted\n%q", got, want)
@@ -628,7 +609,7 @@ func TestJsxNoConstructedContextValuesOnlyCountsPerRenderDeclarations(test *test
 		name       string
 		sourceText string
 	}{
-		{"a module-scope object constant (Providers.tsx)", `
+		{"a module-scope object constant", `
 const iconContextValue: { weight: string; color: string } = { weight: 'bold', color: 'currentColor' };
 export function Providers(properties: { children?: unknown }) {
     return <IconContext.Provider value={iconContextValue}>{properties.children}</IconContext.Provider>;

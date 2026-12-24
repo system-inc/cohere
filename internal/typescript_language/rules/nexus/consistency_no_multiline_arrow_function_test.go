@@ -123,8 +123,8 @@ func TestConsistencyNoMultilineArrowFunctionReportsEachArrowOnce(test *testing.T
 }
 
 // The fix, as fix vectors. Every expected output below was produced by the installed TypeScript
-// original (driven through ESLint's `verifyAndFix`) and is byte-identical to it, except where a
-// case says otherwise.
+// original (driven through ESLint's `verifyAndFix`) and is byte-identical to it, or is cut down from
+// one that was, except where a case says otherwise.
 func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 	test.Parallel()
 

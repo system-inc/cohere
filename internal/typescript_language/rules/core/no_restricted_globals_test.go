@@ -543,8 +543,8 @@ func TestNoRestrictedGlobalsJudgesOnlyValueReferences(test *testing.T) {
 		ids          []string
 	}{
 		{
-			"WisdomGateItems.ts:304 before #war4qsy, a bare status",
-			"declare const intent: { task: { routedTo: string | null } };\nexport const text = `${status.toLowerCase()}${intent.task.routedTo ? ` · @${intent.task.routedTo}` : ''}`;\n",
+			"a bare status read in a template",
+			"export const text = `Order ${status.toLowerCase()}`;\n",
 			[]string{"defaultMessage"},
 		},
 		{"a component tag reads its binding", "export const Shown = () => <Option />;\n", []string{"defaultMessage"}},

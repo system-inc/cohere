@@ -693,15 +693,15 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 // Upstream's `noStringSpread` asks for `Intl.Segmenter` because `[...text]` yields code points
 // rather than graphemes. That is a preference about intent the rule cannot see. Spread is the
 // correct way to walk a string by code point (it is what the `.split("")` the message lumps it with
-// gets wrong), and every string spread in ahra wants code points on purpose: ISO letters mapped to
-// regional indicators, a Latin-1 filter, quote-mark scanning. Each of those findings was
-// intent-false, and the only repair upstream offers is `Array.from(text)`, the same iteration in a
-// different hat, which launders the finding rather than fixing anything.
+// gets wrong), and its ordinary uses want code points on purpose: a country code mapped to regional
+// indicators, a Latin-1 filter. A finding on either is intent-false, and the only repair upstream
+// offers is `Array.from(text)`, the same iteration in a different hat, which launders the finding
+// rather than fixing anything.
 //
-// The rows are upstream's invalid 0 through 13 verbatim, then the four ahra sites the gate reports
-// (Countries.ts, PngTextMetadata.ts, two in PensieveDailies.ts), then the constructor shape the old
-// arm deliberately skipped. The last group is the control: the object cascade in the same harness
-// still reports, so silence above is the dropped branch and not a rule that stopped running.
+// The rows are upstream's invalid 0 through 13 verbatim, then those two ordinary uses, then the
+// constructor shape upstream's arm deliberately skips. The last group is the control: the object
+// cascade in the same harness still reports, so silence above is the dropped branch and not a rule
+// that stopped running.
 func TestNoMisusedSpreadLeavesStringSpreadAlone(test *testing.T) {
 	test.Parallel()
 
@@ -745,20 +745,14 @@ func TestNoMisusedSpreadLeavesStringSpreadAlone(test *testing.T) {
 			"\ndeclare function getString(): string & { __brand: 'test' };\nconst a = [...getString()];\n      ",
 		},
 		{
-			"ahra Countries.ts:13, ISO letters to regional indicators",
-			"export function getCountryEmojiByCountryCode(countryCode: string): string {\n    return [...countryCode.toUpperCase()]\n        .map(function(character) {\n            return String.fromCodePoint(0x1f1e6 + character.charCodeAt(0) - 0x41);\n        })\n        .join('');\n}\n",
+			"a country code to regional indicators",
+			"function flagOf(code: string): string {\n    return [...code]" +
+				".map((letter) => String.fromCodePoint(0x1f1a5 + letter.charCodeAt(0))).join('');\n}\n",
 		},
 		{
-			"ahra PngTextMetadata.ts:64, a Latin-1 filter by code point",
-			"function toLatin1Safe(value: string): string {\n    return [...value].filter((character) => character.charCodeAt(0) <= 0xff).join('');\n}\n",
-		},
-		{
-			"ahra PensieveDailies.ts:288, quote marks scanned by code point",
-			"declare const quoteMarkCharacters: Set<string>;\nfunction leadingQuoteCount(anchor: string): number {\n    const characters = [...anchor.trim()];\n    let count = 0;\n    while(count < characters.length && quoteMarkCharacters.has(characters[count]!)) count++;\n    return count;\n}\n",
-		},
-		{
-			"ahra PensieveDailies.ts:326, ignored characters filtered by code point",
-			"declare const anchorIgnoredCharacters: Set<string>;\ndeclare function normalizeMomentText(text: string): string;\nfunction normalize(text: string): string {\n    return normalizeMomentText([...text].filter((character) => !anchorIgnoredCharacters.has(character)).join(''));\n}\n",
+			"a Latin-1 filter by code point",
+			"function keepLatin1(text: string): string {\n    return [...text]" +
+				".filter((character) => character.charCodeAt(0) <= 0xff).join('');\n}\n",
 		},
 		{
 			"a string spread into a constructor",

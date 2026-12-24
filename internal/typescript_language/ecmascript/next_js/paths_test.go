@@ -113,7 +113,7 @@ func TestOurOwnPagesConventionIsNotADocument(test *testing.T) {
 	for _, filePath := range []string{
 		"libraries/structure/source/modules/account/pages/AccountPage.tsx",
 		"libraries/structure/source/modules/account/pages/index.tsx",
-		"modules/finance/pages/FinanceOverviewPage.tsx",
+		"modules/loans/pages/LoansOverviewPage.tsx",
 	} {
 		if IsDocumentFile(filePath) {
 			test.Fatalf("%q is our own pages convention and must not read as a Next document", filePath)

@@ -7,7 +7,7 @@ import Foundation
  the folder's own casing and underscores: `Utils` becomes `Utilities`, `_util` becomes `_utilities`.
 
  The abbreviation is the smaller half of the problem. A folder named for nothing in particular collects
- everything, and "utilities" is not meaningfully better at that, but the spelling is what the kingdom
+ everything, and "utilities" is not meaningfully better at that, but the spelling is what we
  settled on and one spelling searched is worth two spellings guessed. The Swift form of our TypeScript
  `nexus/consistency-no-utils-folder`, with its two messages carried over.
 
