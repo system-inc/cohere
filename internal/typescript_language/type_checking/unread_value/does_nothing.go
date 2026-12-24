@@ -1,20 +1,30 @@
-package core
+package unread_value
 
 import "github.com/microsoft/TypeScript/tsc/shim/ast"
 
-// unusedExpressionVerdict answers whether one expression's value goes unused.
-type unusedExpressionVerdict struct {
-	options NoUnusedExpressionsOptions
+// Tolerance is the forms `no-unused-expressions` may be told to let stand alone. The zero value lets none.
+type Tolerance struct {
+	// ShortCircuit lets `a && b()` stand, where the right operand has an effect.
+	ShortCircuit bool
+
+	// Ternary lets `a ? b() : c()` stand, where both branches have an effect.
+	Ternary bool
+
+	// TaggedTemplates lets a tagged template stand, whose tag is a call.
+	TaggedTemplates bool
+
+	// Jsx lets `<div />` stand.
+	Jsx bool
 }
 
-// isDisallowed is upstream's `Checker.isDisallowed`, which reads inverted from its name: it answers
-// true for the forms that have *no* effect and are therefore not allowed to stand alone.
+// DoesNothing answers whether an expression standing alone has no effect, so its value is computed and thrown away. It
+// is the judgment of `no-unused-expressions`, and of a function's short body that nobody reads.
 //
-// Upstream's default arm is "allowed", so an unrecognised node is left alone rather than reported.
+// Upstream's default arm is "has an effect", so an unrecognised node is left alone rather than reported.
 // That default is load-bearing and is reproduced by the closing `return false` rather than by
 // enumerating every used form: a node kind this port has never seen should go unreported, not
 // reported on a guess.
-func (verdict unusedExpressionVerdict) isDisallowed(expression *ast.Node) bool {
+func DoesNothing(expression *ast.Node, tolerance Tolerance) bool {
 	switch expression.Kind {
 	// Values with no effect at all. Every one of these is oxc's always-disallowed list, minus the
 	// forms TypeScript spells with a different node.
@@ -82,8 +92,8 @@ func (verdict unusedExpressionVerdict) isDisallowed(expression *ast.Node) bool {
 		case ast.IsAssignmentOperator(operator):
 			return false
 		case ast.IsLogicalOrCoalescingBinaryOperator(operator):
-			if verdict.options.AllowShortCircuit {
-				return verdict.isDisallowed(binary.Right)
+			if tolerance.ShortCircuit {
+				return DoesNothing(binary.Right, tolerance)
 			}
 			return true
 		// A sequence and an arithmetic comparison are both always disallowed upstream, by separate
@@ -93,17 +103,17 @@ func (verdict unusedExpressionVerdict) isDisallowed(expression *ast.Node) bool {
 		}
 
 	case ast.KindConditionalExpression:
-		if verdict.options.AllowTernary {
+		if tolerance.Ternary {
 			conditional := expression.AsConditionalExpression()
-			return verdict.isDisallowed(conditional.WhenTrue) || verdict.isDisallowed(conditional.WhenFalse)
+			return DoesNothing(conditional.WhenTrue, tolerance) || DoesNothing(conditional.WhenFalse, tolerance)
 		}
 		return true
 
 	case ast.KindTaggedTemplateExpression:
-		return !verdict.options.AllowTaggedTemplates
+		return !tolerance.TaggedTemplates
 
 	case ast.KindJsxElement, ast.KindJsxSelfClosingElement, ast.KindJsxFragment:
-		return verdict.options.EnforceForJsx
+		return !tolerance.Jsx
 
 	// The wrappers that carry no runtime meaning: parentheses and the type-only assertions. Each
 	// hands the question to what it wraps, which is why `(a())` stays silent while `(a)` reports.
@@ -112,7 +122,7 @@ func (verdict unusedExpressionVerdict) isDisallowed(expression *ast.Node) bool {
 		ast.KindTypeAssertionExpression,
 		ast.KindNonNullExpression,
 		ast.KindExpressionWithTypeArguments:
-		return verdict.isDisallowed(expression.Expression())
+		return DoesNothing(expression.Expression(), tolerance)
 	}
 
 	return false

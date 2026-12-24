@@ -2,9 +2,8 @@ package nexus
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/unread_value"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -51,7 +50,8 @@ func correctnessNoDiscardedPureResultMessage() rule.Message {
 //  1. An expression statement whose expression (parentheses looked through) is a call of a member
 //     access, optional or not: `receiver.method(...)` or `receiver?.method(...)`.
 //  2. The member's symbol has every declaration in the default library, on the `String`, `Array` or
-//     `ReadonlyArray` interface, and the method is in that interface's set below. A union receiver
+//     `ReadonlyArray` interface, and the method is in that interface's set (unread_value.IsPureLibraryCall, which
+//     `strict-void-return` asks too of a callback nobody reads, `(name) => name.trim()`). A union receiver
 //     (`string | string[]`) qualifies only when every member it merges qualifies. A class or
 //     interface of the project's own with a `trim` method is never read.
 //  3. No argument is a function, by type: `text.replace(pattern, (match) => { ... })` is the idiom
@@ -97,101 +97,11 @@ var CorrectnessNoDiscardedPureResult = rule.Rule[rule.NoOptions]{
 		}
 		return rule.Listeners{
 			ast.KindExpressionStatement: func(node *ast.Node) {
-				correctnessNoDiscardedPureResultCheck(ruleContext, node)
+				if unread_value.IsPureLibraryCall(ruleContext, ruleContext.Program, node.Expression()) {
+					ruleContext.ReportNode(ast.SkipParentheses(node.Expression()),
+						correctnessNoDiscardedPureResultMessage())
+				}
 			},
 		}
 	},
-}
-
-var correctnessNoDiscardedPureResultStringMethods = map[string]bool{
-	"at": true, "charAt": true, "charCodeAt": true, "codePointAt": true, "concat": true, "endsWith": true,
-	"includes": true, "indexOf": true, "isWellFormed": true, "lastIndexOf": true, "match": true,
-	"matchAll": true, "padEnd": true, "padStart": true, "replace": true, "replaceAll": true, "search": true,
-	"slice": true, "split": true, "startsWith": true, "substr": true, "substring": true,
-	"toLocaleLowerCase": true, "toLocaleUpperCase": true, "toLowerCase": true, "toString": true,
-	"toUpperCase": true, "toWellFormed": true, "trim": true, "trimEnd": true, "trimLeft": true,
-	"trimRight": true, "trimStart": true, "valueOf": true,
-}
-
-var correctnessNoDiscardedPureResultArrayMethods = map[string]bool{
-	"at": true, "concat": true, "entries": true, "flat": true, "includes": true, "indexOf": true, "join": true,
-	"keys": true, "lastIndexOf": true, "slice": true, "toReversed": true, "toSorted": true, "toSpliced": true,
-	"values": true, "with": true,
-}
-
-// correctnessNoDiscardedPureResultMethods are the side-effect-free methods by the default library
-// interface that declares them.
-var correctnessNoDiscardedPureResultMethods = map[string]map[string]bool{
-	"String":        correctnessNoDiscardedPureResultStringMethods,
-	"Array":         correctnessNoDiscardedPureResultArrayMethods,
-	"ReadonlyArray": correctnessNoDiscardedPureResultArrayMethods,
-}
-
-func correctnessNoDiscardedPureResultCheck(ruleContext rule.Context, statement *ast.Node) {
-	call := ast.SkipParentheses(statement.AsExpressionStatement().Expression)
-	if call.Kind != ast.KindCallExpression {
-		return
-	}
-	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
-	if callee.Kind != ast.KindPropertyAccessExpression {
-		return
-	}
-	name := callee.AsPropertyAccessExpression().Name()
-	if name.Kind != ast.KindIdentifier || !correctnessNoDiscardedPureResultIsPure(ruleContext, name) {
-		return
-	}
-	if arguments := call.AsCallExpression().Arguments; arguments != nil {
-		for _, argument := range arguments.Nodes {
-			if correctnessNoDiscardedPureResultIsCallable(ruleContext, argument) {
-				return
-			}
-		}
-	}
-	ruleContext.ReportNode(call, correctnessNoDiscardedPureResultMessage())
-}
-
-// correctnessNoDiscardedPureResultIsPure says whether a method name resolves, through every
-// declaration, to a side-effect-free method of the default library's String, Array or ReadonlyArray.
-func correctnessNoDiscardedPureResultIsPure(ruleContext rule.Context, name *ast.Node) bool {
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations()) == 0 {
-		return false
-	}
-	for _, declaration := range symbol.Declarations() {
-		owner := declaration.Parent
-		if declaration.Kind != ast.KindMethodSignature || owner == nil || owner.Kind != ast.KindInterfaceDeclaration ||
-			owner.Name() == nil {
-			return false
-		}
-		if !correctnessNoDiscardedPureResultMethods[owner.Name().Text()][name.Text()] {
-			return false
-		}
-		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil || !rule.IsSourceFileDefaultLibrary(ruleContext.Program, file) {
-			return false
-		}
-	}
-	return true
-}
-
-// correctnessNoDiscardedPureResultIsCallable says whether an argument is a function: written as one,
-// or of a type with a call signature in any part of it. A spread argument is read by its own type.
-func correctnessNoDiscardedPureResultIsCallable(ruleContext rule.Context, argument *ast.Node) bool {
-	value := ast.SkipParentheses(argument)
-	if value.Kind == ast.KindArrowFunction || value.Kind == ast.KindFunctionExpression {
-		return true
-	}
-	argumentType := ruleContext.TypeChecker.GetTypeAtLocation(value)
-	if argumentType == nil {
-		return true
-	}
-	for part := range type_checking.UnionTypePartsSequence(argumentType) {
-		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsAny|checker.TypeFlagsUnknown) {
-			return true
-		}
-		if len(ruleContext.TypeChecker.GetSignaturesOfType(part, checker.SignatureKindCall)) > 0 {
-			return true
-		}
-	}
-	return false
 }

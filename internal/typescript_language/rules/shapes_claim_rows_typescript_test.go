@@ -48,6 +48,35 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 				"\tindexOf(order: string): number;\n\tincludes(order: number): boolean;\n}\n",
 		},
 	},
+	// An arrow may give nothing back where the function it's handed to is declared to want nothing.
+	{
+		rule: "@typescript-eslint/no-confusing-void-expression",
+		files: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n// Runs once the shop is closed.\n" +
+				"export declare function afterClosing(/* what to do */ run: () => void): void;\n",
+			"Caller.ts": "import { afterClosing } from './Shop';\ndeclare function lock(): void;\n" +
+				"afterClosing(() => lock());\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n" +
+				"export declare function afterClosing(run: () => unknown): void;\n",
+		},
+	},
+	// What a function given by name gives back is declared beside it, and a boolean of our own is an answer.
+	{
+		rule: "@typescript-eslint/strict-void-return",
+		files: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n// Whether the shop is open.\n" +
+				"export declare function isOpen(/* when */ hour?: number): boolean;\n",
+			"Caller.ts": "import { isOpen } from './Shop';\ndeclare function later(run: () => void): void;\n" +
+				"later(() => isOpen());\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\nexport declare function isOpen(hour?: number): number;\n",
+		},
+	},
 	// A name shadows a global the library declares, and any file can bring in more of the library.
 	{
 		rule: "@typescript-eslint/no-shadow",

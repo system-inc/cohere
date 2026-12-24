@@ -6,11 +6,29 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/unread_value"
+)
+
+const (
+	strictVoidReturnName          = "@typescript-eslint/strict-void-return"
+	strictVoidReturnExecutorGuard = "no-promise-executor-return"
 )
 
 type strictVoidReturnState struct {
 	ruleContext rule.Context
-	settings    StrictVoidReturnOptions
+
+	// program is ruleContext's, named where the rule makes its state, so what the rule reads of it is said there.
+	program rule.Program
+
+	settings StrictVoidReturnOptions
+}
+
+func newStrictVoidReturnState(
+	ruleContext rule.Context,
+	program rule.Program,
+	settings StrictVoidReturnOptions,
+) *strictVoidReturnState {
+	return &strictVoidReturnState{ruleContext: ruleContext, program: program, settings: settings}
 }
 
 // isVoidReturningFunctionType answers upstream's helper of the same name.
@@ -245,7 +263,11 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 	// body whose returns are its own.
 	isMethod := node.Kind == ast.KindMethodDeclaration || node.Kind == ast.KindGetAccessor
 	if !isArrow && !isFunctionExpression && !isMethod {
-		// Not a function literal, so there is nothing to point inside. Upstream reports the node.
+		// Not a function literal, so there is nothing to point inside. Upstream reports the node. Here a
+		// function given by name is judged as the call of it (#f3b03hs).
+		if unread_value.IsStatementByName(state.ruleContext, node) {
+			return
+		}
 		state.ruleContext.ReportNode(node, strictVoidReturnNonVoidFunctionMessage())
 		return
 	}
@@ -278,6 +300,10 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 	// in `(chunk) => (total += chunk)` is the assignment and its finding starts at `total`; reporting
 	// our `ParenthesizedExpression` pointed one column early.
 	if body := strictVoidReturnBody(node); body != nil && body.Kind != ast.KindBlock {
+		if state.isLeftToExecutorRule(node, body) ||
+			unread_value.IsStatement(state.ruleContext, state.program, body) {
+			return
+		}
 		state.ruleContext.ReportNode(ast.SkipParentheses(body), strictVoidReturnNonVoidReturnMessage())
 		return
 	}
@@ -302,12 +328,22 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 			continue
 		}
 		returnType := state.ruleContext.TypeChecker.GetTypeAtLocation(argument)
-		if type_checking.IsTypeFlagSet(returnType, allowed) {
+		if type_checking.IsTypeFlagSet(returnType, allowed) || state.isLeftToExecutorRule(node, argument) {
 			continue
 		}
 		state.ruleContext.ReportRange(scanner.GetRangeOfTokenAtPosition(state.ruleContext.SourceFile, statement.Pos()),
 			strictVoidReturnNonVoidReturnMessage())
 	}
+}
+
+// isLeftToExecutorRule is whether `no-promise-executor-return` speaks of given, a plain value function gives back as a
+// promise's setup function. It names what goes wrong there, a forgotten `resolve`, so one place has one finding. Where
+// that rule is off for the file, or only warns, this one judges the value itself.
+func (state *strictVoidReturnState) isLeftToExecutorRule(function *ast.Node, given *ast.Node) bool {
+	typeChecker := state.ruleContext.TypeChecker
+	return unread_value.IsPromiseSetup(state.ruleContext, function) &&
+		!unread_value.MayBePromise(typeChecker, given, typeChecker.GetTypeAtLocation(given)) &&
+		state.ruleContext.RuleAsSevereFor(strictVoidReturnExecutorGuard, strictVoidReturnName)
 }
 
 // checkCall is upstream's `checkFunctionCallNode`.
