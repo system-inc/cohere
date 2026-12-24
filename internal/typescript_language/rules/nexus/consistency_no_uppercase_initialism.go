@@ -108,7 +108,7 @@ var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-uppercase-initialism",
 	NeedsTypeChecker: true,
 	// Whether a contract's declaration is a package's (rule.IsDeclaredByAContract), and whether a name to suggest is a
-	// global's (isNameOfGlobal), are the program's answers.
+	// global's (useOfName), are the program's answers.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	TypeReach:    rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
@@ -364,13 +364,16 @@ func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.No
 		return
 	}
 	text, suggestion := uppercaseInitialismText, plainName.text
-	switch {
-	case !plainName.isCertain:
+	if plainName.isCertain {
+		switch useOfName(ruleContext, node, plainName.text) {
+		case nameInFile:
+			text = uppercaseInitialismTakenText
+		case nameOfGlobal:
+			text = uppercaseInitialismGlobalText
+		case nameFree:
+		}
+	} else {
 		text, suggestion = uppercaseInitialismUnspelledText, ""
-	case isNameTaken(node, plainName.text):
-		text = uppercaseInitialismTakenText
-	case isNameOfGlobal(ruleContext, plainName.text):
-		text = uppercaseInitialismGlobalText
 	}
 	ruleContext.ReportNode(name, uppercaseInitialismMessage(text, name.Text(), suggestion))
 }

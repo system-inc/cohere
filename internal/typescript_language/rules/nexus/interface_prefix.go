@@ -29,15 +29,16 @@ type plainTypeName struct {
 
 // withoutInterfacePrefix is name with the `I` that only says interface taken off, and whether it opens with one.
 // node is where the name stands, its declaration or its source file, and what that file declares and imports around it
-// is read beside the name's own letters (isLetterOfItsOwn). No other file is read, so an edit elsewhere never changes
-// the answer.
+// is read beside the name's own letters (isLetterOfItsOwn, continuesLetterOfItsOwn). No other file is read, so an edit
+// elsewhere never changes the answer.
 //
 // It is the one reading of the prefix. nexus/consistency-no-interface-prefix reports a name it changes, and
 // nexus/consistency-require-type-suffix and nexus/consistency-no-uppercase-initialism take the prefix off every type's
-// name they suggest, so none of the three asks for a name another refuses.
+// name they suggest, so none of the three asks for a name another refuses. One name is past this: a type named `I`
+// alone is told `IType` or `IInterface` by the suffix rule, which this reading takes for a prefix before the suffix.
 func withoutInterfacePrefix(node *ast.Node, name string) (plainTypeName, bool) {
 	plainName, hasPrefix := cutInterfacePrefix(name)
-	if !hasPrefix || isLetterOfItsOwn(node, name, plainName) {
+	if !hasPrefix || isLetterOfItsOwn(node, name, plainName) || continuesLetterOfItsOwn(node, name) {
 		return plainTypeName{}, false
 	}
 	if spelled, isCertain := word_casing.SuggestedName(plainName); isCertain {
@@ -92,6 +93,10 @@ func endsWord(rest string) bool {
 	return true
 }
 
+// romanNumerals open the names beside a first one, a scale's `IIChord` and `IVChord` beside `IChord`, as V and X do,
+// which are read among the capitals.
+var romanNumerals = []string{"II", "III", "IV"}
+
 // propertiesSuffixes end the name of the properties or options some function takes, which opens with the function's own
 // name: IAgreeCheckboxProps for the component `IAgreeCheckbox`.
 var propertiesSuffixes = []string{"Props", "Properties", "Options"}
@@ -99,7 +104,7 @@ var propertiesSuffixes = []string{"Props", "Properties", "Options"}
 // isLetterOfItsOwn is whether the file shows that the I of name is a word and no prefix, in one of two ways:
 //
 //   - a type beside it has the same rest after another capital, as a controller's `PTerm` beside `ITerm` or a steel
-//     table's `HBeam` beside `IBeam` (hasSiblingLetter);
+//     table's `HBeam` beside `IBeam`, or after another of the romanNumerals (hasSibling);
 //   - the name without its Props, Properties or Options is a function or a constant the file has, as `IAgreeCheckbox`
 //     is beside `IAgreeCheckboxProps` (hasPlainValue).
 //
@@ -108,7 +113,12 @@ var propertiesSuffixes = []string{"Props", "Properties", "Options"}
 func isLetterOfItsOwn(node *ast.Node, name string, plainName string) bool {
 	root := withoutTypeSuffix(plainName)
 	for letter := 'A'; letter <= 'Z'; letter++ {
-		if string(letter) != interfacePrefix && hasSiblingLetter(node, letter, root) {
+		if string(letter) != interfacePrefix && hasSibling(node, string(letter), root) {
+			return true
+		}
+	}
+	for _, numeral := range romanNumerals {
+		if hasSibling(node, numeral, root) {
 			return true
 		}
 	}
@@ -134,21 +144,45 @@ func withoutTypeSuffix(name string) string {
 	return name
 }
 
-// hasSiblingLetter is whether a type named letter and then root, with a type's suffix or without one, stands where node
-// does. A letter that says only what kind of type it opens, `TUser` for a type alias, `EStatus` for an enum or `CUser`
-// for a class, is the same habit as the I and shows nothing. An import's kind is another file's to say, so an imported
-// name opening with one of those letters shows nothing either.
-func hasSiblingLetter(node *ast.Node, letter rune, root string) bool {
-	kindSaid := map[rune]ast.SymbolFlags{
-		'T': ast.SymbolFlagsTypeAlias | ast.SymbolFlagsAlias,
-		'E': ast.SymbolFlagsEnum | ast.SymbolFlagsAlias,
-		'C': ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
-	}[letter]
+// continuesLetterOfItsOwn is whether name goes on from a type the file has whose I is a letter of its own, as
+// `IBeamConnection` goes on from `IBeam` beside `HBeam`. The type's name has to end at the end of a word, so `IBeamish`
+// does not go on from it.
+func continuesLetterOfItsOwn(node *ast.Node, name string) bool {
+	for index := range name {
+		opening := name[:index]
+		if !endsWord(name[index:]) || !hasType(node, opening, 0) {
+			continue
+		}
+		if plainOpening, hasPrefix := cutInterfacePrefix(opening); hasPrefix &&
+			isLetterOfItsOwn(node, opening, plainOpening) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasSibling is whether a type named opening and then root stands where node does. A letter that says only what kind of
+// type it opens, `TUser` for a type alias, `EStatus` for an enum, `CUser` for a class or `AUser` for an abstract one,
+// is the same habit as the I and shows nothing. An import's kind is another file's to say, so an imported name opening
+// with one of those letters shows nothing either.
+func hasSibling(node *ast.Node, opening string, root string) bool {
+	kindSaid := map[string]ast.SymbolFlags{
+		"T": ast.SymbolFlagsTypeAlias | ast.SymbolFlagsAlias,
+		"E": ast.SymbolFlagsEnum | ast.SymbolFlagsAlias,
+		"C": ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
+		"A": ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
+	}[opening]
+	return hasType(node, opening+root, kindSaid)
+}
+
+// hasType is whether a type named root, with a type's suffix or without one, stands where node does, declared by the
+// file or imported, and is of no kind in except.
+func hasType(node *ast.Node, root string, except ast.SymbolFlags) bool {
 	const typeKinds = ast.SymbolFlagsClass | ast.SymbolFlagsInterface | ast.SymbolFlagsTypeAlias |
 		ast.SymbolFlagsEnum | ast.SymbolFlagsAlias
 	for _, suffix := range append([]string{""}, typeAliasSuffixes...) {
-		sibling := symbolInFile(node, string(letter)+root+suffix)
-		if sibling != nil && sibling.Flags()&typeKinds != 0 && sibling.Flags()&kindSaid == 0 {
+		symbol := symbolInFile(node, root+suffix)
+		if symbol != nil && symbol.Flags()&typeKinds != 0 && symbol.Flags()&except == 0 {
 			return true
 		}
 	}

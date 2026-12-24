@@ -42,6 +42,8 @@ var prefixedNames = map[string]string{
 	// Known limits: the I is a word or a letter of its own, and nothing in the name says so.
 	"INode": "NodeInterface", "IVec2": "Vec2Interface", "ISpyRound": "SpyRoundInterface",
 	"IChingHexagram": "ChingHexagramInterface", "ICSSOptions": "CssOptions",
+	// Known limits: brands policy/Brands.json doesn't hold.
+	"IDealPayment": "DealPaymentInterface", "IHeartRadioStation": "HeartRadioStationInterface",
 }
 
 // unprefixedNames open with no interface prefix, or with one the rule can't tell from a name of its own.
@@ -61,6 +63,7 @@ var unprefixedNames = strings.Fields(`
 	IMessage IMessageHandler IMessageQueue IPhoneNumber IPhoneCall IPhoneBook IPhoneInput ICloudProvider ICloudStorage
 	ICloudFunction ICloudWatchAlarm ITunesList ITunesFile IPadStart IPodSpec IFrameRate
 	IOsProcess IIpRange IIoPort IVmHost IQaReport ITvShow IPrComment IS3Config
+	IXAxis I2DSprite _IHidden I_Snake Iorder
 	TShirt TShirtSize TVShow TCPSocket TLSOptions TTLCache TCell TItem TKey TableRow TUser TConfig
 `)
 
@@ -148,13 +151,36 @@ func TestNoRuleRefusesANameAnotherSuggestsForAPrefixedOne(test *testing.T) {
 	}
 }
 
+// interfacePrefixSubject is the one file a row of interfacePrefixFiles is about.
+const interfacePrefixSubject = "source/Subject.tsx"
+
+// runInterfacePrefixFiles runs one of the rules that read the prefix over a program interfacePrefixFiles makes. A row
+// that takes one records what it asserts, so the rule's page data lists every message id.
+type runInterfacePrefixFiles func(test *testing.T, files map[string]string) rule_testing.Result
+
+func runPrefixRule(test *testing.T, files map[string]string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFiles(test, ConsistencyNoInterfacePrefix, files, interfacePrefixSubject)
+}
+
+func runSuffixRule(test *testing.T, files map[string]string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFiles(test, ConsistencyRequireTypeSuffix, files, interfacePrefixSubject)
+}
+
+func runInitialismRule(test *testing.T, files map[string]string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyNoUppercaseInitialism, files, interfacePrefixSubject,
+		func(directory string) ProjectRootOptions { return ProjectRootOptions{ProjectRoot: directory} })
+}
+
 // interfacePrefixFiles is a typed program around one file: a component and a type of other files, and a package.
 func interfacePrefixFiles(source string) map[string]string {
 	return map[string]string{
-		"source/Subject.tsx": source,
+		interfacePrefixSubject: source,
 		"source/Other.tsx": "export function IAgreeCheckbox(properties: object) { return properties; }\n" +
 			"export interface IUser { id: string }\nexport class IModel { id = ''; }\nexport interface PTerm { gain: number }\n" +
-			"export type TUser = { id: string };\n",
+			"export type TUser = { id: string };\nexport abstract class AShape { area = 0; }\n",
 		"source/Json.d.ts": "declare namespace JSX { interface Element { type: unknown } " +
 			"interface IntrinsicElements { [name: string]: unknown } }\n",
 		"node_modules/editor/package.json": `{ "name": "editor", "version": "1.0.0", "types": "index.d.ts" }`,
@@ -210,6 +236,33 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 		{"a letter that says an enum", "export enum EStatus { Open }\nexport interface IStatus { open: boolean }\n",
 			"IStatus"},
 		{"a letter that says a class", "export class CShape {}\nexport interface IShape { area: number }\n", "IShape"},
+		{"a letter that says an abstract class",
+			"export abstract class AShape {}\nexport interface IShape { area: number }\n", "IShape"},
+		{"an imported name whose letter may say an abstract class",
+			"import { AShape } from './Other';\nexport interface IShape { of: AShape }\n", "IShape"},
+		{"an A that says no class",
+			"export interface ABeam { depth: number }\nexport interface IBeam { depth: number }\n", ""},
+		{"a chord beside a scale's second", "export type IChord = 'C';\nexport type IIChord = 'D';\n", ""},
+		{"a chord beside a scale's third", "export type IChord = 'C';\nexport type IIIChord = 'E';\n", ""},
+		{"a chord beside a scale's fourth", "export type IChord = 'C';\nexport type IVChord = 'F';\n", ""},
+		{"a prefixed name beside a word whose first letter comes off the same way",
+			"export interface XWindow { id: string }\nexport interface IWindow { id: string }\n", ""},
+		{"names that go on from a letter of its own",
+			"export interface HBeam { depth: number }\nexport interface IBeam { depth: number }\n" +
+				"export interface IBeamConnection { bolts: number }\nexport type IBeam2 = 1;\n" +
+				"export class IBeamAnalysisPlan {}\n", ""},
+		{"names that go on from one, the suffix on each",
+			"export interface HBeamInterface { depth: number }\nexport interface IBeamInterface { depth: number }\n" +
+				"export interface IBeamConnectionInterface { bolts: number }\n", ""},
+		{"a longer word than the letter's own", "export interface HBeam { depth: number }\n" +
+			"export interface IBeam { depth: number }\nexport interface IBeamish { boy: string }\n", "IBeamish"},
+		{"names that go on from a prefixed one",
+			"export interface IUser { id: string }\nexport interface IUserPlan { id: string }\n", "IUser IUserPlan"},
+		{"a name that goes on from a type the file doesn't have",
+			"export interface HBeam { depth: number }\nexport interface IBeamConnection { bolts: number }\n", "IBeamConnection"},
+		{"another name beside a letter of its own",
+			"export interface PTerm { gain: 1 }\nexport interface ITerm { gain: 1 }\nexport interface IGain { of: 1 }\n",
+			"IGain"},
 		{"a constant with another letter", "export const PTerm = 1;\nexport interface ITerm { gain: number }\n", "ITerm"},
 		{"a function's type parameters",
 			"export interface Codec<IValue, OValue> { decode(input: IValue): OValue }\nexport interface IValue { id: string }\n",
@@ -268,7 +321,7 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedFiles(test, ConsistencyNoInterfacePrefix,
-				interfacePrefixFiles(testCase.source), "source/Subject.tsx")
+				interfacePrefixFiles(testCase.source), interfacePrefixSubject)
 			reported := []string{}
 			for _, found := range result.Diagnostics {
 				reported = append(reported, result.SourceFile.Text()[found.Range.Pos():found.Range.End()])
@@ -334,35 +387,33 @@ func TestNoGlobalsNameIsSuggestedForAPrefixedOne(test *testing.T) {
 	test.Parallel()
 
 	isGlobal := func(name string) string { return `"` + name + `" is already the name of a global` }
-	prefix := rule.Bind(ConsistencyNoInterfacePrefix, rule.Given[rule.NoOptions]{})
-	initialism := rule.Bind(ConsistencyNoUppercaseInitialism, rule.Given[ProjectRootOptions]{})
 	for _, testCase := range []struct {
-		name    string
-		subject rule.Bound
-		source  string
-		says    string
+		name   string
+		run    runInterfacePrefixFiles
+		source string
+		says   string
 	}{
-		{"a class named as the language's", prefix, "export class IMap {}\n", isGlobal("Map")},
-		{"a class named as the language's error", prefix, "export class IError { text = ''; }\n", isGlobal("Error")},
-		{"an enum named as the platform's", prefix, "export enum IEvent { Open }\n", isGlobal("Event")},
-		{"a class named as a type with no value", prefix, "export class IRecord {}\n", isGlobal("Record")},
-		{"a class named as a value with no type", prefix, "export class IImage {}\n", isGlobal("Image")},
-		{"a class expression, whose own body would lose it", prefix,
+		{"a class named as the language's", runPrefixRule, "export class IMap {}\n", isGlobal("Map")},
+		{"a class named as the language's error", runPrefixRule, "export class IError { text = ''; }\n", isGlobal("Error")},
+		{"an enum named as the platform's", runPrefixRule, "export enum IEvent { Open }\n", isGlobal("Event")},
+		{"a class named as a type with no value", runPrefixRule, "export class IRecord {}\n", isGlobal("Record")},
+		{"a class named as a value with no type", runPrefixRule, "export class IImage {}\n", isGlobal("Image")},
+		{"a class expression, whose own body would lose it", runPrefixRule,
 			"export const store = class IMap { held = new Map<string, string>(); };\n", isGlobal("Map")},
-		{"a class in a namespace", prefix, "export namespace Shop { export class IMap {} }\n", isGlobal("Map")},
-		{"an export", prefix, "interface Place { at: string }\nexport type { Place as IEvent };\n", isGlobal("Event")},
-		{"a class named as an installed package's global", prefix, "import 'editor';\nexport class IEditorTool {}\n",
+		{"a class in a namespace", runPrefixRule, "export namespace Shop { export class IMap {} }\n", isGlobal("Map")},
+		{"an export", runPrefixRule, "interface Place { at: string }\nexport type { Place as IEvent };\n", isGlobal("Event")},
+		{"a class named as an installed package's global", runPrefixRule, "import 'editor';\nexport class IEditorTool {}\n",
 			isGlobal("EditorTool")},
-		{"an interface whose suffix the platform's name has", prefix,
+		{"an interface whose suffix the platform's name has", runPrefixRule,
 			"export interface IResizeObserverOptions { box: string }\n", isGlobal("ResizeObserverOptions")},
-		{"an interface", prefix, "export interface IMap { id: string }\n", `Name it "MapInterface".`},
-		{"a type alias", prefix, "export type IError = { text: string };\n", `Name it "ErrorType".`},
-		{"a class whose plain name no library has", prefix, "export class IOrder {}\n", `Name it "Order".`},
-		{"a class beside the file's own type of the global's name", prefix,
+		{"an interface", runPrefixRule, "export interface IMap { id: string }\n", `Name it "MapInterface".`},
+		{"a type alias", runPrefixRule, "export type IError = { text: string };\n", `Name it "ErrorType".`},
+		{"a class whose plain name no library has", runPrefixRule, "export class IOrder {}\n", `Name it "Order".`},
+		{"a class beside the file's own type of the global's name", runPrefixRule,
 			"export class Map {}\nexport class IMap {}\n", `this file already has a "Map"`},
-		{"the initialism rule, which names no suffix", initialism,
+		{"the initialism rule, which names no suffix", runInitialismRule,
 			"export interface IJSONWebKey { kty: string }\n", isGlobal("JsonWebKey")},
-		{"the initialism rule on a name no library has", initialism,
+		{"the initialism rule on a name no library has", runInitialismRule,
 			"export interface IJSONWebLock { id: string }\n", `Use "JsonWebLock"`},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -370,13 +421,14 @@ func TestNoGlobalsNameIsSuggestedForAPrefixedOne(test *testing.T) {
 			files := interfacePrefixFiles(testCase.source)
 			files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"lib": ["ES2022"]`,
 				`"lib": ["ES2022", "DOM"]`, 1)
-			result := rule_testing.RunTypedVerbatimFilesBound(test, testCase.subject, files, "source/Subject.tsx")
+			result := testCase.run(test, files)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("%d findings, want 1", len(result.Diagnostics))
 			}
 			if said := result.Diagnostics[0].Message.Description; !strings.Contains(said, testCase.says) {
-				test.Errorf("it says %q, want %q in it", said, testCase.says)
+				test.Fatalf("it says %q, want %q in it", said, testCase.says)
 			}
+			rule_testing.RecordAssertedCase(test, result)
 		})
 	}
 }
@@ -387,57 +439,61 @@ func TestInterfacePrefixSaysWhatTheFileAllows(test *testing.T) {
 	test.Parallel()
 
 	const taken = `, and this file already has a "`
-	prefix := rule.Bind(ConsistencyNoInterfacePrefix, rule.Given[rule.NoOptions]{})
-	suffix := rule.Bind(ConsistencyRequireTypeSuffix, rule.Given[rule.NoOptions]{})
-	initialism := rule.Bind(ConsistencyNoUppercaseInitialism, rule.Given[ProjectRootOptions]{})
 	for _, testCase := range []struct {
-		name    string
-		subject rule.Bound
-		source  string
-		says    string
+		name   string
+		run    runInterfacePrefixFiles
+		source string
+		says   string
 	}{
-		{"an enum beside the plain one", prefix, "export enum Status { Open }\nexport enum IStatus { Active }\n",
+		{"an enum beside the plain one", runPrefixRule, "export enum Status { Open }\nexport enum IStatus { Active }\n",
 			taken + `Status". Give it a name that says how the two differ.`},
-		{"an interface extending the plain one", prefix,
+		{"a class beside an interface that gives its name up", runPrefixRule,
+			"interface Order { id: string }\nexport class IOrder implements Order { id = ''; }\n", `Name it "Order".`},
+		{"a class ending in Implementation beside one", runPrefixRule,
+			"export interface Order { id: string }\nexport class IOrderImplementation implements Order { id = ''; }\n",
+			`Name it "Order".`},
+		{"a class beside a function of the plain name", runPrefixRule,
+			"export function Order() { return 1; }\nexport class IOrderImplementation {}\n", taken + `Order".`},
+		{"an interface extending the plain one", runPrefixRule,
 			"export interface OrderInterface { id: string }\nexport interface IOrder extends OrderInterface { lines: string[] }\n",
 			taken + `OrderInterface".`},
-		{"an interface beside an import of the plain name", prefix,
+		{"an interface beside an import of the plain name", runPrefixRule,
 			"import type { Position as PlaceInterface } from 'editor';\nexport interface IPlace { at: PlaceInterface }\n",
 			taken + `PlaceInterface".`},
-		{"an interface beside the class that implements it", prefix,
+		{"an interface beside the class that implements it", runPrefixRule,
 			"export interface IUser { id: string }\nexport class User implements IUser { id = ''; }\n",
 			`Name it "UserInterface".`},
-		{"a class expression in a constant of the plain name", prefix, "export const Order = class IOrder {};\n",
+		{"a class expression in a constant of the plain name", runPrefixRule, "export const Order = class IOrder {};\n",
 			`Name it "Order".`},
-		{"an export that could keep the type's name", prefix,
+		{"an export that could keep the type's name", runPrefixRule,
 			"interface Account { id: string }\nexport type { Account as IAccount };\n", `Name it "Account".`},
-		{"an export of a type exported already", prefix,
+		{"an export of a type exported already", runPrefixRule,
 			"export interface Account { id: string }\nexport type { Account as IAccount };\n", taken + `Account".`},
-		{"a name whose words split at a guess", prefix, "export interface IOrderABCart { id: string }\n",
+		{"a name whose words split at a guess", runPrefixRule, "export interface IOrderABCart { id: string }\n",
 			`No name is suggested, since where this name's words split is a guess.`},
-		{"a word the I belongs to", prefix, "export interface INode { links: number }\n",
+		{"a word the I belongs to", runPrefixRule, "export interface INode { links: number }\n",
 			`If the "I" is part of its first word, spell that as one word, "InodeInterface".`},
 
-		{"the suffix rule beside a sibling letter", suffix,
+		{"the suffix rule beside a sibling letter", runSuffixRule,
 			"export interface PTermInterface { gain: number }\nexport interface ITerm { gain: number }\n",
 			`Rename to "ITermInterface"`},
-		{"the initialism rule beside the plain name", initialism,
+		{"the initialism rule beside the plain name", runInitialismRule,
 			"export interface ApiResponse { id: string }\nexport interface IAPIResponse { status: number }\n",
 			`This file already has a "ApiResponse", so give it a name that says how the two differ`},
-		{"the initialism rule on a name whose words split at a guess", initialism,
+		{"the initialism rule on a name whose words split at a guess", runInitialismRule,
 			"export interface IOrderABCart { id: string }\n", "No spelling is suggested"},
-		{"the initialism rule", initialism, "export interface IAPIResponse { status: number }\n", `Use "ApiResponse"`},
+		{"the initialism rule", runInitialismRule, "export interface IAPIResponse { status: number }\n", `Use "ApiResponse"`},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTypedVerbatimFilesBound(test, testCase.subject,
-				interfacePrefixFiles(testCase.source), "source/Subject.tsx")
+			result := testCase.run(test, interfacePrefixFiles(testCase.source))
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("%d findings, want 1", len(result.Diagnostics))
 			}
 			if said := result.Diagnostics[0].Message.Description; !strings.Contains(said, testCase.says) {
-				test.Errorf("it says %q, want %q in it", said, testCase.says)
+				test.Fatalf("it says %q, want %q in it", said, testCase.says)
 			}
+			rule_testing.RecordAssertedCase(test, result)
 		})
 	}
 }

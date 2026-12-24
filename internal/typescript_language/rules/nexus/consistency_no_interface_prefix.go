@@ -53,8 +53,9 @@ var (
 // with: `IMessageThreadInterface`, `IPhoneModelType`. A name that opens with `IFrame`, HTML's iframe, whose I is a word
 // of the element's name. The brand or the frame has to end there, so `IPadding` and `IFramework` are reported.
 //
-// A name whose own file shows the I is a letter of its own: `ITerm` beside `PTerm`, and `IAgreeCheckboxProps` beside
-// the component `IAgreeCheckbox` (isLetterOfItsOwn).
+// A name whose own file shows the I is a letter of its own: `ITerm` beside `PTerm`, `IChord` beside `IVChord`, and
+// `IAgreeCheckboxProps` beside the component `IAgreeCheckbox` (isLetterOfItsOwn). And a name that goes on from one of
+// those, `IBeamConnection` where `IBeam` and `HBeam` are (continuesLetterOfItsOwn).
 //
 // A name in screaming snake case, `IHTTP_STATUS`, which most often copies another system's spelling.
 //
@@ -65,7 +66,7 @@ var (
 // # What it says
 //
 // The plain name, with the suffix and the casing the two rules beside it ask for. Where the file has that name already,
-// or it is a global's, as `Map` is for `class IMap` (isNameOfGlobal), it asks for one that says how the two differ. And
+// or it is a global's, as `Map` is for `class IMap` (useOfName), it asks for one that says how the two differ. And
 // it says what to do where the I belongs to the word, as an index node's does: spelled as one word, `InodeInterface`,
 // the name passes.
 //
@@ -73,7 +74,9 @@ var (
 //
 // `IMessageInterface` may say iMessage, or may be a message with the prefix on. The name alone can't tell, so the rule
 // says nothing of it, and nothing of a `Phone`, a `Pad`, a `Cloud`, a `Pod` or a `Robot` with the prefix on. Nor of a
-// short word or an initialism policy/Initialisms.json doesn't list, `ITvShow`.
+// short word or an initialism policy/Initialisms.json doesn't list, `ITvShow`, of a single letter or a digit, `IXAxis`,
+// nor of the spellings `_IOrder`, `I_Order` and `Iorder`. And a prefix beside a word whose first letter comes off the
+// same way, `IWindow` beside `XWindow`, reads as a letter of its own.
 //
 // # No fix
 //
@@ -128,11 +131,12 @@ func messageInterfacePrefix(
 	}
 	suggestedName := nameWithTypeSuffix(node, plainName.text)
 	text := interfacePrefixText
-	switch {
-	case isNameTaken(node, suggestedName):
+	switch useOfName(ruleContext, node, suggestedName) {
+	case nameInFile:
 		text = interfacePrefixTakenText
-	case isNameOfGlobal(ruleContext, suggestedName):
+	case nameOfGlobal:
 		text = interfacePrefixGlobalText
+	case nameFree:
 	}
 	first, size := utf8.DecodeRuneInString(plainName.text)
 	oneWord := interfacePrefix + string(unicode.ToLower(first)) + plainName.text[size:]
@@ -166,29 +170,4 @@ func isTypeRenamedAtExport(specifier *ast.Node) bool {
 	const typeKinds = ast.SymbolFlagsClass | ast.SymbolFlagsInterface | ast.SymbolFlagsTypeAlias | ast.SymbolFlagsEnum
 	symbol := symbolInFile(declaration, original.Text())
 	return symbol != nil && symbol.Flags()&typeKinds != 0
-}
-
-// isNameOfGlobal is whether name is a global's that a default library or an installed package declares: the language's
-// `Map`, the platform's `Event`, a type or a value. A type that took the name would hide the global from the code
-// around it, a class expression's from its own body. A global the program declares itself is not asked about.
-func isNameOfGlobal(ruleContext rule.Context, name string) bool {
-	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
-		return false
-	}
-	return rule.IsDeclaredByLibrary(ruleContext.Program,
-		ruleContext.TypeChecker.GetGlobalSymbol(name, ast.SymbolFlagsAll, nil))
-}
-
-// isNameTaken is whether node, renamed name, would meet something else of that name in its file. A class expression's
-// name is seen only inside it, so it meets nothing. An export can take the name of what it exports, unless the file
-// exports that already.
-func isNameTaken(node *ast.Node, name string) bool {
-	if node.Kind == ast.KindClassExpression {
-		return false
-	}
-	if node.Kind == ast.KindExportSpecifier && node.PropertyName().Text() == name {
-		module := ast.GetSourceFileOfNode(node).AsNode().Symbol()
-		return module != nil && module.Exports().Get(name) != nil
-	}
-	return symbolInFile(node, name) != nil
 }
