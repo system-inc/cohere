@@ -32,10 +32,54 @@ whose type it is:
 
 Whose type it is goes by where it's declared. One in a declaration file is a library's, and any other is yours.
 
+## Deliberate divergence: a function that loses nothing
+
+```ts
+setInterval(async () => {
+    try {
+        await poll();
+    } catch (error) {
+        show(error);
+    }
+}, 1000); // quiet
+```
+
+Upstream reports this too. Nothing is lost by it, so here it's quiet (#gz30c3q). Three things have to be seen, all of
+them in the one file:
+
+1. **Nothing gets out of the function.** Its work sits in one `try` with a `catch`, or it ends in `.catch(...)`, or it
+   only calls a function that does. React's `useCallback` is looked through.
+2. **It has no answer to give.** One that gives back `Promise<boolean>` is reported, since the answer is what gets lost.
+3. **A library calls it:** a timer, a server, a listener, a DOM or a React handler. Nobody there could have waited. A
+   function or a component of your own could, so those are reported, and so is `forEach`, where the code after it runs
+   too early.
+
+**What still counts as getting out**
+
+- A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches.
+- A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
+- `return load()` in a `try` with no `await`, which the `catch` never sees, and `void load()`.
+- `.catch(() => {})`, unless a comment in it says why. `no-empty` says the same of `catch {}`.
+- Whatever can't be seen: a function from another file, a parameter, a method, one out of a hook's result.
+
+**What others have to say**
+
+- `try { save(); } catch { ... }` lets a promise go inside the function. `no-floating-promises` reports it, and where
+  that rule is off, nothing does.
+- `catch {}` is quiet here and reported by `no-empty`. Where that is off, a failure can be lost with no word from
+  anyone.
+
+**Known limits**
+
+- Work that catches everything may still be waited for by somebody. A stream's `'data'` listener is followed by `'end'`
+  before its work is done, and what `process.on('exit')` starts never finishes. Both are a library's, so both are quiet.
+- A function that throws by another name than `JSON.parse` and `new URL` is taken for an ordinary call.
+
 ## Who speaks where
 
-`strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule reports a
-promise, that one leaves the place to it, so one place has one finding. It leaves only what this rule really reports:
+`strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule finds a
+promise, that one leaves the place to it, so one place has one finding at most. It leaves only the places this rule
+judges, and it doesn't pick up a promise this rule sees lose nothing:
 
 | The place                                                                | Who reports it       |
 | ------------------------------------------------------------------------ | -------------------- |
