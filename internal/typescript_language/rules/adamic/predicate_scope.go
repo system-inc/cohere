@@ -15,9 +15,10 @@ type predicateScope struct {
 	typeChecker *checker.Checker
 	sourceFile  *ast.SourceFile
 
-	// ruleLessSevereSomewhere is the judged file's rule.Context.RuleLessSevereSomewhere, and trustsExact the exact-const
-	// trust read from it (trustsExactConsts). Both hold a guard's weakest severity over every file the program lints
-	// against this rule's in the judged file, whichever file the proof reads, so they answer the same in each scope.
+	// ruleLessSevereSomewhere is the judged file's rule.Context.RuleLessSevereSomewhere, and trustsExact the
+	// exact-const trust read from it (trustsExactConsts). Both hold a guard's weakest severity over every file the
+	// program lints against this rule's in the judged file, whichever file the proof reads, so they answer the same in
+	// each scope.
 	ruleLessSevereSomewhere func(ruleName string) (rule.RuleWeakened, bool)
 	trustsExact             func() exactConstTrust
 
