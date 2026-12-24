@@ -109,14 +109,19 @@ func TestConsistencyRequireTimeUnitReportsATimeHeldAsABareNumber(test *testing.T
 			want:   []string{"duration timeout", "instant createdAt"},
 		},
 		{
-			name:   "a name opening with expires",
-			source: `export interface TokenInterface { expiresAfter: number }`,
-			want:   []string{"instant expiresAfter"},
+			name: "a name opening with expires, a moment, a span, or either",
+			source: `export interface TokenInterface {
+    expiresAt: number; expires_at: number; expiresIn: number; expiresAfter: number; expires: number; expiresOn: number;
+}`,
+			want: []string{
+				"instant expiresAt", "instant expires_at", "duration expiresIn", "duration expiresAfter",
+				"instantOrDuration expires", "instantOrDuration expiresOn",
+			},
 		},
 		{
 			name:   "optional, or a union with undefined or null",
 			source: `export interface RetryInterface { retryDelay: number | undefined; maximumAge?: number; startTime: number | null }`,
-			want:   []string{"duration retryDelay", "unitOrDuration maximumAge", "instant startTime"},
+			want:   []string{"duration retryDelay", "unitOrDuration maximumAge", "instantOrDuration startTime"},
 		},
 		{
 			name: "a number brand",
@@ -141,7 +146,7 @@ export function wait(row: { span: number }, pair: [number]): number {
 			want: []string{
 				"duration elapsed",
 				"instant lastSeenAt",
-				"instant startTime",
+				"instantOrDuration startTime",
 				"duration backoffInterval",
 			},
 		},
@@ -245,7 +250,7 @@ export function locate(ledger: Ledger, text: string): number {
 		{
 			name:   "In before a word that is no unit names none",
 			source: `export interface VisitInterface { checkInTime: number; signInAt: number }`,
-			want:   []string{"instant checkInTime", "instant signInAt"},
+			want:   []string{"instantOrDuration checkInTime", "instant signInAt"},
 		},
 		{
 			name:   "a key of an untyped literal in an array",
@@ -511,7 +516,7 @@ export class Wait { get endTime(): NonNullable<RetryInterface['timeout']> { retu
 export interface WaitInterface { timeout: NonNullable<RetryInterface['timeout']> }
 export interface EndInterface { endTime: NonNullable<RetryInterface['timeout']> }
 export interface AwaitedInterface { endTime: Awaited<RetryInterface['timeout']> }`,
-			want: []string{"duration timeout", "instant endTime", "instant endTime"},
+			want: []string{"duration timeout", "instantOrDuration endTime", "instantOrDuration endTime"},
 		},
 		{
 			name: "a source that says a moment, an age, no time, and its unit",
@@ -526,6 +531,15 @@ export interface AwaitedInterface { endTime: Awaited<RetryInterface['timeout']> 
 				"unitOrDuration waitTime",
 				"duration delay",
 				"instant startedAt",
+			},
+		},
+		{
+			name: "a source that could be either leaves the name its own kind",
+			source: `interface RunInterface { startTime: number }
+export interface WaitInterface { delay: RunInterface['startTime']; stoppedAt: RunInterface['startTime'] }
+export interface EndInterface { endTime: RunInterface['startTime'] }`,
+			want: []string{
+				"instantOrDuration startTime", "duration delay", "instant stoppedAt", "instantOrDuration endTime",
 			},
 		},
 		{
@@ -564,6 +578,116 @@ export interface RetryInterface { timeout: Duration }`
 	rule_testing.ExpectClean(test, result)
 }
 
+// A value that shows whether it is a moment or a span decides before the name does, and one that doesn't leaves the
+// name its own kind.
+func TestConsistencyRequireTimeUnitReadsWhichTimeTheValueShows(test *testing.T) {
+	test.Parallel()
+	runTimeUnitCases(test, []timeUnitCase{
+		{
+			name: "one moment taken from another",
+			source: `export function measure(startedAt: Date, row: { readonly endedAt: Date }, beganAt: number) {
+    const start = performance.now();
+    const loadTime = performance.now() - start;
+    const drawTime = (Date.now()) - (startedAt.getTime());
+    const sinceTime = row.endedAt.getTime() - beganAt;
+    const spentAt = Date.now() - beganAt;
+    const ownAge = Date.now() - beganAt;
+    return [loadTime, drawTime, sinceTime, spentAt, ownAge];
+}`,
+			want: []string{
+				"instant beganAt", "duration loadTime", "duration drawTime", "duration sinceTime", "duration spentAt",
+				"unitOrDuration ownAge",
+			},
+		},
+		{
+			name: "of a member, a private field and a name that says its unit",
+			source: `export class Page {
+    #openedAt = 0;
+    #closedAtInMilliseconds = 0;
+    readonly openTime = this.#closedAtInMilliseconds - this.#openedAt;
+    readonly shown = { showTime: (window.performance.now() - this.#openedAt) };
+    wait(waitTime = this.#closedAtInMilliseconds - this.#openedAt) { return waitTime; }
+}`,
+			want: []string{
+				"instant #openedAt", "duration openTime", "duration showTime", "duration waitTime",
+			},
+		},
+		{
+			name: "of a const handed on, as a shorthand key, a key and another name",
+			source: `export function measure(startedAt: number, waitTime: number) {
+    const spent = (Date.now() - startedAt);
+    const loadTime = spent;
+    let drawTime = Date.now() - startedAt;
+    drawTime = 5;
+    return [{ loadTime: spent }, { drawTime }, { waitTime }, loadTime];
+}
+export function report(startedAt: number) {
+    const loadTime = Date.now() - startedAt;
+    return { loadTime };
+}`,
+			want: []string{
+				"instant startedAt", "instantOrDuration waitTime", "duration loadTime", "duration drawTime",
+				"duration loadTime", "instantOrDuration drawTime", "instantOrDuration waitTime",
+				"instant startedAt", "duration loadTime", "duration loadTime",
+			},
+		},
+		{
+			name: "a reading of the clock",
+			source: `const startTime = Date.now();
+const endTime = (new Date().getTime());
+const timeout = globalThis.Date.now();
+const age = Date.now();
+export const all = [startTime, endTime, timeout, age];`,
+			want: []string{"instant startTime", "instant endTime", "instant timeout", "instant age"},
+		},
+		{
+			name: "a value that shows neither",
+			source: `const opened = 5;
+let moved = Date.now();
+moved = 5;
+declare const waitTime: number;
+declare const table: Record<string, number>;
+const WARNING_TIME = 5 * 60 * 1000;
+const pageTime = performance.now();
+const page = performance;
+const framePageTime = window.performance.now();
+const namedPageTime = page.now();
+const openTime = Date.now() - 5000;
+const leftTime = 5000 - Date.now();
+const heldTime = Date.now() - opened;
+const movedTime = Date.now() - moved;
+const windowTime = Date.now() - waitTime;
+const tableTime = Date.now() - table['openedAt'];
+const laterTime = Date.now() + Date.now();
+export const all = [
+    WARNING_TIME, pageTime, framePageTime, namedPageTime, openTime, leftTime, heldTime, movedTime, windowTime, tableTime, laterTime,
+];`,
+			want: []string{
+				"instantOrDuration waitTime", "instantOrDuration WARNING_TIME", "instantOrDuration pageTime",
+				"instantOrDuration framePageTime", "instantOrDuration namedPageTime", "instantOrDuration openTime",
+				"instantOrDuration leftTime", "instantOrDuration heldTime", "instantOrDuration movedTime",
+				"instantOrDuration windowTime", "instantOrDuration tableTime", "instantOrDuration laterTime",
+			},
+		},
+		{
+			name: "a clock of our own, and a function that only shares a clock's name",
+			source: `class Counter { now(): number { return 1; } getTime(): number { return 1; } }
+const counter = new Counter();
+function now(): number { return 1; }
+const startTime = counter.now();
+const endTime = counter.getTime();
+const ownTime = now();
+const loadTime = counter.now() - counter.getTime();
+const parsedTime = Date.parse('2026-01-01');
+export const all = [startTime, endTime, ownTime, loadTime, parsedTime];`,
+			want: []string{
+				"instantOrDuration startTime", "instantOrDuration endTime", "instantOrDuration ownTime",
+				"instantOrDuration loadTime", "instantOrDuration parsedTime",
+			},
+		},
+	})
+}
+
 // Each message names the name and what it should be, and says a number that stays names its unit.
 func TestConsistencyRequireTimeUnitNamesWhatTheTimeShouldBe(test *testing.T) {
 	test.Parallel()
@@ -573,17 +697,19 @@ func TestConsistencyRequireTimeUnitNamesWhatTheTimeShouldBe(test *testing.T) {
 		timeUnitFixture("subject.ts", `export interface RetryInterface {
     timeout: number;
     createdAt: number;
+    loadTime: number;
     age: number;
 }
 export const insertAt = 'text'.indexOf('x');`),
 		"subject.ts",
 	)
-	if len(result.Diagnostics) != 4 {
-		test.Fatalf("expected 4 findings, got %d", len(result.Diagnostics))
+	if len(result.Diagnostics) != 5 {
+		test.Fatalf("expected 5 findings, got %d", len(result.Diagnostics))
 	}
 	for index, expected := range []struct{ name, kind, example string }{
 		{"timeout", "a Duration", "`maximumAgeInMilliseconds`"},
 		{"createdAt", "an Instant", "`lastRefillInMilliseconds`"},
+		{"loadTime", "an Instant, and a span, how long it takes, is a Duration", "`loadTimeInMilliseconds`"},
 		{"age", "a Duration", "`ageInYears`"},
 		{"insertAt", "a position, read off `indexOf`", "`index` or `position`"},
 	} {
@@ -613,7 +739,7 @@ export class Cache {
 			want: []string{
 				"duration 'timeout'", "duration 'idleTimeout'",
 				"duration 'timeout'", "instant 'createdAt'",
-				"duration 'timeout'", "unitOrDuration 'maximumAge'", "instant 'startTime'",
+				"duration 'timeout'", "unitOrDuration 'maximumAge'", "instantOrDuration 'startTime'",
 			},
 		},
 		{

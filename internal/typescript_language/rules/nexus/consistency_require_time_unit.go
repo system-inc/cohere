@@ -10,14 +10,16 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's four messages, whose wording lives in `policy/messages/typescript/consistency-require-time-unit.json`:
-// one per kind of time a name says, one for a span often held as a count, which offers its unit beside the Duration,
-// and one for a position read off the default library under a time's name.
+// The rule's five messages, whose wording lives in `policy/messages/typescript/consistency-require-time-unit.json`:
+// one per kind of time a name says, one that offers both where neither the name nor its value tells which, one for a
+// span often held as a count, which offers its unit beside the Duration, and one for a position read off the default
+// library under a time's name.
 var (
-	timeUnitDurationText       = policy.MessageOf("nexus/consistency-require-time-unit", "duration")
-	timeUnitInstantText        = policy.MessageOf("nexus/consistency-require-time-unit", "instant")
-	timeUnitUnitOrDurationText = policy.MessageOf("nexus/consistency-require-time-unit", "unitOrDuration")
-	timeUnitPositionText       = policy.MessageOf("nexus/consistency-require-time-unit", "position")
+	timeUnitDurationText          = policy.MessageOf("nexus/consistency-require-time-unit", "duration")
+	timeUnitInstantText           = policy.MessageOf("nexus/consistency-require-time-unit", "instant")
+	timeUnitInstantOrDurationText = policy.MessageOf("nexus/consistency-require-time-unit", "instantOrDuration")
+	timeUnitUnitOrDurationText    = policy.MessageOf("nexus/consistency-require-time-unit", "unitOrDuration")
+	timeUnitPositionText          = policy.MessageOf("nexus/consistency-require-time-unit", "position")
 )
 
 // ConsistencyRequireTimeUnit holds the rule on numbers of time (#fq6sjh9): a time is a Duration or an
@@ -40,12 +42,16 @@ var (
 // `heartbeat` are none and `createdAt` is one. The words are policy/TimeWords.json's: a name whose last word is at,
 // time, timeout, delay, ttl, age, interval, duration or elapsed, whose last two are reset after, retry after, time
 // start or time end, or whose first word is expires or elapsed. Its first word decides before its last, so
-// `elapsedTime` is a span. A moment, at, time or expires, is asked to be an Instant, and every other, a span, a
-// Duration: `retryAfter` is how long to wait, and `timeStart` how far into a recording a part of it starts. A name
-// that says In and then a unit, nanoseconds through years, names its unit and is left alone, as `expiresInSeconds`
-// and `ageInYears` are. A unit said without In, `millisecondsElapsed`, names none, since the house spells it
-// `elapsedInMilliseconds`. An age is often a count a schema reads, a person's in years, so its finding offers
-// `ageInYears` beside the Duration (the word's unitExample). A name whose initializer reads a position off the
+// `elapsedTime` is a span. A moment, at or expires at, is asked to be an Instant, and a span, as nearly every other
+// is, a Duration: `retryAfter` and `expiresIn` are how long to wait, and `timeStart` how far into a recording a part
+// of it starts. A word said of both, time or a bare expires, is offered both, since `startTime` is a moment and
+// `loadTime` a span. What the declaration starts from decides before its name, where it shows which: one moment taken
+// from another is a span, and Date.now() is a moment (time_value_reader.go).
+//
+// A name that says In and then a unit, nanoseconds through years, names its unit and is left alone, as
+// `expiresInSeconds` and `ageInYears` are. A unit said without In, `millisecondsElapsed`, names none, since the house
+// spells it `elapsedInMilliseconds`. An age is often a count a schema reads, a person's in years, so its finding
+// offers `ageInYears` beside the Duration (the word's unitExample). A name whose initializer reads a position off the
 // default library, `const insertAt = text.indexOf(marker)` or `let at = pieces.length`, is told it holds a position
 // under a time's name, to be named `index` or `position`, since an At name reads as a moment.
 //
@@ -67,8 +73,8 @@ var (
 // there, once (declared_name_repeats.go). A member typed by reference, `Source['key']`, is one: under its source's name
 // it is left to the source, also where TypeScript's NonNullable or an added null surrounds it, and under a time's name
 // of its own it is judged as the time its source's name says, a Duration for `endTime: RetryInterface['timeout']`, or
-// its own where the source's says none. A key only an index signature gives, `Record<string, number>`, names an entry
-// rather than a time, and is left alone.
+// its own where the source's says none or could be either. A key only an index signature gives,
+// `Record<string, number>`, names an entry rather than a time, and is left alone.
 //
 // A timer's handle is no time, though a browser's types write it a number, and a name that holds one is left alone. Its
 // file says so (timer_handle_search.go): the name is given what the platform's setTimeout, setInterval,
@@ -79,6 +85,11 @@ var (
 // Known limits. A handle is still reported on a member or an exported name given it in another file, on what a function
 // of ours answers that its own file never clears, and on what a getter answers. A length goes unreported where a
 // declaration file of the project's describes a global setTimeout of its own, whose answer is no handle.
+//
+// Some names often hold a length and are never read as one, since the same name with the same type as often holds
+// something else: `timeLeft`, `lifetime` and `latency` a price, a count or a score, `uptime` a percentage, a name
+// ending in `wait` a flag, a moment or how many are waiting, and a plural, `timeouts` or `delays`, how many there were.
+// A record or a list of lengths, `pollIntervals`, is no number, and is not judged either.
 //
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
@@ -134,9 +145,14 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 					source, isReference = fields.sourceName(node)
 				}
 				if isReference {
-					if sourceWord, isTime := timeWordOfName(source); isTime {
+					sourceWord, isTime := timeWordOfName(source)
+					if isTime && sourceWord.Kind != policy.TimeKindEither {
 						word = sourceWord
 					}
+				}
+				shown := timeValueReader{handles: handles}.kindOf(node)
+				if shown != "" && shown != word.Kind {
+					word = policy.TimeWord{Kind: shown}
 				}
 				// Each message takes the values its text names and no others.
 				values := map[string]string{"name": name}
@@ -149,6 +165,8 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 					values["example"] = word.UnitExample
 				} else if word.Kind == policy.TimeKindDuration {
 					text = timeUnitDurationText
+				} else if word.Kind == policy.TimeKindEither {
+					text = timeUnitInstantOrDurationText
 				}
 				ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
 					Id:          text.Id,
@@ -162,23 +180,34 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 // timeWordOfName is the word of policy/TimeWords.json that says name is a time, read by its words, and false for a
 // name that says no time or names its unit: In followed by a unit, anywhere in it.
 func timeWordOfName(name string) (policy.TimeWord, bool) {
-	words := file_name_words.WordsOf(name)
-	if len(words) == 0 {
+	words, saysUnit := timeNameWords(name)
+	if saysUnit {
 		return policy.TimeWord{}, false
 	}
-	lowered := make([]string, len(words))
+	return timeWordOfWords(words)
+}
+
+// timeNameWords are a name's words, lowercase, up to the In that says its unit, and whether it says one.
+func timeNameWords(name string) ([]string, bool) {
+	words := file_name_words.WordsOf(name)
 	for index, word := range words {
-		lowered[index] = strings.ToLower(word)
+		words[index] = strings.ToLower(word)
 	}
-	for index := 0; index+1 < len(lowered); index++ {
-		if lowered[index] == "in" && policy.TimeWords.IsUnit(lowered[index+1]) {
-			return policy.TimeWord{}, false
+	for index := 0; index+1 < len(words); index++ {
+		if words[index] == "in" && policy.TimeWords.IsUnit(words[index+1]) {
+			return words[:index], true
 		}
 	}
-	if entry, found := policy.TimeWords.Opening(lowered[0]); found {
+	return words, false
+}
+
+// timeWordOfWords is the word that says a name of these words is a time. One it opens with decides before one it ends
+// in.
+func timeWordOfWords(words []string) (policy.TimeWord, bool) {
+	if entry, found := policy.TimeWords.Opening(words); found {
 		return entry, true
 	}
-	return policy.TimeWords.Ending(lowered)
+	return policy.TimeWords.Ending(words)
 }
 
 // timePositionMethods and timePositionProperties are the default library's members that answer a position or a count
@@ -196,19 +225,10 @@ var (
 // Only the initializer is read, so a loop's `at += 1` and a later assignment are not, and the member is the default
 // library's by its declaration, so a method of ours named indexOf answers "".
 func timePositionSource(ruleContext rule.Context, name *ast.Node) string {
-	declaration := namedDeclaration(name)
-	// The kinds that hold an initializer, of those the rule judges; a getter, a setter and a shorthand key hold none.
-	switch declaration.Kind {
-	case ast.KindVariableDeclaration, ast.KindPropertyDeclaration, ast.KindParameter, ast.KindPropertyAssignment,
-		ast.KindBindingElement:
-	default:
-		return ""
-	}
-	initializer := declaration.Initializer()
+	initializer := declaredInitializer(name)
 	if initializer == nil {
 		return ""
 	}
-	initializer = ast.SkipParentheses(initializer)
 	var member *ast.Node
 	switch initializer.Kind {
 	case ast.KindCallExpression:
@@ -226,6 +246,24 @@ func timePositionSource(ruleContext rule.Context, name *ast.Node) string {
 		return ""
 	}
 	return member.Text()
+}
+
+// declaredInitializer is what the declaration name names starts from, out of its parentheses, and nil for one that
+// starts from nothing.
+func declaredInitializer(name *ast.Node) *ast.Node {
+	declaration := namedDeclaration(name)
+	// The kinds that hold an initializer, of those the rule judges; a getter, a setter and a shorthand key hold none.
+	switch declaration.Kind {
+	case ast.KindVariableDeclaration, ast.KindPropertyDeclaration, ast.KindParameter, ast.KindPropertyAssignment,
+		ast.KindBindingElement:
+	default:
+		return nil
+	}
+	initializer := declaration.Initializer()
+	if initializer == nil {
+		return nil
+	}
+	return ast.SkipParentheses(initializer)
 }
 
 // isTimeNumberType reports a type the rule judges a name of: a number (isPlainTimeNumberType), alone or in a union
