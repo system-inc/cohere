@@ -52,8 +52,8 @@ func TestStructuresOwnRepositoryReadsItsTailwindClassesFromItsOwnStylesheet(test
 const (
 	treeNexusDetectedSetsLine = "\nlibraries/nexus sets: cohere:typescript on every file"
 	treeBaseSetsLine          = "\nlibraries/base sets: extends cohere:system-inc/base-library, since " +
-		"source/foundation/module/BaseModule.ts exports BaseModule and source/api and source/modules are " +
-		"directories, and there is no Cohere.ts\n"
+		"source/foundation/module/BaseModule.ts exports BaseModule and source/modules is a directory, and there is " +
+		"no Cohere.ts\n"
 )
 
 // treeRootSetsLine is the root's own sets line, the run's first.

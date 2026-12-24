@@ -81,14 +81,13 @@ var Recognitions = []Recognition{
 	},
 	{
 		// BaseModule is the class every Base module is declared through, at the root of Base's foundation layer, and
-		// source/api and source/modules are Base's other two layers beside it. A project on Base keeps modules of its
-		// own, and reaches BaseModule below libraries/ through @base, so only Base's own repository holds the three
-		// at its root.
+		// source/modules is Base's modules layer beside it. A project on Base keeps modules of its own, and reaches
+		// BaseModule below libraries/ through @base, so only Base's own repository holds both at its root.
 		Library:     "Base",
 		Marker:      "source/foundation/module/BaseModule.ts",
 		Export:      "BaseModule",
 		Kind:        ExportClass,
-		Directories: []string{"source/api", "source/modules"},
+		Directories: []string{"source/modules"},
 		Extends:     []string{"cohere:system-inc/base-library"},
 	},
 	{
