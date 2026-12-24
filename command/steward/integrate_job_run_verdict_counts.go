@@ -117,19 +117,32 @@ func (job *integrateJobRun) sayVerdicts(start verdictCountsStart, ran int, read 
 	job.verdictCounts = counts
 }
 
+// besideNotesName is the folder under the job's scratch that holds the notes folders verdictCountsApart makes.
+const besideNotesName = "beside-notes"
+
 // verdictCountsApart is environment with the runner's verdict-cache program, when its `GOCACHEPROG` is that program
 // (runnerVerdictCacheProgram), handed a notes folder of its own made under scratch in place of the runner's, its
 // snapshot and its owned folder kept, and that folder, which its caller removes. So the go processes of a check beside
 // the tests (startBeside) read the cache the tests read, and append their counts to a loomCountsName of their own,
 // never the one the tests' counts are read from past its size before them (verdictCountsBefore): the program finds the
 // file by that argument alone. Any other environment is returned as it is, with no folder.
+//
+// The folder lies in besideNotesName, made here and left, so neither making it nor removing it while the tests run
+// changes scratch, which holds the tests' temporary directory (testsTemporary). A cohere run takes a folder on the way
+// to its project for one put there mid-run when both it and the folder holding it changed since the run began
+// (stepsPlacedSince), and keeps no record. The tests change their temporary directory all the time, so with scratch
+// changing too, a test that waits for a run to replay is red with nothing wrong (#d8er4m1).
 func verdictCountsApart(environment []string, scratch string) ([]string, string, error) {
 	match := runnerVerdictCacheProgram.FindStringSubmatch(strings.TrimSpace(environmentValue(environment,
 		"GOCACHEPROG")))
 	if match == nil {
 		return environment, "", nil
 	}
-	notes, makeError := os.MkdirTemp(scratch, "beside-notes-")
+	holding := filepath.Join(scratch, besideNotesName)
+	if makeError := os.MkdirAll(holding, 0o755); makeError != nil {
+		return environment, "", makeError
+	}
+	notes, makeError := os.MkdirTemp(holding, "notes-")
 	if makeError != nil {
 		return environment, "", makeError
 	}

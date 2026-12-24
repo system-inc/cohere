@@ -355,7 +355,9 @@ func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
 // script it is handed is the tests', it writes `tests.started`, waits up to 30 s for the stand-in documentation's
 // `documentation.counted`, writing `tests.missed-beside` when it never came, then appends the tests' own counts line,
 // `7 2 1`, to the runner's counts file, whose path replaces besideCountsFile, as the tests' go processes would, and
-// hands the script on.
+// hands the script on. Before that it waits as long for the documentation's notes folder to go, writing
+// `documentation.notes-stayed` when it doesn't, and then writes `scratch.changed` when the job's scratch, whose path
+// replaces besideScratch, gained or lost anything since `tests.started`.
 const besideCountsShellForm = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/beside-stdin.$$"
@@ -367,6 +369,11 @@ if ! grep -q '` + performanceMarker + `' "$staged" && ! grep -qxF '` + macBoxBui
     sleep 0.05; waited=$((waited + 1))
   done
   [ -e "$replies/documentation.counted" ] || touch "$replies/tests.missed-beside"
+  notes=$(sed 's/.* //' "$replies/documentation.program")
+  waited=0
+  while [ -e "$notes" ] && [ "$waited" -lt 600 ]; do sleep 0.05; waited=$((waited + 1)); done
+  [ ! -e "$notes" ] || touch "$replies/documentation.notes-stayed"
+  [ -z "$(find besideScratch -maxdepth 0 -newer "$replies/tests.started")" ] || touch "$replies/scratch.changed"
   echo '7 2 1' >> besideCountsFile
 fi
 exec besideShellOwn "$@" < "$staged"
@@ -392,10 +399,17 @@ exec besideShellOwn "$@"
 // besideCountsFile is where besideCountsShellForm names the runner's counts file.
 const besideCountsFile = "besideCountsFile"
 
+// besideScratch is where besideCountsShellForm names the job's scratch.
+const besideScratch = "besideScratch"
+
 // The documentation's go processes, beside the tests and on the runner's verdict-cache program, count their cache gets
 // in a notes folder of their own, so the tests' verdicts line says the tests' gets alone: the stand-in documentation
 // counts 100 of each while the tests run, and the line says the tests' 7, 2 and 1. Its program keeps the runner's
 // snapshot and owned folder, so it reads the cache the tests read.
+//
+// And the documentation ending beside the tests, its notes folder removed, leaves the job's scratch as it was. That
+// folder holds the tests' temporary directory, and were both to change during a cohere run, the run would keep no
+// record, and a test that waits for it to replay would be red (#d8er4m1).
 func TestAGoProcessBesideTheTestsAddsNothingToTheirCounts(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -418,6 +432,7 @@ func TestAGoProcessBesideTheTestsAddsNothingToTheirCounts(test *testing.T) {
 	form := strings.Replace(strings.Replace(besideCountsShellForm, besideShellOwn,
 		shellQuoted(environmentValue(fixture.environment, integrateJobShellVariable)), 1), besideCountsFile,
 		shellQuoted(counts), 1)
+	form = strings.Replace(form, besideScratch, shellQuoted(filepath.Join(fixture.home, integrateJobScratch)), 1)
 	if writeError := executable_testing.WriteFile(shell, []byte(form), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -428,6 +443,11 @@ func TestAGoProcessBesideTheTestsAddsNothingToTheirCounts(test *testing.T) {
 	}
 	if !fixture.replied("documentation.counted") || fixture.replied("tests.missed-beside") {
 		test.Fatalf("the documentation counted nothing while the tests ran:\n%s", ran.errors)
+	}
+	if fixture.replied("documentation.notes-stayed") || fixture.replied("scratch.changed") {
+		test.Errorf("the documentation's notes folder stayed %t and the job's scratch changed under the tests %t, "+
+			"want neither:\n%s", fixture.replied("documentation.notes-stayed"), fixture.replied("scratch.changed"),
+			ran.errors)
 	}
 	want := integrateJobAccount + "verdicts: test-result cache gets: 7 from Loom's snapshot, each one the shared " +
 		"folder missed, 2 from the shared folder, 1 from neither"
