@@ -188,6 +188,8 @@ func nativeJsonReportedCases() []nativeJsonCase {
 		beside("an alias of one file", "import { Clock } from 'clock';\nexport const at = Clock;\n"),
 		beside("an import of names all written type",
 			"import { type ClockType } from '@nexus/source/time/Clock';\nexport type At = ClockType;\n"),
+		beside("an import of a type without the word type",
+			"import { ClockType } from '@nexus/source/time/Clock';\nexport type At = ClockType;\n"),
 		beside("a bare import", "import '@nexus/source/time/Clock';\n"),
 		beside("a named re-export", "export { Clock } from '@nexus/source/time/Clock';\n"),
 		beside("a whole re-export", "export * from '@nexus/source/time/Clock';\n"),
