@@ -1,12 +1,18 @@
 package nexus
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
 const consistencyNoHandRolledDelayId = "handRolledDelay"
+
+// delayModule is the module `delay` is imported from.
+const delayModule = "@nexus/source/coordination/Delay"
 
 // consistencyNoHandRolledDelayText is the rule's message, whose wording lives in
 // `policy/messages/consistency-no-hand-rolled-delay.json`.
@@ -73,6 +79,12 @@ func consistencyNoHandRolledDelayMessage() rule.Message {
 // wait: its callers already read as a named wait. Measured on ahra at `HEAD` on 2026-10-01: the only
 // function of that shape is `delay` in `nexus/source/coordination/Delay.ts`.
 //
+// # Which programs
+//
+// Only one that can import nexus's `delay` (mapped_module.CanImport), whether or not anything does yet. What the rule
+// reports is a second spelling of a primitive the program has. Without `delay` there is no first one, and the finding
+// would ask for a helper to hold a single wait, so the rule says nothing.
+//
 // # No fix
 //
 // The rewrite needs an import of `delay`, from a path that depends on the file's package (Nexus
@@ -81,6 +93,11 @@ func consistencyNoHandRolledDelayMessage() rule.Message {
 // and not certain for a rewrite, so the finding names the import and the author writes it.
 var ConsistencyNoHandRolledDelay = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-no-hand-rolled-delay",
+
+	// Whether the program can import `delay` is where its `paths` map the name, a compiler option, and whether a file is
+	// there, in the program or on disk.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: consistencyNoHandRolledDelayFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -92,10 +109,19 @@ var ConsistencyNoHandRolledDelay = rule.Rule[rule.NoOptions]{
 				if consistencyNoHandRolledDelayIsDefinition(node, duration) {
 					return
 				}
+				// Asked last, so a file with no such wait asks nothing outside itself.
+				if !mapped_module.CanImport(ruleContext.Program, delayModule) {
+					return
+				}
 				ruleContext.ReportNode(node, consistencyNoHandRolledDelayMessage())
 			},
 		}
 	},
+}
+
+// consistencyNoHandRolledDelayFingerprint is the rule's program fingerprint: whether the program can import `delay`.
+func consistencyNoHandRolledDelayFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mapped_module.CanImportFingerprint(program, []string{delayModule})
 }
 
 // consistencyNoHandRolledDelayDuration returns the timer's duration argument when the `new`

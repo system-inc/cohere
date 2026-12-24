@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "485437ba3cbb6a077c5f4a005c248b6dc6f61e563e20c117a2f49b240213c2c3"
+    static let sourceDigest = "9b3fb34055f9b6c21d16f4db65799f280a8bd7a996f551867fdc0c8d35af900c"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -287,11 +287,20 @@ enum RuleMessages {
             )
         }
 
-        static func isoStringCutToDate() -> Message {
-            Message(
+        enum Repair {
+            case formatStyle
+        }
+
+        static func isoStringCutToDate(repair: Repair) -> Message {
+            let repairText =
+                switch repair {
+                    case .formatStyle:
+                        #"Format the day itself and say the zone: Date.ISO8601FormatStyle(timeZone: .current).year().month().day() when the local day is meant, or timeZone: .gmt when the UTC day is."#
+                }
+            return Message(
                 id: "isoStringCutToDate",
                 text:
-                    #"This cuts an ISO 8601 timestamp down to its date part. ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Format the day itself and say the zone: Date.ISO8601FormatStyle(timeZone: .current).year().month().day() when the local day is meant, or timeZone: .gmt when the UTC day is."#,
+                    #"This cuts an ISO 8601 timestamp down to its date part. ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. \#(repairText)"#,
             )
         }
     }

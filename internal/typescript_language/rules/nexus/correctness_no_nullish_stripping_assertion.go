@@ -1,10 +1,13 @@
 package nexus
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -18,11 +21,33 @@ var correctnessNoNullishStrippingAssertionText = policy.MessageOf(
 	correctnessNoNullishStrippingAssertionId,
 )
 
-func correctnessNoNullishStrippingAssertionMessage() rule.Message {
+// The two ways the message says to state a proof: with nexus's Assert, and as a check that throws.
+var (
+	correctnessNoNullishStrippingAssertionLibraryProof = correctnessNoNullishStrippingAssertionText.
+								Option("proof", "library")
+	correctnessNoNullishStrippingAssertionPlainProof = correctnessNoNullishStrippingAssertionText.
+								Option("proof", "plain")
+)
+
+// correctnessNoNullishStrippingAssertionMessage names nexus's Assert only to a program that can import it.
+func correctnessNoNullishStrippingAssertionMessage(program rule.Program) rule.Message {
+	proof := correctnessNoNullishStrippingAssertionPlainProof
+	if mapped_module.CanImport(program, consistencyRequireAssertReasonModule) {
+		proof = correctnessNoNullishStrippingAssertionLibraryProof
+	}
 	return rule.Message{
 		Id:          correctnessNoNullishStrippingAssertionId,
-		Description: correctnessNoNullishStrippingAssertionText.Render(nil),
+		Description: correctnessNoNullishStrippingAssertionText.Render(nil, proof),
 	}
+}
+
+// correctnessNoNullishStrippingAssertionFingerprint is the rule's program fingerprint: whether the program can import
+// the module its message names.
+func correctnessNoNullishStrippingAssertionFingerprint(
+	program rule.Program,
+	_ rule.Given[rule.NoOptions],
+) [sha256.Size]byte {
+	return mapped_module.CanImportFingerprint(program, []string{consistencyRequireAssertReasonModule})
 }
 
 // CorrectnessNoNullishStrippingAssertion reports a type assertion that removes `undefined` or `null`
@@ -120,6 +145,9 @@ var CorrectnessNoNullishStrippingAssertion = rule.Rule[rule.NoOptions]{
 	// Every finding is decided by the types on both sides of the assertion; there is no syntactic
 	// subset of this rule that could run without the checker.
 	NeedsTypeChecker: true,
+	// Whether the program can import what the message names reads its `paths` and whether a file is there.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: correctnessNoNullishStrippingAssertionFingerprint,
 	// The rule asks only for the types at the assertion itself, never into an imported body.
 	TypeReach: rule.TypeReachShapes,
 
@@ -129,7 +157,7 @@ var CorrectnessNoNullishStrippingAssertion = rule.Rule[rule.NoOptions]{
 		}
 		check := func(node *ast.Node, expression *ast.Node, typeNode *ast.Node) {
 			if correctnessNoNullishStrippingAssertionStrips(ruleContext.TypeChecker, node, expression, typeNode) {
-				ruleContext.ReportNode(node, correctnessNoNullishStrippingAssertionMessage())
+				ruleContext.ReportNode(node, correctnessNoNullishStrippingAssertionMessage(ruleContext.Program))
 			}
 		}
 		return rule.Listeners{

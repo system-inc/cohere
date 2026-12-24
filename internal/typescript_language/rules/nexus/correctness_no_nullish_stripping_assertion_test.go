@@ -506,29 +506,48 @@ func TestCorrectnessNoNullishStrippingAssertionNeverReportsTheStyleRulesCast(tes
 }
 
 // The message gives the repairs in the order `no-non-null-assertion` does, since the two rules report
-// the same claim in two spellings: guard it, fix the type, then `required` with its reason.
+// the same claim in two spellings: guard it, fix the type, then the proof with its reason. The proof is nexus's
+// `required` where the project can import it, imported yet or not, and a check that throws anywhere else, which names
+// nothing of nexus's.
 func TestCorrectnessNoNullishStrippingAssertionMessageGivesTheRepairsInOrder(test *testing.T) {
 	test.Parallel()
-
-	result := correctnessNoNullishStrippingAssertionRun(
-		test,
-		correctnessNoNullishStrippingAssertionReadingWindow(false),
-	)
-	if len(result.Diagnostics) == 0 {
-		test.Fatal("want a finding to read the message from")
-	}
-	text := result.Diagnostics[0].Message.Description
-	rest := text
-	for _, part := range []string{
-		"guard it",
-		"fix the type",
-		"`stringFlag` or `numberFlag`",
-		"`required(value, 'why it is present')` from `@nexus/source/errors/Assert`",
+	const source = "declare const held: string | undefined;\nexport const state = held as 'Ready';\n"
+	for name, row := range map[string]struct {
+		files map[string]string
+		parts []string
+		lacks []string
+	}{
+		"nexus with Assert": {unimportedNexus(source, "errors/Assert"), []string{"guard it", "fix the type",
+			"`stringFlag` or `numberFlag`", "`required(value, 'why it is present')` from `@nexus/source/errors/Assert`"},
+			[]string{"throw new Error"}},
+		"nexus with no Assert": {unimportedNexus(source), []string{"guard it", "fix the type",
+			"`if(value === undefined) { throw new Error('why it is present'); }`"},
+			[]string{"@nexus", "stringFlag", "required("}},
+		"a project of no nexus": {map[string]string{unimportedNexusSubject: source}, []string{"guard it", "fix the type",
+			"`if(value === undefined) { throw new Error('why it is present'); }`"},
+			[]string{"@nexus", "stringFlag", "required("}},
 	} {
-		index := strings.Index(rest, part)
-		if index < 0 {
-			test.Fatalf("message lacks %q after the parts before it:\n%s", part, text)
-		}
-		rest = rest[index+len(part):]
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, CorrectnessNoNullishStrippingAssertion, row.files,
+				unimportedNexusSubject)
+			if len(result.Diagnostics) == 0 {
+				test.Fatal("want a finding to read the message from")
+			}
+			text := result.Diagnostics[0].Message.Description
+			rest := text
+			for _, part := range row.parts {
+				index := strings.Index(rest, part)
+				if index < 0 {
+					test.Fatalf("message lacks %q after the parts before it:\n%s", part, text)
+				}
+				rest = rest[index+len(part):]
+			}
+			for _, words := range row.lacks {
+				if strings.Contains(text, words) {
+					test.Errorf("message says %q:\n%s", words, text)
+				}
+			}
+		})
 	}
 }

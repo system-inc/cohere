@@ -302,10 +302,41 @@ func TestNoNonNullAssertionMessageGivesTheRepairsInOrder(test *testing.T) {
 		"guard it",
 		"fix the type",
 		"restructure so the index goes away",
-		"`required(value, 'why it holds')` from `@nexus/source/errors/Assert`",
+		"`if(value === undefined) { throw new Error('why it holds'); }`",
 	)
 	noNonNullAssertionExpectInOrder(test, result.Diagnostics[0].Suggestions[0].Message.Description,
 		"`?.`", "only where a missing value is really possible")
+}
+
+// TestNoNonNullAssertionNamesNexusOnlyWhereItIs: the proof is nexus's `required` in a project that can import it,
+// imported yet or not, and names nothing of nexus's in one whose nexus has no Assert or that has no nexus.
+func TestNoNonNullAssertionNamesNexusOnlyWhereItIs(test *testing.T) {
+	test.Parallel()
+	const subject = "source/Case.ts"
+	const library = "`required(value, 'why it holds')` from `@nexus/source/errors/Assert`"
+	mapped := `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], "types": [], "noEmit": true,
+		"paths": { "@nexus/*": ["./libraries/nexus/*"] } }, "include": ["source/**/*.ts"] }`
+	source := "declare const foo: string | undefined;\nexport const r = foo!;\n"
+	for name, row := range map[string]struct {
+		files map[string]string
+		named bool
+	}{
+		"nexus with Assert": {map[string]string{"tsconfig.json": mapped, subject: source,
+			"libraries/nexus/source/errors/Assert.ts": "export {};\n"}, true},
+		"nexus with no Assert":  {map[string]string{"tsconfig.json": mapped, subject: source}, false},
+		"a project of no nexus": {map[string]string{subject: source}, false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, NoNonNullAssertion, row.files, subject)
+			rule_testing.ExpectFindings(test, result, "noNonNull")
+			said := result.Diagnostics[0].Message.Description
+			if strings.Contains(said, library) != row.named || strings.Contains(said, "@nexus") != row.named ||
+				strings.Contains(said, "throw new Error") == row.named {
+				test.Errorf("nexus is named %t, want %t: %s", !row.named, row.named, said)
+			}
+		})
+	}
 }
 
 // noNonNullAssertionExpectInOrder fails unless each part appears in text after the one before it.

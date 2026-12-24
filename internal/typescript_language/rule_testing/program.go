@@ -407,6 +407,8 @@ func givenAt[Options any](
 // docs capture, once the fixture's directory is known. ruleSettings is what the rule is told about other rules, nil
 // for every rule off, as a Context built by hand reads (see Guards).
 //
+// Every finding is held to naming no module of Nexus or Structure the project can't import (see libraryComplaints).
+//
 // A rule that claims TypeReachShapes is held to it on every fixture of more than one file (see
 // shapesClaimBreach). A setup hook builds its own folder, which can't be built again with a comment added, so
 // those fixtures are run once.
@@ -426,6 +428,13 @@ func runTypedFiles(
 		return runTypedFilesOnce(test, bindAt, files, subjectFileName, setup, form, ruleSettings)
 	}
 	written := run(files)
+	for _, complaint := range libraryComplaints(test, written, files, setup,
+		func(files map[string]string, setup func(directory string)) fixtureRun {
+			test.Helper()
+			return runTypedFilesOnce(test, bindAt, files, subjectFileName, setup, form, ruleSettings)
+		}) {
+		test.Error(complaint)
+	}
 	if setup == nil && written.traits.TypeReach == rule.TypeReachShapes {
 		judged := files
 		if !form.verbatim {
