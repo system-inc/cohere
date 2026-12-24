@@ -178,6 +178,10 @@ while(day < end) { const next = new Date(day); next.setDate(next.getDate() + 1);
 		{"a function that copies its parameter first", `
 function following(date: Date): Date { date = new Date(date); date.setDate(date.getDate() + 1); return date; }
 while(day < end) { log(following(day)); }`, both},
+		{"a function that takes another date for its parameter out of an object first", `
+declare function copyOf(date: Date): { date: Date };
+function following(date: Date): Date { ({ date } = copyOf(date)); date.setDate(date.getDate() + 1); return date; }
+while(day < end) { log(following(day)); }`, both},
 		{"a function that gathers its parameters", `
 function newest(...dates: Date[]): Date | undefined { dates.sort(); return dates[0]; }
 while(day < end) { log(newest(day)); }`, both},
