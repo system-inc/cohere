@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -149,7 +150,9 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	if parent := name.Parent; parent != nil && graph.declaredBy(parent) != nil && parent.Name() == name {
 		return
 	}
-	symbol := callerDataMutationReferencedSymbol(ruleContext, name)
+	// In `{ visit }` and `export { visit }` the one name is the property or export it declares and the function it
+	// hands on, and the second is the one asked for.
+	symbol := reference.ReadSymbol(ruleContext.TypeChecker, name)
 	if symbol == nil {
 		return
 	}
@@ -166,14 +169,15 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 		graph.exported[function] = true
 		return
 	}
-	reference := name
+	// The whole of what refers to the function: its name, or the member access that ends in it.
+	referring := name
 	if parent := name.Parent; parent != nil && parent.Kind == ast.KindPropertyAccessExpression &&
 		parent.AsPropertyAccessExpression().Name() == name {
-		reference = parent
+		referring = parent
 	}
-	call := ast.WalkUpParenthesizedExpressions(reference.Parent)
+	call := ast.WalkUpParenthesizedExpressions(referring.Parent)
 	if call == nil || call.Kind != ast.KindCallExpression ||
-		ast.SkipParentheses(call.AsCallExpression().Expression) != reference {
+		ast.SkipParentheses(call.AsCallExpression().Expression) != referring {
 		graph.escapes[function] = true
 		return
 	}
@@ -199,23 +203,6 @@ func (graph *callerDataMutationCallGraph) declaredBy(declaration *ast.Node) *ast
 		return nil
 	}
 	return function
-}
-
-// callerDataMutationReferencedSymbol is the symbol a reference reaches. In `{ visit }` and `export { visit }` the
-// one name is two things: the property or the export it declares, which is what the checker answers with, and the
-// function it hands on, which is asked for here.
-func callerDataMutationReferencedSymbol(ruleContext rule.Context, name *ast.Node) *ast.Symbol {
-	if parent := name.Parent; parent != nil && parent.Name() == name {
-		switch parent.Kind {
-		case ast.KindShorthandPropertyAssignment:
-			return ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(parent)
-		case ast.KindExportSpecifier:
-			if parent.PropertyName() == nil {
-				return ruleContext.TypeChecker.GetExportSpecifierLocalTargetSymbol(parent)
-			}
-		}
-	}
-	return ruleContext.TypeChecker.GetSymbolAtLocation(name)
 }
 
 // cycle is the functions on a cycle of calls through function, itself among them, or nil where no call path

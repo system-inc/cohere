@@ -34,8 +34,24 @@ var correctnessNoCallerDataMutationPrelude = strings.Join([]string{
 	"",
 }, "\n")
 
-func correctnessNoCallerDataMutationSource(lines ...string) string {
+// correctnessNoCallerDataMutationHelperSource is the prelude and lines as they are written, for a row about helpers: a
+// function that gives nothing back and only changes what it was handed is quiet, and its callers are judged.
+func correctnessNoCallerDataMutationHelperSource(lines ...string) string {
 	return correctnessNoCallerDataMutationPrelude + strings.Join(lines, "\n") + "\n"
+}
+
+// correctnessNoCallerDataMutationSource is the prelude and lines, for a row about which writes count. Every block that
+// follows a parenthesis, so every function that gives nothing back, starts with a call of `use`, which can't be read.
+// None of them is then a quiet helper, and a row that stays silent does so for the reason it names. A block that starts
+// by giving an answer is left as it's written, since its function is no helper and may be a callback read by its shape.
+func correctnessNoCallerDataMutationSource(lines ...string) string {
+	return correctnessNoCallerDataMutationPrelude + strings.NewReplacer(
+		") { return ", ") { return ",
+		") {", ") { use(0);",
+		"): void {", "): void { use(0);",
+		"): void => {", "): void => { use(0);",
+		"): Promise<void> {", "): Promise<void> { use(0);",
+	).Replace(strings.Join(lines, "\n")) + "\n"
 }
 
 func correctnessNoCallerDataMutationRun(test *testing.T, sourceText string) rule_testing.Result {
@@ -63,7 +79,8 @@ func correctnessNoCallerDataMutationRunMarked(test *testing.T, sourceText string
 
 // correctnessNoCallerDataMutationExpect asserts the reported text in source order, and that no
 // finding carries a fix. A refused contract tag (`contractTag`) is named by its tag alone, `@mutates`,
-// since its range runs on through the tag's comment.
+// since its range runs on through the tag's comment. A call that hands a helper the caller's data
+// (`callerDataHandedOn`) is named with `call ` before it.
 func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.Result, want ...string) {
 	test.Helper()
 	// The shared assertion by message id, which proves the rule can fire; the checks below hold each
@@ -74,6 +91,9 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 			wantIds[index] = correctnessNoCallerDataMutationId
 			if strings.HasPrefix(want[index], "@") {
 				wantIds[index] = correctnessNoCallerDataMutationContractTag.Id
+			}
+			if strings.HasPrefix(want[index], "call ") {
+				wantIds[index] = correctnessNoCallerDataMutationHandedOn.Id
 			}
 		}
 		rule_testing.ExpectFindings(test, result, wantIds...)
@@ -90,6 +110,8 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 		case correctnessNoCallerDataMutationId:
 		case correctnessNoCallerDataMutationContractTag.Id:
 			covered = strings.Fields(covered)[0]
+		case correctnessNoCallerDataMutationHandedOn.Id:
+			covered = "call " + covered
 		default:
 			test.Fatalf("unexpected message id %q", diagnostic.Message.Id)
 		}
@@ -126,7 +148,7 @@ func correctnessNoCallerDataMutationAddCirculation(fixed bool) string {
 			"}",
 		)
 	}
-	return correctnessNoCallerDataMutationSource(
+	return correctnessNoCallerDataMutationHelperSource(
 		"declare function assessLateFees(circulation: CirculationInterface): number;",
 		"export function addCirculation(into: CirculationInterface, from: CirculationInterface): void {",
 		"    into.checkouts += from.checkouts;",
@@ -1104,11 +1126,12 @@ func TestCorrectnessNoCallerDataMutationReportsAPropertyNoDecoratorInstallsAnAcc
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order) {",
+		"export function settle(order: Order): Order {",
 		"    order.label = 'settled';",
 		"    order.customer = { name: 'Ada' };",
 		"    order.tracked = 'yes';",
 		"    order.plain = 'yes';",
+		"    return order;",
 		"}",
 	)
 	correctnessNoCallerDataMutationExpect(test, result, "order.label", "order.customer", "order.tracked", "order.plain")
@@ -1122,7 +1145,7 @@ func TestCorrectnessNoCallerDataMutationDeclinesAPropertyWrittenThroughAnInstall
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order) {",
+		"export function settle(order: Order): Order {",
 		"    order.id = 'order-1';",
 		"    order.status = 'settled';",
 		"    order.attempts += 1;",
@@ -1130,6 +1153,7 @@ func TestCorrectnessNoCallerDataMutationDeclinesAPropertyWrittenThroughAnInstall
 		"    order.note = 'paid';",
 		"    order.title = 'Order';",
 		"    order['status'] = 'closed';",
+		"    return order;",
 		"}",
 	)
 	rule_testing.ExpectClean(test, result)
@@ -1150,11 +1174,12 @@ func TestCorrectnessNoCallerDataMutationInstalledAccessorReachesOnlyTheProperty(
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order) {",
+		"export function settle(order: Order): Order {",
 		"    order.meta.reason = 'paid';",
 		"    order.tags.push('paid');",
 		"    delete (order as { status?: string }).status;",
 		"    delete order.meta;",
+		"    return order;",
 		"}",
 	)
 	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "order.tags.push", "order.meta")
@@ -1167,8 +1192,9 @@ func TestCorrectnessNoCallerDataMutationReportsAnInstallsAccessorTag(test *testi
 	test.Parallel()
 
 	written := correctnessNoCallerDataMutationRunEntity(test,
-		"export function archive(order: Order) {",
+		"export function archive(order: Order): Order {",
 		"    order.archived = true;",
+		"    return order;",
 		"}",
 	)
 	correctnessNoCallerDataMutationExpect(test, written, "order.archived")
