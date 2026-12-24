@@ -112,11 +112,8 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 	for _, entry := range workerEntries {
 		started[named(entry)] = true
 	}
-	var testModulePaths [][]string
-	for _, module := range testingRequireStaticRegistrationModules {
-		testModulePaths = append(testModulePaths,
-			mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module))
-	}
+	testModulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(),
+		testingRequireStaticRegistrationModule)
 	roots := module_roots.Build(projectRoot, nil)
 	importsOf := noLoadTimeWorkImportsOf(program, projectFiles)
 	entries := &noLoadTimeWorkEntries{byPath: map[tspath.PathKey]bool{}}
@@ -125,9 +122,8 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 		_, reason := roots.IsRoot(fileName)
 		if started[named(fileName)] || slices.Contains(noLoadTimeWorkRootReasons, reason) ||
 			noLoadTimeWorkIsNextProjectEntry(projectRoot, fileName) ||
-			slices.ContainsFunc(testModulePaths, func(modulePaths []string) bool {
-				return mapped_module.IsFile(modulePaths, caseSensitive, fileName)
-			}) || noLoadTimeWorkIsScript(file, importsOf[file.PathKey()]) ||
+			mapped_module.IsFile(testModulePaths, caseSensitive, fileName) ||
+			noLoadTimeWorkIsScript(file, importsOf[file.PathKey()]) ||
 			noLoadTimeWorkIsScenesPage(fileName, importsOf[file.PathKey()]) {
 			entries.byPath[file.PathKey()] = true
 		}

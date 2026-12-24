@@ -1,8 +1,6 @@
 package nexus
 
 import (
-	"maps"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -36,11 +34,8 @@ var (
 	)
 )
 
-// testingRequireStaticRegistrationModules are the modules Nexus's Test is exported from, as every test file imports
-// it: `source/test/Test`, and `source/testing/Test`, the folder's name before Nexus renamed it (#m0t). A project
-// judged through only the old one would import Test from a module the rule never reads, and pass with nothing judged.
-// The old one stays while a Nexus copy still has the `testing` folder, and goes once every copy has moved.
-var testingRequireStaticRegistrationModules = []string{"@nexus/source/test/Test", "@nexus/source/testing/Test"}
+// testingRequireStaticRegistrationModule is the module Nexus's Test is exported from, as every test file imports it.
+const testingRequireStaticRegistrationModule = "@nexus/source/test/Test"
 
 // testingRequireStaticRegistrationRowMembers are Test's members that take rows, the argument before their body:
 // `cases` makes a case of each row, `groups` a group of each, and `table` is `cases` by its old name.
@@ -110,12 +105,12 @@ var testingRequireStaticRegistrationMembers = map[string]bool{
 // # Which Test
 //
 // The rule is scoped by the import, never by a file's name. Test is recognized by where it resolves: the receiver must
-// be the `Test` that `@nexus/source/test/Test` exports, or `@nexus/source/testing/Test` in a Nexus from before the
-// folder's rename (testingRequireStaticRegistrationModules), followed through an alias (`import { Test as T }`), a
-// namespace import and a top-level const alias (rule.ExportNameIn). A local object named Test is someone else's.
+// be the `Test` that `@nexus/source/test/Test` exports (testingRequireStaticRegistrationModule), followed through an
+// alias (`import { Test as T }`), a namespace import and a top-level const alias (rule.ExportNameIn). A local object
+// named Test is someone else's.
 //
 // The syntax goes first, so a file pays for the checker only where Test can be. The rule reads the file's imports from
-// Test's own modules and its top-level const aliases of them (imports.ExportBindingsOf); a file with none registers no
+// Test's own module and its top-level const aliases of them (imports.ExportBindingsOf); a file with none registers no
 // listener, and a call whose receiver starts with none of those names is passed over by its text. Only the rest are
 // asked of the checker: once per name for a use the file's own binding reaches, and every time for one a scope between
 // binds again (testingRequireStaticRegistrationRebound).
@@ -147,24 +142,15 @@ var TestingRequireStaticRegistration = rule.Rule[rule.NoOptions]{
 		if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
 			return nil
 		}
-		names := imports.ExportBindings{Bare: map[string]bool{}, Holding: map[string]bool{}}
-		for _, module := range testingRequireStaticRegistrationModules {
-			moduleNames := imports.ExportBindingsOf(ruleContext.SourceFile, module, "Test")
-			maps.Copy(names.Bare, moduleNames.Bare)
-			maps.Copy(names.Holding, moduleNames.Holding)
-		}
+		names := imports.ExportBindingsOf(ruleContext.SourceFile, testingRequireStaticRegistrationModule, "Test")
 		if names.Empty() {
-			// The file imports nothing from Test's modules, so no call in it can reach Test.
+			// The file imports nothing from Test's module, so no call in it can reach Test.
 			return nil
 		}
-		// Whether receiver resolves to the Test one of Test's modules exports.
+		// Whether receiver resolves to the Test that Test's module exports.
 		resolvesToTest := func(receiver *ast.Node) bool {
-			for _, module := range testingRequireStaticRegistrationModules {
-				if rule.ExportNameIn(ruleContext.TypeChecker, receiver, module) == "Test" {
-					return true
-				}
-			}
-			return false
+			name := rule.ExportNameIn(ruleContext.TypeChecker, receiver, testingRequireStaticRegistrationModule)
+			return name == "Test"
 		}
 		// Whether a name read where the file binds it is Nexus's Test, asked of the checker once per name. A use of
 		// the name that a scope between it and the file binds again is asked on its own, every time, since only
