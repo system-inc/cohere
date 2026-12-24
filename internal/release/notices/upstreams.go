@@ -533,6 +533,15 @@ var Upstreams = []Upstream{
 		LicenseFile: "cspell-dict-software-terms.txt",
 	},
 	{
+		Name:        "Princeton WordNet",
+		Url:         "https://wordnet.princeton.edu",
+		License:     "LicenseRef-scancode-wordnet",
+		Version:     "3.1",
+		Carries:     "English's verbs, and the words that are none, captured into policy/Verbs.txt and policy/NotVerbs.txt, which nexus/consistency-require-api-key-name reads.",
+		Reach:       Compiled,
+		LicenseFile: "wordnet.txt",
+	},
+	{
 		Name:        "staticcheck's check fixtures",
 		Url:         "https://pkg.go.dev/honnef.co/go/tools@v0.8.1",
 		License:     "MIT",
