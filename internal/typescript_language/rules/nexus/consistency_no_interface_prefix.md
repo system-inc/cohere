@@ -25,9 +25,11 @@ none suggests a name another refuses, with one exception under the known limits.
 
 Where the file already has the name it would suggest, the message asks for one that says how the two differ. It does the
 same where that name is a global's, from TypeScript's own libraries or an installed package: `class IMap` is not told
-`Map`, which would hide the language's own. A name held only by a type `nexus/consistency-require-type-suffix` tells to
-take another is suggested, since the rename frees it: beside `interface Order`, which is told `OrderInterface`,
-`class IOrder` is told `Order`.
+`Map`, which would hide the language's own.
+
+A name held only by a type `nexus/consistency-require-type-suffix` tells to take another is suggested in two steps.
+Beside `interface Order`, `class IOrder` is told to rename that to `OrderInterface` first, then to take `Order`. The
+order matters: a class and an interface of one name merge into one type, and nothing reports it.
 
 ## When the I belongs to the word
 

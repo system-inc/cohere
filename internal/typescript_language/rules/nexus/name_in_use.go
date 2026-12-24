@@ -12,61 +12,87 @@ type nameUse int
 const (
 	// nameFree is a name nothing has.
 	nameFree nameUse = iota
-	// nameInFile is a name the file has and keeps (isNameKeptInFile).
+	// nameInFile is a name the file has and keeps (useInFile).
 	nameInFile
+	// nameGivenUp is a name the file has, on nothing but a type that is told to take a free name in its place (useInFile).
+	nameGivenUp
 	// nameOfGlobal is a name a global has (isNameOfGlobal).
 	nameOfGlobal
 )
 
 // useOfName is what already has name, which a rule would suggest for node, a type's declaration or an export of one.
+// For nameGivenUp it hands back the new name of the type that has it, and "" for every other use. A rule that suggests
+// such a name says to rename that type first: a class and an interface of one name merge, with no error to say so.
 //
 // It is the one answer for nexus's rules on a type's name, nexus/consistency-no-interface-prefix,
 // nexus/consistency-require-type-suffix and nexus/consistency-no-uppercase-initialism, so what one of them suggests
 // another never calls taken. It is asked only of a name being reported, for its message. program is ruleContext's,
 // handed on by name so each rule that asks is held to declare what is read of it.
-func useOfName(ruleContext rule.Context, program rule.Program, node *ast.Node, name string) nameUse {
-	switch {
-	case isNameKeptInFile(ruleContext, node, name):
-		return nameInFile
-	case isNameOfGlobal(ruleContext.TypeChecker, program, name):
-		return nameOfGlobal
+func useOfName(
+	ruleContext rule.Context,
+	program rule.Program,
+	node *ast.Node,
+	name string,
+) (nameUse, string) {
+	use, newName := useInFile(ruleContext, program, node, name)
+	if use != nameInFile && isNameOfGlobal(ruleContext.TypeChecker, program, name) {
+		return nameOfGlobal, ""
 	}
-	return nameFree
+	return use, newName
 }
 
-// isNameKeptInFile is whether node, renamed name, would meet something else of that name in its file that keeps it. A
-// class expression's name is seen only inside it, so it meets nothing. An export can take the name of what it exports,
-// unless the file exports that already.
+// useInFile is what has name in node's own file, other than node: nameFree, nameInFile or nameGivenUp, with the new
+// name useOfName hands back. A class expression's name is seen only inside it, so it meets nothing. An export can take
+// the name of what it exports, unless the file exports that already.
 //
 // A type nexus/consistency-require-type-suffix tells to take another name gives its own up: `interface Order` is told
-// `OrderInterface`, so `class IOrder` beside it can be `Order`. A function, a constant, an import and a type a library
-// or another module named (isNamedByAnotherModule) keep theirs. So does every type where node could not stay at name
-// either: `interface IAPIResponse` beside `interface ApiResponse` ends at the same `ApiResponseInterface`.
+// `OrderInterface`, so `class IOrder` beside it can be `Order` after it. A function, a constant, an import and a type a
+// library or another module named (isNamedByAnotherModule) keep theirs, and so does a type whose new name is in use
+// too. So does every type where node could not stay at name either: `interface IAPIResponse` beside `interface
+// ApiResponse` ends at the same `ApiResponseInterface`. Only the file's own declarations are read, so what another file
+// merges into a type here changes nothing.
 //
 // A global interface restating one of TypeScript's own, which that rule leaves too, is not asked about: telling one
 // reads the compiler's own library files, and nexus/consistency-no-uppercase-initialism may read no file's text on the
 // key its findings are kept by.
-func isNameKeptInFile(ruleContext rule.Context, node *ast.Node, name string) bool {
+func useInFile(
+	ruleContext rule.Context,
+	program rule.Program,
+	node *ast.Node,
+	name string,
+) (nameUse, string) {
 	if node.Kind == ast.KindClassExpression {
-		return false
+		return nameFree, ""
 	}
 	if node.Kind == ast.KindExportSpecifier && node.PropertyName().Text() == name {
 		module := ast.GetSourceFileOfNode(node).AsNode().Symbol()
-		return module != nil && module.Exports().Get(name) != nil
+		if module != nil && module.Exports().Get(name) != nil {
+			return nameInFile, ""
+		}
+		return nameFree, ""
 	}
 	symbol := symbolInFile(node, name)
 	if symbol == nil {
-		return false
+		return nameFree, ""
 	}
 	if nameWithTypeSuffix(node, name) != name {
-		return true
+		return nameInFile, ""
 	}
+	givenUpFor := ""
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-		if nameWithTypeSuffix(declaration, name) == name || isNamedByAnotherModule(ruleContext, declaration) {
-			return true
+		newName := nameWithTypeSuffix(declaration, name)
+		if newName == name || isNamedByAnotherModule(ruleContext, declaration) {
+			return nameInFile, ""
 		}
+		if use, _ := useOfName(ruleContext, program, declaration, newName); use != nameFree {
+			return nameInFile, ""
+		}
+		givenUpFor = newName
 	}
-	return false
+	if givenUpFor == "" {
+		return nameFree, ""
+	}
+	return nameGivenUp, givenUpFor
 }
 
 // isNameOfGlobal is whether name is a global's that a default library or an installed package declares: the language's

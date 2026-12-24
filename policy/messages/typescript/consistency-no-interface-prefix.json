@@ -13,6 +13,9 @@
         "interfacePrefixTaken": {
             "text": "<<prefix>>, and this file already has a \"{{suggestedName}}\". Give it a name that says how the two differ. <<oneWord>>"
         },
+        "interfacePrefixGivenUp": {
+            "text": "<<prefix>>. This file already has a \"{{suggestedName}}\". Rename that to \"{{newName}}\" first, then name this one \"{{suggestedName}}\". <<oneWord>>"
+        },
         "interfacePrefixGlobal": {
             "text": "<<prefix>>, and \"{{suggestedName}}\" is already the name of a global, which a type of that name would hide. Give it a name that says how the two differ. <<oneWord>>"
         },

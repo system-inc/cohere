@@ -218,7 +218,8 @@ func TestANameInUseChangesOnlyWhatTheTypeSuffixRuleSays(test *testing.T) {
 }
 
 // The prefix rule and the suffix rule both report a class with the prefix and `Implementation` on, and say the same of
-// its plain name: to take it, or that the file or a global has it.
+// its plain name: to take it, or that the file or a global has it. Where a type gives the name up, the suffix rule
+// tells that type so in a finding of its own, and the prefix rule, which may be on alone, says it here.
 func TestThePrefixAndSuffixRulesAgreeOnANameInUse(test *testing.T) {
 	test.Parallel()
 
@@ -232,9 +233,9 @@ func TestThePrefixAndSuffixRulesAgreeOnANameInUse(test *testing.T) {
 	}{
 		{"nothing has the name", class, `Name it "Order".`, `Rename it to "Order"`},
 		{"an interface that gives it up", "export interface Order { id: string }\n" + class,
-			`Name it "Order".`, `Rename it to "Order"`},
+			`Rename that to "OrderInterface" first, then name this one "Order".`, `Rename it to "Order"`},
 		{"a type alias that gives it up", "export type Order = { id: string };\n" + class,
-			`Name it "Order".`, `Rename it to "Order"`},
+			`Rename that to "OrderType" first, then name this one "Order".`, `Rename it to "Order"`},
 		{"a function", "export function Order() { return 1; }\n" + class,
 			`this file already has a "Order"`, `this file already has a "Order"`},
 		{"a class", "export class Order {}\n" + class,
@@ -261,5 +262,30 @@ func TestThePrefixAndSuffixRulesAgreeOnANameInUse(test *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A type is judged by its declarations in the file being judged. What another file merges into it, here a namespace
+// that would keep the name, changes nothing.
+func TestANameInUseIsReadFromTheFileAlone(test *testing.T) {
+	test.Parallel()
+
+	files := interfacePrefixFiles("export interface Order { id: string }\nexport class IOrderImplementation {}\n")
+	files["source/Augments.ts"] = "import './Subject';\ndeclare module './Subject' {\n" +
+		"    namespace Order {\n        const size: number;\n    }\n}\n"
+	for name, side := range map[string]struct {
+		run  runInterfacePrefixFiles
+		says string
+	}{
+		"the prefix rule": {runPrefixRule, `Rename that to "OrderInterface" first, then name this one "Order".`},
+		"the suffix rule": {runSuffixRule, `Rename it to "Order"`},
+	} {
+		result := side.run(test, files)
+		if len(result.Diagnostics) == 0 {
+			test.Fatalf("%s reports nothing, want the class", name)
+		}
+		if said := result.Diagnostics[len(result.Diagnostics)-1].Message.Description; !strings.Contains(said, side.says) {
+			test.Errorf("%s says %q, want %q in it", name, said, side.says)
+		}
 	}
 }

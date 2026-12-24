@@ -24,6 +24,10 @@ var (
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismTaken",
 	)
+	uppercaseInitialismGivenUpText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismGivenUp",
+	)
 	uppercaseInitialismGlobalText = policy.MessageOf(
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismGlobal",
@@ -357,23 +361,33 @@ func judgeUppercaseInitialismType(ruleContext rule.Context, node *ast.Node) {
 
 // judgeUppercaseInitialismPrefixedType judges a type's name that opens with the interface prefix, `IAPIResponse`. The
 // name it suggests has the prefix off, `ApiResponse`, since nexus/consistency-no-interface-prefix refuses the name with
-// it on, and where the file or a global has that name already it asks for another, as that rule does.
+// it on. Where the file or a global has that name already it asks for another, or for what has it to be renamed first,
+// as that rule does.
 func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.Node, plainName plainTypeName) {
 	name := node.Name()
 	if word_casing.WordCased(name.Text()) == name.Text() || word_casing.IsScreamingWord(name.Text()) {
 		return
 	}
-	text, suggestion := uppercaseInitialismText, plainName.text
-	if plainName.isCertain {
-		switch useOfName(ruleContext, ruleContext.Program, node, plainName.text) {
-		case nameInFile:
-			text = uppercaseInitialismTakenText
-		case nameOfGlobal:
-			text = uppercaseInitialismGlobalText
-		case nameFree:
-		}
-	} else {
-		text, suggestion = uppercaseInitialismUnspelledText, ""
+	if !plainName.isCertain {
+		ruleContext.ReportNode(name, uppercaseInitialismMessage(uppercaseInitialismUnspelledText, name.Text(), ""))
+		return
 	}
-	ruleContext.ReportNode(name, uppercaseInitialismMessage(text, name.Text(), suggestion))
+	text := uppercaseInitialismText
+	use, newName := useOfName(ruleContext, ruleContext.Program, node, plainName.text)
+	switch use {
+	case nameInFile:
+		text = uppercaseInitialismTakenText
+	case nameGivenUp:
+		ruleContext.ReportNode(name, rule.Message{
+			Id: uppercaseInitialismGivenUpText.Id,
+			Description: uppercaseInitialismGivenUpText.Render(map[string]string{
+				"name": name.Text(), "suggestedName": plainName.text, "newName": newName,
+			}),
+		})
+		return
+	case nameOfGlobal:
+		text = uppercaseInitialismGlobalText
+	case nameFree:
+	}
+	ruleContext.ReportNode(name, uppercaseInitialismMessage(text, name.Text(), plainName.text))
 }

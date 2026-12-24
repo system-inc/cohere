@@ -14,6 +14,8 @@ var (
 	interfacePrefixText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefix")
 	// interfacePrefixTakenText is for a name whose plain name the file already has.
 	interfacePrefixTakenText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefixTaken")
+	// interfacePrefixGivenUpText is for a name whose plain name the file has on a type that is to be renamed first.
+	interfacePrefixGivenUpText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefixGivenUp")
 	// interfacePrefixGlobalText is for a name whose plain name is a global's.
 	interfacePrefixGlobalText = policy.MessageOf("nexus/consistency-no-interface-prefix", "interfacePrefixGlobal")
 	// interfacePrefixUnspelledText is for a name whose words split at a guess, so no plain name is suggested.
@@ -66,9 +68,10 @@ var (
 // # What it says
 //
 // The plain name, with the suffix and the casing the two rules beside it ask for. Where the file has that name already,
-// or it is a global's, as `Map` is for `class IMap` (useOfName), it asks for one that says how the two differ. And
-// it says what to do where the I belongs to the word, as an index node's does: spelled as one word, `InodeInterface`,
-// the name passes.
+// or it is a global's, as `Map` is for `class IMap` (useOfName), it asks for one that says how the two differ. Where
+// the file has it on a type that is to take another, as `interface Order` is, it says to rename that one first. And it
+// says what to do where the I belongs to the word, as an index node's does: spelled as one word, `InodeInterface`, the
+// name passes.
 //
 // # What it misses
 //
@@ -115,8 +118,8 @@ var ConsistencyNoInterfacePrefix = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// messageInterfacePrefix is the finding for name, the prefixed name of node: the name to take, or that the file or a
-// global has it already, or that its words split at a guess.
+// messageInterfacePrefix is the finding for name, the prefixed name of node: the name to take, after a type that gives
+// it up where one does, or that the file or a global has it already, or that its words split at a guess.
 func messageInterfacePrefix(
 	ruleContext rule.Context,
 	node *ast.Node,
@@ -130,24 +133,26 @@ func messageInterfacePrefix(
 		}
 	}
 	suggestedName := nameWithTypeSuffix(node, plainName.text)
+	first, size := utf8.DecodeRuneInString(plainName.text)
+	oneWord := interfacePrefix + string(unicode.ToLower(first)) + plainName.text[size:]
+	values := map[string]string{
+		"name":          name,
+		"suggestedName": suggestedName,
+		"oneWordName":   nameWithTypeSuffix(node, oneWord),
+	}
 	text := interfacePrefixText
-	switch useOfName(ruleContext, ruleContext.Program, node, suggestedName) {
+	use, newName := useOfName(ruleContext, ruleContext.Program, node, suggestedName)
+	switch use {
 	case nameInFile:
 		text = interfacePrefixTakenText
+	case nameGivenUp:
+		text = interfacePrefixGivenUpText
+		values["newName"] = newName
 	case nameOfGlobal:
 		text = interfacePrefixGlobalText
 	case nameFree:
 	}
-	first, size := utf8.DecodeRuneInString(plainName.text)
-	oneWord := interfacePrefix + string(unicode.ToLower(first)) + plainName.text[size:]
-	return rule.Message{
-		Id: text.Id,
-		Description: text.Render(map[string]string{
-			"name":          name,
-			"suggestedName": suggestedName,
-			"oneWordName":   nameWithTypeSuffix(node, oneWord),
-		}),
-	}
+	return rule.Message{Id: text.Id, Description: text.Render(values)}
 }
 
 // isTypeRenamedAtExport is whether specifier gives a type a name of its own as it leaves the file,
