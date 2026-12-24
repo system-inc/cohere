@@ -33,16 +33,22 @@ function load(reply: Response): Promise<Person> {
 }
 ```
 
-Or promise `unknown`, and let the caller check. A function that loads whatever type it's asked for has nothing to check
-against, and its message says so. Have it take the check:
+Or promise `unknown`, and let the caller check.
+
+**A function that loads whatever type it's asked for,** `get<Body>(path: string): Promise<Body>`, has nothing to check
+against, whatever `Body` is by default, and its message says so. Have it take the check:
 
 ```ts
-function get<Body>(path: string, check: (data: unknown) => Body): Promise<Body> {
+function get<Body>(path: string, decode: (value: unknown) => Body): Promise<Body> {
     return fetch(path)
         .then((reply) => reply.json())
-        .then(check);
+        .then(decode);
 }
 ```
+
+Where the type is the class's, `class Resource<Item> { load(): Promise<Item> }`, the constructor is the place to take
+it. A guard, `(value: unknown) => value is Body`, or a schema with a `parse` is a check too. A function that has one and
+returns the data past it is told to check the data, as any other is.
 
 Adding `async` or taking it away changes nothing.
 
@@ -50,7 +56,9 @@ Adding `async` or taking it away changes nothing.
 
 - Nothing is promised: a function with no return type that is handed nowhere. Its caller gets the `any`, and hears
   about it there.
-- `any` or `unknown` is promised, or nothing at all, `Promise<void>`.
+- `any` or `unknown` is promised.
+- Nothing is what's promised, `Promise<void>`, as an event handler or a test often does with a promise it's done with.
+  Nobody reads what it resolves to. An `async` function that returns one there is still reported, as upstream has it.
 - A callback in the returned chain is already reported for the same data, as `data.person` is in
   `return get(url).then((reply) => reply.json()).then((data) => data.person)`.
 

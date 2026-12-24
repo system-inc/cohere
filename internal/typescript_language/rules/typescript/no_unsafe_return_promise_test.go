@@ -37,7 +37,7 @@ func runUnsafeReturnPromiseRows(test *testing.T, rows map[string]unsafeReturnPro
 				reported = append(reported, text[diagnostic.Range.Pos():diagnostic.Range.End()])
 				said := diagnostic.Message.Description
 				saysToCheck := strings.HasSuffix(said, " as `unknown` and check it before you return it.") ||
-					strings.HasSuffix(said, "Take the check as an argument, or promise `unknown`.")
+					strings.HasSuffix(said, ", `decode: (value: unknown) => Data`, or promise `unknown`.")
 				if saysToCheck != strings.Contains(said, "`Promise<any>`") {
 					test.Errorf("a promise's finding says to check the data, and no other: %s", said)
 				}
@@ -125,6 +125,14 @@ register((): Promise<Person> => reply.json());`, nil},
 		"checked by a function given by name": {
 			`function load(): Promise<Person> { return reply.json().then(parse); }`, nil,
 		},
+		"checked by the check it was given": {
+			`function load<Body>(decode: (value: unknown) => Body): Promise<Body> { return reply.json().then(decode); }`,
+			nil,
+		},
+		"checked by the check its class was made with": {`class Client<Body> {
+	constructor(private readonly decode: (value: unknown) => Body) {}
+	load(): Promise<Body> { return reply.json().then((value) => this.decode(value)); }
+}`, nil},
 		"a typed client's own promise": {`declare const client: { get<Data>(url: string): Promise<Data> };
 function load(): Promise<Person> { return client.get<Person>('/person'); }`, nil},
 		"a cast the author wrote": {
@@ -134,13 +142,27 @@ function load(): Promise<Person> { return client.get<Person>('/person'); }`, nil
 }
 
 // TestNoUnsafeReturnSaysWhoCanCheck: a function that promises a type of its own choosing is told to check the data, and
-// one that promises whatever its caller asks for, which it can't check against, to be given the check (#yc7pnyb).
+// one that promises whatever its caller asks for, which it can't check against, to be given the check: as an argument,
+// or in the constructor where the type is its class's (#yc7pnyb). One that has a check already and returns the data
+// past it is told to check it, and beside each check is a row with something like it that checks nothing.
 func TestNoUnsafeReturnSaysWhoCanCheck(test *testing.T) {
 	test.Parallel()
-	chosen := func(name string) string {
-		return "Unsafe return of a value of type `Promise<any>`. Nothing has checked what it resolves to, and this " +
-			"code can't, since whoever calls it chooses `" + name +
-			"`. Take the check as an argument, or promise `unknown`."
+	const cannot = "Unsafe return of a value of type `Promise<any>`. Nothing has checked what it resolves to, " +
+		"and this code can't, since "
+	ordinary := unsafeReturnOfPromise("Body")
+	// chosen is what a function is told whose caller chooses Body, and promised what it's to return.
+	chosen := func(promised string) string {
+		return cannot + "whoever calls it chooses `Body`. Take the check as an argument, " +
+			"`decode: (value: unknown) => " + promised + "`, or promise `unknown`."
+	}
+	// made is what a class's method is told, where whoever makes one chooses Body.
+	made := func(one string) string {
+		return cannot + "whoever makes " + one + " chooses `Body`. Take the check in the constructor, " +
+			"`decode: (value: unknown) => Body`, or promise `unknown`."
+	}
+	// given is a function that takes parameter and returns the data past it.
+	given := func(parameter string) string {
+		return "function load<Body>(" + parameter + "): Promise<Body> { return reply.json(); }"
 	}
 	for name, row := range map[string]struct{ source, says string }{
 		"a type of its own": {
@@ -167,31 +189,89 @@ function load(): Promise<Box> { return reply.json(); }`, unsafeReturnOfPromise("
 		"the caller's type, async": {
 			`async function load<Body>(): Promise<Body> { return reply.json(); }`, chosen("Body"),
 		},
-		"the type its class was made with": {
-			`class Client<Body> { load(): Promise<Body> { return reply.json(); } }`, chosen("Body"),
+		"the caller's type, unknown unless they say": {
+			`function load<Body = unknown>(): Promise<Body> { return reply.json(); }`, chosen("Body"),
 		},
 		"a list of the caller's type": {
-			`function load<Body>(): Promise<Body[]> { return reply.json(); }`, chosen("Body"),
+			`function load<Body>(): Promise<Body[]> { return reply.json(); }`, chosen("Body[]"),
 		},
 		"the caller's type or nothing": {
-			`function load<Body>(): Promise<Body | undefined> { return reply.json(); }`, chosen("Body"),
+			`function load<Body>(): Promise<Body | undefined> { return reply.json(); }`, chosen("Body | undefined"),
 		},
 		"a part of the caller's type": {
 			`function load<Body, Name extends keyof Body>(name: Name): Promise<Body[Name]> { return reply.json(); }`,
-			chosen("Body"),
+			chosen("Body[Name]"),
 		},
 		"the caller's type in an object": {
-			`function load<Body>(): Promise<{ data: Body; total: number }> { return reply.json(); }`, chosen("Body"),
+			`function load<Body>(): Promise<{ data: Body; total: number }> { return reply.json(); }`,
+			chosen("{ data: Body; total: number; }"),
 		},
 		"the caller's type in a named one": {
 			`interface Page<Item> { items: Item[] }
-function load<Body>(): Promise<Page<Body>> { return reply.json(); }`, chosen("Body"),
+function load<Body>(): Promise<Page<Body>> { return reply.json(); }`, chosen("Page<Body>"),
 		},
 		"the caller's type through an alias": {
-			`function load<Body>(): Promise<Partial<Body>> { return reply.json(); }`, chosen("Body"),
+			`function load<Body>(): Promise<Partial<Body>> { return reply.json(); }`, chosen("Partial<Body>"),
 		},
 		"the caller's type, wanted inside": {
 			`function load<Body>(): Body { return query<Body>({ load: () => reply.json() }); }`, chosen("Body"),
+		},
+		"the caller's type, in a class the function makes": {
+			`function client<Body>(): object { return new (class { load(): Promise<Body> { return reply.json(); } })(); }`,
+			chosen("Body"),
+		},
+		"the caller's type, as an interface has it": {
+			`interface Client { load<Body>(): Promise<Body> }
+const client: Client = { load: () => reply.json() };`, chosen("Body"),
+		},
+		"the caller's type, in a class made with another": {
+			`class Client<Key> { constructor(readonly key: Key) {} load<Body>(): Promise<Body> { return reply.json(); } }`,
+			chosen("Body"),
+		},
+
+		"a check it was given":          {given("decode: (value: unknown) => Body"), ordinary},
+		"a check of text":               {given("decode: (text: string) => Body"), ordinary},
+		"a guard it was given":          {given("isBody: (value: unknown) => value is Body"), ordinary},
+		"a schema it was given":         {given("schema: { parse(value: unknown): Body }"), ordinary},
+		"a check among its options":     {given("options: { decode: (value: any) => Body }"), ordinary},
+		"a default it was given":        {given("fallback: () => Body"), chosen("Body")},
+		"a change it was given":         {given("change: (value: Body) => Body"), chosen("Body")},
+		"a test it was given":           {given("isDone: (value: unknown) => boolean"), chosen("Body")},
+		"a value it was given":          {given("previous: Body"), chosen("Body")},
+		"a list and a map it was given": {given("last: Body[], known: Map<string, Body>"), chosen("Body")},
+		"a check given to the function around it": {
+			`function loader<Body>(decode: (value: unknown) => Body): () => Promise<Body> { return () => reply.json(); }`,
+			unsafeReturnOfPromise("Body"),
+		},
+
+		"the type its class was made with": {
+			`class Client<Body> { load(): Promise<Body> { return reply.json(); } }`, made("a `Client`"),
+		},
+		"the type its class was made with, unnamed": {
+			`const Client = class<Body> { load(): Promise<Body> { return reply.json(); } };`, made("one of this class"),
+		},
+		"a check its class was made with": {
+			`class Client<Body> {
+	constructor(private readonly decode: (value: unknown) => Body) {}
+	load(): Promise<Body> { return reply.json(); }
+}`, unsafeReturnOfPromise("Body"),
+		},
+		"a check its class keeps": {
+			`abstract class Client<Body> {
+	abstract readonly decode: (value: unknown) => Body;
+	load(): Promise<Body> { return reply.json(); }
+}`, unsafeReturnOfPromise("Body"),
+		},
+		"a default its class was made with, and another way to load": {
+			`class Client<Body> {
+	constructor(private readonly fallback: () => Body) {}
+	load(): Promise<Body> { return reply.json(); }
+	reload(url: string): Promise<Body> { return Promise.resolve(this.fallback()); }
+}`, made("a `Client`"),
+		},
+		"a check the method takes": {
+			`class Client<Body> { load(decode: (value: unknown) => Body): Promise<Body> { return reply.json(); } }`,
+			unsafeReturnOfPromise("Body"),
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

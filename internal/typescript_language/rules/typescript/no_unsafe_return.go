@@ -244,7 +244,7 @@ func judgeUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node) (rule.Mes
 
 		message := unsafeReturnMessageFor(messageId, unsafeReturnTypeText(anyType, constrainedReturnNodeType))
 		if promisedType != nil {
-			message.Description += unsafeReturnPromiseAdvice(ruleContext, promisedType)
+			message.Description += unsafeReturnPromiseAdvice(ruleContext, returnNode, promisedType)
 		}
 		return message, true
 	}
