@@ -94,6 +94,10 @@ loading.then((data: Person) => show(data));`, person,
 			[]string{"[first, second]: [Person[], Order[]]"},
 		},
 		"unknown inside a list": {`reply.json().then((list: unknown[]) => show(list));`, []string{"list: unknown[]"}},
+		"whatever type is asked for": {
+			`function load<Body>(): Promise<Body> { return reply.json().then((data: Body) => data); }`,
+			[]string{"data: Body"},
+		},
 
 		"unknown":               {`reply.json().then((data: unknown) => show(data));`, nil},
 		"any":                   {`reply.json().then((data: any) => show(data));`, nil},
@@ -154,6 +158,10 @@ func TestNoUnsafeAssignmentSaysWhatToDoAboutWhatAPromiseResolvesTo(test *testing
 			"Unsafe assignment of type `any[]` to a variable of type `Person[]`." +
 				strings.Replace(advice, "`Person`", "`Person[]`", 1),
 		},
+		"unknown inside a list, where the list is what's unchecked": {
+			`reply.json().then((list: unknown[]) => show(list));`, "anyAssignment",
+			"Unsafe assignment of an `any` value." + strings.Replace(advice, "`Person`", "`unknown[]`", 1),
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -163,6 +171,56 @@ func TestNoUnsafeAssignmentSaysWhatToDoAboutWhatAPromiseResolvesTo(test *testing
 				if diagnostic.Message.Description != row.said {
 					test.Errorf("said\n%s\nwant\n%s", diagnostic.Message.Description, row.said)
 				}
+			}
+		})
+	}
+}
+
+// TestNoUnsafeAssignmentJudgesAConstAndAThenAlike holds the two forms of one claim together: each type is written on
+// a `const` given the awaited promise and on the parameter `.then` hands it to, and both are reported, for the same
+// loss, or neither is. A written `any` is the one difference: upstream reports a `const` given an `any` whatever its
+// type, and on the parameter it is left to `no-explicit-any`.
+func TestNoUnsafeAssignmentJudgesAConstAndAThenAlike(test *testing.T) {
+	test.Parallel()
+	declarations := unsafeThenDeclarations + "declare const held: Promise<{ data: any }>;\n"
+	for name, row := range map[string]struct {
+		promise, written string
+		onConst, onAThen bool
+	}{
+		"a type":                      {"reply.json()", "Person", true, true},
+		"a type or undefined":         {"reply.json()", "Person | undefined", true, true},
+		"a record of any":             {"reply.json()", "Record<string, any>", true, true},
+		"unknown inside a list":       {"reply.json()", "unknown[]", true, true},
+		"unknown":                     {"reply.json()", "unknown", false, false},
+		"a list of any":               {"people", "Person[]", true, true},
+		"a list of any, as unknown":   {"people", "unknown[]", false, false},
+		"a tuple of any":              {"both", "[Person, Order]", true, true},
+		"a tuple of any, as unknown":  {"both", "[unknown, unknown]", false, false},
+		"any inside an object":        {"held", "{ data: Person }", false, false},
+		"a promise that has its type": {"reply.text()", "string", false, false},
+		"any, which claims nothing":   {"reply.json()", "any", true, false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			said := func(source string) string {
+				result := rule_testing.RunTyped(test, NoUnsafeAssignment, "file.ts", declarations+source)
+				if len(result.Diagnostics) > 1 {
+					test.Errorf("%d findings of one claim in %s", len(result.Diagnostics), source)
+				}
+				if len(result.Diagnostics) == 0 {
+					return ""
+				}
+				return result.Diagnostics[0].Message.Description
+			}
+			onConst := said(
+				"async function read() { const data: " + row.written + " = await " + row.promise + "; show(data); }")
+			onAThen := said(row.promise + ".then((data: " + row.written + ") => show(data));")
+			if (onConst != "") != row.onConst || (onAThen != "") != row.onAThen {
+				test.Errorf("on a const: %q, want reported %t\non a then: %q, want reported %t",
+					onConst, row.onConst, onAThen, row.onAThen)
+			}
+			if onAThen != "" && !strings.HasPrefix(onAThen, onConst) {
+				test.Errorf("one loss told in two ways:\n%s\n%s", onConst, onAThen)
 			}
 		})
 	}

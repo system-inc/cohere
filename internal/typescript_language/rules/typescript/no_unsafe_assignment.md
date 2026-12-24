@@ -20,7 +20,8 @@ reply.json().then((data: Person) => greet(data)); // reported here
 ```
 
 `reply.json()` is a `Promise<any>`: nobody has checked what comes back. Both lines call it a `Person`, TypeScript
-believes both, and the first wrong reply fails somewhere else. Upstream reports only the first (#99wss7f).
+believes both, and the first wrong reply fails somewhere else. Upstream reports only the first (#99wss7f). Here they are
+one rule, so turning it off turns both off.
 
 **What to do.** Take the data as `unknown` and check it, with a schema's `parse` or a test of your own:
 
@@ -33,6 +34,10 @@ reply.json().then((data: unknown) => {
 
 A list, `Promise<any[]>`, and a tuple, as `Promise.all([first.json(), second.json()])` gives, are reported where the
 type written says more than `unknown` of what's in them. Take those as `unknown[]` and `[unknown, unknown]`.
+
+Where the caller chooses the type, as in `get<Body>(path: string): Promise<Body>`, there is nothing here to check
+against. Take the check from the caller, `decode: (value: unknown) => Body`, and end with `.then(decode)`. The page of
+`@typescript-eslint/no-unsafe-return` shows it whole.
 
 **Where it's quiet**
 
