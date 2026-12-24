@@ -472,10 +472,27 @@ func TestNoUnmodifiedLoopConditionLeavesAMemberReadAlone(test *testing.T) {
 
 	for _, source := range []string{
 		`while(box.size < 9) { log(1); }`,
+		`while(box.grow()) { log(1); }`,
 		`while(day.getTime() < end.getTime()) { log(1); }`,
 	} {
 		if names := inPlaceReported(test, source); len(names) != 0 {
 			test.Errorf("%s reported %v, want nothing", source, names)
+		}
+	}
+}
+
+// Beside `&&` or `||`, only the part that reads a member or calls something is dropped. The other is judged.
+func TestNoUnmodifiedLoopConditionJudgesWhatStandsBesideAMemberRead(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		`while(day < end && box.grow()) { log(1); }`,
+		`while(day < end || box.grow()) { log(1); }`,
+		`while(box.size < 9 && day < end) { log(1); }`,
+		`while(box.size < 9 || day < end) { log(1); }`,
+	} {
+		if names := inPlaceReported(test, source); !slices.Equal(names, []string{"day", "end"}) {
+			test.Errorf("%s reported %v, want day and end", source, names)
 		}
 	}
 }
