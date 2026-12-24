@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -327,8 +326,8 @@ func TestWhatAnEarlierRunSavedServesWhereThisRunsOwnCant(test *testing.T) {
 }
 
 // A run judges two files, each by a stylesheet of its own, fixes the first, and walks it alone, which reads one
-// stylesheet of the two. What it saves still rests on both: the next run replays the other file's finding, an edit to
-// the other stylesheet judges it again, and the run after the fix declares both as what it read (#0rat3hy, #p6en9km).
+// stylesheet of the two. What it saves still rests on both: the next run replays the other file's finding, and an edit
+// to the other stylesheet judges it again (#0rat3hy, #p6en9km).
 func TestARoundThatReadsOneStylesheetStillRestsOnBoth(test *testing.T) {
 	test.Parallel()
 	root := writeProject(test, map[string]string{
@@ -343,14 +342,6 @@ func TestARoundThatReadsOneStylesheetStillRestsOnBoth(test *testing.T) {
 	walkWith(test, graphForTest(test, root), first, rules)
 	writeForTest(test, root, "a.ts", "export const a = 3;\n")
 	second := first.After(fixtureFindingsKey, nil)
-	recorder := program.NewInputRecorder()
-	second.DeclareDesignSystem(recorder)
-	present, _, _ := recorder.Inputs()
-	for _, name := range []string{"a.css", "b.css"} {
-		if !slices.ContainsFunc(present, func(path string) bool { return strings.HasSuffix(path, name) }) {
-			test.Errorf("the run after the fix rests on %v, want %s among them", present, name)
-		}
-	}
 	walkWith(test, graphForTest(test, root), second, rules, "a.ts")
 	recorded := second.Recorded()
 

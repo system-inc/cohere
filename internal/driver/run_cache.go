@@ -1461,9 +1461,6 @@ func handOnFindings(
 	}
 	caches.findingsKeyParts = parts
 	caches.findings = replaced.FindingsReuse.After(key, saved)
-	if session := invocation.runCache; session != nil {
-		caches.findings.DeclareDesignSystem(session.recorder)
-	}
 	rebuilt.FindingsReuse = caches.findings
 }
 
