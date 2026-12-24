@@ -579,6 +579,9 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   `timeEnd` (#pyeysjc). A number under one of them, or under a longer name ending in one, as `clipTimeStart` does, is
   a new finding, and each asks for a Duration. A name that says its unit, `retryAfterInSeconds`, is left alone as
   before.
+- `nexus/consistency-require-time-unit` leaves a name alone that opens with a share of something (#qzfvzw6), as
+  `percentWithinTimeout` and `fractionOfTime` do: percent, percentage, fraction or ratio, with of, within or per
+  straight after it. Each was asked to be a Duration or an Instant. No new finding comes of it.
 - `nexus/consistency-require-time-unit` leaves a number alone whose unit is declared beside it (#qzfvzw6). `interval` in
   `{ interval: number; intervalUnit: 'day' | 'month' }` was asked to be a Duration, which can't hold a month. The unit
   has to share the whole name, `Unit` after it, and hold text or an enum. No new finding comes of it.
