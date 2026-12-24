@@ -52,6 +52,13 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 		"nexus/correctness-no-load-time-work": "On at error only in the sets that judge Nexus, nexus-project " +
 			"and Structure from their own roots (library_sets.Ons), and named in no consumer set: it is asked of " +
 			"the libraries' own code, and of no consuming project yet (#kxbck69).",
+		"react-hooks/config": "Judges the React Compiler's module type table, which a build hands the compiler as a " +
+			"function and cohere has no way to read, and the compiler's own default table holds no mistake, so " +
+			"nothing a project writes makes it report (#bkq2skx).",
+		"react/forbid-dom-props": "Reports only the props a project's own list names, and no set gives a list, so a " +
+			"project turns it on beside its list (#bkq2skx).",
+		"react/forbid-elements": "Reports only the elements a project's own list names, and no set gives a list, so " +
+			"a project turns it on beside its list (#bkq2skx).",
 	}
 
 	rules := All()
