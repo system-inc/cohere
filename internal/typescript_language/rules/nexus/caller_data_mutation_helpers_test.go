@@ -227,6 +227,8 @@ func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 			"const all = [shared]; all[0]!.position++;", false},
 		{"a value of the module's through a copy's inside", "entry: EntryInterface",
 			"const copy = { ...shared }; copy.child!.position++;", false},
+		{"a value of the module's beside a number of its own", "entry: EntryInterface",
+			"const held = shared; const both = [held.position, held]; (both[1] as EntryInterface).position++;", false},
 		{"a variable that also holds one of the module's", "entry: EntryInterface",
 			"let held = entry; held = shared; held.position++;", false},
 		{"an element of a list of the module's, in a callback", "entry: EntryInterface",
@@ -293,6 +295,11 @@ func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 		{"it waits on a sequence", []string{
 			"export async function settle(entry: EntryInterface, source: AsyncIterable<string>): Promise<void> {",
 			"    for await(const name of source) entry.status = name;",
+			"}",
+		}, []string{"entry.status"}},
+		{"it waits in a loop, for one thing at a time", []string{
+			"export async function settle(entry: EntryInterface, names: Promise<string>[]): Promise<void> {",
+			"    for await(const name of names) entry.status = name;",
 			"}",
 		}, []string{"entry.status"}},
 		{"it writes its own object as well", []string{

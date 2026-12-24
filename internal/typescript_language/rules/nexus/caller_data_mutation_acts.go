@@ -367,12 +367,19 @@ func (reader *callerDataMutationActReader) isHostMember(access *ast.Node) bool {
 // can't be changed is always so. Anything not known to be either is not: a module's variable, `this` anywhere but in a
 // class whose `new` is read, and what a function or a class of the file gives back, which may hold a module's value.
 //
-// Mutates: seen the recursion marks each variable's declaration it has followed, so a variable written from itself ends
+// How it's written is read first and its type asked last, since a type is worked out over everything before it in the
+// function, and a long function asks about many values.
+//
+// Mutates: seen the recursion keeps what it found of each variable's declaration, so a variable written from itself ends
 func (reader *callerDataMutationActReader) isHandedOrMade(expression *ast.Node, seen map[*ast.Node]bool) bool {
 	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
-	if reader.isPrimitive(value) {
-		return true
-	}
+	return reader.isWrittenAsHandedOrMade(value, seen) || reader.isPrimitive(value)
+}
+
+// isWrittenAsHandedOrMade is isHandedOrMade's answer from how a value is written, its type aside.
+//
+// Mutates: seen as isHandedOrMade does, whose recursion this is part of
+func (reader *callerDataMutationActReader) isWrittenAsHandedOrMade(value *ast.Node, seen map[*ast.Node]bool) bool {
 	all := func(values []*ast.Node) bool {
 		for _, each := range values {
 			if !reader.isHandedOrMade(each, seen) {
@@ -444,7 +451,7 @@ func (reader *callerDataMutationActReader) areMembersHandedOrMade(literal *ast.N
 				return false
 			}
 		case ast.KindShorthandPropertyAssignment:
-			if !reader.isPrimitive(member.Name()) && !reader.isNameHandedOrMade(member.Name(), seen) {
+			if !reader.isNameHandedOrMade(member.Name(), seen) && !reader.isPrimitive(member.Name()) {
 				return false
 			}
 		case ast.KindSpreadAssignment:
@@ -489,17 +496,19 @@ func (reader *callerDataMutationActReader) isResultHandedOrMade(call *ast.Node, 
 // the function's own that only ever holds such values.
 //
 // Mutates: seen as isHandedOrMade does, whose recursion this is part of
-func (reader *callerDataMutationActReader) isNameHandedOrMade(name *ast.Node, seen map[*ast.Node]bool) bool {
+func (reader *callerDataMutationActReader) isNameHandedOrMade(name *ast.Node, seen map[*ast.Node]bool) (is bool) {
 	symbol := reference.ReadSymbol(reader.ruleContext.TypeChecker, name)
 	declarations := rule.DeclarationsIn(reader.ruleContext.SourceFile, symbol)
 	if len(declarations) != 1 || !reader.isInside(declarations[0]) {
 		return false
 	}
 	declaration := declarations[0]
-	if seen[declaration] {
-		return true
+	if found, asked := seen[declaration]; asked {
+		return found
 	}
+	// While it's being asked about, a variable written from itself adds nothing to what it holds.
 	seen[declaration] = true
+	defer func() { seen[declaration] = is }()
 	// A name in a pattern holds a part of what the pattern takes apart, or its own default.
 	holder := declaration
 	for holder.Kind == ast.KindBindingElement || holder.Kind == ast.KindObjectBindingPattern ||
@@ -559,16 +568,11 @@ func (reader *callerDataMutationActReader) isCallbackOnHandedOrMade(
 //
 // Mutates: seen as isHandedOrMade does, whose recursion this is part of
 func (reader *callerDataMutationActReader) areWritesHandedOrMade(symbol *ast.Symbol, seen map[*ast.Node]bool) bool {
-	known := true
-	var visit ast.Visitor
-	visit = func(node *ast.Node) bool {
-		if node.Kind == ast.KindIdentifier && node.Text() == symbol.Name() && type_checking.IsWriteTarget(node) &&
-			reference.ReadSymbol(reader.ruleContext.TypeChecker, node) == symbol {
-			assigned := type_checking.AssignedValue(node)
-			known = assigned != nil && reader.isHandedOrMade(assigned, seen)
+	for _, name := range correctnessNoCallerDataMutationWritesTo(reader.ruleContext, symbol) {
+		assigned := type_checking.AssignedValue(name)
+		if assigned == nil || !reader.isHandedOrMade(assigned, seen) {
+			return false
 		}
-		return !known || node.ForEachChild(visit)
 	}
-	reader.function.ForEachChild(visit)
-	return known
+	return true
 }

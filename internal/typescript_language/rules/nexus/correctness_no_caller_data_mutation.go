@@ -549,7 +549,7 @@ func correctnessNoCallerDataMutationOrigin(
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			function := parameter.Parent
 			if function != nil && !correctnessNoCallerDataMutationIsCallback(function) &&
-				!correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return &callerDataMutationReached{parameter: symbol, depth: depth}
 			}
 			return nil
@@ -565,7 +565,7 @@ func correctnessNoCallerDataMutationOrigin(
 			if function == nil {
 				continue
 			}
-			if correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+			if correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return correctnessNoCallerDataMutationRemovalBindingOrigin(
 					ruleContext,
 					function,
@@ -736,7 +736,7 @@ func correctnessNoCallerDataMutationKnownSlots(
 			for function != nil && !ast.IsFunctionLike(function) {
 				function = function.Parent
 			}
-			if function != nil && !correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+			if function != nil && !correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return correctnessNoCallerDataMutationKnownSlots(ruleContext, declaration.Initializer(), seen)
 			}
 		}
@@ -834,7 +834,7 @@ func correctnessNoCallerDataMutationIdentityCallback(ruleContext rule.Context, c
 	return body.Kind == ast.KindIdentifier &&
 		symbol != nil &&
 		ruleContext.TypeChecker.GetSymbolAtLocation(body) == symbol &&
-		!correctnessNoCallerDataMutationIsReassigned(ruleContext, unwrapped, symbol)
+		!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol)
 }
 
 // correctnessNoCallerDataMutationParameterOf returns the parameter a symbol is declared by, directly or
@@ -872,46 +872,36 @@ func correctnessNoCallerDataMutationIsCallback(function *ast.Node) bool {
 	return outer != nil && (outer.Kind == ast.KindCallExpression || outer.Kind == ast.KindNewExpression)
 }
 
-// correctnessNoCallerDataMutationIsReassigned says whether any reference to the parameter, in its
-// function's parameter list or body, writes the binding itself.
-func correctnessNoCallerDataMutationIsReassigned(
-	ruleContext rule.Context,
-	function *ast.Node,
-	symbol *ast.Symbol,
-) bool {
-	name := symbol.Name()
-	reassigned := false
-	var visit func(node *ast.Node) bool
-	visit = func(node *ast.Node) bool {
-		if reassigned {
-			return true
-		}
-		if node.Kind == ast.KindIdentifier && node.Text() == name && reference.WritesToBinding(node) {
-			resolved := ruleContext.TypeChecker.GetSymbolAtLocation(node)
-			if parent := node.Parent; parent != nil && parent.Kind == ast.KindShorthandPropertyAssignment {
-				if valueSymbol := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(
-					parent,
-				); valueSymbol != nil {
-					resolved = valueSymbol
+// correctnessNoCallerDataMutationIsReassigned says whether anything writes a variable or a parameter after it's
+// declared.
+func correctnessNoCallerDataMutationIsReassigned(ruleContext rule.Context, symbol *ast.Symbol) bool {
+	return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol)) != 0
+}
+
+// correctnessNoCallerDataMutationWritesTo is every place a variable's or a parameter's name is written, in the order
+// they stand. The file's written names are found in one walk, on the first ask: a long function asks about each of its
+// names, and a walk for each would cost its length squared.
+func correctnessNoCallerDataMutationWritesTo(ruleContext rule.Context, symbol *ast.Symbol) []*ast.Node {
+	writtenByName := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-names",
+		func() map[string][]*ast.Node {
+			names := map[string][]*ast.Node{}
+			var visit ast.Visitor
+			visit = func(node *ast.Node) bool {
+				if node.Kind == ast.KindIdentifier && reference.WritesToBinding(node) {
+					names[node.Text()] = append(names[node.Text()], node)
 				}
+				return node.ForEachChild(visit)
 			}
-			if resolved == symbol {
-				reassigned = true
-				return true
-			}
-		}
-		node.ForEachChild(visit)
-		return false
-	}
-	for _, parameter := range function.Parameters() {
-		if initializer := parameter.Initializer(); initializer != nil {
-			visit(initializer)
+			ruleContext.SourceFile.AsNode().ForEachChild(visit)
+			return names
+		})
+	var written []*ast.Node
+	for _, name := range writtenByName[symbol.Name()] {
+		if reference.ReadSymbol(ruleContext.TypeChecker, name) == symbol {
+			written = append(written, name)
 		}
 	}
-	if body := function.Body(); body != nil {
-		visit(body)
-	}
-	return reassigned
+	return written
 }
 
 // correctnessNoCallerDataMutationWritesData says whether a written access lands in data project code
