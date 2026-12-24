@@ -18,6 +18,10 @@ const environmentModule = "@nexus/source/environment/Environment"
 // enteringFunctionName is the function Environment.ts exports that enters an environment as the program's.
 const enteringFunctionName = "enterEnvironment"
 
+// enterBuildEnvironmentModule is the module a project's build has each file Next starts import first, by that name. It
+// enters nothing itself: each bundle aliases the name to the Enter module for the bundle's world.
+const enterBuildEnvironmentModule = "@nexus/source/environment/EnterBuildEnvironment"
+
 // enterModuleOutsideEntryText is the rule's message, whose wording lives in
 // `policy/messages/typescript/correctness-no-enter-module-outside-entry.json`.
 var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-module-outside-entry",
@@ -43,10 +47,10 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 // covers Nexus's own, EnterNodeEnvironment, EnterCloudflareWorkerEnvironment, EnterWebBrowserEnvironment and
 // EnterTestEnvironment, and Structure's EnterProject modules alike.
 //
-// One more is an Enter module by its mapped identity: `@nexus/source/environment/EnterBuildEnvironment`, the module
-// nexus/correctness-require-environment-entered-first has every Next entry import, found by the name the program's
-// `paths` map as that rule's gate finds it. It enters nothing on its own, and every bundle aliases it to an Enter
-// module for the bundle's world, so a module importing it enters that world as it loads.
+// One more is an Enter module by its mapped identity: `@nexus/source/environment/EnterBuildEnvironment`, the module a
+// project's build has each file Next starts import, found by the name the program's `paths` map. It enters nothing on
+// its own, and every bundle aliases it to an Enter module for the bundle's world, so a module importing it enters that
+// world as it loads.
 //
 // # Who may import one
 //
@@ -185,8 +189,7 @@ func enterModuleOutsideEntryMayEnter(
 }
 
 // isBuildEnterModule says whether a file is one the program's `paths` map EnterBuildEnvironment's name to, the module
-// every bundle aliases to an Enter module, told by the same identity
-// nexus/correctness-require-environment-entered-first gates on.
+// every bundle aliases to an Enter module.
 func isBuildEnterModule(program rule.Program, file *ast.SourceFile) bool {
 	modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), enterBuildEnvironmentModule)
 	return mapped_module.IsFile(modulePaths, program.UseCaseSensitiveFileNames(), file.FileName().AsString())

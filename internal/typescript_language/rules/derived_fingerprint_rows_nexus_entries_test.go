@@ -5,14 +5,17 @@ import (
 	"strings"
 )
 
-// The files the entry rules' rows share: nexus's Enter modules, each where the configuration's `paths` map its name, an
-// entry that enters first and one that does not, and an Enter module's text beside the module it enters through.
+// The files the entry rules' rows share: nexus's Enter modules, each where the configuration's `paths` map its name, a
+// main that enters nothing, one that starts with a module beside it and a module that enters for a main, and an Enter
+// module's text beside the module it enters through.
 const (
 	fingerprintRowEnterBuild      = "libraries/nexus/source/environment/EnterBuildEnvironment.ts"
 	fingerprintRowEnterCloudflare = "libraries/nexus/source/environment/EnterCloudflareWorkerEnvironment.ts"
 	fingerprintRowUnentered       = "import { RootLayout } from '@structure/source/layouts/RootLayout';\n" +
 		"export const Entry = RootLayout;\n"
-	fingerprintRowEntered = "import '@nexus/source/environment/EnterBuildEnvironment';\n" + fingerprintRowUnentered
+	fingerprintRowEntersWorker = "import '@nexus/source/environment/EnterCloudflareWorkerEnvironment';\n" +
+		"export const Prepared = true;\n"
+	fingerprintRowStartsWithSetup = "import './Setup';\n" + fingerprintRowUnentered
 
 	fingerprintRowEntersBuild   = "import '@nexus/source/environment/EnterBuildEnvironment';\nexport const Orders = 1;\n"
 	fingerprintRowEnters        = "export function enterEnvironment(): void {}\n"
@@ -53,12 +56,14 @@ var nexusEntryFingerprintRows = []fingerprintRow{
 		files: map[string]string{
 			"tsconfig.json": strings.NewReplacer(`"ESNext"`, `"NodeNext"`, `"bundler"`, `"NodeNext"`,
 				`"force"`, `"auto"`).Replace(fingerprintRowConfiguration),
-			"package.json":           `{ "name": "fixture" }`,
-			fingerprintRowEnterBuild: "export {};\n",
+			"package.json":                 `{ "name": "fixture" }`,
+			fingerprintRowEnterCloudflare:  "export {};\n",
+			"workers/orders/wrangler.toml": fingerprintRowWrangler("OrdersWorkerMain.ts"),
 		},
-		judged: "app/layout.tsx",
-		source: "const Entry = 1;\nvoid Entry;\n",
-		edit:   writing("package.json", `{ "name": "fixture", "type": "module" }`),
+		judged:     "workers/orders/OrdersWorkerMain.ts",
+		source:     "const Entry = 1;\nvoid Entry;\n",
+		edit:       writing("package.json", `{ "name": "fixture", "type": "module" }`),
+		movesTypes: true,
 	},
 	{
 		rule: "nexus/correctness-no-enter-module-outside-entry",
@@ -213,14 +218,6 @@ var nexusEntryFingerprintRows = []fingerprintRow{
 			"import { Opened } from './Orders.WebBrowser.Scenes';\nexport const Read = Opened;\n"),
 	},
 	{
-		rule:   "nexus/correctness-require-environment-entered-first",
-		data:   "the file EnterBuildEnvironment maps to",
-		files:  map[string]string{},
-		judged: "app/layout.tsx",
-		source: fingerprintRowUnentered,
-		edit:   writing(fingerprintRowEnterBuild, "export {};\n"),
-	},
-	{
 		rule: "nexus/correctness-require-environment-entered-first",
 		data: "the file EnterCloudflareWorkerEnvironment maps to",
 		files: map[string]string{
@@ -232,23 +229,39 @@ var nexusEntryFingerprintRows = []fingerprintRow{
 	},
 	{
 		rule: "nexus/correctness-require-environment-entered-first",
-		data: "a layout above the judged one",
+		data: "whether the module the main imports first enters",
 		files: map[string]string{
-			fingerprintRowEnterBuild: "export {};\n",
-			"app/layout.tsx":         fingerprintRowEntered,
+			fingerprintRowEnterCloudflare:  "export {};\n",
+			"workers/orders/wrangler.toml": fingerprintRowWrangler("OrdersWorkerMain.ts"),
+			"workers/orders/Setup.ts":      fingerprintRowEntersWorker,
 		},
-		judged: "app/(main)/layout.tsx",
+		judged:     "workers/orders/OrdersWorkerMain.ts",
+		source:     fingerprintRowStartsWithSetup,
+		edit:       writing("workers/orders/Setup.ts", "export const Prepared = true;\n"),
+		movesTypes: true,
+	},
+	// The main is reported on both sides of the edit, under the name of the module the fix writes.
+	{
+		rule: "nexus/correctness-require-environment-entered-first",
+		data: "whether Base's preload enters, which the main doesn't import",
+		files: map[string]string{
+			"tsconfig.json": strings.Replace(fingerprintRowConfiguration, `"paths": {`,
+				`"paths": { "@base/*": ["./libraries/base/*"],`, 1),
+			fingerprintRowEnterCloudflare:                               "export {};\n",
+			"workers/orders/wrangler.toml":                              fingerprintRowWrangler("OrdersWorkerMain.ts"),
+			"libraries/base/source/foundation/startup/WorkerPreload.ts": "export const Prepared = true;\n",
+		},
+		judged: "workers/orders/OrdersWorkerMain.ts",
 		source: fingerprintRowUnentered,
-		edit:   removing("app/layout.tsx"),
+		edit:   writing("libraries/base/source/foundation/startup/WorkerPreload.ts", fingerprintRowEntersWorker),
 	},
 	{
 		rule: "nexus/correctness-require-environment-entered-first",
 		data: "the main a wrangler config names",
 		files: map[string]string{
-			fingerprintRowEnterCloudflare:  "export {};\n",
-			"workers/orders/wrangler.toml": fingerprintRowWrangler("OtherWorkerMain.ts"),
-			"workers/orders/OtherWorkerMain.ts": "import " +
-				"'@nexus/source/environment/EnterCloudflareWorkerEnvironment';\nexport default {};\n",
+			fingerprintRowEnterCloudflare:       "export {};\n",
+			"workers/orders/wrangler.toml":      fingerprintRowWrangler("OtherWorkerMain.ts"),
+			"workers/orders/OtherWorkerMain.ts": "export default {};\n",
 		},
 		judged: "workers/orders/OrdersWorkerMain.ts",
 		source: fingerprintRowUnentered,
