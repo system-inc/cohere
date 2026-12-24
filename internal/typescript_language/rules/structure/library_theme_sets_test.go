@@ -104,6 +104,24 @@ func TestAThemeSetWrittenWholeIsJudged(test *testing.T) {
 		"with the older type's name beside it": "export const LampVariants = ['Amber'] as const;\n" +
 			"export type LampVariantsInterface = Record<(typeof LampVariants)[number], string>;\n",
 		"an interface": "export interface LampVariantsInterface {\n    Amber: 'Amber';\n    'Dim': 'Dim';\n}\n",
+		"an interface exported in a clause": "interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n" +
+			"export type { LampVariantsInterface };\n",
+		"an interface exported among values": "interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n" +
+			"const tokens = 1;\nexport { tokens, type LampVariantsInterface };\n",
+		"an interface exported under the set's name": "interface Looks {\n    Amber: 'Amber';\n}\n" +
+			"export type { Looks as LampVariantsInterface };\n",
+		"a list exported as a type": "const LampVariants = ['Amber'] as const;\nexport type { LampVariants };\n",
+		"a list beside its type, exported in a clause": "export const LampVariants = ['Amber'] as const;\n" +
+			"type LampVariantsInterface = Record<(typeof LampVariants)[number], string>;\n" +
+			"export { LampVariantsInterface };\n",
+		"a list beside an empty interface": "export const LampVariants = ['Amber'] as const;\n" +
+			"export interface LampVariantsInterface {}\n",
+		"an empty interface before the list": "export interface LampVariantsInterface {}\n" +
+			"export const LampVariants = ['Amber'] as const;\n",
+		"a list beside an empty interface exported in a clause": "interface LampVariantsInterface {}\n" +
+			"export const LampVariants = ['Amber'] as const;\nexport type { LampVariantsInterface };\n",
+		"an interface written twice, once empty": "export interface LampVariantsInterface {}\n" +
+			"export interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n",
 		"a list and an interface, a name in each": "export const LampVariants = ['Dim'] as const;\n" +
 			"export interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n",
 		"an interface and a list, the other way round": "export interface LampVariantsInterface {\n" +
@@ -140,6 +158,8 @@ func TestAThemeSetReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 		"a type alone":                    "export type LampVariants = 'Dim';\n",
 		"an enumeration":                  "export enum LampVariants {\n    Dim = 'Dim',\n}\n",
 		"a list in an array":              "export const LampVariants = [['Dim']] as const;\n",
+		"a type alone in a clause":        "type LampVariants = 'Dim';\nexport type { LampVariants };\n",
+		"a type from another file":        "export type { LampVariants } from './Names';\n",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -232,8 +252,12 @@ func TestAThemeInterfaceReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 			"export interface LampVariantsInterface extends Base {\n    Dim: 'Dim';\n}\n",
 		"a computed key": "declare const amber: unique symbol;\n" +
 			"export interface LampVariantsInterface {\n    Dim: 'Dim';\n    [amber]: 'Amber';\n}\n",
-		"an index signature": "export interface LampVariantsInterface {\n    Dim: 'Dim';\n    [name: string]: string;\n}\n",
-		"no keys":            "export interface LampVariantsInterface {}\n",
+		"an index signature":   "export interface LampVariantsInterface {\n    Dim: 'Dim';\n    [name: string]: string;\n}\n",
+		"no keys":              "export interface LampVariantsInterface {}\n",
+		"no keys, in a clause": "interface LampVariantsInterface {}\nexport type { LampVariantsInterface };\n",
+		"no keys of its own, beside a list": "interface Base {\n    Amber: 'Amber';\n}\n" +
+			"export interface LampVariantsInterface extends Base {}\n" +
+			"export const LampVariants = ['Dim'] as const;\n",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -405,4 +429,51 @@ func TestTheThemeFingerprintTellsAProgramWithNoNamesFromOneWithNoThemes(test *te
 	if edited := themeFingerprintOf(test, with(lampThemePath, "// The lamp's looks.\n"+list)); edited != names {
 		test.Error("a comment in a theme file moved the fingerprint, so files whose verdicts can't change walked again")
 	}
+}
+
+// An empty interface is the project's to fill, and takes nothing from the list beside it. Beside a list that can't be
+// read it's no more read than the list is, and both are named.
+func TestAnEmptyInterfaceBesideAnUnreadListIsNamedToo(test *testing.T) {
+	test.Parallel()
+	files := withLamps(map[string]string{
+		lampThemePath:   "export const LampVariants = Object.keys({ Amber: 1 });\nexport interface LampVariantsInterface {}\n",
+		shelfThemePath:  shelfTheme,
+		lampLibraryPath: useLamp + "export const shelf = <Shelf size=\"Giant\" />;\n",
+	})
+	expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
+	expectThemeJudgment(test, files, lampThemePath, []string{},
+		[]string{unreadThemeReason, "names not read: LampVariants", "names not read: LampVariantsInterface"})
+}
+
+// A theme file may be a `.tsx`, and is then judged itself. Its name is held to the same shape: a capital, letters,
+// digits or underscores, and `Theme`.
+func TestAThemeFileMayHoldElements(test *testing.T) {
+	test.Parallel()
+	list := "export const LampVariants = ['Amber'] as const;\n"
+	for name, row := range map[string]struct {
+		theme  string
+		isRead bool
+	}{
+		"LampTheme.tsx": {"LampTheme", true}, "Lamp_2Theme.tsx": {"Lamp_2Theme", true},
+		"lampTheme.tsx": {"lampTheme", false}, "Lamp-Theme.tsx": {"Lamp-Theme", false},
+		"Theme.tsx": {"Theme", false}, "LampThemes.tsx": {"LampThemes", false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			reported := []string{"Giant"}
+			if row.isRead {
+				reported = []string{"Neon", "Giant"}
+			}
+			expectThemeJudgment(test, withLamps(map[string]string{
+				"/repository/libraries/structure/source/components/lamps/" + name: list,
+				lampComponentPath: componentImporting("Lamp", "./"+row.theme),
+				shelfThemePath:    shelfTheme,
+				lampLibraryPath:   useLamp + "export const shelf = <Shelf size=\"Giant\" />;\n",
+			}), lampLibraryPath, reported, []string{})
+		})
+	}
+	themed := strings.TrimSuffix(lampThemePath, ".ts") + ".tsx"
+	expectThemeJudgment(test, withLamps(map[string]string{
+		themed: "import { Lamp } from './Lamp';\n" + list + "export const wrong = <Lamp variant=\"Neon\" />;\n",
+	}), themed, []string{"Neon"}, []string{})
 }

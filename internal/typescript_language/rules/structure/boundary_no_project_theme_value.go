@@ -410,8 +410,8 @@ func isLibrarySource(fromRoot string) bool {
 	return strings.Contains(strings.ReplaceAll(fromRoot, `\`, "/"), "/libraries/structure/source/")
 }
 
-// isThemeFileName reproduces the original's `^[A-Z]\w*Theme\.ts$` on the base name, scoped to the
-// library's source (isLibrarySource).
+// isThemeFileName is the original's `^[A-Z]\w*Theme\.ts$` on the base name, scoped to the library's source
+// (isLibrarySource), and takes a `.tsx` too, which a theme is named once it holds an element of its own.
 //
 // The capital is load-bearing rather than cosmetic: `useTheme.ts` also ends in `Theme.ts` and is a
 // hook rather than a theme. It carries no set of names, so including it would change nothing
@@ -423,15 +423,12 @@ func isThemeFileName(fromRoot string) bool {
 	normalizedPath := strings.ReplaceAll(fromRoot, `\`, "/")
 	baseName := normalizedPath[strings.LastIndex(normalizedPath, "/")+1:]
 	// An Adamic `XTheme.a` is named as the `XTheme.ts` it is (#kwt1htp).
-	if !strings.HasSuffix(source_name.TreatedAs(baseName), "Theme.ts") {
-		return false
-	}
-	if baseName == "" || baseName[0] < 'A' || baseName[0] > 'Z' {
+	stem, isTheme := strings.CutSuffix(strings.TrimSuffix(source_name.TreatedAs(baseName), "x"), "Theme.ts")
+	if !isTheme || stem == "" || stem[0] < 'A' || stem[0] > 'Z' {
 		return false
 	}
 	// `\w*` between the capital and `Theme`: letters, digits, underscore.
-	for index := 1; index < len(source_name.TreatedAs(baseName))-len("Theme.ts"); index++ {
-		character := baseName[index]
+	for _, character := range stem {
 		switch {
 		case character >= 'a' && character <= 'z':
 		case character >= 'A' && character <= 'Z':

@@ -7,7 +7,8 @@ import (
 
 // eachWrittenValue hands visit every string a JSX property's initializer can give the property and writes out itself,
 // with the node that writes it: the string of `variant="Ghost"`, and in braces a string, a template with no hole, both
-// arms of a condition and both sides of `||` and `??`, through parentheses, `as` and `satisfies` and through each other.
+// arms of a condition and both sides of `||` and `??`, through parentheses, `as` and `satisfies` and through each
+// other.
 //
 // Anything else would take evaluating, and guessing is how a boundary rule starts reporting on correct code. That goes
 // for `isOn && 'Ghost'` too, whose string is only half of what the property can be given.

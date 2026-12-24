@@ -21,3 +21,7 @@ a theme whose names no component takes.
 
 A value written in braces is judged too: a string, a template with no hole, both arms of a condition and both sides of
 `||` and `??`, through parentheses, `as` and `satisfies`. The finding is at the string that's wrong.
+
+A theme may be a `.tsx` file, and its names may be exported in a clause, `export type { ButtonVariantsInterface }`. An
+interface with no keys beside a list that reads is the project's to fill, so the list is judged. Alone it leaves its set
+unjudged, and the run says so.

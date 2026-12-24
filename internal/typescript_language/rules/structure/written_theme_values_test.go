@@ -6,8 +6,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// A value written in braces is judged as one written without, through every choice between written values. The rows that
-// report nothing write Brand where only evaluating would tell what the property is given.
+// A value written in braces is judged as one written without, through every choice between written values. The rows
+// that report nothing write Brand where only evaluating would tell what the property is given.
 func TestAValueWrittenInBracesIsJudged(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {
