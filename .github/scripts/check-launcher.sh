@@ -8,7 +8,7 @@
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
-# elsewhere the script holds twenty-nine cases rather than thirty-one. Eight of them are the update notice's, which a
+# elsewhere the script holds thirty cases rather than thirty-two. Eight of them are the update notice's, which a
 # global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
 # (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
@@ -26,11 +26,11 @@ platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
 # Mac package missing it fails its cases rather than skipping them.
-cases=29
+cases=30
 ships_swift=false
 case "$platform" in
     darwin-*)
-        cases=31
+        cases=32
         ships_swift=true
         ;;
 esac
@@ -432,6 +432,15 @@ for variable in CI=true COHERE_WAIT=1; do
     fi
 done
 if [ "$waits" = true ]; then
+    pass "$name"
+fi
+
+# The child here says whether it was told of a descriptor. The variable names one of the caller's own, whose other end
+# may close at any time, and cohere would stop with it.
+name="a run that is waited for is told of no verdict descriptor, its caller's included"
+install not-its-own
+launch_child run 'process.exit(process.env.COHERE_VERDICT_FD === undefined ? 6 : 9)' COHERE_WAIT=1 COHERE_VERDICT_FD=3
+if exited "$name" 6; then
     pass "$name"
 fi
 

@@ -21,11 +21,11 @@ import (
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
-// main exits with the code finishedExitCode returns, once that has run its deferred show.
 // verdictVariable names the descriptor cohere answers on (driver.VerdictVariable), spelled here because linking the
 // driver would put the whole compiler into this launcher.
 const verdictVariable = "COHERE_VERDICT_FD"
 
+// main exits with the code finishedExitCode returns, once that has run its deferred show.
 func main() {
 	os.Exit(finishedExitCode())
 }

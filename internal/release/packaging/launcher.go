@@ -548,6 +548,9 @@ function exitAsChild(status, signalName) {
 // lose it. Losing a non-zero exit is how a gate goes quietly green, which is the failure this whole tool exists to
 // make impossible.
 function runWhole() {
+    // Nobody listens for a verdict here, so a descriptor the variable named before this ran is not this run's, and
+    // cohere would stop as soon as its other end closed.
+    delete process.env.COHERE_VERDICT_FD;
     if (process.platform !== 'win32' && typeof process.execve === 'function') {
         try {
             process.execve(binary, [binary, ...forwarded], process.env);
