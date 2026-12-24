@@ -14,6 +14,13 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+`@typescript-eslint/no-misused-spread` no longer reports a copy that loses nothing its author missed, and says what to
+do about the ones that do (#pfkn5cr). `{ ...element.dataset }`, `{ ...localStorage }`, a test's
+`{ ...window.location, assign: stub }`, a `Partial<CSSStyleDeclaration>`, and an error whose `name` and `message` the
+new object writes are quiet now. A copy of a `Request` is told to use `new Request(request, { ... })`, a `Headers` to go
+through `new Headers(...)`, and other platform objects and errors which members to read by name, where each was told
+only that it would lose its class prototype or become a list of indices. Nothing is reported that wasn't before.
+
 A project that turned a rule on before its set did still loads once the set turns it on too (#mjh873q). cohere refused
 the whole settings file, since its departure no longer departed from anything, so an update could stop every check of a
 project that had done nothing wrong. It now loads, and a departure for a rule the file sets as the file it extends does

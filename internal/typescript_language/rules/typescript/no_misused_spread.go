@@ -1,6 +1,10 @@
 package typescript
 
 import (
+	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -17,6 +21,11 @@ type NoMisusedSpreadOptions struct {
 	Allow       []type_checking.TypeOrValueSpecifier
 	AllowInline []string
 }
+
+// noMisusedSpreadHeadersDescription answers for a Headers and for what fetch takes as headers, which may be one, a list
+// of pairs or a plain record. A new Headers takes each of them.
+const noMisusedSpreadHeadersDescription = "This may be a `Headers`, and a spread copies none of its entries. Make a " +
+	"`new Headers(...)` from it, which takes a record and a list of pairs too, and set what you add on that."
 
 // NoMisusedSpread flags a spread whose argument is a value that spreading silently mishandles.
 //
@@ -67,6 +76,20 @@ type NoMisusedSpreadOptions struct {
 // spreading a string into an object, so reporting it here would double up on a diagnostic the
 // compiler gives. Upstream's array-and-call arm did not share the exclusion, but that arm is gone
 // here (see above), so a string is now silent everywhere this rule looks.
+//
+// # A library's own objects
+//
+// The default library declares Request, URL and most of the platform's objects as an interface beside a
+// `declare var` with a `new`, so each is an instance to this rule by its declaration. Three kinds of copy of one are
+// where cohere is quiet and upstream reports, since nothing is lost that the author missed:
+//
+//   - one that keeps its members on the object itself (noMisusedSpreadKeepsItsMembers);
+//   - a type whose iterator is optional, as `Partial<CSSStyleDeclaration>` is, which describes options;
+//   - an Error in a literal that writes `name` and `message` too, and an AggregateError in one that also writes
+//     `errors` (noMisusedSpreadIsErrorCopiedByHand).
+//
+// The rest are told what a spread leaves out and what to write in its place, by the type's name
+// (noMisusedSpreadInstanceMessage).
 //
 // # Where a finding points
 //
@@ -160,7 +183,11 @@ var NoMisusedSpread = rule.Rule[NoMisusedSpreadOptions]{
 			}
 
 			if noMisusedSpreadIsArray(ruleContext.TypeChecker, argumentType) {
-				ruleContext.ReportNode(spread, buildNoArraySpreadInObjectMessage())
+				message := buildNoArraySpreadInObjectMessage()
+				if noMisusedSpreadHoldsHeaders(ruleContext, argumentType) {
+					message.Description = noMisusedSpreadHeadersDescription
+				}
+				ruleContext.ReportNode(spread, message)
 				return
 			}
 
@@ -169,7 +196,11 @@ var NoMisusedSpread = rule.Rule[NoMisusedSpreadOptions]{
 			// diagnostic the compiler already gives.
 			if noMisusedSpreadIsIterable(ruleContext.TypeChecker, argumentType) &&
 				!noMisusedSpreadIsString(argumentType) {
-				ruleContext.ReportNode(spread, buildNoIterableSpreadInObjectMessage())
+				message := buildNoIterableSpreadInObjectMessage()
+				if noMisusedSpreadHoldsHeaders(ruleContext, argumentType) {
+					message.Description = noMisusedSpreadHeadersDescription
+				}
+				ruleContext.ReportNode(spread, message)
 				return
 			}
 
@@ -177,10 +208,9 @@ var NoMisusedSpread = rule.Rule[NoMisusedSpreadOptions]{
 			// instance's symbol has the class as its value declaration, so the declaration arm below
 			// would otherwise report it under the wrong message. See noMisusedSpreadCopiesCompletely.
 			if noMisusedSpreadIsTypeRecurser(argumentType, func(part *checker.Type) bool {
-				return noMisusedSpreadIsClassInstance(ruleContext.TypeChecker, part) &&
-					!noMisusedSpreadCopiesCompletely(ruleContext, part)
+				return noMisusedSpreadLosesMembers(ruleContext, spread, part)
 			}) {
-				ruleContext.ReportNode(spread, buildNoClassInstanceSpreadInObjectMessage())
+				ruleContext.ReportNode(spread, noMisusedSpreadInstanceMessage(ruleContext, spread, argumentType))
 				return
 			}
 
@@ -259,9 +289,12 @@ func noMisusedSpreadIsFunctionWithoutProperties(typeChecker *checker.Checker, su
 	})
 }
 
+// noMisusedSpreadIsIterable is whether a value of the type can be iterated. One whose iterator is optional is a set of
+// options for something that can be, `Partial<CSSStyleDeclaration>` say, and spreading it is how it is used.
 func noMisusedSpreadIsIterable(typeChecker *checker.Checker, subjectType *checker.Type) bool {
 	return noMisusedSpreadIsTypeRecurser(subjectType, func(part *checker.Type) bool {
-		return type_checking.GetWellKnownSymbolPropertyOfType(part, "iterator", typeChecker) != nil
+		iterator := type_checking.GetWellKnownSymbolPropertyOfType(part, "iterator", typeChecker)
+		return iterator != nil && iterator.Flags()&ast.SymbolFlagsOptional == 0
 	})
 }
 
@@ -401,6 +434,168 @@ func noMisusedSpreadCopiesCompletely(ruleContext rule.Context, subjectType *chec
 		}
 	}
 	return false
+}
+
+// noMisusedSpreadLibraryGlobal is the name of the global a library declares that subjectType is the type of, and "" for
+// any other type. A module's own `Request` is another symbol, and a script's own global has no library's declaration.
+func noMisusedSpreadLibraryGlobal(ruleContext rule.Context, subjectType *checker.Type) string {
+	symbol := checker.SymbolOfType(subjectType)
+	if symbol == nil || checker.GlobalsOfChecker(ruleContext.TypeChecker).Get(symbol.Name()) != symbol ||
+		!rule.IsDeclaredByLibrary(ruleContext.Program, symbol) {
+		return ""
+	}
+	return symbol.Name()
+}
+
+// noMisusedSpreadLosesMembers is whether subjectType is an instance whose copy by spread lacks something its author may
+// not have seen to.
+func noMisusedSpreadLosesMembers(ruleContext rule.Context, spread *ast.Node, subjectType *checker.Type) bool {
+	return noMisusedSpreadIsClassInstance(ruleContext.TypeChecker, subjectType) &&
+		!noMisusedSpreadCopiesCompletely(ruleContext, subjectType) &&
+		!noMisusedSpreadKeepsItsMembers(ruleContext, spread, subjectType) &&
+		!noMisusedSpreadIsErrorCopiedByHand(ruleContext, spread, subjectType)
+}
+
+// noMisusedSpreadWrittenNames is each name the literal around a spread writes for itself, and none around a JSX spread.
+func noMisusedSpreadWrittenNames(spread *ast.Node) map[string]bool {
+	written := map[string]bool{}
+	if spread.Parent == nil || !ast.IsObjectLiteralExpression(spread.Parent) {
+		return written
+	}
+	for _, member := range spread.Parent.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Name() != nil {
+			written[ast.GetPropertyNameForPropertyNameNode(member.Name())] = true
+		}
+	}
+	return written
+}
+
+// noMisusedSpreadOwnMembers are the library's globals whose instances keep their members on the object itself, so a
+// spread copies them: `{ ...element.dataset }`, and a test's `{ ...window.location, assign: stub }`. A copy of a Window
+// lacks only the methods it has from EventTarget.
+//
+// They are listed because no declaration says it. A string index signature, which the first two have, is on a form too,
+// whose copy holds none of its fields. Chrome, Firefox and jsdom agree on these four. The two browsers disagree on a
+// CSSStyleDeclaration and a form's elements, whose copies are empty in Firefox, so those are reported.
+var noMisusedSpreadOwnMembers = []string{"DOMStringMap", "Storage", "Location", "Window"}
+
+func noMisusedSpreadKeepsItsMembers(ruleContext rule.Context, spread *ast.Node, subjectType *checker.Type) bool {
+	name := noMisusedSpreadLibraryGlobal(ruleContext, subjectType)
+	return slices.Contains(noMisusedSpreadOwnMembers, name) &&
+		(name != "Storage" || len(noMisusedSpreadStorageMisses(ruleContext, spread, subjectType)) == 0)
+}
+
+// noMisusedSpreadStorageMisses is what a stand-in for a Storage lacks, `{ ...localStorage, setItem: refuse }` its
+// `getItem` among them, in the order of their names. A spread copies the stored items, which is all most copies want.
+// One that writes a member of Storage's own is to be used as one, and has only the members it writes. None for any
+// other copy.
+func noMisusedSpreadStorageMisses(ruleContext rule.Context, spread *ast.Node, storage *checker.Type) []string {
+	written := noMisusedSpreadWrittenNames(spread)
+	isStandIn := false
+	var missing []string
+	for _, member := range checker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, storage) {
+		if written[member.Name()] {
+			isStandIn = true
+		} else {
+			missing = append(missing, member.Name())
+		}
+	}
+	if !isStandIn {
+		return nil
+	}
+	slices.Sort(missing)
+	return missing
+}
+
+// noMisusedSpreadErrorMembers is what a copy of one of the library's errors has to be given by name, since a spread
+// leaves it out: its message, its name, by which code tells one kind of failure from another, and what its own type
+// says it holds besides.
+func noMisusedSpreadErrorMembers(name string) []string {
+	switch name {
+	case "AggregateError":
+		return []string{"errors", "message", "name"}
+	case "SuppressedError":
+		return []string{"error", "suppressed", "message", "name"}
+	}
+	return []string{"message", "name"}
+}
+
+// noMisusedSpreadIsErrorCopiedByHand is whether subjectType is one of the library's errors, spread into a literal that
+// writes each member noMisusedSpreadErrorMembers names, `{ ...error, name: error.name, message: error.message }`. Its
+// author has seen to what a spread leaves out. A class of the program's that extends Error is judged as any class is,
+// since it may hold methods of its own.
+func noMisusedSpreadIsErrorCopiedByHand(
+	ruleContext rule.Context,
+	spread *ast.Node,
+	subjectType *checker.Type,
+) bool {
+	name := noMisusedSpreadLibraryGlobal(ruleContext, subjectType)
+	if name == "" || !type_checking.IsErrorLike(ruleContext.Program, ruleContext.TypeChecker, subjectType) {
+		return false
+	}
+	written := noMisusedSpreadWrittenNames(spread)
+	return !slices.ContainsFunc(noMisusedSpreadErrorMembers(name), func(member string) bool { return !written[member] })
+}
+
+// noMisusedSpreadHoldsHeaders is whether a value of the type may be a library's Headers, alone or in a union, as
+// fetch's own `headers` option is. @types/node takes that one from a package's class and not from the global, so any
+// library's counts. It decides what a finding says and never whether there is one.
+func noMisusedSpreadHoldsHeaders(ruleContext rule.Context, subjectType *checker.Type) bool {
+	return noMisusedSpreadIsTypeRecurser(subjectType, func(part *checker.Type) bool {
+		symbol := checker.SymbolOfType(part)
+		return symbol != nil && symbol.Name() == "Headers" && rule.IsDeclaredByLibrary(ruleContext.Program, symbol)
+	})
+}
+
+// noMisusedSpreadInstanceMessage says what a spread of an instance leaves out. For a library's global it names the type
+// and what to write, and any other instance is told about its class. A global a library declares as a class, as
+// workers-types does some, is told about its class too, since its instances may keep data on themselves, and so is a
+// value typed `Object`, which may be anything.
+func noMisusedSpreadInstanceMessage(
+	ruleContext rule.Context,
+	spread *ast.Node,
+	subjectType *checker.Type,
+) rule.Message {
+	message := buildNoClassInstanceSpreadInObjectMessage()
+	noMisusedSpreadIsTypeRecurser(subjectType, func(part *checker.Type) bool {
+		name := noMisusedSpreadLibraryGlobal(ruleContext, part)
+		if name == "" || name == "Object" || !noMisusedSpreadLosesMembers(ruleContext, spread, part) ||
+			slices.ContainsFunc(checker.SymbolOfType(part).Declarations(), ast.IsClassLike) {
+			return false
+		}
+		switch {
+		case type_checking.IsErrorLike(ruleContext.Program, ruleContext.TypeChecker, part):
+			message.Description = fmt.Sprintf("A spread leaves out what `%s` holds of its own. Copy %s by name, "+
+				"and `stack` where the new object needs it.",
+				name, noMisusedSpreadListed("and", noMisusedSpreadErrorMembers(name)))
+		case name == "Storage":
+			message.Description = fmt.Sprintf("A spread of a `Storage` copies the stored items and none of its "+
+				"members, so this object has no %s. Write each of them too.",
+				noMisusedSpreadListed("or", noMisusedSpreadStorageMisses(ruleContext, spread, part)))
+		case name == "Request":
+			// Reading a Request's members one by one doesn't make another: its body needs a `duplex` beside it.
+			message.Description = "A spread copies almost nothing of a `Request`, which keeps its members on its " +
+				"prototype. `new Request(request, { ... })` makes another with the changes it is given. For " +
+				"anything but another request, read each member it needs by name."
+		default:
+			message.Description = fmt.Sprintf("A spread copies almost nothing of `%s`, which keeps its members on its "+
+				"prototype. Read each member the new object needs by name.", name)
+		}
+		return true
+	})
+	return message
+}
+
+// noMisusedSpreadListed is names as a sentence lists them, each in backticks and the last after conjunction.
+func noMisusedSpreadListed(conjunction string, names []string) string {
+	quoted := make([]string, len(names))
+	for index, name := range names {
+		quoted[index] = "`" + name + "`"
+	}
+	if len(quoted) < 2 {
+		return strings.Join(quoted, "")
+	}
+	return strings.Join(quoted[:len(quoted)-1], ", ") + " " + conjunction + " " + quoted[len(quoted)-1]
 }
 
 // noMisusedSpreadClassLosesNothing is one link of the chain: the symbol's own declarations.
