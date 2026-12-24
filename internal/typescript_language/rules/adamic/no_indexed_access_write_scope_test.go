@@ -33,9 +33,9 @@ const getterInterface = "interface Getter {\n    get<T>(o: T, k: keyof T): T[key
 
 // TestIndexedAccessWritePassesASiteOutOfTypeParameterScope: #r6vr7em, ruled by Adamic and system_cohere_lint. With
 // no-unsafe-return on for every linted file, a site no type parameter's scope reaches is passed by. What that leaves
-// is exactly the `any` source: tsc refuses a concrete one itself, no-unsafe-return reports `any`, and `never` writes
-// nothing. With the guard off for some file the site is walked as before, and the rule reports both sources it walks
-// into.
+// is exactly the `any` source: tsc refuses a concrete one itself, no-unsafe-return reports an `any` the function
+// returns, and `never` writes nothing. With the guard off for some file the site is walked as before, and the rule
+// reports both sources it walks into.
 func TestIndexedAccessWritePassesASiteOutOfTypeParameterScope(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
