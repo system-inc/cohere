@@ -4,14 +4,17 @@
     },
     "phrases": {
         "demanded": {
+            "home": "`{{toDate}}` from '{{home}}' where one is demanded",
             "member": "`{{toDate}}` where one is demanded",
             "none": "and nowhere else"
         },
         "goingOut": {
+            "home": "and one goes out through `{{toDate}}` from '{{home}}'",
             "member": "and one goes out through `{{toDate}}`",
             "none": "and Instant makes no Date"
         },
         "handedOver": {
+            "home": "a Date a library demands is `{{toDate}}` from '{{home}}', given straight to its parameter",
             "member": "a Date a library demands is `{{toDate}}` given straight to its parameter",
             "none": "Instant makes no Date from it"
         }
@@ -25,6 +28,9 @@
         },
         "dateHeld": {
             "text": "A Date is held here. Take a library's Date in where it arrives, `Instant.fromDate(...)` from '{{module}}', and hold the `{{held}}` it answers; <<handedOver>>."
+        },
+        "nativeDateImport": {
+            "text": "The Date '{{home}}' exports is for a test that hands our code one. Anywhere else a time is held as `{{held}}` from '{{module}}' and the time now is read from nexus's Clock; of this file, only `libraryDateFromInstant` is for other code, for a library that demands a Date."
         },
         "toDateKept": {
             "text": "`{{toDate}}` makes a Date for a library alone, so it goes straight into a library's parameter, property or attribute typed Date. Hold the `{{held}}` from '{{module}}' anywhere else."
