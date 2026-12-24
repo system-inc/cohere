@@ -10,8 +10,13 @@ import (
 )
 
 // caughtPromiseLibrary is what the rows import: React's hook, another package's of the same name, and a function
-// written somewhere else.
-const caughtPromiseLibrary = `declare module 'react' {
+// written somewhere else. Node's own `process` is declared the way Node declares it.
+const caughtPromiseLibrary = `declare namespace NodeJS {
+	interface Process { exit(code?: number): never; abort(): never; fail(): never }
+}
+declare var process: NodeJS.Process;
+declare module 'jobs' { export interface Process { exit(): never } export const worker: Process }
+declare module 'react' {
 	export function useCallback<Callback extends Function>(callback: Callback, dependencies: unknown[]): Callback;
 	const React: { useCallback: typeof useCallback };
 	export default React;
@@ -95,24 +100,34 @@ func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
 	const stop = () => { throw new Error('a'); };
 	try { await save(text); show(stop); } catch { show(''); }
 });`,
-		"plain parameters":       `judge(async ({ id, name = 'none' }: { id: string; name?: string }) => { try { await save(id + name); } catch { show(''); } });`,
-		"a catch at the end":     `judge(() => save(text).catch((error) => { show(error); }));`,
-		"a catch by name":        `judge(() => save(text).catch(show));`,
-		"a catch by one of two":  `declare const tell: (error: unknown) => void; judge(() => save(text).catch(ready ? show : tell));`,
-		"a catch from outside":   `declare const given: { onError: (error: unknown) => void }; judge(() => save(text).catch(given.onError));`,
-		"a catch, or another":    `declare const given: { onError?: (error: unknown) => void }; judge(() => save(text).catch(given.onError ?? show));`,
-		"a catch that asks":      `declare const given: { onError?: (error: unknown) => void }; judge(() => save(text).catch((error) => given.onError?.(error)));`,
-		"a .finally left out":    `declare const given: { onDone?: () => void }; judge(() => save(text).catch(show).finally(given.onDone));`,
-		"a catch and a finally":  `judge(() => save(text).catch(show).finally(() => show('')));`,
-		"a catch after a then":   `judge(() => load().then((loaded) => save(loaded)).catch(show));`,
-		"a catch that is caught": `judge(() => save(text).catch(() => store('failed')));`,
-		"a catch that is async":  `judge(() => save(text).catch(async (error) => { try { await report(error); } catch { show(''); } }));`,
-		"a call of one":          `judge(() => store(text));`,
-		"a call of one, waited":  `judge(async () => await store(text));`,
-		"a call in braces":       `judge(async () => { await store(text); });`,
-		"given back in braces":   `judge(() => { return store(text); });`,
-		"by name":                `judge(store);`,
-		"a constant by name":     `const tick = async () => { try { await save(text); } catch { show(''); } }; judge(tick);`,
+		"plain parameters":                 `judge(async ({ id, name = 'none' }: { id: string; name?: string }) => { try { await save(id + name); } catch { show(''); } });`,
+		"a catch at the end":               `judge(() => save(text).catch((error) => { show(error); }));`,
+		"a catch by name":                  `judge(() => save(text).catch(show));`,
+		"a catch by one of two":            `declare const tell: (error: unknown) => void; judge(() => save(text).catch(ready ? show : tell));`,
+		"a catch from outside":             `declare const given: { onError: (error: unknown) => void }; judge(() => save(text).catch(given.onError));`,
+		"a catch, or another":              `declare const given: { onError?: (error: unknown) => void }; judge(() => save(text).catch(given.onError ?? show));`,
+		"a catch that ends the program":    `judge(async () => { try { await save(text); } catch (error) { show(error); process.exit(1); } });`,
+		"a catch that aborts it":           `judge(async () => { try { await save(text); } catch { process.abort(); } });`,
+		"a finally that ends it":           `judge(async () => { try { await save(text); } catch (error) { show(error); } finally { process.exit(); } });`,
+		"the program ended after":          `judge(async () => { try { await save(text); } catch (error) { show(error); } process.exit(); });`,
+		"a .catch that ends it":            `judge(() => save(text).catch(() => process.exit(1)));`,
+		"a .catch that ends it, in braces": `judge(() => save(text).catch((error) => { show(error); process.exit(1); }));`,
+		"a .finally that ends it":          `judge(() => save(text).catch(show).finally(() => process.exit()));`,
+		"a handler that says why, short":   `judge(() => save(text).catch(() => undefined /* tried again in a second */));`,
+		"one that says why ahead":          `judge(() => save(text).catch(() => /* tried again in a second */ void 0));`,
+		"one that says why, and returns":   `judge(() => save(text).catch(() => { return; /* tried again in a second */ }));`,
+		"a catch that asks":                `declare const given: { onError?: (error: unknown) => void }; judge(() => save(text).catch((error) => given.onError?.(error)));`,
+		"a .finally left out":              `declare const given: { onDone?: () => void }; judge(() => save(text).catch(show).finally(given.onDone));`,
+		"a catch and a finally":            `judge(() => save(text).catch(show).finally(() => show('')));`,
+		"a catch after a then":             `judge(() => load().then((loaded) => save(loaded)).catch(show));`,
+		"a catch that is caught":           `judge(() => save(text).catch(() => store('failed')));`,
+		"a catch that is async":            `judge(() => save(text).catch(async (error) => { try { await report(error); } catch { show(''); } }));`,
+		"a call of one":                    `judge(() => store(text));`,
+		"a call of one, waited":            `judge(async () => await store(text));`,
+		"a call in braces":                 `judge(async () => { await store(text); });`,
+		"given back in braces":             `judge(() => { return store(text); });`,
+		"by name":                          `judge(store);`,
+		"a constant by name":               `const tick = async () => { try { await save(text); } catch { show(''); } }; judge(tick);`,
 		"a variable never written again": `let tick = async () => { try { await save(text); } catch { show(''); } };
 judge(tick);`,
 		"useCallback":                    `const tick = useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
@@ -139,13 +154,20 @@ judge(poll);`,
 func TestAnEmptyCatchAtTheEndIsUnheard(test *testing.T) {
 	test.Parallel()
 	runCaughtPromiseRows(test, "Unheard", map[string]string{
-		"a short function":     `judge(() => save(text).catch(() => {}));`,
-		"a function":           `judge(() => save(text).catch(function () {}));`,
-		"one that takes it":    `judge(() => save(text).catch((error) => {}));`,
-		"one of ours":          `const ignore = () => {}; judge(() => save(text).catch(ignore));`,
-		"waited for":           `judge(async () => { await save(text).catch(() => {}); });`,
-		"before a .finally":    `judge(() => save(text).catch(() => {}).finally(() => show('')));`,
-		"in a function called": `const tick = () => save(text).catch(() => {}); judge(() => tick());`,
+		"a short function":         `judge(() => save(text).catch(() => {}));`,
+		"a function":               `judge(() => save(text).catch(function () {}));`,
+		"one that takes it":        `judge(() => save(text).catch((error) => {}));`,
+		"one of ours":              `const ignore = () => {}; judge(() => save(text).catch(ignore));`,
+		"waited for":               `judge(async () => { await save(text).catch(() => {}); });`,
+		"before a .finally":        `judge(() => save(text).catch(() => {}).finally(() => show('')));`,
+		"undefined":                `judge(() => save(text).catch(() => undefined));`,
+		"undefined in brackets":    `judge(() => save(text).catch(() => (undefined)));`,
+		"void 0":                   `judge(() => save(text).catch(() => void 0));`,
+		"a return":                 `judge(() => save(text).catch(() => { return; }));`,
+		"a return of undefined":    `judge(() => save(text).catch(() => { return undefined; }));`,
+		"a return of void 0":       `judge(() => save(text).catch(function () { return void 0; }));`,
+		"a reason beside the call": `judge(() => /* tried again */ save(text).catch(() => undefined));`,
+		"in a function called":     `const tick = () => save(text).catch(() => {}); judge(() => tick());`,
 	})
 }
 
@@ -187,13 +209,26 @@ func TestSomethingGetsOutOfTheRest(test *testing.T) {
 		"a .catch of any":                   `declare const onError: any; judge(() => save(text).catch(onError));`,
 		"a .catch that may be left out":     `declare const given: { onError?: (error: unknown) => void }; judge(() => save(text).catch(given.onError));`,
 		"a .catch of one or nothing":        `judge(() => save(text).catch(ready ? show : undefined));`,
-		"a .catch of one or null":           `declare const onError: ((error: unknown) => void) | null; judge(() => save(text).catch(onError));`,
-		"a .catch waited for, left out":     `export function start(onError?: (error: unknown) => void) { judge(async () => { await save(text).catch(onError); }); }`,
-		"a .finally that fails":             `judge(() => save(text).catch(show).finally(() => report('')));`,
-		"a .finally and no .catch":          `judge(() => save(text).finally(() => show('')));`,
-		"a .then after the .catch":          `judge(() => save(text).catch(show).then(() => save('')));`,
-		"a .then with two":                  `judge(() => load().then((loaded) => save(loaded), show));`,
-		"a catch of something else":         `declare const net: { catch(use: (text: string) => void): Promise<void> }; judge(() => net.catch(show));`,
+		"a .catch out of a map":             `declare const handlers: Map<string, (error: unknown) => void>; judge(() => save(text).catch(handlers.get('a')));`,
+		"a .finally that throws":            `judge(() => save(text).catch(show).finally(() => fail('')));`,
+		"a .catch that calls to throw":      `judge(() => save(text).catch((error) => fail(error)));`,
+		"a .catch by the program's end":     `judge(() => save(text).catch(process.exit));`,
+		"a finally that calls to throw":     `judge(async () => { try { await save(text); } catch { show(''); } finally { fail(''); } });`,
+		"an exit of ours": `declare const program: { exit(code: number): never };
+judge(async () => { try { await save(text); } catch { program.exit(1); } });`,
+		"a process of ours": `const process = { exit(code: number): never { throw new Error(String(code)); } };
+judge(async () => { try { await save(text); } catch { process.exit(1); } });`,
+		"a process of a library's":  `import { worker } from 'jobs'; judge(async () => { try { await save(text); } catch { worker.exit(); } });`,
+		"another way out of Node's": `judge(async () => { try { await save(text); } catch { process.fail(); } });`,
+		"a Node's exit we add to": `declare global { namespace NodeJS { interface Process { exit(reason: string): never } } }
+judge(async () => { try { await save(text); } catch { process.exit('a'); } });`,
+		"a .catch of one or null":       `declare const onError: ((error: unknown) => void) | null; judge(() => save(text).catch(onError));`,
+		"a .catch waited for, left out": `export function start(onError?: (error: unknown) => void) { judge(async () => { await save(text).catch(onError); }); }`,
+		"a .finally that fails":         `judge(() => save(text).catch(show).finally(() => report('')));`,
+		"a .finally and no .catch":      `judge(() => save(text).finally(() => show('')));`,
+		"a .then after the .catch":      `judge(() => save(text).catch(show).then(() => save('')));`,
+		"a .then with two":              `judge(() => load().then((loaded) => save(loaded), show));`,
+		"a catch of something else":     `declare const net: { catch(use: (text: string) => void): Promise<void> }; judge(() => net.catch(show));`,
 
 		// Before the `try`.
 		"a wait before":           `judge(async () => { const now = await load(); try { await save(now); } catch { show(''); } });`,

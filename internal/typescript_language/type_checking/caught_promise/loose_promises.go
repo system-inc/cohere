@@ -14,8 +14,8 @@ import (
 type taking string
 
 const (
-	// letGo is anything that doesn't wait: a statement of its own, a variable, a list, a property, an argument. The
-	// variable may be awaited further down, and the promise fails unheard if something before that fails first.
+	// letGo is anything that doesn't wait: a statement of its own, a list, a property, an argument, and a variable that
+	// the next `await` doesn't take in (keptPromise).
 	letGo taking = "LetGo"
 
 	// awaited is what stands in an `await`.
@@ -54,6 +54,9 @@ func (loose loosePromises) isIn(code *ast.Node, taken taking) bool {
 		return loose.isIn(code.Expression(), taken)
 	case ast.KindAwaitExpression:
 		return loose.isIn(code.Expression(), awaited)
+	case ast.KindVariableDeclaration:
+		return loose.isIn(code.Name(), letGo) ||
+			code.Initializer() != nil && loose.isIn(code.Initializer(), loose.takenNext(code))
 	case ast.KindReturnStatement:
 		return code.Expression() != nil && loose.isIn(code.Expression(), loose.returned)
 	case ast.KindConditionalExpression:
@@ -124,22 +127,29 @@ func (loose loosePromises) isInCall(call *ast.Node, taken taking) bool {
 	if !ast.IsCallExpression(call) || !ast.IsPropertyAccessExpression(call.Expression()) {
 		return loose.isInParts(call)
 	}
-	receiver, handed := letGo, letGo
+	receiver, handed := loose.takenByCall(call)
+	return loose.isIn(call.Expression().Expression(), receiver) ||
+		slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool { return loose.isIn(argument, handed) })
+}
+
+// takenByCall is what call, a method's, does with the promise it's called on and with the ones it's handed, where what
+// call itself gives is waited for.
+func (loose loosePromises) takenByCall(call *ast.Node) (receiver taking, handed taking) {
+	typeChecker := loose.judgment.ruleContext.TypeChecker
 	object := call.Expression().Expression()
 	switch call.Expression().Name().Text() {
 	case "then", "catch", "finally":
 		if type_checking.IsThenableType(typeChecker, object, typeChecker.GetTypeAtLocation(object)) {
-			// Its failure becomes that of the promise the call gives, which was judged above.
-			receiver = awaited
+			// Its failure becomes that of the promise the call gives.
+			return awaited, letGo
 		}
 	case "all", "allSettled", "any", "race":
 		if ast.IsIdentifier(object) && object.Text() == "Promise" &&
 			rule.IsFirstDeclaredInDeclarationFile(typeChecker.GetSymbolAtLocation(object)) {
-			handed = allAwaited
+			return letGo, allAwaited
 		}
 	}
-	return loose.isIn(object, receiver) ||
-		slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool { return loose.isIn(argument, handed) })
+	return letGo, letGo
 }
 
 // isHeard is whether taken waits for what a call gives, by its type: an `await` waits for a promise, and not for the
