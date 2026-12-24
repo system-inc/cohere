@@ -1,0 +1,74 @@
+# Rehearses release.yml's `lost-machine` job (#qzzyqpd) with a planted silent step. Never for main: no secret, no publish.
+#
+# Attempt 1: "Check out the tree" sleeps, as a dead Mac's would stand open, beside a slow build and a job that passed.
+#            The watcher must name it and end the run.
+# Attempt 2: the last Mac job fails in its own work, so the watcher must ask to be run again.
+# Attempt 3: everything passes, and the slow build, slower than the silence allowed, is left alone.
+name: rehearse-lost-machine
+
+on:
+    push:
+        branches: ["rehearse/lost-machine*"]
+
+permissions:
+    contents: read
+
+jobs:
+    build-mac:
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        steps:
+            - name: Check out the tree
+              if: github.run_attempt == 1
+              run: sleep 1800
+
+    build-other:
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        steps:
+            - name: Stage this Mac's platform package
+              run: sleep ${{ github.run_attempt == 1 && 1800 || 150 }}
+
+    plan:
+        runs-on: ubuntu-latest
+        steps:
+            - run: echo planned
+
+    lost-machine:
+        needs: plan
+        runs-on: ubuntu-latest
+        continue-on-error: true
+        timeout-minutes: 130
+        permissions:
+            actions: write
+            contents: read
+        env:
+            LOST_MACHINE_SILENCE_SECONDS: 60
+            LOST_MACHINE_PAUSE_SECONDS: 15
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Watch the Macs until their work ends
+              id: watch
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  bash .github/scripts/lost-machine.sh check
+                  bash .github/scripts/lost-machine.sh watch
+
+            - name: End the run whose machine died
+              if: steps.watch.outputs.died == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  bash .github/scripts/lost-machine.sh end
+                  sleep 1200
+
+    darwin-x64:
+        needs: [plan, build-mac, build-other]
+        runs-on: ubuntu-latest
+        steps:
+            - name: Prove the package
+              run: test "${{ github.run_attempt }}" != 2
