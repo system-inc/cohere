@@ -325,6 +325,8 @@ type typeReachScan struct {
 //     mixed library/source declarations in both orders.
 //   - rule.IsDeclaredByLibrary answers whether any declaration is in a default library or an installed
 //     package's file. Its test pins both kinds beside a source declaration in either order.
+//   - rule.IsLanguageLibraryComputation answers whether every declaration of a called name is the language's own,
+//     by its file, its kind and the name it is written under. Its test pins a program's overload beside a library's.
 //   - rule.IsExportOfModuleImplementedElsewhere climbs from the declaration it is handed to the ambient
 //     module around it, which no function body can hold, and reads that module's declarations only for
 //     whether each is a file and a library's. consistency-require-type-suffix's fixtures hold both answers.
@@ -345,6 +347,7 @@ var ownFileDeclarationReaders = map[string]bool{
 	"rule.IsSymbolFromDefaultLibrary":             true,
 	"rule.IsDeclaredOnlyInDefaultLibraries":       true,
 	"rule.IsDeclaredByLibrary":                    true,
+	"rule.IsLanguageLibraryComputation":           true,
 	"rule.IsExportOfModuleImplementedElsewhere":   true,
 	"rule.IsFirstDeclaredInDeclarationFile":       true,
 	"rule.DeclarationsIn":                         true,
