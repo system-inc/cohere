@@ -38,8 +38,8 @@ type testMaterialSurvey struct {
 	submodules map[string]bool
 	// routes are the `tests` folders Next serves as routes (rule.TestsRoutesOf), which are product, not tests folders.
 	routes source_name.TestsRoutes
-	// testModules are the folders holding Nexus's Test, absolute: each folder of a file an import of Test's modules
-	// (testingRequireStaticRegistrationModules) resolves to, as nexus/testing-require-static-registration knows Test.
+	// testModules are the folders holding Nexus's Test, absolute: each folder of a file an import of Test's module
+	// (testingRequireStaticRegistrationModule) resolves to, as nexus/testing-require-static-registration knows Test.
 	testModules map[string]bool
 }
 

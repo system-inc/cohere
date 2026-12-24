@@ -22,7 +22,7 @@ var staticRegistrationFixture = map[string]string{
 	},
 	"include": ["**/*.ts"]
 }`,
-	"nexus/source/testing/Test.ts": `
+	"nexus/source/test/Test.ts": `
 export interface TestContext { log(message: string): void; }
 export interface TestCaseOptionsInterface { readonly skip?: string; readonly concurrent?: boolean; }
 export interface TestGroupOptionsInterface { readonly skip?: string; readonly concurrent?: boolean; }
@@ -58,12 +58,12 @@ export interface TestInterface {
     readonly afterEach: (hook: TestHookType) => void;
 }
 export const Test: TestInterface = {} as TestInterface;`,
-	"nexus/source/testing/Testing.ts": `export { Test } from '@nexus/source/testing/Test';`,
-	"nexus/source/testing/Rows.ts":    `export const rows = [{ name: 'empty' }];`,
+	"nexus/source/test/Testing.ts": `export { Test } from '@nexus/source/test/Test';`,
+	"nexus/source/test/Rows.ts":    `export const rows = [{ name: 'empty' }];`,
 }
 
 // staticRegistrationImport is the import every judged file starts with, unless a test is about the import.
-const staticRegistrationImport = "import { Test } from '@nexus/source/testing/Test';\n"
+const staticRegistrationImport = "import { Test } from '@nexus/source/test/Test';\n"
 
 // runStaticRegistration runs the rule on one test file of the fixture, holding the source given.
 func runStaticRegistration(test *testing.T, source string) rule_testing.Result {
@@ -249,7 +249,7 @@ Test.table('reads each form', rows, function() {});`,
 			"rows",
 		},
 		"a const from another file": {
-			`import { rows } from '@nexus/source/testing/Rows';
+			`import { rows } from '@nexus/source/test/Rows';
 Test.table('reads each form', rows, function() {});`,
 			"rows",
 		},
@@ -404,7 +404,7 @@ func TestTestingRequireStaticRegistrationReportsWorkInAGroupBody(test *testing.T
 		"a call":    `console.log('registering');`,
 		"an if":     `if(Math.random() > 0.5) {}`,
 		"a loop":    `for(const each of ['a']) {}`,
-		"an import": `void import('@nexus/source/testing/Test');`,
+		"an import": `void import('@nexus/source/test/Test');`,
 	}
 	for name, statement := range cases {
 		test.Run(name, func(test *testing.T) {
@@ -456,11 +456,11 @@ func TestTestingRequireStaticRegistrationFollowsTheBindingToItsModule(test *test
 	test.Parallel()
 
 	cases := map[string][2]string{
-		"an alias": {`import { Test as T } from '@nexus/source/testing/Test';
+		"an alias": {`import { Test as T } from '@nexus/source/test/Test';
 for(const each of ['a']) { T.case('reads', function() {}); }`, "T.case"},
-		"a namespace import": {`import * as Testing from '@nexus/source/testing/Test';
+		"a namespace import": {`import * as Testing from '@nexus/source/test/Test';
 for(const each of ['a']) { Testing.Test.case('reads', function() {}); }`, "Testing.Test.case"},
-		"a const alias": {`import { Test } from '@nexus/source/testing/Test';
+		"a const alias": {`import { Test } from '@nexus/source/test/Test';
 const Suite = Test;
 for(const each of ['a']) { Suite.case('reads', function() {}); }`, "Suite.case"},
 	}
@@ -469,40 +469,6 @@ for(const each of ['a']) { Suite.case('reads', function() {}); }`, "Suite.case"}
 			test.Parallel()
 			result := runStaticRegistration(test, given[0])
 			expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationNestedId, given[1])
-		})
-	}
-}
-
-// Test is known at either of its folders: `source/test`, and `source/testing`, its name before Nexus renamed it
-// (#m0t). A project whose Nexus has only one of them has a computed name reported, through a namespace import too,
-// and a written-out name left, so neither spelling passes with nothing judged.
-func TestTestingRequireStaticRegistrationFindsTestInEitherFolder(test *testing.T) {
-	test.Parallel()
-
-	for _, folder := range []string{"test", "testing"} {
-		test.Run(folder, func(test *testing.T) {
-			test.Parallel()
-			module := "@nexus/source/" + folder + "/Test"
-			run := func(source string) rule_testing.Result {
-				files := map[string]string{}
-				for path, content := range staticRegistrationFixture {
-					files[strings.Replace(path, "nexus/source/testing/", "nexus/source/"+folder+"/", 1)] =
-						strings.ReplaceAll(content, "@nexus/source/testing/", "@nexus/source/"+folder+"/")
-				}
-				files["source/Parse.Test.ts"] = source
-				return rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.Test.ts")
-			}
-
-			computed := run("import { Test } from '" + module + "';\n" +
-				"const name = 'reads'; Test.case(name, function() {});")
-			expectStaticRegistrationFinding(test, computed, testingRequireStaticRegistrationNameId, "name")
-
-			namespace := run("import * as Testing from '" + module + "';\n" +
-				"const name = 'reads'; Testing.Test.case(name, function() {});")
-			expectStaticRegistrationFinding(test, namespace, testingRequireStaticRegistrationNameId, "name")
-
-			rule_testing.ExpectClean(test, run("import { Test } from '"+module+"';\n"+
-				"Test.case('reads', function() {});"))
 		})
 	}
 }
@@ -529,9 +495,9 @@ try { JSON.parse('{'); } catch(Test) { for(const each of ['a']) { (Test as Suite
     for(const each of ['a']) { Test.case(each, function() {}); }
 };
 Object.assign(register, { case: function(name: string, body: () => void): void { body(); } });`,
-		"a type-only import": `import type { TestInterface } from '@nexus/source/testing/Test';
+		"a type-only import": `import type { TestInterface } from '@nexus/source/test/Test';
 export function register(Test: TestInterface): void { for(const each of ['a']) { Test.case(each, function() {}); } }`,
-		"a re-export": `import { Test } from '@nexus/source/testing/Testing';
+		"a re-export": `import { Test } from '@nexus/source/test/Testing';
 for(const each of ['a']) { Test.case(each, function() {}); }`,
 		"no import": `export function register(): void { for(const each of ['a']) { console.log(each); } }`,
 	}
