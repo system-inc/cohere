@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -19,9 +18,9 @@ import (
 )
 
 // What a box runs for submit (submit_box.go), at the root of a tree of the merge, with no history: the module sums and
-// go vet, cohere and the documentation check, one after another, and every test beside them. Each covers the whole
-// merge, not what the change touches: the box holds the merge alone, and on its cores the whole takes minutes. They
-// are the integrate job's own checks, through its own functions.
+// go vet, cohere and the documentation check, one after another, and every test and planted cache case beside them.
+// Each covers the whole merge, not what the change touches: the box holds the merge alone, and on its cores the whole
+// takes minutes. They are the integrate job's own checks, through its own functions.
 //
 // Each check's verdict is a line opened by submitBoxMarker, which submit reads into the pull request's body, and so is
 // each thing the box can't check, by name, so nothing it leaves out is left out silently.
@@ -68,13 +67,17 @@ func submitOnBox(arguments []string) int {
 	}
 	environment := preflightOnlyGoEnvironment(os.Environ())
 	testing := startSubmitBoxTests(tree, covered, environment, len(arguments) == 2, tagged_tests.Rows)
+	// Built before the first check, so the planted cases have the whole of its time and the next ones' to run in.
+	built := buildSubmitBoxBinaries(tree, environment)
+	defer built.remove()
+	planted := startSubmitBoxPlanted(tree, built, environment)
 	failed := false
 	for _, check := range []submitCheck{
 		{"the module sums and go vet of every package", func() (int, string) {
 			return submitBoxVet(tree, merge, covered, environment)
 		}},
 		{"cohere on the whole merge", func() (int, string) {
-			return submitBoxCohere(tree, environment)
+			return submitBoxCohere(tree, built, environment)
 		}},
 		{"the documentation", func() (int, string) {
 			code, _ := checkDocumentation(tree, func() []string { return environment }, nil)
@@ -83,6 +86,12 @@ func submitOnBox(arguments []string) int {
 		{"every test, and what each reads", func() (int, string) {
 			var said strings.Builder
 			code, note := testing.end(&said)
+			fmt.Fprint(streams.Output, said.String())
+			return code, note
+		}},
+		{"every planted cache case, warm against cold", func() (int, string) {
+			var said strings.Builder
+			code, note := planted.end(&said)
 			fmt.Fprint(streams.Output, said.String())
 			return code, note
 		}},
@@ -145,27 +154,16 @@ func submitBoxVet(tree string, merge string, covered project.Workspace, environm
 	return goVet(bounded, tree, covered.Patterns(), environment, nil), note
 }
 
-// submitBoxCohere builds cohere from tree and runs it over all of it, held to no finding, no type error and a passed
-// verdict, but for the projects no engine on this machine reads (withoutMissingEngines). It names those and each gap:
-// a Linux box has some a Mac doesn't, such as the standard library's cgo, and the integrate job judges them.
-func submitBoxCohere(tree string, environment []string) (int, string) {
-	directory, temporaryDirectoryError := os.MkdirTemp("", "steward-submit-")
-	if temporaryDirectoryError != nil {
-		fmt.Fprintf(streams.Errors, "steward: making a place to build cohere: %v\n", temporaryDirectoryError)
-		return 1, ""
-	}
-	// Ignored: a temporary directory left behind costs a binary's worth of a disk the job's end clears.
-	defer func() { _ = os.RemoveAll(directory) }()
-	binary := filepath.Join(directory, "cohere")
-	building := exec.Command("go", "build", "-o", binary, cohereSource)
-	building.Dir, building.Env = tree, environment
-	building.Stdout, building.Stderr = streams.Errors, streams.Errors
-	if buildError := building.Run(); buildError != nil {
-		fmt.Fprintf(streams.Errors, "steward: cohere did not build at the merge: %v\n", buildError)
+// submitBoxCohere runs built's cohere over all of tree, held to no finding, no type error and a passed verdict, but for
+// the projects no engine on this machine reads (withoutMissingEngines). It names those and each gap: a Linux box has
+// some a Mac doesn't, such as the standard library's cgo, and the integrate job judges them.
+func submitBoxCohere(tree string, built submitBoxBinaries, environment []string) (int, string) {
+	if built.buildError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", built.buildError)
 		return 1, ""
 	}
 	var output bytes.Buffer
-	checking := exec.Command(binary, gateCohereArguments...)
+	checking := exec.Command(built.cohere, gateCohereArguments...)
 	checking.Dir, checking.Env = tree, withCohereSource(environment, tree)
 	checking.Stdout, checking.Stderr = &output, streams.Errors
 	// Ignored: a run exits 1 for a project this machine has no engine for, so the records decide, and a run that left
