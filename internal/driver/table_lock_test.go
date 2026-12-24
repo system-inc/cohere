@@ -152,7 +152,8 @@ func TestALoneRunPaysAlmostNothingToWait(test *testing.T) {
 func TestAReaderNeverSeesOneWritersRunBesideAnothersFindings(test *testing.T) {
 	directory := test.TempDir()
 	identity := cacheTableIdentity(testInvocation)
-	const fewestWrites, fewestReads = 60, 30
+	const fewestWrites = 60
+	const fewestReads = 30
 	marker := func(index int) string { return fmt.Sprintf("write %d", index) }
 
 	done := make(chan struct{})
