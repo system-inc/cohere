@@ -114,10 +114,14 @@ func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
 		"a constant by name":     `const tick = async () => { try { await save(text); } catch { show(''); } }; judge(tick);`,
 		"a variable never written again": `let tick = async () => { try { await save(text); } catch { show(''); } };
 judge(tick);`,
-		"useCallback":              `const tick = useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
-		"React.useCallback":        `const tick = React.useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(() => tick());`,
-		"useCallback in place":     `judge(useCallback(async () => { try { await save(text); } catch { show(''); } }, []));`,
-		"a caught wait in a catch": `judge(async () => { try { await save(text); } catch { await store('failed'); } });`,
+		"useCallback":                    `const tick = useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
+		"React.useCallback":              `const tick = React.useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(() => tick());`,
+		"useCallback in place":           `judge(useCallback(async () => { try { await save(text); } catch { show(''); } }, []));`,
+		"a caught wait in a catch":       `judge(async () => { try { await save(text); } catch { await store('failed'); } });`,
+		"plain work after":               `judge(async () => { try { await save(text); } catch { show(''); } show('done'); });`,
+		"a caught wait after":            `judge(async () => { try { await save(text); } catch { show(''); } await store('done'); });`,
+		"an empty handler that says why": `judge(() => save(text).catch(() => { /* tried again in a second */ }));`,
+		"an empty .finally":              `judge(() => save(text).catch(show).finally(() => {}));`,
 		"a caught wait in a finally": `judge(async () => {
 	try { await save(text); } catch { show(''); } finally { await save('').catch(show); }
 });`,
@@ -188,7 +192,21 @@ func TestSomethingGetsOutOfTheRest(test *testing.T) {
 		// In and after the `try`.
 		"no wait in the try": `judge(async () => { try { return save(text); } catch { show(''); } });`,
 		"a wait after":       `judge(async () => { try { await save(text); } catch { show(''); } await save(''); });`,
-		"plain work after":   `judge(async () => { try { await save(text); } catch { show(''); } show('done'); });`,
+		"a parse after":      `judge(async () => { try { await save(text); } catch { show(''); } show(JSON.parse(text)); });`,
+		"a throw after":      `judge(async () => { try { await save(text); } catch { show(''); } if (ready) throw new Error('a'); });`,
+		"a promise after":    `judge(async () => { try { await save(text); } catch { show(''); } return save(''); });`,
+
+		// A request handled with no try around its work.
+		"a caught wait, then work, and no try": `judge(async () => {
+	const body = await load().catch(() => null);
+	if (body === null) { show('unreadable'); return; }
+	await save(body);
+	show('done');
+});`,
+
+		// Caught, and nobody hears of it.
+		"an empty handler":         `judge(() => save(text).catch(() => {}));`,
+		"an empty handler of ours": `const ignore = () => {}; judge(() => save(text).catch(ignore));`,
 
 		// What can't be seen, and what isn't what it looks like.
 		"from another file":        `judge(sync);`,
