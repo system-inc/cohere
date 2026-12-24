@@ -15,7 +15,9 @@ type typeGraphParts struct {
 	// every file that is not the project's, and every project file that reaches beyond its imports.
 	everyone [sha256.Size]byte
 
-	// reached is every member the files that reach beyond their imports reach through them, by anchored path.
+	// reached is every member that the files everyone sees something of reach through their imports, by anchored
+	// path: those that reach beyond their imports, but for one that only adds to members
+	// (program_facts.AugmentedModules).
 	reached []tspath.PathKey
 
 	// members are the files the import graph joins: the project's, and each module outside it that is no
@@ -31,6 +33,7 @@ type typeGraphParts struct {
 	// everyone's and the reached ones.
 	sharedOrder [sha256.Size]byte
 
+	// edges are each member's imports among the members, and the files that add to it (program_facts.AugmentedModules).
 	edges       map[tspath.PathKey][]tspath.PathKey
 	contents    map[tspath.PathKey][sha256.Size]byte
 	resolutions map[tspath.PathKey][sha256.Size]byte

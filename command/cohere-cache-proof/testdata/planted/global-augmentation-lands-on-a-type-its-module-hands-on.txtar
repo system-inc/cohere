@@ -1,0 +1,34 @@
+`Library.ts` hands on another file's `Box`, so `Augment.ts` no longer adds the `pick` that hands back text to the one `Consumer.ts` imports from `Core.ts`.
+-- before/Aardvark.ts --
+import './Core';
+import './Other';
+
+export const aardvark = 1;
+-- before/Augment.ts --
+import './Library';
+
+declare module './Library' {
+    interface Box {
+        pick(value: number): string;
+    }
+}
+-- before/Consumer.ts --
+import type { Box } from './Core';
+
+export function negated(box: Box): number {
+    return -box.pick(1);
+}
+-- before/Core.ts --
+export interface Box {
+    pick(value: number): number;
+}
+-- before/Library.ts --
+export * from './Core';
+-- before/Other.ts --
+export interface Box {
+    pick(value: number): number;
+}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Library.ts --
+export * from './Other';

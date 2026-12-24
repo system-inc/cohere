@@ -597,6 +597,7 @@ var otherFileProgramMethods = map[string]bool{
 	"SourceFiles":                    true,
 	"GetSourceFile":                  true,
 	"FileSystem":                     true,
+	"Augmentations":                  true,
 	"Moved":                          true,
 }
 

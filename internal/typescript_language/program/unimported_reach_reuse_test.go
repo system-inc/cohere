@@ -3,6 +3,7 @@ package program_test
 import (
 	"context"
 	"crypto/sha256"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -60,6 +61,41 @@ func reachRows() map[string]reachRow {
 	augmentation := func(declaration string) string {
 		return "import type { Kind } from \"./keys\";\n" + declaration +
 			"\n  interface Box {\n    value: Kind;\n  }\n}\n"
+	}
+	globalNaming := func(statements string, kind string) reachRow {
+		return reachRow{edited: "keys.ts", files: map[string]string{
+			"keys.ts":     keysModule + "export declare const key: Kind | undefined;\n",
+			"global.ts":   statements + "declare global {\n  type GlobalKind = " + kind + ";\n}\n",
+			"consumer.ts": kindByGlobal,
+		}}
+	}
+	// handedOn has consumer.ts import Box from core.ts, and augment.ts add to it through lib.ts, under the name lib.ts
+	// gives it. A declaration of a member of a namespace is written inside it.
+	handedOn := func(lib string, name string) reachRow {
+		declaration := "  interface Box { value: Kind }\n"
+		if within, _, isNested := strings.Cut(name, "."); isNested {
+			declaration = "  namespace " + within + " {\n    interface Box { value: Kind }\n  }\n"
+		}
+		return reachRow{edited: "keys.ts", files: map[string]string{
+			"keys.ts": keysModule,
+			"core.ts": "export interface Box {\n  kind: string;\n}\n",
+			"lib.ts":  lib,
+			"augment.ts": "import type { Kind } from \"./keys\";\ndeclare module \"./lib\" {\n" +
+				declaration + "}\n",
+			"consumer.ts": strings.ReplaceAll(boxConsumer, "./lib", "./core"),
+		}}
+	}
+	// twice has augment.ts add to two modules, each a file of files or one it declares, for a consumer.ts of files.
+	twice := func(first string, second string, files map[string]string) reachRow {
+		row := reachRow{edited: "keys.ts", files: map[string]string{
+			"keys.ts": keysModule,
+			"lib.ts":  "export interface Box {\n  kind: string;\n}\n",
+			"augment.ts": "import type { Kind } from \"./keys\";\n" +
+				"declare module \"" + first + "\" {\n  interface Box { value: Kind }\n}\n" +
+				"declare module \"" + second + "\" {\n  interface Box { value: Kind }\n}\n",
+		}}
+		maps.Copy(row.files, files)
+		return row
 	}
 	spelledGlobal := func(declaration string) reachRow {
 		return reachRow{edited: "global.ts", files: map[string]string{
@@ -219,6 +255,245 @@ func reachRows() map[string]reachRow {
 			"consumer.ts": kindByGlobal,
 		}},
 
+		// The ways a global declaration comes to an import without writing the import's own name, by types and by
+		// values. A key that took only the imports a global names would miss most of them (#whk2bgh).
+		"a global names its import through the file's own types": globalNaming(
+			"import type { Kind } from \"./keys\";\ntype Inner = { held: Kind };\n"+
+				"type Outer = Inner[\"held\"];\n", "Outer"),
+		"a global names a renamed import":   globalNaming("import type { Kind as Named } from \"./keys\";\n", "Named"),
+		"a global names a namespace import": globalNaming("import type * as keys from \"./keys\";\n", "keys.Kind"),
+		"a global names an import through an alias": globalNaming(
+			"import * as keys from \"./keys\";\nimport Alias = keys.Kind;\n", "Alias"),
+		"a global writes an import type": globalNaming("export {};\n", "import(\"./keys\").Kind"),
+		"a global writes the type of a whole module": globalNaming("export {};\n",
+			"NonNullable<(typeof import(\"./keys\"))[\"key\"]>"),
+		"a global names a type of its file's namespace": globalNaming("import type { Kind } from \"./keys\";\n"+
+			"namespace Local {\n  export type Held = Kind;\n}\n", "Local.Held"),
+		"a global names a class that holds an imported type": globalNaming("import { key } from \"./keys\";\n"+
+			"class Local {\n  held = key!;\n}\n", "Local[\"held\"]"),
+		"a global names a value whose type a call before it decides": {
+			edited: "keys.ts", words: [2]string{"never", "void"}, files: map[string]string{
+				"keys.ts": "export declare function stop(): TYPE;\n",
+				"global.ts": "import { stop } from \"./keys\";\ndeclare const size: number | string;\n" +
+					"if (typeof size === \"string\") {\n  stop();\n}\nconst held = size;\n" +
+					"declare global {\n  type GlobalKind = typeof held;\n}\n",
+				"consumer.ts": kindByGlobal,
+			}},
+		"a global names one of two spellings of an import": globalNaming(
+			"import type { Kind } from \"./keys\";\nimport \"././keys\";\n", "Kind"),
+		"a global class extends a value of its file": {edited: "keys.ts", files: map[string]string{
+			"keys.ts": "export declare const Made: new () => { held: TYPE };\n",
+			"global.ts": "import { Made } from \"./keys\";\nconst Base = Made;\n" +
+				"declare global {\n  class GlobalClass extends Base {}\n}\n",
+			"consumer.ts": "export function use(value: GlobalClass): number {\n  void -value.held;\n" +
+				"  return value.held;\n}\n",
+		}},
+		"a global constant starts as a value of its file": {edited: "keys.ts", files: map[string]string{
+			"keys.ts": "export declare const made: TYPE;\n",
+			"global.ts": "import { made } from \"./keys\";\nconst local = made;\n" +
+				"declare global {\n  const globalHeld = local;\n}\n",
+			"consumer.ts": "export function use(): number {\n  void -globalHeld;\n  return globalHeld;\n}\n",
+		}},
+		"a global names a value of an imported type": globalNaming(
+			"import type { Kind } from \"./keys\";\n"+
+				"const { held } = { held: null as unknown as Kind };\n", "typeof held"),
+		"a global names what a statement assigns to": globalNaming("import type { Kind } from \"./keys\";\n"+
+			"function local(): void {}\nlocal.held = null as unknown as Kind;\n", "typeof local.held"),
+		"a declaration file's global namespace hands on an import": {edited: "keys.ts", files: map[string]string{
+			"keys.ts":     keysModule,
+			"shared.d.ts": "export type { Kind } from \"./keys\";\nexport as namespace Shared;\n",
+			"consumer.ts": strings.ReplaceAll(kindByGlobal, "GlobalKind", "Shared.Kind"),
+		}},
+		"a global names its own file, which hands on every export of another": globalNaming(
+			"export * from \"./keys\";\n", "import(\"./global\").Kind"),
+
+		// What an augmentation declares is seen through the module it adds to, and wherever a type that module hands on
+		// is declared, since it lands there. A module that hands one on leaves the file in every key
+		// (program_facts.AugmentedModules).
+		"an augmentation names an import of the module it augments": {edited: "keys.ts", files: map[string]string{
+			"keys.ts": keysModule,
+			"core.ts": "export interface Box {\n  kind: string;\n}\n",
+			"lib.ts": "import type { Kind } from \"./keys\";\nexport * from \"./core\";\n" +
+				"export type Held = Kind;\n",
+			"augment.ts":  "import \"./lib\";\ndeclare module \"./lib\" {\n  interface Box { value: Held }\n}\n",
+			"consumer.ts": strings.ReplaceAll(boxConsumer, "./lib", "./core"),
+		}},
+		"an augmentation lands on a type handed on by name":     handedOn("export { Box } from \"./core\";\n", "Box"),
+		"an augmentation lands on a type handed on with others": handedOn("export * from \"./core\";\n", "Box"),
+		"an augmentation lands on a type imported and exported": handedOn(
+			"import type { Box } from \"./core\";\nexport type { Box };\n", "Box"),
+		"an augmentation lands on a type a namespace hands on": handedOn("import * as core from \"./core\";\n"+
+			"export namespace Held {\n  export import Box = core.Box;\n}\n", "Held.Box"),
+		"an augmentation lands on a type handed on twice": func() reachRow {
+			row := handedOn("export * from \"./between\";\n", "Box")
+			row.files["between.ts"] = "export * from \"./core\";\n"
+			return row
+		}(),
+		"an augmentation lands on a type of an ambient module": func() reachRow {
+			row := handedOn("export * from \"virtual\";\n", "Box")
+			row.files["virtual.d.ts"] = "declare module \"virtual\" {\n  export interface Box { kind: string }\n}\n"
+			row.files["consumer.ts"] = strings.ReplaceAll(boxConsumer, "./lib", "virtual")
+			return row
+		}(),
+		"an augmentation lands on a type of a global namespace": func() reachRow {
+			row := handedOn("export import Box = Shared.Box;\n", "Box")
+			row.files["shared.ts"] = "namespace Shared {\n  export interface Box { kind: string }\n}\n"
+			row.files["consumer.ts"] = "export function use(box: Shared.Box): number {\n  void -box.value;\n" +
+				"  return box.value;\n}\n"
+			return row
+		}(),
+		"an augmentation lands on a type another one hands on": func() reachRow {
+			row := handedOn("export {};\n", "Box")
+			row.files["a_first.ts"] = "import * as core from \"./core\";\ndeclare module \"./lib\" {\n" +
+				"  export import Box = core.Box;\n}\n"
+			return row
+		}(),
+		"an augmentation lands on what a CommonJS module is": {edited: "keys.cts", files: map[string]string{
+			"tsconfig.json": strings.Replace(nodeConfiguration, "\"./*.ts\"", "\"./*.ts\", \"./*.cts\"", 1),
+			"keys.cts":      keysModule,
+			"core.cts":      "namespace core {\n  export interface Box { kind: string }\n}\nexport = core;\n",
+			"lib.cts":       "import core = require(\"./core.cjs\");\nexport = core;\n",
+			"augment.cts": "import type { Kind } from \"./keys.cjs\";\n" +
+				"declare module \"./lib.cjs\" {\n  interface Box { value: Kind }\n}\n",
+			"consumer.cts": "import core = require(\"./core.cjs\");\n" +
+				"export function use(box: core.Box): number {\n  void -box.value;\n  return box.value;\n}\n",
+		}},
+		"an augmentation lands on what a CommonJS module exports whole": {edited: "keys.cts", files: map[string]string{
+			"tsconfig.json": strings.Replace(nodeConfiguration, "\"./*.ts\"", "\"./*.ts\", \"./*.cts\"", 1),
+			"keys.cts":      keysModule,
+			"core.cts":      "export interface Box { kind: string }\n",
+			"lib.cts":       "import * as core from \"./core.cjs\";\nexport = core;\n",
+			"augment.cts": "import type { Kind } from \"./keys.cjs\";\n" +
+				"declare module \"./lib.cjs\" {\n  interface Box { value: Kind }\n}\n",
+			"consumer.cts": strings.ReplaceAll(boxConsumer, "./lib", "./core.cjs"),
+		}},
+		"an augmentation lands on a module a declaration file names as a project file": func() reachRow {
+			row := handedOn("export interface Box { kind: string }\n", "Box")
+			row.files["augment.ts"] = strings.ReplaceAll(row.files["augment.ts"], "./lib", "app/lib")
+			row.files["types.d.ts"] = "declare module \"virtual\" {\n  export interface Box { kind: string }\n}\n" +
+				"declare module \"app/lib\" {\n  export * from \"virtual\";\n}\n"
+			row.files["consumer.ts"] = strings.ReplaceAll(boxConsumer, "./lib", "virtual")
+			row.files["tsconfig.json"] = strings.Replace(minimalConfiguration, "\"strict\"",
+				"\"paths\": {\"app/*\": [\"./*.ts\"]}, \"strict\"", 1)
+			return row
+		}(),
+		"an augmentation of two modules is seen through the first": twice("./lib", "./other", map[string]string{
+			"other.ts": "export interface Box {\n  kind: string;\n}\n", "consumer.ts": boxConsumer,
+		}),
+		"an augmentation of two modules is seen through the second": twice("./lib", "./other", map[string]string{
+			"other.ts":    "export interface Box {\n  kind: string;\n}\n",
+			"consumer.ts": strings.ReplaceAll(boxConsumer, "./lib", "./other"),
+		}),
+		"an augmentation of two modules lands on what the second hands on": twice("./lib", "./other", map[string]string{
+			"core.ts":     "export interface Box {\n  kind: string;\n}\n",
+			"other.ts":    "export * from \"./core\";\n",
+			"consumer.ts": strings.ReplaceAll(boxConsumer, "./lib", "./core"),
+		}),
+		"an augmentation of a module and of an ambient one": twice("./lib", "virtual", map[string]string{
+			"types.d.ts":  "declare module \"virtual\" {\n  export interface Box { kind: string }\n}\n",
+			"consumer.ts": strings.ReplaceAll(boxConsumer, "./lib", "virtual"),
+		}),
+		"two augmentations of one module": func() reachRow {
+			row := handedOn("export interface Box { kind: string }\n", "Box")
+			row.files["later.ts"] = "export {};\ndeclare module \"./lib\" {\n  interface Box { size: number }\n}\n"
+			row.files["consumer.ts"] = boxConsumer
+			return row
+		}(),
+		"an augmentation of a module that imports the type itself": func() reachRow {
+			row := handedOn("import type { Kind } from \"./keys\";\nexport interface Box { value: Kind }\n", "Box")
+			row.files["augment.ts"] = "export {};\ndeclare module \"./lib\" {\n  interface Box { size: number }\n}\n"
+			row.files["consumer.ts"] = boxConsumer
+			return row
+		}(),
+		"an augmentation lands on a module a script makes without declaring it": func() reachRow {
+			row := handedOn("export interface Box { kind: string }\n", "Box")
+			row.files["augment.ts"] = strings.ReplaceAll(row.files["augment.ts"], "./lib", "app/lib")
+			row.files["shared.d.ts"] = "declare namespace Shared {\n  interface Box { kind: string }\n}\n"
+			row.files["script.ts"] = "// @ts-expect-error: only a declared module may have a quoted name.\n" +
+				"module \"app/lib\" {\n  export import Box = Shared.Box;\n}\n"
+			row.files["consumer.ts"] = "export function use(box: Shared.Box): number {\n  void -box.value;\n" +
+				"  return box.value;\n}\n"
+			row.files["tsconfig.json"] = strings.Replace(minimalConfiguration, "\"strict\"",
+				"\"paths\": {\"app/*\": [\"./*.ts\"]}, \"strict\"", 1)
+			return row
+		}(),
+		"an augmentation lands on what a JavaScript module requires": func() reachRow {
+			row := handedOn("", "Box")
+			delete(row.files, "lib.ts")
+			row.files["lib.js"] = "const core = require(\"./core\");\nmodule.exports = core;\n"
+			row.files["tsconfig.json"] = strings.NewReplacer(
+				"\"strict\"", "\"allowJs\": true, \"moduleDetection\": \"force\", \"strict\"",
+				"\"./*.ts\"", "\"./*.ts\", \"./*.js\"",
+			).Replace(minimalConfiguration)
+			return row
+		}(),
+		"a declaration file adds to a module and is a global namespace": func() reachRow {
+			row := handedOn("export interface Box { kind: string }\n", "Box")
+			row.files["augment.ts"] = "export {};\n"
+			row.files["shared.d.ts"] = "export type { Kind } from \"./keys\";\nexport as namespace Shared;\n" +
+				"declare module \"./lib\" {\n  interface Box { size: number }\n}\n"
+			row.files["consumer.ts"] = strings.ReplaceAll(kindByGlobal, "GlobalKind", "Shared.Kind")
+			return row
+		}(),
+		"a script declares a module by the name of one": func() reachRow {
+			row := handedOn("export interface Box { kind: string }\n", "Box")
+			row.files["augment.ts"] = "export {};\n"
+			row.files["script.ts"] = "type GlobalKind = import(\"./keys\").Kind;\n" +
+				"type Unused = import(\"#lib\").Box;\ndeclare module \"#lib\" {\n  interface Extra { size: number }\n}\n"
+			row.files["consumer.ts"] = kindByGlobal
+			row.files["tsconfig.json"] = strings.Replace(minimalConfiguration, "\"strict\"",
+				"\"paths\": {\"#*\": [\"./*.ts\"]}, \"strict\"", 1)
+			return row
+		}(),
+		"a global is of an augmented type": func() reachRow {
+			row := handedOn("export interface Box {\n  kind: string;\n}\n", "Box")
+			row.files["global.ts"] = "import type { Box } from \"./lib\";\n" +
+				"declare global {\n  type GlobalKind = Box[\"value\"];\n}\n"
+			row.files["consumer.ts"] = kindByGlobal
+			return row
+		}(),
+		"an augmentation of a declaration file everyone sees": func() reachRow {
+			row := handedOn("export {};\n", "Box")
+			delete(row.files, "lib.ts")
+			row.files["lib.d.ts"] = "export interface Box {\n  kind: string;\n}\nexport as namespace Shared;\n"
+			row.files["consumer.ts"] = "export function use(box: Shared.Box): number {\n  void -box.value;\n" +
+				"  return box.value;\n}\n"
+			return row
+		}(),
+		"an augmentation of an installed package": func() reachRow {
+			row := handedOn("export {};\n", "Box")
+			row.files["augment.ts"] = strings.ReplaceAll(row.files["augment.ts"], "./lib", "pkg")
+			row.files["node_modules/pkg/package.json"] = "{\"name\": \"pkg\", \"types\": \"index.d.ts\"}\n"
+			row.files["node_modules/pkg/index.d.ts"] = "export interface Box {\n  kind: string;\n}\n"
+			row.files["consumer.ts"] = strings.ReplaceAll(boxConsumer, "./lib", "pkg")
+			return row
+		}(),
+		"a global stands beside an augmentation": func() reachRow {
+			row := handedOn("export interface Box {\n  kind: string;\n}\n", "Box")
+			row.files["augment.ts"] += "declare global {\n  type GlobalKind = Kind;\n}\n"
+			row.files["consumer.ts"] = kindByGlobal
+			return row
+		}(),
+		"an augmentation lands where the module it augments points": {
+			edited: "lib.ts", words: [2]string{"core", "other"}, typesOnly: true, files: map[string]string{
+				"a_first.ts":  "import \"./core\";\nimport \"./other\";\n",
+				"core.ts":     "export interface Box {\n  kind: string;\n}\n",
+				"other.ts":    "export interface Box {\n  kind: string;\n}\n",
+				"lib.ts":      "export * from \"./TYPE\";\n",
+				"augment.ts":  "import \"./lib\";\ndeclare module \"./lib\" {\n  interface Box { value: number }\n}\n",
+				"consumer.ts": strings.ReplaceAll(boxConsumer, "./lib", "./core"),
+			}},
+
+		// The import graph holds no edge to a module the tsconfig doesn't name that changes other files' types, so what
+		// its importers see through it is everyone's.
+		"an augmentation outside the tsconfig hands on an import": {edited: "keys.ts", files: map[string]string{
+			"keys.ts": keysModule,
+			"lib.ts":  "export interface Box {\n  kind: string;\n}\n",
+			"shared/augment.ts": "export type { Kind } from \"../keys\";\n" +
+				"declare module \"../lib\" {\n  interface Box { size: number }\n}\n",
+			"consumer.ts": consumerOf("./shared/augment"),
+		}},
+
 		// The words that say so, however they are spaced. The one-space rows are the control. A line break between
 		// them, or no `declare`, has no row: the compiler then merges nothing, so an edit there changes no verdict.
 		"declare global with one space":  spelledGlobal("declare global {"),
@@ -351,6 +626,86 @@ func TestATypeAwareRuleSeesATypeThatReachesItsFileUnimported(test *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// What a file that augments a module imports reaches those who see that module and nobody else. An edit to it, or to
+// anything it reaches, judges those again and replays the rest, where it once judged every file again (#whk2bgh).
+func TestAnEditBehindAnAugmentationReplaysTheFilesThatNeverSeeIt(test *testing.T) {
+	test.Parallel()
+	row := reachRow{edited: "deep.ts", files: map[string]string{
+		"deep.ts": "export type Deep = TYPE;\n",
+		"keys.ts": "import type { Deep } from \"./deep\";\nexport type Held = Deep;\n",
+		"lib.ts":  "export interface Box {\n  kind: string;\n}\n",
+		"augment.ts": "import type { Held } from \"./keys\";\n" +
+			"declare module \"./lib\" {\n  interface Box { value: Held }\n}\n",
+		"consumer.ts": boxConsumer,
+	}}
+	for reachName, reach := range map[string]rule.TypeReach{
+		"contents": rule.TypeReachContents,
+		"shapes":   rule.TypeReachShapes,
+	} {
+		test.Run(reachName, func(test *testing.T) {
+			test.Parallel()
+			root := writeReachRow(test, row, "number")
+			typeAware := typeAwareRule(test)
+			typeAware.TypeReach = reach
+			rules := append(findingsReuseRules(test), typeAware)
+			_, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
+			editReachRow(test, root, row, "string")
+			after, _, _ := shapeWalk(test, root, rules, recorded, shapes)
+			cold := diagnosticKeys(plainWalk(test, root, rules).Diagnostics)
+			if cached := diagnosticKeys(after.Diagnostics); !reflect.DeepEqual(cached, cold) || len(cold) == 0 {
+				test.Errorf("a stale replay, or nothing to be stale:\n cached %v\n cold   %v", cached, cold)
+			}
+			rerun := after.TypeAwareRerun
+			if reach == rule.TypeReachShapes {
+				rerun = after.ShapeKeyedRerun
+			}
+			// keys.ts, augment.ts, lib.ts and consumer.ts, and none of the files that see no Box.
+			if rerun != 4 {
+				test.Errorf("%d replayed files were judged again by the type-aware rule, want 4", rerun)
+			}
+		})
+	}
+}
+
+// A rule that comes to a declaration by an augmentation may go on to read the rest of its file, here the Clock that
+// Clock.ts hands on, whose members decide what the finding says. So whoever sees an augmentation is keyed on all its
+// file reaches, and not on what the block itself names (#whk2bgh's reviewer).
+func TestARuleThatReadsOnInAnAugmentingFileSeesWhatItReaches(test *testing.T) {
+	test.Parallel()
+	row := reachRow{
+		edited: "libraries/nexus/source/time/ClockObject.ts", words: [2]string{"now", "instant"},
+		files: map[string]string{
+			"tsconfig.json": `{"compilerOptions": {"target": "ES2022", "module": "esnext",
+				"moduleResolution": "bundler", "strict": true, "noEmit": true, "types": [], "moduleDetection": "force",
+				"paths": {"@nexus/*": ["./libraries/nexus/*"]}}, "include": ["./**/*.ts"]}`,
+			"libraries/nexus/source/time/ClockObject.ts": "export const Clock = { TYPE: (): number => 0 };\n",
+			"libraries/nexus/source/time/Access.ts":      "export interface Instant {\n  value: number;\n}\n",
+			"libraries/nexus/source/time/Clock.ts": "export { Clock } from \"./ClockObject\";\n" +
+				"export { currentClock } from \"./Access\";\n" +
+				"declare module \"./Access\" {\n  export function currentClock(): { now(): number };\n}\n",
+			"main.ts": "import { currentClock } from \"@nexus/source/time/Access\";\n" +
+				"export const started = currentClock().now();\n",
+		},
+	}
+	rules := []rule.Entry{registeredRule(test, "nexus/correctness-no-call-through-current-capability")}
+	for _, turn := range row.turns() {
+		test.Run(turn[0]+" to "+turn[1], func(test *testing.T) {
+			test.Parallel()
+			root := writeReachRow(test, row, turn[0])
+			before, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
+			editReachRow(test, root, row, turn[1])
+			after, _, _ := shapeWalk(test, root, rules, recorded, shapes)
+			cold := diagnosticKeys(plainWalk(test, root, rules).Diagnostics)
+			if reflect.DeepEqual(diagnosticKeys(before.Diagnostics), cold) {
+				test.Fatalf("the edit changed no finding, so a replay would prove nothing: %v", cold)
+			}
+			if cached := diagnosticKeys(after.Diagnostics); !reflect.DeepEqual(cached, cold) {
+				test.Errorf("a stale replay:\n cached %v\n cold   %v", cached, cold)
+			}
+		})
 	}
 }
 

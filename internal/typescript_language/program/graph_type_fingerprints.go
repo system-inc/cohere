@@ -29,7 +29,9 @@ import (
 //     ReadsModuleResolution;
 //   - in that component too, everything reached through imports from a file that changes other files' types
 //     without being imported. `declare global { type Kind = Imported }` gives every file the imported type, and
-//     the text of the file saying so does not move when Imported does (#jxw8act).
+//     the text of the file saying so does not move when Imported does (#jxw8act). Where all a file changes is a type
+//     of a module of the project, each such module has an edge to it in place of this, since whoever sees the change
+//     sees that module (program_facts.AugmentedModules, #whk2bgh).
 //
 // The global component is a superset on purpose. Including a file that turns out not to matter costs a
 // miss when it changes; leaving out one that does would replay a type-aware finding computed against
@@ -118,20 +120,46 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 
 	// An import of a file that is no member needs no edge: that file is in the global component, and what it
 	// reaches is reached from there.
-	frontier := []tspath.PathKey{}
-	for index, sourceFile := range allFiles {
-		path := sourceFile.PathKey()
+	membersToward := func(index int) []tspath.PathKey {
 		toward := make([]tspath.PathKey, 0, len(facts[index].toward))
 		for _, target := range facts[index].toward {
-			if isMember[target] && target != path {
+			if isMember[target] && target != allFiles[index].PathKey() {
 				toward = append(toward, target)
 			}
 		}
-		if isMember[path] {
-			parts.edges[path] = toward
+		return toward
+	}
+	for index, sourceFile := range allFiles {
+		if isMember[sourceFile.PathKey()] {
+			parts.edges[sourceFile.PathKey()] = membersToward(index)
 		}
-		if facts[index].beyond {
-			frontier = append(frontier, toward...)
+	}
+	augmented := program_facts.AugmentedModules(graph.Program, allFiles)
+	showsEveryone := make([]bool, len(allFiles))
+	for index, sourceFile := range allFiles {
+		modules := augmented[sourceFile]
+		// A file that is no member of the import graph has no edges, and none can lead to it.
+		if !isMember[sourceFile.PathKey()] ||
+			slices.ContainsFunc(modules, func(path tspath.PathKey) bool { return !isMember[path] }) {
+			modules = nil
+		}
+		showsEveryone[index] = facts[index].beyond && len(modules) == 0
+		for _, path := range modules {
+			if path != sourceFile.PathKey() {
+				parts.edges[path] = append(parts.edges[path], sourceFile.PathKey())
+			}
+		}
+	}
+	// After every augmentation has its edges, since a file everyone sees may be one of those augmented.
+	frontier := []tspath.PathKey{}
+	for index, sourceFile := range allFiles {
+		if !showsEveryone[index] {
+			continue
+		}
+		if isMember[sourceFile.PathKey()] {
+			frontier = append(frontier, parts.edges[sourceFile.PathKey()]...)
+		} else {
+			frontier = append(frontier, membersToward(index)...)
 		}
 	}
 	parts.reached = closureOver(graph.Anchor, frontier, parts.edges)

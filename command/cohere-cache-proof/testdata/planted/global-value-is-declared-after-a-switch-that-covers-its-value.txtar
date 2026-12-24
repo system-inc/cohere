@@ -1,0 +1,24 @@
+`mode` in `Keys.ts` can be `b` now, so a `switch` in `Global.ts` no longer covers it, and `chosen`, declared after it, is a number again for `Consumer.ts`.
+-- before/Consumer.ts --
+export function negated(value: Shared): unknown {
+    return -value;
+}
+-- before/Global.ts --
+import { mode } from './Keys';
+
+switch (mode.kind) {
+    case 'a':
+        throw new Error('a');
+}
+const held: string | number = 1;
+const chosen = held;
+
+declare global {
+    type Shared = typeof chosen;
+}
+-- before/Keys.ts --
+export declare const mode: { kind: 'a' };
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Keys.ts --
+export declare const mode: { kind: 'a' | 'b' };

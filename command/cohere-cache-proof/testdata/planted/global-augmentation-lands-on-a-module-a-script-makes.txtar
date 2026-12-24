@@ -1,0 +1,33 @@
+`Keys.ts` changes what `Augment.ts` adds to `app/Library`, which the script `Aardvark.ts` declares without `declare`, its error silenced.
+-- before/Aardvark.ts --
+declare namespace Shared {
+    interface Box {
+        kind: string;
+    }
+}
+// @ts-expect-error
+module 'app/Library' {
+    export import Box = Shared.Box;
+}
+-- before/Augment.ts --
+import type { Kind } from './Keys';
+
+declare module 'app/Library' {
+    interface Box {
+        value: Kind;
+    }
+}
+-- before/Consumer.ts --
+export function negated(box: Shared.Box): number {
+    return -box.value;
+}
+-- before/Keys.ts --
+export type Kind = number;
+-- before/Library.ts --
+export interface Box {
+    kind: string;
+}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","paths":{"app/*":["./*.ts"]}},"include":["*.ts"]}
+-- after/Keys.ts --
+export type Kind = string;

@@ -143,6 +143,10 @@ func TestTheTypeReachScanRefusesAReadNobodyHasAnsweredFor(test *testing.T) {
 		"the program's files by a method expression": {
 			planted: "words := rule.Program.SourceFiles(ruleContext.Program)[0].Text()", want: "other files: ",
 		},
+		"the files that augment another": {
+			planted: "words := \"\"\nfor _, files := range ruleContext.Program.Augmentations() {\nwords = files[0].Text()\n}",
+			want:    "other files: ",
+		},
 		"a conditional type's node": {
 			planted: typeOf + "words := ast.GetSourceFileOfNode(found.AsConditionalType().Root().Node()).Text()",
 			want:    "unanswered: checker.ConditionalRoot.Node",

@@ -1,0 +1,24 @@
+`stop` in `Keys.ts` returns now, called inside the initializer of `unrelated`, so `chosen` in `Global.ts`, declared after it, is a number again for `Consumer.ts`.
+-- before/Consumer.ts --
+export function negated(value: Shared): unknown {
+    return -value;
+}
+-- before/Global.ts --
+import { stop } from './Keys';
+
+const held: string | number = 1;
+export const unrelated = (() => {
+    stop();
+    return 1;
+})();
+const chosen = held;
+
+declare global {
+    type Shared = typeof chosen;
+}
+-- before/Keys.ts --
+export declare function stop(): never;
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Keys.ts --
+export declare function stop(): void;

@@ -1,0 +1,35 @@
+`Keys.ts` changes the type of every JSX element, `element` in `Global.tsx` among them, for `Consumer.ts`, and the tag names no import.
+-- before/Consumer.ts --
+export function negated(value: Shared): unknown {
+    return -value;
+}
+-- before/Global.tsx --
+import * as React from './Keys';
+
+const element = <box />;
+
+declare global {
+    type Shared = (typeof element)['value'];
+}
+-- before/Keys.ts --
+export namespace JSX {
+    export interface Element {
+        value: number;
+    }
+    export interface IntrinsicElements {
+        box: {};
+    }
+}
+export function createElement(): void {}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"jsx":"preserve","module":"esnext","moduleResolution":"bundler"},"include":["*.ts","*.tsx"]}
+-- after/Keys.ts --
+export namespace JSX {
+    export interface Element {
+        value: string;
+    }
+    export interface IntrinsicElements {
+        box: {};
+    }
+}
+export function createElement(): void {}

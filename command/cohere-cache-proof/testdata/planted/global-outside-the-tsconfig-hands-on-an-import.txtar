@@ -1,0 +1,25 @@
+`Keys.ts` changes a type that `Consumer.ts` imports through `shared/Global.ts`, a file the tsconfig doesn't name that augments `Library.ts`.
+-- before/Consumer.ts --
+import type { Kind } from './shared/Global';
+
+export function negated(value: Kind): number {
+    return -value;
+}
+-- before/Keys.ts --
+export type Kind = number;
+-- before/Library.ts --
+export interface Box {
+    name: string;
+}
+-- before/shared/Global.ts --
+export type { Kind } from '../Keys';
+
+declare module '../Library' {
+    interface Box {
+        size: number;
+    }
+}
+-- before/tsconfig.json --
+{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+-- after/Keys.ts --
+export type Kind = string;
