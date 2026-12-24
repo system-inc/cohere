@@ -454,21 +454,20 @@ export const same = prices === Rates && readFileSync('./data/rates.txt', 'utf8')
 	rule_testing.ExpectClean(test, runTestMaterial(test, aliased, "prices/Prices.Test.ts"))
 }
 
-// A folder named `test` holding a page the product routes to is the product's, as www-connected-app's
-// `tools/port-checker/test/` is, even when a test imports the page too.
+// A folder named `test` holding a page the product routes to is the product's, even when a test imports the page too.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductTestFolderAlone(test *testing.T) {
 	test.Parallel()
 
 	files := map[string]string{
-		"port-checker/Menu.ts":       `import Page from './test/Page'; export const pages = [Page];`,
-		"port-checker/test/Page.tsx": `export default function Page(): null { return null; }`,
-		"port-checker/Menu.Test.ts":  `import Page from './test/Page'; import { pages } from './Menu'; export const has = pages.includes(Page);`,
+		"label-reader/Menu.ts":       `import Page from './test/Page'; export const pages = [Page];`,
+		"label-reader/test/Page.tsx": `export default function Page(): null { return null; }`,
+		"label-reader/Menu.Test.ts":  `import Page from './test/Page'; import { pages } from './Menu'; export const has = pages.includes(Page);`,
 		// A test inside it, away from any subject of its stem, is test material, and the product still holds the
 		// folder.
-		"port-checker/test/Checks.Test.ts": `import Page from './Page'; export const checked = Page();`,
+		"label-reader/test/Checks.Test.ts": `import Page from './Page'; export const checked = Page();`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/test/Checks.Test.ts"))
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/Menu.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "label-reader/test/Checks.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "label-reader/Menu.Test.ts"))
 }
 
 // A folder holding a test's subject is a module, even when only that test reaches it: `cli/Run.ts` is what

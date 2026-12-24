@@ -536,7 +536,7 @@ var unseenRepositorySection = []string{
 	"//   - Whether two utilities of one root layer or overwrite. Computed from two emissions rather than",
 	"//     read from `ComposingRoots`, 81 of that table's 82 rows reproduced before it was deleted.",
 	"//   - Whether a value names a colour. Asked of the theme in front of the linter, which is what",
-	"//     upstream does; the generated `ColorNames` was missing three keys www-connected-app declares.",
+	"//     upstream does; a generated `ColorNames` misses every key a repository declares for itself.",
 	"//   - The selector a utility lands under, read off the nested rule its handle body emits.",
 	"//   - Whether a class resolves at all. `no-unknown-classes` asks the resolution pipeline, so a root",
 	"//     that exists with a value that does not is reported.",
@@ -685,8 +685,8 @@ func generate(systems []system, packageName string, resolveRoot string,
 	}
 
 	// Statics every system agrees on, by name and by reading. A static one system has and another
-	// does not is a repository `@utility` block: ahra declares `markdown-content` and `typing-dots`
-	// and www-connected-app declares neither, which is exactly the pair this drops.
+	// does not is a repository `@utility` block, such as a `card-grid` only one of them declares,
+	// which is exactly what this drops.
 	staticSets := make([]map[string]*reading, len(systems))
 	for index := range systems {
 		staticSets[index] = make(map[string]*reading, len(systems[index].table.Statics))
@@ -831,9 +831,8 @@ var FrameworkNamespaces = map[string]bool{
 	fmt.Fprintf(&body, `// baseStatics is every static utility whose reading is a fact about Tailwind.
 //
 // %d of them. A static one system registers and another does not is a repository `+"`@utility`"+`
-// block (ahra declares `+"`markdown-content` and `typing-dots`"+`, and www-connected-app declares
-// neither), and NewTable adds those from the live evaluator rather than this file carrying one
-// repository's utilities as framework facts.
+// block (such as a `+"`card-grid`"+` only one of them declares), and NewTable adds those from the live
+// evaluator rather than this file carrying one repository's utilities as framework facts.
 var baseStatics = map[string]Reading{
 `, stats.statics)
 	body.Write(staticsBuffer.Bytes())

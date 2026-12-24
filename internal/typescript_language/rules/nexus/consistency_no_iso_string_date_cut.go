@@ -37,14 +37,14 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 // # Where it came from
 //
 // The new-rules sweep (`#tevhg3f`) counted dozens of these in a large project, built as task `#qd05ghr`.
-// The shape is a day with its zone left implicit, and the implicit zone is UTC. Two kinds of real bug
-// sit behind it in ahra:
+// The shape is a day with its zone left implicit, and the implicit zone is UTC. Two kinds of bug
+// sit behind it:
 //
-//   - **Local arithmetic read as a UTC day.** Four sites step a Date back with
-//     `setDate(getDate() - days)`, in local days, then slice the UTC day, so in a Utah evening every
-//     one of those windows starts a day late.
+//   - **Local arithmetic read as a UTC day.** Code that steps a Date back with
+//     `setDate(getDate() - days)`, in local days, then slices the UTC day, starts its window a day
+//     late on any evening west of Greenwich.
 //   - **Today as a UTC day.** A shared helper that supplies the default day for every write that takes
-//     one stamps an evening write with tomorrow's date.
+//     one, cut this way, stamps an evening write with tomorrow's date.
 //
 // Many other cuts mean the UTC day on purpose (a helper that anchors at `T00:00:00Z` and steps with
 // `setUTCDate`), and nothing in the code can tell those from the bugs. That is why this is a ban on the

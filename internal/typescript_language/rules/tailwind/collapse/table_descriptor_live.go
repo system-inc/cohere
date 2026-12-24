@@ -104,8 +104,8 @@ func NewTable(system *LoadedDesignSystem) *Table {
 	// `baseStatics` used to be read here. It held 869 readings against the 890 registrations
 	// FrameworkStaticDeclarations carries, agreed with all 869, and was missing 21 that
 	// `getClassList()` does not advertise: the deprecated-but-registered utilities such as
-	// `bg-gradient-to-r`, `break-words` and `max-w-screen`. Two of those are written in the ahra tree
-	// today, so the table was not merely incomplete, it was answering the wrong reading for classes
+	// `bg-gradient-to-r`, `break-words` and `max-w-screen`. Repositories still write some of those,
+	// so the table was not merely incomplete, it was answering the wrong reading for classes
 	// in front of it.
 	for name := range FrameworkStaticDeclarations {
 		if reading, found := FrameworkStaticReading(name); found {

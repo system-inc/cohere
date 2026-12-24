@@ -489,7 +489,7 @@ func TestEveryHonoredSpellingClosesItsBlock(test *testing.T) {
 func TestALineCommentFileDisableSuppressesNothing(test *testing.T) {
 	test.Parallel()
 	prose := strings.Join([]string{
-		"// eslint-disable + generated banner keep the linter and future readers out.",
+		"// eslint-disable + a banner keep this file as it is.",
 		"enum Reported {}",
 		"// eslint-disable nexus/consistency-no-enum",
 		"enum AlsoReported {}",

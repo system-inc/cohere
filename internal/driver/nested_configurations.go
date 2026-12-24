@@ -60,7 +60,7 @@ type nestedConfigurations struct {
 // A nested repository is loaded when a program file at or below it survives the ignores of every configuration
 // enclosing it, one that holds no program file of its own included, since its ignores still reach the repositories
 // nested in it (settings.NestedRepository.GovernsNoFile). One whose every file below is ignored above is never loaded:
-// the parent decided not to check it, as loom's `libraries/**` does its Structure submodule.
+// the parent decided not to check it, as a `libraries/**` does the submodules there.
 //
 // listing, the run's own, answers which folders hold a settings file or a `.git`, nil for a run that asks the disk.
 //

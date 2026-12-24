@@ -59,10 +59,11 @@ type ImportRequirePathAliasOptions struct {
 
 // decodeImportRequirePathAliasOptions decodes the options and settles the root before any file runs.
 //
-// The root used to be taken as written, and a committed absolute path is right on one machine in one
-// checkout. In every worktree and on every other machine no file sits under it, so the rule declined
-// every file and reported nothing, which is indistinguishable from a tree with no deep imports. ahra
-// pinned `/Users/someone/Projects/ahra` and the rule went dark in each of its worktrees.
+// The root used to be taken as written, and a committed absolute path is right on one machine in
+// one checkout. In every worktree and on every other machine no file sits under it, so the rule
+// declined every file and reported nothing, which is indistinguishable from a tree with no deep
+// imports. A configuration that pins `/Users/someone/shop` leaves the rule dark in each of its
+// worktrees.
 //
 // So the root is anchored the way a tsconfig anchors its paths: a relative one resolves against the
 // directory of the config that wrote it, and an absent one is the project root. Whatever comes out

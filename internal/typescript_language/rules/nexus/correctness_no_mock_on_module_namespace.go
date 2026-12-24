@@ -49,12 +49,11 @@ var correctnessNoMockOnModuleNamespaceMockMethods = map[string]bool{
 //
 // # Where it came from
 //
-// A test file in ahra, before `d75fe890`: both of its tests called
-// `test.mock.method(NodeChildProcess, 'execFileSync', ...)` on
-// `import * as NodeChildProcess from 'node:child_process'`, and both threw before reaching an
+// A test file whose tests all called `test.mock.method(NodeChildProcess, 'execFileSync', ...)` on
+// `import * as NodeChildProcess from 'node:child_process'`, and all threw before reaching an
 // assertion. The fix mocks the CommonJS exports object behind the namespace, reached through
-// `createRequire`, and calls `syncBuiltinESMExports` to push the mock into the live binding. Found by
-// the own-history pass of the new-rules sweep (`#tevhg3f`, item C), built in task `#j03vwm6`.
+// `createRequire`, and calls `syncBuiltinESMExports` to push the mock into the live binding. Found
+// by the own-history pass of the new-rules sweep (`#tevhg3f`, item C), built in task `#j03vwm6`.
 //
 // # Why it always throws
 //

@@ -265,11 +265,11 @@ func GetWellKnownSymbolPropertyOfType(
 //
 // That last clause is TypeScript 6's default, and it is what ts-api-utils 2.5 reads too
 // (`options[option] ?? options.strict ?? isTsVersionAtLeast(6)`), so upstream's rules see it. This
-// helper used to read an unset `strict` as off, TypeScript 5's default. Structure's tsconfig never
-// writes `strict`, so in ahra and www every caller believed `strictNullChecks` and `noImplicitThis`
-// were off. no-useless-default-assignment then declined every file there while it fired in api,
-// whose Base tsconfig writes `strict: true` (#6ar414z). The compiler's own GetStrictOptionValue is
-// the resolution the checker uses, so asking it keeps a rule's premise and the types it reads in step.
+// helper used to read an unset `strict` as off, TypeScript 5's default. In a project whose tsconfig
+// never writes `strict`, every caller then believed `strictNullChecks` and `noImplicitThis` were
+// off, and no-useless-default-assignment declined every file there while it fired in one that
+// writes `strict: true` (#6ar414z). The compiler's own GetStrictOptionValue is the resolution the
+// checker uses, so asking it keeps a rule's premise and the types it reads in step.
 //
 // Upstream also ties `strictPropertyInitialization` to `strictNullChecks`. No caller asks about that
 // option, so the clause is not reproduced.

@@ -85,7 +85,7 @@ var DefaultPageExtensions = []string{"tsx", "ts", "jsx", "js"}
 //
 // The file must sit under a path segment named `app`, which is deliberately tighter than
 // `IsInApplicationDirectory`: that one is a substring test and answers true for every file in
-// `www-connected-app/`, and here a false yes would silence naming rules across a whole checkout. A
+// a checkout named `shop-app/`, and here a false yes would silence naming rules across a whole checkout. A
 // numbered metadata image (`icon1.tsx`, `opengraph-image2.tsx`) is the same convention as the bare
 // name, so trailing digits are stripped from those stems before the lookup.
 //

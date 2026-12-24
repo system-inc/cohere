@@ -446,7 +446,7 @@ func TestNoConsoleExemptsTestMaterial(test *testing.T) {
 	}
 }
 
-// A `tests` folder Next serves as a route is product: www-connected-app's `app/(main-layout)/tests/`, holding a
+// A `tests` folder Next serves as a route is product: `app/(main-layout)/tests/`, holding a
 // `page.tsx`, holds a page component whose console call reports, and so does the page. The same component in a
 // `tests` folder holding no page is test material, silent, as is one in a tests folder inside a route folder and one
 // in a tests folder under a private folder, whatever it holds.

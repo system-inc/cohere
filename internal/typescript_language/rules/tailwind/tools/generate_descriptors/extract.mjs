@@ -157,8 +157,8 @@ for(const entry of designSystem.getClassList?.() ?? []) {
  * They were not merely absent, they were absent *invisibly*: a class naming one of them parses to
  * the root correctly and then finds no descriptor row, so `Lookup` declines, which reads in every
  * summary as the model's own declared boundary rather than as a table gap. Only `max-w-screen`
- * surfaced, on www-connected-app, and only because that registry advertises `max-w-screen-sm` while
- * ahra's does not. The other thirteen were latent, waiting on a repository writing a class that
+ * surfaced, and only because one registry advertises `max-w-screen-sm` while
+ * another does not. The other thirteen were latent, waiting on a repository writing a class that
  * happened to reach one.
  *
  * `max-w-screen` is also the case that shows why both sources are needed rather than one replacing

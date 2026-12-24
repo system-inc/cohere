@@ -686,9 +686,9 @@ func requireAwaitNameText(name *ast.Node) (string, bool) {
 // ESLint judges one function at a time, so it can see that a body holds no `await` but not why the
 // keyword is there. Both the core rule and the typed variant therefore report the same shape: a
 // stub written into a position whose declared type is `=> Promise<T>`, sitting beside siblings that
-// genuinely do I/O. Measured in ahra, that shape is most of what survives an honest sweep: a
-// not-yet-wired ads collector in a map typed `=> Promise<...>`, a test double standing in for a
-// dependency whose real implementation awaits, a condition function matching its interface.
+// genuinely do I/O. That shape is most of what survives an honest sweep: a not-yet-wired reader in
+// a map typed `=> Promise<...>`, a test double standing in for a dependency whose real
+// implementation awaits, a condition function matching its interface.
 //
 // Upstream already concedes the case in a narrower form. An empty body is exempt precisely because
 // reporting it "would fire on every unimplemented method in a codebase", which is the same

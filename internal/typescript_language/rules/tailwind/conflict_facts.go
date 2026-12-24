@@ -347,11 +347,11 @@ func functionalRootIn(className string, system *tailwindcollapse.LoadedDesignSys
 // are `current`, `inherit` and `transparent`, which are CSS keywords in no namespace and are what
 // `colorKeywords` already holds, and 0 of 561 were left uncovered by the two together.
 //
-// The other direction is why it had to go rather than merely could. www-connected-app's theme
-// declares `--color-brand`, `--color-brand-hover` and `--color-brand-active`, and the table knows
-// none of them, because it was generated from ahra. A generated palette is wrong for every
-// repository except the one it came from, which is the defect `KnownStatics` and
-// `StaticDeclaredProperties` were deleted for.
+// The other direction is why it had to go rather than merely could. A theme may declare a
+// `--color-shelf` and a `--color-shelf-hover`, and the table knows neither, because it was
+// generated from another repository. A generated palette is wrong for every repository except the
+// one it came from, which is the defect `KnownStatics` and `StaticDeclaredProperties` were deleted
+// for.
 func valueIsColorIn(base string, root string, system *tailwindcollapse.LoadedDesignSystem) bool {
 	if len(base) <= len(root) {
 		return false

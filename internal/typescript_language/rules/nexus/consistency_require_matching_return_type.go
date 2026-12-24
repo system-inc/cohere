@@ -513,9 +513,9 @@ func consistencyRequireMatchingReturnTypeClassify(
 	// purely from its spelling, and a generic context instantiated from the callback it types
 	// (`forEachChild(node, (child) => { if (skip) return; visit(child); })`, whose `T | undefined`
 	// resolves to `undefined`) is the same circle one call away. Such a type cannot say which kind of
-	// function this is, and both readings are wrong somewhere on ahra:
+	// function this is, and both readings are wrong somewhere:
 	//
-	//   - read as a value, it asked for `return undefined;` in every exit of one CLI dispatcher
+	//   - read as a value, it asked for `return undefined;` in every exit of a dispatcher
 	//     whose `return void console.log(...)` made its inferred type `Promise<undefined>`, and in a
 	//     `forEachChild` visitor: more than three in four of the first findings, all noise;
 	//   - read as `void`, it asked for `return;` in `Array.from({ length }, function() { return

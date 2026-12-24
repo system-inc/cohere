@@ -174,8 +174,8 @@ type LineCommentRange struct {
 //
 // Only a comment shaped like a directive counts: the word, then nothing, or names each of one word, then an
 // optional reason. A name holding whitespace is no rule's name, so the comment is a sentence that opens with
-// the word, and stays prose as isLineComment rules: phi web's
-// `// eslint-disable + generated banner keep the linter and future readers out.` is not one.
+// the word, and stays prose as isLineComment rules:
+// `// eslint-disable + a banner keep this file as it is.` is not one.
 func ParseLineCommentRange(commentText string) (LineCommentRange, bool) {
 	if !isLineComment(commentText) {
 		return LineCommentRange{}, false
@@ -405,7 +405,7 @@ func unquoteRuleName(name string) string {
 // both. Only `-line` and `-next-line` work as line comments.
 //
 // A `//` form that counted would make a directive of prose: a build script can carry
-// `// eslint-disable + generated banner keep the linter and future readers out.`, a sentence about a
+// `// eslint-disable + a banner keep this file as it is.`, a sentence about a
 // generated file, which would read as a file-wide disable. A sentence that silently disables a
 // whole file is the gap cohere exists to close, and the parity doctrine is never worse than ESLint.
 func isLineComment(commentText string) bool {

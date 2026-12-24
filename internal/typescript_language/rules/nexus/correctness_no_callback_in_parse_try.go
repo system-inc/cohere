@@ -52,8 +52,8 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 //   - A stream consumer: the same shape, a new copy, with an empty `catch` that a comment said was for
 //     keep-alive and partial frames. Every error its event handler threw vanished.
 //
-// Both were fixed in the JSON waves (`4e385b61`, `1382cbe9`) by moving to nexus's parse that returns an
-// outcome and calling the callback only on a parsed one, outside any `try`.
+// The fix for both is nexus's parse that returns an outcome, and calling the callback only on a
+// parsed one, outside any `try`.
 //
 // # What the three parts mean
 //

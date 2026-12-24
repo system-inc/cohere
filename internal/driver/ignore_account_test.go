@@ -125,7 +125,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 	})
 
 	// A submodule is checked as part of the program above it, so an ignore that matches only inside one keeps its
-	// files out of the run, as api-phi-health's `**/graphql/schemas/**` is in its libraries. Inside a repository of
+	// files out of the run, as `**/graphql/schemas/**` may in a project's libraries. Inside a repository of
 	// its own the count does not enter a directory a pattern takes whole, so schemas/ counts once.
 	test.Run("an entry that matches only inside a nested repository counts its paths", func(test *testing.T) {
 		test.Parallel()

@@ -35,7 +35,7 @@ func expectTestApart(test *testing.T, result rule_testing.Result, specifier stri
 	}
 }
 
-// A test in a tree that mirrors the source, as loom's `test/` does, is reported on the import of its subject.
+// A test in a tree that mirrors the source is reported on the import of its subject.
 func TestConsistencyRequireTestBesideSubjectReportsAMirroredTest(test *testing.T) {
 	test.Parallel()
 

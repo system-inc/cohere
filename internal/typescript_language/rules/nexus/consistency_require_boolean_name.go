@@ -418,7 +418,7 @@ func booleanMemberDeclaration(owner *ast.Node, isComponentFile bool) booleanDecl
 // booleanReferenceOf reads a member, node naming it, whose declared type takes another member's by reference,
 // `Source['key']` alone, beside undefined or null, or in TypeScript's NonNullable: a property signature, a parameter's
 // inline member among them, a class's property, a parameter property, or a getter by its return type. Spelled again by
-// hand, the same member is a new declaration, an option in a parameter's inline type as phi's inline `isVirtual?:
+// hand, the same member is a new declaration, an option in a parameter's inline type as an inline `isGift?:
 // boolean` is (#986p9jm); taken by reference, it keeps its source's verdict, which is the remedy rather than a rename.
 // A member named as its source is that name again, judged at the source, or left to it when the source is a library's
 // or an External type's, so it repeats it (booleanReferenceRepeats). A member renaming its source chooses a name here,

@@ -249,7 +249,7 @@ func TestInvariantMutableStaysCleanWhereNothingCanBeWrittenThrough(test *testing
 		"a parameter constrained by a class": animals +
 			`class Kennel { pets: Dog[] = []; } function keep<Held extends Kennel>(kennel: Held): Kennel { return kennel; }`,
 		"this as its class": `class Chain { items: string[] = []; next(): Chain { return this; } }`,
-		// The findings judging every parameter source whole measured on ahra and adamic, none with a Node probe: a
+		// The findings that judging every parameter source whole would make, none with a Node probe: a
 		// parameter given to a function taking its constraint, a parameter whose constraint is an object filtered by
 		// a callback taking that object, a readonly slot holding one, and `this` seen as an interface its class
 		// implements (adamic's reuse_spread_method_alias.a).
@@ -826,7 +826,7 @@ declare const parent: Node;
 parent.contains(document.createElement('div'));`, ""},
 		// `window` is Window & typeof globalThis, whose location the checker builds from Window's pair and the global
 		// `var location: Location`, no accessor of its own and taking only Location; the one host attribute behind both
-		// takes a string, so the wider view's `string | Location` lands in the platform's setter (loom, #sjmasfj).
+		// takes a string, so the wider view's `string | Location` lands in the platform's setter (#sjmasfj).
 		"the window seen as an interface extending Window": {`/// <reference lib="dom" />
 interface Bridged extends Window { bridge?: { post(message: string): void } }
 const bridged = window as Bridged;

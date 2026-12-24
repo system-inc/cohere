@@ -152,8 +152,8 @@ prepare_copy() {
 
 # link_inputs links each path in `links`, relative to the project, from the checkout into the copy, as
 # node_modules is linked (#zp3t8vy). An input git ignores that no generator can make without the network, as
-# ahraos-presence's pose models CapturePhone's project.yml lists as sources, would otherwise be missing from
-# every copy, and its project refused. Only the paths the run names are linked, never a guess. One the checkout
+# a model file a project.yml lists among its sources, would otherwise be missing from every copy, and its project
+# refused. Only the paths the run names are linked, never a guess. One the checkout
 # lacks, or one git tracks (the copy holds it already), refuses the copy. The header names each with a hash of
 # its content, taken every run, so two rounds over different files never read as the same input.
 link_inputs() {

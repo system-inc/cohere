@@ -108,9 +108,9 @@ var buildConfigFiles = map[string]bool{
 
 // WithinRouteDirectory reports whether a path, read from the project root, sits under a Next.js `app` directory.
 //
-// It matches any `app` segment rather than only a project-root one, because this tree nests whole
-// Next.js projects under `projects/` and each has its own. A single-rooted check would have covered
-// the top-level app and reported every route in `projects/www-ahra-ai/app/` as dead.
+// It matches any `app` segment rather than only a project-root one, because a repository may nest
+// whole Next.js projects under `projects/`, each with its own. A single-rooted check would cover
+// the top-level app and report every route in `projects/shop/app/` as dead.
 //
 // It is exported for nexus/correctness-require-environment-entered-first, which tells a root layout by the folders
 // between it and its app directory, each one this answers true for, so the two read an app directory one way.

@@ -598,7 +598,7 @@ void handler;
 // `const items: ItemType[] = useMemo(() => [...])` fixes `T` from the annotation as well as from
 // the factory. When the annotated member returns a promise, removing the keyword breaks the
 // assignment, so the demand is real and the case stays silent. When the annotated type does not
-// declare the member at all, which is the ahra shape (`MenuItemButtonProperties[]` has no
+// declare the member at all (a menu entry with no
 // `onSelected`), nothing demands a promise and the finding stands.
 func TestRequireAwaitReadsAGenericReturnFromItsTypedPosition(test *testing.T) {
 	test.Parallel()

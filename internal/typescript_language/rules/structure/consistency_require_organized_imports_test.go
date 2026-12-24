@@ -691,8 +691,8 @@ var organizedImportsUnfixableCases = []struct {
 		name:   "a file-wide disable at the top of the file",
 		source: "/* eslint-disable */\n\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
 	},
-	// The rest are merges a fix cannot write without changing what a comment covers. connected's Structure writes
-	// the first: a next-line disable above each of `next/image`'s two statements.
+	// The rest are merges a fix cannot write without changing what a comment covers. The
+	// first is a next-line disable above each of `next/image`'s two statements.
 	{
 		name:   "a suppression on a statement that would merge",
 		source: "// Dependencies - Platform\n// eslint-disable-next-line no-restricted-imports\nimport Image from 'next/image';\nimport type { ImageProps } from 'next/image';\n",

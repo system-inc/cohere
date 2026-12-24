@@ -221,7 +221,7 @@ struct RedundantTypeAnnotationTests {
         #expect(Self.findings("let shared: Direction = Direction.shared\n") == ["1:11"])
     }
 
-    /* The two Presence found that SwiftLint finds: a chain off an initializer whose last member returns the type, and a `Self` member read from the type. */
+    /* Two that SwiftLint finds: a chain off an initializer whose last member returns the type, and a `Self` member read from the type. */
     @Test func aChainOffAnInitializerAndASelfMemberAreFound() {
         let source = """
             static let root: URL = URL(fileURLWithPath: path)

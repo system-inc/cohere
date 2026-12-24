@@ -86,7 +86,7 @@ their Swift files from the project file. A root holding two projects, or a works
 refused with exit 2 and a sentence, as is a spec xcodegen refuses and a machine without xcodegen.
 
 A root holding no project at all is a scripts-only root (#wpd36zj): discovery gives one to the Swift files no
-project claims, at the discovery root, inside a repository or not, as ahra's four scripts under `modules/` are. It has no target, so no
+project claims, at the discovery root, inside a repository or not. It has no target, so no
 package or Xcode check runs, and its files are its standalone scripts (see `project`), each checked alone. Its
 walk skips what discovery never enters (`node_modules`, `.build`, `.cache`, `.git`, `testdata`), and a file
 below a project of its own is left out entirely, since that project runs or is covered by one that does. Its
