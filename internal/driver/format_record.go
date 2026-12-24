@@ -308,6 +308,14 @@ func (record *formatRecord) save(universe []string) error {
 	return writeFormatSection(record.invocation, record.root, section)
 }
 
+// saveFormatRecord saves record. Not writing it costs the next run a format of files already formatted, never a skip,
+// so it is a note rather than a failure.
+func saveFormatRecord(invocation *cohereInvocation, record *formatRecord, universe []string) {
+	if saveError := record.save(universe); saveError != nil {
+		sayOfThisRun(invocation, "the format record could not be written: "+firstLine(saveError.Error()))
+	}
+}
+
 // saveChanged is save for a reader that should leave the table alone when it learned nothing: it writes
 // only when an entry moved or the universe drops one. The nested drift check reads repositories it never
 // writes, so on an unchanged library it should not rewrite the library's table every run either.

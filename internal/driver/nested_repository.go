@@ -225,6 +225,9 @@ type nestedDriftCheck struct {
 	// touch from another goroutine.
 	Walks []format_files.Enumeration
 	Notes []string
+	// Unsaved is a note for each format record this check could not write, true of this run alone and so printed apart
+	// from Notes, which a replay repeats (sayOfThisRun).
+	Unsaved []string
 }
 
 // nestedFormatRecord is a nested repository's own format record, kept in its own cache table and never in
@@ -370,8 +373,8 @@ func checkNestedRepositories(
 
 		// Not writing it costs the next check a format of files already formatted, never a skip.
 		if saveChangedError := record.saveChanged(enumeration.Files); saveChangedError != nil {
-			check.Notes = append(check.Notes, fmt.Sprintf(
-				"note: the format record of nested repository %s could not be written: %v",
+			check.Unsaved = append(check.Unsaved, fmt.Sprintf(
+				"the format record of nested repository %s could not be written: %v",
 				relative,
 				firstLine(saveChangedError.Error()),
 			))
@@ -514,6 +517,9 @@ func takeNestedCheck(
 		fmt.Fprintln(accountOutput(invocation, invocation.streams.errors), note)
 	}
 	showWarning(invocation)
+	for _, note := range nested.Unsaved {
+		sayOfThisRun(invocation, note)
+	}
 
 	findings := reportLeftAsSaved(invocation, invocation.streams.output, nested.LeftAsSaved)
 	if nested.Wrote {

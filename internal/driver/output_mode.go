@@ -208,6 +208,8 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	summary.GoModulesIgnored = invocation.discoveredGoModulesIgnored
 	summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
 	summary.ProgramBuilds = builtPrograms(invocation)
+	// After the record too: which other runs held the cache is this invocation's to say.
+	summary.Cache = summary.Cache.withRuns(invocation)
 
 	// Discovery's ignores come after everything a recording keeps, just before the footer, which is where a
 	// replay says them too: after the recorded report (see replayRunCache).
