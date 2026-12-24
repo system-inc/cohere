@@ -195,7 +195,9 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.bounds = options.Bounds
 	walker.indexedAccessOnly = options.IndexedAccessOnly
 	walker.overridden = site.Overridden
-	walker.visited, walker.path = walker.visited[:0], walker.path[:0]
+	walker.visited, walker.literalLists, walker.path = walker.visited[:0], walker.literalLists[:0], walker.path[:0]
+	// A judge that panicked in the last walk may have left it set, and this one would go into nothing.
+	walker.judgingSlots = false
 	if len(walker.visitedSet) > 0 {
 		clear(walker.visitedSet)
 	}
@@ -235,9 +237,17 @@ type Walker struct {
 	// objects. The judge is asked of a pair wherever it is met, and its parts are walked only the first time. So what
 	// a walk finds inside a pair can still depend on the order it meets pairs in: one first gone into near
 	// maximumDepth isn't walked again with more steps left (#y1hm78d), nor one found wrong under another member of a
-	// union (#85j4zmt), nor one whose own slots were spared as just built.
-	visited    [][2]*checker.Type
-	visitedSet map[[2]*checker.Type]bool
+	// union (#85j4zmt), nor one whose parts a judge passed for the way the walk came to them.
+	visited    []entry
+	visitedSet map[entry]bool
+
+	// literalLists is each different list of literals this walk has met, so an entry holds a list by its number.
+	literalLists [][]*ast.Node
+
+	// judgingSlots is while the walk judges again the own slots of a pair it first met as just built, and goes no
+	// further than them, and slotsPath is how many steps that pair is from the site. See enter.
+	judgingSlots bool
+	slotsPath    int
 
 	// path is the steps from the site to the pair the walk is on. A pair's Path is a view of it.
 	path []Step
@@ -254,6 +264,50 @@ type Walker struct {
 	// others listening there read them. See Listeners.
 	sitesNode *ast.Node
 	sites     []Site
+}
+
+/*
+ * entry is a pair gone into, with everything of it that changes what the walk does with its parts, so going into it one
+ * way never stands for going into it another (#ks3mzze):
+ *
+ *	method   its parameters are a method's, which tsc compares both ways, so the judge is asked of them
+ *	spared   its own slots are no one else's, so they aren't mutable to the walk (sparesOwnSlots)
+ *	literals the number of the whole list of literals a Built value is written as (numberOf), and 0 where there is
+ *	         none: its parts are spared as far down as they are written there
+ */
+type entry struct {
+	source   *checker.Type
+	target   *checker.Type
+	method   bool
+	spared   bool
+	literals int
+}
+
+// entryOf is the entry of pair where the walk stands.
+func (walker *Walker) entryOf(pair Pair) entry {
+	return entry{
+		source:   pair.Source,
+		target:   pair.Target,
+		method:   pair.Method,
+		spared:   walker.sparesOwnSlots(pair),
+		literals: walker.numberOf(pair.Literals),
+	}
+}
+
+// numberOf is the place of literals among the different lists this walk has met, from 1, and 0 for no literals. Every
+// literal of the list counts: `[[a, b], [c]]` read as a tuple and then an array is a and b, and read as an array and
+// then a tuple it is a and c.
+func (walker *Walker) numberOf(literals []*ast.Node) int {
+	if len(literals) == 0 {
+		return 0
+	}
+	for index, list := range walker.literalLists {
+		if slices.Equal(list, literals) {
+			return index + 1
+		}
+	}
+	walker.literalLists = append(walker.literalLists, literals)
+	return len(walker.literalLists)
 }
 
 // visitedListLimit is how many pairs a walk keeps in its slice before it looks them up in a map.
@@ -298,30 +352,74 @@ func (walker *Walker) WidenedType(subjectType *checker.Type) *checker.Type {
 	return checker.CheckerGetWidenedType(walker.typeChecker, subjectType)
 }
 
-// enter records that the walk goes into key, and says whether it had gone into it before.
-func (walker *Walker) enter(key [2]*checker.Type) bool {
-	if len(walker.visited) < visitedListLimit {
-		for _, entered := range walker.visited {
-			if entered == key {
-				return true
-			}
+// remains is how much of a pair is left to walk where it is met.
+type remains int
+
+const (
+	// remainsNothing is a pair whose parts were walked in full, or are being walked.
+	remainsNothing remains = iota
+	// remainsOwnSlots is a pair whose parts were walked with its own slots spared.
+	remainsOwnSlots
+	// remainsAll is a pair the walk is to go into.
+	remainsAll
+)
+
+/*
+ * enter records that the walk goes into pair, and says how much of it is left to walk. Sparing a slot can only find
+ * less, so a pair gone into as held covers the same pair just built, and one built from nothing written in view covers
+ * what lies in the parts of one held or written as literals, and leaves their own slots to judge.
+ *
+ * Going into a pair again for no more than its own slots would lose findings, and not only time. A library's methods
+ * often hand back their own type as built, Zod's `check()` among them, so everything after it would be met first two
+ * steps nearer the last one, and not walked again where it comes back with more steps left (#y1hm78d). So a pair whose
+ * own slots alone were spared has them judged again, and its parts are left as they are.
+ */
+func (walker *Walker) enter(pair Pair) remains {
+	if walker.judgingSlots {
+		// A member of the pair whose slots are judged stands where it does, and a part of it has just been judged.
+		if len(pair.Path) == walker.slotsPath {
+			return remainsAll
 		}
+		return remainsNothing
+	}
+	key := walker.entryOf(pair)
+	held := entry{source: key.source, target: key.target, method: key.method}
+	built := held
+	built.spared = true
+	builtBefore := walker.hasEntered(built)
+	if walker.hasEntered(held) || walker.hasEntered(key) {
+		return remainsNothing
+	}
+	walker.record(key)
+	if builtBefore {
+		return remainsOwnSlots
+	}
+	return remainsAll
+}
+
+// record adds key to the pairs the walk has gone into.
+func (walker *Walker) record(key entry) {
+	if len(walker.visited) < visitedListLimit {
 		walker.visited = append(walker.visited, key)
-		return false
+		return
 	}
 	if walker.visitedSet == nil {
-		walker.visitedSet = map[[2]*checker.Type]bool{}
+		walker.visitedSet = map[entry]bool{}
 	}
 	if len(walker.visitedSet) == 0 {
 		for _, entered := range walker.visited {
 			walker.visitedSet[entered] = true
 		}
 	}
-	if walker.visitedSet[key] {
-		return true
-	}
 	walker.visitedSet[key] = true
-	return false
+}
+
+// hasEntered is whether the walk has gone into exactly key.
+func (walker *Walker) hasEntered(key entry) bool {
+	if len(walker.visitedSet) != 0 {
+		return walker.visitedSet[key]
+	}
+	return slices.Contains(walker.visited, key)
 }
 
 func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
@@ -344,10 +442,9 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		}
 		return Pair{}, false
 	}
-	key := [2]*checker.Type{pair.Source, pair.Target}
 	if walker.indexedAccessOnly && walker.leadsToNoIndexedAccess(pair, depth) {
 		// Its parts hold nothing to report in the steps left, which is what going into it here would have found.
-		walker.enter(key)
+		walker.enter(pair)
 		return Pair{}, false
 	}
 
@@ -359,10 +456,28 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		pair.Path = slices.Clone(pair.Path)
 		return pair, true
 	}
-	// A pair whose write types split is gone into at every meeting, and never recorded.
-	if !descend || !splitWrites && walker.enter(key) {
+	if !descend {
 		return Pair{}, false
 	}
+	// A pair whose write types split is gone into at every meeting, and never recorded.
+	if splitWrites {
+		return walker.inside(pair, depth)
+	}
+	switch walker.enter(pair) {
+	case remainsNothing:
+		return Pair{}, false
+	case remainsOwnSlots:
+		walker.judgingSlots, walker.slotsPath = true, len(pair.Path)
+		found, isWrong := walker.inside(pair, depth)
+		walker.judgingSlots = false
+		return found, isWrong
+	}
+	return walker.inside(pair, depth)
+}
+
+// inside relates what lies in pair, whose own slot is judged already: each member of a union or an intersection, or
+// each part.
+func (walker *Walker) inside(pair Pair, depth int) (Pair, bool) {
 	// A union's members are paired as parts of the same slot, so the slot's own mutability was judged above,
 	// on the whole pair, and is not judged again member by member: a `Handler | null` slot is not a `null`
 	// slot a handler could be written into. Before this, every element seen as an `Element` reported its
@@ -682,15 +797,19 @@ func (walker *Walker) into(pair Pair, part Pair, step Step, depth int) (Pair, bo
 	return found, wrong
 }
 
+// sparesOwnSlots is whether pair's own slots are no one else's: a return its function builds, or a container the site
+// just built, where writing through the wider type reaches only this value. Its parts' own slots keep their mutability,
+// unless the site built its elements too (Site.FreshElements), whose own slots are then no one else's either.
+func (walker *Walker) sparesOwnSlots(pair Pair) bool {
+	return pair.Built || walker.newContainer && len(pair.Path) == 0 ||
+		walker.freshElements && len(pair.Path) == 1 && pair.Path[0].Kind == StepElement
+}
+
 // parts relates the parts of two types that are not unions, one at a time in the order they are listed,
 // and stops at the first that is wrong.
 func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	source, target := pair.Source, pair.Target
-	// The slots of a container the site just built are no one else's, so writing through the wider type
-	// reaches only this value. Its parts' own slots keep their mutability, unless the site built its elements
-	// too (Site.FreshElements), whose own slots are then no one else's either.
-	ownSlotsShared := !pair.Built && !(walker.newContainer && len(pair.Path) == 0) &&
-		!(walker.freshElements && len(pair.Path) == 1 && pair.Path[0].Kind == StepElement)
+	ownSlotsShared := !walker.sparesOwnSlots(pair)
 
 	if checker.CheckerIsArrayType(walker.typeChecker, target) {
 		targetElement := walker.typeArgument(target, 0)
