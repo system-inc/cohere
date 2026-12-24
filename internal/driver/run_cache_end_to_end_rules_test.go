@@ -503,6 +503,9 @@ func TestFindingsCacheKeysNoHtmlLinkForPagesOnItsConfiguredPagesDirectory(test *
 				!strings.HasPrefix(line, "cache: ") &&
 				!strings.HasPrefix(line, "graph built in ") &&
 				!strings.HasPrefix(line, "types: ") &&
+				// Whose word a run has that the fixes leave no error: its own, or an earlier run's.
+				!strings.HasPrefix(line, fixesCheckedNow) &&
+				!strings.HasPrefix(line, fixesTakenFromBefore) &&
 				!strings.HasPrefix(line, "phases: ") {
 				kept = append(kept, line)
 			}
