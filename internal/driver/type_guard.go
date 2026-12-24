@@ -372,10 +372,10 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 	return guard.newErrors(errors, nil), nil
 }
 
-// askBefore asks the program before the fixes about each file of broken outside the project, once a run, and says
-// whether it asked any. The check guard.before was counted from may have replayed the project's files and asked no
-// other, and an error that stood in one would then be taken for a fix's (#8s9nd5f). An installed file is among them,
-// since a whole check asks it where the tsconfig has skipLibCheck off.
+// askBefore asks the program before the fixes about each file of broken that the type check doesn't report on, once a
+// run, and says whether it asked any. The check guard.before was counted from may have replayed the files it does
+// report on and asked no other, and an error that stood in one would then be taken for a fix's (#8s9nd5f). An installed
+// file is among them, since a whole check asks it where the tsconfig has skipLibCheck off.
 func (guard *typeGuard) askBefore(checked *guardedProgram, broken []brokenFile) (bool, error) {
 	toAsk := map[tspath.PathKey]bool{}
 	for _, file := range broken {
@@ -383,7 +383,7 @@ func (guard *typeGuard) askBefore(checked *guardedProgram, broken []brokenFile) 
 			toAsk[file.pathKey] = true
 		}
 	}
-	for _, sourceFile := range checked.graph.ProjectFiles() {
+	for _, sourceFile := range checked.graph.CheckedFiles() {
 		delete(toAsk, sourceFile.PathKey())
 	}
 	if len(toAsk) == 0 {

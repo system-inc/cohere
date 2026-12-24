@@ -175,6 +175,7 @@ func (graph *Graph) computeTypeGraph() typeGraphParts {
 	order := program_facts.NewLoadOrder(allFiles, shared, func(file *ast.SourceFile) string {
 		return graph.Anchor.Stable(string(file.PathKey()))
 	})
+	parts.shared = shared
 	parts.orders = loadOrders(order, parts.components, parts.edges)
 	parts.sharedOrder = order.Of(order.NewFileSet())
 	return parts

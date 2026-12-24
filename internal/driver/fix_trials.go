@@ -312,29 +312,24 @@ func (trials *fixTrials) unitsOf(pathKey tspath.PathKey) []fixUnit {
 	return units
 }
 
-// askOutside asks checked's program about the files outside the project that can see a fixed one and that its check
-// didn't ask: one that replayed the types section asked only those the type check reports on. A fix can break such a
-// file, another project's say, and this run would say nothing of it (#8s9nd5f).
-// An installed file isn't asked, though a fix to a global the project declares can break one that uses it.
+// askOutside asks checked's program about the files that can see a fixed one and that its check didn't ask: one that
+// replayed the types section asked only those the type check reports on. A fix can break another, an installed file or
+// another project's, and this run would say nothing of it (#8s9nd5f).
 //
 // Mutates: checked it holds what they answer
 func (trials *fixTrials) askOutside(checked *guardedProgram) {
 	if !checked.check.isReplay {
 		return
 	}
-	asked := checked.graph.ImportedFiles()
-	outside := slices.DeleteFunc(checked.graph.OutsideFiles(), func(sourceFile *ast.SourceFile) bool {
-		return slices.Contains(asked, sourceFile)
-	})
-	if len(outside) == 0 {
-		return
+	fixed := map[tspath.PathKey]bool{}
+	for pathKey := range trials.files {
+		fixed[pathKey] = true
 	}
-	trials.learnImports(checked.graph)
-	see, isEvery := trials.imports.ThatSee(slices.Collect(maps.Keys(trials.files)))
-	if !isEvery {
-		outside = filesAmong(outside, see)
+	for link := range trials.links {
+		fixed[link] = true
 	}
-	checked.outside = checked.graph.DiagnosticsOf(trials.guard.callerContext, outside)
+	unchecked := checked.graph.UncheckedFilesThatSee(fixed)
+	checked.outside = checked.graph.DiagnosticsOf(trials.guard.callerContext, unchecked)
 }
 
 // learnImports reads how the files reach one another from graph, unless an earlier program with every fix in has said.
