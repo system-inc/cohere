@@ -74,6 +74,10 @@ type inProcessLister struct {
 	// package imports from, which it does not for a module alone (see directModules).
 	inWorkspace bool
 
+	// vendorBeside are the directories whose vendor directory go would list from, each main module's and the go.work's
+	// (vendorDoubt).
+	vendorBeside []string
+
 	// slots bounds how many directories are read at once, and prefetchSlots how many of those the standard library's
 	// prefetch may hold, so the reads a walk is waiting on are never queued behind it. pending counts the packages
 	// still being read.
@@ -140,6 +144,9 @@ var (
 // library prefetched while it lists and the prefetch ended before it returns. It returns why it could not answer when
 // it could not, and then the listing is nil and go list answers instead.
 func (lister *inProcessLister) list(patterns []string) (*listing, string) {
+	if doubt := lister.vendorDoubt(); doubt != "" {
+		return nil, doubt
+	}
 	lister.prefetchStandardLibrary()
 	// The prefetch reads through held, whose bytes the caller writes again once the listing returns, so nothing it
 	// started may outlive the listing, whatever the listing answers.

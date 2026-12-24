@@ -1,8 +1,10 @@
 package load
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -98,9 +100,11 @@ func (runs *aheadRuns) holdToFresh(test *testing.T) {
 	}
 }
 
-// Whatever is saved the moment a listing is made, too late for it to see, the next run lists (#ybe1md5): what a listing
-// is kept under was read ahead of it. Each save is held to both listers, and to go list's in the early batch.
-func TestWhateverIsSavedAsAListingIsMadeIsListedByTheNextRun(test *testing.T) {
+// Whatever is saved around a listing, the next run lists what a run that keeps nothing lists (#ybe1md5): saved the
+// moment the listing is made, too late for it to see; saved once what it is kept under is read and before it lists; and
+// saved there and put back once the run is over, as `git stash` and `git stash pop` do, when the listing saw what the
+// next run doesn't. Each is held to both listers, and to go list's in the early batch.
+func TestWhateverIsSavedAroundAListingIsListedByTheNextRun(test *testing.T) {
 	test.Parallel()
 
 	saves := map[string]func(test *testing.T, root string){
@@ -126,56 +130,98 @@ func TestWhateverIsSavedAsAListingIsMadeIsListedByTheNextRun(test *testing.T) {
 		"the go.mod of a module beside": appended("beside/go.mod", "\n// Saved.\n"),
 	}
 	for name, save := range saves {
-		for _, lister := range []struct {
+		for _, moment := range []struct {
 			name      string
-			goMod     string
-			inProcess bool
-			early     bool
+			hooks     *listedHooks
+			isPutBack bool
 		}{
-			{"in process", "", true, false},
-			{"go list", goDebugLine, false, false},
-			{"go list early", goDebugLine, false, true},
+			{"as it is made", &packagesListedHooks, false},
+			{"before it is made", &packagesReadAheadHooks, false},
+			{"before it is made, then put back", &packagesReadAheadHooks, true},
 		} {
-			test.Run(name+", "+lister.name, func(test *testing.T) {
-				test.Parallel()
+			for _, lister := range []struct {
+				name      string
+				goMod     string
+				inProcess bool
+				early     bool
+			}{
+				{"in process", "", true, false},
+				{"go list", goDebugLine, false, false},
+				{"go list early", goDebugLine, false, true},
+			} {
+				test.Run(name+", "+moment.name+", "+lister.name, func(test *testing.T) {
+					test.Parallel()
 
-				root := test.TempDir()
-				writeListingFiles(test, root, movedFiles)
-				appended("beside/go.mod", lister.goMod)(test, root)
-				runs := &aheadRuns{root: root, environment: []string{"GOOS=linux", "CGO_ENABLED=0", "GOFLAGS="},
-					patterns: movedPatterns, store: newMemoryStore()}
-				goEnvironment := goEnvironmentOf(test, root, runs.environment)
-				saved := false
-				stop := onPackagesListed(goEnvironment.workspace, func() {
-					if !saved {
-						saved = true
-						save(test, root)
+					root := test.TempDir()
+					writeListingFiles(test, root, movedFiles)
+					appended("beside/go.mod", lister.goMod)(test, root)
+					before := filesOf(test, root)
+					runs := &aheadRuns{root: root, environment: []string{"GOOS=linux", "CGO_ENABLED=0", "GOFLAGS="},
+						patterns: movedPatterns, store: newMemoryStore()}
+					goEnvironment := goEnvironmentOf(test, root, runs.environment)
+					saved := false
+					stop := moment.hooks.on(goEnvironment.workspace, func() {
+						if !saved {
+							saved = true
+							save(test, root)
+						}
+					})
+					defer stop()
+					if lister.early {
+						goEnvironment = withFailedBuildList(goEnvironment)
+						goEnvironment.ListEarly(runs.patterns, nil)
+						if !saved {
+							test.Fatal("the early batch listed nothing, so this proves nothing of it")
+						}
+					}
+					first, _, listError := cachedList(goEnvironment, runs.patterns, runs.store, nil, nil,
+						NewFingerprints(), nil, nil)
+					if listError != nil {
+						test.Fatal(listError)
+					}
+					if first.inProcess != lister.inProcess || !saved {
+						test.Fatalf("listed in process %t, want %t, saved %t: %s", first.inProcess, lister.inProcess,
+							saved, first.goListReason)
+					}
+					if moment.isPutBack {
+						putBack(test, root, before)
+					}
+					runs.holdToFresh(test)
+					if _, kept := runs.next(test); !kept {
+						test.Error("a run after nothing more was saved lists again")
 					}
 				})
-				defer stop()
-				if lister.early {
-					goEnvironment = withFailedBuildList(goEnvironment)
-					goEnvironment.ListEarly(runs.patterns, nil)
-					if !saved {
-						test.Fatal("the early batch listed nothing, so this proves nothing of it")
-					}
-				}
-				first, _, listError := cachedList(goEnvironment, runs.patterns, runs.store, nil, nil, NewFingerprints(),
-					nil, nil)
-				if listError != nil {
-					test.Fatal(listError)
-				}
-				if first.inProcess != lister.inProcess || !saved {
-					test.Fatalf("listed in process %t, want %t, saved %t: %s", first.inProcess, lister.inProcess, saved,
-						first.goListReason)
-				}
-				runs.holdToFresh(test)
-				if _, kept := runs.next(test); !kept {
-					test.Error("a run after nothing more was saved lists again")
-				}
-			})
+			}
 		}
 	}
+}
+
+// filesOf are the contents of every file below root, by its slash path there.
+func filesOf(test *testing.T, root string) map[string]string {
+	test.Helper()
+	files := map[string]string{}
+	if walkError := fs.WalkDir(os.DirFS(root), ".", func(name string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil || entry.IsDir() {
+			return pathError
+		}
+		contents, readError := fs.ReadFile(os.DirFS(root), name)
+		files[name] = string(contents)
+		return readError
+	}); walkError != nil {
+		test.Fatal(walkError)
+	}
+	return files
+}
+
+// putBack leaves root's files as before says they were, each other one removed.
+func putBack(test *testing.T, root string, before map[string]string) {
+	test.Helper()
+	for name := range filesOf(test, root) {
+		if _, wasThere := before[name]; !wasThere {
+			removed(name)(test, root)
+		}
+	}
+	writeListingFiles(test, root, before)
 }
 
 // movedGoMod is movedFiles' go.mod with its replaced module in directory.
@@ -278,7 +324,7 @@ func TestAFolderNoWalkEntersIsReadAheadOfTheSecondListing(test *testing.T) {
 		runs := &aheadRuns{root: root, environment: []string{"GOOS=linux"}, patterns: []string{"./..."},
 			store: newMemoryStore()}
 		workspace := goEnvironmentOf(test, root, runs.environment).workspace
-		stop := onPackagesListed(workspace, func() {
+		stop := packagesListedHooks.on(workspace, func() {
 			if adds {
 				writeListingFiles(test, root, map[string]string{"testdata/below/added.go": "package below\n"})
 			}
@@ -322,6 +368,87 @@ func TestAListingOfReadsOlderThanItsFingerprintIsNeverRead(test *testing.T) {
 		if _, kept := runs.next(test); !kept {
 			test.Errorf("%s: a run after nothing more was saved lists again", name)
 		}
+	}
+}
+
+// The builds of a run read what their listings are kept under once more between them, not once each (#ybe1md5): a
+// reading that began once a listing had ended answers for it, and one that began before, for a listing that has ended
+// since, is made again.
+func TestASecondReadingServesEveryListingThatEndedBeforeIt(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeListingFiles(test, root, movedFiles)
+	kept := keptListing{Roots: []string{root}}
+	fingerprints := NewFingerprints()
+	fingerprint, _ := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, nil, fingerprints)
+	first, second := &readMoment{}, &readMoment{}
+	first.came()
+	second.came()
+	if !fingerprints.readsAgain(kept, fingerprint, nil, second) {
+		test.Fatal("a tree nothing changed in reads otherwise")
+	}
+	writeListingFiles(test, root, map[string]string{"alone/added.go": "package alone\n"})
+	if !fingerprints.readsAgain(kept, fingerprint, nil, first) {
+		test.Error("a listing that ended before the reading began is read for again")
+	}
+	third := &readMoment{}
+	third.came()
+	if fingerprints.readsAgain(kept, fingerprint, nil, third) {
+		test.Error("a listing that ended after the reading began is answered by it, without the file added since")
+	}
+}
+
+// A build whose listing always fails keeps no other build from keeping its own (#ybe1md5): what the failing one names
+// is kept without an answer, so the next run reads it ahead for every build.
+func TestABuildThatNeverListsLeavesTheOthersTheirListings(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeListingFiles(test, root, map[string]string{
+		"go.mod":                  "module example.com/some\n\ngo 1.27\n",
+		"some.go":                 "package some\n",
+		"some_linux.go":           "package some\n\nimport _ \"example.com/some/testdata/below\"\n",
+		"some_windows.go":         "package some\n\nimport _ \"example.com/some/testdata/below\"\n",
+		"gone_windows.go":         "package some\n\nimport _ \"example.com/some/gone\"\n",
+		"testdata/below/below.go": "package below\n",
+	})
+	store := newMemoryStore()
+	for run := range 4 {
+		shared, fingerprints := NewSharedReads(), NewFingerprints()
+		for _, system := range []string{"windows", "linux"} {
+			goEnvironment := goEnvironmentOf(test, root, []string{"GOOS=" + system, "CGO_ENABLED=0"})
+			listed, kept, listError := cachedList(goEnvironment, []string{"./..."}, store, nil, shared, fingerprints,
+				nil, nil)
+			if listError != nil {
+				test.Fatal(listError)
+			}
+			if listed.hasError() != (system == "windows" && !kept) {
+				test.Fatalf("%s's listing has an error: %t", system, listed.hasError())
+			}
+			if system == "linux" && run == 3 && !kept {
+				test.Error("linux's build lists again in every run")
+			}
+		}
+	}
+}
+
+// A vendor directory made once the lister is, and before it lists, is a doubt (#ybe1md5): what the listing may be kept
+// under is read between the two, and holds the directory, which go would list from.
+func TestAVendorDirectoryIsAskedForAsTheListingStarts(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	writeListingFiles(test, root, movedFiles)
+	lister, doubt := newInProcessLister(goEnvironmentOf(test, root, []string{"GOOS=linux"}), nil, nil, nil)
+	if doubt != "" {
+		test.Fatal(doubt)
+	}
+	if makeError := os.Mkdir(filepath.Join(root, "beside", "vendor"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if _, doubt := lister.list(movedPatterns); !strings.Contains(doubt, "vendor directory") {
+		test.Errorf("the listing's doubt is %q, want the vendor directory", doubt)
 	}
 }
 

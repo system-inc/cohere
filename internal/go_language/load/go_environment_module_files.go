@@ -28,10 +28,10 @@ func moduleFileStateOf(digest [sha256.Size]byte, absent bool, readable bool) mod
 }
 
 // moduleFilesMoved reports whether a module file is no longer, as fingerprints read it, what it was before any go
-// command listed under the answer. go reads these files once, as its listing starts, and a kept listing's fingerprint
-// reads them once it has ended: one saved between the two would be in the fingerprint and not in the listing, which
-// would then read as current in every later run, against the versions and replacements the file no longer names
-// (#ybe1md5). A go.work.sum isn't judged, since the run's own go commands write it.
+// command listed under the answer. The build list comes of these files first of all, and a kept listing's fingerprint
+// reads them after it, ahead of the packages alone: one saved between the two would be in the fingerprint and not in
+// the listing, which would then read as current in every later run, against the versions and replacements the file no
+// longer names (#ybe1md5). A go.work.sum isn't judged, since the run's own go commands write it.
 func (goEnvironment *GoEnvironment) moduleFilesMoved(fingerprints *Fingerprints) bool {
 	for file, before := range goEnvironment.moduleFiles {
 		if moduleFileStateOf(fingerprints.moduleFile(file)) != before {
