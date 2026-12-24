@@ -135,6 +135,18 @@ func TestAThemeSetReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 	}
 }
 
+// A list the theme file keeps to itself gives no names, so its component goes unjudged, and nothing is said of it: it's
+// no set the library offers. The same list exported is the neighbour that reports.
+func TestAThemeListTheFileKeepsToItselfGivesNoNames(test *testing.T) {
+	test.Parallel()
+	list := "const LampVariants = ['Amber'] as const;\n"
+	for theme, reported := range map[string][]string{list: {}, "export " + list: {"Neon"}} {
+		files := map[string]string{lampThemePath: theme, shelfThemePath: shelfTheme, lampLibraryPath: useLamp}
+		expectThemeJudgment(test, files, lampLibraryPath, reported, []string{})
+		expectThemeJudgment(test, files, lampThemePath, []string{}, []string{})
+	}
+}
+
 // A theme file with two sets that can't be read names both in the one reason it's skipped for.
 func TestAThemeFileNamesEverySetItCantGive(test *testing.T) {
 	test.Parallel()
