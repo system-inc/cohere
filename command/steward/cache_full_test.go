@@ -3,6 +3,8 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,50 +59,55 @@ func TestARunSaysTheCacheIsFullOfRecentWork(test *testing.T) {
 }
 
 // The note is believed for cacheFullLifetime, only while it reads, and only of a cache left at seven eighths of its cap
-// or more. A look under the cap takes it away once the cache is smaller than that, and never writes one.
+// or more. A look under the cap takes it away once the cache is smaller than that, and never writes one. Each case
+// gives its note an age and asks at one moment, so how long a case waits for its turn never decides what it reads.
 func TestTheCacheFullNoteIsBelievedOnlyWhileItHolds(test *testing.T) {
 	test.Parallel()
 	const capBytes = 64 << 30
 	const nearly = capBytes / 8 * cacheFullEighthsOfCap
 	now := time.Now()
+	atTheLine := func(directory string) { noteCacheAfterTrim(directory, nearly, capBytes) }
 	for _, row := range []struct {
 		name  string
 		leave func(directory string)
-		now   time.Time
-		want  string
+		// age is how long before the run asks the note was written.
+		age  time.Duration
+		want string
 	}{
-		{name: "left at the line", leave: func(directory string) {
-			noteCacheAfterTrim(directory, nearly, capBytes)
-		}, now: now, want: "holds 56.0 GB of work"},
+		{name: "left at the line", leave: atTheLine, want: "holds 56.0 GB of work"},
 		{name: "left under the line", leave: func(directory string) {
 			noteCacheAfterTrim(directory, nearly-1, capBytes)
-		}, now: now},
+		}},
 		{name: "a smaller look after", leave: func(directory string) {
 			noteCacheAfterTrim(directory, nearly, capBytes)
 			clearCacheFullNote(directory, nearly-1, capBytes)
-		}, now: now},
+		}},
 		{name: "a look as large after", leave: func(directory string) {
 			noteCacheAfterTrim(directory, nearly, capBytes)
 			clearCacheFullNote(directory, nearly+1, capBytes)
-		}, now: now, want: "holds 56.0 GB of work"},
+		}, want: "holds 56.0 GB of work"},
 		{name: "a large look alone", leave: func(directory string) {
 			clearCacheFullNote(directory, capBytes, capBytes)
-		}, now: now},
-		{name: "too old", leave: func(directory string) {
-			noteCacheAfterTrim(directory, nearly, capBytes)
-		}, now: now.Add(cacheFullLifetime + time.Minute)},
+		}},
+		{name: "as old as it may be", leave: atTheLine, age: cacheFullLifetime, want: "holds 56.0 GB of work"},
+		{name: "too old", leave: atTheLine, age: cacheFullLifetime + time.Second},
 		{name: "not a number", leave: func(directory string) {
 			path := filepath.Join(directory, cacheFullNote)
 			if writeError := os.WriteFile(path, []byte("full\n"), 0o644); writeError != nil {
 				test.Error(writeError)
 			}
-		}, now: now},
+		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			directory := test.TempDir()
 			row.leave(directory)
-			said := cacheFullSaid(directory, false, row.now)
+			written := now.Add(-row.age)
+			if timesError := os.Chtimes(filepath.Join(directory, cacheFullNote), written, written); timesError != nil &&
+				!errors.Is(timesError, fs.ErrNotExist) {
+				test.Fatal(timesError)
+			}
+			said := cacheFullSaid(directory, false, now)
 			if (said == "") != (row.want == "") || !strings.Contains(said, row.want) {
 				test.Errorf("a run says %q, want it to hold %q", said, row.want)
 			}
