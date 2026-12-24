@@ -33,8 +33,7 @@ func (graph *Graph) OwnImports() *OwnImports {
 }
 
 // OutsideFiles is the program's own files that aren't among ProjectFiles: ones a project file imports that the tsconfig
-// doesn't name, or that another tsconfig holds. The type check reports on those of them that are ImportedFiles, and a
-// check that replays the types section asks no other.
+// doesn't name, or that another tsconfig holds. The type check reports on those of them that are ImportedFiles.
 func (graph *Graph) OutsideFiles() []*ast.SourceFile {
 	inProject := map[*ast.SourceFile]bool{}
 	for _, sourceFile := range graph.ProjectFiles() {
@@ -47,6 +46,34 @@ func (graph *Graph) OutsideFiles() []*ast.SourceFile {
 		}
 	}
 	return outside
+}
+
+// UncheckedFilesThatSee is each file that a whole check asks, that isn't among CheckedFiles, and that can see one of
+// files: an installed one or another project's, one that adds to a module of the project, and every one when all files
+// see one. No check that replays the types section asks them, and no phase reports their errors.
+func (graph *Graph) UncheckedFilesThatSee(files map[tspath.PathKey]bool) []*ast.SourceFile {
+	parts := graph.typeGraph()
+	isSeenByAll := false
+	for path := range files {
+		isSeenByAll = isSeenByAll || parts.shared[path]
+	}
+	sees := map[tspath.PathKey]bool{}
+	for _, path := range parts.seeing(files) {
+		sees[path] = true
+	}
+	isChecked := map[*ast.SourceFile]bool{}
+	for _, sourceFile := range graph.CheckedFiles() {
+		isChecked[sourceFile] = true
+	}
+	isSkippingDeclarations := graph.Program.Options().SkipLibCheck.IsTrue()
+	var unchecked []*ast.SourceFile
+	for _, sourceFile := range graph.Program.GetSourceFiles() {
+		if !isChecked[sourceFile] && !(isSkippingDeclarations && sourceFile.IsDeclarationFile) &&
+			(isSeenByAll || sees[sourceFile.PathKey()]) {
+			unchecked = append(unchecked, sourceFile)
+		}
+	}
+	return unchecked
 }
 
 // isOwn is whether sourceFile is neither an installed library's nor a bundled lib. The compiler counts a package linked

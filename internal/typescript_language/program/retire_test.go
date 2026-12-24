@@ -40,11 +40,11 @@ func TestARetiredGraphRecordsNothing(test *testing.T) {
 	live := build()
 	liveReuse := program.NewTypeDiagnosticsReuse(nil, key)
 	live.RecordFull(backgroundContext, liveReuse, live.AllDiagnosticParts(backgroundContext))
+	liveReuse.FinishGlobals(true)
 	recorded := liveReuse.Recorded()
 	if recorded == nil {
 		test.Fatal("control: a live graph's full check recorded nothing, so the retired case below proves nothing")
 	}
-	liveReuse.FinishGlobals(true)
 
 	retired := build()
 	retired.Retire()

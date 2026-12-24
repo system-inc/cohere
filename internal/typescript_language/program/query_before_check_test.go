@@ -114,8 +114,8 @@ func TestARuleQuestionThatRaisesAnErrorNeverReachesTheTypeVerdict(test *testing.
 	recording := build()
 	reuse := program.NewTypeDiagnosticsReuse(nil, key)
 	recording.RecordFull(backgroundContext, reuse, recording.AllDiagnosticParts(backgroundContext))
-	recorded := reuse.Recorded()
 	reuse.FinishGlobals(true)
+	recorded := reuse.Recorded()
 	if recorded == nil {
 		test.Fatal("control: nothing was recorded to replay")
 	}
