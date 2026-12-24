@@ -46,7 +46,19 @@ export const toolThree = 1;
 -- before/source/tools/ToolTwo.ts --
 export const toolTwo = 1;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","verbatimModuleSyntax":true,"isolatedModules":true},"include":["*.ts","source"],"references":[{"path":"./library"}]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "verbatimModuleSyntax": true,
+        "isolatedModules": true
+    },
+    "include": ["*.ts", "source"],
+    "references": [{ "path": "./library" }]
+}
 -- before/tsconfig.node.json --
 {
     "compilerOptions": {

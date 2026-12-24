@@ -3,6 +3,33 @@ The tsconfig turns on `noUncheckedIndexedAccess`, so `First.ts`, which nobody ed
 const numbers = [1, 2];
 export const first: number = numbers[0];
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force"},"include":["**/*.ts"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
 -- after/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","noUncheckedIndexedAccess":true},"include":["**/*.ts"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "noUncheckedIndexedAccess": true
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}

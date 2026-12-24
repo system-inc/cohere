@@ -4,6 +4,15 @@ import { missing } from './gone';
 
 export const used: unknown = missing;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts"]
+}
 -- after/gone.ts --
 export const missing = 1;

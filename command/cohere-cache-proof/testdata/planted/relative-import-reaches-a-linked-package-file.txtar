@@ -9,7 +9,17 @@ export const foo = 1;
 -- before/packages/kit/package.json --
 {"name":"kit","version":"1.0.0","type":"module","exports":{"./*":"./*"}}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","rewriteRelativeImportExtensions":true},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "rewriteRelativeImportExtensions": true
+    },
+    "include": ["*.ts"]
+}
 -- after/UnrelatedBirch.ts --
 import { foo } from './packages/kit/foo.ts';
 

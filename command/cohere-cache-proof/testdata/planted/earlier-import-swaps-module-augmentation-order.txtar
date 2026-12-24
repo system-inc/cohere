@@ -17,7 +17,16 @@ import './types/two';
 
 export const loaded = true;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts"]
+}
 -- before/types/one.ts --
 export {};
 declare module '../Box' {

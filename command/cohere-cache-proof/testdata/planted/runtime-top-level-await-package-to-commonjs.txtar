@@ -24,7 +24,17 @@ export const toolThree = 1;
 -- before/source/tools/ToolTwo.ts --
 export const toolTwo = 1;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true},"include":["*.ts","source"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "verbatimModuleSyntax": true
+    },
+    "include": ["*.ts", "source"]
+}
 -- before/tsconfig.node.json --
 {
     "compilerOptions": {

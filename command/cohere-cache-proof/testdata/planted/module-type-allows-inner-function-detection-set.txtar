@@ -15,6 +15,17 @@ if (Date.now() > 1) {
 -- before/package.json --
 {"type":"commonjs"}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","moduleDetection":"auto","allowJs":true},"include":["*.ts","*.js"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "moduleDetection": "auto",
+        "allowJs": true
+    },
+    "include": ["*.ts", "*.js"]
+}
 -- after/package.json --
 {"type":"module"}

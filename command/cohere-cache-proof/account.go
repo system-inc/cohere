@@ -198,7 +198,12 @@ func (total *account) add(summary jsonObject) bool {
 	cache, isObject := summary.object("cache")
 	if isObject {
 		total.FilesReplayed += cache.count("filesReplayed")
-		total.TypesReplayed += cache.count("typesReplayed")
+		types := cache.count("typesReplayed")
+		if string(cache["replayed"]) == "true" {
+			// A project answered whole checked no file and names no types: every one of its files' came with it.
+			types = summary.count("filesInScope")
+		}
+		total.TypesReplayed += types
 		if rules, isCounted := cache.object("projectWideRules"); isCounted {
 			total.RulesReplayed += rules.count("replayed")
 			total.RulesRanAgain += rules.count("ranAgain")

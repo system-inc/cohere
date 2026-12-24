@@ -24,7 +24,18 @@ module.exports.mike = mike;
 const zulu = (input) => /** @type {any} */ (input);
 module.exports.zulu = zulu;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","allowJs":true,"checkJs":true},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "allowJs": true,
+        "checkJs": true
+    },
+    "include": ["*.ts"]
+}
 -- after/Aardvark.ts --
 import { zulu } from './Zulu';
 
