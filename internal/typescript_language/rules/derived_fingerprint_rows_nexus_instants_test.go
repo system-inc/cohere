@@ -152,6 +152,19 @@ var nexusInstantFingerprintRows = []fingerprintRow{
 		"whether Instant has equals, which the message names",
 		"export const same = (left: Date, right: Date): boolean => left === right;\n",
 		"equals(): boolean"),
+	// The import resolves to the file on both sides of the edit, and only what the file exports differs.
+	{
+		rule: "nexus/correctness-no-date",
+		data: "whether the platform's Date's home makes a library's Date, which the message names",
+		files: map[string]string{
+			fingerprintRowInstant:                       fingerprintRowDeclaresBoth,
+			"libraries/nexus/source/time/NativeDate.ts": "export {};\n",
+		},
+		judged: "source/orders/Orders.ts",
+		source: fingerprintRowMakesDate,
+		edit: writing("libraries/nexus/source/time/NativeDate.ts",
+			"export declare function libraryDateFromInstant(instant: bigint): object;\n"),
+	},
 	instantTypesFingerprintRow("nexus/correctness-no-date", fingerprintRowDateShadowed,
 		map[string]string{"source/Globals.ts": fingerprintRowShadowing("Date")},
 		"export function stamp(at: Date): void {\n    void at;\n}\n", "source/Globals.ts", "export {};\n"),
