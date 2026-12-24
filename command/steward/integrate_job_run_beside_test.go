@@ -303,7 +303,7 @@ func TestAFillAndAProofStartNothingBeside(test *testing.T) {
 	environment := fixture.withSwiftTests(true, swiftTestsPassing)
 	merge := fixture.merged()
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-	proved := fixture.runJob([]string{"--task", fixtureTask}, append(
+	proved := fixture.runJob(nil, append(
 		fixture.judging(report.RunReasonPreview, merge),
 		append(environment, integrateJobCommitVariable+"="+candidate)...,
 	)...)

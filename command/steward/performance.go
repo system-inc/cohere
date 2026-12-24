@@ -26,7 +26,7 @@ import (
 // or Sun1, and what it measured is a record naming that Mac, the JSON performanceFile, read against the baseline,
 // main's last landed record. The record lives beside main, never in its tree (#6v8r4nn, Kirk's ruling): the integrate
 // job prints it on its last lines (landingLines), Loom keeps it by main's commit, and Loom hands the next job its
-// baseline in performanceBaselineVariable. Until #6v8r4nn it was spliced into the landing's tree as Performance.jsonc.
+// baseline in STEWARD_PREVIOUS_BASELINE. Until #6v8r4nn it was spliced into the landing's tree as Performance.jsonc.
 //
 // Rulings that keep it honest (@system_cohere, on #6wnsnq2):
 //
@@ -51,14 +51,6 @@ import (
 //
 // A tree with no command/cohere, every integrate job test's fixture, has no cohere to time, and lands saying so.
 // cohere's own tree always has it.
-
-// performanceBaselineVariable holds the baseline a measurement is read against, main's last landed record, as its JSON
-// bytes in base64's standard encoding, which Loom hands the integrate job, verify's older name beside the contract's
-// STEWARD_PREVIOUS_BASELINE. Unset or empty, with the contract's unset too, there is no baseline, and the note says
-// none was handed: Loom's series is seeded, so for the integrate job that means the hand-off broke, and `steward
-// measure`, which nothing hands one, compares with nothing. A value that doesn't read is said in the note and never
-// refuses.
-const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
 
 // performanceBox is the Mac `steward measure` claims and measures on: Shackler, who holds numbers of record (#rr818c8).
 // An integrate job measures on the box it runs on (integrateJobBox), which may be another, so what the two roads share
@@ -965,23 +957,18 @@ func performanceOthersCores(measurement performanceMeasurement) *float64 {
 	return &others
 }
 
-// measure runs the measurement a landing makes, alone, at the commit its arguments name (the worktree's head unless
-// one is given), and prints the record it would write with what each phase cost, landing nothing: for reading what the
-// measurement costs, and for proving a change to it on the real box before it gates a landing. It waits for Shackler
-// as a landing does, and reads its note against the baseline STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable
-// holds,
-// read as it starts (performanceBaselineSetting), as a landing does.
+// measure runs the measurement a landing makes, alone, at the commit its arguments name (the worktree's head unless one
+// is given), and prints the record it would write with what each phase cost, landing nothing: for reading what the
+// measurement costs, and for proving a change to it on the real box before it gates a landing. It waits for Shackler as
+// a landing does, and reads its note against the baseline STEWARD_PREVIOUS_BASELINE holds, read as it starts
+// (performanceBaselineSetting), as a landing does.
 func measure(arguments []string) int {
 	stewardSetting, stewardError := stewardBaseline(steward.FromProcess().Variables)
 	if stewardError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", stewardError)
 		return 2
 	}
-	baselineSetting, settingError := performanceBaselineSetting(stewardSetting)
-	if settingError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", settingError)
-		return 2
-	}
+	baselineSetting := performanceBaselineSetting(stewardSetting)
 	worktree, worktreeError := gitOutput("", "rev-parse", "--show-toplevel")
 	if worktreeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: measure runs inside a cohere worktree: %v\n", worktreeError)

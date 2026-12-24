@@ -127,7 +127,7 @@ func keptTreeSettled(test *testing.T, tree string) time.Time {
 func (fixture *keptTreeFixture) integrateJobDuringTests(merge string, during func(tree string)) integrateJobRan {
 	fixture.test.Helper()
 	fixture.reply("tests.wait", "")
-	job := exec.Command(fixture.wrapper, "verify", "--task", fixtureTask, "--message", "a module measured and gated")
+	job := exec.Command(fixture.wrapper, "verify", "--message", "a module measured and gated")
 	job.Dir = fixture.job
 	// Every variable the fixture hands is kept for the tests, as runJob keeps them (withTestsKept).
 	job.Env = withTestsKept(slices.Concat(fixture.environment, []string{integrateJobCommitVariable + "=" +

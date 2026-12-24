@@ -52,7 +52,7 @@ func TestAProofRefusesAMessageAShortChangeOrNone(test *testing.T) {
 			fixture := newIntegrateJobFixture(test)
 			merge := fixture.merged()
 			arguments, variables := row.handed(fixture, merge)
-			ran := fixture.runJob(append(arguments, "--task", fixtureTask), variables...)
+			ran := fixture.runJob(arguments, variables...)
 			if want := row.want(merge); ran.exit != 2 || !strings.Contains(ran.errors, want) {
 				test.Fatalf("a proof handed %s exited %d, want 2 saying %q:\n%s", row.name, ran.exit, want,
 					ran.errors)
@@ -74,7 +74,7 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 	merge := fixture.merged()
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 	ran := fixture.runJob(
-		[]string{"--task", fixtureTask},
+		nil,
 		append(fixture.judging(report.RunReasonPreview, merge), integrateJobCommitVariable+"="+candidate)...,
 	)
 	if ran.exit != 0 {
@@ -138,7 +138,7 @@ func TestAProofRefusesACommitOfOneParent(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 	fixture.historyHolds(candidate)
-	ran := fixture.runJob([]string{"--task", fixtureTask}, fixture.judging(report.RunReasonPreview, candidate)...)
+	ran := fixture.runJob(nil, fixture.judging(report.RunReasonPreview, candidate)...)
 	if want := "holds no merge " + candidate + " of two parents"; ran.exit != 1 || !strings.Contains(ran.errors, want) {
 		test.Errorf("a proof of one parent exited %d, want 1 saying %q:\n%s", ran.exit, want, ran.errors)
 	}

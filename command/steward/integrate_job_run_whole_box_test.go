@@ -174,7 +174,7 @@ func TestALandAndAFillNeverWaitOnAFullPool(test *testing.T) {
 		{name: "a proof", run: func(fixture *integrateJobFixture) integrateJobRan {
 			merge := fixture.merged()
 			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-			return fixture.runJob([]string{"--task", fixtureTask}, append(fixture.judging(report.RunReasonPreview,
+			return fixture.runJob(nil, append(fixture.judging(report.RunReasonPreview,
 				merge), integrateJobCommitVariable+"="+candidate)...)
 		}},
 	} {

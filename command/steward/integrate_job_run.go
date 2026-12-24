@@ -55,7 +55,7 @@ import (
 //     number, so it pays nothing for one (Kirk's ruling on #1j7qd09, after #519 and #535 each spent about two minutes
 //     measuring and then went red in their tests). Its record is printed on the job's last lines, where Loom reads it
 //     and keeps it by main's commit, and its baseline is main's last landed record, which Loom hands it in
-//     STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting).
+//     STEWARD_PREVIOUS_BASELINE (#6v8r4nn, performanceBaselineSetting).
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -93,15 +93,6 @@ const integrateJobGitVariable = "COHERE_DEV_INTEGRATE_JOB_GIT"
 // integrateJobMachineVariable names a command run in place of each of the integrate job's reads of its machine
 // (readReportMachine), for a test: it is handed the command and its arguments. Unset, each command runs itself.
 const integrateJobMachineVariable = "COHERE_DEV_INTEGRATE_JOB_MACHINE"
-
-// integrateJobHistoryVariable names the directory Loom's runner copies the job's history into before the job runs,
-// root's and read-only to the job (#tbtmxpd, Machines' layout): cohere.git, a bare repository at the merge, shallow at
-// main, holding the merge, the commits it brings, its tree and its first parent's commit; and beside it TypeScript.git,
-// only when the merge moves the TypeScript pin, holding the moved pin. A pin that didn't move is the one copied into
-// the job's own tree's TypeScript (copiedTypeScriptObjects). The history is copied before the job starts, so a merge it
-// lacks is refused at once, never waited for. STEWARD_GIT_REPOSITORY names its cohere.git itself, the repository the
-// library reads, and TypeScript.git is read beside it.
-const integrateJobHistoryVariable = "LOOM_JOB_HISTORY"
 
 // integrateJobMacMirrors are our mirrors, whose objects the integrate job's own borrow after the history's,
 // for TypeScript pins root copies there at a job's start (#qt2bbyx, road (ii)). The merge is never read from them, nor
@@ -196,15 +187,15 @@ type integrateJobOptions struct {
 // --preflight-only takes.
 var (
 	integrateJobValues  = []string{"task", "message", "pull-request-head", "title", "onto", "pull-request"}
-	preflightOnlyValues = []string{"pull-request-head", "title", "onto", "pull-request"}
+	preflightOnlyValues = []string{"pull-request-head", "title", "onto", "pull-request", "task"}
 )
 
-// parseIntegrateJobOptions reads `--task <id>` and `--message <what it integrates>`, each also as `--name=value`,
-// beside what inputs, the runner's variables, say the run judges (takeStewardInputs): an Integrate's merge, a Preview's
-// test merge, or a Warm's or a Local run's own commit. Or it reads `--preflight-only` with `--pull-request-head <sha>`,
-// `--task <id>` and `--title <the pull request's title>` required and `--onto <sha>` and `--pull-request <number>`
-// free, taking no message, since it makes the merge and reads what landed from the title. --preflight-only reads none
-// of the runner's variables: a person runs it on their own machine, and it runs no steward library to hand them to.
+// parseIntegrateJobOptions reads `--message <what it integrates>`, also as `--message=<value>`, beside what inputs, the
+// runner's variables, say the run judges (takeStewardInputs): an Integrate's merge, a Preview's test merge, or a Warm's
+// or a Local run's own commit. Or it reads `--preflight-only` with `--pull-request-head <sha>`, `--task <id>` and
+// `--title <the pull request's title>` required and `--onto <sha>` and `--pull-request <number>` free, taking no
+// message, since it makes the merge and reads what landed from the title. --preflight-only reads none of the runner's
+// variables: a person runs it on their own machine, and it runs no steward library to hand them to.
 func parseIntegrateJobOptions(arguments []string, inputs stewardInputs) (integrateJobOptions, error) {
 	options := integrateJobOptions{}
 	named := map[string]bool{}
@@ -228,9 +219,9 @@ func parseIntegrateJobOptions(arguments []string, inputs stewardInputs) (integra
 					"STEWARD_BASE_COMMIT"
 			}
 			return integrateJobOptions{}, fmt.Errorf(
-				"verify takes --task <id>, --message <what it integrates>, and --preflight-only with "+
-					"--pull-request-head <sha>, --title <the pull request's title>, --onto <sha> and --pull-request "+
-					"<number>, and %q is none of them%s",
+				"verify takes --message <what it integrates>, and --preflight-only with --pull-request-head <sha>, "+
+					"--task <id>, --title <the pull request's title>, --onto <sha> and --pull-request <number>, and "+
+					"%q is none of them%s",
 				arguments[index], retired,
 			)
 		}
@@ -274,7 +265,12 @@ func parseIntegrateJobOptions(arguments []string, inputs stewardInputs) (integra
 	}
 	for _, name := range preflightOnlyValues {
 		if named[name] {
-			return integrateJobOptions{}, fmt.Errorf("verify takes --%s only with --preflight-only", name)
+			// The runner says the task beside what else it says of the run, so a flag that once did is told where.
+			said := ""
+			if name == "task" {
+				said = ": the task a run finishes, the runner says in " + steward.VariableTask
+			}
+			return integrateJobOptions{}, fmt.Errorf("verify takes --%s only with --preflight-only%s", name, said)
 		}
 	}
 	options, takeError := takeStewardInputs(options, inputs)
@@ -289,7 +285,7 @@ func parseIntegrateJobOptions(arguments []string, inputs stewardInputs) (integra
 	// task; each runner's run names one where it has one (STEWARD_TASK), and a person's Local run needs none.
 	if options.RunReason == report.RunReasonIntegrate && options.Task == "" {
 		return integrateJobOptions{}, fmt.Errorf("%s is Integrate, and verify needs the task it finishes, as "+
-			"STEWARD_TASK or --task <id>", steward.VariableRunReason)
+			"%s", steward.VariableRunReason, steward.VariableTask)
 	}
 	return options, nil
 }
@@ -321,10 +317,14 @@ type integrateJobRun struct {
 	// testsThroughLibrary runs the Tests step's go tests through the library (testsOnLibrary) in place of the gate's
 	// script, as testsThroughLibraryVariable asks, read as the job starts (takeTestsThroughLibrary).
 	testsThroughLibrary bool
-	// historyRepository is the bare repository of the job's history Loom's runner copied, STEWARD_GIT_REPOSITORY or
-	// integrateJobHistoryVariable's cohere.git, with TypeScript.git beside it when the merge moves the pin, directory
-	// the job's own working directory, holding the TypeScript copied into its tree, and scratch the integrate job's
-	// own: its mirrors, borrowing the history, of which repository is cohere's, and tree, the merge's tree copied.
+	// historyRepository is the job's history, STEWARD_GIT_REPOSITORY, the cohere.git Loom's runner copies before the
+	// job runs, root's and read-only to it (#tbtmxpd, Machines' layout): a bare repository at the merge, shallow at
+	// main, holding the merge, the commits it brings, its tree and its first parent's commit. TypeScript.git lies
+	// beside it only when the merge moves the TypeScript pin, holding the moved pin; a pin that didn't move is the one
+	// copied into the job's own tree (copiedTypeScriptObjects). It is copied before the job starts, so a merge it lacks
+	// is refused at once, never waited for. directory is the job's own working directory, holding the TypeScript copied
+	// into its tree, and scratch the integrate job's own: its mirrors, borrowing the history, of which repository is
+	// cohere's, and tree, the merge's tree copied.
 	historyRepository string
 	directory         string
 	scratch           string
@@ -370,9 +370,8 @@ type integrateJobRun struct {
 	passedSkips *gateSkips
 	// steward is the folder runnerStewardCacheVariable names, empty when the runner declares none.
 	steward string
-	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_PREVIOUS_BASELINE or
-	// performanceBaselineVariable (performanceBaselineSetting), read as the job starts and empty when neither holds
-	// one.
+	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_PREVIOUS_BASELINE
+	// (performanceBaselineSetting), read as the job starts and empty when it holds none.
 	baseline string
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
@@ -512,10 +511,10 @@ func withoutReportFlag(arguments []string) ([]string, bool) {
 }
 
 // startIntegrateJob makes the integrate job of options, before any of its steps runs: its git found and first on its
-// path, its history and baseline read from inputs, the runner's variables, and verify's own older names (oneValue),
-// STEWARD_CACHE held to the cache its tests read (stewardCacheRefusal), its working directory, commit, home, module
-// settings and scratch read and checked, its machine read begun beside the steps, and the disk said before. It returns
-// the job, or nil and the exit code of why it can't start, having said why.
+// path, its history and baseline read from inputs, the runner's variables, STEWARD_CACHE_DIRECTORY held to the cache
+// its tests read (stewardCacheRefusal), its working directory, commit, home, module settings and scratch read and
+// checked, its machine read begun beside the steps, and the disk said before. It returns the job, or nil and the exit
+// code of why it can't start, having said why.
 func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*integrateJobRun, int) {
 	// The git is found before anything runs one, and its directory goes first on the job's own path, so every git it
 	// starts, its own, its packages' and its children's, is that one, and the account's path is otherwise as it was.
@@ -551,51 +550,26 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 			return nil, 2
 		}
 	}
-	baseline, baselineError := performanceBaselineSetting(inputs.baseline)
-	if baselineError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", baselineError)
-		return nil, 2
-	}
-	job.baseline = baseline
+	job.baseline = performanceBaselineSetting(inputs.baseline)
 	if job.steward != "" {
 		job.say("kept folders in the runner's steward folder, %s, out of go's cache folder", job.steward)
 	}
 	// The history is refused before anything is copied: with none, the job has nothing to judge, and its mirrors
-	// borrow it by its whole path. STEWARD_GIT_REPOSITORY names the repository itself, as the library's FirstParent
-	// reads it, and integrateJobHistoryVariable the directory holding it as cohere.git, so the two are one value when
-	// the first is the second's cohere.git. A Local run handed neither, a person's, reads the checkout's own: its git's
-	// common directory, which holds the objects of every worktree of the repository.
-	olderHistory := strings.TrimSpace(os.Getenv(integrateJobHistoryVariable))
-	if inputs.gitRepository == nil && olderHistory == "" && options.RunReason == report.RunReasonLocal {
+	// borrow it by its whole path. A Local run handed none, a person's, reads the checkout's own: its git's common
+	// directory, which holds the objects of every worktree of the repository.
+	if inputs.gitRepository == nil && options.RunReason == report.RunReasonLocal {
 		// Ignored: a working directory with no git has no common directory, which the refusal below says.
 		common, _ := gitOutput("", "rev-parse", "--path-format=absolute", "--git-common-dir")
 		if common != "" {
 			inputs.gitRepository = &common
 		}
 	}
-	if inputs.gitRepository == nil && olderHistory == "" {
+	if inputs.gitRepository == nil {
 		fmt.Fprintf(streams.Errors, "steward: verify reads what it judges from the history Loom's runner copies "+
-			"for the job, and %s is unset, and %s is unset, so nothing is copied\n", steward.VariableGitRepository,
-			integrateJobHistoryVariable)
+			"for the job, and %s is unset, so nothing is copied\n", steward.VariableGitRepository)
 		return nil, 1
 	}
-	olderRepository := ""
-	if olderHistory != "" {
-		if information, statError := os.Stat(filepath.Join(olderHistory, "cohere.git", "objects")); !filepath.IsAbs(
-			olderHistory) || statError != nil || !information.IsDir() {
-			fmt.Fprintf(streams.Errors, "steward: %s=%q is no directory's whole path holding cohere.git, so "+
-				"verify has no history to read its merge from, and nothing is copied\n", integrateJobHistoryVariable,
-				olderHistory)
-			return nil, 1
-		}
-		olderRepository = filepath.Join(olderHistory, "cohere.git")
-	}
-	repository, historyError := onePath(steward.VariableGitRepository, inputs.gitRepository,
-		integrateJobHistoryVariable+"'s cohere.git", olderRepository)
-	if historyError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", historyError)
-		return nil, 2
-	}
+	repository := *inputs.gitRepository
 	// The job's mirrors borrow the history's objects by their directory, so the repository is a bare one, as Loom's
 	// runner copies it, and not a checkout's.
 	if information, statError := os.Stat(filepath.Join(repository, "objects")); statError != nil ||

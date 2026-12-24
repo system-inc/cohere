@@ -179,8 +179,7 @@ func performanceBaselineUnusable(current performanceFile, baseline performanceBa
 	previous := baseline.record
 	switch {
 	case !baseline.found:
-		return "no baseline was handed (" + steward.VariablePreviousBaseline + " and " + performanceBaselineVariable +
-			" unset), so nothing is compared"
+		return "no baseline was handed (" + steward.VariablePreviousBaseline + " unset), so nothing is compared"
 	case baseline.unread != "":
 		return "the baseline record didn't read (" + baseline.unread + "), so nothing is compared"
 	case current.Checks == nil:

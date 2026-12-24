@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	measuresettings "github.com/system-inc/cohere/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // performanceFixture is `steward measure` run in a worktree that holds no repository: git answers from a recorded
@@ -145,7 +146,7 @@ const performanceCleanSummary = `{"kind":"summary","schemaVersion":1,"label":"."
 const performanceMainBinary = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
 // noBaselineNote is the note of a measurement handed no baseline.
-const noBaselineNote = "no baseline was handed (STEWARD_PREVIOUS_BASELINE and COHERE_PERFORMANCE_BASELINE unset), " +
+const noBaselineNote = "no baseline was handed (STEWARD_PREVIOUS_BASELINE unset), " +
 	"so nothing is compared"
 
 // performanceFixtureBinary is the digest the stand-in Shackler says her binary has.
@@ -273,14 +274,14 @@ func copiedRecord(record performanceFile) performanceFile {
 	return record
 }
 
-// baselineSetting is performanceBaselineVariable holding record, as Loom hands it: its JSON in base64.
+// baselineSetting is STEWARD_PREVIOUS_BASELINE holding record, as Loom hands it: its JSON in base64.
 func baselineSetting(test *testing.T, record performanceFile) string {
 	test.Helper()
 	contents, renderError := renderPerformance(record)
 	if renderError != nil {
 		test.Fatal(renderError)
 	}
-	return performanceBaselineVariable + "=" + base64.StdEncoding.EncodeToString(contents)
+	return steward.VariablePreviousBaseline + "=" + base64.StdEncoding.EncodeToString(contents)
 }
 
 // sameBinaryPerformance is a previous record with its binary the one the stand-in Shackler says she built, as main's
@@ -386,7 +387,7 @@ func plantRecordFile(fixture *repositoryFixture) string {
 }
 
 // A measurement (#6wnsnq2): the push puts the commit in Loom's feed, Shackler's gap runs the script on it, and its note
-// reads against the baseline performanceBaselineVariable holds: none says none was handed, the same instructions read
+// reads against the baseline STEWARD_PREVIOUS_BASELINE holds: none says none was handed, the same instructions read
 // level however far apart the seconds are, fewer read faster, another machine is a line of its own, never compared, and
 // a record with no checked counts says so and compares nothing. The record says the note, and what each phase cost is
 // said beside it.
@@ -509,13 +510,13 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 }
 
 // A measurement's fixture never reads the baseline of the process that runs the tests (#6v8r4nn): the integrate job
-// that runs them is handed main's real record in performanceBaselineVariable, and outsideThePool strips it, so a
+// that runs them is handed main's real record in STEWARD_PREVIOUS_BASELINE, and outsideThePool strips it, so a
 // measurement handed none says none was handed.
 // Not parallel: it sets the variable in this process with test.Setenv, which the fixture's environment starts from.
 func TestAMeasurementNeverReadsTheTestsOwnBaseline(test *testing.T) {
-	test.Setenv(performanceBaselineVariable, strings.TrimPrefix(baselineSetting(test, previousPerformance(test,
+	test.Setenv(steward.VariablePreviousBaseline, strings.TrimPrefix(baselineSetting(test, previousPerformance(test,
 		performancePreviousCommit, performanceBox, performanceSpreadOf(9850, 9600, 10000),
-		performanceSpreadOf(39000, 38000, 40000))), performanceBaselineVariable+"="))
+		performanceSpreadOf(39000, 38000, 40000))), steward.VariablePreviousBaseline+"="))
 	fixture := newPerformanceFixture(test, true)
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
 		shacklerSays([]int64{9900, 9700, 9800}))
