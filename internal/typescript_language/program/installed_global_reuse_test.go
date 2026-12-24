@@ -13,10 +13,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 )
 
-// An installed package's global is one while some file of the program imports the package, and nexus's prefix and
-// initialism rules say of a type's name whether the plain one is a global's. So Other.ts taking or dropping that import
-// changes what they say of Subject.ts, which imports nothing and doesn't move, and a run on the kept cache says what a
-// run without one does.
+// An installed package's global is one while some file of the program imports the package, and nexus's prefix,
+// initialism and suffix rules say of a type's name whether the plain one is a global's. So Other.ts taking or dropping
+// that import changes what they say of Subject.ts, which imports nothing and doesn't move, and a run on the kept cache
+// says what a run without one does.
 func TestAnInstalledPackagesGlobalReachesKeptFindings(test *testing.T) {
 	test.Parallel()
 
@@ -31,6 +31,8 @@ func TestAnInstalledPackagesGlobalReachesKeptFindings(test *testing.T) {
 			"export class IEditorTool {}\n"},
 		{rule_testing.EntryOf(test, nexus.ConsistencyNoUppercaseInitialism), "JsonPanel",
 			"export interface IJSONPanel { id: string }\n"},
+		{rule_testing.EntryOf(test, nexus.ConsistencyRequireTypeSuffix), "EditorTool",
+			"export class EditorToolImplementation {}\n"},
 	} {
 		for _, edit := range []struct{ name, before, after string }{
 			{"the import taken out", importing, alone},
