@@ -67,23 +67,23 @@ func Build(scratch string, registeredNames []string) (map[string][]byte, []Repor
 	reports := make([]Report, 0, len(Libraries))
 	for _, library := range Libraries {
 		resolutions := make([]chainResolution, 0, len(library.Consumers))
-		for _, consumer := range library.Consumers {
-			configuration, loaded := chains[consumer.Chain.Name]
+		for _, chain := range library.Consumers {
+			configuration, loaded := chains[chain.Name]
 			if !loaded {
 				var loadChainError error
-				configuration, loadChainError = loadChain(scratch, consumer.Chain, registeredNames)
+				configuration, loadChainError = loadChain(scratch, chain, registeredNames)
 				if loadChainError != nil {
 					return nil, nil, loadChainError
 				}
-				chains[consumer.Chain.Name] = configuration
+				chains[chain.Name] = configuration
 			}
 			resolved := configuration.Resolve(filepath.Join(scratch, filepath.FromSlash(library.RepresentativeFile)))
 			if resolved.Ignored {
 				return nil, nil, fmt.Errorf("library_sets: %s ignores %s, the file %s is judged by",
-					consumer.Chain.Name, library.RepresentativeFile, library.Name)
+					chain.Name, library.RepresentativeFile, library.Name)
 			}
 			resolutions = append(resolutions, chainResolution{
-				chain:         consumer.Chain,
+				chain:         chain,
 				configuration: configuration,
 				resolved:      resolved,
 			})

@@ -86,13 +86,13 @@ func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 	for _, library := range Libraries {
 		file := filepath.Join(scratch, filepath.FromSlash(library.RepresentativeFile))
 		resolutions := make([]chainResolution, 0, len(library.Consumers))
-		for _, consumer := range library.Consumers {
-			configuration, loadError := loadChain(scratch, consumer.Chain, names)
+		for _, chain := range library.Consumers {
+			configuration, loadError := loadChain(scratch, chain, names)
 			if loadError != nil {
 				test.Fatal(loadError)
 			}
 			resolutions = append(resolutions, chainResolution{
-				chain:         consumer.Chain,
+				chain:         chain,
 				configuration: configuration,
 				resolved:      configuration.Resolve(file),
 			})
