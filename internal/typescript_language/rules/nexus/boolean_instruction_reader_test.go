@@ -214,7 +214,7 @@ func runInstructionCases(test *testing.T, cases []instructionCase) {
 
 // instructionJob is an entity holding an instruction beside state, and the types its rows are read as.
 const instructionJob = `const JobEntitySchema = Schema.entity('Job', {
-    notifyUser: Schema.boolean().instruction().default(true),
+    bearerSession: Schema.boolean().instruction().default(true),
     holdSend: Schema.boolean().optional().instruction().nullable(),
     isDone: Schema.boolean(),
 });
@@ -388,17 +388,18 @@ func TestConsistencyRequireBooleanNameLeavesAKeyToItsMarkedField(test *testing.T
 	runInstructionCases(test, []instructionCase{
 		{
 			name: "a literal of an entity's output, its input, a Pick and a Partial",
-			source: instructionJob + `export const job: JobType = { notifyUser: true, holdSend: null, isDone: false };
-export const given: JobInputType = { notifyUser: true, isDone: false };
-export const picked: Pick<JobType, 'notifyUser'> = { notifyUser: true };
-export const part: Partial<JobType> = { notifyUser: true };`,
+			source: instructionJob + `export const job: JobType = {
+    bearerSession: true, holdSend: null, isDone: false };
+export const given: JobInputType = { bearerSession: true, isDone: false };
+export const picked: Pick<JobType, 'bearerSession'> = { bearerSession: true };
+export const part: Partial<JobType> = { bearerSession: true };`,
 			want: []string{},
 		},
 		{
 			name: "a key under unknown has no field",
-			source: instructionJob + `export const body: unknown = { notifyUser: true };
-export const job = { notifyUser: true } satisfies Partial<JobType>;`,
-			want: []string{"stateQuestion notifyUser"},
+			source: instructionJob + `export const body: unknown = { bearerSession: true };
+export const job = { bearerSession: true } satisfies Partial<JobType>;`,
+			want: []string{"stateQuestion bearerSession"},
 		},
 	})
 }
@@ -411,11 +412,11 @@ func TestConsistencyRequireBooleanNameFollowsAMemberTypedFromAMarkedField(test *
 		{
 			name: "a getter, a private field and a parameter property, by the field's name and by their own",
 			source: instructionJob + `export class JobRun {
-    #notify: JobType['notifyUser'];
+    #notify: JobType['bearerSession'];
     constructor(private readonly isHeld: JobType['holdSend'], notify: boolean) { this.#notify = notify; }
-    get notifyUser(): JobType['notifyUser'] { return this.#notify; }
-    get tellUser(): JobType['notifyUser'] | undefined { return this.isHeld ?? undefined; }
-    get isTold(): JobType['notifyUser'] { return this.#notify; }
+    get bearerSession(): JobType['bearerSession'] { return this.#notify; }
+    get userTold(): JobType['bearerSession'] | undefined { return this.isHeld ?? undefined; }
+    get isTold(): JobType['bearerSession'] { return this.#notify; }
 }`,
 			want: []string{"instructionPlain isHeld", "instructionPlain isTold"},
 		},
@@ -423,23 +424,23 @@ func TestConsistencyRequireBooleanNameFollowsAMemberTypedFromAMarkedField(test *
 			name: "one typed as a bare boolean is state",
 			source: instructionJob + `export class JobRun {
     constructor(readonly job: JobType) {}
-    get notifyUser(): boolean { return this.job.notifyUser; }
+    get bearerSession(): boolean { return this.job.bearerSession; }
 }`,
-			want: []string{"stateQuestion notifyUser"},
+			want: []string{"stateQuestion bearerSession"},
 		},
 		{
 			name: "an alias of the field's type, and the type of the field's own schema",
 			source: `import { BillingFields, pauseSchema } from './BillingFields';
-` + instructionJob + `type NotifyUserType = JobType['notifyUser'];
-type NoticeType = NotifyUserType | null;
+` + instructionJob + `type BearerSessionType = JobType['bearerSession'];
+type NoticeType = BearerSessionType | null;
 export interface RunInterface {
-    notifyUser: NotifyUserType;
-    readonly tellUser?: NoticeType;
+    bearerSession: BearerSessionType;
+    readonly userTold?: NoticeType;
     isTold: NoticeType;
     pause: SchemaOutputType<typeof BillingFields.pause>;
     hold: SchemaOutputType<typeof pauseSchema>;
     isHeld: SchemaOutputType<typeof pauseSchema>;
-    isNoted: SchemaOutputType<typeof JobEntitySchema.fields.notifyUser>;
+    isNoted: SchemaOutputType<typeof JobEntitySchema.fields.bearerSession>;
 }`,
 			want: []string{"instructionPlain isTold", "instructionPlain isHeld", "instructionPlain isNoted"},
 		},
@@ -448,7 +449,7 @@ export interface RunInterface {
 			source: instructionJob + `type HeldType = NonNullable<JobType['holdSend']>;
 export interface RunInterface {
     holdSend: NonNullable<JobType['holdSend']>;
-    pauseSend: NonNullable<JobType['holdSend']>;
+    autoDispose: NonNullable<JobType['holdSend']>;
     isHeld: NonNullable<JobType['holdSend']>;
     isPaused: HeldType;
 }`,
@@ -458,10 +459,10 @@ export interface RunInterface {
 			name: "a NonNullable of our own around the field's type is state",
 			source: instructionJob + `type NonNullable<Value> = Value & {};
 export interface RunInterface {
-    pauseSend: NonNullable<JobType['notifyUser']>;
-    isHeld: NonNullable<JobType['notifyUser']>;
+    autoDispose: NonNullable<JobType['bearerSession']>;
+    isHeld: NonNullable<JobType['bearerSession']>;
 }`,
-			want: []string{"stateQuestion pauseSend"},
+			want: []string{"stateQuestion autoDispose"},
 		},
 		{
 			name: "the output of a schema's type, and aliases that name each other, reach no field",
@@ -473,8 +474,8 @@ export interface RunInterface { isHeld: SchemaOutputType<BooleanSchema>; isLost:
 		},
 		{
 			name: "a member typed from a member typed from the field",
-			source: instructionJob + `interface NoticeInterface { notifyUser: JobType['notifyUser'] }
-export interface RunInterface { tellUser: NoticeInterface['notifyUser']; isTold: NoticeInterface['notifyUser'] }`,
+			source: instructionJob + `interface NoticeInterface { bearerSession: JobType['bearerSession'] }
+export interface RunInterface { userTold: NoticeInterface['bearerSession']; isTold: NoticeInterface['bearerSession'] }`,
 			want: []string{"instructionPlain isTold"},
 		},
 		{
@@ -552,29 +553,31 @@ export interface RunInterface { isHeld: HeldType['heldNotifyUser'] }`,
 // the mark, the remedy for a field that says what to do.
 func TestConsistencyRequireBooleanNameNamesTheMarkForAnUnmarkedField(test *testing.T) {
 	test.Parallel()
-	source := `const JobEntitySchema = Schema.entity('Job', { notifyUser: Schema.boolean(), isDone: Schema.boolean() });
+	source := `const JobEntitySchema = Schema.entity('Job', {
+    bearerSession: Schema.boolean(), isDone: Schema.boolean() });
 type JobType = SchemaOutputType<typeof JobEntitySchema>;
-type NotifyUserType = JobType['notifyUser'];
-export interface RunInterface { tellUser: JobType['notifyUser']; notifyUser: NotifyUserType; done: boolean }`
+type BearerSessionType = JobType['bearerSession'];
+export interface RunInterface { userTold: JobType['bearerSession']; bearerSession: BearerSessionType; done: boolean }`
 	runInstructionCases(test, []instructionCase{
 		{
 			name:   "by reference and by an alias, a bare boolean beside them",
 			source: source,
 			want: []string{
-				"fieldQuestion notifyUser", "fieldQuestion tellUser", "fieldQuestion notifyUser", "stateQuestion done",
+				"fieldQuestion bearerSession", "fieldQuestion userTold", "fieldQuestion bearerSession",
+				"stateQuestion done",
 			},
 		},
 		{
 			name: "a field's key and a member written in brackets",
 			source: `const JobEntitySchema = Schema.entity('Job', {
-    notifyUser: Schema.boolean(),
+    bearerSession: Schema.boolean(),
     pause: Schema.boolean().instruction(),
 });
 type JobType = SchemaOutputType<typeof JobEntitySchema>;
 export const BillingFields = { ['isHeld']: Schema.boolean().instruction(), ['hold']: Schema.boolean().instruction() };
-export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused']: JobType['pause'] }`,
+export interface RunInterface { ['userTold']: JobType['bearerSession']; ['isPaused']: JobType['pause'] }`,
 			want: []string{
-				"fieldQuestion notifyUser", "instructionPlain 'isHeld'", "fieldQuestion 'tellUser'",
+				"fieldQuestion bearerSession", "instructionPlain 'isHeld'", "fieldQuestion 'userTold'",
 				"instructionPlain 'isPaused'",
 			},
 		},
@@ -593,11 +596,11 @@ export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused'
     enabled: Schema.boolean(),
     actionSucceeded: Schema.boolean(),
     show: Schema.boolean(),
-    rebillNow: Schema.boolean(),
+    singleton: Schema.boolean(),
 };`,
 			want: []string{
 				"fieldQuestion enabled", "fieldQuestion actionSucceeded", "fieldQuestion show",
-				"fieldQuestion rebillNow",
+				"fieldQuestion singleton",
 			},
 		},
 		{
@@ -636,9 +639,10 @@ export interface FormInterface { pauseRefused: RefusedType['pause'] }`,
 // field is an option, and no message names a method the program lacks.
 func TestConsistencyRequireBooleanNameReadsNoMarkWithoutNexusMethod(test *testing.T) {
 	test.Parallel()
-	source := `const JobEntitySchema = Schema.entity('Job', { notifyUser: Schema.boolean(), isDone: Schema.boolean() });
+	source := `const JobEntitySchema = Schema.entity('Job', {
+    bearerSession: Schema.boolean(), isDone: Schema.boolean() });
 type JobType = SchemaOutputType<typeof JobEntitySchema>;
-export interface RunInterface { tellUser: JobType['notifyUser']; isTold: JobType['notifyUser'] }`
+export interface RunInterface { userTold: JobType['bearerSession']; isTold: JobType['bearerSession'] }`
 	test.Run("an older Nexus", func(test *testing.T) {
 		test.Parallel()
 		older := strings.Replace(instructionBoolean,
@@ -648,7 +652,7 @@ export interface RunInterface { tellUser: JobType['notifyUser']; isTold: JobType
 		}
 		files := instructionFixture(older, source)
 		delete(files, "BillingFields.ts")
-		expectInstructionReports(test, files, []string{"stateQuestion notifyUser", "stateQuestion tellUser"})
+		expectInstructionReports(test, files, []string{"stateQuestion bearerSession", "stateQuestion userTold"})
 	})
 	test.Run("a schema class of the project's own", func(test *testing.T) {
 		test.Parallel()
