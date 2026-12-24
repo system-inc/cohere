@@ -24,10 +24,11 @@ Every number below is a share of the size, so nothing depends on how big it is:
 
 An edit is the whole text of each file it changes (Edit.Files), and only the two edits of one file touch the same one.
 So any set of edits with one of each such pair is a state of the project too, and type-checks. A series of commits is a
-series of such sets, and one commit may hold several edits in files that don't import each other. An edit names the
-findings it brings (Edit.Finds) and the ones it takes away (Edit.Clears), each in a file it doesn't change, so a caller
-can tell a stale answer from a fresh one. Each of those files imports the edited one through another, so a cache that
-misses an edit no import leads to isn't caught here.
+series of such sets, and one commit may hold several edits in files that don't import each other. Series makes such a
+history, with files whose fixes wait, and WriteRepository writes it as a git repository. An edit names the findings it
+brings (Edit.Finds) and the ones it takes away (Edit.Clears), each in a file it doesn't change, so a caller can tell a
+stale answer from a fresh one. Each of those files imports the edited one through another, so a cache that misses an
+edit no import leads to isn't caught here.
 */
 package generated_project
 
