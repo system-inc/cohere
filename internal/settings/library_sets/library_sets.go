@@ -26,86 +26,33 @@ var baseChain = ConsumerChain{
 	Extends: []string{"cohere:react", "cohere:system-inc/base"},
 }
 
-// Mapping is one repository whose tsconfig maps a library into its tree, and the file that maps it, from the
-// repository's root.
-type Mapping struct {
-	Repository string
-	File       string
-}
-
-// Consumer is one chain that judges a library's code, and every repository that judges it through that chain.
-type Consumer struct {
-	Chain    ConsumerChain
-	Mappings []Mapping
-}
-
 // Libraries are the library sets, in the order they are written.
 var Libraries = []Library{
 	{
 		SetFile:            "system-inc/nexus.json",
 		Name:               "Nexus",
 		RepresentativeFile: "source/capabilities/Capability.ts",
-		Consumers: []Consumer{
-			{Chain: structureChain, Mappings: []Mapping{
-				// "@nexus/*": ["../../libraries/structure/libraries/nexus/*"]
-				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
-				// The same line, in the Structure ahra vendors.
-				{Repository: "ahra", File: "libraries/structure/TypeScript.jsonc"},
-				// "@nexus/*": ["./libraries/structure/libraries/nexus/*"]
-				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
-			}},
-			{Chain: baseChain, Mappings: []Mapping{
-				// "@nexus/*": ["../../libraries/base/libraries/nexus/*"]
-				{Repository: "api-phi-health", File: "libraries/base/TypeScript.jsonc"},
-			}},
-		},
+		Consumers:          []ConsumerChain{structureChain, baseChain},
 	},
 	{
 		SetFile:            "system-inc/nexus-project.json",
 		Name:               "Phi's nexus-project",
 		RepresentativeFile: "source/PhiIdentity.ts",
-		Consumers: []Consumer{
-			// ahra vendors no nexus-project, so it is no consumer of this one.
-			{Chain: structureChain, Mappings: []Mapping{
-				// "@nexus-project/*": ["../../libraries/nexus-project/*"]
-				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
-				// "@nexus-project/*": ["./libraries/nexus-project/*"]
-				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
-			}},
-			{Chain: baseChain, Mappings: []Mapping{
-				// "@nexus-project/*": ["../../libraries/nexus-project/*"]
-				{Repository: "api-phi-health", File: "libraries/base/TypeScript.jsonc"},
-			}},
-		},
+		Consumers:          []ConsumerChain{structureChain, baseChain},
 	},
 	{
 		SetFile:            "system-inc/base-library.json",
 		Name:               "Base",
 		RepresentativeFile: "source/foundation/module/BaseModule.ts",
-		// api-phi-health's libraries/base/Cohere.ts, which says Base's departures and the folders the time redo has
-		// cleared (#c8hbhd2).
+		Consumers:          []ConsumerChain{baseChain},
+		// Base's own file says its departures and the folders the time redo has cleared (#c8hbhd2).
 		OwnSettingsFile: "Cohere.ts",
-		Consumers: []Consumer{
-			{Chain: baseChain, Mappings: []Mapping{
-				// "@base/*": ["../../libraries/base/*"]
-				{Repository: "api-phi-health", File: "libraries/base/TypeScript.jsonc"},
-			}},
-		},
 	},
 	{
 		SetFile:            "system-inc/structure-library.json",
 		Name:               "Structure",
 		RepresentativeFile: "source/services/network/NetworkService.ts",
-		Consumers: []Consumer{
-			{Chain: structureChain, Mappings: []Mapping{
-				// "@structure/*": ["../../libraries/structure/*"]
-				{Repository: "ahra", File: "libraries/structure/TypeScript.jsonc"},
-				// The same line, in the Structure www-phi-health vendors.
-				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
-				// "@structure/*": ["./libraries/structure/*"]
-				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
-			}},
-		},
+		Consumers:          []ConsumerChain{structureChain},
 	},
 }
 
