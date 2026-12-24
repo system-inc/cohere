@@ -76,6 +76,17 @@ var structureFingerprintRows = []fingerprintRow{
 			"export interface CardVariantsInterface {\n    Plain: string;\n}\n"),
 	},
 	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a list that can no longer be read",
+		files: map[string]string{
+			"libraries/structure/source/components/lamps/LampTheme.ts": "export const LampVariants = ['Amber'] as const;\n",
+		},
+		judged: "libraries/structure/source/components/lamps/UseLamp.tsx",
+		source: "export const a = <Lamp variant=\"Neon\" />;\n",
+		edit: writing("libraries/structure/source/components/lamps/LampTheme.ts",
+			"export const LampVariants = ['Amber'];\n"),
+	},
+	{
 		rule: "structure/network-no-direct-fetch",
 		data: "a barrel between the settings' module and NetworkService",
 		files: map[string]string{
