@@ -79,20 +79,18 @@ var coreShapesClaimRows = []shapesClaimRow{
 				"\tfunction setTimeout(handler: string, delay: number): number;\n}\n",
 		},
 	},
-	// A call in a short arrow function is made for what it changes where the function it's handed to wants nothing back.
+	// What a loop hands to a function can change in place only where its declared type leaves room for an object.
 	{
 		rule: "no-unmodified-loop-condition",
 		files: map[string]string{
-			"Hotel.ts": "export const hotel = 'corner';\n// Runs once for each guest.\n" +
-				"export declare function eachGuest(/* what to do */ run: () => void): void;\n",
-			"Caller.ts": "import { eachGuest } from './Hotel';\ndeclare function advance(date: Date): number;\n" +
-				"const day = new Date(0);\nconst end = new Date(9);\n" +
-				"while(day < end) {\n\teachGuest(() => advance(day));\n}\n",
+			"Hotel.ts": "export const hotel = 'corner';\n// When the doors open.\n" +
+				"export declare const opening: /* a day */ Date;\n",
+			"Caller.ts": "import { opening } from './Hotel';\ndeclare function advance(day: unknown): void;\n" +
+				"declare const end: any;\nwhile(opening < end) {\n\tadvance(opening);\n}\n",
 		},
 		judged: "Caller.ts",
 		edited: map[string]string{
-			"Hotel.ts": "export const hotel = 'corner';\n" +
-				"export declare function eachGuest(run: () => unknown): void;\n",
+			"Hotel.ts": "export const hotel = 'corner';\nexport declare const opening: number;\n",
 		},
 	},
 }

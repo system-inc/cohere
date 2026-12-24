@@ -43,7 +43,8 @@ date-fns leave it alone and give back a new one, so there the loop never ends an
 does that, look for a call whose result is dropped, and write `day = day.add(1, 'day');`.
 
 **Loops it still reports though they end:** an imported function that changes the object and whose value is read,
-`rows.push(takeRow(day))`, and a change made through another name for the same object.
+`rows.push(takeRow(day))`, a short arrow function that hands it over, `guests.forEach(() => advance(day))`, and a change
+made through another name for the same object.
 
 ### A write that the loop's own object makes
 

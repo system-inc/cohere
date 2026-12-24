@@ -87,7 +87,7 @@ async function run() { while(day < end) { await advance(day); await pause(); } }
 		{"handed over behind a condition", `while(day < end) { isLate && advance(day); }`},
 		{"handed over in a branch", `while(day < end) { isLate ? log(1) : advance(day); }`},
 		{"handed over beside another update", `for(let index = 0; day < end; advance(day), index++) { log(index); }`},
-		{"handed over in a callback nobody reads", `while(day < end) { nights.forEach(() => advance(day)); }`},
+		{"handed over in a callback", `while(day < end) { nights.forEach(() => { advance(day); }); }`},
 		{"a function of this file that changes it and answers", `
 function step(date: Date): string { date.setDate(date.getDate() + 1); return date.toISOString(); }
 while(day < end) { nights.push(step(day)); }`},

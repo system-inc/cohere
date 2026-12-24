@@ -10,7 +10,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/scope"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
-	"github.com/system-inc/cohere/internal/typescript_language/type_checking/unread_value"
 )
 
 // changesInPlace answers whether a loop changes the object a name in its condition holds, without assigning the name.
@@ -109,7 +108,7 @@ func (changes changesInPlace) isChange(identifier *ast.Node, followsFunctions bo
 			return true
 		}
 		if ast.IsCallExpression(value.Parent) && value.Parent.Expression() == value {
-			return changes.isUnread(value.Parent) || changes.isLibrarySetter(member)
+			return isUnread(value.Parent) || changes.isLibrarySetter(member)
 		}
 		isMember = true
 	}
@@ -144,7 +143,7 @@ func (changes changesInPlace) isHandedToBeChanged(value *ast.Node, followsFuncti
 			return false
 		}
 	}
-	return changes.isUnread(call) ||
+	return isUnread(call) ||
 		followsFunctions && argument == value && changes.isChangedByFunctionHere(callee, call, argument)
 }
 
@@ -191,8 +190,9 @@ func (changes changesInPlace) handsArgumentsOn(callee *ast.Node, call *ast.Node,
 }
 
 // isUnread reports whether nobody reads the value of a call: it is a statement or a loop's update, or stands where its
-// value goes on to one, `await advance(day);`, or is the short body of a function whose value nobody reads.
-func (changes changesInPlace) isUnread(call *ast.Node) bool {
+// value goes on to one, `await advance(day);`. The short body of a function, `() => advance(day)`, counts as read, since
+// the one who calls the function may be asking.
+func isUnread(call *ast.Node) bool {
 	child := pastErasedWrappers(call)
 	for {
 		parent := child.Parent
@@ -201,8 +201,6 @@ func (changes changesInPlace) isUnread(call *ast.Node) bool {
 			return true
 		case ast.KindForStatement:
 			return parent.AsForStatement().Condition != child
-		case ast.KindArrowFunction:
-			return unread_value.NobodyReads(changes.ruleContext, changes.program, parent)
 		case ast.KindAwaitExpression:
 		case ast.KindConditionalExpression:
 			if parent.AsConditionalExpression().Condition == child {
