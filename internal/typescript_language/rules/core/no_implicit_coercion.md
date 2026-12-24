@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **Maybe**     |
-| Violations in ahra     | **52**        |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | yes           |
 | Needs type information | no            |
@@ -30,22 +29,17 @@ is already boolean-like: `String(s)` and `Boolean(b)` convert nothing, so ESLint
 there. Measured on ESLint 10.8.1, which reports all five shapes. `string | undefined`,
 `boolean | null`, a number, `any` and `unknown` keep reporting.
 
-Four sites went silent when this was built, all of the rule's findings then: three of one times a
-number assigned to a property, and one of one-point-zero times a number in a declaration, the factor
-typed `number` in each. 4 findings before, 0 after. No case in ESLint's 141-case corpus moved.
+On the number arms the shape that goes silent is one times a number assigned to a property, or
+one-point-zero times a number in a declaration, the factor typed `number` in each. No case in
+ESLint's 141-case corpus moved. On the string and boolean arms it is `!!` on a field a schema types
+as boolean.
 
-The string and boolean arms moved one site in the four trees measured (ahra, www-phi-health,
-api-phi-health cohere-zero, connected, with the rule alone): www-phi-health's
-`app/ops/marketing/social-media/_components/ManageSocialMediaSettingsDialog.tsx:94`,
-`!!next.responseBotEnabled` on a boolean schema field. ahra has no site of either shape, so the
-differential harness, which runs on ahra, has nothing new to acknowledge.
-
-Fixtures: `TestNoImplicitCoercionIsSilentWhenNothingIsCoerced` in `no_implicit_coercion_test.go`, twelve
-silent rows (both real shapes, each arm on a number, literal unions, a branded number, a numeric enum,
-`-(-big)`, a constrained type parameter, a non-null-asserted number) and twelve reporting controls,
-then seven string and boolean silent rows (DialogRoot.tsx:175's boolean expression among them) and
-seven reporting controls. The four sites were then written as the bare factor, which says the same
-thing and which neither linter reports (#cn8sthd).
+Fixtures: `TestNoImplicitCoercionIsSilentWhenNothingIsCoerced` in `no_implicit_coercion_test.go`,
+twelve silent rows (both shapes of the number arms, each arm on a number, literal unions, a branded
+number, a numeric enum, `-(-big)`, a constrained type parameter, a non-null-asserted number) and
+twelve reporting controls, then seven string and boolean silent rows and seven reporting controls.
+Such a site is best written as the bare factor, which says the same thing and which neither linter
+reports (#cn8sthd).
 
 ## Why this recommendation
 
@@ -55,12 +49,10 @@ Stylistic. Small enough to adopt if we want the convention, not urgent if we do 
 
 Auto-fixable. `eslint --fix` rewrites these, so the cleanup is a command plus a review of the diff.
 
-cohere's fix differs from ESLint's where ESLint's breaks the build. TypeScript narrows a reference
-through `!!x` and through a comparison, aliased into a const or not, and never through a call, so
-`Boolean(x)` can turn compiling code into TS18048. Two of the sites counted in the table above are that shape:
-`!!label && label.length` and `!!value && /.../.test(value)`. So cohere writes
-`x !== undefined`, `x !== null`, or both when the type is nullish plus values that are never falsy
-(the hand repair www-phi-health made in `AppSidebarEnergyBalance.tsx`), keeps `Boolean(x)` where
-narrowing changes nothing (a call, a `string`, an object), and declines the fix, reporting with a
-suggestion, when the type also holds `0`, `''` or `false` and no comparison means `!!x`. Both of
-those two sites are the declined case, since their types are `string | undefined` and `string | null`.
+cohere's fix differs from ESLint's where ESLint's breaks the build. TypeScript narrows a reference through
+`!!x` and through a comparison, aliased into a const or not, and never through a call, so `Boolean(x)` can
+turn compiling code into TS18048: `!!label && label.length` and `!!value && /.../.test(value)` are that shape.
+So cohere writes `x !== undefined`, `x !== null`, or both when the type is nullish plus values that are never
+falsy, keeps `Boolean(x)` where narrowing changes nothing (a call, a `string`, an object), and declines the
+fix, reporting with a suggestion, when the type also holds `0`, `''` or `false` and no comparison means `!!x`.
+A `label` typed `string | undefined` and a `value` typed `string | null` are both the declined case.

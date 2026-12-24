@@ -3,8 +3,7 @@
 |                        |                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes** (option C of the `no-promise-executor-return` ruling, 2026-10-01: every sleep is `delay`) |
-| Findings in ahra       | **13** at HEAD on 2026-10-01; **2** in the working tree                                           |
-| Measured precision     | 13 of 13 at HEAD, read by hand                                                                    |
+| Measured precision     | every finding read by hand was true                                                               |
 | Plugin                 | cohere-native, `nexus`                                                                            |
 | Auto-fixable           | no                                                                                                |
 | Needs type information | no                                                                                                |
@@ -39,41 +38,27 @@ and whose duration is a bare reference to one of that function's own parameters 
 of a delay primitive. A fixed duration, a computed duration, a conditional return or any other
 statement in the function makes it a use and it reports.
 
-What this leaves unreported is a second definition elsewhere (`function sleep(ms) { return new
-Promise(...) }`), a duplicate helper whose callers already read as a named wait. Measured at HEAD on
-2026-10-01: the only function of that shape in ahra is `delay` in
-`nexus/source/coordination/Delay.ts`.
+What this leaves unreported is a second definition elsewhere
+(`function sleep(ms) { return new Promise(...) }`), a duplicate helper whose callers already read as
+a named wait.
 
-## Silent on purpose, checked against the tree
+## Silent on purpose
 
-`AirPlayRtspConnection.ts:131` keeps the timer for `clearTimeout` and resolves early on a reply.
-`FrameTvWebSocketConnection.ts:154` uses the timer as a fallback beside `close()`.
-`PentairApi.ts:61`, `CodexAppServerClient.ts:445`, `FrameTvApi.ts:184` and
-`PhiSocialGenerator.ts:573` are timeouts that reject, not waits. `BackoffTask.ts:110` is a cancellable
-wait that stores its timer and `resolve` so `cancel()` can cut it short. The `PromiseBarrier`,
-`PromiseGroup` and `TrackedPromise` tests resolve with a value after a timer. `Delay.ts` is the
-definition. Each shape is a must-stay-silent fixture.
+- A timer kept for `clearTimeout`, in a wait that resolves early on a reply.
+- A timer used as a fallback beside `close()`.
+- A timeout that rejects, which is no wait.
+- A cancellable wait that stores its timer and `resolve` so `cancel()` can cut it short.
+- A test that resolves with a value after a timer.
+- The definition of `delay` itself.
 
-## The 13 at HEAD
-
-`ReplicateApi.ts:228`, `TasksWatchCommandLineInterface.ts:306`, `IntelligenceMediaGenerationApi.ts:167`,
-`GeminiApi.ts:252`, `FigmaMcpLauncher.ts:16`, `RainbowMatrix.ts:1187`, `AhraOsWatchers.ts:1278`,
-`AhraOsMonitors.ts:253`, `:572`, `PhiSocialCommandLineInterface.ts:261`, `:286`,
-`PhiSocialUpload.ts:286`, and `nexus/source/coordination/testing/NextEventLoopTurn.ts:78`, which holds
-the promise in a variable to race it later and is still `delay(turnDurationInMilliseconds)`. The
-review's list named six of these; the other seven are the same shape. The two left in the working
-tree are `PhiSocialUpload.ts:286` and `NextEventLoopTurn.ts:78`.
+Each shape is a must-stay-silent fixture. A promise held in a variable to race it later still
+reports, since it is `delay(...)` all the same.
 
 ## Divergence from ESLint
 
-None to record in `internal/differential/acknowledged.go`: the gate has no rule of this name.
-`no-promise-executor-return` stays on; it catches a different bug (an executor that returns a value)
-and reported only `ReplicateApi.ts:228` of these, the one with an expression body.
-
-## How the measurement was taken
-
-As for `consistency_no_for_in.md`: real binary on the working tree with a re-anchored scratch config
-(3,745 files, 2 findings), and HEAD by parsing a `git archive` of ahra and both submodules.
+None to record in `internal/differential/acknowledged.go`: ESLint has no rule of this name.
+`no-promise-executor-return` stays on; it catches a different bug, an executor that returns a value,
+and of these shapes it reports only the one with an expression body.
 
 ## Not auto-fixable
 

@@ -23,7 +23,7 @@ func writeFile(test *testing.T, path string, contents string) {
 	}
 }
 
-// standardBlock is the standard format as nexus 09b88e6 states it.
+// standardBlock is the standard format as nexus states it.
 const standardBlock = `{"tabWidth": 4, "useTabs": false, "semi": true, "singleQuote": true, "printWidth": 120}`
 
 // project writes a repository whose settings extend a Nexus tier carrying block, the shape every one of

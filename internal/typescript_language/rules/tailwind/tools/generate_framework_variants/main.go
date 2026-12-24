@@ -38,10 +38,10 @@
 // The two repositories named also vendor the same Structure submodule, so even a real comparison
 // between them would have measured a shared dependency rather than framework invariance.
 //
-// Re-measured with `-design-system`, which is the argument that had to exist first, the claim
-// holds and holds more broadly than was claimed: 88 registrations with identical names, orders and
-// kinds across ~/Projects/ahra, ~/Projects/connected/www-connected-app, ~/Projects/phi/www-phi-health,
-// an independent design system sharing no submodule with any of them, and a bare install.
+// Re-measured with `-design-system`, which is the argument that had to exist first, the claim holds
+// and holds more broadly than was claimed: 88 registrations with identical names, orders and kinds
+// across three projects' own themes, an independent design system sharing no submodule with any of
+// them, and a bare install.
 //
 // The mechanism, probed rather than assumed. Every corpus repository declares
 // `@custom-variant dark` and it does not appear as a difference, because `Variants.set` assigns
@@ -297,10 +297,10 @@ func main() {
 	// "independent generations" were one framework stylesheet read four times.
 	//
 	// Re-measured properly the table does hold, and more broadly than was claimed: identical names,
-	// orders and kinds across ahra, www-connected-app, www-phi-health, and an independent design
-	// system that shares no submodule with any of them. What makes that a real zero rather than an
-	// instrument that cannot move is the planted control below, which registers two new variants and
-	// is caught.
+	// orders and kinds across three projects' own themes and an independent design system that
+	// shares no submodule with any of them. What makes that a real zero rather than an instrument
+	// that cannot move is the planted control below, which registers two new variants and is
+	// caught.
 	verifiedAgainst := make([]string, 0, len(invarianceInputs))
 	for _, entryPoint := range invarianceInputs {
 		otherResult, enumerateError := enumerate(*packageRoot, entryPoint)

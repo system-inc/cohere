@@ -110,7 +110,7 @@ func TestNoDeprecatedClassesReportsRenames(test *testing.T) {
 			wantIds:  []string{"deprecatedClassReplaceable", "deprecatedClassReplaceable"},
 		},
 		{
-			// ahra's AdhocProposalPanel.tsx:150, which only ESLint reported until the rule read runs.
+			// Only ESLint reported this until the rule read runs.
 			name:     "in a template with a hole",
 			fileName: "Component.tsx",
 			source:   "const element = <div className={`self-start rounded px-2 ${tone ?? ''}`} />;",

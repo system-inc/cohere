@@ -53,7 +53,7 @@ import (
 // The pass-rate on the corpus as written is therefore the wrong instrument for this rule, and
 // saying so is part of the port rather than an excuse: the trade is a dependency on `@types/react`
 // and typed code in exchange for not writing 1,450 lines of unification, and it is a good trade for
-// Kirk's tree and a bad one for a conformance score.
+// our own code and a bad one for a conformance score.
 //
 // # Why a local declaration file rather than the real @types/react
 //

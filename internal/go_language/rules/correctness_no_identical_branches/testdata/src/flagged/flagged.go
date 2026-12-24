@@ -8,15 +8,15 @@ func stop() {}
 
 func apply(transform func(int) int) int { return transform(1) }
 
-// qualityMode is the first site's shape in Go: a quality flag that picks the same mode either way.
-func qualityMode(highQuality bool) string {
-	mode := ""
-	if highQuality { // want "chooses nothing"
-		mode = "pro"
+// shippingService is the first site's shape in Go: a flag that picks the same service either way.
+func shippingService(isExpress bool) string {
+	service := ""
+	if isExpress { // want "chooses nothing"
+		service = "air"
 	} else {
-		mode = "pro"
+		service = "air"
 	}
-	return mode
+	return service
 }
 
 // commentsAndLayout differ only in what the comparison ignores.

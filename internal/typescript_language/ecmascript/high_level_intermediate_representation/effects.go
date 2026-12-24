@@ -81,22 +81,19 @@
 // effect, and the inference pass's job is to propagate those seeded facts through aliasing,
 // capture and control flow.
 //
-// # What fraction of real calls hit a signature, measured on Kirk's tree
+// # What fraction of real calls hit a signature, measured on one of our own repositories
 //
-// Over 23,151 lowered functions across 3,403 files, counting every named call site:
+// Over every lowered function of 3,403 files, counting every named call site:
 //
-//	call sites total (CallExpression 31,433 + MethodCall 57,447 + New 4,862)   93,742
-//	of those, a name recoverable from the value or the syntax                  88,089
-//	name appears in oxc's global signature table                               27,096   30.8%
-//	no signature, falls to the DEFAULT path                                     60,993   69.2%
-//	distinct names that hit                                                         57
-//	distinct names that miss                                                     8,529
+//	a name recoverable from the value or the syntax, of all call sites         94.0%
+//	name appears in oxc's global signature table, of those                    30.8%
+//	no signature, falls to the DEFAULT path, of those                         69.2%
+//	distinct names that hit                                                      57
 //
-// Two-sided, and the control for the zero is the same probe reporting 88,089 named sites against
-// 791 anonymous ones, so a zero would have been a real absence rather than a filter that could not
-// match. The first run of that probe did report a false zero -- `CALLEE_distinct 0` against
-// `calleeNamed 57,446` -- because a plain call's callee is a nameless temporary in this
-// representation and the name has to be recovered from the syntax. That is recorded because it is
+// Two-sided, and the control for the zero is the same probe finding a name at nearly every call site, so a zero would
+// have been a real absence rather than a filter that could not match. The first run of that probe did report a false
+// zero -- `CALLEE_distinct 0` beside tens of thousands of named sites -- because a plain call's callee is a nameless
+// temporary in this representation and the name has to be recovered from the syntax. That is recorded because it is
 // the shape of a wrong measurement that looks like a finding.
 //
 // 57 distinct names cover 30.8% of all calls. The remaining 69.2% get the default, and the default
@@ -198,7 +195,7 @@ const (
 	// assumes the callee mutates and captures every operand, so the direction of this gap is
 	// over-approximation of mutation rather than under-approximation.
 	//
-	// Measured: 30.8% of 88,089 named call sites on Kirk's tree hit a name in upstream's full
+	// Measured: 30.8% of the named call sites on one of our own repositories hit a name in upstream's full
 	// table, and 57 distinct names account for all of it.
 	EffectGapSignatureTable
 
@@ -294,11 +291,11 @@ type aliasingSignatureEffect struct {
 // `MethodDef`/`FunctionDef`, and a name upstream carries that is not here falls to the conservative
 // default rather than to a made-up effect. `EffectGapSignatureTable` names that.
 //
-// The entries were chosen by measured frequency on Kirk's tree rather than by reading the table top
-// to bottom: these cover the mutating methods that actually appear. `push` alone is 2,202 call
-// sites, `set` 610, `add` and `pop` smaller. The read-only entries matter more than they look,
-// because without them a `map` or a `filter` falls to the default and is assumed to mutate its
-// receiver, which would make the table worse than empty for the most common calls in the tree.
+// The entries were chosen by measured frequency on one of our own repositories rather than by reading the table top
+// to bottom: these cover the mutating methods that actually appear. `push` is the most common by far, then `set`,
+// then `add` and `pop`. The read-only entries matter more than they look, because without them a `map` or a
+// `filter` falls to the default and is assumed to mutate its receiver, which would make the table worse than empty
+// for the most common calls in the tree.
 //
 // # This table is keyed by name and upstream keys by shape
 //
@@ -1251,7 +1248,7 @@ func visitSignatureOperand(
 // aliases into the result, and captures into every other operand. That last pairing is what makes
 // `foo(a, b)` record that `a` may now hold `b`, which is the escape half of the analysis.
 //
-// This is the path 69.2% of named call sites on Kirk's tree take, measured, so its shape matters
+// This is the path 69.2% of named call sites on one of our own repositories take, measured, so its shape matters
 // more than any single table entry.
 func effectsForUnknownCall(
 	receiver Place,

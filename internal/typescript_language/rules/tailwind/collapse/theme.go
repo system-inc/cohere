@@ -9,9 +9,9 @@
 // The generated tables cohere shipped before this were per-repository, not per-Tailwind-release:
 // running the generator against two repositories on the same Tailwind 4.3.3 produced tables that
 // differed, because each project's own `@theme` entries were baked in as though they were framework
-// facts. Measured on the corpus this file is tested against, ahra resolves 744 theme entries and
-// www-connected-app resolves 748, on the same Tailwind. This is the code that reads the repository in
-// front of us instead of shipping one repository's tokens as everyone's.
+// facts. Measured, two repositories resolve different sets of theme entries on the same Tailwind.
+// This is the code that reads the repository in front of us instead of shipping one repository's
+// tokens as everyone's.
 //
 // # Insertion order is part of the contract, not an implementation detail
 //
@@ -86,9 +86,9 @@ const (
 //
 // `--font-weight-bold` starts with `--font-`, so a naive prefix match would report it as the key
 // `weight-bold` in the `--font` namespace. It is not; it is `bold` in `--font-weight`. Measured on
-// this repository's theme, `--color` holds 567 keys and `keysInNamespaces(['--color'])` returns 558
-// for the same reason via a different namespace, and the gap is invisible to any check that only
-// counted one of them.
+// this repository's theme, `--color` holds a few keys more than `keysInNamespaces(['--color'])`
+// returns, for the same reason via a different namespace, and the gap is invisible to any check
+// that only counted one of them.
 //
 // Upstream's note that this may one day be replaced by letting the computer sort out overlapping
 // prefixes is carried here as a reminder that the list is a fact about Tailwind's own namespace

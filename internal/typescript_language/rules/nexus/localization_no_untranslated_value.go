@@ -570,9 +570,9 @@ func unwrapTypeAssertions(expression *ast.Node) *ast.Node {
 // Recognizing locale data by its own name, rather than by excluding names that are not, is what keeps a
 // helper that happens to sit in a translations directory out of the rule (#xt9hkse). The exclusion list
 // this replaced named index.ts, locales.ts and the *Translations, *TranslationsType and *Interface type
-// files, and a file it did not name was read as a locale: Structure's translations/TranslationTemplate.ts,
-// a type brand, drew missingEnglishSibling once a missing sibling reported. None of the old exclusions
-// can match this pattern. Measured against all 35 locales in the four consumers' sets, it keeps every one.
+// files, and a file it did not name was read as a locale: a type brand kept in a translations directory
+// drew missingEnglishSibling once a missing sibling reported. None of the old exclusions can match this
+// pattern. Measured against the locales of four projects, it keeps every one.
 var localeCodeStem = regexp.MustCompile(`^[a-z]{2,3}(?:[-_][A-Za-z0-9]+)*$`)
 
 // translationFileInformation decides whether a file is locale data this rule should read, returning

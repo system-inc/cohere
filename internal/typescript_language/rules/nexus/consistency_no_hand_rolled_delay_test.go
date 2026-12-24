@@ -9,8 +9,7 @@ import (
 
 const consistencyNoHandRolledDelayFile = "/repository/source/ConsistencyNoHandRolledDelay.ts"
 
-// Each case is a real ahra site at `HEAD` on 2026-10-01, trimmed to the wait, plus the spelling variants
-// the rule names. One finding per case, anchored on the `new` expression.
+// Every spelling of a plain timed wait. One finding per case, anchored on the `new` expression.
 func TestConsistencyNoHandRolledDelayReports(test *testing.T) {
 	test.Parallel()
 
@@ -18,63 +17,21 @@ func TestConsistencyNoHandRolledDelayReports(test *testing.T) {
 		name  string
 		lines []string
 	}{
-		{"ReplicateApi.ts:228, arrow with an expression body", []string{
-			"async function poll(intervalMilliseconds: number) {",
-			"    await new Promise((resolve) => setTimeout(resolve, intervalMilliseconds));",
-			"}",
-		}},
-		{"TasksWatchCommandLineInterface.ts:307, function expression with a block", []string{
-			"async function watch(intervalInMilliseconds: number) {",
-			"    await new Promise(function(resolve) {",
-			"        setTimeout(resolve, intervalInMilliseconds);",
-			"    });",
-			"}",
-		}},
-		{"GeminiApi.ts:253, a literal duration", []string{
-			"async function wait() {",
-			"    await new Promise(function(resolve) {",
-			"        setTimeout(resolve, 2000);",
-			"    });",
-			"}",
-		}},
-		{"FigmaMcpLauncher.ts:17, top level with a type argument", []string{
+		{"a type argument, at the top level", []string{
 			"await new Promise<void>(function(resolve) {",
 			"    setTimeout(resolve, 500);",
 			"});",
 			"export {};",
 		}},
-		{"RainbowMatrix.ts:1188, a computed duration", []string{
-			"async function frame(targetElapsed: number, actualElapsed: number) {",
-			"    const sleep = Math.max(0, targetElapsed - actualElapsed);",
-			"    await new Promise(function(resolve) {",
-			"        setTimeout(resolve, sleep);",
-			"    });",
-			"}",
+		{"a named function expression", []string{
+			"await new Promise(function pause(resolve) {",
+			"    setTimeout(resolve, 500);",
+			"});",
+			"export {};",
 		}},
-		{"PhiSocialUpload.ts:287, a named function expression", []string{
-			"async function upload(gapInMilliseconds: number) {",
-			"    await new Promise(function pause(resolve) {",
-			"        setTimeout(resolve, gapInMilliseconds);",
-			"    });",
-			"}",
-		}},
-		{"IntelligenceMediaGenerationApi.ts:168, a numeric separator", []string{
-			"async function poll() {",
-			"    await new Promise(function(resolve) {",
-			"        setTimeout(resolve, 5_000);",
-			"    });",
-			"}",
-		}},
-		// NextEventLoopTurn.ts:79. Not awaited on the spot, held in a variable and raced later, and
-		// still a plain timed wait: `const turnReached = delay(turnDurationInMilliseconds);` is the
-		// same promise.
-		{"NextEventLoopTurn.ts:79, held in a variable", []string{
-			"function nextTurn(turnDurationInMilliseconds: number) {",
-			"    const turnReached = new Promise<void>(function(resolve) {",
-			"        setTimeout(resolve, turnDurationInMilliseconds);",
-			"    });",
-			"    return turnReached;",
-			"}",
+		// Not awaited on the spot, and still a plain timed wait: `const turn = delay(500);` is the same promise.
+		{"held in a variable", []string{
+			"const turn = new Promise((resolve) => setTimeout(resolve, 500));",
 		}},
 		{"the callback wraps resolve in an arrow", []string{
 			"async function wait() {",
@@ -184,8 +141,7 @@ func TestConsistencyNoHandRolledDelayReports(test *testing.T) {
 	}
 }
 
-// Promises that wait on a timer and do something `delay` does not, each a real site or the reason a
-// condition exists.
+// Promises that wait on a timer and do something `delay` does not, each the reason a condition exists.
 func TestConsistencyNoHandRolledDelayStaysSilent(test *testing.T) {
 	test.Parallel()
 
@@ -193,50 +149,31 @@ func TestConsistencyNoHandRolledDelayStaysSilent(test *testing.T) {
 		name  string
 		lines []string
 	}{
-		// Delay.ts at `HEAD`: the definition of the primitive. The promise is the function's single
-		// return and the duration is the function's own parameter.
-		{"Delay.ts, the definition of delay", []string{
-			"export function delay(durationInMilliseconds: number): Promise<void> {",
-			"    return new Promise(function(resolve) {",
-			"        setTimeout(resolve, durationInMilliseconds);",
-			"    });",
+		// The definition of the primitive: the promise is the function's single return and the duration is the
+		// function's own parameter.
+		{"the definition of a delay", []string{
+			"export function wait(milliseconds: number): Promise<void> {",
+			"    return new Promise((resolve) => setTimeout(resolve, milliseconds));",
 			"}",
 		}},
 		{"an arrow definition of the same primitive", []string{
 			"export const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));",
 		}},
-		// AirPlayRtspConnection.ts:131: the timer is kept so a reply can cancel it and resolve early.
-		{"AirPlayRtspConnection.ts:131, the timer handle is kept", []string{
-			"class Connection {",
-			"    waiting: (() => void) | null = null;",
-			"    async wait(remaining: number) {",
-			"        await new Promise<void>((resolve) => {",
-			"            const timer = setTimeout(resolve, remaining);",
-			"            this.waiting = function() {",
-			"                clearTimeout(timer);",
-			"                resolve();",
-			"            };",
-			"        });",
-			"    }",
-			"}",
+		// The handle is kept, so something else can cancel the wait.
+		{"the timer's handle is kept", []string{
+			"let timer: unknown;",
+			"const turn = new Promise((resolve) => { timer = setTimeout(resolve, 50); });",
 		}},
-		// FrameTvWebSocketConnection.ts:154: the timer is a fallback beside the real resolution.
-		{"FrameTvWebSocketConnection.ts:154, a fallback timer beside other work", []string{
-			"async function close(webSocketToClose: { close(): void; onclose: (() => void) | null }) {",
-			"    await new Promise<void>((resolve) => {",
-			"        webSocketToClose.onclose = () => resolve();",
-			"        webSocketToClose.close();",
-			"        setTimeout(resolve, 2000);",
-			"    });",
-			"}",
-		}},
-		// PromiseBarrier.Test.ts:315 and PromiseGroup.Test.ts:184: a timed value, not a wait.
-		{"PromiseBarrier.Test.ts:315, resolving with a value", []string{
-			"const slow = new Promise(function(resolve) {",
-			"    setTimeout(function() {",
-			"        resolve('slow');",
-			"    }, 50);",
+		// The timer is a fallback beside the real resolution.
+		{"a fallback timer beside other work", []string{
+			"const closed = new Promise((resolve) => {",
+			"    door.onclose = resolve;",
+			"    setTimeout(resolve, 2000);",
 			"});",
+		}},
+		// A timed value, not a wait.
+		{"resolving with a value", []string{
+			"const label = new Promise((resolve) => setTimeout(() => resolve('slow'), 50));",
 		}},
 		{"a value passed through setTimeout's third argument", []string{
 			"const slow = new Promise((resolve) => setTimeout(resolve, 50, 'slow'));",

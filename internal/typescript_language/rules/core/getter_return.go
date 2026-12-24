@@ -86,14 +86,13 @@ type GetterReturnOptions struct {
 //
 // # TypeScript files are checked too
 //
-// The port this rule followed skipped TypeScript outright, as oxc does, because the compiler reports
-// a `get` accessor with no return (TS2378), and typescript-eslint's eslint-recommended turns the rule
-// off for .ts files for the same reason. We do not: Kirk ruled on 2026-08-25 (#mnmx9s4)
-// that the core correctness rules stay on in TypeScript in both linters, so that the linters agree on
-// what runs, and Nexus turns getter-return on there. Skipping .ts files left cohere silent where
-// ESLint reports, which every consumer's zero hid, and all 35 of ESLint's corpus rows read as missing
-// (#jjfa7qb). It also missed what the compiler never checks: a descriptor's `get` is a plain function
-// to TypeScript, so `Object.defineProperty(o, 'k', { get() {} })` was caught nowhere.
+// The compiler reports a `get` accessor with no return (TS2378), so oxc skips TypeScript outright and
+// typescript-eslint's eslint-recommended turns the rule off for .ts files. We do not (#mnmx9s4): the
+// core correctness rules stay on in TypeScript in both linters, so that the linters agree on what
+// runs, and Nexus turns getter-return on there. A skip would leave cohere silent where ESLint
+// reports, on all 35 of ESLint's corpus rows (#jjfa7qb). It would also miss what the compiler never
+// checks: a descriptor's `get` is a plain function to TypeScript, so
+// `Object.defineProperty(o, 'k', { get() {} })` would be caught nowhere.
 //
 // # What this deliberately does not catch, matching upstream
 //

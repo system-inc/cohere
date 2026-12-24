@@ -6,7 +6,7 @@ import Foundation
 
  `swift build` and a build server started plainly target the macOS host at macOS's default deployment target,
  whatever the manifest names, so a package that names only iOS has its code judged against an SDK it never targets.
- Measured 2026-11-05 on a scratch package holding CapturePhone's `Task+SleepUnlessCancelled.swift`: "'Duration' is
+ Measured 2026-11-05 on a scratch package holding one file of an iOS app's, which takes a `Duration`: "'Duration' is
  only available in macOS 13.0 or newer", a false type error that kept lint from running (#ee9ct1r).
 
  So the check (`TypesPhase`) is started with `--triple` and `--sdk` for that platform (#11fs5xp), in place of the

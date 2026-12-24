@@ -15,11 +15,10 @@
 // said the scan happened once.
 //
 // Measured here: a full load of this repository's `theme.css` graph is 0.68ms warm, 9 stylesheets
-// resolving 744 theme entries and 37 `@utility` blocks. Per-file across 1,862 files that is 1.27
-// seconds of pure waste, and the shape of the failure is that every test still passes. So
-// `BuildCount` exists on the loaded value and
-// `internal/rules/tailwind` asserts it, because a counter is the only form of the build-once claim
-// that cannot decay into a lie without something turning red.
+// resolving every theme entry and `@utility` block. Per-file across 1,862 files that is 1.27 seconds of
+// pure waste, and the shape of the failure is that every test still passes. So `BuildCount` exists on the
+// loaded value and `internal/rules/tailwind` asserts it, because a counter is the only form of the
+// build-once claim that cannot decay into a lie without something turning red.
 //
 // # Immutable after build
 //
@@ -96,15 +95,14 @@ var _ DesignSystem = (*LoadedDesignSystem)(nil)
 // `KnownRoots` in collapse_table.go, and the reason is that the generated table was not describing
 // Tailwind.
 //
-// Measured: `KnownStatics` held 895 names against the 890 the framework registers, and the 27 it
-// carried beyond them are ahra's own `@utility` blocks. `markdown-content`, `prose`,
-// `scrollbar-hide`, the `slide-in-from-*` family, `fade-in` and `zoom-in`. `fade-in` and `zoom-in`
-// are declared by ahra and not by www-connected-app, so a table under a "Source: Tailwind 4.3.3"
-// header was telling every other repository that two of ahra's animations were framework utilities.
+// Measured: `KnownStatics` held names beyond the ones the framework registers, and they are one project's own
+// `@utility` blocks, `prose` and `fade-in` among them. Another project declares neither, so a table under a
+// "Source: Tailwind 4.3.3" header was telling every project that one project's animations were framework
+// utilities.
 //
 // The repository's own blocks are answered before HasUtility's switch, from `system.utilityRoots`, so
 // nothing is lost by dropping them here: a repository that declares `prose` still gets it, and one that
-// does not no longer inherits ahra's.
+// does not no longer inherits another's.
 var frameworkFunctionalRoots = func() map[string]bool {
 	roots := make(
 		map[string]bool,
@@ -689,8 +687,8 @@ func (collector *stylesheetCollector) ingestUtilityBlock(node *Node, path string
 	//
 	// The body is kept either way, and for the static case that is the whole point: the constant
 	// PropertySort answers is the only place a repository's own static utility can get a reading
-	// from. `markdown-content` and `typing-dots` are ahra's, they are not in the framework's static
-	// table, and NewTable reads them from here.
+	// from. A project's `loading-dots` is not in the framework's static table, and NewTable reads
+	// it from here.
 	//
 	// The two kinds are recorded independently, and they must be. `@utility fade-in` and `@utility
 	// fade-in-*` are both declared in this repository and they are two different utilities that

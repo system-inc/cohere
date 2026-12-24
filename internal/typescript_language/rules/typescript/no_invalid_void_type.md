@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **No**               |
-| Violations in ahra     | **18**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | no                   |
@@ -14,7 +13,7 @@ Disallow `void` type outside of generic or return types
 
 ## Why this recommendation
 
-Every sampled site is `useWriteRequest<void, {...}>`, matching that hook's own declared signature `useWriteRequest<TData, TVariables = void>` in NetworkService.ts, so the rule fights the library's intended API shape.
+Every sampled site is a hook called as `useWrite<void, {...}>`, matching the hook's own declared signature `useWrite<TData, TVariables = void>`, so the rule fights a library's intended API shape.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **No**. The first pass classified rules by
@@ -23,4 +22,4 @@ Every sampled site is `useWriteRequest<void, {...}>`, matching that hook's own d
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

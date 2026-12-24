@@ -9,11 +9,9 @@ import (
 
 const consistencyNoForInFile = "/repository/source/ConsistencyNoForIn.ts"
 
-// Every `for...in` in ahra at `HEAD` on 2026-10-01, trimmed to the loop. The first four are the ones
-// upstream `guard-for-in` reported; the last four are the ones it accepted as guarded, and this rule
-// reports them too, because a guarded `for...in` is still the shape being retired. The fifth is the
-// case that shows why: its guard is `if (key === 'parent') continue;`, which upstream counts as a
-// guard while the loop still visits inherited keys.
+// Two loops upstream `guard-for-in` accepts as guarded come first, since a guarded `for...in` is still the
+// shape being retired. The second shows why: its guard is `if(title === 'index') continue;`, which upstream
+// counts as one while the loop still visits inherited keys. The other forms the statement takes follow.
 func TestConsistencyNoForInReportsEveryForIn(test *testing.T) {
 	test.Parallel()
 
@@ -21,63 +19,15 @@ func TestConsistencyNoForInReportsEveryForIn(test *testing.T) {
 		name  string
 		lines []string
 	}{
-		{"Countries.ts:883, over a constant record", []string{
-			"for(const countryCode in Countries) {",
-			"    const country = Countries[countryCode];",
-			"    if(country && lowerCaseCountryNames.includes(country.name.toLowerCase())) {",
-			"        filteredCountries.push(country);",
-			"    }",
+		{"a loop guarded with Object.hasOwn", []string{
+			"for(const title in copies) {",
+			"    if(Object.hasOwn(copies, title)) total += copies[title];",
 			"}",
 		}},
-		{"ThemeUtilities.tsx:65, carrying the keyof cast the replacement deletes", []string{
-			"for(const key in overrideTheme) {",
-			"    const overrideValue = overrideTheme[key as keyof typeof overrideTheme];",
-			"    const baseValue = (baseTheme as Record<string, unknown>)[key];",
-			"    merged[key] = overrideValue ?? baseValue;",
-			"}",
-		}},
-		{"Object.ts:79, mergeDeep", []string{
-			"for(const key in updates) {",
-			"    const keyAsString = key as string;",
-			"    const updateValue = updates[keyAsString];",
-			"    Reflect.set(result, keyAsString, updateValue);",
-			"}",
-		}},
-		{"Object.ts:112, getValueForKeyRecursively, returning out of the loop", []string{
-			"for(const currentKey in object) {",
-			"    const currentValue = object[currentKey];",
-			"    if(typeof currentValue === 'object' && currentValue !== null) {",
-			"        return currentValue;",
-			"    }",
-			"}",
-		}},
-		{"ReactComponentNoDestructuringRule.ts:80, a continue that upstream reads as a guard", []string{
-			"for(const key in record) {",
-			"    if(key === 'parent') continue;",
-			"    const child = record[key];",
-			"    walk(child);",
-			"}",
-		}},
-		{"Object.ts:44, guarded with Object.hasOwn", []string{
-			"for(const key in object) {",
-			"    if(Object.hasOwn(object, key)) {",
-			"        result[key] = object[key];",
-			"    }",
-			"}",
-		}},
-		{"useTableRowSelectionSubscription.ts:73, a counting loop with a single if", []string{
-			"let count = 0;",
-			"for(const key in snapshot) {",
-			"    if(snapshot[key]) count++;",
-			"}",
-		}},
-		{"ClassName.ts:29, building a string", []string{
-			"let result = '';",
-			"for(const key in value) {",
-			"    if(value[key]) {",
-			"        if(result) result += ' ';",
-			"        result += key;",
-			"    }",
+		{"a continue that upstream reads as a guard", []string{
+			"for(const title in copies) {",
+			"    if(title === 'index') continue;",
+			"    total += copies[title];",
 			"}",
 		}},
 		{"var and let declarations, and a bare identifier", []string{
@@ -131,12 +81,6 @@ func TestConsistencyNoForInStaysSilent(test *testing.T) {
 		name  string
 		lines []string
 	}{
-		{"Countries.ts:883 rewritten to Object.entries", []string{
-			"for(const [countryCode, country] of Object.entries(Countries)) {",
-			"    if(lowerCaseCountryNames.includes(country.name.toLowerCase())) filteredCountries.push(country);",
-			"    use(countryCode);",
-			"}",
-		}},
 		{"Object.keys with for...of", []string{
 			"for(const key of Object.keys(object)) use(key);",
 		}},

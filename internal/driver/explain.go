@@ -151,8 +151,8 @@ func explainAfterRun(
 //
 // Matched by suffix so a reader can pass a short relative path rather than the absolute one the
 // compiler uses, which is what anyone actually types. The match must fall on a path separator, or
-// `Api.ts` would match `McpApi.ts` and explain a file nobody asked about, which is the quiet kind of
-// wrong: a complete, correct-looking explanation of the wrong subject.
+// `Api.ts` would match `OrderApi.ts` and explain a file nobody asked about, which is the quiet kind
+// of wrong: a complete, correct-looking explanation of the wrong subject.
 func findExplainSubject(files []*ast.SourceFile, named string) *ast.SourceFile {
 	wanted := filepath.ToSlash(named)
 

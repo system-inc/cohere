@@ -34,7 +34,7 @@ func consistencyNoForInMessage() rule.Message {
 // with `if (key === 'parent') continue;` passes while still visiting inherited keys). Removing the
 // statement removes the question: `Object.entries` and `Object.keys` return own enumerable string
 // keys, which is what a guarded `for...in` computes, so the replacement is the guarded loop's
-// meaning with the guard built in. Kirk's ruling, 2026-10-01: one loop shape for objects.
+// meaning with the guard built in. One loop shape for objects.
 //
 // # What it reports
 //

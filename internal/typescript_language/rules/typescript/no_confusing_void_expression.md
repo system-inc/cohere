@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Yes**              |
-| Violations in ahra     | **226**              |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | yes                  |
 | Needs type information | yes                  |
@@ -22,19 +21,15 @@ fixers' `canFix` guards keep VoidLike, since they are upstream's rewrite-safety 
 after a report.
 
 Upstream's corpus writes no undefined-typed expression, so none of its 110 imported cases moves. The
-real sites that went silent: `libraries/structure/libraries/nexus/source/security/random/Random.test.ts:6`
-(`const result = arrayGetRandom([])`, `T` infers to `never`, the call types as `undefined`) and
-`libraries/structure/libraries/nexus/source/coordination/TrackedPromise.test.ts:132` (`await` of a
-`Promise<undefined>`). 21 findings before, 19 after. `RandomSleep.test.ts:250`, an `await` of a
-`Promise<void>`, is a real void and still reports.
+shapes that go silent: the result of a call whose type parameter infers to `never`, so the call
+types as `undefined` (`const result = pickRandom([])`), and an `await` of a `Promise<undefined>`. An
+`await` of a `Promise<void>` is a real void and still reports.
 
 Fixtures: `TestNoConfusingVoidExpressionJudgesVoidNotUndefined` in
-`no_confusing_void_expression_test.go`, six silent rows (both real sites, and an undefined call in
-statement, assigned, arrow and return position) and four reporting controls with a real `void`. It
-replaced `TestNoConfusingVoidExpressionCoversUndefinedReturns`, which pinned upstream's breadth.
-ESLint asks the same question through Nexus's `NexusTypeScriptEsLintPlugin`, whose wrapper drops a
-report whose constrained type carries no Void flag (Nexus 4e3395d), so the linters agree on both sites
-(#cn8sthd).
+`no_confusing_void_expression_test.go`, six silent rows (both shapes, and an undefined call in
+statement, assigned, arrow and return position) and four reporting controls with a real `void`.
+Nexus's ESLint plugin wraps this rule to ask the same question, dropping a report whose constrained
+type carries no Void flag, so the linters agree (#cn8sthd).
 
 ## Why this recommendation
 

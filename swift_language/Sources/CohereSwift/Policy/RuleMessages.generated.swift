@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "485437ba3cbb6a077c5f4a005c248b6dc6f61e563e20c117a2f49b240213c2c3"
+    static let sourceDigest = "1fc542daf8ee88da84dd25059e74ea81b34c1b4f9a9bc7a669a3a2ddedd73201"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -471,7 +471,7 @@ enum RuleMessages {
             Message(
                 id: "identicalBranches",
                 text:
-                    #"Every branch of this conditional does the same thing, so its condition chooses nothing: the code runs the same way whether it is true or false. Usually one branch was meant to differ and a copy was never edited (highQuality ? "pro" : "pro"). Write the branch that was meant, or, if both really are the same, drop the conditional and keep one copy."#,
+                    #"Every branch of this conditional does the same thing, so its condition chooses nothing: the code runs the same way whether it is true or false. Usually one branch was meant to differ and a copy was never edited (isExpress ? "air" : "air"). Write the branch that was meant, or, if both really are the same, drop the conditional and keep one copy."#,
             )
         }
     }

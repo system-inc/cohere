@@ -14,7 +14,7 @@ func consistencyNoHandBuiltDeclaredErrorCaseName(index int) string {
 
 // TestNoHandBuiltDeclaredErrorStaysSilent covers every shape the original declines.
 //
-// This is one of Kirk's own rules rather than an upstream port, so there is no corpus to import and
+// This is one of our own rules rather than an upstream port, so there is no corpus to import and
 // every case here was invented. The brief warns that an invented fixture encodes the same belief as
 // the port, which would make this list worthless as evidence. The mitigation is that the original
 // rule is executable: each source below was driven through it, loaded out of api-phi-health with the

@@ -98,8 +98,8 @@ func TestNextUppercaseRunMatchesThePattern(test *testing.T) {
 
 // A run of capitals joined by a hyphen or an ampersand is read whole first, as nexus reads it (#1z7kbtz): a digit
 // anywhere or a one-letter part makes it an identifier that reports nothing, and a run with neither is read a token at
-// a time as before. The cases are nexus's own Shouting.Test.ts for the rule, with the shapes the task named beside
-// them, so each verdict here is the one nexus gives.
+// a time as before. The cases are nexus's own for the rule, with the shapes the task named beside them, so each
+// verdict here is the one nexus gives.
 func TestJoinedRunsAreReadWholeAsNexusReadsThem(test *testing.T) {
 	test.Parallel()
 	cases := []struct {

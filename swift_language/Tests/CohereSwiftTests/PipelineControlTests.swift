@@ -193,8 +193,8 @@ struct PipelineControlTests {
     /*
      A `--lint` run on a package no run has built still builds, because its typed rules read the build's index and
      compile commands, so the file a typed rule applies to is judged rather than crashed, and the run is complete.
-     Before, every such file crashed (@ahra_os_presence_motion, 2026-11-05: 1,251 at ahraos-presence's root under
-     `--lint --no-fix`, and a one-file package). Types stays not requested, so nothing the compiler said is reported.
+     Without a build, every such file is said to have crashed. Types stays not requested, so nothing the compiler said
+     is reported.
      */
     @Test func aLintRunBuildsWhatItsTypedRulesRead() async throws {
         let source = Self.cleanSource.replacingOccurrences(
@@ -352,12 +352,11 @@ struct PipelineControlTests {
     }
 
     /*
-     `--no-fix` writes nothing into the tree, and SwiftPM keeps a package's pins nowhere but beside its manifest, so
-     a package whose Package.resolved is missing (ahraos-macos gitignores its own, and a package inside
-     ahraos-presence never had one) fails before the compiler runs. The run must say that and why, not
-     blame the build layout (#s8p20fe), and it is a named gap in a run that finishes, never a run that ends with
-     nothing said of its files (#4txsasr): a finding at the manifest in the check's words, every file of ours
-     without a record, lint still run over every file, and an incomplete summary.
+     `--no-fix` writes nothing into the tree, and SwiftPM keeps a package's pins nowhere but beside its manifest, so a
+     package whose Package.resolved is missing (git-ignored, or never written) fails before the compiler runs. The run
+     must say that and why, not blame the build layout (#s8p20fe), and it is a named gap in a run that finishes, never
+     a run that ends with nothing said of its files (#4txsasr): a finding at the manifest in the check's words, every
+     file of ours without a record, lint still run over every file, and an incomplete summary.
      */
     @Test func aBuildThatFailsBeforeCompilingIsANamedGap() async throws {
         let run = try await Self.run(source: Self.cleanSource, manifest: Self.unresolvableManifest)

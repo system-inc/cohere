@@ -17,7 +17,7 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
-// Why each test package reran (Kirk's ask on #d49qcjg). Go's test cache explains its misses only under `GODEBUG`,
+// Why each test package reran (#d49qcjg). Go's test cache explains its misses only under `GODEBUG`,
 // which reaches every test binary, enters every test's key, breaks internal/go_language's and load's tests, and
 // names no input under gocachetest at all; and `go test -exec`, which could keep it off the binaries, turns the test
 // cache off whole. So the account reads the cause from what steward can read itself, through steward-go's

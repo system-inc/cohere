@@ -16,8 +16,8 @@ import (
 // literal's Loc, whose start sits before the leading whitespace, so for a literal on its own line
 // the quote strip cut the opening quote instead of the first class character. The rewrite stopped
 // parsing and the fix pass refused the whole pass, the import fix below included. Measured by
-// @system_cohere_format_markdown on perturbed input (#vf1hd6j): 174 files and 1,755 refused fixes in
-// ahra, 175 files and 1,932 in www-phi-health. Fixed in cohere c079219.
+// @system_cohere_format_markdown on perturbed input (#vf1hd6j): over a thousand refused fixes in
+// each of two projects. Fixed in cohere c079219.
 //
 // The rule-level fixture in the tailwind package proves the quote survives. This proves the outcome
 // the bug was measured by: two rules, one file, both fixes landing, nothing refused. Mutation check,

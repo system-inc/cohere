@@ -14,13 +14,13 @@
 # them. Adamic and Loom train as Loom jobs, each `ahra loom job '<command>' --kind measure --at <tree>@<its commit>
 # --beside cohere@<the commit trained> --keep part.pgo`, the command sourcing the job's opening and then running this
 # from $LOOM_JOB_BESIDE. Adamic's is the other way round, at cohere with adamic beside it, since Adamic holds a cohere
-# of its own and Loom lays no second one. ahra never leaves Kirk's Mac, so it trains there. Then the merge, from the
-# root of a cohere checkout:
+# of its own and Loom lays no second one. ahra never leaves the one Mac it lives on, so it trains there. Then the merge,
+# from the root of a cohere checkout:
 #
 #   train_profile.sh adamic part.pgo --commit <sha>            in a job, Adamic's Go
 #   train_profile.sh adamic-loom part.pgo --commit <sha>       in a job, Loom's Go
 #   train_profile.sh loom part.pgo --commit <sha>              in a job, Loom's TypeScript, after an edit
-#   train_profile.sh ahra <file> [--commit <sha>]              on Kirk's Mac, ahra's TypeScript, cold
+#   train_profile.sh ahra <file> [--commit <sha>]              on ahra's own Mac, its TypeScript, cold
 #   train_profile.sh merge <part> <part> <part> <part>         the four, in any order
 #
 # --work <new directory> says where a part's build and runs go. A job's tree is thrown away when it ends, so Loom's is
@@ -196,7 +196,7 @@ fi
 # requireAhraInPlace refuses unless this is a Mac with ahra's own checkout at ~/Projects/ahra, a clone's own directory
 # and no worktree, so ahra is never laid on a box to train there.
 requireAhraInPlace() {
-  [ "$(uname -s)" = Darwin ] || fail "ahra trains on Kirk's Mac alone, and this is $(uname -s)"
+  [ "$(uname -s)" = Darwin ] || fail "ahra trains only on the Mac it lives on, and this is $(uname -s)"
   [ -d "$HOME/Projects/ahra/.git" ] || fail "ahra trains where it is, at ~/Projects/ahra, and it isn't here"
 }
 
@@ -279,7 +279,8 @@ repositoryOfAdamic() {
 }
 
 # The source is the commit trained. A job lays cohere's beside its tree, at the commit the ask named, read-only and with
-# no repository but a note of that commit, and its copy is what builds. On Kirk's Mac it is a clone of this checkout.
+# no repository but a note of that commit, and its copy is what builds. On ahra's own Mac it is a clone of this
+# checkout.
 if [ "$making" = ahra ]; then
   checkout=$(pwd -P)
   [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$checkout" ] && [ -d command/cohere ] ||

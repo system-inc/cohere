@@ -45,7 +45,7 @@ func TestConsistencyRequirePascalCaseFileNameFires(test *testing.T) {
 		{"/project/source/graphQlSchema.generated.ts", "graphQlSchema.generated.ts", "GraphQlSchema.Generated.ts"},
 		// An Adamic file is TypeScript, read as the `.ts` it stands for.
 		{"/project/source/astArena.a", "astArena.a", "AstArena.a"},
-		{"/project/workers/apple/cert/AppleRootCA-G2.ts", "AppleRootCA-G2.ts", "AppleRootCAG2.ts"},
+		{"/project/source/AppleRootCA-G2.ts", "AppleRootCA-G2.ts", "AppleRootCAG2.ts"},
 		// A hook-shaped name whose file exports no function of that name.
 		{"/project/source/useWindowSize.ts", "useWindowSize.ts", "UseWindowSize.ts"},
 		// A declaration file no tool writes, the vendored ones among them.
@@ -145,12 +145,11 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 		"/project/source/Environment.d.ts",
 		"/project/source/Environment.d.mts",
 		"/project/source/Environment.d.cts",
-		// A brand opens the name as its owner spells it, Kirk's to confirm.
-		"/project/modules/apple/imessage/iMessageBridge.ts",
-		"/project/modules/apple/imessage/iMessageWherePlace.ts",
-		"/project/modules/apple/imessage/iMessage.ts",
-		// A timestamped migration with a PascalCase rest, Kirk's to confirm.
-		"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts",
+		// A brand opens the name as its owner spells it.
+		"/project/source/messages/iMessageThread.ts",
+		"/project/source/messages/iMessage.ts",
+		// A timestamped migration with a PascalCase rest.
+		"/project/source/migrations/2026-05-24-22-42-56-CreateOrderTables.ts",
 		// Next.js route and convention files, and the file it writes.
 		"/project/app/(main-layout)/[id]/page.tsx",
 		"/project/app/layout.tsx",
@@ -226,9 +225,9 @@ func TestConsistencyRequirePascalCaseFileNameSpellsRoleSegments(test *testing.T)
 			"Calendar.WebBrowser.Scenes.tsx",
 		},
 		{
-			"/project/source/VideoService.validateOperation.test.ts",
-			"VideoService.validateOperation.test.ts",
-			"VideoService.ValidateOperation.Test.ts",
+			"/project/source/OrderService.validateTotal.test.ts",
+			"OrderService.validateTotal.test.ts",
+			"OrderService.ValidateTotal.Test.ts",
 		},
 		{"/project/source/Order.Test.helpers.ts", "Order.Test.helpers.ts", "Order.Test.Helpers.ts"},
 		{"/project/source/Dog.test.a", "Dog.test.a", "Dog.Test.a"},
@@ -371,7 +370,7 @@ func TestConsistencyRequirePascalCaseFileNameRefusesAnImplementationStem(test *t
 	}
 }
 
-// A React hook's file passes when it exports a function of exactly its name, Kirk's to confirm, and is reported
+// A React hook's file passes when it exports a function of exactly its name, and is reported
 // otherwise: the export is read, never the name alone. The baseline first, a hook-shaped name exporting nothing of
 // its name.
 func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) {
@@ -477,7 +476,7 @@ func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) 
 }
 
 // A timestamped migration passes when its timestamp is the six hyphenated fields exactly and its rest is PascalCase,
-// held for Kirk's confirmation at the turn-on, and is reported otherwise. The baseline first, the passing shape.
+// and is reported otherwise. The baseline first, the passing shape.
 func TestConsistencyRequirePascalCaseFileNameReadsAMigrationsTimestamp(test *testing.T) {
 	test.Parallel()
 
@@ -485,12 +484,12 @@ func TestConsistencyRequirePascalCaseFileNameReadsAMigrationsTimestamp(test *tes
 		fileName string
 		reported bool
 	}{
-		{"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts", false},
-		{"/project/modules/os/migrations/2026-05-24-CreateTables.ts", true},
-		{"/project/modules/os/migrations/2026-05-24-22-42-56-createTables.ts", true},
-		{"/project/modules/os/migrations/2026-05-24-22-42-5-CreateTables.ts", true},
-		{"/project/modules/os/migrations/2026_05_24_22_42_56_CreateTables.ts", true},
-		{"/project/modules/os/migrations/2026-05-24-22-42-56-.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-56-CreateOrderTables.ts", false},
+		{"/project/source/migrations/2026-05-24-CreateTables.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-56-createTables.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-5-CreateTables.ts", true},
+		{"/project/source/migrations/2026_05_24_22_42_56_CreateTables.ts", true},
+		{"/project/source/migrations/2026-05-24-22-42-56-.ts", true},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {

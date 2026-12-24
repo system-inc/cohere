@@ -13,8 +13,8 @@
 # global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
 # (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
-# Here rather than in the module's tests, by Kirk's ruling of 2026-11-25: cohere's tests start no process
-# but their own, and Node is no prerequisite for running them. The cases are the ones those tests held.
+# Here rather than in the module's tests: cohere's tests start no process but their own, and Node is no
+# prerequisite for running them.
 #
 # Each case installs a fresh copy, with a home of its own for the remembered verdicts, so no case touches
 # what publishes or passes on what an earlier one wrote. Every refusal must exit non-zero, name the file

@@ -86,7 +86,7 @@ their Swift files from the project file. A root holding two projects, or a works
 refused with exit 2 and a sentence, as is a spec xcodegen refuses and a machine without xcodegen.
 
 A root holding no project at all is a scripts-only root (#wpd36zj): discovery gives one to the Swift files no
-project claims, at the discovery root, inside a repository or not, as ahra's four scripts under `modules/` are. It has no target, so no
+project claims, at the discovery root, inside a repository or not. It has no target, so no
 package or Xcode check runs, and its files are its standalone scripts (see `project`), each checked alone. Its
 walk skips what discovery never enters (`node_modules`, `.build`, `.cache`, `.git`, `testdata`), and a file
 below a project of its own is left out entirely, since that project runs or is covered by one that does. Its
@@ -153,14 +153,14 @@ exactly this record and nothing else.
 ```json
 {
     "kind": "project",
-    "root": "/…/ahraos-macos",
-    "package": "AhraOs",
+    "root": "/…/shop",
+    "package": "Shop",
     "elapsedMilliseconds": 412,
     "filesInPackage": 152,
     "filesOurs": 149,
     "filesInScope": 149,
     "scopeDescription": "",
-    "targets": [{ "name": "AhraOsCore", "kind": "library", "files": 14, "languageMode": "6" }],
+    "targets": [{ "name": "ShopCore", "kind": "library", "files": 14, "languageMode": "6" }],
     "excluded": [{ "file": "/…/Scratch.swift", "reason": "ignored by git", "source": ".gitignore:3" }]
 }
 ```
@@ -229,7 +229,7 @@ Rendered (whole package, then scoped):
 
 ```
 package described in 412ms: 152 Swift files in the package, 149 of them ours
-package described in 412ms: 152 Swift files in the package, 149 of them ours, 3 in scope (Sources/AhraOsIpc)
+package described in 412ms: 152 Swift files in the package, 149 of them ours, 3 in scope (Sources/ShopOrders)
 ```
 
 Excluded files print as coverage notes under the lint line, grouped by reason. Up to five files of a
@@ -266,7 +266,7 @@ reports on the files it could.
 {
     "kind": "finding",
     "source": "rule",
-    "file": "/…/ByteRing.swift",
+    "file": "/…/BookList.swift",
     "line": 159,
     "column": 61,
     "endLine": 159,
@@ -299,7 +299,7 @@ Rendered, one finding per line. Newlines in `message` are collapsed to spaces, a
 `singleLineDescription` does:
 
 ```
-/…/ByteRing.swift:159:61 - force unwrapping crashes on nil … [cohere-swift/force-unwrapping/forceUnwrap]
+/…/BookList.swift:159:61 - force unwrapping crashes on nil … [cohere-swift/force-unwrapping/forceUnwrap]
 /…/Broken.swift:3:23 - error: cannot convert value of type 'String' to specified type 'Int'
 /…/Warning.swift:2:9 - warning: variable 'neverMutated' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
 /…/Unformatted.swift:12:1 - not in the standard format; a run without --no-fix rewrites it [cohere-swift/consistency-require-formatting/notFormatted]
@@ -423,7 +423,7 @@ shader's constants), cases an enum's conformances or raw values may reach, and a
     "filesReformatted": 2,
     "filesNotFormatted": 0,
     "notFormattedReasons": {},
-    "formatScope": "Sources/AhraOsCore",
+    "formatScope": "Sources/ShopCore",
     "changedFiles": [
         { "file": "/…/Pane.swift", "fixedBy": { "cohere-swift/private-over-fileprivate": 3 }, "formatted": true },
         { "file": "/…/Ring.swift", "fixedBy": { "cohere-swift/legacy-constructors": 2 }, "formatted": true }

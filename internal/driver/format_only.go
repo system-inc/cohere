@@ -11,8 +11,8 @@ import (
 //
 // The gate's question is one: would formatting change any file, in this repository or the nested
 // repositories it reads? `--no-fix --format-all` answered it only beside the type and lint phases, so its
-// exit was 1 on any lint finding, and www, which carries ten known ones, could not use it as a format gate
-// at all. Gates scraped two human lines instead, which a rewording would have read as a confident 0.
+// exit was 1 on any lint finding, and a project carrying known ones could not use it as a format gate at
+// all. Gates scraped two human lines instead, which a rewording would have read as a confident 0.
 //
 // So the exit under `--no-fix --format-only` is formatting's alone. A file formatting would change is a
 // finding, root and nested alike. So is a file the formatter could not read, because a gate that passes

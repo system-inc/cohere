@@ -57,6 +57,6 @@ struct ToolchainRequireUpcomingFeaturesTests {
 
     /* A C or C++ target has no Swift for the features to mean anything to. */
     @Test func aTargetWithNoSwiftIsSkipped() throws {
-        #expect(Self.flagged(try Self.model([("MotionCorrection", "library", [])], fileExtension: "cpp")).isEmpty)
+        #expect(Self.flagged(try Self.model([("ImageFilters", "library", [])], fileExtension: "cpp")).isEmpty)
     }
 }

@@ -72,10 +72,11 @@ import (
 //
 // # Cost, and why this rule is registered but not enabled
 //
-// Measured against the ahra tree with the installed 8.67.0 build: 2,846 findings across 672 files,
-// one file holding 324 of them. The rule is not auto-fixable and every site is a human decision
-// about what the code really guarantees, so switching it on is a project rather than a config line.
-// The port is here and correct; whether the tree adopts it is not a porter's call.
+// Measured against a large project with the installed 8.67.0 build: thousands of findings across
+// hundreds of files, one file holding more than a tenth of them. The rule is not auto-fixable and
+// every site is a human decision about what the code really guarantees, so switching it on is a
+// project rather than a config line. The port is here and correct; whether the tree adopts it is
+// not a porter's call.
 var NoUnsafeTypeAssertion = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unsafe-type-assertion",
 

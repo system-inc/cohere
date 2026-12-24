@@ -1,5 +1,5 @@
-# Moves cohere onto the newest stable Go once a day, with no person in the loop, since Kirk's rule is the newest Go
-# always (#07v1xcb). `steward go-bump` reads go.dev's listing, and when its newest stable Go is newer than the one
+# Moves cohere onto the newest stable Go once a day, with no person in the loop, since cohere always builds with the
+# newest Go (#07v1xcb). `steward go-bump` reads go.dev's listing, and when its newest stable Go is newer than the one
 # CHANGELOG.md's `Built with` line names, it moves every pin that names the Go (command/steward/go_bump.go). This
 # workflow then proves the move: it installs the new Go, regenerates the documentation data that quotes the changelog,
 # and runs the whole suite on it, the one run on the new Go before it lands, since the integrate check runs its tests on

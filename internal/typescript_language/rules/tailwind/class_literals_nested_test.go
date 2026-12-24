@@ -10,7 +10,7 @@ import (
 //
 // Until #vf1hd6j the reader returned only the surface's own string. Prettier's Tailwind plugin
 // sorted the strings in conditionals, `&&` and `??` operands, arrays and template holes, and cohere
-// read none of them: 364 such literals in ahra and 299 in www-phi-health that no rule had ever seen.
+// read none of them: hundreds of such literals in each of two projects that no rule had ever seen.
 // A template with no holes was excluded on purpose, over escape offsets that the fixers now guard
 // themselves.
 //

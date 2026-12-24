@@ -197,7 +197,7 @@ func holdsWordAt(runes []rune, at int, word string) bool {
 
 // opensVersion reports whether the lower-case letter at end, right after the run of capitals from start, opens a
 // version: a v followed by a digit, as in IPv4 and HTTPv2. A version is a word of its own, so the run before it keeps
-// its last capital and the v takes one: IPv4 is IP and v4, IpV4, and UUIDv4 is UuidV4 (Kirk's ruling on #npb05mq). It
+// its last capital and the v takes one: IPv4 is IP and v4, IpV4, and UUIDv4 is UuidV4 (#npb05mq). It
 // is a rule and no listed spelling since any initialism takes a version, and a run of one capital is left, Av1 among
 // the names whose capitals all stand alone.
 func opensVersion(runes []rune, start int, end int) bool {
@@ -319,7 +319,7 @@ func hasLoneCapitalsOnly(name string) bool {
 //   - a short word the shouting vocabulary names, after a run of listed initialisms, as in JSONIs, where Is is the
 //     word after JSON;
 //   - a listed initialism after one capital, which is a one-letter word, as in IOs, where I and OS are the words of
-//     iOS (Kirk's ruling on #npb05mq: each word takes one capital, so two capitals touch only after a one-letter
+//     iOS (#npb05mq: each word takes one capital, so two capitals touch only after a one-letter
 //     word), or after listed initialisms that spell the rest of the run whole, as in APIOs, an API operating system,
 //     where API and OS are its words.
 //

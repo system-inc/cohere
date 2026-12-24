@@ -22,7 +22,7 @@ func testsFileFindings(findings []folderFinding) []string {
 	return files
 }
 
-// Every file directly in a `tests` folder is named in PascalCase, whatever its extension (Kirk, Dec 18): a fixture, a
+// Every file directly in a `tests` folder is named in PascalCase, whatever its extension: a fixture, a
 // golden and a page pass in PascalCase, and in any other casing each is reported at its own path, with its own
 // finding. The same lowercase names outside a `tests` folder, in a subfolder of one, which is named for its contents,
 // in a folder only holding the word, or ignored by .gitignore, are not judged, and neither is a name opening on a dot.
@@ -103,7 +103,7 @@ func TestTheTestsFileCheckLeavesAGoPackagesFolderToGo(test *testing.T) {
 }
 
 // A `tests` folder Next serves as a route is product, its files named as Next and the product name them: in a
-// TypeScript project, www-connected-app's `app/(main-layout)/tests/page.tsx` is silent. A tests folder inside a route
+// TypeScript project, `app/(main-layout)/tests/page.tsx` is silent. A tests folder inside a route
 // folder, one holding tests and no page, and one under a private folder holding a `page.tsx` are tests folders, and
 // report their files not named in PascalCase. A project nested in another reads its own app directory.
 func TestTheTestsFileCheckLeavesATestsFolderNextServesAsARoute(test *testing.T) {

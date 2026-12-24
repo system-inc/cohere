@@ -2,9 +2,8 @@
 
 |                        |                                                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Recommendation**     | **Yes, at `error` once the two ahra sites are fixed.** 2 findings, 2 true                                                                                    |
-| Findings               | **ahra 2** (measured 2026-10-03)                                                                                                                             |
-| Measured precision     | 2 of 2 true: each map is filled with `.set` and never read                                                                                                   |
+| **Recommendation**     | **Yes**, at `error`                                                                                                                                          |
+| Measured precision     | every finding read was true: a map filled with `.set` and never read                                                                                         |
 | Plugin                 | cohere-native, `nexus`                                                                                                                                       |
 | Auto-fixable           | no                                                                                                                                                           |
 | Needs type information | yes, to find every reference by symbol and to tie `Map`, `Set` and each mutating method to the default library; without a checker the rule registers nothing |
@@ -19,15 +18,9 @@ collection never referenced is `no-unused-vars`'s.
 
 ## Where it came from
 
-Two maps in one function on ahra's tree, each filled with `.set(key, rank)` while two ranked lists were
-merged and never read; the ranks the merged result carried came from a third map. Found by the
-JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs `no-unused-collection`), built in
-`#j03vwm6`.
-
-## Reconciling with the research count
-
-Research counted **2**, two adjacent declarations in one file. cohere counts **2**, the same two. The
-task believed them fixed; both are still live at HEAD on 2026-10-03.
+Two maps in one function, each filled with `.set(key, rank)` while two ranked lists were merged and never
+read; the ranks the merged result carried came from a third map. Found by the JavaScript-catalog pass of
+the new-rules sweep (`#tevhg3f`, after sonarjs `no-unused-collection`), built in `#j03vwm6`.
 
 ## What it declines
 

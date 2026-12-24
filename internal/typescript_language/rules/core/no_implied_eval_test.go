@@ -368,9 +368,8 @@ func TestNoImpliedEvalStaysSilentWithoutGlobalsDeclared(test *testing.T) {
 // literal, so the two are a real difference rather than a broken instrument.
 //
 // Both divergences are toward silence, the safe direction for a rule proposing no repair: the cost
-// is a missed finding rather than a rewritten file. Counted with the TypeScript parser over 3,469
-// files in the ahra tree, neither shape occurs: 206 calls to the three eval-like functions and not
-// one passes a string, a template, a concatenation, or a const-bound string.
+// is a missed finding rather than a rewritten file. Counted with the TypeScript parser, neither shape
+// occurs in one of our own repositories.
 //
 // If it ever needs closing, the smallest honest version follows a `const` binding whose initializer
 // is already a string by the syntactic test. That covers the first case and not the second, and it

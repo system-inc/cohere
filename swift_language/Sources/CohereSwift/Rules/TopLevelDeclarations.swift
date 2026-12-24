@@ -5,7 +5,7 @@ import SwiftSyntax
  judge a file by.
 
  Declarations inside a top-level `#if` count, because a type behind a platform condition is still a type
- in this file. A name declared in two branches (`#if os(macOS) struct Pane … #else struct Pane …`) is
+ in this file. A name declared in two branches (`#if os(macOS) struct Card … #else struct Card …`) is
  one type, not two, so it is counted once.
 
  A `typealias` is not a type here. It names a type that is defined somewhere else, so it never makes a
@@ -25,8 +25,8 @@ struct TopLevelDeclarations {
 
     /*
      The type the file is for: the one its name matches, else the first. Choosing by name keeps the advice
-     pointed the right way. In `SidebarPositionContextMenu.swift`, a helper declared above
-     `SidebarPositionContextMenu` must be the type told to move, not the file told to be renamed after it.
+     pointed the right way. In `OrderList.swift`, a helper declared above `OrderList` must be the type
+     told to move, not the file told to be renamed after it.
      */
     func primary(stem: String) -> Entry? {
         types.first { $0.name == stem } ?? types.first

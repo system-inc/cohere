@@ -506,11 +506,11 @@ func TestNoFunctionInLoopLetStatementRangeIncludesItsSemicolon(test *testing.T) 
 // VariableDeclaration, so a binding-kind test requiring the latter answers "other" and the constant
 // arm never fires. The rule then reports on a `const`, which upstream never does.
 //
-// This was not found by any fixture. It was found by the dry run over the ahra tree, where it
-// produced four findings the installed eslint 10.8.1 build does not make, and the corpus could not
-// have caught it: upstream's ESTree already puts a VariableDeclaration above every declarator
-// including a destructured one, so the shape does not arise there, and its single destructured loop
-// head is a `var`, which lands on "other" either way.
+// This was not found by any fixture. It was found by the dry run over the ahra tree, where it produced
+// findings the installed eslint 10.8.1 build does not make, and the corpus could not have caught it:
+// upstream's ESTree already puts a VariableDeclaration above every declarator including a destructured
+// one, so the shape does not arise there, and its single destructured loop head is a `var`, which lands
+// on "other" either way.
 //
 // The `var` row is what keeps the repair honest: the climb must read the kind, not assume safety.
 //
@@ -571,9 +571,9 @@ func TestNoFunctionInLoopDestructuredBindingsCarryTheirKind(test *testing.T) {
 // them. Our parser gives each its own kind, so the same three listeners reach none of them.
 //
 // The corpus writes no method, accessor or class anywhere in its 96 cases, so nothing imported could
-// see it. It was found by a cross-linter comparison on the real tree: ESLint reported three findings
-// cohere missed, all three in one file, all three object shorthand methods inside a `for(;;)` loop
-// capturing reassigned outer bindings.
+// see it. It was found by a cross-linter comparison on the real tree: ESLint reported findings cohere
+// missed, all in one file, all object shorthand methods inside a `for(;;)` loop capturing reassigned
+// outer bindings.
 //
 // Measured against the installed eslint 10.8.1 build: all eleven rows report, and before the
 // listener was widened cohere reported two of them.
@@ -681,9 +681,9 @@ func TestNoFunctionInLoopNestedClosureInsideAMethodAnchorsOnTheMethod(test *test
 // belongs to the enclosing Property. Upstream therefore reports from `(statementSql)`; we report
 // from `onStatement`, so a reader can see which member is at fault.
 //
-// Measured on the real tree: cohere and eslint agree on all ten findings by file and line, and
-// differ in column on exactly the three methods, by exactly the length of the name. The gate keys
-// on file, line and rule and excludes column deliberately, so this is not a parity failure.
+// Measured on the real tree: cohere and eslint agree on every finding by file and line, and differ
+// in column on exactly the methods, by exactly the length of the name. The gate keys on file, line
+// and rule and excludes column deliberately, so this is not a parity failure.
 //
 // It is also the tree's convention rather than this rule's invention: `require-yield` shipped
 // first, anchors the same way, and diverges from upstream in the same direction. The last case here

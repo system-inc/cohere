@@ -12,10 +12,10 @@
 // It also finds a directory's settings file (PathIn), `Cohere.ts`, the one at its repository's root that governs it
 // (GoverningResolver), and refuses one it can't read for settings
 // (Refuse): a directory holding `Cohere.ts` and `Cohere.jsonc`, and one holding a name cohere no longer reads and not
-// its replacement, `Cohere.jsonc` among them since #znqn563. The Nexus tier's lives in `NexusCohere.jsonc` (Kirk's
-// word, Nov 30). The names before them are never read, as their own or as a fallback, so a directory still holding
-// one and not its replacement would run on defaults and print green over the settings it meant. Every reader that
-// looks for a settings file in a directory asks Refuse first.
+// its replacement, `Cohere.jsonc` among them since #znqn563. The Nexus tier's lives in `NexusCohere.jsonc`. The names
+// before them are never read, as their own or as a fallback, so a directory still holding one and not its replacement
+// would run on defaults and print green over the settings it meant. Every reader that looks for a settings file in a
+// directory asks Refuse first.
 package settings_file
 
 import (

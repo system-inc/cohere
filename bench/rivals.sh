@@ -13,8 +13,8 @@
 #
 # Every rival is the stock release at a pinned version, installed into a tools directory of its own and
 # run from there, and configured the way someone adopting it on this project would. Nothing is installed
-# into the project, and none of the project's own copies are used: ahra's `prettier` is our own fork
-# (`@system-inc/prettier`), and its ESLint config no longer loads under ESLint, so neither is what a
+# into the project, and none of the project's own copies are used: a project may carry a fork of
+# `prettier`, or an ESLint config that no longer loads under ESLint, and neither is what a
 # reader comparing against "ESLint and Prettier" would have. The configurations differ, and the
 # numbers have to be read with that:
 #   - ESLint runs typescript-eslint's `recommendedTypeChecked`, typed through the project service, over

@@ -13,9 +13,9 @@ import (
 // The edit Tailwind lands one edit per range per pass and refuses the rest as overlapping, so a
 // shuffled, duplicated, badly spaced literal took a pass per rule, and every pass but the last
 // counted refusals. Measured by @system_cohere_format_markdown on the perturbed corpus (#vf1hd6j):
-// 6,847 overlap refusals in ahra and 8,517 in www-phi-health, every one of them landing a pass
-// later. Nothing was lost, and a run that refuses thousands of fixes to land them reads as a run
-// that is fighting itself.
+// thousands of overlap refusals in each of two projects, every one of them landing a pass later.
+// Nothing was lost, and a run that refuses thousands of fixes to land them reads as a run that is
+// fighting itself.
 //
 // So each fixer edits only its own bytes, and the bytes are divided up here:
 //

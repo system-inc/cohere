@@ -239,7 +239,7 @@ struct ConsistencyNoBooleanOutcomeTests {
         )
     }
 
-    /* Generated code gets every rule, as Kirk ruled for both languages. */
+    /* Generated code gets every rule, in both languages. */
     @Test func aGeneratedFileIsHeldToTheRule() {
         #expect(
             Self.findings(
@@ -251,11 +251,11 @@ struct ConsistencyNoBooleanOutcomeTests {
 
     @Test func theSuggestionStripsRoleSuffixes() {
         let message = Self.messages(
-            "struct ClaudeCallResultInterface {\n    let success: Bool\n    let error: String\n}\n"
+            "struct PrintJobResultInterface {\n    let success: Bool\n    let error: String\n}\n"
         )
         #expect(
             message == [
-                "success: Bool on struct ClaudeCallResultInterface collapses every outcome into one bit, at the moment the distinction is cheapest to keep. It also leaves the reader to know which other fields hold for which value of the flag. Return a named outcome instead: an enum with a case for each way the operation can turn out and the payload on the case that carries it, or Result, or a throw for the failure. Suggested name: ClaudeCallOutcome."
+                "success: Bool on struct PrintJobResultInterface collapses every outcome into one bit, at the moment the distinction is cheapest to keep. It also leaves the reader to know which other fields hold for which value of the flag. Return a named outcome instead: an enum with a case for each way the operation can turn out and the payload on the case that carries it, or Result, or a throw for the failure. Suggested name: PrintJobOutcome."
             ]
         )
         #expect(

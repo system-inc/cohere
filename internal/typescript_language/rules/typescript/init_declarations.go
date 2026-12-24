@@ -48,8 +48,9 @@ type InitDeclarationsOptions struct {
 //
 // So an unconfigured mode is a third state rather than a synonym for always, and it is reproduced as
 // one. Defaulting to always instead would have been a defensible reading of the source and would have
-// put 512 findings on this tree that the gate being replaced does not report. That number is how the
-// difference was found: the audit predicted zero, this port produced 512, and the audit was right.
+// put hundreds of findings on a large project that the gate being replaced does not report. That is how
+// the difference was found: the audit predicted zero, this port produced hundreds, and the audit was
+// right.
 func DefaultInitDeclarationsSettings() InitDeclarationsOptions {
 	return InitDeclarationsOptions{Mode: InitDeclarationsUnconfigured}
 }
@@ -151,9 +152,9 @@ func initDeclarationsModeOf(name string) InitDeclarationsMode {
 //
 // This matters more than a usual divergence because the natural port is the wrong one. Reading
 // `defaultOptions: ['always']` and defaulting to always is the obvious choice, it passes every one of
-// upstream's seventy-seven cases since each names its mode, and it puts 512 findings on this tree that
-// the gate being replaced does not report. The audit predicted zero, the first version of this port
-// produced 512, and the audit was right.
+// upstream's seventy-seven cases since each names its mode, and it puts hundreds of findings on a
+// large project that the gate being replaced does not report. The audit predicted zero, the first
+// version of this port produced hundreds, and the audit was right.
 //
 // # The span differs by mode, and reproducing that is most of this port
 //

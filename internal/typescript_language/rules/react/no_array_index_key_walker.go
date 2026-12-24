@@ -134,10 +134,10 @@ func (walker *noArrayIndexKeyWalker) checkKeyExpression(node *ast.Node) {
 		// `KindBinaryExpression`, so without this test `key={item.id ?? index}` reports here and is
 		// silent upstream.
 		//
-		// Found on the real tree rather than in a fixture: the dry run produced four findings
-		// ESLint does not, all of this shape, and `key={item.id ?? index}` is a completely ordinary
-		// thing to write. Measured against the installed build: `??`, `||` and `&&` in a key are
-		// all silent, and `+` reports.
+		// Found on the real tree rather than in a fixture: the dry run produced findings ESLint
+		// does not, all of this shape, and `key={item.id ?? index}` is a completely ordinary thing
+		// to write. Measured against the installed build: `??`, `||` and `&&` in a key are all
+		// silent, and `+` reports.
 		//
 		// Upstream's own `getIdentifiersFromBinaryExpression` does carry a recursion arm for
 		// logical expressions, which reads as though they were meant to be covered. They are not

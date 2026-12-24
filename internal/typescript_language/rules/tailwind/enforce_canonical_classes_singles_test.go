@@ -33,7 +33,7 @@ func TestCanonicalSinglesReportInUpstreamsWords(test *testing.T) {
 			wantFixed:   `const element = <div className="-inset-s-px" />;` + "\n",
 		},
 		{
-			// modernizeArbitraryValuesVariant, the TableTheme.ts site.
+			// modernizeArbitraryValuesVariant.
 			name:        "arbitrary child variant",
 			source:      `const element = <div className="data-[state=selected]:[&>*]:flex" />;`,
 			wantMessage: `The class: "data-[state=selected]:[&>*]:flex" can be simplified to "data-[state=selected]:*:flex".`,

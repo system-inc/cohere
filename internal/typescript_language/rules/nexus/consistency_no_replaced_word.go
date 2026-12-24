@@ -20,8 +20,8 @@ var (
 )
 
 // ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
-// word we have replaced, policy/ReplacedWords.json's, read inside any word of the name (#rdj544w). Kirk's word: we
-// moved away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends.
+// word we have replaced, policy/ReplacedWords.json's, read inside any word of the name (#rdj544w). Our own
+// code doesn't say fetch, since it asks through Nexus's Http.request and an adapter sends.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)

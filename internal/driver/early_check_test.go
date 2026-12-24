@@ -11,10 +11,10 @@ import (
 
 // `--explain` explains the file as it stands and writes nothing (#sm79kfv, ruled by @system_cohere).
 //
-// It used to run the writing fix phase before explaining, so `cohere --explain SecretRow.tsx` in ahra
-// rewrote two other files and explained a tree that was no longer the one asked about. Now it is a
-// `--no-fix` run with an explanation after it: the fixable file's bytes stay put, the fix phase says what it
-// would rewrite, and naming `--fix` beside it is refused.
+// It used to run the writing fix phase before explaining, so `cohere --explain OrderRow.tsx` rewrote other
+// files and explained a tree that was no longer the one asked about. Now it is a `--no-fix` run with an
+// explanation after it: the fixable file's bytes stay put, the fix phase says what it would rewrite, and
+// naming `--fix` beside it is refused.
 func TestExplainWritesNothing(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

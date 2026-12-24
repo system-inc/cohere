@@ -120,12 +120,11 @@ var consistencyNoBareThrowTestPaths = []string{"/test/", "/tests/", "/testing/"}
 //	invalid: throw new Error('x');
 //	invalid: throw new TypeError('x');
 //
-// Ported from `base/consistency-no-bare-throw` in `api-phi-health`, at
-// `libraries/base/code-quality/lint/rules/ConsistencyNoBareThrowRule.ts`. This is one of our rules rather than
-// an upstream one, so there is no corpus to import and the source file is the specification. Every
-// verdict below was measured by driving that rule through the ESLint 10.8.1 Linter API over
-// thirty-nine inputs, twenty-two of which exist to prove a gate declines rather than that the rule
-// never looked.
+// Ported from `base/consistency-no-bare-throw`, Base's
+// `code-quality/lint/rules/ConsistencyNoBareThrowRule.ts`. This is one of our rules rather than an upstream
+// one, so there is no corpus to import and the source file is the specification. Every verdict below was
+// measured by driving that rule through the ESLint 10.8.1 Linter API over thirty-nine inputs, twenty-two of
+// which exist to prove a gate declines rather than that the rule never looked.
 //
 // # No autofix, and that is the point rather than an omission
 //
@@ -211,8 +210,8 @@ func consistencyNoBareThrowFileIsExempt(fileName string, fromRoot string, routes
 	}
 	// The original's `.test.ts` suffix, widened to our one notion of test material: a `.Test` name before
 	// any script extension, `.tsx` and `.js` included, and Adamic's `Dog.Test.a` (#kwt1htp), a scenes file, and any
-	// file in a `tests` folder, fixtures and helpers alike (Kirk, Dec 18), so this rule and base/consistency-no-console
-	// agree on what a test is (Kirk, 2026-11-06, #4b337jk).
+	// file in a `tests` folder, fixtures and helpers alike, so this rule and base/consistency-no-console
+	// agree on what a test is (#4b337jk).
 	if test_material.IsTestMaterial(fileName, fromRoot, routes) {
 		return true
 	}

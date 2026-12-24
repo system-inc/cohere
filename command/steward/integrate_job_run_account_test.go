@@ -14,7 +14,7 @@ import (
 )
 
 // The account the Square rows (#ged8ew1), parsed from a fixture run's log: every step's start, and its seconds and the
-// job's total under the marker, which Loom's job page builds its timeline from (JobSteps.ts), the runner's declared Go
+// job's total under the marker, which Loom's job page builds its timeline from, the runner's declared Go
 // cache's layer before and after with the entries it gained, read from the entry count and said so, the packages that
 // ran and replayed `(cached)` for the plain run and the -race run, and the free space and integrate path size before
 // and after, each disk line with its own seconds.

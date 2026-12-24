@@ -64,10 +64,10 @@ func messageRequirePascalCaseExported(name string, suggestion string) rule.Messa
 // the name, so the export itself is the mistake rather than the casing.
 //
 // Telling the author to PascalCase a name nobody imports makes the export look intended and keeps a
-// public surface nobody uses. MediumConversationSource.ts exported two camelCase constants that only
-// its own file read; the honest repair is to drop the `export`, after which camelCase is already
-// right. The last sentence is there because the program is not the world: a library file can be
-// imported from another repository this run cannot see.
+// public surface nobody uses. Where only its own file reads the constant, the honest repair is to
+// drop the `export`, after which camelCase is already right. The last sentence is there because the
+// program is not the world: a library file can be imported from another repository this run cannot
+// see.
 func messageDropUnimportedExport(name string, suggestion string) rule.Message {
 	return rule.Message{
 		Id: constantCasingDropUnimportedExportText.Id,
@@ -140,21 +140,21 @@ func messageUnlessLeadingUnderscore(message rule.Message, name string, suggestio
 //
 // The third clause is where casing stops meaning reach and starts meaning kind. PascalCase is the
 // older, louder signal for "this is a type", so a PascalCase name on an instance reads as its class
-// and quietly lies: IncantationsStore looks like the class, while the class is actually
-// AhraOsIncantationsStore. An instance is a thing that acts, and incantationsStore.findById() says
-// so at the call site. Built-in containers are the exception, because they hold rather than act: a
-// new Map() is a data structure with an access syntax, so an exported one is exported data.
+// and quietly lies: OrdersStore looks like the class, while the class is actually ShopOrdersStore. An
+// instance is a thing that acts, and ordersStore.findById() says so at the call site. Built-in containers
+// are the exception, because they hold rather than act: a new Map() is a data structure with an access
+// syntax, so an exported one is exported data.
 //
 // A declaration is the other exception: an instance of a class that says, in its type, that its
 // instances are values a module exports and others read, as a schema is. Such a class implements the
 // empty exported interface `DeclarationInterface` (type_checking.DeclarationMarker), or extends a class
 // that does, so `export const PostApiReadFunction = new ApiReadFunction({ identifier: 'Post' })` is
 // exported data and PascalCase, and a file's own `new` of it is a local and camelCase
-// (constructsADeclaration). Kirk's ruling on #9epwj86: it's an exported value, not something called.
+// (constructsADeclaration). It's an exported value, not something called (#9epwj86).
 //
 // A leading underscore passes neither casing, so `const _cache` is told `cache` and `export const
 // _Results` `Results`, with a message about the underscore: it is flagged on every name we declare, as
-// cohere-go and cohere-swift flag it (Kirk, 2026-11-06, #4b337jk, case us05). A name of underscores only is
+// cohere-go and cohere-swift flag it (#4b337jk, case us05). A name of underscores only is
 // no name, and has no word to advise.
 //
 // SCREAMING_SNAKE_CASE is deliberately not flagged here. It is neither casing, so it would fire, but
@@ -472,18 +472,18 @@ func isFactoryProducedFunction(initializer *ast.Node) bool {
 // matter how far it travels. Three shapes reach it:
 //
 //   - the direct new NetworkService()
-//   - the resolver resolveAgentManagerSingleton() whose declared return type is the class, because a
+//   - the resolver resolveCatalogSingleton() whose declared return type is the class, because a
 //     singleton routed through a function to survive module re-evaluation is still a singleton
 //   - the cached singleton globalForThing.__thing ?? new Thing(), which is the same singleton
 //     wearing the guard that keeps it alive across a hot reload
 //
 // The third shape was missing once, and its absence was a real defect rather than an omission of
-// taste: tasksDatabase, artDatabase and discordClient are all class instances the rule intends to
+// taste: ordersDatabase, catalogDatabase and searchClient are all class instances the rule intends to
 // exempt, and all three were being told to become PascalCase. That is the rule contradicting its own
-// third clause, and renaming them would have made the names lie about what they hold.
-// A cast is deliberately not unwrapped here, which is the one place this rule reads an initializer
-// raw. Measured on the ahra tree, unwrapping produced 95 findings in two generated GraphQL files,
-// every one of the form:
+// third clause, and renaming them would have made the names lie about what they hold. A cast is
+// deliberately not unwrapped here, which is the one place this rule reads an initializer raw. Measured
+// on a large project, unwrapping produced dozens of findings in generated GraphQL files, every one of
+// the form:
 //
 //	export const AccountDocument = new TypedDocumentString(...) as unknown as TypedDocumentString<R, V>
 //
@@ -541,9 +541,9 @@ var shapeTypeSuffixes = []string{"Type", "Interface", "Properties", "Options", "
 
 // hasClassTypeAnnotation reports whether the binding has a declared type that names a class.
 //
-// An "export const discordClient: Client = ..." and an "export const tasksDatabase:
-// TasksSqliteDatabase = ..." both say what they hold right on the declaration, and the annotation is
-// more reliable than anything the initializer can show, since the initializer may be a global
+// An "export const searchClient: Client = ..." and an "export const ordersDatabase:
+// OrdersSqliteDatabase = ..." both say what they hold right on the declaration, and the annotation
+// is more reliable than anything the initializer can show, since the initializer may be a global
 // lookup, a cache read, or a factory imported from another module.
 func hasClassTypeAnnotation(declaration *ast.VariableDeclaration) bool {
 	if declaration == nil || declaration.Type == nil || declaration.Type.Kind != ast.KindTypeReference {
@@ -559,7 +559,7 @@ func hasClassTypeAnnotation(declaration *ast.VariableDeclaration) bool {
 	// into a false report: 129 of them, all correct as PascalCase data.
 	//
 	// So require a bare type reference with no type arguments, which is what an instance annotation
-	// looks like: ": Client", ": TasksSqliteDatabase".
+	// looks like: ": Client", ": OrdersSqliteDatabase".
 	if reference.TypeArguments != nil && len(reference.TypeArguments.Nodes) > 0 {
 		return false
 	}
@@ -633,9 +633,9 @@ func shadowsCamelCaseSource(declaration *ast.VariableDeclaration) bool {
 // holdsAFunctionType reports whether the constant's type says it holds a function: every part of it,
 // once null and undefined are set aside, can be called and cannot be constructed.
 //
-// An "export const connectedGraphQlClient = createGraphQlClient({...})" holds a function, and nothing
-// in its file proves it: the factory is imported and every call is in another module. This rule used
-// to guess from the factory instead, by its name (a callee ending in Creator or Factory) or by its
+// An "export const shopGraphQlClient = createGraphQlClient({...})" holds a function, and nothing in
+// its file proves it: the factory is imported and every call is in another module. This rule used to
+// guess from the factory instead, by its name (a callee ending in Creator or Factory) or by its
 // declared return type when it lived in the same file, and both guesses missed this line. The
 // constant's own type is the fact both of them were approximating, so it replaces them: it answers
 // for an imported factory, a local one, an annotation, and a cast alike.
@@ -643,11 +643,10 @@ func shadowsCamelCaseSource(declaration *ast.VariableDeclaration) bool {
 // What the type must show, and why each part is there:
 //
 //   - A call signature. That is what "a function" means to the checker, and it is the only thing a
-//     caller of `connectedGraphQlClient(query)` relies on.
+//     caller of `shopGraphQlClient(query)` relies on.
 //   - Properties do not disqualify it. createGraphQlClient's result is a callable that also carries
-//     a `requestCapturingSetCookie` method, and it is still called by name 77 times; a function with
-//     a property hung on it is a function. An object with methods and no call signature is not, and
-//     stays a constant.
+//     a `requestWithHeaders` method, and it is still called by name; a function with a property hung
+//     on it is a function. An object with methods and no call signature is not, and stays a constant.
 //   - No construct signature. A value that can be built with `new` is a constructor, which keeps the
 //     capital every reader expects at `new Decimal(...)`, even when it can also be called. A class
 //     has only a construct signature, so it never reaches this clause.
@@ -655,8 +654,8 @@ func shadowsCamelCaseSource(declaration *ast.VariableDeclaration) bool {
 //     reliably a function.
 //   - No call that returns a React element. A component is a function too, and JSX needs its
 //     capital, so it is not this clause's business; see `mayReturnAnElement`. The first version of
-//     this check had no such part and told ten Structure components to become camelCase: seven
-//     compound components built as `Object.assign(DialogRoot, { Trigger, Header })` and three
+//     this check had no such part and told real components to become camelCase: compound ones built
+//     as `Object.assign(DialogRoot, { Trigger, Header })` and memoized ones,
 //     `React.memo(Row, compare)`.
 //
 // `any` and `unknown` have no signatures, so they prove nothing here and the syntactic and usage

@@ -237,8 +237,8 @@ struct XcodeTypesPhase {
 
     /*
      The project's folder and every local package a build of it reads: the ones its project file links, and the
-     ones those link in turn, which only the last build's package state names (CapturePhone links CaptureWire,
-     which links NumberText). A package first seen by a build is walked from the run after it, which then builds
+     ones those link in turn, which only the last build's package state names (an app links one package, and
+     that package another). A package first seen by a build is walked from the run after it, which then builds
      once more, since the walk it compares against did not hold it.
      */
     var inputRoots: [URL] {
@@ -707,9 +707,9 @@ struct XcodeTypesPhase {
      beside it (measured 2026-11-06, in a package xcodebuild built as the root), and no flag or setting stops it.
      They used to be removed after each build, which left the package's listing as it was and moved its directory's
      times, and the inputs record names that directory: every build, a `--no-cache` one included, cost each project
-     naming the package its next replay (measured 2026-11-07 on a copy of ahraos-presence, where CapturePhone's builds
-     cost CapturePhone/PhoneCapture and the Tools linking CaptureWire or NumberText theirs). Left there, they move each
-     package's directory once, at the first build, and never after, and git lists no empty folder.
+     naming the package its next replay (measured 2026-11-07, where an app's builds cost its nested package theirs, and
+     every tool linking a package the app links). Left there, they move each package's directory once, at the first
+     build, and never after, and git lists no empty folder.
      */
     static let foldersLeftInLinkedPackages = [".swiftpm/xcode", ".swiftpm/configuration"]
 

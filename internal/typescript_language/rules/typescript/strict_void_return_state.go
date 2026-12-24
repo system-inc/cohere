@@ -276,7 +276,7 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 	//
 	// The parentheses are unwrapped for the span. ESTree has no parenthesis node, so upstream's body
 	// in `(chunk) => (total += chunk)` is the assignment and its finding starts at `total`; reporting
-	// our `ParenthesizedExpression` pointed one column early on eight ahra sites.
+	// our `ParenthesizedExpression` pointed one column early.
 	if body := strictVoidReturnBody(node); body != nil && body.Kind != ast.KindBlock {
 		state.ruleContext.ReportNode(ast.SkipParentheses(body), strictVoidReturnNonVoidReturnMessage())
 		return

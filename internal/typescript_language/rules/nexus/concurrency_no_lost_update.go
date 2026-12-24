@@ -61,10 +61,10 @@ func concurrencyNoLostUpdateStoreMessage(read string) rule.Message {
 //
 // # Where it came from
 //
-// Kirk's ruling of 2026-10-01, replacing `require-atomic-updates`, which is off in both languages.
-// Upstream reports any write after an await to something read before it, and on ahra none of its 39
-// findings was a read-modify-write: they were timestamps, flags, cached tokens and restores in
-// `finally`. This rule asks the narrower question that names an actual lost update.
+// It replaces `require-atomic-updates`, which is off in both languages. Upstream reports any write
+// after an await to something read before it, and in one of our own repositories none of its findings
+// was a read-modify-write: they were timestamps, flags, cached tokens and restores in `finally`. This
+// rule asks the narrower question that names an actual lost update.
 //
 // # The conditions, all of which hold for a finding
 //
@@ -376,8 +376,8 @@ var (
 	concurrencyNoLostUpdateWriteVerbs = []string{"set", "update", "write", "save", "put", "store"}
 )
 
-// concurrencyNoLostUpdateSplitVerb splits `getAccountCredentials` into its verb and its noun,
-// `AccountCredentials`, when it starts with one of verbs at a word boundary.
+// concurrencyNoLostUpdateSplitVerb splits `getMemberCard` into its verb and its noun, `MemberCard`,
+// when it starts with one of verbs at a word boundary.
 func concurrencyNoLostUpdateSplitVerb(name string, verbs []string) (string, bool) {
 	for _, verb := range verbs {
 		if !strings.HasPrefix(name, verb) {

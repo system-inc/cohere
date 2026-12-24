@@ -3,7 +3,6 @@
 |                        |                                                                         |
 | ---------------------- | ----------------------------------------------------------------------- |
 | **Recommendation**     | **Yes**, at error in `system-inc/structure` (#4n3x6jy)                  |
-| Findings               | 84 in Structure, 2,056 in ahra, 1,704 in www on 2026-12-17              |
 | Plugin                 | cohere-native, `structure`                                              |
 | Auto-fixable           | no, deliberately (a word needs a key and a translation in every locale) |
 | Needs type information | yes, for the notification position, known by its symbol                 |
@@ -64,20 +63,9 @@ lowercase, `Slot.test.tsx`, is no test, and is judged outside a `tests` folder. 
 **Not a port of react/jsx-no-literals.** That rule has no attribute list, no notification position and no notion
 of a word read from translations.
 
-## Census
+## What it finds
 
-On 2026-12-17, main against the branch, every other count unchanged:
-
-- Structure, read as its own root with the structure set, since in ahra and www its files take its own settings,
-  which hold no set: 84 (45 children, 34 attributes, 5 notification keys). Wave 1's claim that Structure reads 0
-  does not hold: hard-coded `aria-label`s and placeholders, fallbacks such as `properties.placeholder ?? 'Search'`,
-  `GlobalErrorPage`'s copy, the team page's demo, and code names such as `JPEG` and `CONNECTING` that want
-  `untranslated`.
-- ahra: 2,056 (1,510 children, 523 attributes, 23 notification keys), nearly all in `app/(os-layout)`.
-- www: 1,704 (1,511 children, 192 attributes, 1 notification key), the app pages wave 2 converts.
-
-On 2026-12-18, leaving tests alone, main against the branch: Structure at a898fdb1f, read as its own root, drops
-from 888 to 848, the 40 in its tests (`Slot.test.tsx` 19, `ToggleButton.test.tsx` 6, `ApiFunctionHooks.test.tsx`,
-`Label.test.tsx` and `VisuallyHidden.test.tsx` 4 each, `Presence.test.tsx` 2, `InputCheckbox.test.tsx` 1), and
-nothing else moves. ahra, whose Structure holds no test file, is unchanged. The 122 in Structure's scenes files, still
-counted that day, are left alone too.
+In a library of components: hard-coded `aria-label`s and placeholders, fallbacks such as
+`properties.placeholder ?? 'Search'`, an error page's copy, a demonstration page, and code names such as `JPEG` and
+`CONNECTING` that want `untranslated`. In an application built without translations, well over a thousand strings,
+about four in five of them children, nearly all the rest attributes, and a few notifications.

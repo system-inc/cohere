@@ -309,13 +309,13 @@ func (analysis *concurrencyNoLostUpdateRoot) localDependencies(
 // target in between.
 //
 // That last clause is the save-and-restore protocol, and it is why a restore is not an update even
-// when what it writes back is derived from the saved value rather than identical to it. Measured on
-// ahra: `modules/phi/social/PhiSocialTerminal.ts` and `modules/art/ArtTerminal.ts` save
-// `process.stdout.write.bind(process.stdout)`, replace `process.stdout.write` with a filter, await the
-// callback, and put the bound original back in `finally`. The `.bind` call made the saved value a
-// "modification" and the restore reported. What makes it a restore is the replacement between: the
-// function itself overwrote the target after reading it, so the later write puts back the state from
-// before this function's own change rather than building on a value someone else may have changed.
+// when what it writes back is derived from the saved value rather than identical to it. A command line
+// that filters its output saves `process.stdout.write.bind(process.stdout)`, replaces
+// `process.stdout.write` with a filter, awaits the callback, and puts the bound original back in
+// `finally`. Without the clause, the `.bind` call makes the saved value a "modification" and the
+// restore reports. What makes it a restore is the replacement between: the function itself overwrote
+// the target after reading it, so the later write puts back the state from before this function's own
+// change rather than building on a value someone else may have changed.
 func (analysis *concurrencyNoLostUpdateRoot) suspensionBetween(
 	symbol *ast.Symbol,
 	anchor *ast.Node,
@@ -524,10 +524,10 @@ func (analysis *concurrencyNoLostUpdateRoot) controlFlowGraph() (
 // storeAccessOf reads a call as a read or a write of one store entry, or returns nil.
 //
 // A store is a pair of calls the syntax ties together and nothing else: the same noun after a read verb
-// and a write verb (`getAccountCredentials` and `updateAccountCredentials`, `loadSettings` and
-// `saveSettings`, `cache.get` and `cache.set`), the same entry named by the same leading arguments, and
-// the written value as the write's one extra, last argument. Three things keep the pair from being a
-// coincidence of names:
+// and a write verb (`getMemberCard` and `updateMemberCard`, `loadSettings` and `saveSettings`,
+// `cache.get` and `cache.set`), the same entry named by the same leading arguments, and the written
+// value as the write's one extra, last argument. Three things keep the pair from being a coincidence of
+// names:
 //
 //   - free functions must both resolve, through imports, to declarations in the same file, and their
 //     noun must not be empty (a bare `get` and `set` from one module say nothing about a shared entry);
@@ -536,11 +536,11 @@ func (analysis *concurrencyNoLostUpdateRoot) controlFlowGraph() (
 //     an import, or a parameter or local nothing in the function writes), so two calls naming `key`
 //     name the same entry. Anything else (a member read, a call, a spread) is not judged.
 //
-// This is the Reddit token refresh of 2026-10-01: `modules/reddit/RedditClient.ts` reads the account
-// through `getAccountCredentials(accountKey)`, awaits the token endpoint, and writes `{ oauth2: {
-// ...account.oauth2, ...newTokens } }` back through `updateAccountCredentials(accountKey, ...)`, so a
-// concurrent refresh of the other token is overwritten with the copy read before the await. No `=`
-// is involved, which is why the assignment half of this rule could not see it.
+// This is the shape of a token refresh that lost an update: it reads the card through
+// `getMemberCard(memberId)`, awaits the token endpoint, and writes
+// `{ tokens: { ...card.tokens, ...newTokens } }` back through `updateMemberCard(memberId, ...)`, so a
+// concurrent refresh of the other token is overwritten with the copy read before the await. No `=` is
+// involved, which is why the assignment half of this rule could not see it.
 func (analysis *concurrencyNoLostUpdateRoot) storeAccessOf(call *ast.Node) *concurrencyNoLostUpdateStoreAccess {
 	if access, cached := analysis.storeAccesses[call]; cached {
 		return access

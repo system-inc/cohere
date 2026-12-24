@@ -21,16 +21,16 @@ import (
 	"github.com/system-inc/steward-go/source/steward"
 )
 
-// Every landing measures itself (#6wnsnq2), in Kirk's words "nothing gets committed to main without timing numbers".
-// After the gate passes and before the landing is made, cohere-go is run on the Mac the integrate job runs on, Shackler
-// or Sun1, and what it measured is a record naming that Mac, the JSON performanceFile, read against the baseline,
-// main's last landed record. The record lives beside main, never in its tree (#6v8r4nn, Kirk's ruling): the integrate
-// job prints it on its last lines (landingLines), Loom keeps it by main's commit, and Loom hands the next job its
-// baseline in STEWARD_PREVIOUS_BASELINE. Until #6v8r4nn it was spliced into the landing's tree as Performance.jsonc.
+// Every landing measures itself (#6wnsnq2), so what each change does to cohere's speed is known. After the gate passes
+// and before the landing is made, cohere-go is run on the Mac the integrate job runs on, Shackler or Sun1, and what it
+// measured is a record naming that Mac, the JSON performanceFile, read against the baseline, main's last landed record.
+// The record lives beside main, never in its tree (#6v8r4nn): the integrate job prints it on its last lines
+// (landingLines), Loom keeps it by main's commit, and Loom hands the next job its baseline in
+// STEWARD_PREVIOUS_BASELINE.
 //
 // Rulings that keep it honest (@system_cohere, on #6wnsnq2):
 //
-//   - Every landing is measured, and a measurement never holds one back (Kirk's ruling, agreed by Loom on #mqnd074,
+//   - Every landing is measured, and a measurement never holds one back (#mqnd074,
 //     steward-go#24). The integrate job measures on the box it runs on (integrateJobBox), where Loom runs one job at a
 //     time; `steward measure` measures on Shackler (performanceBox), and claims her through the gap claim every org
 //     uses, so its window and a pair's never overlap. While she is held, it waits, reading her claim every
@@ -84,7 +84,7 @@ const performanceScratch = macBoxScratch + "/performance"
 // The reference is the fixed tree every landing also times beside the root, so the binary's speed reads apart from the
 // tree changing (#0ng5wyx): an annotated tag, which a GitHub ruleset keeps from being moved or deleted, and whose date
 // is its version, so a refresh is a new tag that starts a new series, and every record names the tag it was timed at
-// (Kirk's ruling on #9kjfv3w). steward/Measure.jsonc names it, its tag and the commit the tag peels to, which the tag
+// (#9kjfv3w). steward/Measure.jsonc names it, its tag and the commit the tag peels to, which the tag
 // is resolved against and never trusted for (performanceReferenceIn), and Loom's runner reads the same file at the
 // base, so steward and Loom read one reference and a refresh moves both. performanceReferenceTree is its name in the
 // script's rows and its directory under the script's scratch, copied once on each box and kept. Where it holds
@@ -137,7 +137,7 @@ const performanceStoreSettleLine = `settleStore() { sleep 2.5; }`
 const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'"
 
 // performanceSchema is the record's schema (#hed1mkb). Schema 2 spells each key whole, minimum, maximum and system
-// where schema 1 wrote min, max and sys (Kirk, Nov 23, #cc5ftw6), and schema 3 names the measurement checks where
+// where schema 1 wrote min, max and sys (#cc5ftw6), and schema 3 names the measurement checks where
 // schema 2 named it engine (#9gjmwgs), and schema 4 times the reference at its tag, names its row reference where
 // schema 3 named it by the bare commit it timed, and adds the top-level reference, the tag and the commit it peels to
 // (#9kjfv3w), so a record of an older schema is another shape of measurement, its note's own line, never compared, and

@@ -49,9 +49,9 @@ func TestCheckedInTablesMatchTheInstalledTailwind(test *testing.T) {
 		// table lacks makes the linter blind to a real class, and a name the table carries and Tailwind
 		// dropped makes it vouch for a class that no longer compiles.
 		// The repository's own blocks are subtracted first, and that subtraction is the whole reason this
-		// comparison is meaningful. `markdown-content`, `prose` and the `animate-*` family are ahra's, and
-		// counting them as Tailwind registrations would report eleven permanent failures that describe
-		// nothing about Tailwind.
+		// comparison is meaningful. A project's `prose` and its `animate-*` family are its own, and
+		// counting them as Tailwind registrations would report permanent failures that describe nothing
+		// about Tailwind.
 		repositoryOwned := map[string]bool{}
 		for _, name := range system.RepositoryStaticUtilityNames() {
 			repositoryOwned[name] = true

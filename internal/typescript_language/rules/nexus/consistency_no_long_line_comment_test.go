@@ -125,9 +125,8 @@ func TestConsistencyNoLongLineCommentStaysSilent(test *testing.T) {
 
 // TestConsistencyNoLongLineCommentFixes pins the rewrite, because a fix that lands wrong destroys
 // the comment it was repairing and the finding disappears with it.
-// Generated code is held to the rule like hand-written code (Kirk's ruling on generated code, #c076xbg):
-// the generator writes a block comment, so a finding here is a defect in the generator. The rule used
-// to skip these files.
+// Generated code is held to the rule like hand-written code (#c076xbg):
+// the generator writes a block comment, so a finding here is a defect in the generator.
 func TestConsistencyNoLongLineCommentHoldsGeneratedFilesToTheRule(test *testing.T) {
 	test.Parallel()
 	for _, fileName := range []string{

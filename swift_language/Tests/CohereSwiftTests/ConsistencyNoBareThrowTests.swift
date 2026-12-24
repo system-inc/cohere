@@ -157,11 +157,11 @@ struct ConsistencyNoBareThrowTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* A take's reader and its neighbours: a typed error has a case to catch, whatever text it carries. */
+    /* A photo's date and its neighbours: a typed error has a case to catch, whatever text it carries. */
     @Test func typedErrorsAreNot() {
         let source = """
-            guard let start = take.recordedAt else {
-                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "the take has no recording time"])
+            guard let date = photo.takenAt else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "the photo has no date"])
             }
             throw URLError(.badServerResponse)
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -173,15 +173,15 @@ struct ConsistencyNoBareThrowTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* A skybox baker: the error is built by a helper and thrown by its call, which the original does not read either. */
+    /* A label maker: the error is built by a helper and thrown by its call, which the original does not read either. */
     @Test func errorsBuiltElsewhereAndThrownByNameAreNot() {
         let source = """
             func fail(_ reason: String) -> any Error {
                 NSError(
-                    domain: "SkyboxBaker", code: 1,
-                    userInfo: [NSLocalizedDescriptionKey: "the skybox \\(reason)"])
+                    domain: "LabelMaker", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "the label \\(reason)"])
             }
-            guard width >= Self.requiredWidth else { throw fail("needs rows of \\(Self.requiredWidth), not \\(width)") }
+            guard pages >= Self.fewestPages else { throw fail("needs \\(Self.fewestPages) pages, not \\(pages)") }
             let error = NSError(domain: "Import", code: 1)
             throw error
             throw reader.error ?? fallback

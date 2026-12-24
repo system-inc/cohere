@@ -9,8 +9,8 @@
 //
 // conflict_facts.go's own file comment worked through this and reached the right conclusion for the
 // tools it had. `Table.Lookup` returns `Order`, indices into `PropertyOrder`, and inverting those to
-// property names gets 1,355 of 1,530 corpus classes right and 75 wrong. The three ways it fails are
-// all the same failure: a reading is a lossy projection of a declaration list.
+// property names gets about nine in ten corpus classes right. The three ways it fails are all the same
+// failure: a reading is a lossy projection of a declaration list.
 //
 //   - A `--tw-sort` override replaces the reading outright. `divide-y` reads `divide-y-width`, which
 //     is not a CSS property at all, while the class emits four real ones.
@@ -19,8 +19,8 @@
 //   - Two declarations can share a position, so a count cannot be recovered from an order.
 //
 // Every one of those is a fact the declaration list has and the reading has thrown away. So this file
-// asks the emitters for the list itself and never goes near a reading, which is why it does not
-// inherit any of the 75.
+// asks the emitters for the list itself and never goes near a reading, which is why it does not inherit
+// any of those failures.
 //
 // # Custom properties are stripped here, and that is a different question from the ordering tables
 //

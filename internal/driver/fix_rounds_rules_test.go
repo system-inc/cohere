@@ -191,8 +191,8 @@ func TestAFormatterFailureOutlivesTheRoundsAfterIt(test *testing.T) {
 	}
 }
 
-// The two shapes that took a run for each step take one: memos that each read the one before, ten runs of www's
-// longest chain (#hy3sfzk), and several reads that each need the same import, of which one lands a round (#m0eqe0b).
+// The two shapes that took a run for each step take one: memos that each read the one before (#hy3sfzk), and
+// several reads that each need the same import, of which one lands a round (#m0eqe0b).
 func TestAChainOfFixesTakesOneRun(test *testing.T) {
 	test.Parallel()
 	const options = `"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler",` +

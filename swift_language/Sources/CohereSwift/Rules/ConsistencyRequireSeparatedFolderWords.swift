@@ -8,13 +8,12 @@ import Foundation
  family `separated-folder-words`; #2fnqe2h).
 
  Go's folders are snake_case, so Go judges a name one underscore-separated part at a time. Swift's are PascalCase
- (`AhraOsServices`, `CohereSwiftTests`, `GLTF2RealityKit`), where a capital is the separator an underscore is in Go,
- so judging the name as Go does, lowercased whole, would report every Swift folder of two words. So Swift splits a
- name into parts first, then judges each part exactly as Go judges one:
+ (`ShopServices`, `CohereSwiftTests`, `HTTP2Client`), where a capital is the separator an underscore is in Go, so
+ judging the name as Go does, lowercased whole, would report every Swift folder of two words. So Swift splits a name
+ into parts first, then judges each part exactly as Go judges one:
    - a part ends at every character that is not an ASCII letter (an underscore, a hyphen, a digit, a dot), and at a
      case boundary: before a capital that follows a lowercase letter, and before the last capital of a run of them
-     that a lowercase letter follows, so `AISTBench` is `AIST` and `Bench`, and `iOSTerminal` is `i`, `OS` and
-     `Terminal`;
+     that a lowercase letter follows, so `HTTPBench` is `HTTP` and `Bench`, and `iOSShop` is `i`, `OS` and `Shop`;
    - each part, lowercased, passes when it is a word, of policy's word list (`WordList`, `policy/Words.txt`) or a
      brand `policy/Brands.json` lists, lowercased to its letters, or a plural of one (`isPlural`). A part that splits
      into two or more pieces that are each a word is the finding, with the fewest pieces Go's tie-break chooses. A
@@ -23,7 +22,7 @@ import Foundation
 
  The replacement is the folder with each run-together part written as its pieces, in the style the folder already
  has. A folder with both capitals and lowercase letters is camel case, so its pieces are capitalized and run
- together, with our acronyms in the same PascalCase (`AhraOs`, not `AhraOS`): a capitalized part becomes
+ together, with our acronyms in the same PascalCase (`HttpClient`, not `HTTPClient`): a capitalized part becomes
  `FormatOptions` from `Formatoptions`, an all-capitals one `JsonLinesReader` from `JSONLINESReader`, and a lowercase
  one keeps its first piece as written, so `goengineTests` becomes `goEngineTests`. A folder with no lowercase letter
  joins its pieces in capitals with `_` (`JSONLINES` becomes `JSON_LINES`), and a folder with no capital joins them

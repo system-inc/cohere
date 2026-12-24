@@ -12,8 +12,7 @@ import (
 // d92d9bfe), its emitter adds the directive to any output that is not already ESM with no option read
 // (estransforms/usestrict.go, run unconditionally by emitter.go:169), and `alwaysStrict: false` is a
 // removed option it refuses (compiler/program.go:1038). So no tsconfig turns this off, and asking the
-// options here would let a `strict: false` project read as sloppy code the compiler binds as strict
-// (Kirk's ruling, Nov 25, #8skx4es).
+// options here would let a `strict: false` project read as sloppy code the compiler binds as strict (#8skx4es).
 //
 // A JavaScript file is left out: one the compiler only checks runs as written, so a sloppy one really
 // does run sloppy, and its own shape (a module, or a directive) decides it.

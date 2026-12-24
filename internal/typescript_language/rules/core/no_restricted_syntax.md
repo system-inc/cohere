@@ -3,7 +3,6 @@
 |                        |                                    |
 | ---------------------- | ---------------------------------- |
 | **Recommendation**     | **No — not portable to this tree** |
-| Violations in ahra     | none, and structurally so          |
 | Plugin                 | `eslint core`                      |
 | Auto-fixable           | no                                 |
 | Needs type information | no                                 |
@@ -98,9 +97,8 @@ own AST converter, and it would have to stay faithful as the vendored compiler m
 
 ### 3. Nobody here is asking for it
 
-The name does not appear in `Cohere.jsonc` under any spelling, and it is not configured in any
-ESLint config across the repositories checked. There is no standing decision to honour and no user
-waiting on it.
+The name is in none of our sets, and it is not configured in any ESLint config across the
+repositories checked. There is no standing decision to honour and no user waiting on it.
 
 ## What would change this
 
@@ -114,7 +112,7 @@ every other rule in this directory is.
 Both halves were taken with instruments, not read off documentation. The ESTree half:
 
 ```bash
-cd /Users/someone/Projects/ahra
+cd path/to/a/project   # one with the parser and esquery installed
 node -e "
 const parser = require('@typescript-eslint/parser');
 const esquery = require('esquery');

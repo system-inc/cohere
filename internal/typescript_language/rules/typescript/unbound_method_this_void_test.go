@@ -38,23 +38,23 @@ export const handlers = [collapse.toggle];`,
 export const count = counter.count;`,
 		},
 		{
-			name: "a static fromEntity reached through its class's name",
-			sourceText: `class UserDeviceView {
+			name: "a static fromRecord reached through its class's name",
+			sourceText: `class BookView {
 	name = '';
-	static fromEntity(entity: { name: string }): UserDeviceView {
-		const view = new UserDeviceView();
-		view.name = entity.name;
+	static fromRecord(record: { name: string }): BookView {
+		const view = new BookView();
+		view.name = record.name;
 		return view;
 	}
 }
-export const views = [{ name: 'phone' }].map(UserDeviceView.fromEntity);`,
+export const views = [{ name: 'atlas' }].map(BookView.fromRecord);`,
 		},
 		{
 			name: "a static method reached through its class's name in parentheses",
-			sourceText: `class UserDeviceView {
-	static fromEntity(entity: { name: string }) { return entity.name; }
+			sourceText: `class BookView {
+	static fromRecord(record: { name: string }) { return record.name; }
 }
-export const names = [{ name: 'phone' }].map((UserDeviceView).fromEntity);`,
+export const names = [{ name: 'atlas' }].map((BookView).fromRecord);`,
 		},
 		{
 			name: "a nested function reading its own this inside a body that does not",
@@ -100,23 +100,23 @@ export const format = formatter.format;`,
 		},
 		{
 			name: "a static method reached through this.constructor",
-			sourceText: `class UserDeviceView {
-	static fromEntity(entity: { name: string }) { return entity.name; }
-	views(entities: { name: string }[]) {
-		return entities.map((this.constructor as typeof UserDeviceView).fromEntity);
+			sourceText: `class BookView {
+	static fromRecord(record: { name: string }) { return record.name; }
+	views(records: { name: string }[]) {
+		return records.map((this.constructor as typeof BookView).fromRecord);
 	}
 }
-export const view = new UserDeviceView();`,
-			wantSpans: []string{"(this.constructor as typeof UserDeviceView).fromEntity"},
+export const view = new BookView();`,
+			wantSpans: []string{"(this.constructor as typeof BookView).fromRecord"},
 		},
 		{
 			name: "a static method reached through another name for its class",
-			sourceText: `class UserDeviceView {
-	static fromEntity(entity: { name: string }) { return entity.name; }
+			sourceText: `class BookView {
+	static fromRecord(record: { name: string }) { return record.name; }
 }
-const Views: typeof UserDeviceView = UserDeviceView;
-export const names = [{ name: 'phone' }].map(Views.fromEntity);`,
-			wantSpans: []string{"Views.fromEntity"},
+const Views: typeof BookView = BookView;
+export const names = [{ name: 'atlas' }].map(Views.fromRecord);`,
+			wantSpans: []string{"Views.fromRecord"},
 		},
 		{
 			name: "a signature with no body",
@@ -151,17 +151,17 @@ export const count = counter.count;`,
 // import is an alias, and the class it names is the declaring one.
 func TestUnboundMethodInfersThisVoidThroughAnImportedClass(test *testing.T) {
 	test.Parallel()
-	const views = `export class UserDeviceView {
+	const views = `export class BookView {
 	name = '';
-	static fromEntity(entity: { name: string }): UserDeviceView {
-		const view = new UserDeviceView();
-		view.name = entity.name;
+	static fromRecord(record: { name: string }): BookView {
+		const view = new BookView();
+		view.name = record.name;
 		return view;
 	}
 }
 `
-	sourceText := "import { UserDeviceView } from './views';\n" +
-		"export const views = [{ name: 'phone' }].map(UserDeviceView.fromEntity);\n"
+	sourceText := "import { BookView } from './views';\n" +
+		"export const views = [{ name: 'atlas' }].map(BookView.fromRecord);\n"
 	result := rule_testing.RunTypedFiles(test, UnboundMethod, map[string]string{
 		unboundMethodFile:             sourceText,
 		"/repository/source/views.ts": views,

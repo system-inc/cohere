@@ -157,8 +157,9 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  * another rule's finding, and the rest pass by here with nobody's (#c9dp0bk). Where the site is walked, each is
  * reported.
  *
- * Measured on ahra, the walk judged 788,324 pairs at 248,134 sites to find 4 such slots, nearly all of its cost
- * relating two instantiations of a generic class method by method. Passed by, the rule's CPU there about halved.
+ * Measured on a large project, the walk judged hundreds of thousands of pairs to find a handful of such slots, nearly
+ * all of its cost relating two instantiations of a generic class method by method. Passed by, the rule's CPU there
+ * about halved.
  */
 func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool {
 	for current := site.Parent; current != nil; current = current.Parent {

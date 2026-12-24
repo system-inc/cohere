@@ -110,8 +110,8 @@ func TestReactComponentRequireNamedExportStaysSilent(test *testing.T) {
 		fileName   string
 		sourceText string
 	}{
-		// The dominant shape in the tree: 1,116 files look like this and every one of them must
-		// stay silent. If this rule is wrong in the eager direction, it is wrong here.
+		// The dominant shape in the tree: over a thousand files look like this and every one of
+		// them must stay silent. If this rule is wrong in the eager direction, it is wrong here.
 		{
 			"a component exported on its declaration",
 			requireNamedExportFile,

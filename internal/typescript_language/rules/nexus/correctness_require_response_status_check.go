@@ -80,8 +80,7 @@ func correctnessRequireResponseStatusCheckDiscardMessage() rule.Message {
 //     of `NetworkService` in `source/services/network/NetworkService.ts`, and of the
 //     `NetworkServiceRequestExecutor` they delegate to in `internal/`, matched by the declaration
 //     the call resolves to (method, class and file all three). Read before it was included: the
-//     executor returns the Response whatever its status (`NetworkServiceRequestExecutor.ts:178`)
-//     and only counts `!ok` toward its statistics, so a 500 reaches the caller untouched.
+//     executor returns the Response whatever its status, so a 500 reaches the caller untouched.
 //
 // Every other source of a Response is out, and that is deliberate rather than a gap to fill by
 // widening the type test. A storage client's signed-download wrapper returns a `Promise<Response>`

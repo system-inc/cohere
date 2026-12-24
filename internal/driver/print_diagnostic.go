@@ -102,8 +102,8 @@ func printRuleDiagnostic(
 	// Two rules write a second paragraph into their description with an embedded newline, which put
 	// the rule tag on a line carrying no position. Any reader keyed on `position ... [rule]` then
 	// drops those findings silently, and it drops the longest messages, which are the ones carrying
-	// advice. Four of 5,312 findings on the ahra tree wrapped that way, and an extractor that missed
-	// them sent me four hours into a rule that was working correctly.
+	// advice. A few findings on a large project wrapped that way, and an extractor that missed them
+	// sent me four hours into a rule that was working correctly.
 	//
 	// Joining rather than forbidding the newline, because the rules are not wrong to want a second
 	// paragraph: the message is the rule's to write and the line discipline is the printer's to keep.

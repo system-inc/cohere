@@ -12,7 +12,7 @@ import (
 )
 
 /*
- * Which settings file governs a directory (Kirk, Dec 16, #r1wsj43): the Cohere.ts at the root of the repository the
+ * Which settings file governs a directory (#r1wsj43): the Cohere.ts at the root of the repository the
  * directory is in, a clone's or a submodule's, found as git finds a repository (gitignore.RepositoryOf). A repository
  * that keeps none is judged by cohere's defaults, and a nested repository reads nothing of its parent's unless its own
  * file extends it.

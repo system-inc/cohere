@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Strong Yes**       |
-| Violations in ahra     | **4**                |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | no                   |
@@ -21,8 +20,8 @@ existence. It is there to make the class nominal, so never being read is its pur
 would change what the type checker accepts while removing no code. A real `private` field beside the
 brand still reports.
 
-So cohere is silent where the gate reports on api-phi-health's `TypedBinding` subclasses, which brand
-each binding this way.
+So cohere is silent where upstream reports on the subclasses of a typed binding, which brand each
+binding this way.
 
 ## Why this recommendation
 
@@ -30,4 +29,4 @@ Catches a defect rather than a preference, and the cleanup is small enough to do
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

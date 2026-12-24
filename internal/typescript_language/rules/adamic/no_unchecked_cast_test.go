@@ -22,7 +22,7 @@ interface Box<Value> { readonly value: Value }
 interface Graph<Source, Context, Arguments> { readonly source: Source; readonly context: Context; readonly arguments: Arguments }
 `
 
-// requests is HttpJson.Test.ts's shape in ahra: a request's options, spread into a fresh literal with a key
+// requests is a request's options, spread into a fresh literal with a key
 // they do not declare.
 const requests = `
 type Init = { readonly method?: string; readonly body?: string };

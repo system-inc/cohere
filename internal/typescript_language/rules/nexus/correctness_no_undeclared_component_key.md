@@ -62,19 +62,14 @@ shows the key is meant.
 
 ## Why components and not every argument
 
-The same question can be asked of a function's argument, so it was counted before the rule was built. Over six
-projects (December 2026), with faults planted in each to show that a zero had been looked for, and all of them found:
+The same question can be asked of a function's argument, so it was counted before the rule was built, over six
+projects, with faults planted in each to show that a zero had been looked for, and all of them found. Thousands of
+objects reached a component. A handful of keys were missing from a component's type, none of them a live fault, and
+an object made in another file held none.
 
-| Where the object goes                            | Undeclared keys |
-| ------------------------------------------------ | --------------- |
-| A component                                      | 5               |
-| A component, from an object made in another file | 0               |
-| A function's argument                            | 170             |
-
-About 2,900 objects reached a component. The 5 keys were each missing from the component's type, and none was a live
-fault. Of the 170, 130 were in a compiler's own fixtures, and most of the
-others were in tests, where an assertion compares two objects that differ on purpose. So the rule judges components
-alone.
+A function's argument gave more than thirty times as many. About three quarters of those were in a compiler's own
+fixtures, and most of the others were in tests, where an assertion compares two objects that differ on purpose. So
+the rule judges components alone.
 
 ## Cost
 

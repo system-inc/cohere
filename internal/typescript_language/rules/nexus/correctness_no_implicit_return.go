@@ -25,11 +25,12 @@ var correctnessNoImplicitReturnText = policy.MessageOf("nexus/correctness-no-imp
  * The flag's question is whether the end of a function is reachable, and TypeScript answers it from
  * control flow the checker has already built: an exhaustive switch over a union ends nothing, and a call
  * to a function returning never ends the path it is on. The ported consistent-return answers it
- * syntactically, so it reports both of those, and Kirk ruled on 2026-08-25 that neither needs an explicit
- * return. Measured in api: consistent-return 57 and its typed twin 55, against TypeScript's 17, and about
- * 38 of the difference are exactly those two shapes. So this rule calls the checker's own
- * functionHasImplicitReturn and its own return-type tests, in the order checkAllCodePathsInNonVoidFunction
- * ReturnOrThrow and checkReturnStatement apply them, and its findings are TypeScript's by construction.
+ * syntactically, so it reports both of those, though TypeScript asks neither for an explicit return.
+ * Measured in one of our own repositories: consistent-return and its typed twin each report about three times
+ * what TypeScript does, and nearly all of the difference is exactly those two shapes. So this rule calls the
+ * checker's own functionHasImplicitReturn and its own return-type tests, in the order
+ * checkAllCodePathsInNonVoidFunctionReturnOrThrow and checkReturnStatement apply them, and its findings are
+ * TypeScript's by construction.
  *
  * # Where it stands down
  *

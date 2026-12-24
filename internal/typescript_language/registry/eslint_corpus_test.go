@@ -53,7 +53,7 @@ import (
  * Every row that does not agree is listed in its corpus's known-gaps.json under its rule, with the way it
  * disagrees, and the list is held exactly: an unlisted disagreement fails, a listed one that now disagrees
  * differently fails, and a listed one that now agrees fails until it is taken off. The list only shrinks
- * on purpose. Kirk's resolution order decides each one: first principles, and the authority when that is
+ * on purpose. One resolution order decides each one: first principles, and the authority when that is
  * unclear. A divergence kept on first principles is recorded at the rule's line as well as here.
  *
  * COHERE_ESLINT_CORPUS_WRITE_GAPS=1 rewrites the lists from what the run found, for a wave that settles

@@ -126,7 +126,7 @@ func BuildsFor(
 	builds := []Build{host}
 	platforms := platformsFor(host, targets, dimensionsOf(uncompiled, ports).Cgo)
 	// Each target the settings list is built, whether or not a file is its alone, so the code every platform shares
-	// is type-checked for it too (#14vweg1, Kirk's ruling, Nov 10). The targets the files name stay as needed.
+	// is type-checked for it too (#14vweg1). The targets the files name stay as needed.
 	listed := listedBuilds(host, extraTargets)
 	if len(uncompiled) == 0 {
 		builds = append(builds, sortedBuilds(listed, host, platforms)...)
@@ -509,7 +509,7 @@ func platformsFor(host Build, targets []Port, cgo bool) []Build {
 	return platforms
 }
 
-// targetPorts are the platforms the project is built for (#ntamp9e, Kirk's ruling, Nov 10): on the host's
+// targetPorts are the platforms the project is built for (#ntamp9e): on the host's
 // architecture, the host's own `GOOS` and every `GOOS` named positively by the project's files, in a constraint
 // outside a negation or in a file name's suffix, and beside them each port the settings' targets name, whatever its
 // architecture. A file whose constraint only rules platforms out, as `!linux && !darwin` does, is satisfied from

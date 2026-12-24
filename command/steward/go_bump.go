@@ -28,14 +28,15 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// steward go-bump: cohere moved onto the newest stable Go, with no person in the loop (#c5e2s7p), since Kirk's rule is
-// the newest Go always. A daily workflow runs it in a checkout of main, then builds and tests on the Go it moved to and
-// opens a pull request. It reads go.dev's listing of every release, and when its newest stable Go is newer than the one
-// CHANGELOG.md's `Built with` line names, it fetches that Go's darwin-arm64 tarball, refuses one whose sha256 isn't the
-// listing's or that holds a symbolic link, digests its tree as our Macs' gate does (sharedBoxToolchainCheck), and
-// moves every pin that names the Go from the old to the new: each an exact replacement found the number of times it
-// should be, or the verb refuses naming the file, writing nothing. Its last line on stdout is goBumpMovedLine's, or
-// says cohere already builds with the newest. documentation/generated/changelog.json is the workflow's to regenerate.
+// steward go-bump: cohere moved onto the newest stable Go, with no person in the loop (#c5e2s7p), since cohere
+// always builds with the newest Go. A daily workflow runs it in a checkout of main, then builds and tests on the Go it
+// moved to and opens a pull request. It reads go.dev's listing of every release, and when its newest stable Go is newer
+// than the one CHANGELOG.md's `Built with` line names, it fetches that Go's darwin-arm64 tarball, refuses one whose
+// sha256 isn't the listing's or that holds a symbolic link, digests its tree as our Macs' gate does
+// (sharedBoxToolchainCheck), and moves every pin that names the Go from the old to the new: each an exact replacement
+// found the number of times it should be, or the verb refuses naming the file, writing nothing. Its last line on stdout
+// is goBumpMovedLine's, or says cohere already builds with the newest. documentation/generated/changelog.json is the
+// workflow's to regenerate.
 
 // goBumpListing is go.dev's listing of every Go release, older patches among them, which its default listing drops.
 const goBumpListing = "https://go.dev/dl/?mode=json&include=all"

@@ -214,11 +214,11 @@ func TestImportRequirePathAliasSuggestsTheAliasedPath(test *testing.T) {
 // rule writes `{Directory: ".", Alias: "@project"}` -- the only spelling that reads like what it
 // means. The matcher compares against repository-relative paths like `app/Foo.ts`, which equal
 // neither `.` nor anything starting with `./`, so that entry matched nothing at all. Every deep
-// relative import under the root went unreported, and a tree with 238 of them read clean.
+// relative import under the root went unreported, and a tree with hundreds of them read clean.
 //
-// Found by counting `../../` imports by hand and getting 230 where the rule reported 0, not by any
-// test: a suite whose fixtures all name real subdirectories cannot see this, because the bug is in
-// the one directory nobody writes as a subdirectory.
+// Found by counting `../../` imports by hand and getting hundreds where the rule reported 0, not by
+// any test: a suite whose fixtures all name real subdirectories cannot see this, because the bug is
+// in the one directory nobody writes as a subdirectory.
 func TestImportRequirePathAliasAcceptsTheRepositoryRoot(test *testing.T) {
 	test.Parallel()
 

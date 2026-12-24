@@ -50,8 +50,7 @@ func TestNetworkNoForbiddenImportFires(test *testing.T) {
 			"import { useQuery } from '@tanstack/react-query';\nexport const Use = useQuery;\n",
 			[]string{"noDirectTanStackQuery"},
 		},
-		// Providers.tsx was once exempt by name; Structure's providers no longer configure TanStack,
-		// so it is an ordinary file.
+		// A Providers.tsx has no exemption by name, so it is an ordinary file.
 		{
 			"tanstack inside a Providers.tsx", "/repository/app/Providers.tsx",
 			"import { QueryClient } from '@tanstack/react-query';\nexport const Use = QueryClient;\n",

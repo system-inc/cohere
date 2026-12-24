@@ -3,7 +3,6 @@
 |                        |                                                                                    |
 | ---------------------- | ---------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes**, at error in `cohere:style`, beside `nexus/consistency-no-utils-file-name` |
-| Findings               | 9 in api with Base, 2 in ahra, 0 in www, cohere and adamic on 2026-12-17           |
 | Plugin                 | cohere-native, `nexus`                                                             |
 | Auto-fixable           | no, deliberately (where each value belongs is a reading of who uses it)            |
 | Needs type information | no                                                                                 |

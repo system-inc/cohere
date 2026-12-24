@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Schema 6 of the integrate job's report (Kirk's ask on #kv2qe2s, its shape agreed with Loom's API there) says the
+// Schema 6 of the integrate job's report (#kv2qe2s, its shape agreed with Loom's API there) says the
 // tests step by its parts, testParts, and every package run that ran rather than replayed, testRuns, so the pull
 // request's comment can break Tests down as it does Verify and name the slowest package runs, why each ran and its
 // slowest test. The unit is a package's run, not a test function: go runs each package as one binary with its tests
@@ -63,8 +63,7 @@ type reportSlowestTest struct {
 const reportTestRunsDetailed = 10
 
 // reportTestRunsMost is the most rows testRuns holds under schema, the slowest kept, as Loom takes them: 400 from
-// schema 7 (IntegrateJobTestRunsMost on loom's main), and 100 before it, which Loom's schema 6 reader holds a report
-// to.
+// schema 7, and 100 before it, which Loom's schema 6 reader holds a report to.
 func reportTestRunsMost(schema int) int {
 	if schema >= 7 {
 		return 400
@@ -72,19 +71,18 @@ func reportTestRunsMost(schema int) int {
 	return 100
 }
 
-// The patterns Loom takes a run's texts by, its own (IntegrateLandings.ts, integrateJobTest*Pattern): a package
-// or a test opens with a letter, a digit or an underscore, the root package being `.`. A row whose package doesn't fit
-// is left out, and a why or a test name that doesn't fit is left out of its row. A why longer than its bound is cut at
-// a word first (reportWhy). Each is also held free of reportMachinePaths.
+// The patterns Loom takes a run's texts by, its own: a package or a test opens with a letter, a digit or an
+// underscore, the root package being `.`. A row whose package doesn't fit is left out, and a why or a test name that
+// doesn't fit is left out of its row. A why longer than its bound is cut at a word first (reportWhy). Each is also
+// held free of reportMachinePaths.
 var (
 	reportRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
 	reportWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
 	reportTestNamePattern   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
 )
 
-// reportMachinePaths are the machines' own paths, Loom's MachinePathMarks (source/capacity/machines/MachinePaths.ts): a
-// text holding any of them never reaches a public pull request's comment, so a run's package, test or why holding one
-// is left out as a pattern miss is (the leak of Nov 28).
+// reportMachinePaths are the machines' own paths, as Loom marks them: a text holding any of them never reaches a public
+// pull request's comment, so a run's package, test or why holding one is left out as a pattern miss is.
 var reportMachinePaths = []string{"/Users/", "/home/ahra", "/opt/loom"}
 
 // reportShardsMost is the most shards Loom takes a run's shard to be of.

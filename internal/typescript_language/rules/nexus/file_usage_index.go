@@ -48,8 +48,8 @@ type fileUsageIndex struct {
 	// functionsReturningAFunction and functionsReturningAClass hold locally declared functions by
 	// what their declared return type says. A factory named `createLocaleMiddleware(): (request) =>
 	// Response` returns a function and its constant takes camelCase; `buildRegistry():
-	// EventSourceChannelRegistry` returns an instance and belongs to the instance clause. Both are
-	// ordinary calls, and only the return type separates them.
+	// RouteRegistry` returns an instance and belongs to the instance clause. Both are ordinary
+	// calls, and only the return type separates them.
 	functionsReturningAFunction map[string]bool
 	functionsReturningAClass    map[string]bool
 }
@@ -231,7 +231,7 @@ func (index *fileUsageIndex) isLocallyDeclaredFunctionReturn(initializer *ast.No
 }
 
 // isResolverReturningAClass reports the singleton-through-a-resolver shape:
-// `resolveAgentManagerSingleton()`, whose declared return type names a class.
+// `resolveCatalogSingleton()`, whose declared return type names a class.
 func (index *fileUsageIndex) isResolverReturningAClass(initializer *ast.Node) bool {
 	name := calledFactoryName(initializer)
 	return name != "" && index.functionsReturningAClass[name]

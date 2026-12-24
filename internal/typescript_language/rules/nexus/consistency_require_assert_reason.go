@@ -26,7 +26,7 @@ const consistencyRequireAssertReasonModule = "@nexus/source/errors/Assert"
 const consistencyRequireAssertReasonParameter = "reason"
 
 // ConsistencyRequireAssertReason reports a call to Nexus's Assert, in a file that is not a test, that leaves out its
-// reason (#n7f9q2x, Kirk's ruling of Dec 5). In production code every assertion carries the stated cause its claim
+// reason (#n7f9q2x). In production code every assertion carries the stated cause its claim
 // holds, and its failure says it, so whoever reads the failure learns what the code believed and why. In a test the
 // reason is optional, since the case's name says what is held. TypeScript cannot tell a test file from another, so
 // `reason` is optional in Assert's types and this rule holds the rest.

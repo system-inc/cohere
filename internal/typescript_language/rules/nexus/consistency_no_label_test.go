@@ -47,8 +47,8 @@ func expectLabels(test *testing.T, sourceText string, wants []labelWant) {
 	}
 }
 
-// Every labeled statement is reported once, on its label, whatever it labels and wherever it sits (Kirk, 2026-11-06,
-// #4b337jk). The jumps naming a label are not findings of their own, which is where ESLint's `no-labels` differed.
+// Every labeled statement is reported once, on its label, whatever it labels and wherever it sits
+// (#4b337jk). The jumps naming a label are not findings of their own, which is where ESLint's `no-labels` differed.
 func TestConsistencyNoLabelFires(test *testing.T) {
 	test.Parallel()
 

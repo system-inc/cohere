@@ -104,7 +104,7 @@ const (
 	booleanReferenceRenames
 )
 
-// ConsistencyRequireBooleanName holds Kirk's two kinds of boolean (#986p9jm, #pwsp8vy): a boolean that describes
+// ConsistencyRequireBooleanName holds the two kinds of boolean (#986p9jm, #pwsp8vy): a boolean that describes
 // state reads as a question, a boolean option names its behavior plainly, and nothing says should, did or was.
 //
 //	valid:   interface PanelStateInterface { hasItems: boolean; canEdit?: boolean }
@@ -145,8 +145,8 @@ const (
 // should, did and was are refused in every position and anywhere in a name, as whole words: `shouldRun`,
 // `isShouldRender` and `hasWasSent` are, `isWasmReady` is not. A function or method is a predicate, named by its verb,
 // and is not judged. A `const` or `let` binding, local or at a module's top, and a renaming or array binding, is read
-// as a lone parameter is: plain or a question, never should, did or was. phi decided the questions for members,
-// properties, private fields, getters and keys (#986p9jm), and Kirk ruled the three words out everywhere.
+// as a lone parameter is: plain or a question, never should, did or was. The questions are for members,
+// properties, private fields, getters and keys (#986p9jm), and the three words are refused everywhere.
 //
 // A member, a literal's key or a schema's field may also be a command: one of booleanCommandVerbs with at least one
 // more word after it, `enableSorting`, `avoidCollisions`, in a type that holds content or facts beside it, so calling
@@ -155,7 +155,7 @@ const (
 // participle is usually an instruction, `showArchived`, so one there is no sign of state, but after a verb that names a
 // thing that happens too, a last word that says how it went is, `loadFailed` and `pauseRequested` (booleanNounVerbs).
 // The verbs are a few hundred ordinary ones (boolean_command_verbs.go). A field's `.instruction()` is for a name whose
-// words don't tell, `singleton`.
+// words don't tell, `overnightDelivery`.
 //
 // A component's own properties hold both kinds side by side, state like `isOpen` and instructions like `showHeader` and
 // `closeOnSelect`, and one thing in the type tells them apart: a boolean with a change handler of its own beside it,
@@ -167,9 +167,9 @@ const (
 //
 // A schema's field that holds a boolean, `isDone: Schema.boolean()`, is state as a member is, read through whatever
 // modifiers follow it (schema_field_reader.go). It stores or serves an instruction as well, and its type can't say
-// which, so Nexus's `Schema.boolean().instruction()` marks the field that says what to do, a subscription's
-// `rebillNow`, and the marked field is an option (boolean_instruction_reader.go). Its key is judged where the field is
-// written, and a field taken from another under the same name, `pause: BillingFields.pause`, is judged at that one. A
+// which, so Nexus's `Schema.boolean().instruction()` marks the field that says what to do, an order's
+// `overnightDelivery`, and the marked field is an option (boolean_instruction_reader.go). Its key is judged where the
+// field is written, and one taken from another under the same name, `pause: BillingFields.pause`, at that one. A
 // literal's key the field's type gives follows it, as any key follows its declaration. A member typed from the field,
 // by `JobType['notifyUser']`, `SchemaOutputType<typeof JobFields.notifyUser>` or an alias of either, is an option too,
 // and one typed `boolean` is state. A field with no mark, one whose chain can't be read, and every field of a Nexus
@@ -433,7 +433,7 @@ func booleanMemberDeclaration(owner *ast.Node, isComponentFile bool) booleanDecl
 // booleanReferenceOf reads a member, node naming it, whose declared type takes another member's by reference,
 // `Source['key']` alone, beside undefined or null, or in TypeScript's NonNullable: a property signature, a parameter's
 // inline member among them, a class's property, a parameter property, or a getter by its return type. Spelled again by
-// hand, the same member is a new declaration, an option in a parameter's inline type as phi's inline `isVirtual?:
+// hand, the same member is a new declaration, an option in a parameter's inline type as an inline `isGift?:
 // boolean` is (#986p9jm); taken by reference, it keeps its source's verdict, which is the remedy rather than a rename.
 // A member named as its source is that name again, judged at the source, or left to it when the source is a library's
 // or an External type's, so it repeats it (booleanReferenceRepeats). A member renaming its source chooses a name here,

@@ -19,8 +19,8 @@ import (
  *
  * The shapes model a library's loan desk: `@CatalogEntity` classes take a `BookLoanRequest` (a class)
  * in their constructors, and the framework behind the decorators reads the metadata at run time to
- * learn each field's type. The tree this was found on reported 1,295 findings here against ESLint's
- * zero.
+ * learn each field's type. The tree this was found on reported over a thousand findings here against
+ * ESLint's zero.
  *
  * The compiler keeps an import for metadata only when it names a value and is not a const enum, so
  * an interface in the same position still reports: under `isolatedModules` tsc itself demands

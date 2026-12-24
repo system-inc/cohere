@@ -19,8 +19,7 @@ import SwiftSyntax
  (`toolchain-require-strict-memory-safety`).
 
  Plugin and macro targets are skipped: their settings serve the build tool, not the code being judged. So
- is a target with no Swift sources (a C or C++ target like Presence's `MotionCorrection`): Swift features
- mean nothing to it.
+ is a target with no Swift sources (a C or C++ target): Swift features mean nothing to it.
 
  At an Xcode root a feature is on when every configuration turns it on, by its build setting or by
  `-enable-upcoming-feature` in `OTHER_SWIFT_FLAGS` (`XcodeBuildSettings`), and the advice is the build setting,

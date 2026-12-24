@@ -129,299 +129,292 @@ func concurrencyNoCheckThenWriteExpect(
 	}
 }
 
-// concurrencyNoCheckThenWriteMediaGeneration models `persistArtifact` in
-// `modules/intelligence/IntelligenceMediaGenerationApi.ts` in ahra: before the fix in 0f33c3f0
-// (`const candidate` in the loop body, an `access` loop, then a plain `writeFile`) and after it (the
-// file as it stands, `:121`, `flag: 'wx'` retried on `EEXIST`). The real before-file read the
-// directory and extension as `input.outputDirectory` and `input.extension`, which the rule declines
-// (see TestConcurrencyNoCheckThenWriteMissesPropertyReads); here they are read into `const`s first,
-// the one change, so the fixture proves the rest of the shape.
-func concurrencyNoCheckThenWriteMediaGeneration(fixed bool) string {
+// concurrencyNoCheckThenWriteBookCover saves a book's cover under the next free number: an `access`
+// loop whose candidate path is a `const` in the loop body, then a plain `writeFile`. Fixed, the write
+// claims the name with `flag: 'wx'` and is retried on `EEXIST`. The directory and the extension are read
+// into `const`s first, since the rule declines a path read through a property (see
+// TestConcurrencyNoCheckThenWriteMissesPropertyReads).
+func concurrencyNoCheckThenWriteBookCover(fixed bool) string {
 	header := []string{
 		"import * as NodeFileSystemPromises from 'node:fs/promises';",
 		"import * as NodePath from 'node:path';",
-		"export async function persistArtifact(input: { outputDirectory: string; bytes: Uint8Array; extension: string }): Promise<string> {",
-		"    await NodeFileSystemPromises.mkdir(input.outputDirectory, { recursive: true });",
-		"    const outputDirectory = input.outputDirectory;",
+		"interface CoverInput { shelfDirectory: string; image: Uint8Array; extension: string }",
+		"export async function saveCover(input: CoverInput): Promise<string> {",
+		"    await NodeFileSystemPromises.mkdir(input.shelfDirectory, { recursive: true });",
+		"    const shelfDirectory = input.shelfDirectory;",
 		"    const extension = input.extension;",
 	}
 	if !fixed {
 		return concurrencyNoCheckThenWriteSource(append(header,
-			"    let fileIndex = 0;",
+			"    let coverNumber = 0;",
 			"    while(true) {",
-			"        const candidate = NodePath.join(outputDirectory, `${fileIndex}.${extension}`);",
+			"        const candidate = NodePath.join(shelfDirectory, `${coverNumber}.${extension}`);",
 			"        try {",
 			"            await NodeFileSystemPromises.access(candidate);",
-			"            fileIndex++;",
+			"            coverNumber++;",
 			"        }",
 			"        catch {",
 			"            break;",
 			"        }",
 			"    }",
-			"    const outputPath = NodePath.join(outputDirectory, `${fileIndex}.${extension}`);",
-			"    await NodeFileSystemPromises.writeFile(outputPath, input.bytes);",
-			"    return outputPath;",
+			"    const coverPath = NodePath.join(shelfDirectory, `${coverNumber}.${extension}`);",
+			"    await NodeFileSystemPromises.writeFile(coverPath, input.image);",
+			"    return coverPath;",
 			"}",
 		)...)
 	}
 	return concurrencyNoCheckThenWriteSource(append(header,
-		"    let fileIndex = 0;",
-		"    let outputPath: string | undefined;",
-		"    while(outputPath === undefined) {",
-		"        const candidatePath = NodePath.join(outputDirectory, `${fileIndex}.${extension}`);",
+		"    let coverNumber = 0;",
+		"    let coverPath: string | undefined;",
+		"    while(coverPath === undefined) {",
+		"        const candidatePath = NodePath.join(shelfDirectory, `${coverNumber}.${extension}`);",
 		"        try {",
-		"            await NodeFileSystemPromises.writeFile(candidatePath, input.bytes, { flag: 'wx' });",
-		"            outputPath = candidatePath;",
+		"            await NodeFileSystemPromises.writeFile(candidatePath, input.image, { flag: 'wx' });",
+		"            coverPath = candidatePath;",
 		"        }",
 		"        catch(error) {",
 		"            if((error as { code?: string }).code !== 'EEXIST') {",
 		"                throw error;",
 		"            }",
-		"            fileIndex++;",
+		"            coverNumber++;",
 		"        }",
 		"    }",
-		"    return outputPath;",
+		"    return coverPath;",
 		"}",
 	)...)
 }
 
-// concurrencyNoCheckThenWriteKlingVideo models `modules/kling/KlingApi.ts:253` in ahra on 2026-10-02:
-// the `access` loop, then a whole network download, then the plain `writeFile`. Fixed, it is the same
-// claim loop as the media generation fix, with the download moved before it.
-func concurrencyNoCheckThenWriteKlingVideo(fixed bool) string {
+// concurrencyNoCheckThenWriteLectureVideo saves a lecture's recording: the `access` loop, then a whole
+// network download, then the plain `writeFile`, so the write stands five statements after the loop.
+// Fixed, the download moves before a loop that claims the name.
+func concurrencyNoCheckThenWriteLectureVideo(fixed bool) string {
 	header := []string{
 		"import * as NodeFileSystemPromises from 'node:fs/promises';",
 		"import * as NodePath from 'node:path';",
-		"declare function fetchWithCookies(url: string): Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }>;",
-		"export async function saveVideo(outputDirectory: string, firstUrl: string): Promise<string> {",
-		"    await NodeFileSystemPromises.mkdir(outputDirectory, { recursive: true });",
-		"",
-		"    // Find next available index",
-		"    let index = 0;",
+		"declare function download(url: string): Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }>;",
+		"export async function saveLecture(lectureDirectory: string, recordingUrl: string): Promise<string> {",
+		"    await NodeFileSystemPromises.mkdir(lectureDirectory, { recursive: true });",
+		"    let part = 0;",
 	}
 	if !fixed {
 		return concurrencyNoCheckThenWriteSource(append(header,
 			"    while(true) {",
 			"        try {",
-			"            await NodeFileSystemPromises.access(NodePath.join(outputDirectory, `${index}.mp4`));",
-			"            index++;",
+			"            await NodeFileSystemPromises.access(NodePath.join(lectureDirectory, `${part}.mp4`));",
+			"            part++;",
 			"        }",
 			"        catch {",
 			"            break;",
 			"        }",
 			"    }",
-			"",
-			"    const outputPath = NodePath.join(outputDirectory, `${index}.mp4`);",
-			"    const response = await fetchWithCookies(firstUrl);",
+			"    const recordingPath = NodePath.join(lectureDirectory, `${part}.mp4`);",
+			"    const response = await download(recordingUrl);",
 			"    if(!response.ok) {",
-			"        throw new Error('Failed to download video');",
+			"        throw new Error('The recording did not download');",
 			"    }",
-			"",
-			"    const buffer = new Uint8Array(await response.arrayBuffer());",
-			"    await NodeFileSystemPromises.writeFile(outputPath, buffer);",
-			"    return outputPath;",
+			"    const recording = new Uint8Array(await response.arrayBuffer());",
+			"    await NodeFileSystemPromises.writeFile(recordingPath, recording);",
+			"    return recordingPath;",
 			"}",
 		)...)
 	}
 	return concurrencyNoCheckThenWriteSource(append(header,
-		"    const response = await fetchWithCookies(firstUrl);",
+		"    const response = await download(recordingUrl);",
 		"    if(!response.ok) {",
-		"        throw new Error('Failed to download video');",
+		"        throw new Error('The recording did not download');",
 		"    }",
-		"    const buffer = new Uint8Array(await response.arrayBuffer());",
-		"    let outputPath: string | undefined;",
-		"    while(outputPath === undefined) {",
-		"        const candidatePath = NodePath.join(outputDirectory, `${index}.mp4`);",
+		"    const recording = new Uint8Array(await response.arrayBuffer());",
+		"    let recordingPath: string | undefined;",
+		"    while(recordingPath === undefined) {",
+		"        const candidatePath = NodePath.join(lectureDirectory, `${part}.mp4`);",
 		"        try {",
-		"            await NodeFileSystemPromises.writeFile(candidatePath, buffer, { flag: 'wx' });",
-		"            outputPath = candidatePath;",
+		"            await NodeFileSystemPromises.writeFile(candidatePath, recording, { flag: 'wx' });",
+		"            recordingPath = candidatePath;",
 		"        }",
 		"        catch(error) {",
 		"            if((error as { code?: string }).code !== 'EEXIST') {",
 		"                throw error;",
 		"            }",
-		"            index++;",
+		"            part++;",
 		"        }",
 		"    }",
-		"    return outputPath;",
+		"    return recordingPath;",
 		"}",
 	)...)
 }
 
-// concurrencyNoCheckThenWriteKlingImages models `modules/kling/KlingApi.ts:383`: the same loop inside
-// the `urls.map(async ...)` callback that downloads every image at once, so the race is between
-// siblings of one call.
-const concurrencyNoCheckThenWriteKlingImages = `import * as NodeFileSystemPromises from 'node:fs/promises';
+// concurrencyNoCheckThenWritePageScans is the same loop inside a `urls.map(async ...)` callback that
+// downloads every page at once, so the race is between siblings of one call and the loop belongs to a
+// nested function.
+const concurrencyNoCheckThenWritePageScans = `import * as NodeFileSystemPromises from 'node:fs/promises';
 import * as NodePath from 'node:path';
-declare function fetchWithCookies(url: string): Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }>;
-export async function saveImages(urls: string[], outputDirectory: string): Promise<string[]> {
-    await NodeFileSystemPromises.mkdir(outputDirectory, { recursive: true });
-    const savedPaths: string[] = [];
-    const downloads = urls.map(async (url, urlIndex) => {
-        let index = urlIndex;
+declare function download(url: string): Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }>;
+export async function saveScans(urls: string[], bookDirectory: string): Promise<string[]> {
+    await NodeFileSystemPromises.mkdir(bookDirectory, { recursive: true });
+    const scanPaths: string[] = [];
+    const downloads = urls.map(async (url, position) => {
+        let page = position;
         while(true) {
             try {
-                await NodeFileSystemPromises.access(NodePath.join(outputDirectory, ` + "`${index}.png`" + `));
-                index++;
+                await NodeFileSystemPromises.access(NodePath.join(bookDirectory, ` + "`${page}.png`" + `));
+                page++;
             }
             catch {
                 break;
             }
         }
 
-        const outputPath = NodePath.join(outputDirectory, ` + "`${index}.png`" + `);
-        const response = await fetchWithCookies(url);
-        if(!response.ok) throw new Error('Failed to download image');
+        const scanPath = NodePath.join(bookDirectory, ` + "`${page}.png`" + `);
+        const response = await download(url);
+        if(!response.ok) throw new Error('The page did not download');
 
-        const buffer = new Uint8Array(await response.arrayBuffer());
-        await NodeFileSystemPromises.writeFile(outputPath, buffer);
-        savedPaths.push(outputPath);
+        const scan = new Uint8Array(await response.arrayBuffer());
+        await NodeFileSystemPromises.writeFile(scanPath, scan);
+        scanPaths.push(scanPath);
     });
     await Promise.all(downloads);
-    return savedPaths;
+    return scanPaths;
 }
 `
 
-// concurrencyNoCheckThenWriteOpenAiCommandLine models `modules/openai/OpenAiCommandLineInterface.ts:144`:
-// the loop, then `copyFile` from the generator's temporary file.
-const concurrencyNoCheckThenWriteOpenAiCommandLine = `import * as NodeFileSystemPromises from 'node:fs/promises';
+// concurrencyNoCheckThenWriteReceipt is the loop, counting from a number it is handed, then `copyFile`
+// from a temporary file.
+const concurrencyNoCheckThenWriteReceipt = `import * as NodeFileSystemPromises from 'node:fs/promises';
 import * as NodePath from 'node:path';
-export async function save(outputDirectory: string, imageIndex: number, localPath: string): Promise<string> {
-    let fileIndex = imageIndex;
+export async function keep(orderDirectory: string, first: number, temporaryPath: string): Promise<string> {
+    let receiptNumber = first;
     while(true) {
         try {
-            await NodeFileSystemPromises.access(NodePath.join(outputDirectory, ` + "`${fileIndex}.png`" + `));
-            fileIndex++;
+            await NodeFileSystemPromises.access(NodePath.join(orderDirectory, ` + "`${receiptNumber}.pdf`" + `));
+            receiptNumber++;
         }
         catch {
             break;
         }
     }
-    const outputPath = NodePath.join(outputDirectory, ` + "`${fileIndex}.png`" + `);
-    await NodeFileSystemPromises.copyFile(localPath, outputPath);
-    const { size: byteSize } = await NodeFileSystemPromises.stat(outputPath);
-    return outputPath + byteSize;
+    const receiptPath = NodePath.join(orderDirectory, ` + "`${receiptNumber}.pdf`" + `);
+    await NodeFileSystemPromises.copyFile(temporaryPath, receiptPath);
+    const { size: byteSize } = await NodeFileSystemPromises.stat(receiptPath);
+    return receiptPath + byteSize;
 }
 `
 
-// concurrencyNoCheckThenWriteArtApi models `modules/art/ArtApi.ts:231` in ahra on 2026-10-02: the
-// synchronous `do ... while(existsSync(...))` for the next video name, then `writeFileSync`. Fixed,
-// the loop claims the name with `flag: 'wx'`.
-func concurrencyNoCheckThenWriteArtApi(fixed bool) string {
+// concurrencyNoCheckThenWriteForecastRevision saves a weather station's next revision of a forecast: the
+// synchronous `do ... while(existsSync(...))`, whose path reads a `let` the loop builds from its counter,
+// then `writeFileSync`. A plain `existsSync` guard stands before the loop. Fixed, the loop claims the name
+// with `flag: 'wx'`.
+func concurrencyNoCheckThenWriteForecastRevision(fixed bool) string {
 	header := []string{
 		"import * as NodeFileSystem from 'node:fs';",
 		"import * as NodePath from 'node:path';",
-		"export function saveVideo(dayDirectory: string, imageFilename: string, videoBuffer: Uint8Array): string {",
-		"    const metadataPath = NodePath.join(dayDirectory, imageFilename.replace('.png', '.json'));",
-		"    if(!NodeFileSystem.existsSync(metadataPath)) {",
+		"export function saveRevision(dayDirectory: string, forecastName: string, report: Uint8Array): string {",
+		"    const readingsPath = NodePath.join(dayDirectory, forecastName.replace('.txt', '.csv'));",
+		"    if(!NodeFileSystem.existsSync(readingsPath)) {",
 		"        return '';",
 		"    }",
 		"",
-		"    // Find next available video index for this image",
-		"    const baseWithoutExtension = imageFilename.replace('.png', '');",
-		"    let videoIndex = 1;",
-		"    let videoFilename: string;",
+		"    const station = forecastName.replace('.txt', '');",
+		"    let revision = 1;",
+		"    let revisionName: string;",
 	}
 	if !fixed {
 		return concurrencyNoCheckThenWriteSource(append(header,
 			"    do {",
-			"        videoFilename = `${baseWithoutExtension}-v${videoIndex.toString().padStart(2, '0')}.mp4`;",
-			"        videoIndex++;",
-			"    } while(NodeFileSystem.existsSync(NodePath.join(dayDirectory, videoFilename)));",
+			"        revisionName = `${station}-r${revision.toString().padStart(2, '0')}.txt`;",
+			"        revision++;",
+			"    } while(NodeFileSystem.existsSync(NodePath.join(dayDirectory, revisionName)));",
 			"",
-			"    const videoPath = NodePath.join(dayDirectory, videoFilename);",
-			"    NodeFileSystem.writeFileSync(videoPath, videoBuffer);",
-			"    return videoFilename;",
+			"    const revisionPath = NodePath.join(dayDirectory, revisionName);",
+			"    NodeFileSystem.writeFileSync(revisionPath, report);",
+			"    return revisionName;",
 			"}",
 		)...)
 	}
 	return concurrencyNoCheckThenWriteSource(append(header,
 		"    while(true) {",
-		"        videoFilename = `${baseWithoutExtension}-v${videoIndex.toString().padStart(2, '0')}.mp4`;",
+		"        revisionName = `${station}-r${revision.toString().padStart(2, '0')}.txt`;",
 		"        try {",
-		"            NodeFileSystem.writeFileSync(NodePath.join(dayDirectory, videoFilename), videoBuffer, { flag: 'wx' });",
+		"            NodeFileSystem.writeFileSync(NodePath.join(dayDirectory, revisionName), report, { flag: 'wx' });",
 		"            break;",
 		"        }",
 		"        catch(error) {",
 		"            if((error as { code?: string }).code !== 'EEXIST') {",
 		"                throw error;",
 		"            }",
-		"            videoIndex++;",
+		"            revision++;",
 		"        }",
 		"    }",
-		"    return videoFilename;",
+		"    return revisionName;",
 		"}",
 	)...)
 }
 
-// concurrencyNoCheckThenWriteArtLibrary models `modules/art/ArtLibrary.ts:65`: the same loop, then
-// `copyFileSync` into the library. Fixed, the copy refuses an existing file with `COPYFILE_EXCL`.
-func concurrencyNoCheckThenWriteArtLibrary(fixed bool) string {
-	copy := "    NodeFileSystem.copyFileSync(sourcePath, libraryPath);"
+// concurrencyNoCheckThenWriteLoanSlip files a loan slip: the same loop, then `copyFileSync`. Fixed, the
+// copy refuses an existing file with `COPYFILE_EXCL`.
+func concurrencyNoCheckThenWriteLoanSlip(fixed bool) string {
+	copy := "    NodeFileSystem.copyFileSync(sourcePath, slipPath);"
 	if fixed {
-		copy = "    NodeFileSystem.copyFileSync(sourcePath, libraryPath, NodeFileSystem.constants.COPYFILE_EXCL);"
+		copy = "    NodeFileSystem.copyFileSync(sourcePath, slipPath, NodeFileSystem.constants.COPYFILE_EXCL);"
 	}
 	return concurrencyNoCheckThenWriteSource(
 		"import * as NodeFileSystem from 'node:fs';",
 		"import * as NodePath from 'node:path';",
-		"export function addToLibrary(artLibrary: string, sourcePath: string, dateString: string, slug: string): string {",
-		"    // Find next available number",
-		"    const dayDirectory = NodePath.join(artLibrary, dateString);",
+		"export function fileSlip(archive: string, sourcePath: string, day: string, member: string): string {",
+		"    const dayDirectory = NodePath.join(archive, day);",
 		"    if(!NodeFileSystem.existsSync(dayDirectory)) {",
 		"        NodeFileSystem.mkdirSync(dayDirectory, { recursive: true });",
 		"    }",
 		"",
-		"    let number = 1;",
-		"    let filename: string;",
+		"    let loan = 1;",
+		"    let slipName: string;",
 		"    do {",
-		"        filename = `${dateString}-${slug}-${number.toString().padStart(2, '0')}.png`;",
-		"        number++;",
-		"    } while(NodeFileSystem.existsSync(NodePath.join(dayDirectory, filename)));",
+		"        slipName = `${day}-${member}-${loan.toString().padStart(2, '0')}.pdf`;",
+		"        loan++;",
+		"    } while(NodeFileSystem.existsSync(NodePath.join(dayDirectory, slipName)));",
 		"",
-		"    const libraryPath = NodePath.join(dayDirectory, filename);",
-		"",
-		"    // Copy file",
+		"    const slipPath = NodePath.join(dayDirectory, slipName);",
 		copy,
-		"    return libraryPath;",
+		"    return slipPath;",
 		"}",
 	)
 }
 
-// concurrencyNoCheckThenWritePhiSocialLibrary models `modules/phi/social/PhiSocialLibrary.ts:210`:
-// the check reads `${baseName}.webp` directly and the write reads it through two `const`s, and the
-// write is sharp's `toFile`. Fixed, the encode goes to a buffer that is written with `flag: 'wx'`.
-func concurrencyNoCheckThenWritePhiSocialLibrary(fixed bool) string {
-	write := "    await sharp(sourcePath).webp({ quality: 90 }).toFile(libraryPath);"
+// concurrencyNoCheckThenWriteProductPhoto saves a product's photo: the check reads `${photoName}.webp`
+// directly and the write reads it through two `const`s, and the write is sharp's `toFile`. Fixed, the
+// encode goes to a buffer that is written with `flag: 'wx'`.
+func concurrencyNoCheckThenWriteProductPhoto(fixed bool) string {
+	write := "    await sharp(sourcePath).webp({ quality: 90 }).toFile(photoPath);"
 	if fixed {
-		write = "    NodeFileSystem.writeFileSync(libraryPath, encoded, { flag: 'wx' });"
+		write = "    NodeFileSystem.writeFileSync(photoPath, encoded, { flag: 'wx' });"
 	}
 	return concurrencyNoCheckThenWriteSource(
 		"import * as NodeFileSystem from 'node:fs';",
 		"import * as NodePath from 'node:path';",
 		"import sharp from 'sharp';",
-		"export async function addToLibrary(dayDirectory: string, sourcePath: string, dateString: string, slug: string, encoded: Uint8Array): Promise<string> {",
-		"    let number = 1;",
-		"    let baseName: string;",
+		"interface PhotoInput { sourcePath: string; encoded: Uint8Array }",
+		"export async function addPhoto(directory: string, product: string, input: PhotoInput): Promise<string> {",
+		"    const { sourcePath, encoded } = input;",
+		"    let photo = 1;",
+		"    let photoName: string;",
 		"    do {",
-		"        baseName = `${dateString}-${slug}-${number.toString().padStart(2, '0')}`;",
-		"        number++;",
-		"    } while(NodeFileSystem.existsSync(NodePath.join(dayDirectory, `${baseName}.webp`)));",
+		"        photoName = `${product}-${photo.toString().padStart(2, '0')}`;",
+		"        photo++;",
+		"    } while(NodeFileSystem.existsSync(NodePath.join(directory, `${photoName}.webp`)));",
 		"",
-		"    const webpFilename = `${baseName}.webp`;",
-		"    const libraryPath = NodePath.join(dayDirectory, webpFilename);",
+		"    const webpName = `${photoName}.webp`;",
+		"    const photoPath = NodePath.join(directory, webpName);",
 		"    void encoded;",
 		write,
-		"    return libraryPath;",
+		"    return photoPath;",
 		"}",
 	)
 }
 
-// The real sites, before and after. Each before-shape is one finding on the check; each after-shape,
-// written the way the fix in `IntelligenceMediaGenerationApi.ts` writes it, is silent.
-func TestConcurrencyNoCheckThenWriteRealSites(test *testing.T) {
+// Whole functions, before and after the fix. Each before-shape is one finding on the check; each
+// after-shape, whose write refuses a name that is taken, is silent.
+func TestConcurrencyNoCheckThenWriteWholeFunctions(test *testing.T) {
 	test.Parallel()
 
-	accessKling := "NodeFileSystemPromises.access(NodePath.join(outputDirectory, `${index}.mp4`))"
 	cases := []struct {
 		name      string
 		before    string
@@ -430,28 +423,38 @@ func TestConcurrencyNoCheckThenWriteRealSites(test *testing.T) {
 		wantWrite string
 	}{
 		{
-			"IntelligenceMediaGenerationApi persistArtifact",
-			concurrencyNoCheckThenWriteMediaGeneration(false),
-			concurrencyNoCheckThenWriteMediaGeneration(true),
+			"a candidate path in the loop body",
+			concurrencyNoCheckThenWriteBookCover(false),
+			concurrencyNoCheckThenWriteBookCover(true),
 			"NodeFileSystemPromises.access(candidate)",
 			"writeFile",
 		},
 		{
-			"KlingApi video",
-			concurrencyNoCheckThenWriteKlingVideo(false),
-			concurrencyNoCheckThenWriteKlingVideo(true),
-			accessKling,
+			"a download between the loop and the write",
+			concurrencyNoCheckThenWriteLectureVideo(false),
+			concurrencyNoCheckThenWriteLectureVideo(true),
+			"NodeFileSystemPromises.access(NodePath.join(lectureDirectory, `${part}.mp4`))",
 			"writeFile",
 		},
-		{"ArtApi video name", concurrencyNoCheckThenWriteArtApi(false), concurrencyNoCheckThenWriteArtApi(true),
-			"NodeFileSystem.existsSync(NodePath.join(dayDirectory, videoFilename))", "writeFileSync"},
-		{"ArtLibrary copy", concurrencyNoCheckThenWriteArtLibrary(false), concurrencyNoCheckThenWriteArtLibrary(true),
-			"NodeFileSystem.existsSync(NodePath.join(dayDirectory, filename))", "copyFileSync"},
 		{
-			"PhiSocialLibrary sharp encode",
-			concurrencyNoCheckThenWritePhiSocialLibrary(false),
-			concurrencyNoCheckThenWritePhiSocialLibrary(true),
-			"NodeFileSystem.existsSync(NodePath.join(dayDirectory, `${baseName}.webp`))",
+			"a synchronous write under a built name",
+			concurrencyNoCheckThenWriteForecastRevision(false),
+			concurrencyNoCheckThenWriteForecastRevision(true),
+			"NodeFileSystem.existsSync(NodePath.join(dayDirectory, revisionName))",
+			"writeFileSync",
+		},
+		{
+			"a synchronous copy",
+			concurrencyNoCheckThenWriteLoanSlip(false),
+			concurrencyNoCheckThenWriteLoanSlip(true),
+			"NodeFileSystem.existsSync(NodePath.join(dayDirectory, slipName))",
+			"copyFileSync",
+		},
+		{
+			"a sharp encode",
+			concurrencyNoCheckThenWriteProductPhoto(false),
+			concurrencyNoCheckThenWriteProductPhoto(true),
+			"NodeFileSystem.existsSync(NodePath.join(directory, `${photoName}.webp`))",
 			"toFile",
 		},
 	}
@@ -474,25 +477,25 @@ func TestConcurrencyNoCheckThenWriteRealSites(test *testing.T) {
 	}
 }
 
-// The two other real shapes: the loop inside a parallel `map` callback, and a `copyFile` write.
-func TestConcurrencyNoCheckThenWriteRealSitesWithoutAFixedCopy(test *testing.T) {
+// Two more whole functions, before only: the loop inside a parallel `map` callback, and a `copyFile` write.
+func TestConcurrencyNoCheckThenWriteWholeFunctionsBeforeTheFix(test *testing.T) {
 	test.Parallel()
 
 	result := concurrencyNoCheckThenWriteRun(
 		test,
 		concurrencyNoCheckThenWriteNodeTypes,
-		concurrencyNoCheckThenWriteKlingImages,
+		concurrencyNoCheckThenWritePageScans,
 	)
-	concurrencyNoCheckThenWriteExpect(test, result, concurrencyNoCheckThenWriteKlingImages,
-		[]string{"NodeFileSystemPromises.access(NodePath.join(outputDirectory, `${index}.png`))"}, "writeFile")
+	concurrencyNoCheckThenWriteExpect(test, result, concurrencyNoCheckThenWritePageScans,
+		[]string{"NodeFileSystemPromises.access(NodePath.join(bookDirectory, `${page}.png`))"}, "writeFile")
 
 	result = concurrencyNoCheckThenWriteRun(
 		test,
 		concurrencyNoCheckThenWriteNodeTypes,
-		concurrencyNoCheckThenWriteOpenAiCommandLine,
+		concurrencyNoCheckThenWriteReceipt,
 	)
-	concurrencyNoCheckThenWriteExpect(test, result, concurrencyNoCheckThenWriteOpenAiCommandLine,
-		[]string{"NodeFileSystemPromises.access(NodePath.join(outputDirectory, `${fileIndex}.png`))"}, "copyFile")
+	concurrencyNoCheckThenWriteExpect(test, result, concurrencyNoCheckThenWriteReceipt,
+		[]string{"NodeFileSystemPromises.access(NodePath.join(orderDirectory, `${receiptNumber}.pdf`))"}, "copyFile")
 }
 
 // concurrencyNoCheckThenWriteShape is one function body over a directory, a counter `index` and bytes,
@@ -850,34 +853,34 @@ func TestConcurrencyNoCheckThenWriteStaysSilentOnALookalikeToFile(test *testing.
 	)
 }
 
-// The real before-file of `persistArtifact`, as it stood before 0f33c3f0, is a missed finding by
-// decision: its path reads `input.outputDirectory` and `input.extension`, and a property can be
-// changed by anything else holding `input` during the `await` between the check and the write, so the
-// rule cannot prove the two paths equal. It fires once the fields are read into locals (the fixture
-// above). Reported beside the measurement as the gap between the brief's nine sites and eight.
+// The cover saver with its fields read in place is a missed finding by decision: its path reads
+// `input.shelfDirectory` and `input.extension`, and a property can be changed by anything else holding
+// `input` during the `await` between the check and the write, so the rule cannot prove the two paths
+// equal. It fires once the fields are read into locals (concurrencyNoCheckThenWriteBookCover).
 func TestConcurrencyNoCheckThenWriteMissesPropertyReads(test *testing.T) {
 	test.Parallel()
 
 	sourceText := concurrencyNoCheckThenWriteSource(
 		"import * as NodeFileSystemPromises from 'node:fs/promises';",
 		"import * as NodePath from 'node:path';",
-		"export async function persistArtifact(input: { outputDirectory: string; buffer: Uint8Array; extension: string }): Promise<string> {",
-		"    await NodeFileSystemPromises.mkdir(input.outputDirectory, { recursive: true });",
+		"interface CoverInput { shelfDirectory: string; image: Uint8Array; extension: string }",
+		"export async function saveCover(input: CoverInput): Promise<string> {",
+		"    await NodeFileSystemPromises.mkdir(input.shelfDirectory, { recursive: true });",
 		"",
-		"    let fileIndex = 0;",
+		"    let coverNumber = 0;",
 		"    while(true) {",
-		"        const candidate = NodePath.join(input.outputDirectory, `${fileIndex}.${input.extension}`);",
+		"        const candidate = NodePath.join(input.shelfDirectory, `${coverNumber}.${input.extension}`);",
 		"        try {",
 		"            await NodeFileSystemPromises.access(candidate);",
-		"            fileIndex++;",
+		"            coverNumber++;",
 		"        }",
 		"        catch {",
 		"            break;",
 		"        }",
 		"    }",
-		"    const outputPath = NodePath.join(input.outputDirectory, `${fileIndex}.${input.extension}`);",
-		"    await NodeFileSystemPromises.writeFile(outputPath, input.buffer);",
-		"    return outputPath;",
+		"    const coverPath = NodePath.join(input.shelfDirectory, `${coverNumber}.${input.extension}`);",
+		"    await NodeFileSystemPromises.writeFile(coverPath, input.image);",
+		"    return coverPath;",
 		"}",
 	)
 	rule_testing.ExpectClean(

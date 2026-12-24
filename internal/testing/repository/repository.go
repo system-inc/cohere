@@ -1,6 +1,6 @@
 // Package repository finds files inside this repository from a test, whatever package the test runs in.
 //
-// A test reads only this repository (Kirk, Nov 25, #5wj23dd): no test reads a snapshot of another one, so
+// A test reads only this repository (#5wj23dd): no test reads a snapshot of another one, so
 // there is no variable to set and nothing to skip. A path a fixture records is relative to the repository's
 // root, so it reads the same on every machine.
 package repository

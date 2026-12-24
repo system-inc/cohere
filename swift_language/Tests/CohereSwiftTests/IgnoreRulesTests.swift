@@ -103,7 +103,7 @@ struct IgnoreRulesTests {
         #expect(fileSet.note.isEmpty)
     }
 
-    /* A generated file is ours, header marker or not: Kirk's convention names it `*.generated.swift` and gives it every rule but file-length. */
+    /* A generated file is ours, header marker or not: our convention names it `*.generated.swift` and gives it every rule but file-length. */
     @Test func aGeneratedFileIsOurs() throws {
         let fixture = try Fixture(files: [
             ".gitignore": "",
@@ -148,11 +148,11 @@ struct IgnoreRulesTests {
 
     /*
      cohere-swift's own scratch is never the project's source, so after a build a package whose `.gitignore` does not
-     list `.cache` names none of the build's generated sources as a file nothing checked, as ahraos-macos named six
-     under `DerivedSources` on every run. Nor is anything else in cohere's cache directory beside it, the driver's
-     table among it, whose listing would otherwise be an input every run moves. A nested project's run from the root
-     keeps its cache in the root's folder (#f2dnhaz), but a run inside the project still writes the project's own, and
-     the walk skips that too. SwiftPM's `.build` is skipped the same way when SwiftPM's cache tag is in it.
+     list `.cache` names none of the build's generated sources as a file nothing checked, those under `DerivedSources`
+     among them. Nor is anything else in cohere's cache directory beside it, the driver's table among it, whose
+     listing would otherwise be an input every run moves. A nested project's run from the root keeps its cache in the
+     root's folder (#f2dnhaz), but a run inside the project still writes the project's own, and the walk skips that
+     too. SwiftPM's `.build` is skipped the same way when SwiftPM's cache tag is in it.
      */
     @Test func theBuildScratchesHoldNoFileNothingChecks() throws {
         let excluded = try Self.excluded(packageFiles: [

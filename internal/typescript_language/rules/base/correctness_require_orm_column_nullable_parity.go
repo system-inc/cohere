@@ -44,10 +44,10 @@ var ormRelationDecorators = map[string]struct{}{
 //	valid:   @OrmColumn({ nullable: true }) @OrmManyToOne(() => B) x!: string;
 //	invalid: @OrmColumn({ nullable: true }) x!: string;
 //
-// This is one of Kirk's own base rules rather than an upstream port, so
-// `api-phi-health/libraries/base/code-quality/lint/rules/CorrectnessRequireOrmColumnNullableParityRule.ts` is the
-// specification and there is no corpus to import. Its reasoning: a row loaded with a `NULL` hands
-// back `null` typed as a non-null value, and the TypeError happens later, somewhere else.
+// This is one of our own base rules rather than an upstream port, so
+// Base's `code-quality/lint/rules/CorrectnessRequireOrmColumnNullableParityRule.ts` is the specification and
+// there is no corpus to import. Its reasoning: a row loaded with a `NULL` hands back `null` typed as a non-null
+// value, and the TypeError happens later, somewhere else.
 //
 // # One direction only, and the other one is deliberate
 //

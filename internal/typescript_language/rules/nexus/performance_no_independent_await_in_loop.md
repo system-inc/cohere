@@ -1,13 +1,12 @@
 # `nexus/performance-no-independent-await-in-loop`
 
-|                        |                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes**, in place of `no-await-in-loop`                                                   |
-| Findings in ahra       | **56** (measured 2026-10-01), against 379 for upstream `no-await-in-loop` in the same run |
-| Measured precision     | 53 of 56 true (94.6%): 38 plain, 15 sequential on purpose and worth a suppression         |
-| Plugin                 | cohere-native, `nexus`                                                                    |
-| Auto-fixable           | no                                                                                        |
-| Needs type information | yes, for binding resolution and the callee scan                                           |
+|                        |                                                                            |
+| ---------------------- | -------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, in place of `no-await-in-loop`                                    |
+| Measured precision     | about 95% true, some of them sequential on purpose and worth a suppression |
+| Plugin                 | cohere-native, `nexus`                                                     |
+| Auto-fixable           | no                                                                         |
+| Needs type information | yes, for binding resolution and the callee scan                            |
 
 ## What it checks
 
@@ -79,74 +78,43 @@ nexus/performance-no-independent-await-in-loop -- <why it is sequential>` goes a
 
 ## Why this exists
 
-Upstream `no-await-in-loop` reported 379 sites on ahra and roughly three quarters were deliberately
-sequential, which teaches a reader to suppress it unread. This rule asks the same question with the
-program in hand and reports only where the iterations can be shown independent.
+Upstream `no-await-in-loop` reports hundreds of sites on a large project, and roughly three quarters
+of them were deliberately sequential, which teaches a reader to suppress it unread. This rule asks
+the same question with the program in hand and reports only where the iterations can be shown
+independent.
 
-## How the measurement was taken
+## What measuring it taught
 
-Binary built from this tree into a scratchpad, run from `~/Projects/ahra` as
-`cohere --no-fix --lint -lint-configuration <scratch copy of Cohere.jsonc>` with this rule enabled.
-The scratch config's non-`**` globs were re-anchored to ahra, because a config's globs resolve
-against its own directory. 3,605 files linted, 0 crashed, summary line present.
+Every finding on a large project was classified by hand, over several passes, and each pass moved a
+condition:
 
-Three passes:
+- **An await on the item itself is not a wait the loop adds**, and an outer collection is filled
+  through more names than `push`, so `add*`, `append*` and `insert*` are sinks too.
+- **Counting every ordered call in the functions called loses true findings**, because callees print
+  from their `catch` blocks. So one level down only progress output and pacing outside a `catch`
+  count.
+- **The body's own `catch` is read the same way.** A loop whose `catch` only warns is still
+  independent.
 
-| pass                                                               | findings | change                                                                        |
-| ------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------- |
-| first                                                              | 65       | 13 false positives (20%) on hand classification                               |
-| item-itself, prefix sinks, callee scan counting every ordered call | 44       | lost the 8 intended plus 13 true positives: callees print from `catch` blocks |
-| callee scan limited to progress output and pacing outside `catch`  | 55       | exactly the 8 intended, plus 2 test loops whose callee prints progress        |
-| body `catch` narrowed the same way, after a recall sample          | 56       | adds GmailApi.ts:583, silenced before only by a `console.warn` in its catch   |
+## What the findings look like
 
-## The 56, classified
+- **`Promise.all`, or a map over the collection, is correct** for about two thirds: independent
+  requests, encrypting or validating each element. A loop whose closure pushes to an outer list
+  should return its values instead.
+- **Sequential on purpose**, for about a quarter, where a suppression with its reason is the
+  expected answer: a service with a rate limit, uploads or downloads sharing one connection, a
+  subprocess for each item, one device, work bound by the processor.
+- **False**, for about one in twenty, each over state the syntax cannot see. One is a call that
+  probes a directory for the next free `<n>.<ext>` and then writes it, so concurrent calls race to
+  the same filename: the shared state is the filesystem, two calls down, and no name says so.
+  Another is posts created in order, where the order is observable on the server. They are the
+  honest floor of this approach.
 
-True positive, `Promise.all` (or a map over the collection) is correct (38):
-TasksNewTaskDialog.tsx:101, SensationsDashboard.tsx:143, Decryption.ts:52, :65, Encryption.ts:49,
-:62, ArraySchema.ts:93, :110, BaseSchema.ts:87, ObjectSchema.ts:70, :87,
-GraphQlOperationsMetadataPlugin.ts:689, :700, NetworkService.ts:538, BackupStaleness.ts:328, :366,
-:377, DiscordApi.ts:435, EnvironmentSystemCommands.ts:102, DeelSplitter.ts:318,
-FinanceConnections.ts:57, MercuryAdapter.ts:187, StripePayoutSplitter.ts:436,
-FinanceCommandLineInterface.ts:107, EmailApi.ts:504, :553, GmailApi.ts:583, :702, OpenAiApi.ts:206,
-AhraOsCommandLineInterface.ts:119, AhraOsWisdomReach.ts:98, PhiCommandLineInterface.ts:99,
-ReachAnalyticsApi.ts:1136 (the `wrap` closure pushes from outside the loop, so the rewrite should
-return values rather than push), ReachDirectMessageApi.ts:328, :576, ReachMentionsApi.ts:399,
-ReachSearchApi.ts:349, TasksCommandLineInterface.ts:113.
+## What it declines
 
-True positive, plausibly sequential on purpose, a suppression with a reason is the expected answer
-(15): ImageUploader.tsx:116 (upload bandwidth), AsanaApi.ts:163, :1295 (Asana rate limit),
-BackupFileRestore.ts:88 (download bandwidth), FinanceSync.ts:522 (`retryOnRateLimit`), :527,
-StripeApi.ts:420 (Stripe rate limit over every customer), AhraOsReshape.ts:302 (spawns positions),
-AhraOsTriggers.ts:597, :1380 (one `gh`/CLI subprocess each), AhraOsWisdom.ts:4391 (up to 400
-network reads), AhraOsWisdomComments.ts:230 (subprocess each), RedditSubmitApi.ts:307 (Reddit rate
-limit), FrameTvApi.ts:616 (one TV), SeeFaces.ts:363 (CPU-bound inference).
-
-False positive (3):
-
-- GrokMediaApi.ts:141 and OpenAiMediaApi.ts:66. `persistArtifact` probes the output directory for
-  the next free `<n>.<ext>` and then writes it, so concurrent calls race to the same filename. The
-  shared state is the filesystem, two calls down, and no name says so.
-- SystemBasePostsPublishBatch.ts:296. "Create each post in order": creation order is observable on
-  the server. Nothing local carries between iterations.
-
-All three are state the syntax cannot see. They are the honest floor of this approach.
-
-## Silent on purpose, checked against the tree
-
-PromiseGroup.test.ts:304, :328, :359, :412 await promises started before the loop. FacetsMonthlies.ts:302
-and AhraOsCommsCommandLineInterface.ts:907 call functions that print per item. AsanaApi.ts:366
-calls `printTreeNode`. AhraOsReportPdf.ts:455 builds one PDF page by page and hands the document to
-the await. PensieveDailies.test.ts:710 and :736 call a function that prints progress.
-
-## Recall, sampled
-
-Upstream reported 379 awaits in the same run. A textual pass paired each with its nearest `for...of`
-header: 77 sit in loops this rule reports, 116 loops were declined, and the rest are in `while`,
-`do`, `for await` or other `for` shapes. Sixteen declined loops were drawn at random and read. Two
-were the pairing's own error (the loop held no await). Thirteen were declines the conditions call for:
-console output (5), an accumulator or running max (4), find-first `break`, a shared PDF, UI
-progress state, pre-started promises. One was a miss, GmailApi.ts:583, silenced by a `console.warn`
-in its catch, which is what led to the body-`catch` narrowing above. The accumulator declines are
+Loops it declines were drawn at random and read. Nearly all were declines the conditions call for:
+output for each item, an accumulator or running maximum, a find-first `break`, one document built
+page by page, progress state, promises started before the loop. The accumulator declines are
 parallelizable with a restructure; the rule leaves them alone by design.
 
 ## Not auto-fixable

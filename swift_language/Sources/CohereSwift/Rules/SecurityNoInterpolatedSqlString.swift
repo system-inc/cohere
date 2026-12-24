@@ -30,25 +30,24 @@ import SwiftSyntax
  string, `--` not followed by whitespace, a dollar quote, and a literal that ends inside a string, a name or a
  block comment. Keywords count in uppercase only: lowercase SQL is missed so that English is never read as SQL.
 
- The shape of the text decides, not the call it is handed to, as in TypeScript. In Presence the statement reaches
- SQLite through `SQLiteConnection` (`execute`, `rows`, `row`, `value`, each taking the statement as one string),
- and the store's `verify` passes it through a local closure first (`count("SELECT ... '\(kind)' ...")`), which a
- gate on the wrapper's calls would miss. The reader's gates are what keep a sentence that merely contains SQL words
- out. A literal whose type is a SQL library's own (one whose interpolation binds each value, the analog of a
- tagged template, which TypeScript skips) cannot be told from a `String` here and is read the same; a value
- quoted inside one is broken anyway, since it binds as the text `'?'`.
+ The shape of the text decides, not the call it is handed to, as in TypeScript. A statement may reach SQLite
+ through a wrapper of the project's own (`execute`, `rows`, each taking the statement as one string), or pass
+ through a local closure first (`count("SELECT ... '\(kind)' ...")`), which a gate on the wrapper's calls would
+ miss. The reader's gates are what keep a sentence that merely contains SQL words out. A literal whose type is a
+ SQL library's own (one whose interpolation binds each value, the analog of a tagged template, which TypeScript
+ skips) cannot be told from a `String` here and is read the same; a value quoted inside one is broken anyway, since
+ it binds as the text `'?'`.
 
  Which values can hold a quote is the TypeScript rule's type gate, so this is a typed rule. The build's index names
  the declaration behind every name but a local, and the toolchain's demangler prints it with its type
- (`AhraOSPresence.SQLValue.text : Swift.String?`); a local's type is read from its own binding in this file. A
- value is a finding only when its type is shown to be `String`, `Substring`, `Character` or `Any`, or an optional
- of one, the members of TypeScript's `string`, `any` and `unknown`, read through `try`, `await`, `!`, `?.`, `??`,
- `+` and `as`:
+ (`Shop.SQLValue.text : Swift.String?`); a local's type is read from its own binding in this file. A value is a
+ finding only when its type is shown to be `String`, `Substring`, `Character` or `Any`, or an optional of one, the
+ members of TypeScript's `string`, `any` and `unknown`, read through `try`, `await`, `!`, `?.`, `??`, `+` and `as`:
 
    - A name bound in this file: a parameter annotated with one of those types (the annotation's name resolved to
      the standard library's); a `let` or `var` annotated with one, or initialized with a value shown to be one; an
      `if let`, `guard let` or `while let` of an optional one; a `for` loop variable over an array literal of string
-     literals (`for location in ["Store", "Dataset"]`) or over a collection whose element is shown, through the
+     literals (`for location in ["Shelf", "Archive"]`) or over a collection whose element is shown, through the
      standard library's `sorted`, `reversed`, `filter`, `shuffled`, `prefix`, `suffix`, `dropFirst`, `dropLast`,
      `lazy`, `enumerated`, `keys`, `values`, `Array(...)`, `Set(...)` and `+`, a tuple pattern taking a
      dictionary's key and value or a tuple's members in order.
@@ -65,7 +64,7 @@ import SwiftSyntax
    - A closed enum's `rawValue` (an enum's own, as its symbol says), and an enum case interpolated whole, which
      prints its case name: TypeScript's literal union.
    - A `let` initialized with a string literal that holds no quote, local or a property in this file
-     (`let path = "Genshin/Motions/Clip.vrma"`, `static let table = "items"`): a compile-time name, TypeScript's
+     (`let path = "Novels/Book.epub"`, `static let table = "items"`): a compile-time name, TypeScript's
      `const` with a literal type. A `var` initialized the same way is a `String`, as a TypeScript `let` is.
    - A value inside double quotes or backquotes (an identifier), and one outside any quotes (a table name, a clause
      of `?` placeholders, `LIMIT \(count)`): the TypeScript rule reports neither.
@@ -91,8 +90,8 @@ import SwiftSyntax
    - Everything the TypeScript rule misses: SQL assembled with `+` from separate literals, a quote that opens in
      one literal and closes in another, a value inside a double-quoted string, lowercase SQL, and a statement
      opening with an interpolation. `ATTACH '\(path)'` is one too: `ATTACH` is not among the TypeScript rule's
-     value keywords, so Presence's attach of its payload database (whose path doubles its quotes, correct for
-     SQLite) is left alone.
+     value keywords, so an attach of a second database (whose path doubles its quotes, correct for SQLite) is left
+     alone.
 
  A typed rule reports all its shapes together, so a file no source of symbols describes is reported as unchecked,
  never as clean. No fix: the repair spans the statement and the parameters beside it.
@@ -839,7 +838,7 @@ final class ValueTypes {
 
     /*
      A declaration's type, or its result for a function or initializer, from its demangled form:
-     `AhraOSPresence.SQLValue.text : Swift.String?`, `AhraOSPresence.PresenceStore.create(...) throws -> Swift.String`.
+     `Shop.SQLValue.text : Swift.String?`, `Shop.OrderStore.create(...) throws -> Swift.String`.
      */
     func declared(_ occurrence: FileSymbols.Occurrence) -> (shape: ValueShape?, isFunction: Bool)? {
         /* An enum's own `rawValue` is one of its raw values, a closed set. */

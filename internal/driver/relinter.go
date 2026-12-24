@@ -190,9 +190,9 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 	 * rewrote it. That is worse than either half alone, because the file changes with no diagnostic
 	 * explaining why and the only evidence is in `git diff`.
 	 *
-	 * Demonstrated rather than theorised. `libraries/structure/source/router/hooks/useRouter.ts`
-	 * carries a deliberate `eslint-disable-next-line nexus/import-no-forbidden-source`, and a fixer
-	 * run reverted it, reintroducing a circular import worth 108 findings across five rules.
+	 * Demonstrated rather than theorised. A file with a deliberate
+	 * `eslint-disable-next-line nexus/import-no-forbidden-source` had its import rewritten by a fixer run,
+	 * which brought back a circular import and findings across five rules.
 	 */
 	directives := suppression.Build(sourceFile.Text())
 	spelling := program.RuleSpelling(asked.graph.RuleAliases, resolution)

@@ -129,24 +129,23 @@ func buildPreferPromiseRejectErrorsMessage() rule.Message {
 //
 // # One unresolved real-tree difference, recorded rather than left for the next reader to find
 //
-// On `modules/samsung/frame-tv/FrameTvApi.ts` the full `cohere` run produces five findings and
-// upstream, driven over the same file against the repository's root tsconfig, produces six. The
-// missing one is line 644, a `reject(error)` inside an immediately-invoked async function nested
-// under a `function (resolve, reject)` executor.
+// On one real file the full `cohere` run produces one finding fewer than upstream driven over the
+// same file against the repository's root tsconfig. The missing one is a `reject(error)` inside an
+// immediately-invoked async function nested under a `function (resolve, reject)` executor.
 //
 // What has been established, so the next person does not repeat it:
 //
 //   - It is not the rule's shape. Handed that file's own text through `rule_testing.RunTyped`, this
-//     rule finds all six, at exactly upstream's lines. Reduced versions of the nesting -- arrow
+//     rule finds every one, at exactly upstream's lines. Reduced versions of the nesting -- arrow
 //     executor and function executor, each wrapping a `socket.connect` callback around an async
 //     immediately invoked function expression (IIFE) -- both report here.
-//   - It is not the rule's reach into nested functions generally, since lines 591, 597 and 601 in
-//     the same file are found and sit inside the same kind of nesting.
+//   - It is not the rule's reach into nested functions generally, since others in the same file
+//     are found and sit inside the same kind of nesting.
 //   - It is not a suppression comment; the file has none.
-//   - The whole tail of that 765-line file is silent in the full run: 601 is the highest line any
-//     rule at all reports there. That points at the program or file boundary the full run builds
-//     rather than at this rule, and it is why this is recorded as unresolved rather than as a
-//     divergence in the rule's judgment.
+//   - The whole tail of that file is silent in the full run: no rule at all reports past the last
+//     finding there. That points at the program or file boundary the full run builds rather than at
+//     this rule, and it is why this is recorded as unresolved rather than as a divergence in the
+//     rule's judgment.
 //
 // It is stated here rather than in a fixture because a fixture would have to assert the wrong
 // number to stay green: through `rule_testing` the rule already agrees with upstream on all six.

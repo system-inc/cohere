@@ -15,14 +15,13 @@ import (
 
 // Swift coverage is how a repository with several Swift packages gets each package's files in one report
 // once (#sxs26s3). cohere-swift checks a root package's local path dependencies inside its directory as
-// part of the root's run, so ahraos-presence's VRMKit, RigSolve and CaptureWire, each discovered as a project
-// of its own too, were checked twice: VRMKit's 96 findings read as 192, and the footer counted its files twice.
+// part of the root's run, so a local package, discovered as a project of its own too, would be checked twice:
+// its findings would read as twice as many, and the footer would count its files twice.
 //
 // Before the runs start, each Swift project's child is asked which packages a run at its root covers
 // (`--covered-packages`), and a project another running project covers is not run: one the other's run
 // checks, or one it lists as vendored and leaves unchecked. Coverage is the child's answer, never nesting on
-// disk, since a package below another that nothing depends on, like Presence's Tools/RigSimulator, is checked
-// by no run but its own.
+// disk, since a package below another that nothing depends on, a tool say, is checked by no run but its own.
 //
 // A project whose query fails covers nothing, so everything it might have covered still runs: a package
 // counted twice is visible, and a package hidden is not. One Swift project asks nothing, since there is

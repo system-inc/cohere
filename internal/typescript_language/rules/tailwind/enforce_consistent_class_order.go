@@ -137,10 +137,10 @@ func classOrderOptionsFrom(configured EnforceConsistentClassOrderOptions) classO
 // 1,210 root groups are non-contiguous in the global order and those 84 hold 18,936 of the 37,643
 // ranked classes, so a root table with an exception list saves nothing.
 //
-// Measured over the whole corpus: 2,465 of 2,465 literals ordered identically to Tailwind. That
-// number covers the ranked dimensions only. `getClassOrder` returns null for the markers, so a
-// literal containing one has no Tailwind answer to be identical to, and the agreement was never
-// evidence about their placement in either direction.
+// Measured over the whole corpus: every literal ordered identically to Tailwind. That agreement
+// covers the ranked dimensions only. `getClassOrder` returns null for the markers, so a literal
+// containing one has no Tailwind answer to be identical to, and the agreement was never evidence
+// about their placement in either direction.
 //
 // # The fix moves classes and leaves every separator where it was
 //

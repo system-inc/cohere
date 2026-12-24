@@ -1,14 +1,12 @@
 # `nexus/security-no-interpolated-sql-string`
 
-|                        |                                                                                                                                                                                                                 |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes**, at `error` once ahra's 33 findings are fixed. Register it `off` until then: six are real bugs, and the other 27 need a narrower type or a bound parameter each, a per-site call                        |
-| Findings               | **ahra 33, www-phi-health 0, www-connected-app 0**; also **api-phi-health 14**, **api-connected-app 0** (measured 2026-10-02)                                                                                   |
-| Measured precision     | 47 of 47 true: every finding is a `string`-typed value between the single quotes of a SQL string. 6 real bugs, 41 true-but-harmless (the value cannot carry a quote today, but its type says it could), 0 false |
-| Research count         | 33 sites in 10 files (the `#tevhg3f` sweep); cohere finds the same 33 sites in the same 10 files                                                                                                                |
-| Plugin                 | cohere-native, `nexus`                                                                                                                                                                                          |
-| Auto-fixable           | no                                                                                                                                                                                                              |
-| Needs type information | yes, to tell a `string` from a number or a literal union; without a checker the rule registers nothing                                                                                                          |
+|                        |                                                                                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, at `error`. The fix is a narrower type or a bound parameter at each site                                                                                                                                          |
+| Measured precision     | every finding read was true: a `string`-typed value between the single quotes of a SQL string. Some are bugs, and most are harmless as the code stands, since the value cannot carry a quote though its type says it could |
+| Plugin                 | cohere-native, `nexus`                                                                                                                                                                                                     |
+| Auto-fixable           | no                                                                                                                                                                                                                         |
+| Needs type information | yes, to tell a `string` from a number or a literal union; without a checker the rule registers nothing                                                                                                                     |
 
 ## What it checks
 
@@ -26,54 +24,43 @@ backslashes, on MySQL, where a trailing `\` escapes the closing quote. The tests
 catalog's search and a weather archive's counter. Found by the new-rules sweep (`#tevhg3f`), built as
 `#3nvwzjs`.
 
-## Reconciling with the research count
+## How a template is read as SQL
 
-The research probe and the rule agree site for site: 33 in the same 10 files, the line numbers shifted
-by edits since the probe ran. The first build found 32: it asked every statement for a second uppercase
-keyword, and one site was a `WHERE` comparison against a quoted interpolation with no other keyword. An
-uppercase `WHERE` or `HAVING` now confirms itself, and the 33rd site came back.
+A statement needs a second uppercase keyword, except that an uppercase `WHERE` or `HAVING` confirms
+itself, so a `WHERE` comparison against a quoted interpolation reports with no other keyword beside it.
 
-The two definitions are not the same, and they land on the same set only because ahra's SQL is written
-in the shapes both accept. The probe's SQL test was any of seven keywords anywhere in the template, and
-its quote test looked at one text on each side of the interpolation; the rule reads the whole template
-as SQL from its first character. On a template like `'a' = ${x} AND b = 'c'` the probe would see a
-quote before and after `${x}` and report it, and the rule would not, because `${x}` is between two
-strings, not inside one. Where they differ, the rule is the exact one.
+The rule reads the whole template as SQL from its first character. A looser test, a keyword anywhere and
+a quote in the text on each side of the interpolation, would report `'a' = ${x} AND b = 'c'`, where
+`${x}` is between two strings, not inside one. The rule does not.
 
-## The findings, read one by one
+## What the findings look like
 
-**Real bugs (6)**
+**Bugs**
 
-| Shape                                                                    | Count | Reading                                                                                                   |
-| ------------------------------------------------------------------------ | ----- | --------------------------------------------------------------------------------------------------------- |
-| `LIKE '%${term}%'` on a person's search text, one per name column        | 3     | **Bug.** An apostrophe ends the string, the query fails inside a `try`, and the search finds nothing      |
-| A value with quotes doubled but backslashes left alone, in a MySQL query | 3     | **Bug.** A trailing `\` escapes the closing quote; the values come from parameters or an operator's input |
+| Shape                                                                    | Reading                                                                                                   |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `LIKE '%${term}%'` on a person's search text                             | **Bug.** An apostrophe ends the string, the query fails inside a `try`, and the search finds nothing      |
+| A value with quotes doubled but backslashes left alone, in a MySQL query | **Bug.** A trailing `\` escapes the closing quote; the values come from parameters or an operator's input |
 
-**True but harmless today (27 in ahra)**: the value is a `string` that cannot hold a quote as the code
-stands, and narrowing its type (or binding it) silences the finding.
+**True but harmless**: the value is a `string` that cannot hold a quote as the code stands, and narrowing
+its type (or binding it) silences the finding.
 
-| Value                                                      | Count | Why it cannot hold a quote                                                                       |
-| ---------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
-| A phone number stripped to digits by a `replace`           | 4     | The `replace` leaves only digits (and `+`)                                                       |
-| An id read back from the row a previous query found        | 2     | It came from the database                                                                        |
-| Timestamps and dates the code computes                     | 9     | Computed, never read from input                                                                  |
-| A table name, quotes doubled, on MySQL                     | 2     | The escape is incomplete, but the value is the operator's own flag                               |
-| A date string in a query language that takes no parameters | 8     | A date; the fix is a date-shaped type                                                            |
-| A value from a fixed set, declared `string`                | 2     | Every caller passes a constant, or the function returns one of three; the fix is a literal union |
+| Value                                                      | Why it cannot hold a quote                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| A phone number stripped to digits by a `replace`           | The `replace` leaves only digits (and `+`)                                                       |
+| An id read back from the row a previous query found        | It came from the database                                                                        |
+| Timestamps and dates the code computes                     | Computed, never read from input                                                                  |
+| A table name, quotes doubled, on MySQL                     | The escape is incomplete, but the value is the operator's own flag                               |
+| A date string in a query language that takes no parameters | A date; the fix is a date-shaped type                                                            |
+| A value from a fixed set, declared `string`                | Every caller passes a constant, or the function returns one of a few; the fix is a literal union |
 
-**api-phi-health (14), true but harmless**: seven metrics queries, two findings each, a range like
-`>= '${start}' AND ... <= '${end}'` where both bounds are `new Date(...).toISOString()`. The enum values
-beside them in the same queries are literal types and stay silent, which is the type gate working on a
-real tree.
-
-**www-phi-health, www-connected-app, api-connected-app: 0.** The control: neither front end has a
-line with an uppercase `SELECT`, `WHERE`, `LIKE`, `INSERT`, `UPDATE` or `DELETE` and a `'${` (the same
-grep finds 28 such lines in ahra), and api-connected-app has 22 files with SQL keywords but no quoted
-interpolation in them.
+A range like `>= '${start}' AND ... <= '${end}'`, where both bounds are `new Date(...).toISOString()`, is
+harmless in the same way. An enum value beside it in the same query is a literal type and stays silent,
+which is the type gate working.
 
 ## Declined, by decision
 
-- **Lowercase SQL.** Every lowercase keyword before `'${` in ahra is English, in messages like
+- **Lowercase SQL.** A lowercase keyword before `'${` is nearly always English, in messages like
   `could not update '${name}'`.
 - **Escaping functions by name.** `escapeSqlString(value)` is reported; only the visible
   backslash-and-quote `replace` chain is accepted. The doc comment gives the reasoning.
@@ -89,15 +76,12 @@ silent, which is how GAQL writes an enum. Only comparisons count: after `(`, `,`
 `ORDER BY`, an interpolation builds SQL from code, such as an `IN` list of placeholders, a condition, or
 a table or column name.
 
-Measured on 2026-10-03 before the fixes: **ahra 25, www 0, api 0**, all 25 true.
+It was built from two shapes:
 
-- 23 were GAQL ids typed `string` from the command line, across 7 files. They were fixed by typing the
-  ids as numbers at the entry points.
-- 2 were a helper that doubled only the quote, in a query that runs on MySQL. That is the same bug class
-  as the quote-doubling sites above, which the quoted branch can't see because the quotes are added
-  inside the helper. It was fixed.
-
-After both fixes, ahra reads 0 with a planted string id firing.
+- A GAQL id typed `string` from the command line. The fix types the id as a number at the entry point.
+- A helper that doubles only the quote, in a query that runs on MySQL. That is the same bug class as the
+  quote-doubling shape above, which the quoted branch can't see because the quotes are added inside the
+  helper.
 
 Verification: 5 firing and 8 silent fixture groups, plus 8 mutants, each confirmed to compile, all
 killed. The mutants: any value token counted rather than only comparisons, the branch removed,

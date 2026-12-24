@@ -254,7 +254,7 @@ func checkTypeParameterOwner(ruleContext rule.Context, node *ast.Node, descripto
 // Two idioms were the motivating cases, and the principle covers both rather than naming either:
 //
 //   - A parameterless witness such as `shapeOf<Shape>(): Shape`, returning null to attach a
-//     compile-time shape to a runtime object (about 228 call sites on the tree it was built on).
+//     compile-time shape to a runtime object (hundreds of call sites on the tree it was built on).
 //   - The exact type-equality idiom, `(<T>() => T extends L ? 1 : 2) extends <T>() => T extends R ?
 //     1 : 2`. The checker defers a conditional
 //     whose check type is an unresolved type parameter and relates two deferred conditionals only

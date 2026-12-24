@@ -229,7 +229,7 @@ func TestFormatOnlyRunsCohereSwiftInItsFormatOnlyMode(test *testing.T) {
 
 // coveringRepository writes a repository whose root package has three below it: Libraries/Lib, a path
 // dependency the root's run checks; Vendor/Third, a vendored one it lists as not checked; and Tools/Sim,
-// which nothing depends on, the shape of ahraos-presence's VRMKit and RigSimulator (#sxs26s3).
+// which nothing depends on (#sxs26s3).
 func coveringRepository(test *testing.T) string {
 	test.Helper()
 	root := newRepository(test, nil)
@@ -325,7 +325,7 @@ func TestASwiftPackageAnotherRunCoversIsNotCheckedTwice(test *testing.T) {
 			test.Errorf("%s ran though the root's run covers it:\n%s", skipped, output)
 		}
 	}
-	if count := strings.Count(output, "ByteRing.swift:159"); count != 1 {
+	if count := strings.Count(output, "BookList.swift:159"); count != 1 {
 		test.Errorf("Lib's finding appears %d times, want once:\n%s", count, output)
 	}
 	logged, readError := os.ReadFile(log)
@@ -394,9 +394,9 @@ func TestOneSwiftPackageAsksNoCoverage(test *testing.T) {
 	}
 }
 
-// Swift files no package holds, here an app's App/ beside apple/Toy, the shape of ahraos-presence's
-// CapturePhone, are a scripts-only root's, inside a repository or not (#wpd36zj, #13nbb1s): its Swift run stands at
-// the root beside the TypeScript project there, the package runs as before, and a clean run stays green.
+// Swift files no package holds, here an app's App/ beside apple/Toy, are a scripts-only root's, inside a repository
+// or not (#wpd36zj, #13nbb1s): its Swift run stands at the root beside the TypeScript project there, the package
+// runs as before, and a clean run stays green.
 //
 // In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestSwiftNoPackageHoldsIsAScriptsOnlyRootsInOrOutOfARepository(test *testing.T) {
@@ -502,7 +502,7 @@ func TestSwiftIgnoredOrInADependencyGivesNoScriptsOnlyRoot(test *testing.T) {
 
 // A directory holding a project.yml, or exactly one .xcodeproj, and no Package.swift is an Xcode candidate, and
 // it is a Swift project when it is the nearest Swift marker above some Swift file: inside a package's
-// directory, as ahraos-presence's CapturePhone is, or outside every package, where its files are then no gap.
+// directory, as a phone app beside its library is, or outside every package, where its files are then no gap.
 // A candidate claiming nothing is no project, Package.swift beside one is the package alone, two .xcodeproj or
 // a workspace alone is no candidate, and nested markers each claim their nearest files (#ybspptb). What no marker
 // claims is the scripts-only root's, a Swift project at `.` (#wpd36zj).
@@ -518,14 +518,14 @@ func TestAnXcodeProjectIsDiscoveredByTheNearestClaim(test *testing.T) {
 		{
 			name: "a candidate inside a package's directory with Swift beneath is a project",
 			files: map[string]string{
-				"Package.swift":              discoveryPackage,
-				"Sources/Toy/Toy.swift":      "let toy = 1\n",
-				"CapturePhone/project.yml":   "name: CapturePhone\n",
-				"CapturePhone/App/App.swift": "let app = 1\n",
+				"Package.swift":           discoveryPackage,
+				"Sources/Toy/Toy.swift":   "let toy = 1\n",
+				"ShopPhone/project.yml":   "name: ShopPhone\n",
+				"ShopPhone/App/App.swift": "let app = 1\n",
 			},
 			projects: []discoveredProject{
 				{Directory: ".", Kind: projectKindSwiftPackage},
-				{Directory: "CapturePhone", Kind: projectKindSwiftPackage},
+				{Directory: "ShopPhone", Kind: projectKindSwiftPackage},
 			},
 		},
 		{
@@ -636,9 +636,9 @@ func TestUnclaimedSwiftIsAScriptsOnlyRootInOrOutOfARepository(test *testing.T) {
 		test.Run(fmt.Sprintf("in a repository: %t", inRepository), func(test *testing.T) {
 			test.Parallel()
 			root := newRepository(test, map[string]string{
-				"modules/ebay/EbayVision.swift": "print(1)\n",
-				"Kit/Package.swift":             discoveryPackage,
-				"Kit/Sources/Kit/Kit.swift":     "let kit = 1\n",
+				"modules/labels/LabelReader.swift": "print(1)\n",
+				"Kit/Package.swift":                discoveryPackage,
+				"Kit/Sources/Kit/Kit.swift":        "let kit = 1\n",
 			})
 			if !inRepository {
 				outsideAnyRepository(test, root)
@@ -666,10 +666,10 @@ func TestUnclaimedSwiftIsAScriptsOnlyRootInOrOutOfARepository(test *testing.T) {
 func TestAScriptsOnlyRootIsHandedTheSwiftTheIgnorePatternsMatch(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
-		".gitignore":                    "Built.swift\n",
-		"modules/ebay/EbayVision.swift": "print(1)\n",
-		"data/Skip.swift":               "print(2)\n",
-		"data/Built.swift":              "print(3)\n",
+		".gitignore":                       "Built.swift\n",
+		"modules/labels/LabelReader.swift": "print(1)\n",
+		"data/Skip.swift":                  "print(2)\n",
+		"data/Built.swift":                 "print(3)\n",
 	}
 	ignorePatterns := []string{"data/**"}
 	atRoot := discoveredProject{Directory: ".", Kind: projectKindSwiftPackage}
@@ -714,7 +714,7 @@ func TestAScriptsOnlyRootIsHandedTheSwiftTheIgnorePatternsMatch(test *testing.T)
 	}
 }
 
-// ahra's shape: a TypeScript program at the root, a package below it, and a script under no Swift project. The
+// A TypeScript program at the root, a package below it, and a script under no Swift project. The
 // script's Swift run is the child's at the repository's root, through the --directory and kind a discovered
 // project's run is given, labelled beside the TypeScript project there (#wpd36zj).
 //
@@ -723,7 +723,7 @@ func TestAScriptsOnlyRootRunsCohereSwiftAtTheRepositoryRoot(test *testing.T) {
 	test.Parallel()
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := mixedRepository(test, "apple/Toy")
-	writeTree(test, root, map[string]string{"modules/ebay/EbayVision.swift": "print(1)\n"})
+	writeTree(test, root, map[string]string{"modules/labels/LabelReader.swift": "print(1)\n"})
 	swiftBinary, log := coveringSwiftBinary(
 		test,
 		"echo \"{\\\"kind\\\":\\\"coveredPackages\\\",\\\"root\\\":\\\"$root\\\","+
@@ -758,19 +758,19 @@ func TestAScriptsOnlyRootRunsCohereSwiftAtTheRepositoryRoot(test *testing.T) {
 	}
 }
 
-// xcodeRepository writes the shape of ahraos-presence beside a TypeScript program: a root package holding an
-// Xcode project, CapturePhone, that no target of it compiles; Tools/Sim, a nested package nothing depends on,
-// which runs on its own; and Libraries/Lib, a path dependency the root's run checks. The root's tsconfig.json
-// and web/'s make a TypeScript project in the root's directory that yields web/ (#ybspptb). web/ is judged by the
-// root's Cohere.ts, the repository's one settings file (#r1wsj43).
+// xcodeRepository writes a TypeScript program beside a Swift one: a root package holding an Xcode project,
+// ShopPhone, that no target of it compiles; Tools/Sim, a nested package nothing depends on, which runs on its
+// own; and Libraries/Lib, a path dependency the root's run checks. The root's tsconfig.json and web/'s make a
+// TypeScript project in the root's directory that yields web/ (#ybspptb). web/ is judged by the root's
+// Cohere.ts, the repository's one settings file (#r1wsj43).
 func xcodeRepository(test *testing.T) string {
 	test.Helper()
 	root := mixedRepository(test, ".")
 	writeTree(test, root, map[string]string{
 		"web/tsconfig.json":                   incrementalFixtureConfiguration + "\n",
 		"web/index.ts":                        "export const web = 1;\n",
-		"CapturePhone/project.yml":            "name: CapturePhone\n",
-		"CapturePhone/App/App.swift":          "let app = 1\n",
+		"ShopPhone/project.yml":               "name: ShopPhone\n",
+		"ShopPhone/App/App.swift":             "let app = 1\n",
 		"Tools/Sim/Package.swift":             discoveryPackage,
 		"Tools/Sim/Sources/Toy/Toy.swift":     "let toy = 1\n",
 		"Libraries/Lib/Package.swift":         discoveryPackage,
@@ -813,11 +813,11 @@ func xcodeSwiftBinary(test *testing.T, rootStream string) (string, string) {
 	return swiftBinary, log
 }
 
-// In ahraos-presence's shape, CapturePhone runs as its own Swift project and the root's run yields it and
+// In xcodeRepository's shape, ShopPhone runs as its own Swift project and the root's run yields it and
 // Tools/Sim, the Swift projects running below it, and not Libraries/Lib, which it checks itself, nor web/,
 // which only the TypeScript project in the same directory yields. So the root's notes stop naming their files
-// as checked by nothing, though the child spells them through a symbolic link; what remains for a reason
-// nobody expects is the root run's gap, on its footer and under --json; and the run is green (#ybspptb).
+// as checked by nothing, though the child spells them through a symbolic link; what remains for a reason nobody
+// expects is the root run's gap, on its footer and under --json; and the run is green (#ybspptb).
 //
 // In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *testing.T) {
@@ -830,7 +830,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 	}
 	stream := contractFixture(test, "Clean.jsonl")
 	stream[1] = projectRecordAt(test, stream[1], alias, []excludedFile{
-		{alias + "/CapturePhone/App/App.swift", "no target of this package compiles it"},
+		{alias + "/ShopPhone/App/App.swift", "no target of this package compiles it"},
 		{alias + "/Tools/Sim/Package.swift", "a package manifest"},
 		{alias + "/Tools/Sim/Sources/Toy/Toy.swift", "no target of this package compiles it"},
 		{alias + "/Stray/Leftover.swift", declarationsOnlyReason},
@@ -850,7 +850,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 		test.Errorf("a clean repository with a gap exited %d, want 0:\n%s", exitCode, output)
 	}
 	for _, want := range []string{
-		"== CapturePhone (Swift) ==",
+		"== ShopPhone (Swift) ==",
 		"== Tools/Sim (Swift) ==",
 		"Libraries/Lib not run: checked as part of .",
 		"  not checked: " + alias + "/Stray/Leftover.swift (" + declarationsOnlyReason + ")\n",
@@ -864,7 +864,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 		}
 	}
 	for _, unwanted := range []string{
-		"CapturePhone/App/App.swift",
+		"ShopPhone/App/App.swift",
 		"Tools/Sim/Package.swift",
 		"Tools/Sim/Sources/Toy/Toy.swift",
 	} {
@@ -893,7 +893,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 			footers,
 		)
 	}
-	for _, label := range []string{". (Swift)", "CapturePhone", "Tools/Sim"} {
+	for _, label := range []string{". (Swift)", "ShopPhone", "Tools/Sim"} {
 		if len(footers[label]) != 1 {
 			test.Errorf("%s printed the footers %q, want one, green", label, footers[label])
 		}
@@ -930,7 +930,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 		}
 		yields[filepath.ToSlash(label)] = relatives
 	}
-	want := map[string][]string{".": {"CapturePhone", "Tools/Sim"}, "CapturePhone": nil, "Tools/Sim": nil}
+	want := map[string][]string{".": {"ShopPhone", "Tools/Sim"}, "ShopPhone": nil, "Tools/Sim": nil}
 	if !reflect.DeepEqual(yields, want) {
 		test.Errorf("the Swift runs yielded %v, want %v:\n%s", yields, want, logged)
 	}
@@ -959,7 +959,7 @@ func TestASwiftRunYieldsTheSwiftProjectsBelowItAndCountsTheRestAsAGap(test *test
 		{"file": alias + "/Stray/Leftover.swift", "reason": declarationsOnlyReason, "language": "Swift"},
 		{"file": alias + "/Stray/odd.swift", "reason": "a reason no child has given yet", "language": "Swift"},
 	}
-	if !reflect.DeepEqual(gaps[". (Swift)"], wantGaps) || len(gaps["."]) != 0 || len(gaps["CapturePhone"]) != 0 ||
+	if !reflect.DeepEqual(gaps[". (Swift)"], wantGaps) || len(gaps["."]) != 0 || len(gaps["ShopPhone"]) != 0 ||
 		len(gaps["Tools/Sim"]) != 0 {
 		test.Errorf(
 			"under --json the gaps are %v, want Leftover.swift and odd.swift for . (Swift) and none for the others:\n%s",

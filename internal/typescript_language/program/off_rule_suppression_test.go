@@ -19,7 +19,7 @@ import (
 //
 // It silences nothing, because nothing that is off can report. The "not ported yet" excuse is for a
 // rule the config wants on that this binary lacks: had it been ported, the directive might have
-// withheld something. ESLint flagged 13 `no-await-in-loop` directives as unused in ahra, and it was
+// withheld something. ESLint flagged `no-await-in-loop` directives as unused in ahra, and it was
 // right; cohere excused them as unported (#ezhwsbc). Walked through a real config, one file per
 // shape, so each count below is one directive's verdict.
 func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {

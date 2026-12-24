@@ -270,8 +270,8 @@ func TestPreferRegexpExecStaysSilentWhenTheGlobalFlagIsUnproven(test *testing.T)
 // Upstream settles a bound identifier by evaluating it with `getStaticValue` and requiring a real
 // value back. The intuitive alternative -- resolve the binding, then ask the same "could this carry
 // a g" question of whatever it was initialised with -- agrees on every one of upstream's 37 corpus
-// rows and disagrees on real code: it reported 8 sites in this repository that upstream leaves
-// alone, all of them `const r = new RegExp(templateWithSubstitution)`.
+// rows and disagrees on real code: it reported sites in a real project that upstream leaves alone,
+// all of them `const r = new RegExp(templateWithSubstitution)`.
 //
 // The line is whether the value can be computed, not whether a `g` can be ruled out. Every
 // expectation below was measured against the installed 8.67.0 build.

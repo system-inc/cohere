@@ -118,7 +118,7 @@ func TestPropertyReadOffThisIsOwned(test *testing.T) {
 //
 // Their parser gives a JSX name its own node type so it never reaches an identifier visitor. Here a
 // tag and an attribute are plain identifiers, and reproducing only the written-down exemptions cost
-// 3,081 false findings on a real tree.
+// thousands of false findings on a real tree.
 func TestJsxNamesAreForeign(test *testing.T) {
 	test.Parallel()
 	for _, source := range []string{

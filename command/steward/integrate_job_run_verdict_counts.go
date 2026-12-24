@@ -15,15 +15,14 @@ import (
 // (runnerVerdictCacheForm), its verdict-cache program appends a line to as it answers each go process's close:
 // `<snapshot> <local> <missed>`, three decimals, the gets the snapshot Loom hands the job answered, the gets the shared
 // folder answered and the gets neither did. The program asks the job's own go cache, the shared folder, first and the
-// snapshot only on its miss (loom-node's getVerdictCache in verdict_cache.go and get in owned_verdict_cache.go, as of
-// its main at bbc5fa49), so every get the snapshot column counts is one the shared folder couldn't answer. The snapshot
-// holds test results alone (loom-node's recorder keeps only a test log or a passing package's output,
-// verdictsMaybeTestShaped), so its column counts test-result gets, about two for each package go replays from it: its
-// test log, then its output. It is no count of packages, and the line says which it is. A job's own lines are those
-// past the file's size before its tests: a Mac runs one job at a time, of any kind (loom-node's jobRangeQuiet refuses a
-// start while any job account's process lives), and the runner removes the notes folder at a job's end, so the file
-// holds this job's lines alone, and the offset guards against any it doesn't. steward-go reads the file
-// (gotest.ReadVerdictCounts); where it is, the runner's, is cohere's to know.
+// snapshot only on its miss, so every get the snapshot column counts is one the shared folder couldn't answer. The
+// snapshot holds test results alone (the runner's recorder keeps only a test log or a passing package's output), so its
+// column counts test-result gets, about two for each package go replays from it: its test log, then its output. It is
+// no count of packages, and the line says which it is. A job's own lines are those past the file's size before its
+// tests: a Mac runs one job at a time, of any kind (the runner refuses a start while any job account's process lives),
+// and the runner removes the notes folder at a job's end, so the file holds this job's lines alone, and the offset
+// guards against any it doesn't. steward-go reads the file (gotest.ReadVerdictCounts); where it is, the runner's, is
+// cohere's to know.
 const loomCountsName = ".loom-counts"
 
 // verdictCountsStart is where the tests' test-result cache gets are counted, read before the tests' script runs:

@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Strong Yes**       |
-| Violations in ahra     | **54**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | yes                  |
 | Needs type information | no                   |
@@ -14,7 +13,7 @@ Enforce the use of top-level import type qualifier when an import only has speci
 
 ## Why this recommendation
 
-It directly reinforces the already-configured `consistent-type-imports` with `fixStyle: separate-type-imports`; 2304 imports already use `import type {` and only 59 inline stragglers remain, so it is an autofixable finisher for a convention already chosen.
+It directly reinforces the already-configured `consistent-type-imports` with `fixStyle: separate-type-imports`; nearly every import of a type already uses `import type {`, so it is an autofixable finisher for a convention already chosen.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Strong Yes**. The first pass classified rules by

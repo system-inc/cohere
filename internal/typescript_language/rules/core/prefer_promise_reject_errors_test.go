@@ -434,8 +434,8 @@ func TestPreferPromiseRejectErrorsOperatorArmsUpstreamDoesNotWrite(test *testing
 // follows the inner expression rather than the wrapper.
 //
 // Found by the dry run rather than by the corpus, which structurally cannot contain any of these.
-// Before the unwrap covered them, `reject(error as Error)` in modules/kingdom/pentair/PentairApi.ts
-// was reported: source asserting the value is an Error, flagged for not being one.
+// Before the unwrap covered them, `reject(error as Error)` was reported: source asserting the value
+// is an Error, flagged for not being one.
 func TestPreferPromiseRejectErrorsSeesThroughTypeOnlyWrappers(test *testing.T) {
 	test.Parallel()
 

@@ -58,7 +58,7 @@ func TestAShardThatRanCountsItsPackageAsRan(test *testing.T) {
 
 // A sharded package whose every shard replayed still counts as replayed, and its ran line is never said; one whose
 // every shard ran says the seconds of them all, summed, on its one ran line. Each timed part the box says is a `step
-// box` line under the marker, the -race run's with `-race`, which Loom's job page reads (JobSteps.ts).
+// box` line under the marker, the -race run's with `-race`, which Loom's job page reads.
 func TestAPackageReplaysOnlyWhenEveryPartReplayed(test *testing.T) {
 	test.Parallel()
 	fixture, kept := newPartsFixture(test)

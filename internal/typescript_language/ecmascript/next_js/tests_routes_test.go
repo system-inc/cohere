@@ -8,10 +8,10 @@ import (
 )
 
 // A `tests` folder Next serves as a route is one below the app directory, outside every private folder, that holds a
-// `page` or a `route`: www-connected-app's `app/(main-layout)/tests/`, holding `page.tsx` and `TestsPage.tsx`, is one.
-// A tests folder inside a route folder, `checkout/tests/`, holds no page of its own, and stays a tests folder, as does
-// one holding tests and no page, and one under a private folder whatever it holds. A `page` outside the app directory
-// routes nothing, and `src/app` is the app directory only where `app` holds no file.
+// `page` or a `route`: `app/(main-layout)/tests/`, holding `page.tsx` and `TestsPage.tsx`, is one. A tests folder
+// inside a route folder, `checkout/tests/`, holds no page of its own, and stays a tests folder, as does one holding
+// tests and no page, and one under a private folder whatever it holds. A `page` outside the app directory routes
+// nothing, and `src/app` is the app directory only where `app` holds no file.
 func TestATestsFolderHoldingAPageOrARouteIsARoute(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {

@@ -123,13 +123,13 @@ const (
 //
 // # Hand-escaped values are still reported
 //
-// The 11 `python3 -c`, `osascript -e` and `swift -e` sites measured wrap a script in single quotes
-// after replacing each `'` in it with quote, backslash, quote, quote: an escape POSIX shells honour
-// inside single quotes, so they quote correctly. They are reported anyway, because the escape is a
-// convention every call site must repeat exactly (one site spells it differently, also correctly),
-// the command still reaches a shell, and the fix makes the escaping unnecessary rather than merely
-// right. `JSON.stringify` is not such an escape: it leaves `$` and backticks live inside the double
-// quotes it adds.
+// The `python3 -c`, `osascript -e` and `swift -e` sites measured wrap a script in single quotes after
+// replacing each `'` in it with quote, backslash, quote, quote: an escape POSIX shells honour inside
+// single quotes, so they quote correctly. They are reported anyway, because the escape is a convention
+// every call site must repeat exactly (one site spells it differently, also correctly), the command
+// still reaches a shell, and the fix makes the escaping unnecessary rather than merely right.
+// `JSON.stringify` is not such an escape: it leaves `$` and backticks live inside the double quotes it
+// adds.
 //
 // # No fix
 //

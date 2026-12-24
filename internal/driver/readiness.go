@@ -28,10 +28,9 @@ import (
  * a set rule skipped, or the findings cache replayed without a count, is unmeasured, never ready, and the
  * segment names how many when there are any.
  *
- * Measured only when asked (Kirk, 2026-10-05 09:25, #9tgm3dq, reversing "readiness on every run" from 00:42):
- * the measure-only rules cost a cold run about 1.6 CPU-s and 4M objects before #m6tyg79's cut, which a run
- * that does not want the number should not pay. Unasked, none of them runs, and the footer and --json say
- * nothing about readiness.
+ * Measured only when asked (#9tgm3dq): the measure-only rules cost a cold run about 1.6 CPU-s and 4M
+ * objects before #m6tyg79's cut, which a run that does not want the number should not pay. Unasked,
+ * none of them runs, and the footer and --json say nothing about readiness.
  */
 
 // readinessSetName is the set a readiness run measures against.

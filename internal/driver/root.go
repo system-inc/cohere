@@ -18,10 +18,10 @@ import (
 // and no lint config. And it is the rule tsc itself uses when given no project, so `cohere` and
 // `tsc` started in the same directory check the same program.
 //
-// Letting the lint config anchor the walk would be worse rather than merely different. On the ahra
-// tree `projects/www-ahras-world` holds its own tsconfig and no lint config, and the root tsconfig
-// excludes `projects/` as separate programs. Walking past the nearer tsconfig to find a lint config
-// would check ahra's program from inside a directory that program excludes, and print a confident
+// Letting the lint config anchor the walk would be worse rather than merely different. Say
+// `projects/shop` holds its own tsconfig and no lint config, and the root tsconfig excludes
+// `projects/` as separate programs. Walking past the nearer tsconfig to find a lint config would
+// check the root's program from inside a directory that program excludes, and print a confident
 // green about code the caller was not standing in. Anchoring on the tsconfig instead fails loudly
 // there, naming the lint config it could not find, which is the answer a reader can act on.
 const projectMarker = "tsconfig.json"

@@ -12,10 +12,10 @@
 // classes are bucketed by everything-but-the-root, and only classes landing in the same bucket are
 // worth a real answer.
 //
-// Measured on the ahra corpus of 2,682 distinct className literals plus 14 planted violations, the
-// gate takes 2,695 Tailwind questions down to 735, losing no finding the ungated Tailwind reports and
-// inventing none. Planted violations rather than the tree alone, because the tree is very nearly
-// canonical and an approach that catches nothing is fast and correct on it.
+// Measured on a large project's distinct className literals plus 14 planted violations, the gate
+// takes the Tailwind questions down to about a quarter, losing no finding the ungated Tailwind
+// reports and inventing none. Planted violations rather than the tree alone, because the tree is very
+// nearly canonical and an approach that catches nothing is fast and correct on it.
 //
 // # Why the boundary turned out not to matter
 //
@@ -38,12 +38,13 @@
 //
 // # Why the reduction is 3.7x and not the 20x on record
 //
-// An earlier measurement put the survivors near 300. The gate is not weaker; the corpus changed.
-// Every survivor is a legitimate over-approximation, and two shapes dominate: 112 collisions from
-// `items-center` and `justify-center`, which both declare `center`, and roughly 380 from this
-// project's own `content--N`, `background--N`, and `border--N` design tokens. Those parse as
-// functional candidates with named values, so `content--2` and `px-2` genuinely share the bucket
-// `||2` and must be asked about. 820 of the 2,682 literals now carry such a token.
+// An earlier measurement put the survivors at under half as many. The gate is not weaker; the corpus
+// changed. Every survivor is a legitimate over-approximation, and two shapes dominate: about one in
+// seven are collisions from `items-center` and `justify-center`, which both declare `center`, and
+// about half come from the project's own `content--N`, `background--N`, and `border--N` design
+// tokens. Those parse as functional candidates with named values, so `content--2` and `px-2`
+// genuinely share the bucket `||2` and must be asked about. Nearly a third of the literals now carry
+// such a token.
 //
 // Teaching the gate that project tokens cannot collapse with Tailwind spacing would recover most of
 // the difference and is exactly the kind of under-approximation named below. It would need its own
@@ -128,16 +129,16 @@ type Variant struct {
 // Candidate is one reading of a class name.
 //
 // One class can have several readings: Tailwind parses `border-b` as both root `border-b` with no
-// value and root `border` with value `b`, and returns both. 185 of the 1,236 classes in the real
-// corpus do this, and their readings produce *different* bucket keys, so which one is used is a
-// real decision rather than a detail.
+// value and root `border` with value `b`, and returns both. About one in seven of the classes in
+// the real corpus do this, and their readings produce *different* bucket keys, so which one is used
+// is a real decision rather than a detail.
 //
 // It is the same ambiguity that lost `border-x` to a hand-written splitter, and the JavaScript gate
 // this package ports resolves it by silently taking the first reading without recording why. That
-// made it worth checking rather than inheriting: over all 4,375 candidate pairs in the corpus, of
-// which 75 collapse, keying on the first reading loses none, and the order is stable across calls.
-// So the choice is safe, but it was verified against Tailwind, not assumed from the source it
-// was ported from. See DeclaredValues for the static case.
+// made it worth checking rather than inheriting: over every candidate pair in the corpus, keying on
+// the first reading loses none, and the order is stable across calls. So the choice is safe, but it
+// was verified against Tailwind, not assumed from the source it was ported from. See DeclaredValues
+// for the static case.
 type Candidate struct {
 	Kind      CandidateKind
 	Root      string
@@ -222,8 +223,8 @@ func (gate *Gate) computeGroupKey(className string) string {
 	}
 
 	// The first reading, deliberately. Tailwind returns readings in a stable order and the first is
-	// the one that preserves every collapse Tailwind finds, measured over all 4,375 candidate
-	// pairs in the real corpus, of which 75 collapse, with zero lost to this choice.
+	// the one that preserves every collapse Tailwind finds, measured over every candidate pair in
+	// the real corpus, with zero lost to this choice.
 	candidate := candidates[0]
 
 	switch candidate.Kind {

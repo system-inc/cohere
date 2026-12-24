@@ -36,12 +36,12 @@ var reactHookNoAnyTypeMessageId = "reactHookNoAnyType"
 //	callee type    <T>(initial: T) => any     flags = Object      NOT any
 //	result type    any                        flags = Any         any
 //
-// A rule keyed on the callee would be silent on that file, which is the file Kirk brought. The
+// A rule keyed on the callee would be silent on that file, which is the file this rule was written for. The
 // callee is a perfectly well typed generic function; what is destroyed is what it hands back, and
 // what it hands back is the only thing any downstream rule reads.
 //
 // It is not an import check, and that is a constraint rather than an omission. A text search for
-// hook-using files lacking a react import returns one file on Kirk's tree and that entire file is
+// hook-using files lacking a react import returns one file in one of our own repositories and that entire file is
 // commented out, so the `React.useState` it matched is inside a comment block. A checker cannot see
 // a comment. More importantly the import shape is a proxy pointing the wrong way in both
 // directions: `declare global`, a re-export, a monorepo path mapping and an ambient declaration all
@@ -92,20 +92,18 @@ var reactHookNoAnyTypeMessageId = "reactHookNoAnyType"
 // `react.IsHookName`, which rejects a digit and would go silent on `use2Things`. That shelf helper
 // has thirteen callers whose semantics were settled against other authorities, so it is left alone
 // and this rule carries its own predicate, the same conclusion `react/unsupported-syntax` and
-// `react/void-use-memo` reached independently. Kirk's tree contains zero `use<digit>` names against
-// a control of 4,055 `use<uppercase>` names, so matching React here buys nothing today and costs
-// nothing, and it means a `use2Things` file cannot slip through unguarded later.
+// `react/void-use-memo` reached independently. Our own code holds no `use<digit>` name against thousands of
+// `use<uppercase>` names, so matching React here buys nothing today and costs nothing, and it means a `use2Things`
+// file cannot slip through unguarded later.
 //
 // # Scope: every TypeScript file, not only `.tsx`
 //
-// Kirk settled that `.jsx`/`.tsx` may be assumed to mean React, but restricting to those extensions
-// would miss the files this rule most exists for. Measured on his tree: 74 `.ts` files call
-// `React.use<Something>(` directly, and reading them shows genuine hooks: `useMessagesFeedRequest.ts`
-// declares four `React.useState` setters and renders no JSX at all, because the JSX lives in the
-// `.tsx` component that imports it. A custom-hook file is exactly where a setter is created and
-// exactly where a type failure would be invisible. So the rule runs wherever the walk offers it a
-// file and lets the hook shape do the discriminating, which is the same reason the shape test
-// exists.
+// A `.jsx` or `.tsx` file may be assumed to mean React, but restricting to those extensions would miss
+// the files this rule most exists for. Many `.ts` files call `React.use<Something>(` directly, and reading them shows
+// genuine hooks: one declares several `React.useState` setters and renders no JSX at all, because the JSX lives in
+// the `.tsx` component that imports it. A custom-hook file is exactly where a setter is created and exactly where a
+// type failure would be invisible. So the rule runs wherever the walk offers it a file and lets the hook shape do the
+// discriminating, which is the same reason the shape test exists.
 //
 // # The message names the cost, and derives it
 //
@@ -181,7 +179,7 @@ var ReactHookNoAnyType = rule.Rule[rule.NoOptions]{
 // reactHookNoAnyTypeIsHookCall reports whether a callee is one of the two hook spellings.
 //
 // A bare identifier covers a destructured or ambiently declared hook, and `React.<name>` covers
-// our style, which is `React.useState` by 599 occurrences to 3 across Kirk's `.tsx` files.
+// our style, which is `React.useState` nearly everywhere in our own `.tsx` files.
 // `react.IsNamespacedMember` is reached for rather than hand-rolled because it additionally skips
 // parentheses on the receiver, so `(React).useState(0)` is the same call and a hand-rolled receiver
 // test declines it while looking correct.

@@ -16,9 +16,9 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// A bounded run (#fp1td9e): a mutant or probe in code that starts processes runs under a process limit and a
-// deadline, the standing rule since a review mutant with its guard removed forked its own binary about 7,700
-// times on 2026-11-10 and filled Kirk's process table, so fork failed for every member (#excff9x).
+// A bounded run (#fp1td9e): a mutant or probe in code that starts processes runs under a process limit and a deadline,
+// since a mutant with its guard removed can fork its own binary thousands of times and fill the account's process
+// table, so that fork fails for everything else on the machine (#excff9x).
 //
 //	steward test --bounded ./internal/driver
 //	steward exec --bounded-margin 64 --bounded-deadline 30s -- ./probe

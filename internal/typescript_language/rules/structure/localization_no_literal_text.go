@@ -133,7 +133,7 @@ var (
 //
 // Test material, by test_material.IsTestMaterial, the one notion every rule asks, isn't judged: a test
 // (`Slot.Test.tsx`, a tier's `Dialog.WebBrowser.Test.tsx`), a web browser test's scenes file
-// (`Dialog.WebBrowser.Scenes.tsx`), and any file in a `tests` folder below the project root (#bkzsp8p, Kirk, Dec 18).
+// (`Dialog.WebBrowser.Scenes.tsx`), and any file in a `tests` folder below the project root (#bkzsp8p).
 // Its JSX is a fixture the test runner renders and the test asserts on, and no person reads it.
 //
 // # Not a port of react/jsx-no-literals

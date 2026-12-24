@@ -589,8 +589,8 @@ struct XcodeTypesPhaseTests {
         try Self.withFolder { folder in
             let state = """
                 {"object": {"dependencies": [
-                  {"packageRef": {"identity": "numbertext", "kind": "fileSystem", "location": "/work/Libraries/NumberText"}},
-                  {"packageRef": {"identity": "mediapipe", "kind": "remoteSourceControl", "location": "https://github.com/vcamapp/mediapipe"}}
+                  {"packageRef": {"identity": "labeltext", "kind": "fileSystem", "location": "/work/Libraries/LabelText"}},
+                  {"packageRef": {"identity": "charts", "kind": "remoteSourceControl", "location": "https://github.com/example/charts"}}
                 ]}, "version": 7}
                 """
             try state.write(
@@ -598,7 +598,7 @@ struct XcodeTypesPhaseTests {
                 atomically: true,
                 encoding: .utf8,
             )
-            #expect(try XcodeTypesPhase.localPackages(stateIn: folder).map(\.path) == ["/work/Libraries/NumberText"])
+            #expect(try XcodeTypesPhase.localPackages(stateIn: folder).map(\.path) == ["/work/Libraries/LabelText"])
             #expect(try XcodeTypesPhase.localPackages(stateIn: folder.appendingPathComponent("absent")).isEmpty)
         }
     }
@@ -611,8 +611,8 @@ struct XcodeTypesPhaseTests {
      snapshot is stored, and the next run reads its records over an edit to a package nobody named.
      */
     @Test(arguments: [
-        "not a property list or JSON", "{}", #"{"object":{"dependencies":[{"package":"NumberText"}]}}"#,
-        #"{"object":{"dependencies":[{"packageRef":{"kind":"onDisk","location":"/work/NumberText"}}]}}"#,
+        "not a property list or JSON", "{}", #"{"object":{"dependencies":[{"package":"LabelText"}]}}"#,
+        #"{"object":{"dependencies":[{"packageRef":{"kind":"onDisk","location":"/work/LabelText"}}]}}"#,
     ])
     func packageStateItCannotReadKeepsNoAnswer(state: String) throws {
         try Self.withFolder { folder in

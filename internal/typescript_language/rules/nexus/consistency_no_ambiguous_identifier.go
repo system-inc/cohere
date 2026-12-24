@@ -87,11 +87,11 @@ func messageNoSingleLetter(name string) rule.Message {
 // `ExternalInterface` or `ExternalKindType`, a class member implementing one, and a method of an object literal in
 // a const named `...ExternalSchema` or `...ExternalKind`; see isAmbiguousExternalContractMember.
 //
-// A comparator gets no exemption, and neither does a numeric kernel. Kirk ruled it on 2026-11-06
-// (#4b337jk, call 3) for every language at once: `a` and `b` in a `.sort` callback are reported like
-// any other single letter, and `left` and `right` say which side of the comparison each one is. The
-// exemption was keyed to one method name, so `toSorted` was already reported while `sort` was not, one
-// comparator judged two ways (am03, am04, and am05 for the numeric kernel).
+// A comparator gets no exemption, and neither does a numeric kernel, in any language (#4b337jk, call
+// 3): `a` and `b` in a `.sort` callback are reported like any other single letter, and `left` and
+// `right` say which side of the comparison each one is. An exemption keyed to one method's name would
+// report `toSorted` and pass `sort`, one comparator judged two ways (am03, am04, and am05 for the
+// numeric kernel).
 //
 // `e` gets its own message because it is the ambiguous one: it could be an error or an event, and
 // which one it is decides the right name. The rule infers from context and says what it inferred.

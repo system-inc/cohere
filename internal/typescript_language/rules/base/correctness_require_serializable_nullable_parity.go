@@ -15,11 +15,11 @@ import (
 //	invalid: @SerializableField({ optional: true }) x!: string;
 //	invalid: @SerializableField({ optional: false }) x?: string;
 //
-// One of Kirk's own base rules rather than an upstream port, so
-// `api-phi-health/libraries/base/code-quality/lint/rules/CorrectnessRequireSerializableNullableParityRule.ts` is the
-// specification. Both failure directions are real: deserializing input that omits an optional field
-// produces `undefined` typed as non-null, and a non-optional field whose type admits undefined
-// passes validation for missing values that downstream code treats as required.
+// One of our own base rules rather than an upstream port, so
+// Base's `code-quality/lint/rules/CorrectnessRequireSerializableNullableParityRule.ts` is the specification. Both
+// failure directions are real: deserializing input that omits an optional field produces `undefined` typed as
+// non-null, and a non-optional field whose type admits undefined passes validation for missing values that downstream
+// code treats as required.
 //
 // # Both directions, unlike its ORM sibling
 //

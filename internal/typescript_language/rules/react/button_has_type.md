@@ -3,7 +3,6 @@
 |                        |                       |
 | ---------------------- | --------------------- |
 | **Recommendation**     | **Maybe**             |
-| Violations in ahra     | **13**                |
 | Plugin                 | `eslint-plugin-react` |
 | Auto-fixable           | no                    |
 | Needs type information | no                    |
@@ -21,9 +20,8 @@ value could evaluate to something that submits a form; when the checker proves i
 finding is false, and reporting it forces either a suppression that lies or a ternary that only
 placates the rule.
 
-The real site is `libraries/structure/source/components/buttons/Button.tsx:222`,
-`<button type={type}>` with `type = 'button'` destructured from a prop typed
-`'button' | 'submit' | 'reset'`. ESLint reports it; cohere does not (13 findings before, 12 after).
+The shape is a button component's `<button type={type}>`, with `type = 'button'` destructured from a
+prop typed `'button' | 'submit' | 'reset'`. ESLint reports it; cohere does not.
 
 The exemption is exactly as wide as the proof. It still reports when `undefined` is a constituent
 (an optional prop with no default, where HTML's `submit` applies), on `string`, `any`, an error type,
@@ -31,11 +29,11 @@ a type parameter, a union with one invalid member, and a valid union containing 
 switches off.
 
 Fixtures: `TestButtonHasTypeTrustsAProvenType` in `button_has_type_test.go` (five silent rows, the
-first being the `Button.tsx:222` shape, and seven reporting controls). One upstream-measured row moved:
-`` `bu${''}tton` `` folds to the literal `"button"` and is silent here, so the "interpolating template"
-row in `TestButtonHasTypeReadsStaticValuesUpstreamsWay` now interpolates a `string`. ESLint trusts the
-same proof through Nexus's `ReactButtonHasTypeRule`, which wraps this rule under its own name and runs
-these rows verbatim (Nexus fc3a1cc), so the linters agree on the site (#cn8sthd).
+first being that shape, and seven reporting controls). One upstream-measured row moved:
+`` `bu${''}tton` `` folds to the literal `"button"` and is silent here, so the "interpolating
+template" row in `TestButtonHasTypeReadsStaticValuesUpstreamsWay` now interpolates a `string`.
+Nexus's ESLint plugin trusts the same proof and runs these rows verbatim, so the linters agree
+(#cn8sthd).
 
 ## Why this recommendation
 
@@ -43,4 +41,4 @@ Stylistic. Small enough to adopt if we want the convention, not urgent if we do 
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

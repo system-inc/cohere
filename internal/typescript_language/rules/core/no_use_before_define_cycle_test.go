@@ -6,7 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// The shapes api's 15 waiting sites take, reduced: declarations that reference each other, where no
+// The shapes api's waiting sites take, reduced: declarations that reference each other, where no
 // ordering removes the forward reference and the forward reference cannot run before its target.
 func TestNoUseBeforeDefineExemptsAnUnorderableCycleThatCannotRunEarly(test *testing.T) {
 	test.Parallel()

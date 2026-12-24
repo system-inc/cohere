@@ -73,7 +73,7 @@ type EnforceCanonicalClassesOptions struct {
 //
 // # What it can and cannot see
 //
-// Measured by diffing this rule against the real Tailwind over 2,693 literals with planted
+// Measured by diffing this rule against the real Tailwind over a large project's literals with planted
 // violations: 13 of Tailwind's 14 findings, and zero false positives.
 //
 // The one miss is `text-sm + leading-relaxed => text-sm/relaxed`, which merges by folding one

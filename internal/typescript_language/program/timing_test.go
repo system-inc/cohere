@@ -328,7 +328,7 @@ func TestARuleThatPanicsStillBalancesItsFrames(test *testing.T) {
 // was spent outside the call, and below that plus the call's own spin: a call the meter failed to bill would land
 // its whole 20ms in the walk. A tenth's margin either way read 3.6ms billed for a 2ms spin on Shackler's gate, the
 // whole module running beside it (#zvkgr70), which neither a planted garbage-making sibling nor 40 runs of the
-// package at a load of 14 to 17 reproduced on Kirk's Mac.
+// package at a load of 14 to 17 reproduced on a Mac.
 func TestTheWorkersCpuIsAccountedFor(test *testing.T) {
 	test.Parallel()
 	needs.NoRace(test, "the walk's own share is held to what a 2ms spin spent, and the race detector's "+

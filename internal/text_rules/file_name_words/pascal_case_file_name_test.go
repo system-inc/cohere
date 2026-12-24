@@ -50,11 +50,11 @@ func TestThePascalCaseTestReadsTheStemAndEachRoleSegment(test *testing.T) {
 func TestANameOpensOnAListedBrandSpelledAsListed(test *testing.T) {
 	test.Parallel()
 	for name, want := range map[string]bool{
-		"iMessage":           true,
-		"iMessageWherePlace": true,
-		"iMessagewhere":      false,
-		"imessageWhere":      false,
-		"WherePlace":         false,
+		"iMessage":       true,
+		"iMessageThread": true,
+		"iMessagethread": false,
+		"imessageThread": false,
+		"ThreadList":     false,
 	} {
 		if got := OpensOnListedBrand(name); got != want {
 			test.Errorf("OpensOnListedBrand(%q) = %t, want %t", name, got, want)

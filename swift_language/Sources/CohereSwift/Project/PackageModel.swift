@@ -8,9 +8,9 @@ import Foundation
  target compiles it, never because it happens to sit under `Sources/`.
 
  Local packages the root depends on by path, and that live inside the root's own directory, are loaded
- too: ahraos-presence's `Libraries/VRMKit` is a fork we own and format as ours, and leaving it out would
- call Presence clean while a fifth of its Swift went unread. Whether such a package is ours or vendored
- is the file set's decision, not this model's. Remote dependencies are never loaded.
+ too: one may be a fork we own and format as ours, and leaving it out would call the root clean while
+ part of its Swift went unread. Whether such a package is ours or vendored is the file set's decision,
+ not this model's. Remote dependencies are never loaded.
 
  Two commands, because neither holds everything: `describe` gives each target's kind and resolved
  sources, and `dump-package` gives the settings, which is the only place a target's
@@ -287,10 +287,11 @@ public struct PackageModel: Equatable, Sendable {
             model.localPackages.append(dependency)
         }
         /*
-         Every other path dependency, outside the root, described for its inputs alone: ahraos-presence's tools each
-         depend on `../../Libraries`, and walked whole for want of a description, each run said so (#5ssmnpm). A cache
-         without one describes cold. One SwiftPM cannot describe is left out, and walked whole, rather than failing a
-         run that would have checked without it; since the cache then never holds it, each run describes cold.
+         Every other path dependency, outside the root, described for its inputs alone: a tool nested in a repository
+         may depend on a package above it, and with that package walked whole for want of a description, each run said
+         so (#5ssmnpm). A cache without one describes cold. One SwiftPM cannot describe is left out, and walked whole,
+         rather than failing a run that would have checked without it; since the cache then never holds it, each run
+         describes cold.
          */
         var outside = model.allPackages.flatMap(\.pathDependencyRoots)
         while let next = outside.popLast() {
@@ -316,10 +317,9 @@ public struct PackageModel: Equatable, Sendable {
 
     /*
      Whether a local package is vendored third-party code rather than ours: it sits under a directory named
-     `Vendor`, the convention both proving-ground repositories follow (ahraos-macos's `Vendor/SwiftTerm`).
-     Decided by that path rather than by config, so the decision is the same in every run and readable in
-     the coverage line. A fork we own, like Presence's `Libraries/VRMKit`, lives outside `Vendor/` for
-     exactly that reason.
+     `Vendor`, the convention the repositories we check follow. Decided by that path rather than by config,
+     so the decision is the same in every run and readable in the coverage line. A fork we own lives
+     outside `Vendor/` for exactly that reason.
      */
     public func isVendored(_ local: PackageModel) -> Bool {
         let rootComponents = root.resolvingSymlinksInPath().pathComponents

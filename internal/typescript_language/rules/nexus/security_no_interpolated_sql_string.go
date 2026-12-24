@@ -113,10 +113,10 @@ var (
 // column), and reading those would be false findings. For the same reason an interpolation the next text continues
 // with `.` (`= ${table}.id`) is a table qualifying a column, not a value, and is not reported.
 //
-// Where it came from: `#3ng4vkk`. On the tree it was measured on in 2026-10 it found 25 sites. 23 were
-// GAQL ids typed `string` from the command line (fixed in `#kx29bm3` by typing them as numbers), and 2
-// were calls of a helper that doubled only the quote while one query ran on MySQL, where a backslash
-// still escapes. The other trees had none.
+// Where it came from: `#3ng4vkk`. On the tree it was measured on in 2026-10, nearly all of what it found were GAQL
+// ids typed `string` from the command line (fixed in `#kx29bm3` by typing them as numbers), and the rest were calls
+// of a helper that doubled only the quote while one query ran on MySQL, where a backslash still escapes. The other
+// trees had none.
 //
 // # Which values can hold a quote
 //

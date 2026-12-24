@@ -154,7 +154,7 @@ var messageIdMatchNotMatchPrivate = rule.Message{
 // zero is not evidence the tree is clean: upstream's default pattern is `^.+$`, which every
 // non-empty name matches, so an unconfigured rule cannot report. It is the class of zero the
 // standard calls out. The rule is registered here and left unenabled; what it catches depends
-// entirely on the pattern Kirk chooses.
+// entirely on the pattern a project gives it.
 //
 // # The audit's zero is an unconfigured rule, not an unreachable one, and that was measured
 //

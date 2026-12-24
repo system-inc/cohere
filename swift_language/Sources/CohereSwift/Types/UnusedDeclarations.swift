@@ -14,8 +14,8 @@ import SwiftSyntax
  body, is not a use), or when another declaration overrides or witnesses it, which removing it would break. A
  property wrapped by an attribute is also used when its `$name` or `_name` is, since `$flag` passed as a binding
  names the projection and never the property. A stored property is used when a call of its struct's
- synthesized memberwise initializer passes it: on ahraos-macos the index records `KingdomSidebar(...)` as a
- call of that initializer and records no reference to the `livePaneProfileIds:` it passes.
+ synthesized memberwise initializer passes it: the index records `OrderList(...)` as a call of that initializer and may
+ record no reference to the `openOrderIds:` it passes.
 
  The package's records do not hold everything: an inactive `#if` branch was never compiled, a file the build has not
  compiled as it stands has no record that describes it, and a record may not be readable. A declaration whose name
@@ -33,24 +33,22 @@ import SwiftSyntax
  `Decodable` (`ConformanceGraph`, through protocols of ours and extensions anywhere in the module), or reach what
  the index cannot see into, a C or Objective-C type or a protocol with no record; the coding keys such a type's
  synthesized conformance reads by name, `CodingKeys` and, for an enum case with associated values, the case's
- own `<Case>CodingKeys`, which name its labels on the wire (macos's `FetchHistoryCodingKeys` keeps
- `maximumBytes` as `maxBytes`: removed, the wire key changed and the build stayed green); a stored property of a
- type whose conformances reach `Equatable` (`Hashable` and `Comparable` refine it), which synthesized `==` and
- `hash(into:)` compare, so removing one nothing names makes two values that differed by it equal; a stored
- property of a type a macro may expand; an instance's stored property whose initializer runs
- code, which may be held for what it does or keeps alive (a subscription, an observer token); a field of a
- struct made only of numbers and `SIMD` vectors, whose bytes a shader or C may read whole, so an unread field is
- padding that holds the layout (found on Presence, where LockerBloom's `unused: Int32` pads the constants its
- Metal shader reads); a case of an enum that may be reached through its conformances or raw values
- (`CaseIterable`, `init(rawValue:)`).
+ own `<Case>CodingKeys`, which name its labels on the wire (a `PlaceOrderCodingKeys` keeps `quantity` as `count`:
+ removed, the wire key changes and the build stays green); a stored property of a type whose conformances reach
+ `Equatable` (`Hashable` and `Comparable` refine it), which synthesized `==` and `hash(into:)` compare, so removing one
+ nothing names makes two values that differed by it equal; a stored property of a type a macro may expand; an instance's
+ stored property whose initializer runs code, which may be held for what it does or keeps alive (a subscription, an
+ observer token); a field of a struct made only of numbers and `SIMD` vectors, whose bytes a shader or C may read whole,
+ so an unread field is padding that holds the layout (an `unused: Int32` that pads the constants a Metal shader reads);
+ a case of an enum that may be reached through its conformances or raw values (`CaseIterable`, `init(rawValue:)`).
 
  Reading every finding on both proving grounds added three more the build would never catch. A SwiftUI view's
  stored properties are compared by SwiftUI to decide when to draw again, so one nothing reads by name still
- does work (KingdomSidebar's `livePaneProfileIds` exists only for that). Swift Testing runs a type's `@Test`
- functions without a `@Suite`, so a type holding a registered declaration is registered too. And a stored
- property of a type that descends from another package's (MLX's `Module`) may be read by reflection. A class
- that descends from an Objective-C class can be found by name, from a nib, a plist or `NSClassFromString`, and an
- XCTest method is run by name, so neither is reported.
+ does work (`OrderList`'s `openOrderIds` may exist only for that). Swift Testing runs a type's `@Test` functions without
+ a `@Suite`, so a type holding a registered declaration is registered too. And a stored property of a type that descends
+ from another package's (MLX's `Module`) may be read by reflection. A class that descends from an Objective-C class can
+ be found by name, from a nib, a plist or `NSClassFromString`, and an XCTest method is run by name, so neither is
+ reported.
 
  A file is left unchecked, and counted, when the index cannot vouch for it: no unit newer than the file, a record
  that cannot be read, or any `#if` in it, since an inactive branch may be the only user of a declaration. Only the outermost declaration
@@ -207,8 +205,8 @@ struct UnusedDeclarations {
             result.filesUnchecked[path] = UnusedImports.unreadFile(path, error: error)
         }
         /*
-         A library product's API is also every target its targets re-export with `@_exported import`: VRMKit's
-         VRMRealityKit product hands on VRMKitRuntime whole, so what VRMKitRuntime declares public is the product's.
+         A library product's API is also every target its targets re-export with `@_exported import`: a `ShopKit`
+         product that hands on `ShopCore` whole makes what `ShopCore` declares public the product's.
          */
         var targetsByModule: [String: String] = [:]
         for file in files {
@@ -443,8 +441,8 @@ struct UnusedDeclarations {
             if candidate.isInstanceStorage, let holder {
                 /*
                  A memberwise initializer names the property by its label, and the index does not always record that as a
-                 reference to the property: KingdomSidebar(livePaneProfileIds:) on ahraos-macos has none. A call of the
-                 synthesized initializer that takes it is a use.
+                 reference to the property: `OrderList(openOrderIds:)` may have none. A call of the synthesized
+                 initializer that takes it is a use.
                  */
                 for initializer in references.synthesizedInitializers[holder] ?? []
                 where initializer.labels.contains(name) || initializer.labels.contains("_" + name) {
@@ -560,7 +558,10 @@ struct UnusedDeclarations {
         private var fileScopedTypes: [String: Bool] = [:]
         /* What each type conforms to or inherits from, by qualified name: its declaration's clause and every extension's in the file. */
         private var conformances: [String: Set<String>] = [:]
-        /* The keys synthesized Codable reads for each enum case with associated values, by the enum's qualified name: `case fetchHistory(...)` reads `FetchHistoryCodingKeys`. */
+        /*
+         The keys synthesized Codable reads for each enum case with associated values, by the enum's qualified name:
+         `case placeOrder(...)` reads `PlaceOrderCodingKeys`.
+         */
         private var perCaseKeys: [String: Set<String>] = [:]
 
         init(tree: SourceFileSyntax) {

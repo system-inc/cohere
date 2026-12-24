@@ -18,11 +18,11 @@ import (
 
 // Directive spellings cohere honors, with identical grammar.
 //
-// `cohere-disable` is what new code writes. `eslint-disable` keeps working because 387 of them
-// already exist across the codebase this tool gates, written by the linter this replaces, and
-// rewriting that corpus is not worth what it would cost. Kirk decided this directly: both forms,
-// all three shapes, no codemod, no migration, no flag day. `oxlint-disable` is honored on the same
-// reasoning, since oxlint is the gate actually being replaced.
+// `cohere-disable` is what new code writes. `eslint-disable` keeps working because hundreds of them
+// already exist across the codebase this tool gates, written by the linter this replaces, and rewriting
+// that corpus is not worth what it would cost. So both forms work, in all three shapes, with no
+// migration. `oxlint-disable` is honored on the same reasoning, since oxlint is the gate actually being
+// replaced.
 //
 // `verify-disable` is honored too, and for a smaller reason than the other two: it is what this tool
 // was called before it was called Cohere, and a directive already written under the old name should
@@ -174,8 +174,8 @@ type LineCommentRange struct {
 //
 // Only a comment shaped like a directive counts: the word, then nothing, or names each of one word, then an
 // optional reason. A name holding whitespace is no rule's name, so the comment is a sentence that opens with
-// the word, and stays prose as isLineComment rules: phi web's
-// `// eslint-disable + generated banner keep the linter and future readers out.` is not one.
+// the word, and stays prose as isLineComment rules:
+// `// eslint-disable + a banner keep this file as it is.` is not one.
 func ParseLineCommentRange(commentText string) (LineCommentRange, bool) {
 	if !isLineComment(commentText) {
 		return LineCommentRange{}, false
@@ -264,10 +264,10 @@ func splitDirective(body string) (rest string, found bool) {
 // splitScope reads the scope suffix and returns what follows it.
 //
 // The order of these cases is load-bearing and is the highest-consequence bug available in this
-// file. `-next-line` must be tested before the bare form, or all 372 next-line directives in the
-// corpus read as file-level disables, each one silencing every rule for the remainder of its file,
-// with nothing in the output saying so. Go's switch does not fall through, but the cases are still
-// written longest-first so the ordering is visible to a reader rather than incidental.
+// file. `-next-line` must be tested before the bare form, or every next-line directive in the
+// corpus reads as a file-level disable, each one silencing every rule for the remainder of its
+// file, with nothing in the output saying so. Go's switch does not fall through, but the cases are
+// still written longest-first so the ordering is visible to a reader rather than incidental.
 func splitScope(rest string) (scope Scope, remainder string, valid bool) {
 	switch {
 	case strings.HasPrefix(rest, "-next-line"):
@@ -404,11 +404,10 @@ func unquoteRuleName(name string) string {
 // read as a directive, and `// eslint-enable` closes nothing, while the same text in `/* */` does
 // both. Only `-line` and `-next-line` work as line comments.
 //
-// cohere honored the `//` form until Kirk's ruling of 2026-10-01, and the cost was prose becoming a
-// directive: phi web's build scripts carry `// eslint-disable + generated banner keep the linter and
-// future readers out.`, a sentence about a generated file, which cohere read as a file-wide disable.
-// A sentence that silently disables a whole file is the gap cohere exists to close, and the parity
-// doctrine is never worse than ESLint.
+// A `//` form that counted would make a directive of prose: a build script can carry
+// `// eslint-disable + a banner keep this file as it is.`, a sentence about a
+// generated file, which would read as a file-wide disable. A sentence that silently disables a
+// whole file is the gap cohere exists to close, and the parity doctrine is never worse than ESLint.
 func isLineComment(commentText string) bool {
 	return strings.HasPrefix(commentText, "//")
 }

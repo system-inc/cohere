@@ -469,8 +469,8 @@ struct RunInputsTests {
     /*
      A busy folder beside the targets that no build reads: data a running app rewrites, ignored by git, and another
      language's files. The record names what a build reads, from the package's description (#5ssmnpm), so the folder
-     moving replays: ahraos-presence's `Local/`, 431,986 of its 463,720 named paths, rewrote files every few minutes and
-     no run of it ever replayed. A target's own file moving still moves the record.
+     moving replays. Named whole, a folder rewritten every few minutes would keep a run of the package from ever
+     replaying. A target's own file moving still moves the record.
      */
     @Test func aBusyFolderNoTargetReadsMovesNothing() throws {
         let project = try Project()
@@ -478,17 +478,17 @@ struct RunInputsTests {
         try Project.write(
             [
                 ".gitignore": "Local/\n",
-                "Local/Assets/Body.vrm": "model 1\n",
-                "Tools/Presence/Assets.js": "export const assets = 1\n",
+                "Local/Models/Cup.bin": "model 1\n",
+                "Tools/Preview/Models.js": "export const models = 1\n",
             ],
             under: project.root,
         )
         let busy = try Self.moved(in: project) {
-            try Self.rewrite(project.root.appendingPathComponent("Local/Assets/Body.vrm"), "model 2, longer\n")
-            try Self.rewrite(project.root.appendingPathComponent("Local/Assets/Added.vrm"), "model\n")
+            try Self.rewrite(project.root.appendingPathComponent("Local/Models/Cup.bin"), "model 2, longer\n")
+            try Self.rewrite(project.root.appendingPathComponent("Local/Models/Added.bin"), "model\n")
             try Self.rewrite(
-                project.root.appendingPathComponent("Tools/Presence/Assets.js"),
-                "export const assets = 2\n",
+                project.root.appendingPathComponent("Tools/Preview/Models.js"),
+                "export const models = 2\n",
             )
         }
         #expect(busy.isEmpty, "a folder no target reads moved the record: \(busy.paths)")
@@ -624,9 +624,9 @@ struct RunInputsTests {
 
     /*
      A path dependency outside the package that SwiftPM described is walked by its own description, as the root is
-     (#5ssmnpm): ahraos-presence's tools each depend on `../../Libraries`, which a whole walk never reached anyway, and said
-     so on every run. A busy folder beside its target moves nothing, an edit in its target still moves the record, and
-     the run has nothing to say.
+     (#5ssmnpm). A whole walk never reaches a dependency at `../../Libraries` anyway, and would say so on every run. A
+     busy folder beside its target moves nothing, an edit in its target still moves the record, and the run has
+     nothing to say.
      */
     @Test func aDescribedPathDependencyOutsideThePackageIsWalkedByItsDescription() throws {
         let project = try Project()
@@ -693,8 +693,8 @@ struct RunInputsTests {
 
     /*
      An include the scan cannot place keeps the whole walk and says why: one by a macro the build defines, and one
-     climbing with `..` to nothing. One by a macro defined nowhere is never compiled, as Eigen's plugin hooks are not in
-     ahraos-presence, so it reads nothing.
+     climbing with `..` to nothing. One by a macro defined nowhere is never compiled, as Eigen's plugin hooks are not
+     unless someone fills them, so it reads nothing.
      */
     @Test func aCIncludeTheScanCannotPlaceKeepsTheWholeWalk() throws {
         let project = try Project()

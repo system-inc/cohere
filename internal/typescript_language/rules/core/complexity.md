@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **No**        |
-| Violations in ahra     | **326**       |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | no            |
 | Needs type information | no            |
@@ -18,4 +17,4 @@ Stylistic with a cleanup cost that is not obviously worth the convention it buys
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

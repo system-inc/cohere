@@ -722,9 +722,9 @@ func TestRefsExemptsTheMergeRefsShape(test *testing.T) {
 // A property load aliases its result to its object, which is how an alias chain keeps its identity.
 // Applied to a props bag holding a ref beside ordinary fields it is a disaster: reading the ref
 // field marks the whole object as a ref, and every other field read off it then reports as a ref
-// access. This was 6 findings in one file on Kirk's tree, all on a `currentWidth: number` and a
-// `columnId: string`, and no upstream fixture can see it because upstream types each property
-// independently rather than aliasing through the object.
+// access. This was several findings in one file of a real project, all on a `currentWidth: number` and a
+// `columnId: string`, and no upstream fixture can see it because upstream types each property independently
+// rather than aliasing through the object.
 //
 // The assertion is that reading the ref field does not make the number field a finding. It also
 // pins that the ref field itself is still tracked, so a fix that simply stopped seeing refs on
@@ -785,10 +785,8 @@ func TestRefsDoesNotTaintSiblingFieldsOfARefProperty(test *testing.T) {
 // bare `useRef` admitted and `React.useRef` did not. A file that imports React as a default and
 // spells every hook that way was never compiled at all, and this rule reported nothing in it.
 //
-// Found on a real file rather than by a fixture. `useKingdomLive.tsx` reads a ref during render,
-// ESLint reported it, and this rule was silent: every hook call in that file is namespaced. The
-// sibling gate in `unsupported_syntax.go` already accepted both spellings, which is what made this
-// a gap rather than a decision.
+// ESLint reports a ref read during render in such a file. The sibling gate in `unsupported_syntax.go`
+// accepts both spellings too.
 //
 // A namespaced call lowers to a `MethodCall` whose property is a `Primitive` string rather than to a
 // `PropertyLoad`, which is why matching on the property load did not work either and is worth

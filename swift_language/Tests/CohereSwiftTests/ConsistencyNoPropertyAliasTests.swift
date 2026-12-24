@@ -517,7 +517,7 @@ struct ConsistencyNoPropertyAliasTests {
             "make()[key].value",
             "(make()).value", "record[name]", "options?.value", "account.data?.profile.value",
             "o.locales[index]?.value",
-            "self.plainTerminalView.getTerminal().value",
+            "self.previewPane.getDocument().value",
         ] {
             #expect(
                 Self.spans(Self.subject("        let value = \(initializer)\n        use(value)")).isEmpty,

@@ -229,11 +229,10 @@ func (walk *typeUsageWalk) visitTypeReference(subject *checker.Type, assumeMulti
 // same set.
 //
 // It changes counts, not only recursion. `Extract<Union, { type: Kind }>` distributes over the
-// union, and every constituent's conditional carries the same `{ type: Kind }` object as its extends
-// type. Upstream walks its properties once and counts `Kind` once, so a `Kind` used nowhere else in
-// the signature reports. Without the guard each constituent walked them again, `Kind` counted once
-// per union member, and the rule was silent where ESLint reports: Structure's `surveyFieldRendererFor`
-// (#vn5vpfs) at ea00a681, fixed in 3146950.
+// union, and every constituent's conditional carries the same `{ type: Kind }` object as its
+// extends type. Upstream walks its properties once and counts `Kind` once, so a `Kind` used nowhere
+// else in the signature reports. Without the guard each constituent walked them again, `Kind`
+// counted once per union member, and the rule was silent where ESLint reports (#vn5vpfs).
 func (walk *typeUsageWalk) visitObjectType(subject *checker.Type) {
 	if !walk.visitedPropertyLists[subject] {
 		walk.visitedPropertyLists[subject] = true

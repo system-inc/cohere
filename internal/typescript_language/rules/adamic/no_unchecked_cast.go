@@ -139,9 +139,9 @@ const CheckedDowncastNote = "checked downcast"
  * The checked downcast is checked only where a compiler emits the check. tsc emits none, so in a project
  * that runs on tsc `value as string`, where value is `string | true`, is as unchecked as `load() as User`.
  * With `runtimeChecksEmitted: false` the rule says so: every checked downcast is reported, with a message
- * naming the type guard to write instead (#mdccedj). Measured on ahra, www-phi-health, api-phi-health and
- * www-ahra-ai, typescript-eslint's no-unsafe-type-assertion reported 71 such sites this rule passed, and
- * 28 of them were real bugs. Absent, it is true, and the rule reads as it always has.
+ * naming the type guard to write instead (#mdccedj). Measured on four of our own repositories, typescript-eslint's
+ * no-unsafe-type-assertion reported such sites that this rule passed, and about two in five of them were real bugs.
+ * Absent, it is true, and the rule reads as it always has.
  *
  * Everything else is reported, `as unknown as T` and `as NonNullable<T>` included. A source typed `any`
  * is assignable to every target, so it is caught before the upcast test: the cast is the only claim the

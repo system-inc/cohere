@@ -1,13 +1,12 @@
 # `nexus/security-no-interpolated-shell-command`
 
-|                        |                                                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes**, at `error` once ahra's 25 findings are moved to `execFileSync`/`spawn` with an argument list. Registered `off` in ahra until then              |
-| Findings               | **ahra 25, www-phi-health 0, www-connected-app 0, api-phi-health 0** (measured 2026-10-02)                                                              |
-| Measured precision     | 25 of 25 true: in every finding a value the types do not prove literal reaches a shell parser. 6 are user-visible or latent bugs, 19 are harmless today |
-| Plugin                 | cohere-native, `nexus`                                                                                                                                  |
-| Auto-fixable           | no                                                                                                                                                      |
-| Needs type information | yes, for the callee and for every value's literal-ness; without a checker the rule registers nothing                                                    |
+|                        |                                                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, at `error`. The fix is `execFileSync` or `spawn` with an argument list                                                                     |
+| Measured precision     | every finding read was true: a value the types do not prove literal reaches a shell parser. Some are bugs, and most are harmless as the code stands |
+| Plugin                 | cohere-native, `nexus`                                                                                                                              |
+| Auto-fixable           | no                                                                                                                                                  |
+| Needs type information | yes, for the callee and for every value's literal-ness; without a checker the rule registers nothing                                                |
 
 ## What it checks
 
@@ -26,48 +25,37 @@ A search that builds `LIKE '%${word}%'` from the searched words and hands it to 
 reports no matches, and `$(...)` in a name that arrived from outside runs. The tests model it as a
 weather network's station search. Found by both research passes of `#tevhg3f`, built as `#ednac8q`.
 
-## Counts against the research
+## What it follows, and what it leaves
 
-ahra has 37 `exec`/`execSync` calls cohere resolves (a categorizing probe of this rule, on the same run):
-25 reported, 4 built but safe, 6 all-literal, 2 opaque. No `exec` call is promisified today, and the one
-`shell: true` call has only literal arguments.
+A command reaches the shell as a template at the call, through a `const` binding, or joined with `+`, and
+the rule follows all three. It leaves a command held in a `let`, a command taken as a parameter, and one
+whose only non-literal value is SQL in a quoted heredoc. A `const` string literal and a `number` are
+silent, and so is a `shell: true` call with only literal arguments.
 
-- **Cross-language pass, 31 dynamic + 6 literal + 1 `shell: true`:** exact match. 31 = 25 reported +
-  4 safe + 2 opaque; the 6 literal and the `shell: true` call are silent.
-- **JS pass, 20 string-typed + 8 non-literal + 3 literal-typed + 1 `shell:`:** the 20 direct templates
-  are exactly cohere's 20 direct-template findings. Of its 8 non-literal commands, cohere reports 5,
-  because it follows `const` bindings and `+`: four `const` templates and one concatenation. It leaves
-  3: a command held in a `let`, a command taken as a parameter, and one whose only non-literal value is
-  SQL in a quoted heredoc. The 3 literal-typed sites are silent: two `const` string literals and a
-  `number`. 20 + 5 = 25.
+The shell expands nothing in a quoted heredoc's body, so the heredoc scan skips a value there. A value
+that sits unquoted on the heredoc's opener line still reports.
 
-The first draft reported 26: the site whose only non-literal value sat in a quoted heredoc was false,
-since the shell expands nothing there. The heredoc scan removed it, and a site whose values sit unquoted
-on the heredoc's opener line still reports.
+## What the findings look like
 
-## The findings, read one by one
+**Bugs, real or latent**: a value from a person, an agent or a command line reaches the shell.
 
-**Real or latent bugs (6)**: a value from a person, an agent or a command line reaches the shell.
+| Shape                                                         | Reading                                                   |
+| ------------------------------------------------------------- | --------------------------------------------------------- |
+| Search words in a quoted SQL string inside the command        | **Bug**: an apostrophe breaks the search, `$(...)` runs   |
+| A file path from a caller or the command line, inside `"..."` | Latent: a path with `"`, `$` or a backtick breaks or runs |
+| Command-line arguments unquoted on a heredoc's opener line    | Latent: the arguments are split and expanded by `bash`    |
 
-| Shape                                                         | Count | Reading                                                   |
-| ------------------------------------------------------------- | ----- | --------------------------------------------------------- |
-| Search words in a quoted SQL string inside the command        | 1     | **Bug**: an apostrophe breaks the search, `$(...)` runs   |
-| A file path from a caller or the command line, inside `"..."` | 4     | Latent: a path with `"`, `$` or a backtick breaks or runs |
-| Command-line arguments unquoted on a heredoc's opener line    | 1     | Latent: the arguments are split and expanded by `bash`    |
+**True but harmless**: the shell does parse a non-literal value, but where it comes from holds no shell
+syntax, or it is escaped correctly.
 
-**True but harmless today (19)**: the shell does parse a non-literal value, but where it comes from
-holds no shell syntax, or it is escaped correctly.
-
-| Shape                                                                     | Count | Why harmless now                                                                                  |
-| ------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------- |
-| A script in `'...'` with every `'` escaped                                | 11    | Correct POSIX escaping; still a shell string                                                      |
-| A database path found on disk, with integer keys, digits or fixed queries | 3     | Integer keys from SQLite output, `\D` stripped digits, or code-written queries with no `"` or `$` |
-| A script path built from `randomUUID()`                                   | 1     | A UUID has no shell syntax                                                                        |
-| `JSON.stringify` of a code-built path                                     | 2     | Code-built path; note `JSON.stringify` leaves `$` and backticks live                              |
-| A value on a heredoc's opener line                                        | 1     | Every caller passes a constant; the SQL is in a quoted heredoc                                    |
-| An authorization URL                                                      | 1     | The client id from a credentials file, the rest `encodeURIComponent`                              |
-
-**False: 0.**
+| Shape                                                                     | Why it is harmless                                                                                |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| A script in `'...'` with every `'` escaped                                | Correct POSIX escaping; still a shell string                                                      |
+| A database path found on disk, with integer keys, digits or fixed queries | Integer keys from SQLite output, `\D` stripped digits, or code-written queries with no `"` or `$` |
+| A script path built from `randomUUID()`                                   | A UUID has no shell syntax                                                                        |
+| `JSON.stringify` of a code-built path                                     | Code-built path; note `JSON.stringify` leaves `$` and backticks live                              |
+| A value on a heredoc's opener line                                        | Every caller passes a constant; the SQL is in a quoted heredoc                                    |
+| An authorization URL                                                      | The client id from a credentials file, the rest `encodeURIComponent`                              |
 
 ## Verification
 

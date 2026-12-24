@@ -130,15 +130,15 @@ func DecodeMaximumClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOption
 //
 // Upstream hooks the two class node kinds and counts every one in the file. Measured against the
 // installed build at 10.8.1, a class nested inside another class's method body and a class inside a
-// function both report. Kirk ruled 2026-10-02 (#mbbg6js) that they should not: "one class per file"
-// names the design unit a reader greps for and whose history they read, and a class declared
-// inside a function, the shape a test's `describe` or `it` fixture takes, is not one. Four nexus
-// type tests carried nothing but those. So a declaration counts only outside every function body; a
-// class in a namespace or a static block still counts, since neither is a function. ESLint draws the
-// same line through Nexus's `nexus/max-classes-per-file` twin, which shares this rule's fixture rows.
+// function both report. Here they do not (#mbbg6js): one class per file names the design unit a
+// reader greps for and whose history they read, and a class declared inside a function, the shape a
+// test's `describe` or `it` fixture takes, is not one. So a declaration counts only outside every
+// function body; a class in a namespace or a static block still counts, since neither is a function.
+// ESLint draws the same line through Nexus's `nexus/max-classes-per-file` twin, which shares this
+// rule's fixture rows.
 //
-// Upstream's own `ignoreExpressions` is the other half of the ruling, and it is configuration rather
-// than code here: ahra sets it, and so does the ESLint side, so expressions need no divergence.
+// Upstream's own `ignoreExpressions` is the other half, and it is configuration rather than code here:
+// our style set turns it on, and so does the ESLint side, so expressions need no divergence.
 //
 // A class expression counts too, and that is the half `ignoreExpressions` exists to turn off. The
 // option drops expressions from the count while leaving declarations, rather than lowering the
@@ -163,7 +163,7 @@ func DecodeMaximumClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOption
 // # No fixer, matching upstream
 //
 // Upstream declares none, and the repair is a human decision: which class moves, to which file, and
-// what the new file is called. The audit measured 18 sites in this tree for exactly that reason.
+// what the new file is called.
 var MaximumClassesPerFile = rule.Rule[MaximumClassesPerFileOptions]{
 	Name: "max-classes-per-file",
 	// Nexus runs this rule under ESLint as its twin (#004vj72).

@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **212**              |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Disallow calling a value with type `any`
 
 ## Why this recommendation
 
-All 6 sampled sites are Buffer.from(...) poisoned by @cloudflare/workers-types declaring `Buffer: any` (index.d.ts:348) alongside @types/node in tsconfig `types`, so this is one type-resolution config fix rather than 212 real defects.
+Every sampled site is Buffer.from(...) poisoned by @cloudflare/workers-types declaring `Buffer: any` (index.d.ts:348) alongside @types/node in tsconfig `types`, so this is one type-resolution config fix rather than hundreds of real defects.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Yes** to **Maybe**. The first pass classified rules by
@@ -23,4 +22,4 @@ All 6 sampled sites are Buffer.from(...) poisoned by @cloudflare/workers-types d
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

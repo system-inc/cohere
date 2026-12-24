@@ -32,7 +32,7 @@ import (
 //     job (below).
 //
 // It is the exception to our rule against -count=1 in a gate. That rule holds because Go's test cache is
-// keyed honestly, and on a cache any job can write it isn't. Kirk's Mac's own runs keep the cache, and so does the
+// keyed honestly, and on a cache any job can write it isn't. A Mac's own runs keep the cache, and so does the
 // integrate job on Shackler (integrate_job_run.go, #s50bcnr), whose cache is its runner's, which no gate box's job
 // writes: there sharedBoxGate runs on that cache and without -count=1 (sharedBoxCacheBlock), so a package nothing
 // changed replays.
@@ -116,10 +116,10 @@ const sharedBoxRefusedMarker = "steward-gate: refused "
 
 // macBoxGoroot is where Machines installs the Go toolchain on our Macs, root-owned, outside loom's home, and
 // macBoxToolchainDigest is sharedBoxGate's digest of it: the Go CHANGELOG.md's `Built with` line names, darwin/arm64
-// as go.dev ships it, at a path of its own per version. Kirk's rule is the newest Go always, so `steward go-bump` moves
-// both, with every other pin that names the Go, once go.dev lists a newer stable one, digesting as this gate does the
-// tarball whose sha256 matches go.dev's listing (#c5e2s7p). A path per version lets one change move the path and the
-// digest together while main's own judge still reads the old one. A Mac on another Go refuses until this moves.
+// as go.dev ships it, at a path of its own per version. cohere always builds with the newest Go, so `steward go-bump`
+// moves both, with every other pin that names the Go, once go.dev lists a newer stable one, digesting as this gate does
+// the tarball whose sha256 matches go.dev's listing (#c5e2s7p). A path per version lets one change move the path and
+// the digest together while main's own judge still reads the old one. A Mac on another Go refuses until this moves.
 // macBoxPlatform is the platform that toolchain builds for, which the digest vouches for, so the two move together: it
 // is the platform the gate's tests and its -race run compile under, which the race guard reads test files by
 // (raceGateContext, #f3m0x6j).

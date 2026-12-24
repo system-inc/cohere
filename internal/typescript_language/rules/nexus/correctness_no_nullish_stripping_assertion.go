@@ -40,12 +40,12 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 // # Where it came from
 //
 // The cross-language pass of the new-rules sweep (`#tevhg3f`, after rust clippy's `unwrap_used` and
-// Kotlin's `!!`), built as task `#c3afxe9`. ahra bans `!` at error through
-// `@typescript-eslint/no-non-null-assertion`, and `x as T` where `x` is `T | undefined` makes the same
-// unchecked claim in the other spelling. The cited site read a report command's day-count flag with
-// `parseInt(flag as string, 10)`, where a flag's type is a string, a boolean, a deferred-value object
-// or `undefined`: the cast silences a bare flag (a boolean) and a deferred value (an object) along
-// with the missing one, and each reaches `parseInt` as NaN.
+// Kotlin's `!!`), built as task `#c3afxe9`. A project may ban `!` at error through
+// `@typescript-eslint/no-non-null-assertion`, and `x as T` where `x` is `T | undefined` makes the
+// same unchecked claim in the other spelling. A command that reads a day-count flag with
+// `parseInt(flag as string, 10)`, where a flag's type is a string, a boolean, a deferred-value
+// object or `undefined`, shows the harm: the cast silences a bare flag (a boolean) and a deferred
+// value (an object) along with the missing one, and each reaches `parseInt` as NaN.
 //
 // # The partition with `@typescript-eslint/non-nullable-type-assertion-style`
 //
@@ -58,9 +58,8 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 // that predicate, so the style rule declines it; anything the style rule reports passes it, so this
 // rule declines it. The fixtures assert both directions by running both rules on the same cast.
 //
-// The style rule is `off` in ahra's live configuration (enabled for a measurement on 2026-10-03, it
-// found 0: the pure removals were cleaned up before this rule was built). Its fix rewrites the cast to
-// `!`, which `no-non-null-assertion` then bans, so turning it on would need its message, not its
+// The style rule's fix rewrites the cast to `!`, which `no-non-null-assertion` then bans, so a
+// project that bans `!` keeps the style rule off, and turning it on would need its message, not its
 // predicate, changed. Either way the partition holds, because it is decided by the predicate.
 //
 // # A fallback right after the assertion does not excuse it

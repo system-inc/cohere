@@ -9,10 +9,9 @@ import (
 //
 // The comparison is against the directive's parsed value rather than its source text, so
 // `'use client'` and `"use client"` both answer true. That is what oxc compares
-// (`directive.directive.as_str()`), and it matters on our own trees: every one of the 874
-// client files in `~/Projects/ahra` writes single quotes with a trailing comment, so a
-// predicate matching raw source text would answer false on all of them while every imported
-// fixture, which writes double quotes, passed.
+// (`directive.directive.as_str()`), and it matters on our own trees: every client file in one of
+// them writes single quotes with a trailing comment, so a predicate matching raw source text would
+// answer false on all of them while every imported fixture, which writes double quotes, passed.
 //
 // # Why this walks rather than asking the shim predicate
 //

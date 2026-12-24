@@ -120,12 +120,12 @@ struct EscapeHatchRuleTests {
         #expect(Self.lines(ConsistencyNoHandRolledDelay(), source) == [2, 3])
     }
 
-    /* A sole `try?` is its body's value wherever the body returns one (the shapes @system_cohere_swift_ahraos_presence found on Presence), and a discard wherever it does not. */
+    /* A sole `try?` is its body's value wherever the body returns one, and a discard wherever it does not. */
     @Test func aSoleTryOptionalThatIsItsBodysValueIsNotADiscard() {
         let values = """
-            let looks = data.flatMap { try? decoder.decode([Look].self, from: $0) } ?? []
-            let ledges = candidates.compactMap { try? self.fit(ledge: $0) }
-            func latency() -> Double? { try? OutputLatency.read() }
+            let orders = data.flatMap { try? decoder.decode([Order].self, from: $0) } ?? []
+            let parcels = boxes.compactMap { try? self.weigh(box: $0) }
+            func rainfall() -> Double? { try? RainGauge.read() }
             var duration: Double? { try? asset.duration() }
             var cached: Data? {
                 get { try? Data(contentsOf: url) }

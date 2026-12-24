@@ -88,8 +88,8 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"isAuthz", []string{"isAuthorization"}},
 		// `sync` means one of three words, so it names three spellings and the Go engine renames to none (#h8xahnf).
 		{"syncState", []string{"synchronizeState", "synchronousState", "synchronizationState"}},
-		{"healthDataSyncEnabled", []string{
-			"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled", "healthDataSynchronizationEnabled",
+		{"orderDataSyncEnabled", []string{
+			"orderDataSynchronizeEnabled", "orderDataSynchronousEnabled", "orderDataSynchronizationEnabled",
 		}},
 		// `max` and `min` between two words name their one spelling (#p8vappq).
 		{"getMaxAgeInMilliseconds", []string{"getMaximumAgeInMilliseconds"}},
@@ -357,8 +357,8 @@ func TestFindAsksWhichSynchronizationWordIsMeant(test *testing.T) {
 			`"synchronization", whichever it means, or a more descriptive name.`},
 		{"syncState", `Identifier "syncState" should not be abbreviated. Use "synchronizeState", ` +
 			`"synchronousState" or "synchronizationState", whichever it means.`},
-		{"healthDataSyncEnabled", `Identifier "healthDataSyncEnabled" abbreviates "Sync". Use ` +
-			`"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled" or "healthDataSynchronizationEnabled", ` +
+		{"orderDataSyncEnabled", `Identifier "orderDataSyncEnabled" abbreviates "Sync". Use ` +
+			`"orderDataSynchronizeEnabled", "orderDataSynchronousEnabled" or "orderDataSynchronizationEnabled", ` +
 			`whichever it means.`},
 		{"UserSync", `Identifier "UserSync" abbreviates "Sync". Use "UserSynchronize", "UserSynchronous" or ` +
 			`"UserSynchronization", whichever it means.`},
@@ -373,7 +373,7 @@ func TestFindAsksWhichSynchronizationWordIsMeant(test *testing.T) {
 	}
 	for _, name := range []string{
 		"synchronize", "Synchronize", "synchronous", "isSynchronous", "synchronization", "SynchronizationState",
-		"isSynchronized", "synchronizeHealthData", "async", "Async", "isAsync", "AsyncLocalStorage", "asynchronous",
+		"isSynchronized", "synchronizeCalendar", "async", "Async", "isAsync", "AsyncLocalStorage", "asynchronous",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
@@ -874,7 +874,7 @@ func TestNameWordsReadEveryWordTheSharedVocabularyHoldsAsItDoes(test *testing.T)
 		test.Errorf("policy/NameWords.json holds no int or ints, so no folder is judged on them (#hgf0d5c)")
 	}
 	if !nameWords["docs"] {
-		test.Errorf("policy/NameWords.json holds no docs, Kirk's word on #zyq63kk")
+		test.Errorf("policy/NameWords.json holds no docs, so no folder is judged on it (#zyq63kk)")
 	}
 	if _, found := abbreviation.Policy.Find("docs"); found {
 		test.Errorf("the shared vocabulary judges docs, so every identifier rule would read it")

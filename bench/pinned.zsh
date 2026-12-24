@@ -152,8 +152,8 @@ prepare_copy() {
 
 # link_inputs links each path in `links`, relative to the project, from the checkout into the copy, as
 # node_modules is linked (#zp3t8vy). An input git ignores that no generator can make without the network, as
-# ahraos-presence's pose models CapturePhone's project.yml lists as sources, would otherwise be missing from
-# every copy, and its project refused. Only the paths the run names are linked, never a guess. One the checkout
+# a model file a project.yml lists among its sources, would otherwise be missing from every copy, and its project
+# refused. Only the paths the run names are linked, never a guess. One the checkout
 # lacks, or one git tracks (the copy holds it already), refuses the copy. The header names each with a hash of
 # its content, taken every run, so two rounds over different files never read as the same input.
 link_inputs() {
@@ -178,8 +178,8 @@ link_hash() {
 # run_generator runs the project's own generator (`generate`) in the copy, after the copy is proven to be its
 # commits and before its tree is hashed, so the hash covers what the generator wrote (#e2pe2xp). A checkout
 # holds what its project's generators wrote, and a copy without it checks less: ahra's lacked the route types
-# Next's dev server writes, so its runs type-checked with 161 errors, held every fix and ran no rule. The copy
-# is then its commits plus what the commits' own generator wrote, both fixed by the commits.
+# Next's dev server writes, so its runs type-checked with errors, held every fix and ran no rule. The copy is then its
+# commits plus what the commits' own generator wrote, both fixed by the commits.
 #
 # The generator may change tracked files, as it does in any checkout (`next typegen` rewrites next-env.d.ts),
 # and every one it changed is kept in bench-generated with the command, and printed in the header, so nothing

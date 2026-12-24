@@ -95,8 +95,7 @@ type schemaSixReport struct {
 // verifyKeys are the keys schema 6's verify may hold, fixed by Loom's reader, and loomProjectPattern,
 // loomRunPackagePattern, loomRunTestPattern and loomWhyPattern the names that reader takes for selfCheck's projects, a
 // test run's package and slowest test, and a run's why, with loomMachinePaths, which none of a run's texts may hold,
-// all written out here rather than read from the job's own, so the report is held to the reader's own
-// (IntegrateLandings.ts and HousePaths.ts in loom's system_loom_api/test-breakdown, #kv2qe2s).
+// all written out here rather than read from the job's own, so the report is held to the reader's own (#kv2qe2s).
 var (
 	verifyKeys            = []string{"build", "documentation", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
 	loomProjectPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)

@@ -219,8 +219,8 @@ func TestNoUselessConcatSameLine(test *testing.T) {
 // The second row is why this is not equality on the rule's own constant. The message used to say
 // the join produces "a constant the source could have spelled directly", which is false when one
 // side is a template with an expression: `${orgFlag}` + ' --dir' joins into a template, one literal
-// but no constant. Two of the four ahra findings were that shape (`PlanetScaleApi.ts:627`,
-// `GraphQlOperationsMetadataPlugin.ts:476`), and comparing against the constant could never notice.
+// but no constant. Half the findings on real code were that shape, and comparing against the
+// constant could never notice.
 func TestNoUselessConcatMessage(test *testing.T) {
 	test.Parallel()
 

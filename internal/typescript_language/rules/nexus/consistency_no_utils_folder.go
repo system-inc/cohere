@@ -37,7 +37,7 @@ func messageUtilsFolder(folder string) rule.Message {
 //
 // The abbreviation is the smaller half of the problem. A folder named for nothing in particular
 // collects everything, and "utilities" is not meaningfully better at that, but the spelling is what
-// the kingdom settled on and one spelling searched is worth two spellings guessed.
+// we settled on and one spelling searched is worth two spellings guessed.
 //
 // Only folders below the project root count. A checkout under `~/utils/` is not a finding anybody
 // inside the project can act on, and matching the absolute path flagged every file of one (uf06). The

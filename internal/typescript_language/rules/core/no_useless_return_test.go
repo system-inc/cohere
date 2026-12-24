@@ -583,7 +583,7 @@ func TestNoUselessReturnKeepsAReturnTheCompilerRequires(test *testing.T) {
 // A return inside a try block is rescued by later statements in that same block, and not by the
 // catch or the finally. Upstream's corpus writes the catch and finally halves and never writes an
 // early exit followed by more work inside the try, which is the ordinary shape of guarded code:
-// before this was corrected the rule reported 51 such sites across 33 files on this tree, and every
+// before this was corrected the rule reported dozens of such sites on a large project, and every
 // one was a false positive. Each row measured against the installed build at 10.8.1.
 func TestNoUselessReturnTryBoundary(test *testing.T) {
 	test.Parallel()

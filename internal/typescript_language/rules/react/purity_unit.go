@@ -390,7 +390,7 @@ func (unit *purityUnit) callbackArguments(
 // self-calling wrapper containing `Date.now()`) showed the in-progress branch never firing. It was
 // deleted as unreachable, with that measurement recorded at the line.
 //
-// It was wrong, and the real tree found it: a dry run over Kirk's 3,407 files died with
+// It was wrong, and the real tree found it: a dry run over 3,407 files of our own died with
 // `fatal error: stack overflow`, and the cycle in the trace is
 // `findingsOf -> walk -> step -> callbackArguments -> findingsOf` on one
 // `*high_level_intermediate_representation.Function` pointer.

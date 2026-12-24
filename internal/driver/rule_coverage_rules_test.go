@@ -18,10 +18,11 @@ import (
 // A rule on at the top level and off by an override for most files is counted apart from a rule that
 // ran everywhere, and named with where it ran and where it did not.
 //
-// This is phi_api's shape (#7n4zxrb): core rules on in the base `rules`, an override turning them off
-// for `**/*.ts`, and a `.cjs` file still linted. They ran on 12 of 3,242 files and coverage counted
-// them with the rules that ran on all of them. The control is a rule that ran on every file, which
-// stays where it was; a rule that found something keeps that category and says where it did not run.
+// The shape is core rules on in the base `rules`, an override turning them off for `**/*.ts`, and a
+// `.cjs` file still linted (#7n4zxrb). They run on a handful of files, and counting them with the
+// rules that ran on all of them hides that. The control is a rule that ran on every file, which
+// stays where it was; a rule that found something keeps that category and says where it did not
+// run.
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary
 func TestARuleOffByAnOverrideForMostFilesIsCountedApart(test *testing.T) {
 	restorePackageStateAfter(test)

@@ -16,53 +16,6 @@ const (
 	nearMissSitemapFile = "/repository/app/sitemap.ts"
 )
 
-// TestNextNoNearMissRouteExportFiresOnThePhiWebSites runs the five real sites by their real paths.
-//
-// These are the files that lost prerendering, each line as the tree has it. Three are async and two
-// are not, and both shapes are here because the listener sees a function declaration either way.
-func TestNextNoNearMissRouteExportFiresOnThePhiWebSites(test *testing.T) {
-	test.Parallel()
-
-	sites := []struct {
-		filePath string
-		line     string
-	}{
-		{
-			"/www-phi-health/app/(main-layout)/blog/[slugWithId]/page.tsx",
-			"export async function generateStaticParameters() {",
-		},
-		{
-			"/www-phi-health/app/(main-layout)/podcasts/frequency/[slugWithId]/page.tsx",
-			"export async function generateStaticParameters() {",
-		},
-		{
-			"/www-phi-health/app/(main-layout)/(shop)/shop/(products)/[productIdentifier]/page.tsx",
-			"export async function generateStaticParameters() {",
-		},
-		{
-			"/www-phi-health/app/(main-layout)/(shop)/shop/(products)/axis/[[...variant]]/page.tsx",
-			"export function generateStaticParameters() {",
-		},
-		{
-			"/www-phi-health/app/(main-layout)/stack/[[...variant]]/page.tsx",
-			"export function generateStaticParameters() {",
-		},
-	}
-	for _, site := range sites {
-		test.Run(site.filePath, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.Run(test, NextNoNearMissRouteExport, site.filePath, site.line+"\n    return [];\n}")
-			rule_testing.ExpectFindings(test, result, "nearMissRouteExport")
-			if !strings.Contains(result.Diagnostics[0].Message.Description, "Rename it to `generateStaticParams`.") {
-				test.Errorf(
-					"the message does not name the contract export: %q",
-					result.Diagnostics[0].Message.Description,
-				)
-			}
-		})
-	}
-}
-
 // TestNextNoNearMissRouteExportFires covers each of the four ways an export misses by one step.
 func TestNextNoNearMissRouteExportFires(test *testing.T) {
 	test.Parallel()
@@ -109,6 +62,13 @@ func TestNextNoNearMissRouteExportFires(test *testing.T) {
 			"export const dynamicParameters = false;",
 			"nearMissRouteExport",
 			"dynamicParams",
+		},
+		{
+			"static params spelled out",
+			nearMissPageFile,
+			"export async function generateStaticParameters() { return []; }",
+			"nearMissRouteExport",
+			"generateStaticParams",
 		},
 		{"config spelled out", nearMissRouteFile, "export const configuration = {};", "nearMissRouteExport", "config"},
 		{

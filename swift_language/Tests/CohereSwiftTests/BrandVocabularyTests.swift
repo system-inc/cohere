@@ -61,6 +61,6 @@ struct BrandVocabularyTests {
     }
 
     @Test func theCompiledInBrandsHoldIMessage() throws {
-        #expect(try BrandVocabulary.compiledIn().leadingBrand(of: "iMessageCommandLineInterface") == "iMessage")
+        #expect(try BrandVocabulary.compiledIn().leadingBrand(of: "iMessageThread") == "iMessage")
     }
 }

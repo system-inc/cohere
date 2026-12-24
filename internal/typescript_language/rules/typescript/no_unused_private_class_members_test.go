@@ -606,8 +606,8 @@ func TestNoUnusedPrivateClassMembersFires(test *testing.T) {
 // but "this, a one-hop alias, or an annotated parameter", and a local holding the same type falls
 // outside it. Measured against the installed build both ways.
 //
-// That is not academic. The dry run over this tree found four such members with upstream and three
-// with this rule, and the difference is one real method called as `rounded.toFixedPointStringPadded(...)`
+// That is not academic. The dry run over this tree found one more such member with upstream than with
+// this rule, and the difference is one real method called as `rounded.toFixedPointStringPadded(...)`
 // eight lines above its declaration. Upstream calls it dead; it is not.
 //
 // This is a deliberate decline to reproduce a defect, stated rather than silent. Both imported
@@ -623,8 +623,8 @@ func TestNoUnusedPrivateClassMembersDivergesOnReceiverReach(test *testing.T) {
 		"class Foo {\n  private prop: number = 1;\n  method() {\n    const a = this;\n    const b = a;\n    const c = b;\n    return c.prop;\n  }\n}\n",
 	}
 	cases = append(cases,
-		// The foreign-receiver face of the same divergence, reduced from the real finding on
-		// `Decimal.ts` that upstream reports and this rule does not.
+		// The foreign-receiver face of the same divergence, reduced from a real finding that
+		// upstream reports and this rule does not.
 		"class Foo {\n  private helper(): number {\n    return 1;\n  }\n  clone(): Foo {\n    return this;\n  }\n  method() {\n    const other = this.clone();\n    return other.helper();\n  }\n}\n",
 		// A nested class is still inside the declaring body, so a receiver of the outer type reads
 		// the member from there. Upstream reports the captured `this` and is silent on the

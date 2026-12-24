@@ -9,8 +9,8 @@ import (
 // This is the framework's grammar, not an allowance. Next resolves a route segment by finding a file
 // literally called `page` or `layout`, so the file's name is fixed before anyone writes the component
 // in it, and there is no rename that would satisfy a naming rule without breaking the route. The
-// component name in these files is free to carry what the path cannot, and it does: measured on the
-// ahra tree on 2026-10-01, 77 of 80 `page.tsx` files default-export a `<Route>PageRoute` and every
+// component name in these files is free to carry what the path cannot, and it does: measured on a
+// large project on 2026-10-01, nearly every `page.tsx` default-exports a `<Route>PageRoute` and every
 // layout a `<Segment>Layout`. That is a naming convention of its own, and enforcing it would be a
 // separate rule rather than a reading of structure/consistency-require-matching-file-name, which
 // leaves these files alone, as nexus's file-name rules do.
@@ -83,8 +83,8 @@ const (
 // the page hydrates. The names are Next 16.5.1's own, read from the installed build: `MIDDLEWARE_FILENAME`,
 // `PROXY_FILENAME` and `INSTRUMENTATION_HOOK_FILENAME` in `next/dist/lib/constants`, and the
 // `private-next-instrumentation-client-user` alias in `next/dist/build/create-compiler-aliases`, each resolved at the
-// root or in `src`. The folder and file casing census on 2026-12-06 (#c3rekvk) found middleware in two apps and
-// instrumentation in two, and www-phi-health keeps an `instrumentation-client.ts` (#kpfs3f6).
+// root or in `src`. The folder and file casing census on 2026-12-06 (#c3rekvk) found middleware and instrumentation in
+// our apps, an `instrumentation-client.ts` (#kpfs3f6) among them.
 //
 // They are not conventionFileBaseNames, which every rule reading IsConventionFile takes for a route file wherever it
 // sits, and a `middleware.ts` deep in a module is no route and no entry, so it is the project's own name.

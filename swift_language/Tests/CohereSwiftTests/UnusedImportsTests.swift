@@ -190,9 +190,9 @@ struct UnusedImportsTests {
          from it, `onReceive`'s `Combine.Publisher` included. Combined: Foundation imports Combine
          without re-exporting it, so `AnyCancellable` needs `import Combine` and nothing goes. A check that
          believed every import a re-export would remove Combine there and break the build. Imaged: `CGImage`
-         comes through no header Foundation re-exports, so `import CoreGraphics` stays. On Presence, crediting a
-         Clang module's `export *` with every module its headers import read CoreGraphics as Foundation's and
-         removed this import from a file that needs it.
+         comes through no header Foundation re-exports, so `import CoreGraphics` stays. Crediting a
+         Clang module's `export *` with every module its headers import would read CoreGraphics as Foundation's and
+         remove this import from a file that needs it.
          */
         #expect(
             run.messages["Control/Paired.swift:2 import SwiftUI"]?.contains(
@@ -305,9 +305,9 @@ struct UnusedImportsTests {
     }
 
     /*
-     The removal takes the import's own line and nothing else. On ahraos-macos it started in the leading trivia,
-     so a file's first import took the file header with it (18 lines of it once), and an import below one with a
-     trailing comment, `import GalleryCore // FeatureFlags`, took that line too.
+     The removal takes the import's own line and nothing else. Started in the leading trivia, it would
+     take the file header with a file's first import, and for an import below one with a trailing comment,
+     `import GalleryCore // FeatureFlags`, it would take that line too.
      */
     @Test func removalTakesOnlyTheImportsLine() throws {
         #expect(

@@ -258,8 +258,8 @@ func noUselessReturnWalk(from *control_flow_graph.Block[noUselessReturnEvent],
 //
 // The boundary is the try block's end rather than the try statement's, and getting that wrong is a
 // real false positive rather than a detail: an early exit followed by more work inside the same
-// `try` is the ordinary shape of guarded code, and it appeared 51 times on this tree before this
-// was corrected. Measured against the installed build at 10.8.1, all six directions:
+// `try` is the ordinary shape of guarded code, and it appeared dozens of times on a large project
+// before this was corrected. Measured against the installed build at 10.8.1, all six directions:
 //
 //	try { if (x) { return; } more(); } catch (e) {}          clean, later code in the TRY rescues
 //	try { foo(); return; } catch (e) { qux(); }              REPORTS, the catch does not

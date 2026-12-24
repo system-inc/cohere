@@ -16,7 +16,7 @@ type candidateParts struct {
 	//
 	// Two fields rather than one because the decoded form is unwritable. `grid-cols-[1fr_auto]`
 	// decodes to `1fr auto`, and a rewrite suggesting `grid-cols-[1fr auto]` names a class with a
-	// space in it, which cannot appear in a class attribute at all. Measured on the corpus: 16
+	// space in it, which cannot appear in a class attribute at all. Measured on the corpus: a few
 	// classes decode to something different from what was written, all of them arbitrary values
 	// carrying `_` or the `(--x)` custom-property shorthand.
 	//

@@ -12,7 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
 
-// TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore is Kirk's ruling of Dec 12 (#s1jv8bs): the
+// TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore (#s1jv8bs): the
 // nested pass of a run that writes formats every declared submodule, and every one those declare, inside the run's
 // root; a submodule the root's ignorePatterns name, at any depth, is neither read nor written; and a file the
 // submodule's own ignore rules leave out, and a clone nobody declared, are left alone.

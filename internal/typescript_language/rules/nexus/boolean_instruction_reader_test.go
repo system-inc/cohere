@@ -584,9 +584,9 @@ export interface RunInterface { ['userTold']: JobType['bearerSession']; ['isPaus
 		{
 			name: "a field named by a command and what it acts on, unmarked and marked",
 			source: `export const SettingsFields = {
-    enablePaymentEmail: Schema.boolean(),
+    enableReceiptEmail: Schema.boolean(),
     allowZero: Schema.boolean().optional(),
-    hideReferralHero: Schema.boolean().instruction(),
+    hidePromotions: Schema.boolean().instruction(),
 };`,
 			want: []string{},
 		},
@@ -596,11 +596,11 @@ export interface RunInterface { ['userTold']: JobType['bearerSession']; ['isPaus
     enabled: Schema.boolean(),
     actionSucceeded: Schema.boolean(),
     show: Schema.boolean(),
-    singleton: Schema.boolean(),
+    overnightDelivery: Schema.boolean(),
 };`,
 			want: []string{
 				"fieldQuestion enabled", "fieldQuestion actionSucceeded", "fieldQuestion show",
-				"fieldQuestion singleton",
+				"fieldQuestion overnightDelivery",
 			},
 		},
 		{
