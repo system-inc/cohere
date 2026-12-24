@@ -59,9 +59,9 @@ import (
 // the short loop someone waits on. On 2026-12-13 ahra's commit gate got four cores 71% of the time, eight 24%, and
 // waited for a token 4%. The mark is a flag only, never a variable, so nothing a gate starts inherits it: a steward
 // started beneath the gate runs inside its share (heldTokenVariable) and never joins the line, and one started outside
-// that share, as any other run, waits as one. With commitGateBorrowsAllVariable on, a gate that finds the pool idle
-// borrows every free token rather than every one but one (tokensLeftFree), and set to hourly the two rules take turns
-// by the hour. Every run that takes a token is recorded, under the rule of its hour (run_record.go).
+// that share, as any other run, waits as one. It borrows as every run does, every free token but one: over 120 hours
+// of turns, borrowing the last one too made no difference clear of chance to a gate or to anyone waiting (#ga69426).
+// Every run that takes a token is recorded (run_record.go).
 
 // trimpathFlag is in every go command steward runs (budgetEnvironment), so a compile is keyed on its
 // source and never on the directory it sits in.
@@ -100,50 +100,6 @@ const heldTokenVariable = "COHERE_DEV_TOKEN"
 // only whether it is set, and a value naming the slot would move the cached result of every test that reads it
 // whenever its run held another slot. The slot is said where a person reads it: the holder file and steward status.
 const heldTokenValue = "held"
-
-// commitGateBorrowsAllVariable, set to commitGateBorrowsAllOn, lets a commit gate that finds the pool idle borrow
-// every free token, rather than every one but one, so a lone gate runs on the whole machine; a run that arrives while
-// it runs waits for it to end. Set to commitGateBorrowsAllHourly, the gates borrow every free token in the even hours
-// of the local clock and every one but one in the odd ones, so the two rules take turns without anyone switching
-// them, and the run record (run_record.go) says which ruled each run. Any other value, or none, keeps every run, gate
-// or not, to every one but one. Not COHERE_DEV_GATE_, which names the landing gate's settings.
-const (
-	commitGateBorrowsAllVariable = "COHERE_DEV_COMMIT_GATE_BORROWS_ALL"
-	commitGateBorrowsAllOn       = "on"
-	commitGateBorrowsAllHourly   = "hourly"
-)
-
-// borrowPolicy is the rule a commit gate borrows by: every free token but one, as every run does (borrowPolicyToday),
-// or every free token (borrowPolicyAll).
-type borrowPolicy string
-
-const (
-	borrowPolicyToday borrowPolicy = "Today"
-	borrowPolicyAll   borrowPolicy = "All"
-)
-
-// readBorrowPolicy is the borrow policy setting, commitGateBorrowsAllVariable's value, names at now: all for on, and
-// for hourly in an even hour of now's clock, and today's rule otherwise.
-func readBorrowPolicy(setting string, now time.Time) borrowPolicy {
-	switch setting {
-	case commitGateBorrowsAllOn:
-		return borrowPolicyAll
-	case commitGateBorrowsAllHourly:
-		if now.Hour()%2 == 0 {
-			return borrowPolicyAll
-		}
-	}
-	return borrowPolicyToday
-}
-
-// tokensLeftFree is how many free tokens a run's borrowing leaves for whoever arrives next: one, so the next run
-// starts at once, or none for a commit gate under borrowPolicyAll.
-func tokensLeftFree(commitGate bool, policy borrowPolicy) int {
-	if commitGate && policy == borrowPolicyAll {
-		return 0
-	}
-	return 1
-}
 
 // stewardPoolTokenHeldVariable and stewardPoolCoresVariable are the steward standard's own names for a held share
 // (Nexus's source/steward/contract/Commands.md, The held share), set beside heldTokenVariable and coresVariable in
@@ -312,6 +268,9 @@ func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken,
 	if untrimmed := untrimmedStewardSaid(built); untrimmed != "" {
 		fmt.Fprintf(streams.Errors, "steward: %s\n", untrimmed)
 	}
+	if full := cacheFullSaid(directory, commitGate, time.Now()); full != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s\n", full)
+	}
 	started := time.Now()
 	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, func() {
 		fmt.Fprintf(
@@ -340,9 +299,6 @@ func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken,
 		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
 		return nil, quietRefusedExitCode
 	}
-	// The policy is read once, as the token is taken, so a run that crosses into the next hour keeps the rule it is
-	// recorded under.
-	took := time.Now()
 	return &steppedToken{run: &tokenRun{
 		directory:  directory,
 		shape:      shape,
@@ -351,8 +307,7 @@ func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken,
 		commitGate: commitGate,
 		verb:       verb,
 		started:    started,
-		waited:     took.Sub(started),
-		policy:     readBorrowPolicy(os.Getenv(commitGateBorrowsAllVariable), took),
+		waited:     time.Since(started),
 		mostTokens: 1,
 	}}, 0
 }
@@ -396,12 +351,12 @@ func takeWholeBox(what string) (*steppedToken, int) {
 	return &steppedToken{whole: &whole}, 0
 }
 
-// borrowTokens takes, for a run that holds token own, every other free token but leaveFree (tokensLeftFree), when no
-// one waits in line and no quiet window is open, and returns them held. Nothing is borrowed while anyone waits: the
-// tokens are theirs, in the line's order. A token taken by someone else between the count and the take is simply not
-// borrowed, and when the borrowing would leave fewer than leaveFree free, because another run took one meanwhile, the
-// last borrowed goes back.
-func borrowTokens(directory string, shape poolShape, own int, what string, leaveFree int) []*heldSlot {
+// borrowTokens takes, for a run that holds token own, every other free token but one, so whoever arrives next starts at
+// once, when no one waits in line and no quiet window is open, and returns them held. Nothing is borrowed while anyone
+// waits: the tokens are theirs, in the line's order. A token taken by someone else between the count and the take is
+// simply not borrowed, and when the borrowing would leave none free, because another run took one meanwhile, the last
+// borrowed goes back.
+func borrowTokens(directory string, shape poolShape, own int, what string) []*heldSlot {
 	if len(waiters(directory)) > 0 {
 		return nil
 	}
@@ -416,7 +371,7 @@ func borrowTokens(directory string, shape poolShape, own int, what string, leave
 		}
 	}
 	borrowed := []*heldSlot{}
-	for len(borrowed) < free-leaveFree {
+	for len(borrowed) < free-1 {
 		token, takeSlotError := takeSlot(
 			directory,
 			shape.tokens,
@@ -427,7 +382,7 @@ func borrowTokens(directory string, shape poolShape, own int, what string, leave
 		}
 		borrowed = append(borrowed, token)
 	}
-	if leaveFree > 0 && len(borrowed) > 0 && !anyFree(directory, shape.tokens) {
+	if len(borrowed) > 0 && !anyFree(directory, shape.tokens) {
 		borrowed[len(borrowed)-1].release()
 		borrowed = borrowed[:len(borrowed)-1]
 	}

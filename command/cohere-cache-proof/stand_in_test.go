@@ -27,8 +27,12 @@ const (
 	standInHonest = "Honest"
 	// standInStale answers from what it kept whatever has changed since.
 	standInStale = "Stale"
+	// standInThirdStale is standInStale in the third folder a case is run in, and honest in the others.
+	standInThirdStale = "ThirdStale"
 	// standInUncached says it replayed nothing.
 	standInUncached = "Uncached"
+	// standInUnkept says it replayed nothing while answer.ts says waiting, as over an answer cohere never keeps.
+	standInUnkept = "Unkept"
 	// standInOrdered gives its cached answer in the words a cold run on two checkers gives.
 	standInOrdered = "Ordered"
 	// standInOrderedVerdict answers clean from its cache whatever answer.ts says, and so does a cold run of it on two
@@ -41,6 +45,14 @@ const (
 	standInSecond = "Second"
 	// standInMiswriting answers honestly, and a cached bare run of it writes other bytes than a cold one.
 	standInMiswriting = "Miswriting"
+	// standInKeptFix answers honestly, and a bare run of it writes other bytes when a run that only checks filled its
+	// cache: a wrong fix kept beside a finding.
+	standInKeptFix = "KeptFix"
+	// standInRecounting says a bare run of it replayed nothing when a run that only checks filled its cache, as cohere
+	// counts the files of the text it leaves.
+	standInRecounting = "Recounting"
+	// standInUncachedCheck says a run of it that only checks replayed nothing.
+	standInUncachedCheck = "UncachedCheck"
 	// standInNoting says a line on stderr when it is cached, and no cold run does.
 	standInNoting = "Noting"
 	// standInForgetting says a line on stderr when it is cold, and no cached run does.
@@ -66,7 +78,7 @@ const (
 // command a test starts away from the machine's own configuration (sealed_git, own_go_cache).
 func TestMain(suite *testing.M) {
 	if behavior := os.Getenv(standInVariable); behavior != "" {
-		os.Exit(standIn(behavior, os.Args[1:]))
+		os.Exit(standIn(standInFor(behavior), os.Args[1:]))
 	}
 	if sealError := errors.Join(sealed_git.Seal(), own_go_cache.Seal()); sealError != nil {
 		panic(sealError)
@@ -81,6 +93,21 @@ func TestMain(suite *testing.M) {
 	}
 
 	os.Exit(code)
+}
+
+// standInFor is how the stand-in named behaves in the folder it runs in, which decides for standInThirdStale alone.
+func standInFor(named string) string {
+	if named != standInThirdStale {
+		return named
+	}
+	place, placeError := os.Getwd()
+	if placeError != nil {
+		panic(placeError)
+	}
+	if strings.Contains(place, "again-3") {
+		return standInStale
+	}
+	return standInHonest
 }
 
 // standInSays writes to a stream of the stand-in's, and panics when it can't, since the test would read a short answer.
@@ -123,15 +150,20 @@ func standIn(behavior string, arguments []string) int {
 		(!isCold || os.Getenv(checkersVariable) == "2") {
 		words = "in another order"
 	}
-	if !slices.Contains(arguments, "--no-fix") {
-		standInWrites(behavior == standInMiswriting && !isCold)
+	folder := ".cache"
+	if index := slices.Index(arguments, "--cache-directory"); index >= 0 {
+		folder = arguments[index+1]
+	}
+	isWriting, isChecked := !slices.Contains(arguments, "--no-fix"), false
+	if isWriting {
+		if !isCold {
+			// Used up, as cohere keeps the findings of the text a writing run leaves in place of the ones it fixed.
+			isChecked = os.Remove(filepath.Join(folder, "checked.txt")) == nil
+		}
+		standInWrites(!isCold && (behavior == standInMiswriting || behavior == standInKeptFix && isChecked))
 	}
 	replayed, isWhole := 0, false
 	if !isCold {
-		folder := ".cache"
-		if index := slices.Index(arguments, "--cache-directory"); index >= 0 {
-			folder = arguments[index+1]
-		}
 		place := filepath.Join(folder, "kept.txt")
 		if behavior == standInThemed {
 			place = filepath.Join(folder, "kept-"+standInTimes("answer.ts", "made.txt"))
@@ -153,8 +185,14 @@ func standIn(behavior string, arguments []string) int {
 		if writeError := os.WriteFile(place, []byte(said), 0o644); writeError != nil {
 			panic(writeError)
 		}
+		if !isWriting {
+			if writeError := os.WriteFile(filepath.Join(folder, "checked.txt"), nil, 0o644); writeError != nil {
+				panic(writeError)
+			}
+		}
 	}
-	if behavior == standInUncached {
+	if behavior == standInUncached || behavior == standInUnkept && said == "waiting" ||
+		behavior == standInRecounting && isChecked || behavior == standInUncachedCheck && !isWriting {
 		replayed = 0
 	}
 	if behavior == standInOrderedVerdict && (!isCold || os.Getenv(checkersVariable) == "2") {
@@ -180,10 +218,10 @@ func standIn(behavior string, arguments []string) int {
 		return exitCode
 	}
 	const summary = `{"kind":"summary","verdict":%q,"gaps":%d,"seconds":%d,"filesInScope":10,"checked":%d,` +
-		`"cached":%d,"cache":{"replayed":false,"filesReplayed":%d,"off":%t},` +
+		`"cached":%d,"cache":{"replayed":false,"filesReplayed":%d,"typesReplayed":%d,"off":%t},` +
 		`"phases":[{"name":"types","outcome":"ran","seconds":1},{"name":"lint","outcome":"ran","seconds":1}]}` + "\n"
 	standInSays(os.Stdout, fmt.Sprintf(summary, verdict, gaps, os.Getpid(), 10-replayed, replayed, replayed,
-		isCold))
+		replayed, isCold))
 	return exitCode
 }
 

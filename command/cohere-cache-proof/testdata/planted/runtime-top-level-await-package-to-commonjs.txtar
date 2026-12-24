@@ -1,4 +1,5 @@
 In a second runtime with `incremental`, the package becomes `commonjs`, so `source/tools/Awaiting.ts` should report its top-level `await`.
+types: 22
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
@@ -23,8 +24,29 @@ export const toolThree = 1;
 -- before/source/tools/ToolTwo.ts --
 export const toolTwo = 1;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true},"include":["*.ts","source"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "verbatimModuleSyntax": true
+    },
+    "include": ["*.ts", "source"]
+}
 -- before/tsconfig.node.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","verbatimModuleSyntax":true,"incremental":true},"include":["source"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "verbatimModuleSyntax": true,
+        "incremental": true
+    },
+    "include": ["source"]
+}
 -- after/package.json --
 {"type":"commonjs"}

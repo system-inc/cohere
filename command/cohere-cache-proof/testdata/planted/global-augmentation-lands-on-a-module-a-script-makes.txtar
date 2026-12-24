@@ -28,6 +28,16 @@ export interface Box {
     kind: string;
 }
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","paths":{"app/*":["./*.ts"]}},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "paths": { "app/*": ["./*.ts"] }
+    },
+    "include": ["*.ts"]
+}
 -- after/Keys.ts --
 export type Kind = string;

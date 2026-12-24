@@ -24,10 +24,26 @@ export {};
 -- before/components/Navigation.tsx --
 export const Navigation = () => <a href="/about">About</a>;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- before/types/jsx.d.ts --
 declare namespace JSX {
-    interface Element {}
+    interface Element {
+        key: string;
+    }
     interface IntrinsicElements {
         a: { href: string };
     }

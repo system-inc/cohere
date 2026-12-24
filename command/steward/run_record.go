@@ -15,11 +15,10 @@ import (
 //
 // Every run that takes a pool token, exec, test, build, vet, verify's and submit's, appends one line of JSON to
 // runRecordFile in the pool's directory when it gives the token back: when it arrived, what it ran, whether it was a
-// commit gate, how long it waited, how many tokens it held at its widest, the borrow policy of the hour, how long it
-// took and how it ended, and each borrowed token it gave back to someone waiting. The record is what the hourly policy
-// is judged by: which rule served the commit gates better, read from the runs themselves rather than from anyone's
-// memory of a slow afternoon. A run inside a parent's share takes no token and writes nothing, since its parent's line
-// covers it, and neither does work given the whole box, which never joins the pool.
+// commit gate, how long it waited, how many tokens it held at its widest, how long it took and how it ended, and each
+// borrowed token it gave back to someone waiting. A rule of the pool is judged by it, read from the runs themselves
+// rather than from anyone's memory of a slow afternoon. A run inside a parent's share takes no token and writes
+// nothing, since its parent's line covers it, and neither does work given the whole box, which never joins the pool.
 //
 // Each line is one write to a file opened append-only, so lines from runs ending at once never interleave. Past
 // runRecordBound the file is renamed to runRecordRotatedFile, replacing the one before, so the record holds the last
@@ -53,10 +52,6 @@ type runRecord struct {
 	WaitedMilliseconds int64 `json:"waitedMilliseconds"`
 	// Tokens is the most tokens the run held at once, its own and those it borrowed.
 	Tokens int `json:"tokens"`
-	// BorrowPolicy is the hour's borrow policy when the run took its token (readBorrowPolicy). It binds only commit
-	// gates; a run that is not one is recorded under it too, so the runs a gate's wider borrowing kept waiting are
-	// read in the hours it ruled.
-	BorrowPolicy borrowPolicy `json:"borrowPolicy"`
 	// WallMilliseconds is the run's whole time, from Started to the token given back, its wait included.
 	WallMilliseconds int64 `json:"wallMilliseconds"`
 	// ExitCode is the run's exit code.

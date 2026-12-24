@@ -1,0 +1,21 @@
+A type others import changes, and then changes back to what the cache first saw, so the error in `Consumer.ts` should go.
+-- before/Consumer.ts --
+import type { LibraryInterface } from './Library';
+
+export function doubled(given: LibraryInterface): number {
+    return given.made;
+}
+-- before/Library.ts --
+export interface LibraryInterface {
+    made: number;
+}
+-- earlier-1/Library.ts --
+export interface LibraryInterface {
+    made: string;
+}
+-- earlier-2/UnrelatedBirch.ts --
+export const unrelatedBirch = 2;
+-- after/Library.ts --
+export interface LibraryInterface {
+    made: number;
+}

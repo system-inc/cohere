@@ -5,7 +5,16 @@ import value from 'pkg';
 
 export const used: number = value;
 -- before/app/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16"
+    },
+    "include": ["*.ts"]
+}
 -- before/node_modules/pkg/index.d.ts --
 declare const value: number;
 export default value;

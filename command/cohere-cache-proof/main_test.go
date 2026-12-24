@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/tools/txtar"
 )
 
 // proved runs the command over repository with the stand-in behaving as named, and returns its exit code, what it
@@ -142,14 +144,31 @@ func TestAWalkStartsFromAWritingRunAndPutsTheTreeBack(test *testing.T) {
 func TestABareRunIsHeldToTheBytesItWrites(test *testing.T) {
 	test.Parallel()
 	exitCode, said, _ := proved(test, standInHonest, repositoryOf(test, "clean", "broken", "clean"), "--bare")
-	if exitCode != 0 || !strings.Contains(said, ", bare: ") || !strings.Contains(said, "4 steps") {
-		test.Errorf("an honest bare run: exit code %d, want 0 over 4 steps:\n%s", exitCode, said)
+	if exitCode != 0 || !strings.Contains(said, ", bare: ") || !strings.Contains(said, "6 steps") {
+		test.Errorf("an honest bare run: exit code %d, want 0 over 6 steps:\n%s", exitCode, said)
 	}
 	exitCode, said, _ = proved(test, standInMiswriting, repositoryOf(test, "clean", "clean"), "--bare")
-	if exitCode != 1 || strings.Count(said, "now holding sha256") != 2 ||
-		!strings.Contains(said, "1 cached runs differ") {
-		test.Errorf("a cached bare run that writes other bytes: exit code %d, want 1 on the bare road alone:\n%s",
+	if exitCode != 1 || strings.Count(said, "now holding sha256") != 4 ||
+		!strings.Contains(said, "2 cached runs differ") {
+		test.Errorf("a cached bare run that writes other bytes: exit code %d, want 1 on the two roads that write:\n%s",
 			exitCode, said)
+	}
+}
+
+// TestAWrongFixKeptInTheCacheIsWrittenAndSeen: only a run that checks keeps a file's fixes, so one road that writes has
+// one before each cached run, or a wrong fix in the cache would never be written and never be seen. The bare road has
+// none, since a check overwrites what a bare run kept.
+func TestAWrongFixKeptInTheCacheIsWrittenAndSeen(test *testing.T) {
+	test.Parallel()
+	exitCode, said, _ := proved(test, standInKeptFix, repositoryOf(test, "clean", "clean", "broken"), "--bare")
+	if exitCode != 1 || !strings.Contains(said, "2 cached runs differ") {
+		test.Errorf("exit code %d, want 1 with both steps differing on one road, the first among them:\n%s", exitCode,
+			said)
+	}
+	for line := range strings.Lines(said) {
+		if strings.HasPrefix(line, "Differs") && !strings.Contains(line, ", "+roadCheckThenFix+": ") {
+			test.Errorf("a road with no check before its fix wrote the kept one: %s", line)
+		}
 	}
 }
 
@@ -285,15 +304,23 @@ func TestTheLastLineSaysWhatDidNotAgree(test *testing.T) {
 		{"runs replayed whole", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, AgainWhole: true},
 			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, ReplayedWhole: true},
 				AgainWhole: true}}}, "1 replayed whole over a new tree and 2 over the same one again", "differ as"},
+		{"files fixed", walkEnd{steps: []step{{Outcome: outcomeAgrees, ColdMoved: true,
+			Account: account{FilesReplayed: 3, LintReached: true, FilesFixed: 5}},
+			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, FilesFixed: 1}}}},
+			"6 files fixed, ", "differ as"},
+		{"rules that read other files", walkEnd{steps: []step{{Outcome: outcomeAgrees, ColdMoved: true,
+			Account: account{FilesReplayed: 3, LintReached: true, RulesReplayed: 4}},
+			{Outcome: outcomeAgrees, Account: account{FilesReplayed: 3, LintReached: true, RulesReplayed: 4,
+				RulesRanAgain: 1}}}}, "1 with every rule that reads other files replayed", "differ as"},
 		{"commits passed over", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves, ColdMoved: true}},
 			notLaid: 3}, "3 commits not laid", "no edit moved"},
 		{"no cold answer moved", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}},
 			"no edit moved a cold answer", "differ as"},
 		{"no planted edit moved one", walkEnd{steps: []step{{Outcome: outcomeAgrees, Account: proves}}, planted: true},
 			"no edit moved a cold answer", "differ as"},
-		{"one checker showed no replay", walkEnd{steps: []step{
-			{Outcome: outcomeAgrees, Account: proves, ColdMoved: true},
-			{Road: roadOneChecker, Outcome: outcomeAgrees}}}, "nothing was proved of that road", everyRun + " with"},
+		{"a case that says why it tests nothing", walkEnd{steps: []step{
+			{Outcome: outcomeAgrees, Account: proves, ColdMoved: true}, {Outcome: outcomeSpared}}, planted: true},
+			"1 agree, 0 differ as another cold run does too, 0 by a hole known and open, and 1 say why", everyRun},
 	} {
 		var said bytes.Buffer
 		if exitCode := row.ended.conclude(&said); exitCode != 0 || !strings.Contains(said.String(), row.says) ||
@@ -484,13 +511,49 @@ func TestAWalkThatNeverReachesLintProvesNothing(test *testing.T) {
 		{"planted cases that replayed nothing", []step{{Road: roadInstalled}}, true, 2},
 		{"planted cases of which one road replayed nothing", []step{{Road: roadInstalled, Account: stopped},
 			{Road: roadBare}}, true, 2},
-		{"the road on one checker, which says nothing of what it reused", []step{{Road: roadInstalled, Account: proves},
-			{Road: roadOneChecker}}, false, 0},
+		{"a planted case that tested no cache beside one that did", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadInstalled, Account: proves, Outcome: outcomeEmpty}}, true, 2},
+		{"a planted case spared beside one that tested a cache", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadInstalled, Outcome: outcomeSpared}}, true, 0},
+		{"the road on one checker, which keeps types alone", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadOneChecker, Account: account{TypesReplayed: 3, LintReached: true}}}, false, 0},
+		{"the road on one checker, which replayed nothing", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadOneChecker, Account: account{LintReached: true}}}, false, 2},
 	} {
 		var said bytes.Buffer
 		if exitCode := (walkEnd{steps: row.steps, planted: row.planted}).conclude(&said); exitCode != row.want {
 			test.Errorf("%s: exit code %d, want %d:\n%s", row.name, exitCode, row.want, said.String())
 		}
+	}
+}
+
+// TestEachRoadOfAPlantedCaseIsJudgedByItsOwnCache: a case is laid, its caches filled and its edit made, and a road
+// whose cache held nothing before the edit is empty beside one whose cache held it all. What each held is written down.
+func TestEachRoadOfAPlantedCaseIsJudgedByItsOwnCache(test *testing.T) {
+	test.Parallel()
+	planted := plantedCase{name: "case", files: []txtar.File{{Name: "before/answer.ts", Data: []byte("clean")},
+		{Name: "after/answer.ts", Data: []byte("broken")}}}
+	given := options{cohere: standInCohere(test, standInHonest), binary: standInCohere(test, standInUncached), jobs: 1,
+		work: test.TempDir()}
+	var record bytes.Buffer
+	var shown bytes.Buffer
+	steps, walkError := walkPlanted(given, []plantedCase{planted}, &record, &shown)
+	if walkError != nil || len(steps) != 2 {
+		test.Fatalf("%d steps, want one for each road (%v):\n%s", len(steps), walkError, shown.String())
+	}
+	for index, want := range []outcome{outcomeAgrees, outcomeEmpty} {
+		if made := steps[index]; made.Outcome != want || made.Before == nil {
+			test.Errorf("the road %s is %s, holding %v before the edit, want %s:\n%s", made.Road, made.Outcome,
+				made.Before, want, shown.String())
+		}
+	}
+	if !strings.Contains(record.String(), `"before":{"filesInScope":10,"filesReplayed":9,"typesReplayed":9`) {
+		test.Errorf("no step's record says what its cache held:\n%s", record.String())
+	}
+	var said bytes.Buffer
+	if exitCode := (walkEnd{steps: steps, planted: true}).conclude(&said); exitCode != 2 ||
+		!strings.Contains(said.String(), "1 planted steps tested no cache") {
+		test.Errorf("exit code %d, want 2 for the road that tested nothing:\n%s", exitCode, said.String())
 	}
 }
 

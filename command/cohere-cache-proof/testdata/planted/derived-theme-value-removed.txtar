@@ -29,10 +29,26 @@ declare function Button(properties: { variant: string }): JSX.Element;
 
 export const Example = <Button variant="Ghost" />;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- before/types/jsx.d.ts --
 declare namespace JSX {
-    interface Element {}
+    interface Element {
+        key: string;
+    }
 }
 -- after/libraries/structure/source/components/buttons/ButtonTheme.ts --
 export interface ButtonVariantsInterface {

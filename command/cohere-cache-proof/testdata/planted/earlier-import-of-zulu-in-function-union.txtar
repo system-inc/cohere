@@ -1,4 +1,9 @@
 `Aardvark.ts` now imports `zulu` first, which can reorder the function union and change the error on the call in `Consumer.ts`.
+empty: cohere keeps no type error that names another file or is worded from the program on installed
+empty: cohere keeps no type error that names another file or is worded from the program on dispatched
+empty: cohere keeps no type error that names another file or is worded from the program on one checker
+empty: cohere keeps no type error that names another file or is worded from the program on bare
+empty: cohere keeps no type error that names another file or is worded from the program on check then fix
 -- before/Aardvark.ts --
 export const aardvark = 1;
 -- before/Consumer.ts --
@@ -18,7 +23,16 @@ export function zulu(input: { beta: string }): string {
     return input.beta;
 }
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts"]
+}
 -- after/Aardvark.ts --
 import { zulu } from './Zulu';
 

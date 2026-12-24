@@ -12,8 +12,11 @@ set -euo pipefail
 binaries="dist/cohere-$1/bin"
 failed=0
 
-# notarized says whether codesign finds a file signed and notarized.
+# notarized says whether codesign finds a file signed and notarized. codesign asks Apple over the network, so a refusal
+# is asked once more, and one that holds is said in the second answer's words.
 notarized() {
+    codesign --verify --strict --check-notarization -R=notarized "$1" > /dev/null 2>&1 && return 0
+    sleep "${NOTARIZED_RETRY_SECONDS:-10}"
     codesign --verify --strict --check-notarization -R=notarized "$1" 2>&1
 }
 

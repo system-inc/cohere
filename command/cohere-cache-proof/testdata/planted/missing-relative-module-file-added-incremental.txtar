@@ -1,4 +1,9 @@
 With `incremental` on, the missing `late.ts` is added, so the error on the `./late` import in `Consumer.ts` should change.
+empty: cohere keeps no type error that names another file or is worded from the program on installed
+empty: cohere keeps no type error that names another file or is worded from the program on dispatched
+empty: cohere keeps no type error that names another file or is worded from the program on one checker
+empty: cohere keeps no type error that names another file or is worded from the program on bare
+empty: cohere keeps no type error that names another file or is worded from the program on check then fix
 -- before/Consumer.ts --
 import { late } from './late';
 
@@ -6,6 +11,16 @@ export const used: unknown = late;
 -- before/package.json --
 {"type":"module"}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","incremental":true},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "incremental": true
+    },
+    "include": ["*.ts"]
+}
 -- after/late.ts --
 export const late = 1;
