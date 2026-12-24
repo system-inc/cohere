@@ -79,14 +79,95 @@ func TestAFormatterThatFailsOnAFileFailsTheRunAndIsNamed(test *testing.T) {
 	}
 }
 
-// A file that doesn't parse is the types phase's to report, and the formatter's skip, so a run with nothing else wrong
-// with it stays green: the crash words are for cohere's own failures.
-func TestAFileThatDoesNotParseIsNoFormatterFailure(test *testing.T) {
+// A file that doesn't parse is the project's to fix, and the formatter is the only reader of most kinds, so a full run
+// names each at the line where its parser stopped, once, and fails (#5cpafvg). A run used to end green over all of
+// these but the last, which the types phase reports.
+func TestAFileThatDoesNotParseFailsTheRunOnce(test *testing.T) {
 	test.Parallel()
-	binary := buildPlantedPanicCohere(test)
-	root := plantedFormatProject(test, map[string]string{"broken.json": "{ \"a\": \n"})
-	if output, code := runPlanted(test, binary, root); code != 0 || strings.Contains(output, "crashed") {
-		test.Errorf("the run exited %d, want 0 and no crash:\n%s", code, output)
+	const unparsed = " - the formatter could not check this file: it doesn't parse: "
+	for _, fixture := range []struct {
+		name string
+		text string
+		// said is the place and the opening words of the one finding the file gets.
+		said string
+	}{
+		{name: "broken.json", text: "{\n    \"a\": 1,\n    \"b\" 2\n}\n", said: ":3:9" + unparsed},
+		{name: "broken.css", text: ".whole {\n    color: red;\n}\n\n.broken {\n", said: ":5:1" + unparsed},
+		{name: "broken.yaml", text: "a: 1\nb: [1, 2\nc: 3\n", said: ":3:1" + unparsed},
+		{name: "broken.graphql", text: "type Broken {\n    field:\n}\n", said: ":3:1" + unparsed},
+		// Outside the program, so the types phase never reads it.
+		{name: "Outside.ts", text: "export const value = ;\n", said: ":1:22" + unparsed},
+		// In the program, so the types phase reports it, and the formatter's refusal of the same file isn't said again.
+		{name: "Source.ts", text: "export const value = ;\n", said: ":1:22 - error TS1109: "},
+	} {
+		test.Run(fixture.name, func(test *testing.T) {
+			test.Parallel()
+			root := plantedFormatProject(test, map[string]string{fixture.name: fixture.text})
+			// The project's other files are formatted first, so nothing but the broken one is left to say.
+			runCohereInProcess(test, root, "--format-only")
+			broken := filepath.Join(root, fixture.name)
+			// The second bare run replays the first.
+			for _, arguments := range [][]string{{}, {}, {"--no-fix"}, {"--no-cache"}} {
+				output, code := runCohereInProcess(test, root, arguments...)
+				if said := strings.Count(output, broken+":"); code != 1 || said != 1 ||
+					!strings.Contains(output, broken+fixture.said) {
+					test.Errorf("%v exited %d and names the file %d times, want 1 and once at %q:\n%s",
+						arguments, code, said, fixture.said, output)
+				}
+				if strings.Contains(output, "This is a bug in cohere") {
+					test.Errorf("%v calls a broken file cohere's bug:\n%s", arguments, output)
+				}
+			}
+			output, code := runCohereInProcess(test, root, "--json")
+			if code != 1 || strings.Count(output, `"kind":"finding"`) != 1 ||
+				!strings.Contains(output, `"verdict":"fail"`) {
+				test.Errorf("--json exited %d, want 1, one finding and a failing verdict:\n%s", code, output)
+			}
+		})
+	}
+}
+
+// Front matter that isn't YAML refuses nothing: the printer keeps it as written and formats the rest, as Prettier does.
+// People write such front matter every day, in the shapes below, and a rule, a line of prose and a rule read as front
+// matter though they are none, so a run that failed on these would be wrong of the last and unkind of the others.
+func TestFrontMatterThatIsNotYamlIsKeptAndItsFileFormatted(test *testing.T) {
+	test.Parallel()
+	for name, frontMatter := range map[string]string{
+		"fix.md": "---\ndescription: Fix an issue\nargument-hint: [issue-number] [priority]\n---\n",
+		"reviewer.md": "---\nname: reviewer\n" +
+			"description: Use this to review. Examples: <example>Context: a new file.</example>\n---\n",
+		"colon.md":  "---\ntitle: Part 2: The Return\n---\n",
+		"rule.md":   "---\nNote: the word \"quoted\": read it twice.\n---\n",
+		"theme.css": "---\ntitle: Part 2: The Return\n---\n",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			unformatted, formatted := "\nText.\n\n\n\nMore.\n", "\nText.\n\nMore.\n"
+			if filepath.Ext(name) == ".css" {
+				unformatted, formatted = ".a {color:red}\n", ".a {\n    color: red;\n}\n"
+			}
+			root := plantedFormatProject(test, map[string]string{name: frontMatter + unformatted})
+			for _, arguments := range [][]string{{}, {}, {"--no-fix", "--no-cache"}} {
+				if output, code := runCohereInProcess(test, root, arguments...); code != 0 {
+					test.Fatalf("%v exited %d, want 0:\n%s", arguments, code, output)
+				}
+			}
+			written := readForTest(test, filepath.Join(root, name))
+			if !strings.HasPrefix(written, frontMatter) || !strings.HasSuffix(written, formatted) {
+				test.Errorf("the file was written as %q, want its front matter kept and its body %q",
+					written, formatted)
+			}
+		})
+	}
+}
+
+// A run asked not to format says formatting went unchecked, and nothing of files only the formatter reads.
+func TestARunWithoutFormattingSaysNothingOfUnparsedFiles(test *testing.T) {
+	test.Parallel()
+	root := plantedFormatProject(test, map[string]string{"broken.css": ".broken {\n"})
+	output, code := runCohereInProcess(test, root, "--no-format")
+	if code != 0 || strings.Contains(output, "broken.css") {
+		test.Errorf("the run exited %d, want 0 and nothing of the stylesheet:\n%s", code, output)
 	}
 }
 

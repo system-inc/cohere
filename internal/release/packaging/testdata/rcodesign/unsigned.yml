@@ -1,0 +1,14 @@
+- path: small-amd64
+  file_size: 1210416
+  file_sha256: 8170285f90a7b175fec6dd572992d5e25b392f2afb0084d74cc82b0b3f8ccbb2
+  entity:
+    mach_o:
+      macho_linkedit_start_offset: null
+      macho_signature_start_offset: null
+      macho_signature_end_offset: null
+      macho_linkedit_end_offset: null
+      macho_end_offset: 1210416 / 0x127830
+      linkedit_signature_start_offset: null
+      linkedit_signature_end_offset: null
+      linkedit_bytes_after_signature: null
+      signature: null

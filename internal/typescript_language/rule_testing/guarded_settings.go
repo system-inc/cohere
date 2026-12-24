@@ -1,13 +1,9 @@
 package rule_testing
 
-import (
-	"fmt"
-	"slices"
+import "github.com/system-inc/cohere/internal/typescript_language/rule"
 
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
-)
-
-// guardedSettings answers the rule under test from the fixture's guards, for the fixture's file.
+// guardedSettings answers the rule under test from the fixture's guards, for the fixture's file. That it asks only
+// about the guards it declares is the Context's to check (rule.Context.asksAbout).
 type guardedSettings struct {
 	guards   Guards
 	subject  rule.Traits
@@ -16,16 +12,16 @@ type guardedSettings struct {
 
 // RuleOnFor reports whether the fixture set ruleName on for its file.
 func (settings guardedSettings) RuleOnFor(ruleName string) bool {
-	return settings.asked(ruleName) != GuardOffHere
+	return settings.guards.settingOf(ruleName) != GuardOffHere
 }
 
 // RuleAsSevereFor reports whether the fixture set ruleName on for its file and no less severe there than thanRuleName:
 // the rule under test, at an error unless the fixture's guards set it too, or another of its guards. A name that is
 // neither panics, so a rule that misspells its own fails its fixtures.
 func (settings guardedSettings) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
-	setting, than := settings.asked(ruleName), GuardOnEverywhere
+	setting, than := settings.guards.settingOf(ruleName), GuardOnEverywhere
 	if thanRuleName != settings.subject.Name {
-		than = settings.asked(thanRuleName)
+		than = settings.guards.settingOf(thanRuleName)
 	} else if own, set := settings.guards[thanRuleName]; set {
 		than = own
 	}
@@ -45,7 +41,7 @@ func severityHere(setting GuardSetting) int {
 
 // RuleOffSomewhere is where the fixture set ruleName off: GuardElsewhereFile, the fixture's own file, or nowhere.
 func (settings guardedSettings) RuleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
-	switch settings.asked(ruleName) {
+	switch settings.guards.settingOf(ruleName) {
 	case GuardOnHereOffElsewhere:
 		return rule.RuleOff{
 			File: GuardElsewhereFile, OverrideFiles: []string{GuardElsewhereFile}, OverrideIn: GuardSettingsFile,
@@ -56,15 +52,4 @@ func (settings guardedSettings) RuleOffSomewhere(ruleName string) (rule.RuleOff,
 		}, true
 	}
 	return rule.RuleOff{}, false
-}
-
-// asked is the fixture's setting for ruleName, which the rule under test must declare among its guards.
-func (settings guardedSettings) asked(ruleName string) GuardSetting {
-	if !slices.Contains(settings.subject.Guards, ruleName) {
-		// Invariant: a rule declares every guard it asks about, so `--verbose` names each trust it withdraws, and the
-		// panic fails the fixture of a rule that asks about one it left out.
-		panic(fmt.Sprintf("%s asked about %q, which it doesn't declare among its Guards", settings.subject.Name,
-			ruleName))
-	}
-	return settings.guards.settingOf(ruleName)
 }

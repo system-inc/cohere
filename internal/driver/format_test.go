@@ -393,6 +393,10 @@ func TestTheNativeFormattersParseErrorsAreRecognized(test *testing.T) {
 		"a.json":       "{ \"a\": }\n",
 		"package.json": "{ \"a\": 1, // comments are not allowed in json-stringify\n}\n",
 		"a.graphql":    "query { a(b: ) }\n",
+		"a.css":        ".a {\n",
+		"a.yaml":       "a: [1\n",
+		// Types, TypeScript's or Flow's, which a JavaScript file can't hold, are the file's to fix.
+		"typed.js": "const a: number = 1;\n",
 	} {
 		_, formatError := formatter.Format(fileName, malformed)
 		if formatError == nil {

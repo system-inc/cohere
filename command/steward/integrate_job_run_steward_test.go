@@ -415,7 +415,7 @@ func TestStewardDescribeSaysCoheresVerifyAndRelease(test *testing.T) {
 		}
 	}
 	want := slices.Concat(integrationSteps, []string{
-		steward.FirstParentStepName, releaseStepVersion, releaseStepPlatforms, releaseStepAssemble,
+		steward.FirstParentStepName, releaseStepVersion, releaseStepSwift, releaseStepPlatforms, releaseStepAssemble,
 		releaseStepSwiftContract,
 	})
 	if !slices.Equal(declared, want) {

@@ -13,12 +13,14 @@ import (
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
-// A release is staged on several machines (#dypwb4p): each Mac stages its own package, since only a Mac signs and
-// builds cohere-swift, and each Linux and Windows target stages its own on Ubuntu; then one machine gathers them and
-// writes `SHA256SUMS` and the dispatcher. --stage says which of those a run is, and every step outside it is recorded
-// Skipped, naming the stage, never Passed. With no --stage a run is the whole release on one machine.
+// A release is staged on several machines (#dypwb4p): each Mac stages its own package, since only a Mac builds
+// cohere-swift, or builds that alone for a Linux machine to sign and stage (#hhxxbsy); each Linux and Windows target
+// stages its own on Ubuntu; then one machine gathers them and writes `SHA256SUMS` and the dispatcher. --stage says
+// which of those a run is, and every step outside it is recorded Skipped, naming the stage, never Passed. With no
+// --stage a run is the whole release on one machine.
 const (
 	releaseStageBuild         = "build"
+	releaseStageSwift         = "swift"
 	releaseStageAssemble      = "assemble"
 	releaseStageSwiftContract = "swift-contract"
 )
@@ -32,13 +34,19 @@ const (
 	releaseFlagSigningIdentity    = "signing-identity"
 	releaseFlagNotaryProfile      = "notary-profile"
 	releaseFlagNotaryKeychain     = "notary-keychain"
+	releaseFlagSigner             = "signer"
+	releaseFlagCertificate        = "signing-certificate"
+	releaseFlagPassword           = "signing-password"
+	releaseFlagNotaryKey          = "notary-key"
 	releaseFlagSwiftScratch       = "swift-scratch"
+	releaseFlagSwiftFrom          = "swift-from"
 	releaseFlagDeferSwiftContract = "defer-swift-contract"
 )
 
 // The steps, by name.
 const (
 	releaseStepVersion       = "Version"
+	releaseStepSwift         = "Swift"
 	releaseStepPlatforms     = "Platforms"
 	releaseStepAssemble      = "Assemble"
 	releaseStepSwiftContract = "SwiftContract"
@@ -58,9 +66,15 @@ var releaseFlagsOfStage = map[string][]string{
 		releaseFlagSigningIdentity,
 		releaseFlagNotaryProfile,
 		releaseFlagNotaryKeychain,
+		releaseFlagSigner,
+		releaseFlagCertificate,
+		releaseFlagPassword,
+		releaseFlagNotaryKey,
 		releaseFlagSwiftScratch,
+		releaseFlagSwiftFrom,
 		releaseFlagDeferSwiftContract,
 	},
+	releaseStageSwift:         {releaseFlagOnly, releaseFlagSwiftScratch},
 	releaseStageAssemble:      {},
 	releaseStageSwiftContract: {releaseFlagOnly},
 }
@@ -78,10 +92,10 @@ func releaseCommand() *steward.Command {
 	plan := &releasePlan{}
 	return &steward.Command{
 		Flags: []steward.Flag{
-			{Name: releaseFlagStage, TakesValue: true, Help: "build, assemble or swift-contract: the part of a " +
-				"release staged on several machines this run is; with none, the whole release here"},
+			{Name: releaseFlagStage, TakesValue: true, Help: "swift, build, assemble or swift-contract: the part " +
+				"of a release staged on several machines this run is; with none, the whole release here"},
 			{Name: releaseFlagOnly, TakesValue: true, Help: "the platforms, comma separated, as os/arch: which " +
-				"packages a build stages, or which Mac pairs swift-contract checks"},
+				"packages a build stages, whose cohere-swift swift builds, or which Mac pairs swift-contract checks"},
 			{Name: releaseFlagOutput, TakesValue: true, Help: "where the packages are staged; dist when not given"},
 			{Name: releaseFlagSigningIdentity, TakesValue: true, Help: "the macOS codesigning identity; unsigned " +
 				"when not given"},
@@ -89,6 +103,14 @@ func releaseCommand() *steward.Command {
 				"notarized when not given"},
 			{Name: releaseFlagNotaryKeychain, TakesValue: true, Help: "the keychain file holding the notary " +
 				"profile; the user's own keychains when not given"},
+			{Name: releaseFlagSigner, TakesValue: true, Help: "rcodesign, which signs and notarizes the macOS " +
+				"binaries on a machine that isn't a Mac, from the three files below"},
+			{Name: releaseFlagCertificate, TakesValue: true, Help: "the .p12 file rcodesign signs with"},
+			{Name: releaseFlagPassword, TakesValue: true, Help: "the file holding that certificate's password"},
+			{Name: releaseFlagNotaryKey, TakesValue: true, Help: "the JSON file holding the notary key; not " +
+				"notarized when not given"},
+			{Name: releaseFlagSwiftFrom, TakesValue: true, Help: "the output of a swift stage, whose cohere-swift a " +
+				"build stages rather than building one"},
 			{Name: releaseFlagSwiftScratch, TakesValue: true, Help: "where SwiftPM builds cohere-swift; the user " +
 				"cache directory when not given, never inside the output"},
 			{Name: releaseFlagDeferSwiftContract, Help: "a build stages its Mac packages without checking each " +
@@ -107,6 +129,21 @@ func releaseCommand() *steward.Command {
 					*plan = read
 					plan.options.Progress = stepContext.StandardOutput
 					return nil
+				},
+			},
+			{
+				Name:        releaseStepSwift,
+				Phase:       report.PhaseBuild,
+				Description: "builds cohere-swift alone, for a build on another machine to stage",
+				Run: func(stepContext *steward.Context) error {
+					if skip := releaseStepSkip(plan.stage, releaseStepSwift); skip != "" {
+						return steward.Skip(skip)
+					}
+					result, buildSwiftError := release.BuildSwift(swiftBuildOptions(*plan))
+					if buildSwiftError != nil {
+						return buildSwiftError
+					}
+					return writeSwiftSummary(stepContext.StandardOutput, result)
 				},
 			},
 			{
@@ -175,6 +212,18 @@ func swiftContractOptions(plan releasePlan) release.Options {
 	}
 }
 
+// swiftBuildOptions are what the Swift step hands the build: where to put each named platform's cohere-swift, with no
+// field of a package's it would refuse.
+func swiftBuildOptions(plan releasePlan) release.Options {
+	return release.Options{
+		ModuleDirectory:       plan.options.ModuleDirectory,
+		OutputDirectory:       plan.options.OutputDirectory,
+		Version:               plan.version,
+		Targets:               plan.options.Targets,
+		SwiftScratchDirectory: plan.options.SwiftScratchDirectory,
+	}
+}
+
 // releaseStepSkip is why step doesn't run in a run of stage, empty when it runs.
 //
 // The whole release on one machine stages every platform and then assembles, the same two halves the machines run
@@ -183,6 +232,7 @@ func swiftContractOptions(plan releasePlan) release.Options {
 func releaseStepSkip(stage string, step string) string {
 	runs := map[string][]string{
 		"":                        {releaseStepPlatforms, releaseStepAssemble},
+		releaseStageSwift:         {releaseStepSwift},
 		releaseStageBuild:         {releaseStepPlatforms},
 		releaseStageAssemble:      {releaseStepAssemble},
 		releaseStageSwiftContract: {releaseStepSwiftContract},
@@ -191,6 +241,9 @@ func releaseStepSkip(stage string, step string) string {
 		if running == step {
 			return ""
 		}
+	}
+	if stage == "" && step == releaseStepSwift {
+		return "the whole release builds cohere-swift with each Mac package"
 	}
 	if stage == "" {
 		return "the whole release checks each Mac pair as it is staged"
@@ -228,15 +281,21 @@ func readReleasePlan(flag func(string) (string, bool), directory string) (releas
 	stage, _ := flag(releaseFlagStage)
 	allowed, known := releaseFlagsOfStage[stage]
 	if !known {
-		return releasePlan{}, fmt.Errorf("--stage %q is no stage; a stage is %s, %s or %s, or none for the whole "+
-			"release", stage, releaseStageBuild, releaseStageAssemble, releaseStageSwiftContract)
+		return releasePlan{}, fmt.Errorf("--stage %q is no stage; a stage is %s, %s, %s or %s, or none for the "+
+			"whole release", stage, releaseStageSwift, releaseStageBuild, releaseStageAssemble,
+			releaseStageSwiftContract)
 	}
 	for _, name := range []string{
 		releaseFlagOnly,
 		releaseFlagSigningIdentity,
 		releaseFlagNotaryProfile,
 		releaseFlagNotaryKeychain,
+		releaseFlagSigner,
+		releaseFlagCertificate,
+		releaseFlagPassword,
+		releaseFlagNotaryKey,
 		releaseFlagSwiftScratch,
+		releaseFlagSwiftFrom,
 		releaseFlagDeferSwiftContract,
 	} {
 		if _, given := flag(name); given && !slices.Contains(allowed, name) {
@@ -250,15 +309,15 @@ func readReleasePlan(flag func(string) (string, bool), directory string) (releas
 	if selectReleaseTargetsError != nil {
 		return releasePlan{}, selectReleaseTargetsError
 	}
-	if stage == releaseStageSwiftContract {
-		// A check of no platforms would read as a pass.
+	if stage == releaseStageSwiftContract || stage == releaseStageSwift {
+		// A check of no platforms would read as a pass, and a build of none as a build.
 		if !onlyGiven {
-			return releasePlan{}, fmt.Errorf("swift-contract needs --only, the Mac packages whose pairs it checks")
+			return releasePlan{}, fmt.Errorf("%s needs --only, the Mac packages it is about", stage)
 		}
 		for _, target := range targets {
 			if !release.ShipsSwiftBinary(target.GoOperatingSystem) {
-				return releasePlan{}, fmt.Errorf("%s ships no cohere-swift, so swift-contract has no pair of it "+
-					"to check", target)
+				return releasePlan{}, fmt.Errorf("%s ships no cohere-swift, so %s has none of it to read or build",
+					target, stage)
 			}
 		}
 	}
@@ -270,6 +329,14 @@ func readReleasePlan(flag func(string) (string, bool), directory string) (releas
 	if !filepath.IsAbs(output) {
 		output = filepath.Join(directory, output)
 	}
+	swiftFrom, swiftFromGiven := flag(releaseFlagSwiftFrom)
+	if swiftFromGiven && !filepath.IsAbs(swiftFrom) {
+		swiftFrom = filepath.Join(directory, swiftFrom)
+	}
+	signer, _ := flag(releaseFlagSigner)
+	certificate, _ := flag(releaseFlagCertificate)
+	password, _ := flag(releaseFlagPassword)
+	notaryKey, _ := flag(releaseFlagNotaryKey)
 	identity, _ := flag(releaseFlagSigningIdentity)
 	profile, _ := flag(releaseFlagNotaryProfile)
 	keychain, _ := flag(releaseFlagNotaryKeychain)
@@ -290,8 +357,15 @@ func readReleasePlan(flag func(string) (string, bool), directory string) (releas
 				Identity:        identity,
 				KeychainProfile: profile,
 				NotaryKeychain:  keychain,
+				Files: release.SigningFiles{
+					Signer:              signer,
+					Certificate:         certificate,
+					CertificatePassword: password,
+					NotaryKey:           notaryKey,
+				},
 			},
 			SwiftScratchDirectory: scratch,
+			SwiftDirectory:        swiftFrom,
 		},
 	}, nil
 }
@@ -370,6 +444,16 @@ func writeStagedSummary(destination io.Writer, result release.Result, options re
 		fmt.Fprintln(summary, "the Mac packages' Swift contract is not checked: run `steward release --stage "+
 			"swift-contract` on them before anything publishes.")
 	}
+	_, printError := io.WriteString(destination, summary.String())
+	return printError
+}
+
+// writeSwiftSummary says which cohere-swift binaries a swift stage built, with their sizes, and that they are unsigned.
+func writeSwiftSummary(destination io.Writer, result release.Result) error {
+	summary := &strings.Builder{}
+	writePackageSizes(summary, result.Packages)
+	fmt.Fprintf(summary, "built %s alone, unsigned: `steward release --stage build --swift-from` signs and "+
+		"stages it.\n", release.SwiftBinaryFileName)
 	_, printError := io.WriteString(destination, summary.String())
 	return printError
 }

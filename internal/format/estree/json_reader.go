@@ -17,8 +17,17 @@ type jsonReader struct {
 }
 
 func (reader *jsonReader) errorf(format string, arguments ...any) error {
-	line := strings.Count(reader.text[:reader.position], "\n") + 1
-	return fmt.Errorf("json: line %d: %s", line, fmt.Sprintf(format, arguments...))
+	return fmt.Errorf("%s%s", reader.linePrefix(), fmt.Sprintf(format, arguments...))
+}
+
+// linePrefix is what errorf says before a refusal's own words: the language, and the line the reader is at.
+func (reader *jsonReader) linePrefix() string {
+	return fmt.Sprintf("json: line %d: ", strings.Count(reader.text[:reader.position], "\n")+1)
+}
+
+// reasonOf is a refusal's own words, for a report that names the line and the file itself.
+func (reader *jsonReader) reasonOf(refusal error) string {
+	return strings.TrimPrefix(strings.TrimPrefix(refusal.Error(), reader.linePrefix()), "json: ")
 }
 
 // skipTrivia skips whitespace and comments, collecting the comments.

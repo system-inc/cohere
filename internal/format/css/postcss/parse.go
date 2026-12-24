@@ -44,7 +44,11 @@ func parseWith(text string, construct func(in *input) *parser) (root *estree.Nod
 			if syntaxError, isSyntaxError := recovered.(*CssSyntaxError); isSyntaxError {
 				// Marked as a parse failure, so the format phase skips the file rather than reporting a
 				// broken formatter.
-				parseWithError = printing.Syntax(syntaxError)
+				parseWithError = printing.SyntaxAt(syntaxError, printing.SyntaxFailure{
+					Reason: syntaxError.Reason,
+					Line:   syntaxError.Line,
+					Column: syntaxError.Column,
+				})
 				return
 			}
 			if typeError, isTypeError := recovered.(*TypeError); isTypeError {
