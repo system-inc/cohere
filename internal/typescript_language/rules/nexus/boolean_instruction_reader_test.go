@@ -583,7 +583,7 @@ export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused'
 			source: `export const SettingsFields = {
     enablePaymentEmail: Schema.boolean(),
     allowZero: Schema.boolean().optional(),
-    hideReferralHero: Schema.boolean().instruction(),
+    hidePromotions: Schema.boolean().instruction(),
 };`,
 			want: []string{},
 		},
@@ -593,11 +593,11 @@ export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused'
     enabled: Schema.boolean(),
     actionSucceeded: Schema.boolean(),
     show: Schema.boolean(),
-    rebillNow: Schema.boolean(),
+    overnightDelivery: Schema.boolean(),
 };`,
 			want: []string{
 				"fieldQuestion enabled", "fieldQuestion actionSucceeded", "fieldQuestion show",
-				"fieldQuestion rebillNow",
+				"fieldQuestion overnightDelivery",
 			},
 		},
 		{

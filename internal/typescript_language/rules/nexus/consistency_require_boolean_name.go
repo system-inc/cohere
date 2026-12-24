@@ -149,7 +149,7 @@ const (
 // `showsWritten` and `show` by itself are still asked for a question. What follows the verb isn't read. After show a
 // participle is usually an instruction, `showArchived`, so one there is no sign of state, and the few states that open
 // with a verb that is a noun too, `fillPending`, are missed. A field's `.instruction()` is for a name whose words don't
-// tell, `rebillNow`.
+// tell, `overnightDelivery`.
 //
 // A component's own properties hold both kinds side by side, state like `isOpen` and instructions like `showHeader` and
 // `closeOnSelect`, and one thing in the type tells them apart: a boolean with a change handler of its own beside it,
@@ -161,9 +161,9 @@ const (
 //
 // A schema's field that holds a boolean, `isDone: Schema.boolean()`, is state as a member is, read through whatever
 // modifiers follow it (schema_field_reader.go). It stores or serves an instruction as well, and its type can't say
-// which, so Nexus's `Schema.boolean().instruction()` marks the field that says what to do, a subscription's
-// `rebillNow`, and the marked field is an option (boolean_instruction_reader.go). Its key is judged where the field is
-// written, and a field taken from another under the same name, `pause: BillingFields.pause`, is judged at that one. A
+// which, so Nexus's `Schema.boolean().instruction()` marks the field that says what to do, an order's
+// `overnightDelivery`, and the marked field is an option (boolean_instruction_reader.go). Its key is judged where the
+// field is written, and one taken from another under the same name, `pause: BillingFields.pause`, at that one. A
 // literal's key the field's type gives follows it, as any key follows its declaration. A member typed from the field,
 // by `JobType['notifyUser']`, `SchemaOutputType<typeof JobFields.notifyUser>` or an alias of either, is an option too,
 // and one typed `boolean` is state. A field with no mark, one whose chain can't be read, and every field of a Nexus

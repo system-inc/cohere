@@ -273,7 +273,7 @@ export const JobFields = { sent, done: Schema.boolean().optional().default(true)
 			source: `import { BillingFields, pauseSchema } from './BillingFields';
 const notify = Schema.boolean().instruction();
 export const JobFields = {
-    rebill: Schema.boolean().instruction().optional(),
+    overnight: Schema.boolean().instruction().optional(),
     pause: BillingFields.pause,
     hold: BillingFields.pause.optional(),
     stop: pauseSchema,

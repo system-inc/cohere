@@ -797,8 +797,8 @@ export const flags: Record<string, boolean> = { verbose, 'dryRun': false, Market
 		{
 			name: "GraphQL variables typed as a Record of unknown, a nested input still judged",
 			source: `export function mutate(document: string, variables: Readonly<Record<string, unknown>>): void { void document; void variables; }
-mutate('mutation', { orderIdentifier: 'o', notifyUser: false, input: { rebillNow: true } });`,
-			want: []string{"stateQuestion rebillNow"},
+mutate('mutation', { orderIdentifier: 'o', notifyUser: false, input: { overnightDelivery: true } });`,
+			want: []string{"stateQuestion overnightDelivery"},
 		},
 		{
 			name: "a test-case table typed by an index signature",

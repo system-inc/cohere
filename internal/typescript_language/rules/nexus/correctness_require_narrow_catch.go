@@ -130,15 +130,15 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //
 // # A cleanup that must run before anything goes on up
 //
-// A cleanup that must run whatever was thrown, a bug among them, restoring a subscription's billing date after a
-// failed rebill, can't open with the bug check: a bug would skip the restore. It is the second shape, nested inside
-// the boundary, so the restore runs first and the outer catch then sorts a bug from a failure:
+// A cleanup that must run whatever was thrown, a bug among them, giving back a seat held for a payment that failed,
+// can't open with the bug check: a bug would keep the seat. It is the second shape, nested inside the boundary, so the
+// cleanup runs first and the outer catch then sorts a bug from a failure:
 //
 //	try {
-//	    try { await rebill(subscription); }
-//	    catch(error) { await restoreBillingDate(subscription); throw error; }
+//	    try { await payForSeat(seat); }
+//	    catch(error) { await releaseSeat(seat); throw error; }
 //	}
-//	catch(error) { rethrowIfBug(error); throw new RebillError(subscription, error); }
+//	catch(error) { rethrowIfBug(error); throw new SeatError(seat, error); }
 //
 // # A builtin that throws a bug's kind for a failure
 //

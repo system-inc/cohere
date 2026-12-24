@@ -102,7 +102,7 @@ struct SecurityNoInterpolatedSqlStringTests {
                 "a JSON path argument",
                 [
                     #"func extract(field: String) -> String {"#,
-                    #"    "SELECT JSON_EXTRACT(data, '$.\(field)') FROM EngagementEvent""#,
+                    #"    "SELECT JSON_EXTRACT(data, '$.\(field)') FROM AttendanceEvent""#,
                     "}",
                 ], ["field"],
             ),
