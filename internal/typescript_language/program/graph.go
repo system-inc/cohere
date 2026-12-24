@@ -1656,10 +1656,7 @@ func (graph *Graph) Bind(
 	resolution settings.Resolved,
 	elements []json.RawMessage,
 ) (rule.Bound, error) {
-	registry := graph.RuleOptions
-	if governing := graph.optionsRegistryFor(resolution); governing != "" {
-		registry = graph.NestedRuleOptions[governing]
-	}
+	registry := graph.ruleOptionsOf(resolution)
 	bound, decodeError := registry.Decode(subject.Name, elements)
 	if decodeError != nil {
 		return rule.Bound{}, decodeError
@@ -1668,6 +1665,14 @@ func (graph *Graph) Bind(
 		return subject.Unconfigured, nil
 	}
 	return bound, nil
+}
+
+// ruleOptionsOf is the registry that decodes the options of a file resolved as resolution (optionsRegistryFor).
+func (graph *Graph) ruleOptionsOf(resolution settings.Resolved) settings.OptionsRegistry {
+	if governing := graph.optionsRegistryFor(resolution); governing != "" {
+		return graph.NestedRuleOptions[governing]
+	}
+	return graph.RuleOptions
 }
 
 // optionsRegistryFor is the settings file whose registry decodes the options of a file resolved as resolution: a
