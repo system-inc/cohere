@@ -25,10 +25,15 @@ func (vocabulary TimeWordsVocabulary) Ending(words []string) (TimeWord, bool) {
 	return TimeWord{}, false
 }
 
-// Opening is the entry for a name whose first word is word, lowercase, and false when the word says no time there.
-func (vocabulary TimeWordsVocabulary) Opening(word string) (TimeWord, bool) {
-	entry, found := vocabulary.openings[word]
-	return entry, found
+// Opening is the entry a name of these words, lowercase, opens with, and false when its opening says no time. The
+// longest one answers, so `expiresIn` is read by both its words.
+func (vocabulary TimeWordsVocabulary) Opening(words []string) (TimeWord, bool) {
+	for end := len(words); end > 0; end-- {
+		if entry, found := vocabulary.openings[strings.Join(words[:end], " ")]; found {
+			return entry, true
+		}
+	}
+	return TimeWord{}, false
 }
 
 // IsUnit is whether word, lowercase, is a unit a name may say after In.
