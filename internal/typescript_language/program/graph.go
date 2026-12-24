@@ -217,6 +217,8 @@ func (graph *Graph) LetGo() {
 	}
 	rule.LetGoOf(graph.Program)
 	graph.Program, graph.FusedCheck = nil, nil
+	// What its walks learned of each checker and file holds the program as surely as it does.
+	graph.raised, graph.expected, graph.unheard = nil, nil, nil
 }
 
 // IsLetGo reports whether the graph let go of its program (LetGo). A nil graph never held one.
