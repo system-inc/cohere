@@ -155,7 +155,8 @@ func TestAGuardsOptionsMoveTheVerdictOnAWarmRun(test *testing.T) {
 	fixture.commit()
 	ruleSettingsCacheRecord(fixture)
 
-	const promises, voids = "no-misused-promises", "strict-void-return"
+	const promises = "no-misused-promises"
+	const voids = "strict-void-return"
 	for _, step := range []struct {
 		name       string
 		everywhere string
