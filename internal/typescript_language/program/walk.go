@@ -251,6 +251,14 @@ type RuleCrash struct {
 	Cause    error
 }
 
+// FingerprintCrash is one rule whose program fingerprint panicked, and the panic. The fingerprint is what the findings
+// cache keys the rule's findings by, so the rule runs on every file and none of its findings replays or is recorded: a
+// crash that costs a run time and no verdict.
+type FingerprintCrash struct {
+	RuleName string
+	Cause    error
+}
+
 // anyRuleNeedsTypeChecker reports whether any of these rules declared that it reads the checker.
 //
 // Asked per file against the applicable set rather than once against the whole catalog, because
