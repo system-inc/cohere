@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,4 +76,39 @@ func TestAGraphLetGoWhileItsTypeGraphIsMadeEndsNothing(test *testing.T) {
 			}
 		}
 	}
+}
+
+// A graph let go of before anything asked for its fingerprints has none to give, and says so rather than answer from
+// nothing, which would give every file the same key. One that was asked before still answers.
+func TestAGraphLetGoGivesNoFingerprintItNeverMade(test *testing.T) {
+	test.Parallel()
+	build := func() *program.Graph {
+		test.Helper()
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: "/project/tsconfig.json", CurrentDirectory: "/project",
+			FileSystem: program.NewMemoryFileSystem(map[string]string{
+				"/project/tsconfig.json": `{"compilerOptions": {"noEmit": true, "types": []}, "include": ["*.ts"]}`,
+				"/project/file.ts":       "export const held = 1;\n",
+			}),
+		})
+		if buildError != nil {
+			test.Fatal(buildError)
+		}
+		return graph
+	}
+	asked := build()
+	want := asked.TypeFingerprints()
+	asked.LetGo()
+	if got := asked.TypeFingerprints(); len(want) == 0 || !maps.Equal(got, want) {
+		test.Errorf("asked before and after its program went, a graph gives %v and %v", want, got)
+	}
+
+	never := build()
+	never.LetGo()
+	defer func() {
+		if said := fmt.Sprint(recover()); !strings.Contains(said, "Graph.LetGo") {
+			test.Errorf("a graph with no program and no fingerprints made says %q", said)
+		}
+	}()
+	test.Errorf("a graph with no program and no fingerprints made gives %v", never.TypeFingerprints())
 }
