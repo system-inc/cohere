@@ -1,9 +1,11 @@
 package tsconfig_paths
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +88,39 @@ func TestAnExtendedPackagesPathsAreReplacedByTheProjectsOwn(test *testing.T) {
 	extended := filepath.Join(realRoot, "node_modules", "shared-configuration", "tsconfig.json")
 	if !slices.Contains(mapping.Files, extended) {
 		test.Errorf("the extended package's tsconfig is not among the files read: %v", mapping.Files)
+	}
+}
+
+// A package's package.json says which of its files a tsconfig that names the package extends, so it is among the files
+// read, and editing it alone is another mapping, for a process that reads the tsconfig again too.
+func TestAPackageThatNamesAnotherTsconfigIsReadAgain(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	const packageJson = "node_modules/shared-configuration/package.json"
+	naming := func(tsconfig string) map[string]string {
+		return map[string]string{packageJson: `{"name": "shared-configuration", "tsconfig": "` + tsconfig + `"}`}
+	}
+	writeFiles(test, root, naming("first.json"))
+	writeFiles(test, root, map[string]string{
+		"tsconfig.json": `{"extends": "shared-configuration"}`,
+		"node_modules/shared-configuration/first.json":  `{"compilerOptions": {"paths": {"@own/*": ["./first/*"]}}}`,
+		"node_modules/shared-configuration/second.json": `{"compilerOptions": {"paths": {"@own/*": ["./second/*"]}}}`,
+	})
+	for _, name := range []string{"first", "second"} {
+		writeFiles(test, root, naming(name+".json"))
+		mapping, readError := Read(filepath.Join(root, "tsconfig.json"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		resolution, _ := mapping.Resolve("@own/thing")
+		if resolution.Target != "./"+name+"/*" {
+			test.Errorf("with the package naming %s.json, @own/thing leads to %q", name, resolution.Target)
+		}
+		isNamed := func(path string) bool { return strings.HasSuffix(filepath.ToSlash(path), packageJson) }
+		index := slices.IndexFunc(mapping.Files, isNamed)
+		if index < 0 || mapping.Digests[mapping.Files[index]] == [sha256.Size]byte{} {
+			test.Errorf("the package.json is not among the files read, with what it held: %v", mapping.Files)
+		}
 	}
 }
 

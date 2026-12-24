@@ -25,8 +25,10 @@ import (
 
 // Mapping is one tsconfig's `paths`, merged over everything it extends as tsc merges them.
 type Mapping struct {
-	// Files are the tsconfig and every file its `extends` chain read, absolute, the tsconfig first. Anything keyed on
-	// what the mapping says keys on these, since an edit to any of them can move a pattern.
+	// Files are the tsconfig, every file its `extends` chain read, and then what the parse read to find those, the
+	// `package.json` of a package one is extended from, whose own words say which of its files that is. They are
+	// absolute, the tsconfig first. Anything keyed on what the mapping says keys on these, since an edit to any of them
+	// can move a pattern.
 	Files []string
 
 	// Digests is of the text the parse read of each of Files, by path, for a cache's key: read again later, a file
@@ -172,6 +174,11 @@ func Read(path string) (*Mapping, error) {
 				mapping.entries = append(mapping.entries, entry{pattern: pattern, targets: targets})
 			}
 			mapping.base = filepath.Clean(filepath.FromSlash(string(options.GetPathsBasePath(fileName.Directory()))))
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(read.texts)) {
+		if !slices.Contains(mapping.Files, path) {
+			mapping.Files = append(mapping.Files, path)
 		}
 	}
 

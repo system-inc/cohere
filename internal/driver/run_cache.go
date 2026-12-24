@@ -818,8 +818,8 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 // is; a caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
 //
 // The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
-// so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
-// which name inputs, from naming none.
+// so a run with an unreadable base is never recorded or replayed, and declareFormatWalk declines one whose base went
+// since. It only keeps the callers here, which name inputs, from naming none.
 func lintConfigSources(path string) []string {
 	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil || len(sources) == 0 {
@@ -956,7 +956,7 @@ func declareListedWalk(
 		if isOnDisk(invocation, ignoreFile) {
 			session.extraFiles = append(session.extraFiles, ignoreFile)
 		} else if !listed[filepath.Dir(ignoreFile)] {
-			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+			session.declareAbsentIgnoreFile(ignoreFile)
 		}
 	}
 	if index.index != "" {
@@ -1012,7 +1012,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		if isOnDisk(invocation, ignoreFile) {
 			session.extraFiles = append(session.extraFiles, ignoreFile)
 		} else {
-			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+			session.declareAbsentIgnoreFile(ignoreFile)
 		}
 	}
 	if enumeration.Index != "" {
@@ -1028,9 +1028,13 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 	}
 	// The settings the root itself resolves to can sit above it, in a directory the walk never listed, and so
 	// can the directories between: a settings file created in one of those would take over the options.
-	if resolution, resolveError := format_options.Resolve(
-		enumeration.Root,
-	); resolveError == nil && resolution.Source != "" {
+	// The walk resolved them too, so settings that can't be read here moved since, a base deleted say. What the walk
+	// read can't be named then, and a record that named less would be replayed over another tree.
+	resolution, resolveError := format_options.Resolve(enumeration.Root)
+	if resolveError != nil {
+		declineRunCache(invocation, "a settings file the format walk read can't be read any more")
+	}
+	if resolveError == nil && resolution.Source != "" {
 		read = append(read, resolution.Source)
 		for directory := filepath.Clean(
 			enumeration.Root,
