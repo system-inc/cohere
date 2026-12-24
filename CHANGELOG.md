@@ -658,6 +658,9 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- `nexus/correctness-no-load-time-work` leaves the files Next starts from your project's root or its `src` folder,
+  `instrumentation`, `middleware`, `proxy` and `instrumentation-client`, and what only they load (#666qyya). A module
+  that `register()` imports was reported, though loading it is how the server starts.
 - A finding on a disable comment that names a rule cohere doesn't have now says what to do about it (#tvfb09r): correct
   the name, or take it out, and the whole comment with it if it names nothing else, since a disable comment with no name
   in it silences every rule.

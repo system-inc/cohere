@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -8,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
@@ -15,7 +17,7 @@ import (
 
 // noLoadTimeWorkRootReasons are the module roots a framework or a runner starts as an entry, whose top level is the
 // program's own start: Next's route, layout and page files under an `app` folder, a `pages` route, and a test file
-// its runner loads by name.
+// its runner loads by name. The files Next starts from the project's root are noLoadTimeWorkIsNextProjectEntry's.
 var noLoadTimeWorkRootReasons = []module_roots.Reason{
 	module_roots.ReasonNextAppRoute,
 	module_roots.ReasonNextPagesRoute,
@@ -122,6 +124,7 @@ func buildNoLoadTimeWorkEntries(program rule.Program, workerEntries []string) *n
 		fileName := file.FileName().AsString()
 		_, reason := roots.IsRoot(fileName)
 		if started[named(fileName)] || slices.Contains(noLoadTimeWorkRootReasons, reason) ||
+			noLoadTimeWorkIsNextProjectEntry(projectRoot, fileName) ||
 			slices.ContainsFunc(testModulePaths, func(modulePaths []string) bool {
 				return mapped_module.IsFile(modulePaths, caseSensitive, fileName)
 			}) || noLoadTimeWorkIsScript(file, importsOf[file.PathKey()]) ||
@@ -294,4 +297,16 @@ func noLoadTimeWorkIsBareImport(statement *ast.Node) bool {
 // isEntry says whether file is one of the program's entries.
 func (entries *noLoadTimeWorkEntries) isEntry(file *ast.SourceFile) bool {
 	return entries.byPath[file.PathKey()]
+}
+
+// noLoadTimeWorkIsNextProjectEntry says whether Next starts the file by its name at the project's root or in its `src`
+// folder: `instrumentation`, `middleware`, `proxy` and `instrumentation-client`. module_roots keeps a file of such a
+// name alive wherever it sits, and one deeper in the project is a module like any other here.
+func noLoadTimeWorkIsNextProjectEntry(projectRoot string, fileName string) bool {
+	folder, base := path.Split(strings.TrimPrefix(rule.PathFromRoot(projectRoot, fileName), "/"))
+	var folders []string
+	if folder != "" {
+		folders = strings.Split(strings.TrimSuffix(folder, "/"), "/")
+	}
+	return next_js.ProjectEntryAt(strings.TrimSuffix(base, path.Ext(base)), folders) != next_js.NoProjectEntry
 }

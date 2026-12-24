@@ -100,6 +100,8 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 //
 //   - Next's route, layout and page files and a `pages` route, and a test file its runner loads by name, each read
 //     from module_roots, the shared knowledge of which files a framework or a runner loads with no importer;
+//   - the files Next starts from the project's root or its `src` folder, `instrumentation`, `middleware`, `proxy` and
+//     `instrumentation-client` (next_js.ProjectEntryAt);
 //   - a worker's `main`, read from its wrangler config (rule.OptionsBase.Workers);
 //   - a file a package.json of the project names as its `bin`, `main` or `exports`, a script's direct target, in any
 //     script, `postinstall` among them, or a module a script preloads with node's `--import` or `--require`, on its
