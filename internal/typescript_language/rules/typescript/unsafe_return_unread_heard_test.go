@@ -11,7 +11,7 @@ import (
 
 // TestAPlaceIsHeardOnce: strict-void-return judges every function in a place each time it hears the place, so a table
 // of handlers that each give back an `any` is heard once, and not once for each of them (#gz30c3q). What was said of
-// one place is not said of another.
+// one handler is not said of another.
 func TestAPlaceIsHeardOnce(test *testing.T) {
 	test.Parallel()
 	heard, answers := map[ast.Kind]int{}, []bool{}
@@ -26,7 +26,7 @@ func TestAPlaceIsHeardOnce(test *testing.T) {
 				if node.Kind == ast.KindObjectLiteralExpression {
 					first := node.AsObjectLiteralExpression().Properties.Nodes[0].AsPropertyAssignment().Initializer
 					at := rule.TokenRange(ruleContext.SourceFile, first.AsArrowFunction().Body).Pos()
-					unwanted.reported[unwantedReturn{place: unwanted.hearing, start: at}] = true
+					unwanted.reported[at] = true
 				}
 			}
 			unwanted.listeners = func() rule.Listeners {
