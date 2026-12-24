@@ -14,9 +14,9 @@ import (
 )
 
 // submitBoxPlanted is every planted case of the cache proof, on every road, started beside the other checks. A release
-// runs them on what npm serves, where one that differs, or that the proof finds tests nothing, warns everybody who
-// installs it (#2vpxgj4). They always run, since a change can break a case it never touches: a case can land from one
-// branch and a rule for cases from another. On 64 cores that adds about half a minute to the tests' time.
+// runs them on what npm serves, where one that differs warns everybody who installs it, and one that tests nothing puts
+// a note on its page (#2vpxgj4). They always run, since a change can break a case it never touches: a case can land
+// from one branch and a rule for cases from another. On 64 cores that adds about half a minute to the tests' time.
 type submitBoxPlanted struct {
 	command    *exec.Cmd
 	output     bytes.Buffer

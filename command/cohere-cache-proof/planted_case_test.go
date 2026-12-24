@@ -103,7 +103,8 @@ func TestAPlantedCaseThatSaysLessThanItSeemsIsRefused(test *testing.T) {
 }
 
 // TestACaseIsHeldToWhatItSaysOfItself: an edit that moves no cold answer proves nothing unless the case is a control,
-// a control's must move none, and a hole marked open fails once it closes.
+// a control's must move none, and a hole marked open fails once it closes. Each of those is the case's own fault, and a
+// cached run that differs is never called one.
 func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 	test.Parallel()
 	const known = `cold only: {"kind":"finding","rule":"SA1019","path":"/work/a.go","line":7}`
@@ -118,10 +119,15 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 	}{
 		{"an edit that moves the answer, agreed on", plantedCase{}, step{Outcome: outcomeAgrees, ColdMoved: true},
 			outcomeAgrees},
-		{"an edit that moves nothing", plantedCase{}, step{Outcome: outcomeAgrees}, outcomeDiffers},
+		{"an edit that moves nothing", plantedCase{}, step{Outcome: outcomeAgrees}, outcomeMisstated},
+		{"an edit that moves nothing, explained", plantedCase{}, step{Outcome: outcomeExplained}, outcomeMisstated},
+		{"an edit that moves nothing, and a stale answer", plantedCase{}, step{Outcome: outcomeDiffers},
+			outcomeDiffers},
 		{"a control", plantedCase{still: "a comment"}, step{Outcome: outcomeAgrees}, outcomeAgrees},
 		{"a control that moves the answer", plantedCase{still: "a comment"},
-			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
+			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeMisstated},
+		{"a control that moves the answer, and a stale one", plantedCase{still: "a comment"},
+			step{Outcome: outcomeDiffers, ColdMoved: true}, outcomeDiffers},
 		{"an open hole that shows", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows},
 			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: shown}, outcomeOpen},
 		{"another finding behind an open hole", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows},
@@ -133,7 +139,7 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 		{"an exit code behind an open hole", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows[1:]},
 			step{Outcome: outcomeDiffers, ColdMoved: true, Differences: shown}, outcomeDiffers},
 		{"an open hole that closed", plantedCase{open: map[string]string{roadBare: "#a"}},
-			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeDiffers},
+			step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeMisstated},
 		{"a hole that shows sometimes, agreed on", plantedCase{open: map[string]string{roadBare: "#a"},
 			sometimes: map[string]bool{roadBare: true}}, step{Outcome: outcomeAgrees, ColdMoved: true}, outcomeAgrees},
 		{"a hole that shows sometimes, showing", plantedCase{open: map[string]string{roadBare: "#a"}, shows: shows,
@@ -147,6 +153,9 @@ func TestACaseIsHeldToWhatItSaysOfItself(test *testing.T) {
 		row.held.judge(&row.made, road{name: roadBare})
 		if row.made.Outcome != row.want {
 			test.Errorf("%s: %s, want %s", row.name, row.made.Outcome, row.want)
+		}
+		if row.want == outcomeMisstated && row.made.Explanation == "" {
+			test.Errorf("%s is misstated and doesn't say how", row.name)
 		}
 	}
 }
@@ -226,7 +235,7 @@ func TestACaseThatTestedNoCacheIsEmpty(test *testing.T) {
 		{"one that says why of another road", plantedCase{empty: map[string]string{roadInstalled: "it can't"}},
 			account{FilesInScope: 9}, linted, outcomeAgrees, outcomeEmpty},
 		{"one that says why and isn't empty", plantedCase{empty: marked}, linted, linted, outcomeAgrees,
-			outcomeDiffers},
+			outcomeMisstated},
 	} {
 		made := step{Outcome: row.made, Account: row.after}
 		row.held.judgeEmpty(&made, road{name: roadBare}, row.before)
@@ -327,9 +336,9 @@ func TestAHoleThatComesAndGoesIsLookedForAgain(test *testing.T) {
 	}{
 		{"it shows at once", standInStale, "installed, sometimes", 1, outcomeOpen},
 		{"it shows the third time", standInThirdStale, "installed, sometimes", 3, outcomeOpen},
-		{"it never shows", standInHonest, "installed, sometimes", showingRuns + 1, outcomeDiffers},
+		{"it never shows", standInHonest, "installed, sometimes", showingRuns + 1, outcomeMisstated},
 		{"its road isn't run", standInHonest, "bare, sometimes", 1, outcomeAgrees},
-		{"it always showed, and doesn't", standInHonest, "installed", 1, outcomeDiffers},
+		{"it always showed, and doesn't", standInHonest, "installed", 1, outcomeMisstated},
 	} {
 		planted, readError := readPlantedCase("case", []byte("About it.\nopen: #a on "+row.road+"\n"+edited))
 		if readError != nil {
