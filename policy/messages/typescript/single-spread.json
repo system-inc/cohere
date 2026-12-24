@@ -5,7 +5,8 @@
     "phrases": {
         "trust": {
             "held": "",
-            "withdrawn": " With {{trusted}} trusted this spread would pass, and that trust needs {{guard}} on for every linted file, but the settings turn it off for {{where}}."
+            "withdrawn": " With {{trusted}} trusted this spread would pass, and that trust needs {{guard}} on for every linted file, but the settings turn it off for {{where}}.",
+            "warned": " With {{trusted}} trusted this spread would pass, and that trust needs {{guard}} as severe as this rule, but the settings only warn with it in this file."
         }
     },
     "messages": {

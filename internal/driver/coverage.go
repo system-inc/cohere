@@ -1045,9 +1045,21 @@ func writeOverrideReasonsOf(
 
 // writeWithdrawnTrusts names each trust a guard withdraws, once, with the first linted file the settings turn the
 // guard off for and the override that does it (#pcdwwnr). One override for one file withdraws a trust in every file,
-// so a count that grew after it would otherwise read as the settings failing to merge.
+// so a count that grew after it would otherwise read as the settings failing to merge. A guard off nowhere, which only
+// warns where the rule is an error, withdraws it in those files alone, and is named with the first of them (#pkjhz78).
 func writeWithdrawnTrusts(out *bufio.Writer, withdrawn []program.WithdrawnTrust) {
 	for _, trust := range withdrawn {
+		if trust.Warns {
+			fmt.Fprintf(
+				out,
+				"  trust withdrawn: %s trusts %s to be as severe as itself in each file, and the settings only warn "+
+					"with it for %s\n",
+				trust.Rule,
+				trust.Guard,
+				trust.Off.Where(),
+			)
+			continue
+		}
 		fmt.Fprintf(out, "  trust withdrawn: %s trusts %s to be on for every linted file, and the settings turn it "+
 			"off for %s\n", trust.Rule, trust.Guard, trust.Off.Where())
 	}

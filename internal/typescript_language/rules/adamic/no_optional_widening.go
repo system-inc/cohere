@@ -23,6 +23,8 @@ var (
 	noOptionalWideningText = policy.MessageOf(noOptionalWideningName, "optionalWidening")
 	exactWideningText      = policy.MessageOf(noOptionalWideningName, "exactWidening")
 	exactIndexWideningText = policy.MessageOf(noOptionalWideningName, "exactIndexWidening")
+
+	noOptionalWideningTrust = trustPhrases(noOptionalWideningText)
 )
 
 // NoOptionalWideningOptions are the dependency members the rule leaves unjudged when they are missing.
@@ -123,8 +125,9 @@ func noOptionalWideningFingerprint(
  * (readonlyMadeWritable): `const view: { inner: Inner } = First; view.inner = hidden` swaps it as surely as a writable
  * member would. So a part, and a member path or a binding of one at the site's top (exactThroughMember), is trusted
  * only under the exact-const trust (trustsExactConsts), with this rule, adamic/no-hidden-key-write and
- * adamic/invariant-mutable on for every file the program lints, and a repository that turns one off anywhere has each
- * judged as any other source. A const named directly keeps its amendment either way, since no member holds it.
+ * adamic/invariant-mutable on for every file the program lints and as severe as this rule in this one, and a repository
+ * that turns one off anywhere has each judged as any other source. A finding the trust would have spared says what
+ * withdrew it (#pkjhz78). A const named directly keeps its amendment either way, since no member holds it.
  *
  * A listed library function's readonly view, below, counts at an exact part as at the top. No entry's parameter is
  * reached through a member's step today, so no row pins that choice.
@@ -217,14 +220,15 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 		// which a site left clean notes (SourceIndexNote).
 		var indexTyped bool
 		// partsTrusted is the exact-const trust, asked once and only when a walk first reaches a part exactPartOf
-		// holds exact, so a file with none asks nothing of the guards.
+		// holds exact, so a file with none asks nothing of the guards. assumesTrust has a walk judge as if it held.
 		var partsTrust *exactConstTrust
+		var assumesTrust bool
 		partsTrusted := func() bool {
 			if partsTrust == nil {
-				asked := trustsExactConsts(ruleContext)
+				asked := trustsExactConsts(ruleContext, noOptionalWideningName)
 				partsTrust = &asked
 			}
-			return partsTrust.held
+			return partsTrust.held || assumesTrust
 		}
 		judge := func(pair flow.Pair) (bool, bool) {
 			if flow.IsClassInstance(pair.Target) {
@@ -285,6 +289,26 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			}
 			return false, true
 		}
+		walk := func(site flow.Site) (flow.Pair, bool) {
+			// A member path, or a binding of one, is exact only while its readonly members are kept so.
+			exactAtTop = exactConst(typeChecker, site.Node) &&
+				(!exactThroughMember(typeChecker, site.Node) || partsTrusted())
+			missing, writableIndex = nil, nil
+			exactSource, exactMissing = site.Source, false
+			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
+			indexTyped = false
+			return walker.Walk(site, judge)
+		}
+		// sparedByTrust is whether a site reported with the trust withdrawn would pass with it held.
+		sparedByTrust := func(site flow.Site) bool {
+			if partsTrust == nil || !partsTrust.withdrawn() {
+				return false
+			}
+			assumesTrust = true
+			_, wrong := walk(site)
+			assumesTrust = false
+			return !wrong
+		}
 		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
@@ -293,14 +317,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			if site.Fresh {
 				return
 			}
-			// A member path, or a binding of one, is exact only while its readonly members are kept so.
-			exactAtTop = exactConst(typeChecker, site.Node) &&
-				(!exactThroughMember(typeChecker, site.Node) || partsTrusted())
-			missing, writableIndex = nil, nil
-			exactSource, exactMissing = site.Source, false
-			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
-			indexTyped = false
-			found, wrong := walker.Walk(site, judge)
+			found, wrong := walk(site)
 			if !wrong {
 				if indexTyped {
 					ruleContext.Note(SourceIndexNote)
@@ -335,18 +352,23 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 				})
 				return
 			}
+			values := map[string]string{
+				"slot":     slot,
+				"source":   source,
+				"target":   target,
+				"property": property,
+				"propertyType": type_checking.StableTypeText(
+					typeChecker,
+					checker.CheckerGetTypeOfSymbol(typeChecker, missing),
+				),
+			}
+			phrase := "held"
+			if sparedByTrust(site) {
+				phrase = partsTrust.phrase(values)
+			}
 			ruleContext.ReportNode(site.Node, rule.Message{
-				Id: "optionalWidening",
-				Description: noOptionalWideningText.Render(map[string]string{
-					"slot":     slot,
-					"source":   source,
-					"target":   target,
-					"property": property,
-					"propertyType": type_checking.StableTypeText(
-						typeChecker,
-						checker.CheckerGetTypeOfSymbol(typeChecker, missing),
-					),
-				}),
+				Id:          "optionalWidening",
+				Description: noOptionalWideningText.Render(values, noOptionalWideningTrust[phrase]),
 			})
 		})
 	},

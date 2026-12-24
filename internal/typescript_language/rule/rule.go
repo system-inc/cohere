@@ -326,7 +326,8 @@ type Rule[Options any] struct {
 	// Guards are the rules whose being on for every file the program lints this rule's verdict trusts
 	// (Context.RuleOnEverywhere and RuleOffSomewhere): single-spread trusts an exact const only while the two rules
 	// that keep one exact are (#m9vy9pw). A repository that turns a guard off for one file withdraws the trust
-	// everywhere, so `--verbose` names each guard of each rule in the run that some linted file turns off, and where
+	// everywhere, and one that only warns beside this rule's error withdraws it in that file (RuleAsSevereFor,
+	// #pkjhz78), so `--verbose` names each guard of each rule in the run that some linted file weakens so, and where
 	// (#pcdwwnr). A rule fixtured with rule_testing.Guards that asks about a rule it doesn't name here panics, so the
 	// list can't fall behind what the rule asks. The findings cache's key holds where each rule named here is off, and
 	// not where any other rule is, so an answer about one left out could replay stale (Graph.RulesOffSomewhere).

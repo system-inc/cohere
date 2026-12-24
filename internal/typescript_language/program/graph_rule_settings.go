@@ -154,13 +154,7 @@ func (graph *Graph) ruleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
 		if linted.resolution.Enabled(ruleName) {
 			continue
 		}
-		answer = ruleOffAnswer{where: rule.RuleOff{File: linted.file}, off: true}
-		if override := graph.LintConfiguration.OverrideDeciding(linted.path, ruleName); override != nil {
-			answer.where.OverrideFiles = override.Files
-			answer.where.OverrideIn = graph.rootRelative(override.File)
-		} else if linted.resolution.SettingsFile != "" {
-			answer.where.SettingsIn = graph.rootRelative(linted.resolution.SettingsFile)
-		}
+		answer = ruleOffAnswer{where: graph.whereSet(linted, ruleName), off: true}
 		break
 	}
 	if graph.ruleSettings.offSomewhere == nil {
@@ -250,18 +244,34 @@ func ruleOffSomewhereLine(name string, where rule.RuleOff) string {
 	}, "\t")
 }
 
-// WithdrawnTrust is a rule whose verdict trusts another rule, its guard, to be on for every file the program lints
-// (rule.Traits.Guards), and where the settings turn that guard off, which withdraws the trust in every file.
+// whereSet is a linted file and the settings that give ruleName its severity there: the override in force when one is
+// (settings.Configuration.OverrideDeciding), and otherwise the top level, a nested repository's named.
+func (graph *Graph) whereSet(linted lintedResolution, ruleName string) rule.RuleOff {
+	where := rule.RuleOff{File: linted.file}
+	if override := graph.LintConfiguration.OverrideDeciding(linted.path, ruleName); override != nil {
+		where.OverrideFiles = override.Files
+		where.OverrideIn = graph.rootRelative(override.File)
+	} else if linted.resolution.SettingsFile != "" {
+		where.SettingsIn = graph.rootRelative(linted.resolution.SettingsFile)
+	}
+	return where
+}
+
+// WithdrawnTrust is a rule whose verdict trusts another rule, its guard (rule.Traits.Guards), and where the settings
+// withdraw that trust: in every file where Off turns the guard off, and where Warns is set only in files such as Off,
+// where the guard warns beside an error of the rule's (#pkjhz78).
 type WithdrawnTrust struct {
 	Rule  string
 	Guard string
 	Off   rule.RuleOff
+	Warns bool
 }
 
 // WithdrawnTrusts is every trust withdrawn among rules: each guard of each rule the settings turn on for some linted
-// file, where some linted file has that guard off, sorted by rule and then in the order the rule names its guards.
-// `--verbose` lists them, so a count that grew after an override for one file reads as the trust it withdrew
-// (#pcdwwnr). None with no configuration loaded, when no rule is on anywhere to trust anything.
+// file, where some linted file has that guard off, or else less severe than the rule is in the same file, sorted by
+// rule and then in the order the rule names its guards. `--verbose` lists them, so a count that grew after an override
+// for one file reads as the trust it withdrew (#pcdwwnr). None with no configuration loaded, when no rule is on
+// anywhere to trust anything.
 func (graph *Graph) WithdrawnTrusts(rules []rule.Entry) []WithdrawnTrust {
 	if graph.LintConfiguration == nil {
 		return nil
@@ -274,11 +284,28 @@ func (graph *Graph) WithdrawnTrusts(rules []rule.Entry) []WithdrawnTrust {
 		for _, guard := range subject.Guards {
 			if off, isOff := graph.ruleOffSomewhere(guard); isOff {
 				withdrawn = append(withdrawn, WithdrawnTrust{Rule: subject.Name, Guard: guard, Off: off})
+			} else if warned, isLess := graph.lessSevereSomewhere(guard, subject.Name); isLess {
+				withdrawn = append(withdrawn,
+					WithdrawnTrust{Rule: subject.Name, Guard: guard, Off: warned, Warns: true})
 			}
 		}
 	}
 	sort.SliceStable(withdrawn, func(first, second int) bool { return withdrawn[first].Rule < withdrawn[second].Rule })
 	return withdrawn
+}
+
+// lessSevereSomewhere is the first linted file in path order that has guard on and less severe than ruleName is in that
+// same file, and the settings that make it so. The configuration must be loaded.
+func (graph *Graph) lessSevereSomewhere(guard string, ruleName string) (rule.RuleOff, bool) {
+	for _, linted := range graph.lintedResolutions() {
+		status, setting := linted.resolution.StatusOf(guard)
+		ruleStatus, ruleSetting := linted.resolution.StatusOf(ruleName)
+		if status == settings.StatusEnabled && ruleStatus == settings.StatusEnabled &&
+			setting.Severity < ruleSetting.Severity {
+			return graph.whereSet(linted, guard), true
+		}
+	}
+	return rule.RuleOff{}, false
 }
 
 // ruleOnSomewhere reports whether some file the program lints has ruleName on. The configuration must be loaded.

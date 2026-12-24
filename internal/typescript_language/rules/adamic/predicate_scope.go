@@ -15,10 +15,11 @@ type predicateScope struct {
 	typeChecker *checker.Checker
 	sourceFile  *ast.SourceFile
 
-	// ruleOffSomewhere is the judged file's rule.Context.RuleOffSomewhere, and trustsExact the exact-const trust read
-	// from it (trustsExactConsts). Both ask about every file the program lints, so they answer the same in each scope.
-	ruleOffSomewhere func(ruleName string) (rule.RuleOff, bool)
-	trustsExact      func() exactConstTrust
+	// trustsExact is the exact-const trust (trustsExactConsts), and trustsArrays the trust that no array carries a
+	// member its type hides, which adamic/no-hidden-key-write keeps. Both ask about every file the program lints and
+	// the judged one, whichever file the proof reads, so they answer the same in each scope.
+	trustsExact  func() exactConstTrust
+	trustsArrays func() exactConstTrust
 
 	// quote is a node as the judged file writes it, for the reason a finding gives. A proof in another file only
 	// answers whether it holds, so nothing is quoted there.
@@ -28,10 +29,12 @@ type predicateScope struct {
 // predicateScopeOf is the scope of the file ruleContext is on.
 func predicateScopeOf(ruleContext rule.Context) predicateScope {
 	return predicateScope{
-		typeChecker:      ruleContext.TypeChecker,
-		sourceFile:       ruleContext.SourceFile,
-		ruleOffSomewhere: ruleContext.RuleOffSomewhere,
-		trustsExact:      func() exactConstTrust { return trustsExactConsts(ruleContext) },
+		typeChecker: ruleContext.TypeChecker,
+		sourceFile:  ruleContext.SourceFile,
+		trustsExact: func() exactConstTrust { return trustsExactConsts(ruleContext, noTypePredicateName) },
+		trustsArrays: func() exactConstTrust {
+			return trustsUnder(ruleContext, noTypePredicateName, []string{NoHiddenKeyWrite.Name})
+		},
 		quote: func(node *ast.Node) string {
 			return ruleContext.SourceFile.Text()[node.Pos():node.End()]
 		},

@@ -7,12 +7,11 @@ import (
 )
 
 // exactReading is one judgment of an expression, for exactConst or exactHeld: the checker, whether values an
-// ExactType contract holds count (held), whether every class is nominal (nominalClasses, adamic/nominal-class on for
-// every file the program lints, asked only when a receiver needs it), which a method's declared exact result reads its
-// receiver by (exactReceiverTrusted), and the
-// declarations being judged further out (judging). A variable declaration, a member's property assignment or a field
-// is added while its value is judged and taken back out after, so a value two paths reach (a diamond) is judged twice
-// and only a true cycle ends as not exact.
+// ExactType contract holds count (held), whether every class is nominal (nominalClasses, trusted under
+// adamic/nominal-class by exactNominalClasses and asked only when a receiver needs it), which a method's declared exact
+// result reads its receiver by (exactReceiverTrusted), and the declarations being judged further out (judging). A
+// variable declaration, a member's property assignment or a field is added while its value is judged and taken back out
+// after, so a value two paths reach (a diamond) is judged twice and only a true cycle ends as not exact.
 type exactReading struct {
 	typeChecker    *checker.Checker
 	held           bool
