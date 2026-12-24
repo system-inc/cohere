@@ -412,29 +412,8 @@ var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 		}
 
 		isPromiseArray := func(node *ast.Node) bool {
-			subjectType := ruleContext.TypeChecker.GetTypeAtLocation(node)
-			for typePart := range type_checking.UnionTypePartsSequence(subjectType) {
-				apparent := checker.CheckerGetApparentType(ruleContext.TypeChecker, typePart)
-
-				if checker.CheckerIsArrayType(ruleContext.TypeChecker, apparent) {
-					arrayType := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, apparent)[0]
-					if isPromiseLike(node, arrayType) {
-						return true
-					}
-				}
-
-				if checker.IsTupleType(apparent) {
-					for _, tupleElementType := range checker.CheckerGetTypeArguments(
-						ruleContext.TypeChecker,
-						apparent,
-					) {
-						if isPromiseLike(node, tupleElementType) {
-							return true
-						}
-					}
-				}
-			}
-			return false
+			return type_checking.ListHolds(ruleContext.TypeChecker, ruleContext.TypeChecker.GetTypeAtLocation(node),
+				func(item *checker.Type) bool { return isPromiseLike(node, item) })
 		}
 
 		isKnownSafePromiseReturn := func(node *ast.Node) bool {

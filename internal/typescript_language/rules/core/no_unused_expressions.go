@@ -3,6 +3,7 @@ package core
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/unread_value"
 )
 
 var messageUnusedExpression = rule.Message{
@@ -80,14 +81,18 @@ type NoUnusedExpressionsOptions struct {
 var NoUnusedExpressions = rule.Rule[NoUnusedExpressionsOptions]{
 	Name: "@typescript-eslint/no-unused-expressions",
 	Run: func(ruleContext rule.Context, options rule.Given[NoUnusedExpressionsOptions]) rule.Listeners {
-		verdict := unusedExpressionVerdict{}
-		if parsed, ok := options.Read(); ok {
-			verdict.options = parsed
+		// Options that weren't given are the zero value, which is upstream's default.
+		settings, _ := options.Read()
+		tolerance := unread_value.Tolerance{
+			ShortCircuit:    settings.AllowShortCircuit,
+			Ternary:         settings.AllowTernary,
+			TaggedTemplates: settings.AllowTaggedTemplates,
+			Jsx:             !settings.EnforceForJsx,
 		}
 
 		return rule.Listeners{
 			ast.KindExpressionStatement: func(node *ast.Node) {
-				if !verdict.isDisallowed(node.Expression()) {
+				if !unread_value.DoesNothing(node.Expression(), tolerance) {
 					return
 				}
 				if isDirectivePrologueStatement(node) {
