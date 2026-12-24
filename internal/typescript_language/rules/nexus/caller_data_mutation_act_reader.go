@@ -25,7 +25,8 @@ type callerDataMutationActs struct {
 //
 //   - a call it can't read: of anything but a function of this file or a computation of the language's own
 //     (rule.IsLanguageLibraryComputation), so of `console.log`, `fetch`, an imported function, a parameter, or a member
-//     reached by brackets. A `new` is read as a call is, of a class of the language's or one written whole in this file.
+//     reached by brackets. A `new` is read as a call is, of a class of the language's or one written whole in this
+//     file.
 //   - a function handed to a call where it can't be read, `lines.sort(compare)` with `compare` a parameter or `any`.
 //   - a write to something the function neither was handed nor made: `this`, a module's variable, what a module's Map
 //     holds, or a parameter whose default is shared.
@@ -44,8 +45,8 @@ type callerDataMutationActReader struct {
 	acts        callerDataMutationActs
 }
 
-// callerDataMutationReadActs reads a function's acts from its parameters and its body, or a class's from what a `new` of
-// it runs: its properties' own values and its constructor.
+// callerDataMutationReadActs reads a function's acts from its parameters and its body, or a class's from what a `new`
+// of it runs: its properties' own values and its constructor.
 func callerDataMutationReadActs(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -198,8 +199,8 @@ func (reader *callerDataMutationActReader) isLanguageCall(callee *ast.Node) bool
 
 // areReadable says whether every function handed to a call of the language's can be read: written there, a function of
 // this file, or another computation of the language's, as in `names.map(String)`. A value whose elements or whose
-// waiting some other code runs, an iterator or a promise-like, is no more readable than a function is, and neither is an
-// `any` where a function goes.
+// waiting some other code runs, an iterator or a promise-like, is no more readable than a function is, and neither is
+// an `any` where a function goes.
 func (reader *callerDataMutationActReader) areReadable(arguments []*ast.Node) bool {
 	typeChecker := reader.ruleContext.TypeChecker
 	for _, written := range arguments {
@@ -370,7 +371,7 @@ func (reader *callerDataMutationActReader) isHostMember(access *ast.Node) bool {
 // How it's written is read first and its type asked last, since a type is worked out over everything before it in the
 // function, and a long function asks about many values.
 //
-// Mutates: seen the recursion keeps what it found of each variable's declaration, so a variable written from itself ends
+// Mutates: seen the recursion keeps what it found of each variable's declaration, so one written from itself ends
 func (reader *callerDataMutationActReader) isHandedOrMade(expression *ast.Node, seen map[*ast.Node]bool) bool {
 	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
 	return reader.isWrittenAsHandedOrMade(value, seen) || reader.isPrimitive(value)
