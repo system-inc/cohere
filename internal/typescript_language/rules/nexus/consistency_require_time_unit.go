@@ -82,6 +82,9 @@ var (
 // function that clears one, or it is typed `ReturnType<typeof setTimeout>`. A name the file also gives a length, `5000`
 // or the wait of a timer, is judged.
 //
+// A name that opens with a share of something is no time, whatever it ends in: percent, percentage, fraction or ratio,
+// with of, within or per straight after it, as `percentWithinTimeout` and `fractionOfTime` open.
+//
 // A number whose unit is declared beside it is left alone (time_unit_beside.go), `interval` in
 // `{ interval: number; intervalUnit: 'day' | 'month' }`: the two are one time together, and a Duration can't hold a
 // month, which is no fixed length.
@@ -99,7 +102,8 @@ var (
 // says its unit in its own name, where it is read, and an alias of number takes seconds as well. A type of a few
 // numbers is reported, `delay: 1 | 2 | 3`, though they may be stars, since `interval: 1 | 7 | 30` is a length of the
 // same type. So is a bare name among a table's widths or a score's weights, `{ price: 0.5, time: 0.3 }`, where nothing
-// says what the number is.
+// says what the number is. A share that doesn't say what it is one of, `percentIdleTime`, is reported too, since
+// `percentRefreshInterval` is a length and opens the same way.
 //
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
@@ -212,13 +216,28 @@ func timeNameWords(name string) ([]string, bool) {
 	return words, false
 }
 
-// timeWordOfWords is the word that says a name of these words is a time. One it opens with decides before one it ends
-// in.
+// timeWordOfWords is the word that says a name of these words is a time, and false for one that names a share. One it
+// opens with decides before one it ends in.
 func timeWordOfWords(words []string) (policy.TimeWord, bool) {
+	if namesShare(words) {
+		return policy.TimeWord{}, false
+	}
 	if entry, found := policy.TimeWords.Opening(words); found {
 		return entry, true
 	}
 	return policy.TimeWords.Ending(words)
+}
+
+// shareWords are the words a name of a share opens with, and shareJoins those that say what it is a share of.
+var (
+	shareWords = map[string]bool{"percent": true, "percentage": true, "fraction": true, "ratio": true}
+	shareJoins = map[string]bool{"of": true, "within": true, "per": true}
+)
+
+// namesShare reports a name that opens with a share of something, `percentWithinTimeout` or `fractionOfTime`, which is
+// no time whatever it ends in. The share word alone doesn't say it, since `percentRefreshInterval` is a length.
+func namesShare(words []string) bool {
+	return len(words) > 1 && shareWords[words[0]] && shareJoins[words[1]]
 }
 
 // timePositionMethods and timePositionProperties are the default library's members that answer a position or a count
