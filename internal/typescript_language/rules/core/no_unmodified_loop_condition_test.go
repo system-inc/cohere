@@ -535,12 +535,10 @@ func TestNoUnmodifiedLoopConditionModifierReachedThroughACall(test *testing.T) {
 func TestNoUnmodifiedLoopConditionSeesAWriterKeptInAConst(test *testing.T) {
 	test.Parallel()
 
-	const (
-		arrow       = "const next = () => { page += 1; }; "
-		declaration = "function next() { page += 1; } "
-		loop        = "while (page < 9) { next(); }"
-		handing     = "while (page < 9) { queue.push(next); }"
-	)
+	const arrow = "const next = () => { page += 1; }; "
+	const declaration = "function next() { page += 1; } "
+	const loop = "while (page < 9) { next(); }"
+	const handing = "while (page < 9) { queue.push(next); }"
 	for _, testCase := range []struct {
 		name   string
 		source string
