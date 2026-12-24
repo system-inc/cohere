@@ -24,7 +24,29 @@ export declare function start(options: { onDone?: () => void }): void;
 export declare const emitter: Emitter;
 export declare const button: Button;
 export declare function createServer(answer: (path: string, reply: (text: string) => void) => void): void;
+// Places that hold a function for whoever reads them, whose type is handed in.
+export interface Ref<T> { current: T }
+export declare function useRef<T>(initial: T): Ref<T>;
+export declare function useState<S>(initial: S | (() => S)): [S, (next: S | ((before: S) => S)) => void];
+export declare class Holder<T> { held: T }
+export declare function accept<T>(runner: { run(): T }): void;
+// Emitters typed by their events. The first two write the listener out, the second as Node does. The others take it.
+export interface Bus<Events> { on<E extends keyof Events>(event: E, listener: (given: Events[E]) => void): void }
+type Listener<Events, E> = E extends keyof Events
+	? (Events[E] extends unknown[] ? (...given: Events[E]) => void : never) : (...given: any[]) => void;
+export declare class EventEmitter<Events> {
+	on<E>(event: E, listener: Listener<Events, E>): this;
+	onAll(...listeners: (() => void)[]): this;
+}
+export interface Hooks<Events> { on<E extends keyof Events>(event: E, listener: Events[E]): void }
+type Chosen<Events, E> = E extends keyof Events ? Events[E] : never;
+export interface Choices<Events> { on<E>(event: E, listener: Chosen<Events, E>): void }
+export declare class Door { get onopen(): (() => void) | null; set onopen(open: (() => void) | null) }
+export interface Options { onDone?: () => void; hooks?: { onOpen(): void } }
+export declare function configure(options: Options): void;
+export declare function Field<Value = string>(given: { onPick?: () => void; value?: Value }): JSX.Element;
 declare global {
+	var onsignal: (() => void) | null;
 	function setInterval(run: () => void, wait?: number): number;
 	namespace JSX {
 		interface Element {}
