@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/jsx"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -198,7 +197,7 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 			if isIntrinsicTagName(tagName) {
 				return
 			}
-			// Asked once for the element, and only where one of its properties has a value to judge.
+			// Asked once for the element, and only where one of its properties writes a value to judge.
 			component, isAsked := "", false
 			for _, property := range attributeNodes(attributes) {
 				propertyName, isPlain := jsx.AttributeName(property)
@@ -206,23 +205,18 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 				if !isPlain || !isThemeProperty {
 					continue
 				}
-				// A string literal only. `variant={expression}` cannot be checked without evaluating
-				// it, and guessing is how a boundary rule starts reporting on correct code.
-				written := property.AsJsxAttribute().Initializer
-				if written == nil || written.Kind != ast.KindStringLiteral {
-					continue
-				}
-				if !isAsked {
-					component, isAsked = themedComponentNamedBy(themes.ties, ruleContext.TypeChecker, tagName), true
-				}
-				allowed := themes.names[component][suffix]
-				// Decoded as ESLint's parser decodes it, which is the value the ESLint twin reads.
-				value := text.UnescapeStringLiteralText(written.Text())
-				if len(allowed) == 0 || slices.Contains(allowed, value) {
-					continue
-				}
-				ruleContext.ReportNode(written,
-					messageForbiddenThemeValue(ast.EntityNameToString(tagName, nil), propertyName, value, allowed))
+				eachWrittenValue(property.AsJsxAttribute().Initializer, func(written *ast.Node, value string) {
+					if !isAsked {
+						component = themedComponentNamedBy(themes.ties, ruleContext.TypeChecker, tagName)
+						isAsked = true
+					}
+					allowed := themes.names[component][suffix]
+					if len(allowed) == 0 || slices.Contains(allowed, value) {
+						return
+					}
+					ruleContext.ReportNode(written,
+						messageForbiddenThemeValue(ast.EntityNameToString(tagName, nil), propertyName, value, allowed))
+				})
 			}
 		}
 		// Two kinds of element carry attributes, and `<Button variant="X" />`, the self-closing one, is what most are

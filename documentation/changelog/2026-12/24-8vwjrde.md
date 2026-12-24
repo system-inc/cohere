@@ -18,3 +18,6 @@ a package's, handed in as a property or `Day as Button` was reported for a value
 And `Button as BaseButton` and `<Buttons.Button>` are held to Button's names. A component is a theme's when it has the
 theme's name and its file imports the theme. If no component does, the run says so on every file, and `--coverage` names
 a theme whose names no component takes.
+
+A value written in braces is judged too: a string, a template with no hole, both arms of a condition and both sides of
+`||` and `??`, through parentheses, `as` and `satisfies`. The finding is at the string that's wrong.
