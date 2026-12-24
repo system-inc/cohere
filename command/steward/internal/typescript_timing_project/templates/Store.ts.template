@@ -1,0 +1,79 @@
+export type <%.Name%>StoreProblemType = <%.Name%>ProblemType | 'Missing';
+
+export type <%.Name%>StoreOutcomeType = OutcomeType<<%.Name%>Interface, <%.Name%>StoreProblemType>;
+
+// Keeps the <%.Phrase%>s, and refuses a change that would leave one invalid
+export class <%.Name%>Store extends CollectionStore<<%.Name%>Interface> {
+    readonly #changes: <%.Name%>ChangeType[] = [];
+<%- if .Every 3 0%>
+    readonly #limit: number;
+
+    constructor(limit: number) {
+        super();
+        this.#limit = limit;
+    }
+
+    get isFull(): boolean {
+        return this.size >= this.#limit;
+    }
+<%- end%>
+
+    get changeCount(): number {
+        return this.#changes.length;
+    }
+
+    change(identifier: string, change: <%.Name%>ChangeType): <%.Name%>StoreOutcomeType {
+        const current = this.find(identifier);
+        if(current === undefined) {
+            return failWith('Missing', `No <%.Phrase%> is named ${identifier}.`);
+        }
+        const validated = validate<%.Name%>(apply<%.Name%>Change(current, change));
+        if(validated.outcome === 'Success') {
+            this.#changes.push(change);
+            this.put(validated.value);
+        }
+        return validated;
+    }
+
+    advance(identifier: string): <%.Name%>StoreOutcomeType {
+        const current = this.find(identifier);
+        if(current === undefined) {
+            return failWith('Missing', `No <%.Phrase%> is named ${identifier}.`);
+        }
+        const status = next<%.Name%>Status(current.status);
+        return status === null ? succeedWith(current) : this.change(identifier, { kind: 'Moved', status });
+    }
+
+    withStatus(status: <%.Name%>StatusType): readonly <%.Name%>Interface[] {
+        return this.list().filter(function(<%.Variable%>) {
+            return <%.Variable%>.status === status;
+        });
+    }
+<%- if .Every 2 1%>
+
+    // The changes of one kind, oldest first
+    changesOf(kind: <%.Name%>ChangeType['kind']): readonly <%.Name%>ChangeType[] {
+        const changes: <%.Name%>ChangeType[] = [];
+        for(const change of this.#changes) {
+            if(change.kind === kind) {
+                changes.push(change);
+            }
+        }
+        return changes;
+    }
+<%- end%>
+<%- if .Every 4 2%>
+
+    renameEvery(rename: (title: string) => string): number {
+        let renamedCount = 0;
+        for(const <%.Variable%> of this.list()) {
+            const title = rename(<%.Variable%>.title);
+            if(title !== <%.Variable%>.title) {
+                const renamed = this.change(<%.Variable%>.identifier, { kind: 'Renamed', title });
+                renamedCount += renamed.outcome === 'Success' ? 1 : 0;
+            }
+        }
+        return renamedCount;
+    }
+<%- end%>
+}

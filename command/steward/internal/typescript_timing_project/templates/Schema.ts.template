@@ -1,0 +1,82 @@
+// Reads a value no type vouches for, a file's or a server's, into one a type does.
+
+export type SchemaOutcomeType<Value> = OutcomeType<Value, 'Unreadable'>;
+
+export interface SchemaInterface<Value> {
+    readonly read: (input: unknown, path: string) => SchemaOutcomeType<Value>;
+}
+
+export type SchemaValueType<Schema> = Schema extends SchemaInterface<infer Value> ? Value : never;
+
+export type SchemaShapeType = Readonly<Record<string, SchemaInterface<unknown>>>;
+
+export type SchemaShapeValueType<Shape extends SchemaShapeType> = {
+    readonly [Key in keyof Shape]: SchemaValueType<Shape[Key]>;
+};
+
+function refuseInput(path: string, wanted: string): FailureInterface<'Unreadable'> {
+    return failWith('Unreadable', `${path} is not ${wanted}.`);
+}
+
+export const TextSchema: SchemaInterface<string> = {
+    read: function(input, path) {
+        return typeof input === 'string' ? succeedWith(input) : refuseInput(path, 'a text');
+    },
+};
+
+export const FlagSchema: SchemaInterface<boolean> = {
+    read: function(input, path) {
+        return typeof input === 'boolean' ? succeedWith(input) : refuseInput(path, 'true or false');
+    },
+};
+
+export function numberSchema(minimum: number, maximum: number): SchemaInterface<number> {
+    return {
+        read: function(input, path) {
+            if(typeof input !== 'number' || input < minimum || input > maximum) {
+                return refuseInput(path, `a number from ${minimum} to ${maximum}`);
+            }
+            return succeedWith(input);
+        },
+    };
+}
+
+export function choiceSchema<Choice extends string>(choices: readonly Choice[]): SchemaInterface<Choice> {
+    return {
+        read: function(input, path) {
+            const choice = choices.find((each) => each === input);
+            return choice === undefined ? refuseInput(path, `one of ${choices.join(', ')}`) : succeedWith(choice);
+        },
+    };
+}
+
+export function nullableSchema<Value>(schema: SchemaInterface<Value>): SchemaInterface<Value | null> {
+    return {
+        read: function(input, path) {
+            return input === null ? succeedWith(null) : schema.read(input, path);
+        },
+    };
+}
+
+export function objectSchema<Shape extends SchemaShapeType>(
+    shape: Shape,
+): SchemaInterface<SchemaShapeValueType<Shape>> {
+    return {
+        read: function(input, path) {
+            if(typeof input !== 'object' || input === null) {
+                return refuseInput(path, 'an object');
+            }
+            const given = new Map<string, unknown>(Object.entries(input));
+            const values: Record<string, unknown> = {};
+            for(const [key, schema] of Object.entries(shape)) {
+                const read = schema.read(given.get(key), `${path}.${key}`);
+                if(read.outcome === 'Failure') {
+                    return read;
+                }
+                values[key] = read.value;
+            }
+            // cohere-disable-next-line adamic/no-unchecked-cast -- the loop above read each key by the key's own schema
+            return succeedWith(values as SchemaShapeValueType<Shape>);
+        },
+    };
+}

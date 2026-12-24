@@ -1,0 +1,67 @@
+<%- $module := .%>
+// Component - <%.Name%>Page
+export interface <%.Name%>PageProperties {
+    className?: string;
+    labels: LabelsInterface;
+    store: <%.Name%>Store;
+}
+export function <%.Name%>Page(properties: <%.Name%>PageProperties) {
+    const <%.Variable%>s = use<%.Name%>s(properties.store);
+    const sorts: readonly <%.Name%>SortType[] = ['Title'<%range .Numbers%>, '<%.Title%>'<%end%>];
+
+    return (
+        <main className={mergeClassNames('mx-auto max-w-4xl p-<%.Gap%>', properties.className)}>
+            <h1 className="text-2xl font-semibold">{properties.labels.heading}</h1>
+            <p className="mt-1 text-sm">{describe<%.Name%>Summary(<%.Variable%>s.summary)}</p>
+            <div className="mt-4 flex gap-2">
+                {sorts.map(function(sort) {
+                    return (
+                        <button
+                            key={sort}
+                            type="button"
+                            className={mergeClassNames(
+                                'rounded-sm px-2',
+                                sort === <%.Variable%>s.sort ? 'font-bold' : undefined,
+                            )}
+                            onClick={function() {
+                                <%.Variable%>s.sortBy(sort);
+                            }}
+                        >
+                            {sort}
+                        </button>
+                    );
+                })}
+            </div>
+            <ul className="mt-4 grid gap-<%.Gap%>">
+                {<%.Variable%>s.<%.Variable%>s.map(function(<%.Variable%>) {
+                    return (
+                        <li key={<%.Variable%>.identifier}>
+                            <<%.Name%>Card
+                                <%.Variable%>={<%.Variable%>}
+                                labels={properties.labels}
+                                onAdvance={<%.Variable%>s.advance}
+                            />
+<%- range .Parents%>
+                            {<%$module.Variable%>.<%.Variable%> !== null && (
+                                <<%.Name%>Card
+                                    className="ml-6"
+                                    <%.Variable%>={<%$module.Variable%>.<%.Variable%>}
+                                    labels={properties.labels}
+                                />
+                            )}
+<%- end%>
+                        </li>
+                    );
+                })}
+            </ul>
+            {<%.Variable%>s.problem !== null && <p role="alert">{<%.Variable%>s.problem}</p>}
+            <<%.Name%>Form
+                className="mt-6"
+                labels={properties.labels}
+                onCreate={function(<%.Variable%>) {
+                    properties.store.put(<%.Variable%>);
+                }}
+            />
+        </main>
+    );
+}

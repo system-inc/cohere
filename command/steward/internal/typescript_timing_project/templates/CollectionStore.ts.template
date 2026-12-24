@@ -1,0 +1,51 @@
+export type CollectionListenerType = () => void;
+
+// Keeps entities by their identifier and says when they change
+export class CollectionStore<Entity extends EntityInterface> {
+    readonly #entities = new Map<string, Entity>();
+    readonly #listeners = new Set<CollectionListenerType>();
+    #snapshot: readonly Entity[] = [];
+
+    get size(): number {
+        return this.#entities.size;
+    }
+
+    find(identifier: string): Entity | undefined {
+        return this.#entities.get(identifier);
+    }
+
+    // The same array until something changes, so a reader can compare two by identity
+    list(): readonly Entity[] {
+        return this.#snapshot;
+    }
+
+    put(entity: Entity): void {
+        this.#entities.set(entity.identifier, entity);
+        this.#publish();
+    }
+
+    remove(identifier: string): OutcomeType<Entity, 'Missing'> {
+        const entity = this.#entities.get(identifier);
+        if(entity === undefined) {
+            return failWith('Missing', `Nothing here is named ${identifier}.`);
+        }
+        this.#entities.delete(identifier);
+        this.#publish();
+        return succeedWith(entity);
+    }
+
+    // Returns the function that stops the listening
+    subscribe(listener: CollectionListenerType): () => void {
+        this.#listeners.add(listener);
+        return () => {
+            this.#listeners.delete(listener);
+        };
+    }
+
+    #publish(): void {
+        this.#snapshot = [...this.#entities.values()];
+        for(const listener of this.#listeners) {
+            listener();
+        }
+    }
+}

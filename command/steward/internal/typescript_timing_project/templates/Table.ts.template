@@ -1,0 +1,26 @@
+// Lays rows out as lines of text, each column as wide as its widest cell.
+
+export type ColumnAlignmentType = 'Start' | 'End';
+
+export interface ColumnInterface<Row> {
+    readonly heading: string;
+    readonly alignment: ColumnAlignmentType;
+    readonly textOf: (row: Row) => string;
+}
+
+export function tabulateRows<Row>(rows: readonly Row[], columns: readonly ColumnInterface<Row>[]): readonly string[] {
+    const cells = rows.map((row) => columns.map((column) => column.textOf(row)));
+    const widths = columns.map(function(column, position) {
+        return cells.reduce((width, line) => Math.max(width, line[position]?.length ?? 0), column.heading.length);
+    });
+
+    function lineOf(texts: readonly string[]): string {
+        const padded = texts.map(function(text, position) {
+            const width = widths[position] ?? 0;
+            return columns[position]?.alignment === 'End' ? text.padStart(width) : text.padEnd(width);
+        });
+        return padded.join('  ').trimEnd();
+    }
+
+    return [lineOf(columns.map((column) => column.heading)), ...cells.map(lineOf)];
+}

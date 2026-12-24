@@ -1,0 +1,51 @@
+<%- $module := .%>
+export interface Use<%.Name%>sInterface {
+    readonly <%.Variable%>s: readonly <%.Name%>Interface[];
+    readonly summary: <%.Name%>SummaryInterface;
+    readonly sort: <%.Name%>SortType;
+    readonly sortBy: (sort: <%.Name%>SortType) => void;
+    readonly advance: (identifier: string) => void;
+    readonly problem: string | null;
+}
+
+// Hook - use<%.Name%>s
+// The store's <%.Phrase%>s, sorted, and what a page does to them
+export function use<%.Name%>s(store: <%.Name%>Store): Use<%.Name%>sInterface {
+    const [sort, setSort] = React.useState<<%.Name%>SortType>('<%if .Every 2 0%>Title<%else%><%(index .Numbers 0).Title%><%end%>');
+    const [problem, setProblem] = React.useState<string | null>(null);
+
+    const kept<%.Name%>s = React.useSyncExternalStore(
+        function(onChange) {
+            return store.subscribe(onChange);
+        },
+        function() {
+            return store.list();
+        },
+    );
+<%- if .Every 3 1%>
+
+    // Effect to clear the problem once the <%.Phrase%>s it was about have changed
+    React.useEffect(
+        function() {
+            return store.subscribe(function() {
+                setProblem(null);
+            });
+        },
+        [store],
+    );
+<%- end%>
+
+    function advance(identifier: string): void {
+        const advanced = store.advance(identifier);
+        setProblem(advanced.outcome === 'Failure' ? advanced.message : null);
+    }
+
+    return {
+        <%.Variable%>s: sort<%.Name%>s(kept<%.Name%>s, sort, '<%if .Every 4 3%>Descending<%else%>Ascending<%end%>'),
+        summary: summarize<%.Name%>s(kept<%.Name%>s),
+        sort,
+        sortBy: setSort,
+        advance,
+        problem,
+    };
+}

@@ -1,0 +1,80 @@
+// Where the <%.Phrase%>s come from and are saved to
+export interface <%.Name%>SourceInterface {
+    readonly read: (identifier: string) => Promise<<%.Name%>Interface | null>;
+    readonly write: (<%.Variable%>: <%.Name%>Interface) => Promise<void>;
+<%- if .Every 2 0%>
+    readonly identifiers: () => AsyncIterable<string>;
+<%- end%>
+}
+
+export interface <%.Name%>ServiceOptions {
+    readonly attempts: number;
+    readonly batchSize: number;
+}
+
+// Loads and saves the <%.Phrase%>s of one store
+export class <%.Name%>Service {
+    readonly #source: <%.Name%>SourceInterface;
+    readonly #store: <%.Name%>Store;
+    readonly #options: <%.Name%>ServiceOptions;
+
+    constructor(source: <%.Name%>SourceInterface, store: <%.Name%>Store, options: <%.Name%>ServiceOptions) {
+        this.#source = source;
+        this.#store = store;
+        this.#options = options;
+    }
+
+    async load(identifier: string): Promise<<%.Name%>StoreOutcomeType> {
+        for(let attempt = 1; attempt <= this.#options.attempts; attempt += 1) {
+            const <%.Variable%> = await this.#source.read(identifier);
+            if(<%.Variable%> !== null) {
+                const validated = validate<%.Name%>(<%.Variable%>);
+                if(validated.outcome === 'Success') {
+                    this.#store.put(validated.value);
+                }
+                return validated;
+            }
+        }
+        return failWith('Missing', `No <%.Phrase%> is named ${identifier}, asked ${this.#options.attempts} times.`);
+    }
+
+    async loadMany(identifiers: readonly string[]): Promise<readonly <%.Name%>StoreOutcomeType[]> {
+        const outcomes: <%.Name%>StoreOutcomeType[] = [];
+        for(let start = 0; start < identifiers.length; start += this.#options.batchSize) {
+            const batch = identifiers.slice(start, start + this.#options.batchSize);
+            const loaded = await Promise.all(batch.map((identifier) => this.load(identifier)));
+            outcomes.push(...loaded);
+        }
+        return outcomes;
+    }
+<%- if .Every 2 0%>
+
+    async loadEvery(): Promise<number> {
+        let loadedCount = 0;
+        for await(const identifier of this.#source.identifiers()) {
+            const loaded = await this.load(identifier);
+            loadedCount += loaded.outcome === 'Success' ? 1 : 0;
+        }
+        return loadedCount;
+    }
+<%- end%>
+
+    async save(identifier: string): Promise<<%.Name%>StoreOutcomeType> {
+        const <%.Variable%> = this.#store.find(identifier);
+        if(<%.Variable%> === undefined) {
+            return failWith('Missing', `No <%.Phrase%> is named ${identifier}.`);
+        }
+        await this.#source.write(<%.Variable%>);
+        return succeedWith(<%.Variable%>);
+    }
+<%- if .Every 3 2%>
+
+    async saveChanged(revisions: ReadonlyMap<string, number>): Promise<readonly string[]> {
+        const changed = this.#store.list().filter(function(<%.Variable%>) {
+            return revisions.get(<%.Variable%>.identifier) !== <%.Variable%>.revision;
+        });
+        await Promise.all(changed.map((<%.Variable%>) => this.#source.write(<%.Variable%>)));
+        return changed.map((<%.Variable%>) => <%.Variable%>.identifier);
+    }
+<%- end%>
+}
