@@ -821,6 +821,16 @@ const element = <Component onEvent="hello" />;
 		rule_testing.ExpectClean(test, result)
 	})
 
+	test.Run("an attribute with nothing in its braces is silent rather than fatal", func(test *testing.T) {
+		test.Parallel()
+		result := rule_testing.RunTyped(test, NoMisusedPromises, noMisusedPromisesTsxFile, `
+type Props = { onEvent: () => void };
+declare function Component(props: Props): null;
+const element = <Component onEvent={} />;
+`)
+		rule_testing.ExpectClean(test, result)
+	})
+
 	test.Run("a shorthand attribute with no initializer at all is silent rather than fatal", func(test *testing.T) {
 		test.Parallel()
 		result := rule_testing.RunTyped(test, NoMisusedPromises, noMisusedPromisesTsxFile, `
