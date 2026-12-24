@@ -24,6 +24,20 @@ export default { Greeting: 'Memo' };
 -- before/source/translations/fr.ts --
 export default { Greeting: 'Message' };
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- after/source/translations/en.ts --
 export default { Greeting: 'Message' };

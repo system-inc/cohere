@@ -25,6 +25,20 @@ export const emailAddressFrom = (text: string) => text as unknown as EmailAddres
 -- before/source/Other.ts --
 export type OtherType = { readonly name: string };
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- after/source/Other.ts --
 export type OtherType = { readonly __emailAddress: undefined };

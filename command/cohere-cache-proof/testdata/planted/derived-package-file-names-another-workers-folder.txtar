@@ -28,7 +28,22 @@ import { ApiWorker } from '@project/workers/api/ApiWorker';
 
 export const worker = new ApiWorker();
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve","paths":{"@base/*":["./libraries/base/*"],"@project/*":["./*"]}},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve",
+        "paths": { "@base/*": ["./libraries/base/*"], "@project/*": ["./*"] }
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- before/workers/api/ApiWorker.ts --
 export class ApiWorker {}
 -- after/package.json --

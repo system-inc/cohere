@@ -108,6 +108,23 @@ func TestARunIsReplayedWholeByItsProjects(test *testing.T) {
 	}
 }
 
+// TestAProjectReplayedWholeHeldItsTypes: a project answered whole beside another that wasn't counts each of its files'
+// types as held, though its summary names none, and one answered in part counts what it says.
+func TestAProjectReplayedWholeHeldItsTypes(test *testing.T) {
+	test.Parallel()
+	const whole = `{"kind":"summary","language":"TypeScript","filesInScope":2,"cache":{"replayed":true}}`
+	const part = `{"kind":"summary","language":"TypeScript","filesInScope":10,"cache":{"typesReplayed":9}}`
+	for output, want := range map[string]int{part: 9, whole: 2, whole + "\n" + part: 11} {
+		read, readError := readAnswer(".", 0, []byte(output), nil)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if read.account.TypesReplayed != want {
+			test.Errorf("%d files' types were held, want %d, of:\n%s", read.account.TypesReplayed, want, output)
+		}
+	}
+}
+
 // TestARunAnswersForAsManyFiles: a cached run shares its files out between checked and cached otherwise than a cold
 // one, and answers for as many. Fewer is said, though filesInScope is the same.
 func TestARunAnswersForAsManyFiles(test *testing.T) {

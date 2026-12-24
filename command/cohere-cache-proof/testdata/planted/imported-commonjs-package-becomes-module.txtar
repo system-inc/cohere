@@ -10,6 +10,15 @@ export default { value: 1 };
 -- before/package.json --
 {"type":"module"}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16"
+    },
+    "include": ["*.ts"]
+}
 -- after/inner/package.json --
 {"type":"module"}
