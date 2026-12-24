@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -28,6 +27,7 @@ type NoGlobalAssignOptions struct {
 //	valid:   function f(Object) { Object = 1; }
 //	valid:   Object.x = 1;
 //	valid:   foo(Object);
+//	valid:   onload = start;                 a browser's page may set it
 //	invalid: String = 'hello world';
 //	invalid: String++;
 //	invalid: ({Object = 0, String = 0} = {});
@@ -54,7 +54,10 @@ type NoGlobalAssignOptions struct {
 // The predicate is which file declares the name. `Object`, `String`, `Math`, `JSON`, `Promise`,
 // `NaN` and the rest are declared in the TypeScript standard library, which is a declaration file;
 // anything bound in source is a shadow, whatever its kind. That is one test rather than one arm per
-// shadow shape, and it is `resolvesToAGlobal`, already shipped for `no-new-native-nonconstructor`.
+// shadow shape.
+//
+// Some globals are there to be set, `onload` for one, and the program's types say which
+// (isSettableGlobal).
 //
 // # Upstream's corpus cannot see the bug this guards against
 //
@@ -69,8 +72,9 @@ type NoGlobalAssignOptions struct {
 // # What this port does not carry, and why
 //
 // Upstream answers "is this a read-only global" from a vendored `javascript_globals` table selected
-// by an `env` config (`browser`, `node`) and overridden by a user `globals` map. Neither table nor
-// either config surface exists in this tree. Five of upstream's sixteen cases turn on nothing else,
+// by an `env` config (`browser`, `node`) and overridden by a user `globals` map. Neither config surface
+// exists in this tree: the libraries a project's tsconfig names say which globals it has, so `top = 0;`
+// reports in a project with the DOM library. Five of upstream's sixteen cases turn on nothing else,
 // and three of those five share their source text with a case on the other side, separated only by
 // the lint configuration:
 //
@@ -78,11 +82,12 @@ type NoGlobalAssignOptions struct {
 //	require = 0;     clean with no env, reported under `env: {node: true}`
 //	a = 1            clean under `globals: {a: true}`, reported under `globals: {a: false}`
 //
-// There is no information in the file that separates them, so this port reports on none of them: a
-// name it cannot prove is a read-only global is left alone. That direction costs coverage rather
-// than false positives, which is the right way to be short. `TestNoGlobalAssignBoundary` pins it so
-// the gap stays a decision rather than becoming a drift, and the standard library covers everything
-// upstream's always-on `GLOBALS_BUILTIN` table covers.
+// There is no information in the file that separates them, so without a library that declares the
+// name this port reports on none of them: a name it cannot prove is a read-only global is left
+// alone. That direction costs coverage rather than false positives, which is the right way to be
+// short. `TestNoGlobalAssignBoundary` pins it so the gap stays a decision rather than becoming a
+// drift, and the standard library covers everything upstream's always-on `GLOBALS_BUILTIN` table
+// covers.
 //
 // # Why the checker is not sufficient on its own
 //
@@ -136,12 +141,9 @@ var NoGlobalAssign = rule.Rule[NoGlobalAssignOptions]{
 				if exempt[node.Text()] {
 					return
 				}
-				// The structural half first, because it is far cheaper than a checker call and this
-				// listener sees every identifier in the file. Most of them are reads.
-				if !reference.WritesToBinding(node) {
-					return
-				}
-				if !resolvesToAGlobalThroughShorthand(ruleContext, node) {
+				// It asks its structural half first, which is far cheaper than a checker call, since this
+				// listener sees every identifier in the file and most of them are reads.
+				if !writesToReadonlyGlobal(ruleContext, node) {
 					return
 				}
 
@@ -157,29 +159,4 @@ var NoGlobalAssign = rule.Rule[NoGlobalAssignOptions]{
 			},
 		}
 	},
-}
-
-// resolvesToAGlobalThroughShorthand asks `resolvesToAGlobal` about the binding a write actually
-// targets.
-//
-// The two differ on exactly one shape. A shorthand property in a destructuring target
-// (`({Object} = {})`) resolves through `GetSymbolAtLocation` to the property rather than to the
-// value being written, and the property is declared in source, so the plain accessor answers "not a
-// global" for a case upstream reports. TypeScript has a separate accessor for the value side and
-// reaching for it is the difference between carrying upstream's two-diagnostic case and silently
-// dropping it.
-//
-// Delegating the file test rather than restating it keeps one answer to "is this a global" in the
-// package. `no-class-assign` reaches the same accessor for the same shape against a different
-// anchor.
-func resolvesToAGlobalThroughShorthand(ruleContext rule.Context, identifier *ast.Node) bool {
-	if identifier.Parent == nil || identifier.Parent.Kind != ast.KindShorthandPropertyAssignment {
-		return resolvesToAGlobal(ruleContext, identifier)
-	}
-	symbol := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(identifier.Parent)
-	if symbol == nil || len(symbol.Declarations()) == 0 {
-		return false
-	}
-	declaringFile := ast.GetSourceFileOfNode(symbol.Declarations()[0])
-	return declaringFile != nil && declaringFile.IsDeclarationFile
 }

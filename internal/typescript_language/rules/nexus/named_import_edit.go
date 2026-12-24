@@ -38,7 +38,8 @@ import (
 // False when the file is a script, whose top-level names are global: an import would make it a module and change
 // what each of them means.
 //
-// A rule with several findings in one file hands each finding this edit, merged with its replacement into one fix
+// A rule with several findings in one file hands each finding this edit. In a suggestion it stays an edit of its own,
+// the same one in each, so whoever takes several makes it once. In a fix it is merged with the finding's replacement
 // (Context.MergeFixes), so a finding's call never lands without the import it needs, whatever else the fix pass
 // refuses: two edits proposed apart are judged apart, and an import refused beside a call that landed leaves a call
 // to a name nothing imports. The fixes of one file then overlap at the import and the fix pass applies the first. The

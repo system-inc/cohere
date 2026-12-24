@@ -77,7 +77,8 @@ func capabilityReplacementCases() []capabilityReplacementCase {
 }
 
 // TestACapabilityRewriteIsAFixOnlyWhereTheTypeStays: each rule's rewrite is a fix where the member it calls answers the
-// type the reach had, and a suggestion that names both types where it doesn't, `any` held inside the type among them,
+// type the reach had, and a suggestion that quotes the code its last edit writes and names both types where it
+// doesn't, `any` held inside the type among them,
 // and then the fix pass leaves the file alone. A call written as a statement is judged by its type too, since one that
 // answers a promise would no longer be waited for, while an assignment's value has no counterpart to compare.
 func TestACapabilityRewriteIsAFixOnlyWhereTheTypeStays(test *testing.T) {
@@ -107,6 +108,10 @@ func TestACapabilityRewriteIsAFixOnlyWhereTheTypeStays(test *testing.T) {
 				test.Fatalf("want a suggestion alone, got %+v", finding)
 			}
 			says := finding.Suggestions[0].Message
+			quoted, _, _ := strings.Cut(strings.TrimPrefix(says.Description, "Write `"), "` here. ")
+			if edits := finding.Suggestions[0].Fixes; edits[len(edits)-1].Text != quoted {
+				test.Fatalf("the suggestion says it writes %q, and writes %q", quoted, edits[len(edits)-1].Text)
+			}
 			becomes, was, _ := strings.Cut(says.Description, " where it was ")
 			if says.Id != "typeChange" || !strings.Contains(becomes, replacementCase.after) ||
 				!strings.Contains(was, replacementCase.before) {

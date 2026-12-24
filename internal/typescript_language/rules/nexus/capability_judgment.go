@@ -180,16 +180,16 @@ func (judgment *capabilityJudgment) report(node *ast.Node, finding capabilityFin
 		judgment.ruleContext.ReportNode(node, message)
 		return
 	}
-	fix, fixable := judgment.fix(finding.replaced, finding.replacement)
-	if !fixable {
+	edits, isWritable := judgment.edits(finding.replaced, finding.replacement)
+	if !isWritable {
 		judgment.ruleContext.ReportNode(node, message)
 		return
 	}
 	if isAssignmentStatement(node) {
-		judgment.ruleContext.ReportNodeWithFixes(node, message, fix)
+		reportJoinedFix(judgment.ruleContext, node, message, edits)
 		return
 	}
-	reportReplacement(judgment.ruleContext, judgment.program, node, message, fix, judgment.name+"."+finding.called,
+	reportReplacement(judgment.ruleContext, judgment.program, node, message, edits, finding.replacement,
 		memberReturnTypes(judgment.ruleContext.TypeChecker, judgment.capabilityType, finding.called), finding.texts)
 }
 
@@ -264,59 +264,60 @@ func exportTypeWithEveryMember(typeChecker *checker.Checker, exported *ast.Symbo
 // TypeScript's. Its author chose CommonJS by the name, and a `.cjs` file fails to load with an ES `import` in it.
 var commonJsExtensions = []string{tspath.ExtensionCjs, tspath.ExtensionCts}
 
-// fix is node rewritten as replacement, a call through the capability's name, joined with the import that name needs,
-// and false where the rule offers none, each such reason counted under a note.
+// edits are the ones that rewrite node as replacement, a call through the capability's name, and bring in the import
+// that name needs, each no wider than what it changes, and false where the rule offers none, each such reason counted
+// under a note. A rule that offers them as a fix joins them first (reportJoinedFix).
 //
 // A fix that needs the import is never offered in a file whose extension makes it CommonJS (commonJsExtensions), so
 // a fixed `.cjs` file is never handed an `import` it can't load. It is told by the file's name alone, which the
 // findings cache keys on. A `.js` or `.ts` file its package.json makes CommonJS keeps its fix: that answer comes from
 // a file outside this one, which no read the rule declares covers.
-func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rule.Fix, bool) {
+func (judgment *capabilityJudgment) edits(node *ast.Node, replacement string) ([]rule.Fix, bool) {
 	ruleContext := judgment.ruleContext
 	fileName := ruleContext.SourceFile.FileName().AsString()
 	if mapped_module.IsFile(judgment.modulePaths, judgment.caseSensitive, fileName) {
 		ruleContext.Note("no fix: the capability's own module")
-		return rule.Fix{}, false
+		return nil, false
 	}
 	if node.Kind == ast.KindCallExpression && node.AsCallExpression().Arguments != nil &&
 		len(node.AsCallExpression().Arguments.Nodes) > 0 {
 		ruleContext.Note("no fix: a read given arguments")
-		return rule.Fix{}, false
+		return nil, false
 	}
 	readRange := rule.TokenRange(ruleContext.SourceFile, node)
 	for _, comment := range comments.ForFile(ruleContext) {
 		if comment.Range.Pos() >= readRange.Pos() && comment.Range.End() <= readRange.End() {
 			ruleContext.Note("no fix: a comment inside the read")
-			return rule.Fix{}, false
+			return nil, false
 		}
 	}
 	replaced := ruleContext.ReplaceNode(node, replacement)
 	inScope, usable, typeOnly := judgment.capabilityNameAt(node)
 	if !usable {
 		ruleContext.Note("no fix: " + judgment.name + " names something else here")
-		return rule.Fix{}, false
+		return nil, false
 	}
 	if inScope {
-		return replaced, true
+		return []rule.Fix{replaced}, true
 	}
 	if tspath.FileExtensionIsOneOf(fileName, commonJsExtensions) {
 		ruleContext.Note("no fix: a CommonJS file by its extension")
-		return rule.Fix{}, false
+		return nil, false
 	}
 	if typeOnly != nil {
 		valueEdit, madeValue := typeOnlyImportMadeValue(ruleContext, typeOnly, judgment.module, judgment.name)
 		if !madeValue {
 			ruleContext.Note("no fix: " + judgment.name + " is imported type-only where the fix can't make it a value")
-			return rule.Fix{}, false
+			return nil, false
 		}
-		return ruleContext.MergeFixes([]rule.Fix{valueEdit, replaced})
+		return []rule.Fix{valueEdit, replaced}, true
 	}
 	importEdit, writable := namedImportEdit(ruleContext, judgment.module, judgment.name)
 	if !writable {
 		ruleContext.Note("no fix: a script, which an import would make a module")
-		return rule.Fix{}, false
+		return nil, false
 	}
-	return ruleContext.MergeFixes([]rule.Fix{importEdit, replaced})
+	return []rule.Fix{importEdit, replaced}, true
 }
 
 // capabilityNameAt says what the capability's name means at a node: in scope already when it resolves, through any

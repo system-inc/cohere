@@ -342,3 +342,178 @@ func TestConsistencyNoDurationAtNameNamesOnlyWhatTheProgramHas(test *testing.T) 
 		})
 	}
 }
+
+// durationFieldSchemas are nexus's schemas of a duration and an instant, each holding the class code does.
+const durationFieldSchemas = `import { BaseSchema } from '@nexus/source/schema/BooleanSchema';
+import { Duration } from '@nexus/source/time/Duration';
+import { Instant } from '@nexus/source/time/Instant';
+export declare class DurationSchema<Admitted extends null | undefined = never>
+    extends BaseSchema<Duration | Admitted, DurationSchema<Admitted>> {
+    readonly decode: (value: unknown) => Duration | Admitted;
+    readonly getDefault: () => Duration | Admitted | undefined;
+    readonly optional: () => DurationSchema<Admitted | undefined>;
+    protected make(): DurationSchema<Admitted>;
+    nullable(): DurationSchema<Admitted | null>;
+    fromSeconds(): DurationSchema<Admitted>;
+}
+export declare class InstantSchema extends BaseSchema<Instant, InstantSchema> {
+    readonly decode: (value: unknown) => Instant;
+    readonly getDefault: () => Instant | undefined;
+    readonly optional: () => InstantSchema;
+    protected make(): InstantSchema;
+}
+`
+
+// durationFieldFixture is fieldNameFixture with nexus's time classes, their schemas and builders, and a Fields object
+// of another file that holds durations.
+func durationFieldFixture(source string) map[string]string {
+	files := fieldNameFixture("import { Duration } from '@nexus/source/time/Duration';\n" + source)
+	maps.Copy(files, timeClassShapes()[1].files)
+	files["libraries/nexus/source/schema/DurationSchema.ts"] = durationFieldSchemas
+	files[instructionBuildersFile] = strings.NewReplacer(
+		"import { InstantSchema, NumberSchema,",
+		"import { DurationSchema, InstantSchema } from '@nexus/source/schema/DurationSchema';\nimport { NumberSchema,",
+		"export declare function instant(): InstantSchema;",
+		"export declare function instant(): InstantSchema;\nexport declare function duration(): DurationSchema;",
+	).Replace(files[instructionBuildersFile])
+	files["SpanFields.ts"] = `import * as Schema from '@nexus/source/schema/Schema';
+export const SpanFields = { timeout: Schema.duration(), age: Schema.duration() };
+export const spanSchema = Schema.duration();
+`
+	return files
+}
+
+// runDurationFieldCases runs each row as its own parallel subtest.
+func runDurationFieldCases(test *testing.T, cases []durationAtNameCase) {
+	test.Helper()
+	for _, row := range cases {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			expectDurationAtNames(test, durationFieldFixture(row.source), "subject.ts", row.want)
+		})
+	}
+}
+
+// A schema's field that holds a Duration is judged as the member it declares is, wherever its object is written and
+// whatever modifiers follow it.
+func TestConsistencyNoDurationAtNameReadsASchemasField(test *testing.T) {
+	test.Parallel()
+	runDurationFieldCases(test, []durationAtNameCase{
+		{"of an entity, an object and a Fields object",
+			`export const JobSchema = Schema.entity('Job', { createdAt: Schema.duration(), title: Schema.string() });
+export const PageSchema = Schema.object({ seenAt: Schema.duration() });
+export const JobFields = { started_at: Schema.duration(), ['endedAt']: Schema.duration(), 'readAt': Schema.duration() };
+`, []string{"createdAt", "seenAt", "started_at", "'endedAt'", "'readAt'"}},
+		{"through its modifiers, parentheses and a nested object", `export const JobFields = {
+    createdAt: Schema.duration().optional(),
+    endedAt: (Schema.duration().fromSeconds()).nullable().description('when it ended').optional(),
+    run: Schema.object({ startedAt: Schema.duration().default(Duration.fromSeconds(5)) }),
+};
+`, []string{"createdAt", "endedAt", "startedAt"}},
+		{"that is a const's schema, written out and as a shorthand", `import { spanSchema } from './SpanFields';
+const seenAt = Schema.duration();
+export const JobFields = { createdAt: spanSchema, seenAt };
+`, []string{"createdAt", "seenAt"}},
+		{"beside fields spread in", `import { SpanFields } from './SpanFields';
+export const JobFields = { ...SpanFields, createdAt: Schema.duration() };
+`, []string{"createdAt"}},
+		{"that is one of two durations", `declare const isExact: boolean;
+export const JobFields = { createdAt: isExact ? Schema.duration() : Schema.duration().optional() };
+`, []string{"createdAt"}},
+		{"that is a duration or an instant, judged whole as a member's union is", `declare const isExact: boolean;
+export const JobFields = { createdAt: isExact ? Schema.duration() : Schema.instant() };
+`, []string{"createdAt"}},
+		{"taken from another field, under its name and under one of its own",
+			`import { SpanFields } from './SpanFields';
+const HeldFields = { createdAt: Schema.duration() };
+export const JobFields = { createdAt: HeldFields.createdAt.optional(), endedAt: SpanFields.timeout };
+`, []string{"createdAt", "endedAt"}},
+		{"that holds a moment, a number, text or a list, or is named for its length", `export const JobFields = {
+    createdAt: Schema.instant(),
+    startedAt: Schema.number(),
+    endedAt: Schema.string(),
+    seenAt: Schema.array(Schema.duration()),
+    age: Schema.duration(),
+    at: Schema.duration(),
+};
+`, nil},
+		{"that is a duration or something else", `declare const isExact: boolean;
+export const JobFields = {
+    createdAt: isExact ? Schema.duration() : Schema.number(),
+    endedAt: isExact ? Schema.string() : Schema.duration(),
+};
+`, nil},
+		{"of an outside service's schema",
+			"export const RowExternalSchema = Schema.object({ created_at: Schema.duration() });\n", nil},
+		{"that is no field: a const, a case's column, and a look-alike's",
+			`import { LookAlikeSchema } from './LookAlike';
+export const createdAt = Schema.duration();
+export const cases = [{ name: 'a length', createdAt: Schema.duration() }];
+declare const alike: LookAlikeSchema<Duration>;
+export const AlikeFields = { createdAt: alike };
+`, nil},
+	})
+}
+
+// The message says what a field holds, not what its schema is: a length alone, or a length beside a moment.
+func TestConsistencyNoDurationAtNameSaysWhatAFieldHolds(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name      string
+		value     string
+		says      []string
+		neverSays []string
+	}{
+		{"a duration", "Schema.duration()", []string{`"createdAt" ends in At`, "holds a `Duration`"},
+			[]string{"as well as"}},
+		{"a duration or an instant", "isExact ? Schema.duration() : Schema.instant()",
+			[]string{"can hold a `Duration`, a length of time, as well as an `Instant`"}, nil},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := durationFieldFixture("declare const isExact: boolean;\nexport const other = isExact;\n" +
+				"export const JobFields = { createdAt: " + row.value + " };\n")
+			result := expectDurationAtNames(test, files, "subject.ts", []string{"createdAt"})
+			expectMessage(test, result.Diagnostics[0].Message.Description, row.says, row.neverSays)
+		})
+	}
+}
+
+// A field holds a number or a Duration, so nexus/consistency-require-time-unit and this rule never report the same one.
+func TestConsistencyNoDurationAtNameNeverReportsATimeUnitsField(test *testing.T) {
+	test.Parallel()
+	files := durationFieldFixture(`import { RetryFields } from './RetryFields';
+import { SpanFields } from './SpanFields';
+declare const isExact: boolean;
+export const JobFields = {
+    createdAt: Schema.number(),
+    updatedAt: Schema.duration(),
+    seenAt: Schema.instant(),
+    startedAt: isExact ? Schema.number() : Schema.duration(),
+    endedAt: isExact ? Schema.instant() : Schema.duration(),
+    readAt: isExact ? Schema.number() : Schema.instant(),
+    sentAt: RetryFields.timeout,
+    openedAt: SpanFields.timeout,
+};
+`)
+	namesOf := func(result rule_testing.Result) []string {
+		names := []string{}
+		for _, finding := range result.Diagnostics {
+			names = append(names, result.SourceFile.Text()[finding.Range.Pos():finding.Range.End()])
+		}
+		return names
+	}
+	numbers := namesOf(rule_testing.RunTypedFiles(test, ConsistencyRequireTimeUnit, files, "subject.ts"))
+	durations := namesOf(rule_testing.RunTypedFiles(test, ConsistencyNoDurationAtName, files, "subject.ts"))
+	if want := []string{"createdAt", "sentAt"}; !slices.Equal(numbers, want) {
+		test.Errorf("the time rule reported %q, want %q", numbers, want)
+	}
+	if want := []string{"updatedAt", "endedAt", "openedAt"}; !slices.Equal(durations, want) {
+		test.Errorf("this rule reported %q, want %q", durations, want)
+	}
+	for _, name := range durations {
+		if slices.Contains(numbers, name) {
+			test.Errorf("both rules reported %q", name)
+		}
+	}
+}

@@ -45,6 +45,9 @@ error was cohere's, not the package's, and no Swift file's types were checked, s
 them. Swift 6.4 was never affected. cohere now names the build system in the one form both take, and no setting changes
 (#4cvjh1a).
 
+A Markdown file with a liquid tag that runs over a line ending, `{% liquid` on one line and `tag %}` on the next, is
+formatted (#4cv2avk). The formatter crashed on it, so the file was left as it was.
+
 An Xcode project whose product has another name than its target no longer misses findings (#esapaab). A target `App`
 with `PRODUCT_NAME` set to `Capture` compiles into a module named `Capture`, and cohere read that name from the last
 build Xcode described. On Xcode 26.6 it never found that description, and on any Xcode the description held only the
@@ -165,6 +168,12 @@ as TypeScript's internal name for it, which starts with a byte a terminal shows 
 member as `#name`, and a property keyed by a symbol as `[name]`, where some of these also carried a number that changed
 from run to run. A message that quotes the start of a longer text, as `nexus/localization-no-untranslated-value` does,
 ends the quote on a whole character. No finding is new or gone (#axxqedq).
+
+A suggestion from one of nexus's capability rules, such as `nexus/correctness-require-clock` or
+`nexus/correctness-require-environment-variable`, holds its import and its call as two `edits`, each only what it
+changes, where one edit ran from the import to the call with all the code between copied in. So several suggestions in
+one file can be taken together, and an edit two of them hold, the import both need, is made once. Its words quote the
+code it writes, such as `EnvironmentVariables.all()`, where they left the call out (#6veggnx).
 
 `cohere --fix [--format] --stdin-files` answers many editor saves in one process. Standard input is a header, `CHSTDIN` and
 a version byte, then records of the working directory, the path and the text of one `--stdin-filepath` save, each field
@@ -574,6 +583,18 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   A path, a file, a quoted value or another tool's output at the end keeps its spelling. A script that
   matched the old lowercase opening of a failure line should match the new one.
 - The errors that name the markers cohere looks for name all four.
+- A `next.config` that is a function is read for `reactCompiler` (#p5dah5b). It was undecided, so in such a project
+  `structure/react-component-no-compiler-bailout` and `structure/react-hook-no-redundant-memoization` judged nothing,
+  and the project looked clean. They report there now, and `react-hooks/exhaustive-deps` and
+  `react/jsx-no-constructed-context-values` stay quiet where the compiler already keeps the value. A function is read
+  when its one `return` is its last statement, and so is a call to one. Any other stays undecided, with the reason
+  and the line in `--verbose`.
+- `no-global-assign` and `no-implicit-globals` read from the types which globals a program may set (#h4cwj2k).
+  `no-global-assign` no longer reports a write the page or worker allows, as in `onload = null` or
+  `location = '/'`: a property `Window` or `DedicatedWorkerGlobalScope` declares without `readonly`, or with a
+  setter. It still reports the rest, `name` among them, which the DOM library declares as a const.
+  `no-implicit-globals` now reports an assignment to a read-only global, `window = 1` or `Array = 1`, in a script or
+  a module, as ESLint does, unless the file declares the name itself.
 - `@typescript-eslint/no-redeclare` is off in `cohere:typescript` and every set that extends it. tsc reports
   every real redeclaration (TS2300, TS2451); what the rule adds is a type and a value sharing a name, which is
   valid declaration merging, as lib.es5.d.ts's own `interface Array<T>` plus `declare var Array`. A project
@@ -598,6 +619,13 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   `timeEnd` (#pyeysjc). A number under one of them, or under a longer name ending in one, as `clipTimeStart` does, is
   a new finding, and each asks for a Duration. A name that says its unit, `retryAfterInSeconds`, is left alone as
   before.
+- `nexus/correctness-no-raw-json` knows a small file that holds the platform's calls, nexus's
+  `@nexus/source/serialization/NativeJson` (#dqj94t9). Where a program has it, it's the one place `JSON.parse` and
+  `JSON.stringify` may be called, `Json`'s own file is judged like any other, and importing it is a new finding,
+  `nativeJsonImport`, in every file that could import `Json`. Two kinds of file can't, and may import it: one `Json`
+  itself loads, and, by a relative path, one that loads nothing through an alias, which Node may run before the loader
+  that finds aliases. `nexus/import-require-path-alias` lets the second kind reach it from any depth and still asks for
+  the alias on every other deep import. A project whose nexus has no such file sees no change.
 - A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only

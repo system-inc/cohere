@@ -246,10 +246,6 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			if !found {
 				return
 			}
-			property, declared := ownership.declares(node, name)
-			if !declared || (property && (name == booleanValueName || opensWithCapital(name))) {
-				return
-			}
 			isField := declaration.isInstruction && objectLiteralMember(node) != nil
 			if !isField && fields.holds(node, isBooleanNameType) {
 				// A marked field's plain name is right, and one taken from another of its name is judged there.
@@ -259,6 +255,12 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 				isField = true
 			}
 			if !isField && !isBooleanName(ruleContext, node) {
+				return
+			}
+			// Whose the name is comes after its type, which costs less: most names hold no boolean and, for a literal's
+			// key, asking whose it is resolves the call around the literal again each time.
+			property, declared := ownership.declares(node, name)
+			if !declared || (property && (name == booleanValueName || opensWithCapital(name))) {
 				return
 			}
 			// The builders take a field's object as a record of schemas, whose index signature gives every key, so a
