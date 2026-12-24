@@ -384,7 +384,7 @@ func runUntilShown(given options, planted plantedCase, record io.Writer, shown i
 		made, runError := runPlanted(again, planted, record, shown)
 		steps = append(steps, made...)
 		hasNews := slices.ContainsFunc(made, func(each step) bool {
-			return slices.Contains([]outcome{outcomeOpen, outcomeDiffers, outcomeEmpty}, each.Outcome)
+			return slices.Contains([]outcome{outcomeOpen, outcomeDiffers, outcomeEmpty, outcomeMisstated}, each.Outcome)
 		})
 		isLookedFor := slices.ContainsFunc(made, func(each step) bool { return planted.open[each.Road] != "" })
 		if runError != nil || hasNews || !isLookedFor {
@@ -392,8 +392,8 @@ func runUntilShown(given options, planted plantedCase, record io.Writer, shown i
 		}
 	}
 	closed := step{Tree: planted.name, Road: strings.Join(slices.Sorted(maps.Keys(planted.open)), " and "),
-		Outcome: outcomeDiffers, Account: steps[len(steps)-1].Account, Differences: []string{fmt.Sprintf(
-			"a hole that comes and goes didn't show in %d runs: take the case's open marks off", showingRuns)}}
+		Outcome: outcomeMisstated, Account: steps[len(steps)-1].Account, Explanation: fmt.Sprintf(
+			"a hole that comes and goes didn't show in %d runs: take the case's open marks off", showingRuns)}
 	last := &walk{record: record, shown: shown}
 	recordError := last.recordStep(closed)
 	return append(steps, closed), recordError
@@ -492,16 +492,21 @@ func runPlantedRoads(
 // a difference only while its hole is open. A road that writes is held to the second alone: it answers with what each
 // rewritten file holds, which every edit to one moves.
 //
-// Mutates: made its outcome and differences become what the case makes of them
+// A case that isn't what it says is misstated, unless its cached run differs from the cold one: that is the cache's.
+//
+// Mutates: made its outcome, explanation and differences become what the case makes of them
 func (planted plantedCase) judge(made *step, by road) {
 	if !by.cold.writes && made.ColdMoved == (planted.still != "") {
-		made.Outcome = outcomeDiffers
+		said := "the edit didn't move the cold answer, so the case proves nothing: say why under still, or plant " +
+			"another"
 		if planted.still != "" {
-			made.Differences = append(made.Differences, "the case is a control and its edit moved the cold answer")
-		} else {
-			made.Differences = append(made.Differences,
-				"the edit didn't move the cold answer, so the case proves nothing: say why under still, or plant another")
+			said = "the case is a control and its edit moved the cold answer"
 		}
+		if made.Outcome == outcomeDiffers {
+			made.Differences = append(made.Differences, said)
+			return
+		}
+		made.Outcome, made.Explanation = outcomeMisstated, said
 		return
 	}
 	open, isOpen := planted.open[by.name]
@@ -512,8 +517,8 @@ func (planted plantedCase) judge(made *step, by road) {
 		return
 	}
 	if made.Outcome == outcomeAgrees {
-		made.Outcome = outcomeDiffers
-		made.Differences = []string{"the hole of " + open + " no longer shows: take the case's open mark off"}
+		made.Outcome = outcomeMisstated
+		made.Explanation = "the hole of " + open + " no longer shows: take the case's open mark off"
 		return
 	}
 	beyond := []string{}
@@ -544,8 +549,8 @@ func (planted plantedCase) judgeEmpty(made *step, by road, before account) {
 	why, isMarked := planted.empty[by.name]
 	switch {
 	case isMarked && found == "":
-		made.Outcome = outcomeDiffers
-		made.Differences = append(made.Differences, "the case tests a cache on this road now: take its empty mark off")
+		made.Outcome = outcomeMisstated
+		made.Explanation = "the case tests a cache on this road now: take its empty mark off"
 	case isMarked:
 		made.Outcome, made.Explanation = outcomeSpared, "it tests no cache on this road: "+why
 	case found != "":

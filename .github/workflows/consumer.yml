@@ -113,6 +113,8 @@ jobs:
         runs-on: ubuntu-latest
         # Every case took under four minutes on a machine of 64 cores, four cases at once as here.
         timeout-minutes: 30
+        outputs:
+            cases: ${{ steps.hold.outputs.cases }}
         steps:
             - uses: actions/checkout@v4
               with:
@@ -127,6 +129,7 @@ jobs:
                   node-version: 22
 
             - name: Hold every planted case's cached run to a cold one
+              id: hold
               # GOWORK is off for the build because go.work names the TypeScript submodule, which this job never checks
               # out. The cases' Go projects read their own go.work, so it is off for nothing else.
               env:
@@ -143,10 +146,17 @@ jobs:
                   cd "$RUNNER_TEMP/installed"
                   printf '{ "name": "installed", "private": true }\n' > package.json
                   npm install --save-dev --no-audit --no-fund "@system-inc/cohere@$VERSION"
+                  held=0
                   "$RUNNER_TEMP/cohere-cache-proof" --planted --one-checker --bare --jobs 4 \
                       --cohere "$PWD/node_modules/.bin/cohere" \
                       --binary "$PWD/node_modules/@system-inc/cohere-linux-x64/bin/cohere" \
-                      --work "$RUNNER_TEMP/proof"
+                      --work "$RUNNER_TEMP/proof" || held=$?
+                  # No cached run differs, and a case of ours tested nothing or isn't what it says. The job still fails,
+                  # since the case has to be mended, and the release says it as a note and no warning (#457n68b).
+                  if [ "$held" -eq 3 ]; then
+                      echo "cases=at-fault" >> "$GITHUB_OUTPUT"
+                  fi
+                  exit "$held"
 
             - name: Keep what a difference needs to be run again
               if: ${{ failure() }}
@@ -237,8 +247,9 @@ jobs:
     # (#83nngqe): the notes gain a warning naming this run, and this job fails, so the run is red too. A run whose
     # installs all pass takes off every warning an earlier run for its version put there, so a failure that was npm's
     # and passed on a rerun never stands on the release (#s0vc0je). An install GitHub gave no Mac failed nothing, and
-    # neither did a release whose signing key npm hasn't served yet, so each is a note saying what isn't checked, never
-    # a warning (#tzzyj3b). install-warning.sh decides which, writes them and clears them.
+    # neither did a release whose signing key npm hasn't served yet, or one of whose planted cases tested nothing, so
+    # each is a note saying what isn't checked, never a warning (#tzzyj3b, #457n68b). install-warning.sh decides which,
+    # writes them and clears them.
     verdict:
         needs:
             [
@@ -271,8 +282,9 @@ jobs:
                   CACHED: ${{ needs.cached-runs-hold.result }}
                   APPLE_SILICON: ${{ needs.installed-on-apple-silicon.result }}
                   KEY: ${{ needs.verified-as-the-readme-says.outputs.key }}
+                  CASES: ${{ needs.cached-runs-hold.outputs.cases }}
                   RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
                   bash .github/scripts/install-warning.sh check
                   bash .github/scripts/install-warning.sh say "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$APPLE_SILICON" \
-                      "$VERIFIED" "$CACHED" "$KEY"
+                      "$VERIFIED" "$CACHED" "$KEY" "$CASES"

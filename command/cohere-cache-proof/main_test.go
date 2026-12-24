@@ -512,7 +512,17 @@ func TestAWalkThatNeverReachesLintProvesNothing(test *testing.T) {
 		{"planted cases of which one road replayed nothing", []step{{Road: roadInstalled, Account: stopped},
 			{Road: roadBare}}, true, 2},
 		{"a planted case that tested no cache beside one that did", []step{{Road: roadInstalled, Account: proves},
-			{Road: roadInstalled, Account: proves, Outcome: outcomeEmpty}}, true, 2},
+			{Road: roadInstalled, Account: proves, Outcome: outcomeEmpty}}, true, 3},
+		{"a planted case that isn't what it says beside one that is", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadInstalled, Account: proves, Outcome: outcomeMisstated}}, true, 3},
+		{"a planted case at fault beside a stale answer", []step{
+			{Road: roadInstalled, Account: proves, Outcome: outcomeEmpty},
+			{Road: roadInstalled, Account: proves, Outcome: outcomeMisstated},
+			{Road: roadInstalled, Account: proves, Outcome: outcomeDiffers}}, true, 1},
+		{"planted cases that are all empty, since nothing was replayed", []step{
+			{Road: roadInstalled, Outcome: outcomeEmpty}}, true, 2},
+		{"planted cases empty on a road that replayed nothing", []step{{Road: roadInstalled, Account: proves},
+			{Road: roadBare, Outcome: outcomeEmpty}}, true, 2},
 		{"a planted case spared beside one that tested a cache", []step{{Road: roadInstalled, Account: proves},
 			{Road: roadInstalled, Outcome: outcomeSpared}}, true, 0},
 		{"the road on one checker, which keeps types alone", []step{{Road: roadInstalled, Account: proves},
@@ -552,7 +562,7 @@ func TestEachRoadOfAPlantedCaseIsJudgedByItsOwnCache(test *testing.T) {
 	}
 	var said bytes.Buffer
 	if exitCode := (walkEnd{steps: steps, planted: true}).conclude(&said); exitCode != 2 ||
-		!strings.Contains(said.String(), "1 planted steps tested no cache") {
+		!strings.Contains(said.String(), "nothing was proved of the road "+roadDispatched) {
 		test.Errorf("exit code %d, want 2 for the road that tested nothing:\n%s", exitCode, said.String())
 	}
 }

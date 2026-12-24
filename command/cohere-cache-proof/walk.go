@@ -48,6 +48,9 @@ const (
 	outcomeEmpty outcome = "Empty"
 	// outcomeSpared is an empty case that says why it can't be anything else on its road (plantedCase.empty).
 	outcomeSpared outcome = "Spared"
+	// outcomeMisstated is a planted case that agrees and isn't what it says of itself (plantedCase.judge): its edit
+	// moves no cold answer, or it is marked for a hole that has closed. The case is at fault, and no cached run.
+	outcomeMisstated outcome = "Misstated"
 )
 
 // walk holds what a walk carries from step to step.
