@@ -95,7 +95,7 @@ func TestANoteOfAHeldCacheIsNoPartOfTheRecording(test *testing.T) {
 	test.Parallel()
 	for name, say := range map[string]func(invocation *cohereInvocation, root string){
 		"the project's format record": func(invocation *cohereInvocation, root string) {
-			record := &formatRecord{invocation: invocation, root: root, key: "any"}
+			record := &formatRecord{invocation: invocation, root: root, key: "any", changed: true}
 			saveFormatRecord(invocation, record, nil)
 		},
 		"a nested repository's format record": func(invocation *cohereInvocation, root string) {
