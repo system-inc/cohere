@@ -68,6 +68,7 @@ func ruleSettingsRules(test *testing.T, guard string) []rule.Entry {
 		rule.Rule[rule.NoOptions]{
 			Name:       settingsAskerName,
 			NoListener: rule.NoListenerAnswersInRun,
+			Guards:     []string{guard},
 			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 				answer(ruleContext, ruleContext.RuleOnFor(guard))
 				return nil
@@ -76,6 +77,7 @@ func ruleSettingsRules(test *testing.T, guard string) []rule.Entry {
 		rule.Rule[rule.NoOptions]{
 			Name:       settingsSweeperName,
 			NoListener: rule.NoListenerAnswersInRun,
+			Guards:     []string{guard},
 			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 				answer(ruleContext, ruleContext.RuleOnEverywhere(guard))
 				return nil

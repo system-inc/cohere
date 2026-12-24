@@ -573,6 +573,7 @@ func runTypedFilesOnce(
 		},
 		RecordNote:   func(key string) { notes[key]++ },
 		RuleSettings: ruleSettings,
+		Asking:       &bound.Traits,
 	}
 
 	listeners := bound.Run(ruleContext)

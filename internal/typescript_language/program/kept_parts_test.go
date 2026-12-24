@@ -27,6 +27,9 @@ type exportsRun struct {
 	refuses, panics, timesOut string
 	// questionsPanic says the rule panics as it gives what a file asked.
 	questionsPanic bool
+	// asksAboutUnnamed says the rule asks about a rule it doesn't name in its Guards as it answers a kept file's
+	// questions, and never as it judges one.
+	asksAboutUnnamed bool
 	// remembers, when set, is the answer to every question, given without opening a part.
 	remembers string
 
@@ -60,6 +63,9 @@ func exportsRule(graph *program.Graph, run *exportsRun) rule.Rule[rule.NoOptions
 			_ rule.Given[rule.NoOptions],
 			asked []byte,
 		) ([sha256.Size]byte, bool) {
+			if run.asksAboutUnnamed {
+				ruleContext.RuleOnFor(settingsGuardName)
+			}
 			_, digest := run.answer(graph, ruleContext, string(asked))
 			run.mutex.Lock()
 			defer run.mutex.Unlock()
@@ -480,6 +486,21 @@ func TestAPanicGivingQuestionsIsTheRulesCrash(test *testing.T) {
 		test.Errorf("crashes %+v, want the rule's on Asks.ts alone", crashes)
 	}
 	project.requireTruth("the walk after", &exportsRun{}, nil, []string{"Asks.ts"})
+}
+
+// A rule is held to the Guards it names as it answers a kept file's questions, as it is when it judges one (#pkjhz78):
+// asking about another rule panics, which leaves the question with no answer, so the file is judged again where it
+// would have replayed.
+func TestAKeptAnswerIsHeldToTheGuardsItsRuleNames(test *testing.T) {
+	test.Parallel()
+	project := newKeptProject(test, keptFiles())
+	project.requireTruth("the first walk", &exportsRun{}, everyKeptFile, everyKeptFile)
+	project.write("Plain.ts", "export const plain = 2;\n")
+	run := project.requireTruth("a file nobody asked about, and a question about a rule left unnamed",
+		&exportsRun{asksAboutUnnamed: true}, []string{"Plain.ts"}, []string{"Asks.ts", "Plain.ts"})
+	if run.answered != 0 {
+		test.Errorf("answered %d files' questions, though each asks about a rule left unnamed", run.answered)
+	}
 }
 
 // A part read again with the bytes it had is written nowhere, though its key moved, and one that changed is written

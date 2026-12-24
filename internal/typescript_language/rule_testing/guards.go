@@ -43,8 +43,8 @@ const (
 //
 // A name the fixture did not set panics, the way the walk panics under a test binary on a name the registry does not
 // hold: a fixture says how every guard its rule asks about is set, so a misspelled guard fails the fixture rather than
-// reading as a guard that is never on. So does a name the rule doesn't declare among its rule.Traits.Guards, which
-// `--verbose` reads to say which trusts a run withdrew.
+// reading as a guard that is never on. A name the rule doesn't declare among its rule.Traits.Guards panics whatever the
+// fixture sets (rule.Context.asksAbout).
 type Guards map[string]GuardSetting
 
 // settingOf is the setting the fixture gave ruleName.
