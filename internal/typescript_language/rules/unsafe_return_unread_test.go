@@ -101,10 +101,12 @@ func TestAnUnsafeReturnNobodyElseSpeaksOfIsReported(test *testing.T) {
 		options rule.Given[typescript.StrictVoidReturnOptions]
 		voids   int
 	}{
-		"off":                         {`later(() => loose());`, rule_testing.GuardOffHere, bare, 0},
-		"a warning":                   {`later(() => loose());`, rule_testing.GuardWarnsHere, bare, 1},
-		"told to let any pass":        {`later(() => loose());`, rule_testing.GuardOnEverywhere, told, 0},
-		"a value that is read":        {`const read: () => string = () => loose();`, rule_testing.GuardOnEverywhere, bare, 0},
+		"off":                  {`later(() => loose());`, rule_testing.GuardOffHere, bare, 0},
+		"a warning":            {`later(() => loose());`, rule_testing.GuardWarnsHere, bare, 1},
+		"told to let any pass": {`later(() => loose());`, rule_testing.GuardOnEverywhere, told, 0},
+		"a value that is read": {
+			`const read: () => string = () => loose();`, rule_testing.GuardOnEverywhere, bare, 0,
+		},
 		"a value that may be":         {`ask(() => loose());`, rule_testing.GuardOnEverywhere, bare, 0},
 		"a Function":                  {`wait(() => loose());`, rule_testing.GuardOnEverywhere, bare, 0},
 		"an async function":           {`later(async () => loose());`, rule_testing.GuardOnEverywhere, bare, 0},
