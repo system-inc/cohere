@@ -57,3 +57,60 @@ func TestNestsAnAmbientModuleLooksInsideOne(test *testing.T) {
 		}
 	}
 }
+
+// The text is asked before a file is walked, so it must say yes wherever the parse has such a declaration, whatever
+// stands between the word and what follows it. And no for the words as most files have them, in an import's path, or
+// every one of those would be walked on each run.
+func TestSpellsAnAmbientModuleWhereverTheParseHasOne(test *testing.T) {
+	test.Parallel()
+	pieces := []string{
+		"", " ", "\t", "\v", "\f", "\n", "\r\n", "\u0085", "\u00a0", "\u200b", "\u2028", "\u3000", "\ufeff",
+		"/* a */", "/* a\n */", "/* '{ */", "// a\n", "// '{\n", "/",
+	}
+	declared := map[string]int{}
+	for _, first := range pieces {
+		for _, second := range pieces {
+			between := first + second
+			for _, form := range [][2]string{
+				{"module", "'*.svg' {}"}, {"module", "\"it's/*\" {}"}, {"module", "'*.\\\nsvg' {}"}, {"global", "{}"},
+			} {
+				text := "export function held() {\n  declare " + form[0] + between + form[1] + "\n}\n"
+				sourceFile := parser.ParseSourceFile(
+					ast.SourceFileParseOptions{FileName: "/held.ts", PathKey: "/held.ts"}, text, core.ScriptKindTS)
+				if !eachNodeIn(sourceFile.AsNode(), ast.IsAmbientModule) {
+					continue
+				}
+				declared[form[0]]++
+				if !spellsAnAmbientModule(text) {
+					test.Errorf("%q declares one, and its text is said to have none", text)
+				}
+			}
+		}
+	}
+	// Most of what stands between them leaves a declaration, so a test that parsed none would show here. A line break
+	// ends the statement after `module` and not after `global`.
+	if declared["module"] < 200 || declared["global"] < 200 {
+		test.Errorf("the parse has a declaration in %v of the texts, too few to hold anything", declared)
+	}
+	// The one it misses is an error where it stands, so no project has it and a clean run.
+	escaped := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/held.ts", PathKey: "/held.ts"},
+		"export function held() {\n  declare mod\\u0075le '*.svg' {}\n}\n", core.ScriptKindTS)
+	if !eachNodeIn(escaped.AsNode(), ast.IsAmbientModule) || spellsAnAmbientModule(escaped.Text()) ||
+		len(escaped.Diagnostics()) == 0 {
+		test.Errorf("a module declared with an escape is no longer one the text misses and the parse reports")
+	}
+	for _, text := range []string{
+		"import { held } from '../modules/held.ts';\n",
+		"import { held } from '@structure/source/modules/commerce/Held.ts';\n",
+		"import './held.module.css';\n",
+		"export const module = 1;\nexport const global = 2;\n",
+		"globalThis.held = {};\n",
+		"// A module, or a global.\nexport {};\n",
+		"// This module's one export, for \"held\".\nexport const held = 'held';\n",
+		"export const held = module",
+	} {
+		if spellsAnAmbientModule(text) {
+			test.Errorf("%q has no such declaration and would be walked", text)
+		}
+	}
+}

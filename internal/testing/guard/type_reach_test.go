@@ -449,7 +449,8 @@ func isDiskRead(object types.Object) bool {
 //   - rule.FileNamesIdentifierHolding answers whether a file's code spells a name that holds a word. Its text only
 //     rules out a file no token of which could, which its test holds.
 //   - program_facts.DeclaresBeyondItsImports answers whether a file declares something for everyone. Its text only
-//     rules out a file with no such declaration below its top level, which its test holds.
+//     rules out a file with no such declaration below its top level, or one whose word has an escape, an error in
+//     itself, which its tests hold.
 //   - rule.TokenSpelling hands back a node's tokens with no comment and no spacing between them, which its test holds;
 //   - rule.TestsRoutesOf looks at the names of the program's files for the `tests` folders Next serves, and every key
 //     holds its answer (source_name.TestsRoutes.KeyFact);
