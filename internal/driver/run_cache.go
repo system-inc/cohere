@@ -1465,20 +1465,17 @@ func reuseFindings(
 	return true
 }
 
-// carryCaches gives the graph rebuilt after a fix rewrite what the graph it replaces was given: the findings
-// cache, and the shapes, recomputed only for the files whose bytes the fixer changed (#891h54d).
+// carryCaches gives the graph rebuilt after a fix rewrite the shapes of the graph it replaces, recomputed only for the
+// files whose bytes the fixer changed (#891h54d).
 //
-// The rebuild used to leave both off. With no shapes the types section cannot replay, so a run whose fixer
-// rewrote one file full-checked the whole program, 380 to 1,270ms on ahra against 42 to 72ms replayed; with
-// no findings cache, lint walked every rule over every file. Shapes are keyed per file on its bytes
-// (Graph.FileShapes), so starting from the replaced graph's recomputes exactly the rewritten files, and the
-// findings cache is per file on bytes and fingerprints, so the one cache serves both graphs.
+// With no shapes the types section cannot replay, so a run whose fixer rewrote one file would check the whole program
+// again. Shapes are keyed per file on its bytes (Graph.FileShapes), so starting from the replaced graph's recomputes
+// exactly the rewritten files.
 //
-// Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
+// Mutates: rebuilt the graph the caller lints after the fix is handed the shapes the replaced graph had
 //
 // Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
-	rebuilt.FindingsReuse = replaced.FindingsReuse
 	// A graph the type guard checked has its shapes, and the slot has them too (keepWhenLanded).
 	if replaced.Shapes == nil || rebuilt.Shapes != nil {
 		return
