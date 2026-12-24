@@ -5,7 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // functionReading is a function of this file, read for what one call of it does to the object it is handed. The loop
@@ -14,10 +14,12 @@ import (
 //	function printHours(day: Date) { log(day.getHours()); }     printHours(day); is no step
 //	function advance(day: Date) { day.setDate(4); }             advance(day); is one
 //
-// The answer is the one the loop would get if the function's body stood in it, with one difference. A body can lose sight
-// of the object, `const next = day;`, and then a call nobody reads still counts as a step, since an ordinary loop
+// The answer is the one the loop would get if the function's body stood in it, with one difference. A body can lose
+// sight of the object, `const next = day;`, and then a call nobody reads still counts as a step, since an ordinary loop
 // reported by mistake is worse than a forgotten step missed.
 type functionReading struct {
+	changes changesInPlace
+
 	function *ast.Node
 
 	// isUnread is whether nobody reads the call's value, and so nobody reads what the function gives back.
@@ -42,17 +44,54 @@ func (reading functionReading) givesBack(child *ast.Node) bool {
 	return reading.isUnread && unmodifiedLoopNearestFunction(child) == reading.function
 }
 
-// declarationsOf is what this file declares callee as: a name, or a member of an object.
-func (changes changesInPlace) declarationsOf(callee *ast.Node) []*ast.Node {
-	name := callee
-	if ast.IsPropertyAccessExpression(callee) {
-		name = callee.Name()
+// isChange reports whether an occurrence of a name in what is being read is there to change the object it holds: a
+// field of it written or deleted, one of its methods called, or the object handed to a function.
+func (reading functionReading) isChange(identifier *ast.Node) bool {
+	value := pastErasedWrappers(identifier)
+	isMember := false
+	for ast.IsAccessExpression(value.Parent) && accessedObject(value.Parent) == value {
+		member := value.Parent
+		value = pastErasedWrappers(member)
+		if type_checking.IsWriteTarget(member) || ast.IsDeleteExpression(value.Parent) {
+			return true
+		}
+		if ast.IsCallExpression(value.Parent) && value.Parent.Expression() == value {
+			return isUnread(value.Parent, reading) || reading.changes.isLibrarySetter(member)
+		}
+		isMember = true
 	}
-	if !ast.IsMemberName(name) {
-		return nil
+	return !isMember && (reading.isHandedToBeChanged(value) || reading.isUnread && reading.goesOutOfSight(value))
+}
+
+// isHandedToBeChanged reports whether value, the object itself, is an argument of a call that may change it. A function
+// of this file is read. Any other may change it where nobody reads the call's value.
+func (reading functionReading) isHandedToBeChanged(value *ast.Node) bool {
+	argument := value
+	for ast.IsArrayLiteralExpression(argument.Parent) {
+		// `Reflect.apply(advance, null, [day])` hands the day on.
+		argument = pastErasedWrappers(argument.Parent)
 	}
-	return rule.DeclarationsIn(
-		changes.ruleContext.SourceFile, changes.ruleContext.TypeChecker.GetSymbolAtLocation(name))
+	call := argument.Parent
+	if !ast.IsCallOrNewExpression(call) || !slices.Contains(call.Arguments(), argument) {
+		return false
+	}
+	callee := pastErasedWrappersWithin(call.Expression())
+	if reading.changes.isLibraryFunction(callee) {
+		if isFirstArgumentChanger(callee) {
+			return call.Arguments()[0] == value
+		}
+		if !reading.changes.handsArgumentsOn(callee, call, argument) {
+			return false
+		}
+	}
+	declarations := reading.changes.declarationsOf(callee)
+	if isUnread(call, reading) && (argument != value || !isAlwaysTheseFunctions(declarations)) {
+		return true
+	}
+	return argument == value && slices.ContainsFunc(declarations, func(declaration *ast.Node) bool {
+		function := functionDeclaredBy(declaration)
+		return function != nil && function.Body() != nil && reading.isChangedByBody(function, call, argument)
+	})
 }
 
 // isAlwaysTheseFunctions reports whether a call of what declarations declare runs a body written there and no other. An
@@ -98,13 +137,15 @@ func functionDeclaredBy(declaration *ast.Node) *ast.Node {
 	return nil
 }
 
-// isChangedByBody reports whether function's body changes the object call hands it as argument, or, where nobody reads
-// the call's value, may change it out of sight.
-func (changes changesInPlace) isChangedByBody(
-	function *ast.Node, call *ast.Node, argument *ast.Node, caller functionReading,
-) bool {
+// isChangedByBody reports whether function's body changes the object that call, in what is being read, hands it as
+// argument, or, where nobody reads the call's value, may change it out of sight.
+func (reading functionReading) isChangedByBody(function *ast.Node, call *ast.Node, argument *ast.Node) bool {
 	within := functionReading{
-		function: function, isUnread: isUnread(call, caller), loopName: caller.loopName, read: caller.read,
+		changes:  reading.changes,
+		function: function,
+		isUnread: isUnread(call, reading),
+		loopName: reading.loopName,
+		read:     reading.read,
 	}
 	parameters := function.Parameters()
 	if len(parameters) > 0 && ast.IsThisParameter(parameters[0]) {
@@ -115,9 +156,9 @@ func (changes changesInPlace) isChangedByBody(
 		return within.isUnread
 	}
 	parameter := parameters[position]
-	occurrences := changes.referencesByDeclaration[parameter]
-	// A list of the rest, a pattern, and a parameter given another value, `day = new Date(day)`, aren't the object by one
-	// name throughout.
+	occurrences := reading.changes.referencesByDeclaration[parameter]
+	// A list of the rest, a pattern, and a parameter given another value, `day = new Date(day)`, aren't the object by
+	// one name throughout.
 	if parameter.AsParameterDeclaration().DotDotDotToken != nil || !ast.IsIdentifier(parameter.Name()) ||
 		slices.ContainsFunc(occurrences, reference.WritesToBinding) {
 		return within.isUnread
@@ -127,23 +168,23 @@ func (changes changesInPlace) isChangedByBody(
 		return false
 	}
 	within.read[key] = true
-	return slices.ContainsFunc(occurrences, func(occurrence *ast.Node) bool {
-		return changes.isChange(occurrence, within)
-	}) || within.isUnread && (changes.isLoopNameChangedIn(within) || changes.hasUnindexedUse(within, parameter))
+	return slices.ContainsFunc(occurrences, within.isChange) ||
+		within.isUnread && (within.isLoopNameChanged() || within.hasUnindexedUse(parameter))
 }
 
-// isLoopNameChangedIn reports whether the function being read changes what the loop's condition reads by the condition's
+// isLoopNameChanged reports whether the function being read changes what the loop's condition reads by the condition's
 // own name, `const step = (from: Date) => { day = addDays(from, 1); };`.
-func (changes changesInPlace) isLoopNameChangedIn(within functionReading) bool {
-	return slices.ContainsFunc(changes.referencesByDeclaration[within.loopName], func(occurrence *ast.Node) bool {
-		return functionInLoopIsUnder(occurrence, within.function) &&
-			(functionInLoopWritesTo(occurrence) || changes.isChange(occurrence, within))
+func (reading functionReading) isLoopNameChanged() bool {
+	occurrences := reading.changes.referencesByDeclaration[reading.loopName]
+	return slices.ContainsFunc(occurrences, func(occurrence *ast.Node) bool {
+		return functionInLoopIsUnder(occurrence, reading.function) &&
+			(functionInLoopWritesTo(occurrence) || reading.isChange(occurrence))
 	})
 }
 
-// hasUnindexedUse reports whether the function being read uses its parameter where the index of references doesn't show
-// it: through `arguments`, or in `{ day }`, where the checker names the property and not the parameter.
-func (changes changesInPlace) hasUnindexedUse(within functionReading, parameter *ast.Node) bool {
+// hasUnindexedUse reports whether the function being read uses its parameter where the index of references doesn't
+// show it: through `arguments`, or in `{ day }`, where the checker names the property and not the parameter.
+func (reading functionReading) hasUnindexedUse(parameter *ast.Node) bool {
 	found := false
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
@@ -152,17 +193,17 @@ func (changes changesInPlace) hasUnindexedUse(within functionReading, parameter 
 			found = found || node.Text() == "arguments" && functionInLoopIsReadableReference(node)
 		case ast.KindShorthandPropertyAssignment:
 			found = found || node.Name().Text() == parameter.Name().Text() &&
-				changes.goesOutOfSight(node.Name(), within)
+				reading.goesOutOfSight(node.Name())
 		}
 		return found || node.ForEachChild(visit)
 	}
-	return visit(within.function)
+	return visit(reading.function)
 }
 
 // goesOutOfSight reports whether value, the object itself, goes on from where it stands under another name, where
-// nothing more is known of it: `const next = day;`, `this.day = day;`, `advance({ day });`. A comparison, a template and
-// a member read take nothing on, and isChange has judged a call that is handed the object itself.
-func (changes changesInPlace) goesOutOfSight(value *ast.Node, within functionReading) bool {
+// nothing more is known of it: `const next = day;`, `this.day = day;`, `advance({ day });`. A comparison, a template
+// and a member read take nothing on, and isChange has judged a call that is handed the object itself.
+func (reading functionReading) goesOutOfSight(value *ast.Node) bool {
 	child := value
 	for {
 		parent := child.Parent
@@ -174,9 +215,9 @@ func (changes changesInPlace) goesOutOfSight(value *ast.Node, within functionRea
 		case ast.KindTemplateSpan:
 			return ast.IsTaggedTemplateExpression(parent.Parent.Parent)
 		case ast.KindReturnStatement, ast.KindArrowFunction:
-			return !within.givesBack(child)
+			return !reading.givesBack(child)
 		case ast.KindCallExpression, ast.KindNewExpression:
-			return child != value && !changes.isKeptByLibrary(parent, child)
+			return child != value && !reading.changes.isKeptByLibrary(parent, child)
 		case ast.KindConditionalExpression:
 			if parent.AsConditionalExpression().Condition == child {
 				return false
@@ -193,11 +234,4 @@ func (changes changesInPlace) goesOutOfSight(value *ast.Node, within functionRea
 		}
 		child = pastErasedWrappers(parent)
 	}
-}
-
-// isKeptByLibrary reports whether argument goes to a function of the default library that hands it to nobody,
-// `visits.push({ day })`.
-func (changes changesInPlace) isKeptByLibrary(call *ast.Node, argument *ast.Node) bool {
-	callee := pastErasedWrappersWithin(call.Expression())
-	return changes.isLibraryFunction(callee) && !changes.handsArgumentsOn(callee, call, argument)
 }

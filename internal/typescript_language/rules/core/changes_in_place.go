@@ -57,10 +57,10 @@ func (changes changesInPlace) reach(condition *unmodifiedLoopCondition) bool {
 	if !isReadForWhatItHolds(condition.identifier) {
 		return false
 	}
-	loop := functionReading{loopName: condition.declaration, read: map[readParameter]bool{}}
+	loop := functionReading{changes: changes, loopName: condition.declaration, read: map[readParameter]bool{}}
 	for _, identifier := range changes.referencesByDeclaration[condition.declaration] {
 		if unmodifiedLoopHasModifierInLoop(changes.ruleContext, condition, identifier,
-			changes.referencesByDeclaration) && changes.isChange(identifier, loop) {
+			changes.referencesByDeclaration) && loop.isChange(identifier) {
 			return changes.mayHoldObject(condition.identifier)
 		}
 	}
@@ -96,27 +96,6 @@ func isReadForWhatItHolds(identifier *ast.Node) bool {
 	}
 }
 
-// isChange reports whether an occurrence of a name is there to change the object it holds: a field of it written or
-// deleted, one of its methods called, or the object handed to a function. within is the function the occurrence is read
-// in, which the loop reaches by a call, and has none for the loop itself.
-func (changes changesInPlace) isChange(identifier *ast.Node, within functionReading) bool {
-	value := pastErasedWrappers(identifier)
-	isMember := false
-	for ast.IsAccessExpression(value.Parent) && accessedObject(value.Parent) == value {
-		member := value.Parent
-		value = pastErasedWrappers(member)
-		if type_checking.IsWriteTarget(member) || ast.IsDeleteExpression(value.Parent) {
-			return true
-		}
-		if ast.IsCallExpression(value.Parent) && value.Parent.Expression() == value {
-			return isUnread(value.Parent, within) || changes.isLibrarySetter(member)
-		}
-		isMember = true
-	}
-	return !isMember && (changes.isHandedToBeChanged(value, within) ||
-		within.isUnread && changes.goesOutOfSight(value, within))
-}
-
 // isLibrarySetter reports whether member is a `set...` method of the default library, `day.setDate`, which changes its
 // object whether or not the value it gives back is read.
 func (changes changesInPlace) isLibrarySetter(member *ast.Node) bool {
@@ -125,35 +104,24 @@ func (changes changesInPlace) isLibrarySetter(member *ast.Node) bool {
 			changes.program, changes.ruleContext.TypeChecker.GetSymbolAtLocation(member.Name()))
 }
 
-// isHandedToBeChanged reports whether value, the object itself, is an argument of a call that may change it. A function
-// of this file is read. Any other may change it where nobody reads the call's value.
-func (changes changesInPlace) isHandedToBeChanged(value *ast.Node, within functionReading) bool {
-	argument := value
-	for ast.IsArrayLiteralExpression(argument.Parent) {
-		// `Reflect.apply(advance, null, [day])` hands the day on.
-		argument = pastErasedWrappers(argument.Parent)
+// declarationsOf is what this file declares callee as: a name, or a member of an object.
+func (changes changesInPlace) declarationsOf(callee *ast.Node) []*ast.Node {
+	name := callee
+	if ast.IsPropertyAccessExpression(callee) {
+		name = callee.Name()
 	}
-	call := argument.Parent
-	if !ast.IsCallOrNewExpression(call) || !slices.Contains(call.Arguments(), argument) {
-		return false
+	if !ast.IsMemberName(name) {
+		return nil
 	}
+	return rule.DeclarationsIn(
+		changes.ruleContext.SourceFile, changes.ruleContext.TypeChecker.GetSymbolAtLocation(name))
+}
+
+// isKeptByLibrary reports whether argument goes to a function of the default library that hands it to nobody,
+// `visits.push({ day })`.
+func (changes changesInPlace) isKeptByLibrary(call *ast.Node, argument *ast.Node) bool {
 	callee := pastErasedWrappersWithin(call.Expression())
-	if changes.isLibraryFunction(callee) {
-		if isFirstArgumentChanger(callee) {
-			return call.Arguments()[0] == value
-		}
-		if !changes.handsArgumentsOn(callee, call, argument) {
-			return false
-		}
-	}
-	declarations := changes.declarationsOf(callee)
-	if isUnread(call, within) && (argument != value || !isAlwaysTheseFunctions(declarations)) {
-		return true
-	}
-	return argument == value && slices.ContainsFunc(declarations, func(declaration *ast.Node) bool {
-		function := functionDeclaredBy(declaration)
-		return function != nil && function.Body() != nil && changes.isChangedByBody(function, call, argument, within)
-	})
+	return changes.isLibraryFunction(callee) && !changes.handsArgumentsOn(callee, call, argument)
 }
 
 // isLibraryFunction reports whether callee is a function the default library declares, or a method of the global
