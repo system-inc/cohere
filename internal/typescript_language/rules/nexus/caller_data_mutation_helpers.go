@@ -245,9 +245,9 @@ type callerDataMutationHanded struct {
 }
 
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
-// the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a name
-// taken from a pattern, a cast, a choice between two, and what a Map or `Object.values` gives back. The write in the
-// helper would be reported if nothing were quiet, so a way left out here is a change nobody hears of. Empty for an
+// the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a
+// name taken from a pattern, a cast, a choice between two, and what a Map or `Object.values` gives back. The write in
+// the helper would be reported if nothing were quiet, so a way left out here is a change nobody hears of. Empty for an
 // expression that is none of these.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
@@ -339,7 +339,8 @@ func callerDataMutationTakenFrom(
 			continue
 		}
 		if holder.Kind == ast.KindParameter {
-			if collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder); collection != nil {
+			collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder)
+			if collection != nil {
 				return []callerDataMutationHanded{{expression: collection, depth: taken + 1}}
 			}
 			continue

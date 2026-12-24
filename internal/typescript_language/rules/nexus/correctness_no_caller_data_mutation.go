@@ -55,7 +55,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //
 //	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); console.log(path); }
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
-//	invalid: function sign(request: { headers: Record<string, string> }) { request.headers['host'] = host; return request; }
+//	invalid: function sign(request: RequestInterface) { request.headers['host'] = host; return request; }
 //	valid:   function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
@@ -105,7 +105,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //  4. Not in a helper. A function that gives nothing back and only changes what it was handed can be there for
 //     nothing but the change, so its writes are quiet, and a call that hands it the data of the calling
 //     function's own caller is judged in their place (caller_data_mutation_helpers.go, and
-//     caller_data_mutation_acts.go for what counts as doing something more).
+//     caller_data_mutation_act_reader.go for what counts as doing something more).
 //
 // # What it declines
 //
