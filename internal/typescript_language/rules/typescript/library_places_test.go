@@ -42,7 +42,7 @@ var librarysPlacesProbe = rule.Rule[rule.NoOptions]{
 	Name:             "test-librarys-places",
 	NeedsTypeChecker: true,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
+		places := libraryPlaces{voidPlaces{typeChecker: ruleContext.TypeChecker}}
 		judge := func(node *ast.Node) {
 			messageId := "Ours"
 			if places.isLibrarysPlace(node) {
