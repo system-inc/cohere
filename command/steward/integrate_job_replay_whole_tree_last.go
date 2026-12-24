@@ -29,6 +29,7 @@ var wholeTreeKeyParts = []string{
 	"names",
 	"root shape",
 	"host os",
+	"proof version",
 	"contents",
 	"go headers version",
 	"verdict store",

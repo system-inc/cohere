@@ -91,17 +91,17 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 }
 
 // verify's options are read from the run reason: an Integrate's change is the merge it judges, a Preview's the test
-// merge, and a Warm and a Local run judge the commit they run at, a Warm's base kept to be held to it. STEWARD_TASK is
-// --task, each alone or both when equal, and both refused when they differ, naming both. An Integrated and a
-// ReleaseCandidate run, a STEWARD_REPLAY of None, a change on a run that judges none, and an Integrate or a Preview
-// with none are refused in words. An Integrate needs its task, and --message is an Integrate's alone.
+// merge, and a Warm and a Local run judge the commit they run at, a Warm's base kept to be held to it. The task is
+// STEWARD_TASK alone, and a --task is refused, naming it. An Integrated and a ReleaseCandidate run, a STEWARD_REPLAY of
+// None, a change on a run that judges none, and an Integrate or a Preview with none are refused in words. An Integrate
+// needs its task, and --message is an Integrate's alone.
 func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 	test.Parallel()
 	change, base := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	integrate, preview, warm := report.RunReasonIntegrate, report.RunReasonPreview, report.RunReasonWarm
 	local := report.RunReasonLocal
 	none, kept := steward.ReplayNone, steward.ReplayKept
-	task, otherTask, hashTask := fixtureTask, "other", "#"+fixtureTask
+	task, hashTask := fixtureTask, "#"+fixtureTask
 	for _, row := range []struct {
 		name      string
 		arguments string
@@ -115,7 +115,7 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 				task: &hashTask},
 			options: integrateJobOptions{RunReason: integrate, Merge: change, Base: base, Task: task},
 		},
-		{name: "an Integrate beside --task and a message", arguments: "--task " + task + " --message landed",
+		{name: "an Integrate with a message", arguments: "--message landed",
 			inputs: stewardInputs{runReason: integrate, change: &change, base: &base, task: &task, replay: &kept},
 			options: integrateJobOptions{RunReason: integrate, Merge: change, Base: base, Task: task,
 				Message: "landed"}},
@@ -129,9 +129,9 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 			options: integrateJobOptions{RunReason: warm, Fill: true, Base: base, Task: task}},
 		{name: "a Local run", inputs: stewardInputs{runReason: local},
 			options: integrateJobOptions{RunReason: local, Fill: true}},
-		{name: "a task other than --task", arguments: "--task " + task,
-			inputs:  stewardInputs{runReason: integrate, change: &change, base: &base, task: &otherTask},
-			refusal: `STEWARD_TASK is "other" and --task is "` + task + `"`},
+		{name: "a task flag beside the runner's task", arguments: "--task " + task,
+			inputs:  stewardInputs{runReason: integrate, change: &change, base: &base, task: &task},
+			refusal: "verify takes --task only with --preflight-only: the task a run finishes, the runner says in STEWARD_TASK"},
 		{name: "an Integrated run", inputs: stewardInputs{runReason: report.RunReasonIntegrated},
 			refusal: "STEWARD_RUN_REASON is Integrated, and verify judges Loom's merge"},
 		{name: "a ReleaseCandidate", inputs: stewardInputs{runReason: report.RunReasonReleaseCandidate},
@@ -166,117 +166,41 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 	}
 }
 
-// withoutHistoryVariable is the fixture's environment with no integrateJobHistoryVariable, so the runner's
-// STEWARD_GIT_REPOSITORY alone names the job's history.
-func (fixture *integrateJobFixture) withoutHistoryVariable() {
-	fixture.environment = slices.DeleteFunc(slices.Clone(fixture.environment), func(variable string) bool {
-		return strings.HasPrefix(variable, integrateJobHistoryVariable+"=")
-	})
-}
-
-// stewardBaselineOf is the record baselineSetting hands in performanceBaselineVariable, as STEWARD_PREVIOUS_BASELINE's
-// value.
-func stewardBaselineOf(test *testing.T, record performanceFile) string {
-	test.Helper()
-	return strings.TrimPrefix(baselineSetting(test, record), performanceBaselineVariable+"=")
-}
-
-// An integrate job reads the runner's variables alone, with none of Loom's older names beside them, and each beside its
-// older name when the two are equal: the history from STEWARD_GIT_REPOSITORY beside LOOM_JOB_HISTORY, and its baseline
-// from STEWARD_PREVIOUS_BASELINE beside COHERE_PERFORMANCE_BASELINE. It integrates the merge, its record read against
-// the baseline, and its landing naming the task, which it reads from STEWARD_TASK. The library runs its own FirstParent
-// before verify's preflight, holding the merge's first parent to STEWARD_BASE_COMMIT, and every step passes.
-func TestAnIntegrateJobReadsTheRunnersVariablesBesideLoomsOlderNames(test *testing.T) {
+// An integrate job reads each fact from the runner's STEWARD_ variable alone (#zw1p37e): the history, the baseline and
+// the task. The older LOOM_JOB_HISTORY, which Loom's runner still hands every job, is never read, so one that names
+// nothing changes nothing. It integrates the merge, its record read against the baseline, and its landing naming the
+// task. The library runs its own FirstParent before verify's preflight, holding the merge's first parent to
+// STEWARD_BASE_COMMIT, and every step passes.
+func TestAnIntegrateJobReadsTheRunnersVariablesAlone(test *testing.T) {
 	test.Parallel()
-	for _, row := range []struct {
-		name  string
-		alone bool
-	}{
-		{name: "the runner's alone", alone: true},
-		{name: "both and equal"},
-	} {
-		test.Run(row.name, func(test *testing.T) {
-			test.Parallel()
-			fixture := newIntegrateJobFixture(test)
-			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-			merge := fixture.merged()
-			baseline := previousPerformance(test, performancePreviousCommit, performanceBox,
-				performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
-			environment := append(fixture.judging(report.RunReasonIntegrate, merge),
-				steward.VariableTask+"=#"+fixtureTask,
-				steward.VariablePreviousBaseline+"="+stewardBaselineOf(test, baseline))
-			if row.alone {
-				fixture.withoutHistoryVariable()
-			} else {
-				// Written another way, with a trailing slash, the history is still the one the older name names.
-				environment = append(environment,
-					steward.VariableGitRepository+"="+fixture.historyRepository()+"/", baselineSetting(test, baseline))
-			}
-			ran := fixture.runJob([]string{"--message", "a module measured and gated"}, environment...)
-			if ran.exit != 0 || ran.integrated == "" {
-				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
-			}
-			said := readLanding(test, ran.output)
-			fixture.checkMergesOwnTree(merge, said)
-			if said.record == nil || said.record.Against != performancePreviousCommit {
-				test.Errorf("the record wasn't read against the baseline's %s:\n%s", performancePreviousCommit,
-					said.written)
-			}
-			if !strings.HasPrefix(said.message, "Land #"+fixtureTask+": ") {
-				test.Errorf("the landing's message doesn't name the task #%s:\n%s", fixtureTask, said.message)
-			}
-			outcome, ends := fixture.stepEnds(ran)
-			steps := integrationSteps
-			if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), steps) {
-				test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends),
-					steps)
-			}
-			for _, ended := range ends {
-				if ended.Outcome != report.StepPassed {
-					test.Errorf("the report's %s step ended %s, want Passed", ended.Name, ended.Outcome)
-				}
-			}
-		})
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	merge := fixture.merged()
+	baseline := previousPerformance(test, performancePreviousCommit, performanceBox,
+		performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
+	ran := fixture.runJob([]string{"--message", "a module measured and gated"},
+		append(fixture.judging(report.RunReasonIntegrate, merge), steward.VariableTask+"=#"+fixtureTask,
+			baselineSetting(test, baseline), "LOOM_JOB_HISTORY="+filepath.Join(test.TempDir(), "missing"))...)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-}
-
-// An integrate job handed one fact under both its names, the runner's and an older one, saying different things,
-// refuses (exit 2) before anything is copied, naming both, rather than judge what one of them never said: the task,
-// beside --task, the history, beside LOOM_JOB_HISTORY, and the baseline, beside COHERE_PERFORMANCE_BASELINE.
-func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
-	test.Parallel()
-	for _, row := range []struct {
-		name string
-		// environment is handed the fixture and says the job's environment beside its arguments.
-		environment func(fixture *integrateJobFixture) []string
-		refusal     string
-	}{
-		{name: "task", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableTask + "=another"}
-		}, refusal: `STEWARD_TASK is "another" and --task is "` + fixtureTask + `"`},
-		{name: "history", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableGitRepository + "=" + fixture.test.TempDir()}
-		}, refusal: "and " + integrateJobHistoryVariable + "'s cohere.git is "},
-		{name: "baseline", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariablePreviousBaseline + "=", baselineSetting(fixture.test,
-				previousPerformance(fixture.test, performancePreviousCommit, performanceBox,
-					performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000)))}
-		}, refusal: `STEWARD_PREVIOUS_BASELINE is "" and ` + performanceBaselineVariable + ` is "`},
-	} {
-		test.Run(row.name, func(test *testing.T) {
-			test.Parallel()
-			fixture := newIntegrateJobFixture(test)
-			ran := fixture.integrateJob(fixture.merged(), row.environment(fixture)...)
-			if ran.exit != 2 || ran.integrated != "" {
-				test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s", ran.exit,
-					ran.lastLine, ran.errors)
-			}
-			if !strings.Contains(ran.errors, "steward: ") || !strings.Contains(ran.errors, row.refusal) ||
-				!strings.Contains(ran.errors, "they name one fact and say different things") {
-				test.Errorf("the integrate job doesn't refuse saying %q:\n%s", row.refusal, ran.errors)
-			}
-			fixture.checkNothingCopied(ran)
-		})
+	said := readLanding(test, ran.output)
+	fixture.checkMergesOwnTree(merge, said)
+	if said.record == nil || said.record.Against != performancePreviousCommit {
+		test.Errorf("the record wasn't read against the baseline's %s:\n%s", performancePreviousCommit, said.written)
+	}
+	if !strings.HasPrefix(said.message, "Land #"+fixtureTask+": ") {
+		test.Errorf("the landing's message doesn't name the task #%s:\n%s", fixtureTask, said.message)
+	}
+	outcome, ends := fixture.stepEnds(ran)
+	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), integrationSteps) {
+		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends),
+			integrationSteps)
+	}
+	for _, ended := range ends {
+		if ended.Outcome != report.StepPassed {
+			test.Errorf("the report's %s step ended %s, want Passed", ended.Name, ended.Outcome)
+		}
 	}
 }
 

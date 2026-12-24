@@ -401,7 +401,7 @@ func TestAProofHandedTheVerbHoldsItsTreeToItsMergeBeforeAnyTest(test *testing.T)
 			defer end.Close() // Ignored: the job wrote nothing to it, and the test reads nothing of it
 			fixture.handed = []*os.File{end}
 			base := fixture.git(fixture.worktree("a"), "rev-parse", merge+"^1")
-			ran := fixture.runJob([]string{"--task", fixtureTask}, append(
+			ran := fixture.runJob(nil, append(
 				fixture.judging(report.RunReasonPreview, merge),
 				integrateJobCommitVariable+"="+row.work(merge, base),
 				goTestFileVariable+"=3",

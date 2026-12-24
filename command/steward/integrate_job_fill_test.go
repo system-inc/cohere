@@ -40,7 +40,7 @@ func TestAFillRefusesAChangeOrAMessage(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			arguments, variables := row.handed(fixture)
-			ran := fixture.runJob(append(arguments, "--task", fixtureTask), append(fixture.warming(),
+			ran := fixture.runJob(arguments, append(fixture.warming(),
 				variables...)...)
 			if ran.exit != 2 || !strings.Contains(ran.errors, row.want) {
 				test.Fatalf("a fill handed %s exited %d, want 2 saying %q:\n%s", row.name, ran.exit, row.want,

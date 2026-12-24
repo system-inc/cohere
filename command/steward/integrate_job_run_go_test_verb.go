@@ -379,7 +379,7 @@ if [ -n "${ownGoLane:-}" ] && [ -f "$beside/own-go.end" ]; then
   *)
     case "$ownGoUser:$ownGoSystem" in
     *[!0-9.:]* | *.*.*:* | *:*.*.*) ;;
-    [0-9]*.[0-9]:[0-9]*.[0-9]) echo "` + boxCpuMarker + `own-go $ownGoSeconds $ownGoUser $ownGoSystem" ;;
+    [0-9]*.[0-9]:[0-9]*.[0-9]) echo "` + boxCpuMarker + ownGoLanePart + ` $ownGoSeconds $ownGoUser $ownGoSystem" ;;
     esac ;;
   esac
 fi

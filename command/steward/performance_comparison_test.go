@@ -386,9 +386,17 @@ func TestWhatCantBeComparedSaysWhy(test *testing.T) {
 		{"a schema 4 baseline", current, changed(func(record *performanceFile) { record.Schema = 4 }), nil,
 			"main's record at 11111111 is schema 4, which counts no instructions, so nothing is compared"},
 		{"other files checked", current, changed(func(record *performanceFile) {
-			record.Checks.Cold.Root.Checked = &performanceChecked{Files: 119}
+			record.Checks.Cold.Root.Checked = &performanceChecked{Files: 118}
 		}), []string{"cold.reference", "warm.reference"}, "against 11111111: cold root checked 120 files and 0 " +
-			"findings, and main's 119 and 0, so not compared, 9.80 s, was 9.80 s; cold "},
+			"findings, and main's 118 and 0, so not compared, 9.80 s, was 9.80 s; cold "},
+		{"under 1% more files at the root", current, changed(func(record *performanceFile) {
+			record.Checks.Cold.Root.Checked = &performanceChecked{Files: 119}
+		}), all, "against 11111111: cold root +0.0% by instructions (level), 9.80 s, was 9.80 s, it checks 120 files " +
+			"where main's checked 119, so some of this may be the files' own work; cold "},
+		{"no memory said in main's", current, changed(func(record *performanceFile) {
+			record.Checks.Cold.Root.Memory = nil
+		}), []string{"cold.reference", "warm.reference"}, "against 11111111: cold root doesn't say in main's record " +
+			"what memory it had, so not compared, 9.80 s, was 9.80 s; cold "},
 		{"other findings at the root", foundAt(current, "cold.root", 3), foundAt(unchanged, "cold.root", 2),
 			[]string{"cold.reference", "warm.reference"}, "against 11111111: cold root checked 120 files and 3 " +
 				"findings, and main's 120 and 2, so not compared, 9.80 s, was 9.80 s; cold "},
@@ -454,6 +462,14 @@ func TestWhatCantBeComparedSaysWhy(test *testing.T) {
 		}
 		if !strings.HasPrefix(read.Note, row.note) {
 			test.Errorf("%s: the note reads\n%s\nwant it to open\n%s", row.name, read.Note, row.note)
+		}
+		// Beside a row that is compared, each that isn't says why, in the note's words, and no other row does.
+		for _, name := range all {
+			why, isLeftOut := read.Uncompared[name]
+			if isLeftOut != (want != nil && !slices.Contains(row.compared, name)) ||
+				isLeftOut && (why.Reason == "" || !strings.Contains(read.Note, " "+why.Said+", so not compared")) {
+				test.Errorf("%s: uncompared says %+v of %s (%t):\n%s", row.name, why, name, isLeftOut, read.Note)
+			}
 		}
 	}
 }

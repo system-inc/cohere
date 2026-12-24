@@ -48,7 +48,7 @@ func TestADueRunThatLeftNoLogRefusesTheJob(test *testing.T) {
 	}
 	logged := fixture.job(test)
 	if proveError := logged.proveWholeTree(fixture.readers, due, wholeTreeRunsRead{reads: fixture.walked(),
-		raceReads: fixture.walked()}); proveError != nil {
+		raceReads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	if unprovenError := logged.readers.wholeTreeUnprovenError(); unprovenError != nil {
@@ -74,7 +74,7 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 	proveRace := func(job *integrateJobRun, due []dueWholeTreeReader, raceReads map[string][]string,
 		replays wholeTreeReplays) error {
 		raceRefusals, proveError := job.readers.proveRaces(due[1:], wholeTreeRunsRead{raceReads: raceReads,
-			replays: replays})
+			replays: replays, ends: passedEnds(due[1:])})
 		return errors.Join(proveError, refusalsError(raceRefusals))
 	}
 	cached := `{"Action":"output","Package":"` + fixture.corpus + `","Output":"ok  \t` + fixture.corpus +

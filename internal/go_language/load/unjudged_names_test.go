@@ -149,6 +149,9 @@ func answerAt(test *testing.T, root string) (walkedAnswer, error) {
 		return walkedAnswer{}, environmentError
 	}
 	buildContext, goFlags := goEnvironment.Target()
+	// As the lister reads them: a module's directory is under no `GOPATH`, and with the default one go/build stats the
+	// home folder of whoever runs the test to say so, a read no key holds.
+	buildContext.GOPATH = ""
 	walked, whole := package_walk.Directories(root)
 	if !whole {
 		return walkedAnswer{}, fmt.Errorf("%s was not walked whole", root)

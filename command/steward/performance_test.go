@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	measuresettings "github.com/system-inc/cohere/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // performanceFixture is `steward measure` run in a worktree that holds no repository: git answers from a recorded
@@ -145,7 +146,7 @@ const performanceCleanSummary = `{"kind":"summary","schemaVersion":1,"label":"."
 const performanceMainBinary = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
 // noBaselineNote is the note of a measurement handed no baseline.
-const noBaselineNote = "no baseline was handed (STEWARD_PREVIOUS_BASELINE and COHERE_PERFORMANCE_BASELINE unset), " +
+const noBaselineNote = "no baseline was handed (STEWARD_PREVIOUS_BASELINE unset), " +
 	"so nothing is compared"
 
 // performanceFixtureBinary is the digest the stand-in Shackler says her binary has.
@@ -157,7 +158,7 @@ const performanceFixtureBinary = "5f0c3a9e1d2b4c6a8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a
 // tree may, and the warm and timeline rows, each with its fills, the reference's phase named by the tag Measure.jsonc
 // names. Each run's user is four times its wall and its system time a tenth of it, and each walks 120 files at the
 // root and 95 at the reference, its summary counting the findings it printed, and takes 30 million instructions and 12
-// million cycles for each millisecond of its wall.
+// million cycles for each millisecond of its wall. Each reaches half of the 16 GB it may use, with 32 GB free.
 func shacklerSays(coldWalls []int64) string {
 	var said strings.Builder
 	say := func(format string, arguments ...any) {
@@ -173,6 +174,7 @@ func shacklerSays(coldWalls []int64) string {
 		}
 		say("run %s %s %s %d %d %d %d %d %d %d %d %d", mode, tree, round, wall, 4*wall, wall/10, exit, findings,
 			filesWalked, findings, wall*30_000_000, wall*12_000_000)
+		say("memory %s %s %s %d %d - %d", mode, tree, round, int64(16<<30), int64(32<<30), int64(8<<30))
 	}
 	said.WriteString("quiet: load 0.89 0.89 1.28\n")
 	say("phase mirror 312")
@@ -272,14 +274,14 @@ func copiedRecord(record performanceFile) performanceFile {
 	return record
 }
 
-// baselineSetting is performanceBaselineVariable holding record, as Loom hands it: its JSON in base64.
+// baselineSetting is STEWARD_PREVIOUS_BASELINE holding record, as Loom hands it: its JSON in base64.
 func baselineSetting(test *testing.T, record performanceFile) string {
 	test.Helper()
 	contents, renderError := renderPerformance(record)
 	if renderError != nil {
 		test.Fatal(renderError)
 	}
-	return performanceBaselineVariable + "=" + base64.StdEncoding.EncodeToString(contents)
+	return steward.VariablePreviousBaseline + "=" + base64.StdEncoding.EncodeToString(contents)
 }
 
 // sameBinaryPerformance is a previous record with its binary the one the stand-in Shackler says she built, as main's
@@ -344,6 +346,9 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, box string, co
 			24_000_000_000, 24_000_000_000)},
 		{"cold reference wall", cold.Reference.Wall, performanceSpreadOf(4100, 4000, 4200)},
 		{"warm reference wall", warm.Reference.Wall, performanceSpreadOf(800, 800, 800)},
+		{"cold reference memory", cold.Reference.Memory, []performanceMemory{
+			{LimitBytes: 16 << 30, AvailableBytes: 32 << 30, PeakBytes: 8 << 30},
+			{LimitBytes: 16 << 30, AvailableBytes: 32 << 30, PeakBytes: 8 << 30}}},
 		{"cold root checked", cold.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
 		{"cold reference checked", cold.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
 		{"warm reference checked", warm.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
@@ -382,7 +387,7 @@ func plantRecordFile(fixture *repositoryFixture) string {
 }
 
 // A measurement (#6wnsnq2): the push puts the commit in Loom's feed, Shackler's gap runs the script on it, and its note
-// reads against the baseline performanceBaselineVariable holds: none says none was handed, the same instructions read
+// reads against the baseline STEWARD_PREVIOUS_BASELINE holds: none says none was handed, the same instructions read
 // level however far apart the seconds are, fewer read faster, another machine is a line of its own, never compared, and
 // a record with no checked counts says so and compares nothing. The record says the note, and what each phase cost is
 // said beside it.
@@ -505,13 +510,13 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 }
 
 // A measurement's fixture never reads the baseline of the process that runs the tests (#6v8r4nn): the integrate job
-// that runs them is handed main's real record in performanceBaselineVariable, and outsideThePool strips it, so a
+// that runs them is handed main's real record in STEWARD_PREVIOUS_BASELINE, and outsideThePool strips it, so a
 // measurement handed none says none was handed.
 // Not parallel: it sets the variable in this process with test.Setenv, which the fixture's environment starts from.
 func TestAMeasurementNeverReadsTheTestsOwnBaseline(test *testing.T) {
-	test.Setenv(performanceBaselineVariable, strings.TrimPrefix(baselineSetting(test, previousPerformance(test,
+	test.Setenv(steward.VariablePreviousBaseline, strings.TrimPrefix(baselineSetting(test, previousPerformance(test,
 		performancePreviousCommit, performanceBox, performanceSpreadOf(9850, 9600, 10000),
-		performanceSpreadOf(39000, 38000, 40000))), performanceBaselineVariable+"="))
+		performanceSpreadOf(39000, 38000, 40000))), steward.VariablePreviousBaseline+"="))
 	fixture := newPerformanceFixture(test, true)
 	writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
 		shacklerSays([]int64{9900, 9700, 9800}))
@@ -684,6 +689,19 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 				"run warm reference 1 800 3200 80 1 7 95 7 - -\n", 1),
 			said: "Shackler's warm row at " + tag + " counted 0 instructions in round 1 and 24000000000 in round 2, " +
 				"so its rounds weren't all counted",
+		},
+		{
+			name: "a memory line that doesn't read",
+			run: strings.Replace(passing, "memory cold root 2 17179869184 34359738368 - 8589934592\n",
+				"memory cold root 2 17179869184 34359738368 8589934592\n", 1),
+			said: `Shackler's memory line "cold root 2 17179869184 34359738368 8589934592" doesn't read as a row`,
+		},
+		{
+			name: "a memory line of another run",
+			run: strings.Replace(passing, "memory cold root 2 17179869184 34359738368 - 8589934592\n",
+				"memory cold root 3 17179869184 34359738368 - 8589934592\n", 1),
+			said: `Shackler's memory line "cold root 3 17179869184 34359738368 - 8589934592" follows another run's ` +
+				`line`,
 		},
 		{
 			name: "a binary with no digest",
@@ -947,6 +965,13 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		test.Errorf("the warm row was filled %d times before its rounds, want 2", warmFills)
 	}
 	for _, run := range measurement.runs {
+		// The limits and what was free are cohere's own records', and the peak /usr/bin/time's, of a small shell here.
+		if memory := run.memory; memory.LimitBytes != 16<<30 || memory.AvailableBytes != 32<<30 ||
+			(memory.RaisedToBytes != 0) != (run.tree == performanceReferenceTree) || memory.PeakBytes <= 0 ||
+			memory.PeakBytes >= 1<<30 {
+			test.Errorf("the %s run at %s, round %s, said its memory as %+v, want a limit of 16 GB, 32 GB free, a "+
+				"small peak, and a raised limit at the reference alone", run.mode, run.tree, run.round, memory)
+		}
 		filesWalked, findings := 2, 0
 		if run.tree == performanceReferenceTree {
 			filesWalked, findings = 1, 1

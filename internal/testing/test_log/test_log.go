@@ -18,6 +18,11 @@
 // keeps a line whenever it can't show go would skip it: every line but an open or a stat, every relative path, and
 // every path that is in the module by go's own reading, lexically or through a symbolic link of the path or of the
 // root.
+//
+// A log go didn't name is one go never reads back, as steward's, which holds a whole-tree reader's every read to its
+// key: a read outside the module is what that proof most needs to see (#btmw4fe). There the first line of each open and
+// each stat go would skip is kept and its repeats dropped, so nothing read is hidden and load's 209 MiB log shrinks to
+// the paths it names.
 package test_log
 
 import (
@@ -33,6 +38,9 @@ import (
 
 // logFlag is the flag go test sets to the file the binary writes its test log to, unset when go won't cache the result.
 const logFlag = "test.testlogfile"
+
+// goLogName is the name go test gives the log it hands a binary, whatever directory it is in (cmd/go's test.go).
+const goLogName = "testlog.txt"
 
 // logHeader opens every test log; go reads a log without it as no log (testlogMagic in cmd/go).
 const logHeader = "# test log\n"
@@ -51,11 +59,11 @@ func workingDirectory() string {
 	return directory
 }
 
-// Trim keeps the test log of the run that returned code to the lines go reads back, and returns code, for TestMain's
-// `code := test_log.Trim(tests.Run(), os.Stderr)`. A run that failed keeps its log, since go caches no failed result,
-// and so does a binary go handed no log, one in no module, and one run with `GO111MODULE=off`, whose root is a
-// `GOPATH` directory. A log Trim can't rewrite is kept whole, which costs a replay time and never its truth, and is
-// written to said, the writer TestMain hands in.
+// Trim keeps the test log of the run that returned code to the lines go reads back, and in a log go didn't name each
+// other line once, and returns code, for TestMain's `code := test_log.Trim(tests.Run(), os.Stderr)`. A run that failed
+// keeps its log, since go caches no failed result, and so does a binary go handed no log, one in no module, and one
+// run with `GO111MODULE=off`, whose root is a `GOPATH` directory. A log Trim can't rewrite is kept whole, which costs
+// a replay time and never its truth, and is written to said, the writer TestMain hands in.
 func Trim(code int, said io.Writer) int {
 	if code != 0 {
 		return code
@@ -102,7 +110,7 @@ func trimFile(path string, root string) error {
 	if !bytes.HasPrefix(contents, []byte(logHeader)) {
 		return nil
 	}
-	trimmed := keptLines(contents, root)
+	trimmed := keptLines(contents, root, filepath.Base(path) != goLogName)
 	if len(trimmed) == len(contents) {
 		return nil
 	}
@@ -126,10 +134,12 @@ func trimFile(path string, root string) error {
 }
 
 // keptLines is the test log contents with every line dropped that go's reading skips against the module at root
-// (lineReader). Every other line, the header among them, is kept in its order, and a last line with no newline is kept
-// as written, so go reads it as it would have.
-func keptLines(contents []byte, root string) []byte {
+// (lineReader), or with skippedOnce every repeat of one. Every other line, the header among them, is kept in its order,
+// and a last line with no newline is kept as written, so go reads it as it would have.
+func keptLines(contents []byte, root string, skippedOnce bool) []byte {
 	goReads := lineReader(root)
+	// Each names an absolute path, so one line says all that its repeats do, wherever the test then stood.
+	seen := map[string]bool{}
 	kept := make([]byte, 0, len(contents))
 	rest := contents
 	for len(rest) > 0 {
@@ -140,17 +150,22 @@ func keptLines(contents []byte, root string) []byte {
 		}
 		line := rest[:end+1]
 		rest = rest[end+1:]
-		if goReads(string(line[:end])) {
-			kept = append(kept, line...)
+		text := string(line[:end])
+		if !goReads(text) {
+			if !skippedOnce || seen[text] {
+				continue
+			}
+			seen[text] = true
 		}
+		kept = append(kept, line...)
 	}
 	return kept
 }
 
-// KeptLines is lines, a test log's lines each without its newline, as Trim would have kept them had the run that wrote
-// them passed: Trim leaves a failed run's log whole, so a reader that judges one by its lines drops here what it would
-// never have seen of a passing run. directory is the package's, where its binary started, whose module's root the
-// lines are read against; in no module every line is kept, as Trim keeps them.
+// KeptLines is lines, a test log's lines each without its newline, less those go would skip: what Trim leaves in go's
+// own log, whatever this one is named, for a reader that judges a failed run, whose log Trim leaves whole. directory is
+// the package's, where its binary started, whose module's root the lines are read against; in no module every line is
+// kept, as Trim keeps them.
 func KeptLines(lines []string, directory string) []string {
 	root, inModule := moduleRoot(directory)
 	if !inModule {

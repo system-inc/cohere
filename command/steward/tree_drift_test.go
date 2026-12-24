@@ -99,7 +99,7 @@ func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsCopy(test *testing.T) {
 	fixture.reply("tests.wait", "")
 	merge := fixture.merged()
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
-	job := exec.Command(fixture.wrapper, "verify", "--task", fixtureTask, "--message", "a module whose job is killed")
+	job := exec.Command(fixture.wrapper, "verify", "--message", "a module whose job is killed")
 	job.Dir = fixture.job
 	job.Env = append(append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository,
 		"rev-parse", "main")), fixture.judging(report.RunReasonIntegrate, merge)...)

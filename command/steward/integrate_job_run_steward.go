@@ -23,7 +23,7 @@ const goModVersion = "1.27"
 
 // verifyFlags are every option parseIntegrateJobOptions takes, so the library takes what cohere's own parser does.
 var verifyFlags = []steward.Flag{
-	{Name: "task", TakesValue: true, Help: "the task the merge finishes, which the landing's subject names"},
+	{Name: "task", TakesValue: true, Help: "with --preflight-only, the task the pull request finishes"},
 	{Name: "message", TakesValue: true, Help: "what the merge integrates, when its commits don't say it in one"},
 	{Name: "preflight-only", Help: "make a pull request's merge here and run its preflight and a type-check alone"},
 	{Name: "pull-request-head", TakesValue: true, Help: "with --preflight-only, the pull request's head"},
@@ -39,7 +39,6 @@ var verifyInputs = []string{
 	runnerStewardCacheVariable,
 	"GOCACHE",
 	"GOCACHEPROG",
-	integrateJobHistoryVariable,
 	integrateJobCommitVariable,
 	integrateJobBoxVariable,
 	"GOMODCACHE",
@@ -50,7 +49,6 @@ var verifyInputs = []string{
 	swiftEngineSharedVariable,
 	swiftEngineLayerVariable,
 	"TMPDIR",
-	performanceBaselineVariable,
 	runnerSharedCacheBytesBeforeVariable,
 	runnerSharedCacheBytesVariable,
 	runnerSharedCacheRemovedVariable,

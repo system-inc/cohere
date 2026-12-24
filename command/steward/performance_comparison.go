@@ -71,6 +71,12 @@ const performanceDoubtPercent = 15.0
 // Macs take.
 const performanceLeastCyclesPerSecond = 500_000_000
 
+// performanceFilesMovedPercent is how much a tree's file count moves, in percent, before its row is compared with
+// nothing. The root's moves by a few files with most landings, and work goes about with files, so under 1% it moves the
+// row less than a verdict takes (performanceColdLevelPercent). Left uncompared, those landings hid a Mac whose root row
+// had risen 6% for two and a half hours (#0v38gvz).
+const performanceFilesMovedPercent = 1.0
+
 // performanceDecider is the count that decided a row's comparison, as a record's comparedBy names it, which Loom reads
 // as it is spelled here.
 type performanceDecider string
@@ -82,18 +88,20 @@ const (
 
 // performanceCompared is current read against baseline, main's last landed record: current with its note, one line, its
 // compared, each compared row's percent change by performanceRows' name for it, its comparedBy, the count that decided
-// each, its level, the percent under which each reads level, and its doubted, how far the user plus system time rose of
-// each row doubted. Each map is nil when it would hold no row, and none is read of a baseline.
+// each, its level, the percent under which each reads level, its doubted, how far the user plus system time rose of
+// each row doubted, and its uncompared, why each row that isn't compared isn't (performanceUncompared). Each map is nil
+// when it would hold no row, and none is read of a baseline. Where nothing at all is compared the note says why once,
+// and uncompared holds only the rows whose own counts can't be judged.
 //
 // The record is awareness, never a gate on speed (Kirk, Nov 21: "It's ok if we need to add cool shit and slow down
 // total time, we are just aware of the change"), so a change reads as a plain fact, and nothing refuses or holds a
 // landing for it.
 func performanceCompared(current performanceFile, baseline performanceBaseline) performanceFile {
 	read := current
-	read.Compared, read.ComparedBy, read.Level, read.Doubted = nil, nil, nil, nil
+	read.Compared, read.ComparedBy, read.Level, read.Doubted, read.Uncompared = nil, nil, nil, nil, nil
 	if unusable := performanceBaselineUnusable(current, baseline); unusable != "" {
 		// Said though nothing is compared, so a Mac whose rows are never counted right can't go unnoticed.
-		read.Note = unusable + performanceHiddenRows(current)
+		read.Note, read.Uncompared = performanceUnjudgedRows(unusable, current)
 		return read
 	}
 	previous := baseline.record
@@ -111,7 +119,7 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 	}
 	rows := []string{}
 	compared, comparedBy := map[string]float64{}, map[string]performanceDecider{}
-	levels, doubted := map[string]float64{}, map[string]float64{}
+	levels, doubted, uncompared := map[string]float64{}, map[string]float64{}, map[string]performanceUncompared{}
 	for _, row := range performanceRows {
 		now, before := row.row(current.Checks), row.row(previous.Checks)
 		name := row.mode + " " + performanceTreeNamed(row.tree, referenceTagOf(current))
@@ -119,25 +127,27 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 		problem := performanceRowUnlike(row.tree, now, before)
 		// Another reference is another tree under the rows timed there alone: the root's ends before any of them runs.
 		if row.tree == performanceReferenceTree && referenceNamed(current) != referenceNamed(previous) {
-			problem = "ran at " + referenceNamed(current) + ", and main's at " + referenceNamed(previous)
+			problem = performanceUncompared{Reason: performanceOtherReference,
+				Said: "ran at " + referenceNamed(current) + ", and main's at " + referenceNamed(previous)}
 		}
 		// First among what stops a comparison, so no other reason keeps it from being said.
-		if hidden := performanceRowHidden(before, " in main's record"); hidden != "" {
-			problem = hidden
+		if unjudged := performanceRowUnjudged(before, performanceLastSide); unjudged.Reason != "" {
+			problem = unjudged
 		}
-		if hidden := performanceRowHidden(now, ""); hidden != "" {
-			problem = hidden
+		if unjudged := performanceRowUnjudged(now, performanceThisSide); unjudged.Reason != "" {
+			problem = unjudged
 		}
-		if problem != "" {
-			rows = append(rows, name+" "+problem+", so not compared, "+seconds)
+		if problem.Reason != "" {
+			uncompared[row.name] = problem
+			rows = append(rows, name+" "+problem.Said+", so not compared, "+seconds)
 			continue
 		}
 		change, decider, level := performanceRowJudged(now, before, row.level, row.cycles)
 		compared[row.name], comparedBy[row.name], levels[row.name] = change, decider, level
 		said := fmt.Sprintf("%s %+.1f%% by %s (%s), %s", name, change, strings.ToLower(string(decider)),
 			performanceChangeNamed(change, level, sameBinary), seconds)
-		if findings := performanceFindingsMoved(now, before); findings != "" {
-			said += ", " + findings
+		if checked := performanceCheckedMoved(now, before); checked != "" {
+			said += ", " + checked
 		}
 		if rise, isDoubted := performanceRowDoubted(now, before, change, level); isDoubted {
 			doubted[row.name] = rise
@@ -153,6 +163,9 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 	if len(doubted) > 0 {
 		read.Doubted = doubted
 	}
+	if len(uncompared) > 0 {
+		read.Uncompared = uncompared
+	}
 	return read
 }
 
@@ -166,8 +179,7 @@ func performanceBaselineUnusable(current performanceFile, baseline performanceBa
 	previous := baseline.record
 	switch {
 	case !baseline.found:
-		return "no baseline was handed (" + steward.VariablePreviousBaseline + " and " + performanceBaselineVariable +
-			" unset), so nothing is compared"
+		return "no baseline was handed (" + steward.VariablePreviousBaseline + " unset), so nothing is compared"
 	case baseline.unread != "":
 		return "the baseline record didn't read (" + baseline.unread + "), so nothing is compared"
 	case current.Checks == nil:
@@ -207,35 +219,53 @@ func performanceBaselineUnusable(current performanceFile, baseline performanceBa
 
 // performanceRowUnlike is why a row timed at tree is never compared with the same row of main's record, empty when it
 // may be. Each must have checked the same files, since a run that checked less does less, and each must have been
-// counted: a row with no instructions is never judged by its seconds in their place.
+// counted, and said what memory it had: a row with no instructions is never judged by its seconds in their place, and
+// one whose memory is unknown may have run short.
 //
-// At the root each must have found the same too. The reference's tree never changes, so what is found there moves only
-// with cohere's own rules, and a landing that changes a rule is one whose speed we most want to see: its rows are
-// compared all the same, and the note says both counts (performanceFindingsMoved). A run there that finds nothing where
+// At the root, whose files most landings change, the count may move by under performanceFilesMovedPercent, and the note
+// says both counts (performanceCheckedMoved), but each must have found the same. The reference's tree never changes, so
+// what is found there moves only with cohere's own rules, and a landing that changes a rule is one whose speed we most
+// want to see: its rows are compared all the same, and the note says both counts. A run there that finds nothing where
 // main's found something is no such landing, but one whose rules look not to have run, so it isn't compared.
-func performanceRowUnlike(tree string, now performanceRow, before performanceRow) string {
-	nowCounted := now.Instructions != nil && now.Cycles != nil
-	beforeCounted := before.Instructions != nil && before.Cycles != nil
+func performanceRowUnlike(tree string, now performanceRow, before performanceRow) performanceUncompared {
+	uncounted, uncountedWhere := performanceSideLacking(now.Instructions != nil && now.Cycles != nil,
+		before.Instructions != nil && before.Cycles != nil)
+	_, isKnown := performanceRowTightest(now)
+	_, isLastKnown := performanceRowTightest(before)
+	unsaid, unsaidWhere := performanceSideLacking(isKnown, isLastKnown)
 	switch {
 	case now.Checked == nil || before.Checked == nil:
-		return "doesn't say in both records what it checked"
-	case now.Checked.Files != before.Checked.Files,
-		tree != performanceReferenceTree && *now.Checked != *before.Checked:
-		return fmt.Sprintf("checked %d files and %d findings, and main's %d and %d", now.Checked.Files,
-			now.Checked.Findings, before.Checked.Files, before.Checked.Findings)
+		return performanceUncompared{Reason: performanceNoCheckedSaid,
+			Said: "doesn't say in both records what it checked"}
+	case performanceFilesMoved(tree, now.Checked.Files, before.Checked.Files),
+		tree != performanceReferenceTree && now.Checked.Findings != before.Checked.Findings:
+		return performanceUncompared{Reason: performanceOtherChecked, This: now.Checked, Last: before.Checked,
+			Said: fmt.Sprintf("checked %d files and %d findings, and main's %d and %d", now.Checked.Files,
+				now.Checked.Findings, before.Checked.Files, before.Checked.Findings)}
 	case now.Checked.Findings == 0 && before.Checked.Findings > 0:
-		return fmt.Sprintf("finds nothing where main's found %d, which looks like rules that didn't run",
-			before.Checked.Findings)
-	case !nowCounted && !beforeCounted:
-		return "counted no instructions here or in main's record"
-	case !nowCounted:
-		return "counted no instructions here"
-	case !beforeCounted:
-		return "counted no instructions in main's record"
+		return performanceUncompared{Reason: performanceFoundNothing, Last: before.Checked,
+			Said: fmt.Sprintf("finds nothing where main's found %d, which looks like rules that didn't run",
+				before.Checked.Findings)}
+	case uncounted != "":
+		return performanceUncompared{Reason: performanceNotCounted, Side: uncounted,
+			Said: "counted no instructions " + uncountedWhere}
 	case before.Instructions.Median <= 0 || before.Cycles.Median <= 0:
-		return "counts no work in main's record"
+		return performanceUncompared{Reason: performanceNotCounted, Side: performanceLastSide,
+			Said: "counts no work in main's record"}
+	case unsaid != "":
+		return performanceUncompared{Reason: performanceNoMemorySaid, Side: unsaid,
+			Said: "doesn't say " + unsaidWhere + " what memory it had"}
 	}
-	return ""
+	return performanceUncompared{}
+}
+
+// performanceFilesMoved is whether a row's count of files at tree moved too far to compare, from before to now: at all
+// at the reference, whose tree never changes, and by performanceFilesMovedPercent or more at the root.
+func performanceFilesMoved(tree string, now int, before int) bool {
+	if tree == performanceReferenceTree || before <= 0 {
+		return now != before
+	}
+	return 100*math.Abs(float64(now-before))/float64(before) >= performanceFilesMovedPercent
 }
 
 // performanceRowRate is how many cycles row took for each second of its user and system time, by their medians, and
@@ -263,39 +293,62 @@ func performanceRatesSaid(record performanceFile) string {
 	return "billions of cycles for each second of CPU time: " + strings.Join(said, ", ")
 }
 
-// performanceRowHidden is why row's counts can't stand for its work, where naming the record it is of when it isn't the
-// landing's, empty when they can: it took fewer cycles for each second of its CPU time than
-// performanceLeastCyclesPerSecond, so most of that time was in processes the counts leave out. A row whose rate isn't
-// known is never read as hidden.
-func performanceRowHidden(row performanceRow, where string) string {
+// performanceRowHidden is why row's counts, of side's record, can't stand for its work, empty when they can: it took
+// fewer cycles for each second of its CPU time than performanceLeastCyclesPerSecond, so most of that time was in
+// processes the counts leave out. A row whose rate isn't known is never read as hidden.
+func performanceRowHidden(row performanceRow, side performanceSide) performanceUncompared {
 	perSecond, known := performanceRowRate(row)
 	if !known || perSecond >= performanceLeastCyclesPerSecond {
-		return ""
+		return performanceUncompared{}
 	}
-	return fmt.Sprintf("took %.2f billion cycles for each second of its CPU time%s, where cohere's own work takes at "+
-		"least %.2f: most of its CPU time was in processes these counts leave out", perSecond/1e9, where,
-		float64(performanceLeastCyclesPerSecond)/1e9)
+	return performanceUncompared{Reason: performanceHiddenWork, Side: side, CyclesPerSecond: int64(perSecond),
+		Said: fmt.Sprintf("took %.2f billion cycles for each second of its CPU time%s, where cohere's own work takes "+
+			"at least %.2f: most of its CPU time was in processes these counts leave out", perSecond/1e9,
+			performanceSideNamed(side), float64(performanceLeastCyclesPerSecond)/1e9)}
 }
 
-// performanceHiddenRows is what the note says of each row of current whose work its counts miss (performanceRowHidden),
-// each after a semicolon, for a note that compares nothing, and empty when there is none.
-func performanceHiddenRows(current performanceFile) string {
+// performanceRowUnjudged is why row's own counts, of side's record, can't be judged against any other, empty when they
+// can: they miss its work (performanceRowHidden), or its Mac was short of memory (performanceRowShort).
+func performanceRowUnjudged(row performanceRow, side performanceSide) performanceUncompared {
+	if hidden := performanceRowHidden(row, side); hidden.Reason != "" {
+		return hidden
+	}
+	return performanceRowShort(row, side)
+}
+
+// performanceUnjudgedRows is the note and the uncompared of a record compared with nothing, for the reason unusable:
+// that reason, and after it each row of current whose own counts can't be judged (performanceRowUnjudged), nil when
+// there is none.
+func performanceUnjudgedRows(
+	unusable string,
+	current performanceFile,
+) (string, map[string]performanceUncompared) {
 	if current.Checks == nil {
-		return ""
+		return unusable, nil
 	}
-	said := ""
+	note, uncompared := unusable, map[string]performanceUncompared(nil)
 	for _, row := range performanceRows {
-		if hidden := performanceRowHidden(row.row(current.Checks), ""); hidden != "" {
-			said += "; " + row.mode + " " + performanceTreeNamed(row.tree, referenceTagOf(current)) + " " + hidden
+		unjudged := performanceRowUnjudged(row.row(current.Checks), performanceThisSide)
+		if unjudged.Reason == "" {
+			continue
 		}
+		if uncompared == nil {
+			uncompared = map[string]performanceUncompared{}
+		}
+		uncompared[row.name] = unjudged
+		note += "; " + row.mode + " " + performanceTreeNamed(row.tree, referenceTagOf(current)) + " " + unjudged.Said
 	}
-	return said
+	return note, uncompared
 }
 
-// performanceFindingsMoved is what the note says of a compared row that found another number of things than main's,
-// empty when it found as many: finding more or fewer is work of the rules' own, which the counts can't part from the
-// rest.
-func performanceFindingsMoved(now performanceRow, before performanceRow) string {
+// performanceCheckedMoved is what the note says of a compared row that checked or found another number than main's,
+// empty when both are the same: more files are more work, and finding more or fewer is work of the rules' own, neither
+// of which the counts can part from the rest.
+func performanceCheckedMoved(now performanceRow, before performanceRow) string {
+	if now.Checked.Files != before.Checked.Files {
+		return fmt.Sprintf("it checks %d files where main's checked %d, so some of this may be the files' own work",
+			now.Checked.Files, before.Checked.Files)
+	}
 	if now.Checked.Findings == before.Checked.Findings {
 		return ""
 	}

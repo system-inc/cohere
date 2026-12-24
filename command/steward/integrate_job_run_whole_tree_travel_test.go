@@ -117,7 +117,7 @@ func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 		test.Errorf("the first job's ask of an empty program said:\n%s", account.String())
 	}
 	if proveError := first.proveWholeTree(fixture.readers, due, wholeTreeRunsRead{reads: fixture.walked(),
-		raceReads: fixture.walked()}); proveError != nil {
+		raceReads: fixture.walked(), ends: passedEnds(due)}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()

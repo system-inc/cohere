@@ -427,11 +427,11 @@ func TestStewardDescribeSaysCoheresVerifyAndRelease(test *testing.T) {
 	}
 }
 
-// outsideAnyJob is the process's environment with no runner's STEWARD_ variable, no pool of its own, no job's history,
-// and home as its `HOME`, for a verify that must run nothing of a job.
+// outsideAnyJob is the process's environment with no runner's STEWARD_ variable, no pool of its own, and home as its
+// `HOME`, for a verify that must run nothing of a job.
 func outsideAnyJob(home string) []string {
 	return append(slices.DeleteFunc(outsideTheRunner(outsideThePool(os.Environ())), func(variable string) bool {
-		return strings.HasPrefix(variable, integrateJobHistoryVariable+"=") || strings.HasPrefix(variable, "HOME=")
+		return strings.HasPrefix(variable, "HOME=")
 	}), "HOME="+home)
 }
 
@@ -481,8 +481,8 @@ func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
 	}{
 		{arguments: []string{"--message", "--help"}, refusal: needsMergeAndTask},
 		{arguments: []string{"--message=--help"}, refusal: needsMergeAndTask},
-		{arguments: []string{"--task", fixtureTask, "--help"}, refusal: standsAlone},
-		{arguments: []string{"--help", "--task", fixtureTask}, refusal: standsAlone},
+		{arguments: []string{"--message", "a message", "--help"}, refusal: standsAlone},
+		{arguments: []string{"--help", "--message", "a message"}, refusal: standsAlone},
 	} {
 		test.Run(strings.Join(row.arguments, " "), func(test *testing.T) {
 			test.Parallel()
@@ -536,7 +536,7 @@ func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-			ran := fixture.runJob(append([]string{"--task", fixtureTask}, row.arguments...),
+			ran := fixture.runJob(row.arguments,
 				fixture.judging(report.RunReasonIntegrate, fixture.merged())...)
 			if ran.exit != 2 || ran.integrated != "" {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s%s", ran.exit,
@@ -850,7 +850,7 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
-			arguments := []string{"--task", fixtureTask, "--message", "a refused run"}
+			arguments := []string{"--message", "a refused run"}
 			if row.report {
 				arguments = append(arguments, "--report", filepath.Join(test.TempDir(), "first.jsonl"),
 					"--report="+filepath.Join(test.TempDir(), "second.jsonl"))
@@ -922,7 +922,7 @@ func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
 				fixture.reply(file, contents)
 			}
 			exit, log := fixture.runJobInOneLog(
-				[]string{"--task", fixtureTask, "--message", "a module measured and gated"},
+				[]string{"--message", "a module measured and gated"},
 				append(fixture.judging(report.RunReasonIntegrate, fixture.merged()), row.environment...)...,
 			)
 			if exit != row.exit {
@@ -1021,7 +1021,7 @@ func TestAnIntegrateJobHandedAReportPathWritesItThere(test *testing.T) {
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	reported := filepath.Join(test.TempDir(), "verify.jsonl")
 	ran := fixture.runJob(
-		[]string{"--task", fixtureTask, "--message", "a module measured and gated", "--report", reported},
+		[]string{"--message", "a module measured and gated", "--report", reported},
 		fixture.judging(report.RunReasonIntegrate, fixture.merged())...,
 	)
 	if ran.exit != 0 || ran.integrated == "" {

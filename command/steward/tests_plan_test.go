@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/steward-go/source/gotest"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // The tests of the library's test plan (tests_plan.go): from the inputs the script is handed, the plan the library
@@ -26,7 +27,7 @@ func fixedTestsPlanInputs() testsPlanInputs {
 	handed := []string{"PATH=/account/bin", "HOME=/home/job", "GOFLAGS=-mod=mod",
 		"GOMODCACHE=/opt/loom-tools/gomod-cohere", "GOPATH=/account/go", "GOTMPDIR=/account/tmp",
 		"LOOM_JOB_COMMIT=abc", swiftEngineSharedVariable + "=/swift/shared", "STEWARD_EVENT=Land",
-		needs.SwiftToolchainVariable + "=xcode", performanceBaselineVariable + "=e30="}
+		needs.SwiftToolchainVariable + "=xcode", steward.VariablePreviousBaseline + "=e30="}
 	return testsPlanInputs{
 		packages: []string{"example.com/m/alpha", goTestVerbSwiftPackage, "example.com/m/beta"},
 		races:    []string{"./alpha", "./beta@^TestBeta$", "./internal/driver"},
@@ -121,8 +122,9 @@ func TestTheTestsPlansEnvironmentIsTheScriptsLineForLine(test *testing.T) {
 	if !maps.Equal(plan.Variables, want) {
 		test.Errorf("the plan's variables are %v, want %v", plan.Variables, want)
 	}
-	wantUnset := []string{performanceBaselineVariable, "EXAMPLE_STEWARD_ONLY", "GOCACHEPROG", "GOINSECURE",
-		"GONOSUMCHECK", "GONOSUMDB", "GOPATH", "GOPRIVATE", "GOTMPDIR", "GOWORK", "LOOM_JOB_COMMIT", "STEWARD_EVENT"}
+	wantUnset := []string{"EXAMPLE_STEWARD_ONLY", "GOCACHEPROG", "GOINSECURE",
+		"GONOSUMCHECK", "GONOSUMDB", "GOPATH", "GOPRIVATE", "GOTMPDIR", "GOWORK", "LOOM_JOB_COMMIT", "STEWARD_EVENT",
+		steward.VariablePreviousBaseline}
 	if !slices.Equal(plan.Unset, wantUnset) {
 		test.Errorf("the plan unsets %q, want %q", plan.Unset, wantUnset)
 	}
@@ -149,7 +151,7 @@ func TestTheTestsPlansEnvironmentKeepsTheNamedVariablesAlone(test *testing.T) {
 		test.Errorf("the plan's tests start with %q, want the named variables %q",
 			slices.Sorted(maps.Keys(plan.Variables)), want)
 	}
-	for _, dropped := range []string{"EXAMPLE_NEW_RUNNER_VARIABLE", performanceBaselineVariable} {
+	for _, dropped := range []string{"EXAMPLE_NEW_RUNNER_VARIABLE", steward.VariablePreviousBaseline} {
 		if _, set := plan.Variables[dropped]; set || !slices.Contains(plan.Unset, dropped) {
 			test.Errorf("the plan keeps %s: variables %v, unset %q", dropped, plan.Variables, plan.Unset)
 		}
