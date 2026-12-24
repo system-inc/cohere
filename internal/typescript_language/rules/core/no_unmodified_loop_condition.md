@@ -5,13 +5,47 @@
 | **Recommendation**     | **Strong Yes** |
 | Plugin                 | `eslint core`  |
 | Auto-fixable           | no             |
-| Needs type information | no             |
+| Needs type information | yes            |
 
 ## What it checks
 
 Disallow unmodified loop conditions
 
 ## Where cohere is deliberately quieter than ESLint
+
+### An object that the loop changes
+
+ESLint asks whether the name is assigned. `day` never is here, and the loop ends all the same:
+
+```ts
+while(day < departure) {
+    nights.push(formatDay(day));
+    day.setUTCDate(day.getUTCDate() + 1);
+}
+```
+
+cohere leaves such a loop alone when all three hold (`changesInPlace`):
+
+- **The condition reads what the object holds:** `<`, `>`, `<=`, `>=`, arithmetic, `+day`, a template, or `key in taken`.
+  `===`, `!==`, `==`, `!=`, `instanceof`, `!node` and a bare `node` ask which object it is, so they are still reported.
+- **The loop does something to it:** it writes or deletes a field, or makes a call whose value nobody reads,
+  `day.setDate(4);` or `advance(day);`. A call whose value is read counts only where the change can be seen: a `set...`
+  method of the default library, or a function of the same file that changes its parameter.
+- **Its type leaves room for an object.** `log(count);` can't change a number.
+
+So a loop that forgot its step, with only `nights.push(formatDay(day));` left in it, is still reported. A function of the
+default library doesn't change what it's handed, so `days.push(day);` and `console.log(day);` don't count either.
+`Object.assign`, `Reflect.set` and their like do, for their first argument, and so does one that hands the object to a
+function of yours, `advance.call(null, day)`.
+
+**A loop it misses:** `day.add(1, 'day');` is taken as a step, since Moment's `add` changes the day. Day.js, Luxon and
+date-fns leave it alone and give back a new one, so there the loop never ends and nothing is reported. If your library
+does that, look for a call whose result is dropped, and write `day = day.add(1, 'day');`.
+
+**Loops it still reports though they end:** an imported function that changes the object and whose value is read,
+`rows.push(takeRow(day))`, and a change made through another name for the same object.
+
+### A write while the loop waits
 
 Upstream credits a write only when it sits in the loop, or in a function declaration whose name the
 loop references. A loop that awaits hands the thread to whatever else is queued, so a flag set by a

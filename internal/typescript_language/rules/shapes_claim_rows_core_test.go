@@ -1,7 +1,7 @@
 package rules
 
-// coreShapesClaimRows are the core rules' rows. All but the first ask whether a global is the environment's, which it
-// is while every declaration of it sits in a declaration file.
+// coreShapesClaimRows are the core rules' rows. All but the first and the last ask whether a global is the
+// environment's, which it is while every declaration of it sits in a declaration file.
 var coreShapesClaimRows = []shapesClaimRow{
 	// Only a variable something declares is judged, and a script in another file can declare it.
 	{
@@ -77,6 +77,22 @@ var coreShapesClaimRows = []shapesClaimRow{
 		edited: map[string]string{
 			"Session.ts": "export {};\ndeclare global {\n" +
 				"\tfunction setTimeout(handler: string, delay: number): number;\n}\n",
+		},
+	},
+	// A call in a short arrow function is made for what it changes where the function it's handed to wants nothing back.
+	{
+		rule: "no-unmodified-loop-condition",
+		files: map[string]string{
+			"Hotel.ts": "export const hotel = 'corner';\n// Runs once for each guest.\n" +
+				"export declare function eachGuest(/* what to do */ run: () => void): void;\n",
+			"Caller.ts": "import { eachGuest } from './Hotel';\ndeclare function advance(date: Date): number;\n" +
+				"const day = new Date(0);\nconst end = new Date(9);\n" +
+				"while(day < end) {\n\teachGuest(() => advance(day));\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Hotel.ts": "export const hotel = 'corner';\n" +
+				"export declare function eachGuest(run: () => unknown): void;\n",
 		},
 	},
 }
