@@ -1011,10 +1011,18 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						// can decide which findings exist (HashRuleSet).
 						walkRules, walkSlots = nil, nil
 						for index, subject := range selection.applicable {
-							if !replays[subject.Name] {
-								walkRules = append(walkRules, subject)
-								walkSlots = append(walkSlots, selection.slots[index])
+							if replays[subject.Name] {
+								continue
 							}
+							// Counted as offered, as a rule that declines a file is. Readiness records what each
+							// rule measured of a file, so there every rule is handed it.
+							if subject.FindsNothingIn != nil && graph.Readiness == nil &&
+								subject.FindsNothingIn(sourceFile) {
+								localOffered[subject.Name]++
+								continue
+							}
+							walkRules = append(walkRules, subject)
+							walkSlots = append(walkSlots, selection.slots[index])
 						}
 						localReplayed++
 						localReplayedFiles = append(localReplayedFiles, sourceFile.FileName().AsString())

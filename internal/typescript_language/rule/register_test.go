@@ -107,6 +107,10 @@ func TestTraitsCarryEveryRuleField(test *testing.T) {
 					name, field.Type().Elem().Kind())
 			}
 			field.Set(reflect.ValueOf([]string{"probe " + name}))
+		case reflect.Func:
+			field.Set(reflect.MakeFunc(field.Type(), func([]reflect.Value) []reflect.Value {
+				return []reflect.Value{reflect.Zero(field.Type().Out(0))}
+			}))
 		default:
 			test.Fatalf("Rule.%s is a %s, which this test does not know how to set; teach it", name, field.Kind())
 		}
@@ -118,10 +122,14 @@ func TestTraitsCarryEveryRuleField(test *testing.T) {
 
 	traits := reflect.ValueOf(traitsOf(subject))
 	for _, name := range carried {
-		// DeepEqual, since a slice is not comparable and Value.Equal panics on one.
-		if !reflect.DeepEqual(traits.FieldByName(name).Interface(), subjectValue.FieldByName(name).Interface()) {
+		copied, own := traits.FieldByName(name), subjectValue.FieldByName(name)
+		// DeepEqual, since a slice is not comparable and Value.Equal panics on one. It calls no two functions equal, so
+		// a function is compared by where its code is.
+		isCopied := copied.Kind() == reflect.Func && copied.Pointer() == own.Pointer() ||
+			copied.Kind() != reflect.Func && reflect.DeepEqual(copied.Interface(), own.Interface())
+		if !isCopied {
 			test.Errorf("traitsOf does not copy Rule.%s: the rule declares %v and its Traits read %v",
-				name, subjectValue.FieldByName(name), traits.FieldByName(name))
+				name, own, copied)
 		}
 	}
 
