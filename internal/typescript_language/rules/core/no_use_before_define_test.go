@@ -203,11 +203,11 @@ func TestNoUseBeforeDefineReportsTheUseNotTheDeclaration(test *testing.T) {
 // TestNoUseBeforeDefineMessageText asserts the rendered description exactly, per kind of binding.
 //
 // The message used to be one constant telling every finding that the read "throws at runtime" (for
-// `let`, `const` or a class) or "yields `undefined`" (for `var`). Measured on ahra, most of the
-// findings read a function declaration, which is hoisted with its body, so the read works and the
-// message described a crash that cannot happen; the others read a module-level `let` and `const`
-// from inside a function written above them, which throws only if that function is called first.
-// Each row below is a kind the message now distinguishes, asserted against literals typed here.
+// `let`, `const` or a class) or "yields `undefined`" (for `var`). Many findings read a function
+// declaration, which is hoisted with its body, so the read works and the message described a crash
+// that cannot happen; others read a module-level `let` and `const` from inside a function written
+// above them, which throws only if that function is called first. Each row below is a kind the
+// message now distinguishes, asserted against literals typed here.
 func TestNoUseBeforeDefineMessageText(test *testing.T) {
 	test.Parallel()
 

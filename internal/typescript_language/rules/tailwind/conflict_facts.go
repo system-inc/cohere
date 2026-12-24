@@ -342,10 +342,9 @@ func functionalRootIn(className string, system *tailwindcollapse.LoadedDesignSys
 // the same defect one step removed.
 //
 // The table is gone. A repository that defines no `--color-*` of its own still inherits Tailwind's,
-// and it inherits them into its theme, which is what this asks. Measured across both corpus systems
-// before deleting: 558 of the table's 561 names are answered by the live theme, the 3 that are not
-// are `current`, `inherit` and `transparent`, which are CSS keywords in no namespace and are what
-// `colorKeywords` already holds, and 0 of 561 were left uncovered by the two together.
+// and it inherits them into its theme, which is what this asks. The live theme answers
+// every name the table held but `current`, `inherit` and `transparent`, which are CSS keywords in no
+// namespace and are what `colorKeywords` already holds, so the two together leave none uncovered.
 //
 // The other direction is why it had to go rather than merely could. A theme may declare a
 // `--color-shelf` and a `--color-shelf-hover`, and the table knows neither, because it was

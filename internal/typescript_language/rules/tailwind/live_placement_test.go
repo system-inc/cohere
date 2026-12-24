@@ -422,8 +422,8 @@ func livePlacementTopKeys(counts map[string]int, limit int) []string {
 // TestRepositoryColorTokensReadAsColors: a repository's own colour tokens are recognised as colours,
 // which the deleted table could not do.
 //
-// `valueIsColorIn` read `ColorNames`, 561 names generated from one consumer, and a second consumer
-// declared three the table did not carry. A class using one of them read as not-a-colour, so `bg-brand`
+// `valueIsColorIn` read `ColorNames`, names generated from one consumer, and a second consumer
+// may declare some the table does not carry. A class using one of them then read as not-a-colour, so `bg-brand`
 // was answered on the wrong arm: `background-image` rather than `background-color`, which is a wrong
 // property set rather than a missing answer, and it fails to conflict with `bg-red-500` when it should.
 //

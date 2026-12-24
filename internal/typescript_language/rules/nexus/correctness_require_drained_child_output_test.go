@@ -89,7 +89,7 @@ var correctnessRequireDrainedChildOutputNodeTypes = correctnessRequireDrainedChi
 	"}",
 )
 
-// correctnessRequireDrainedChildOutputPrelude imports the modules the ways ahra does and declares the
+// correctnessRequireDrainedChildOutputPrelude imports the modules every way a project does and declares the
 // names the cases use, so the checker resolves each one.
 var correctnessRequireDrainedChildOutputPrelude = correctnessRequireDrainedChildOutputSource(
 	"import * as NodeChildProcess from 'node:child_process';",

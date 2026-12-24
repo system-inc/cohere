@@ -121,7 +121,7 @@ func TestBoundaryNoModuleWorkerImportReportsTheWorkersRegistry(test *testing.T) 
 
 // An import the bundle erases drags no worker in, so each is silent: `import type`, `export type` and
 // `export type *`, a type written `typeof import(...)`, a named import written `type`, and a binding used only as a
-// type. An email worker's template types are what api's modules import
+// type. An email worker's template types are what a module imports
 // this way, while a value from the same file is reported.
 func TestBoundaryNoModuleWorkerImportLeavesAnImportTheBundleErases(test *testing.T) {
 	test.Parallel()

@@ -85,9 +85,9 @@ var messageNoInvalidThisUnexpectedThis = rule.Message{
 // reaches it by suffix and runs it. Both are working as written and they answer differently, which
 // makes the honest-reporting surface the thing that misleads.
 //
-// So do not settle this question with `--rules-enabled`, and do not settle it on the ahra tree
-// either: ahra is clean for this rule, and a zero there cannot separate "did not run" from "ran and
-// found nothing". That was tried and it could not distinguish the two.
+// So do not settle this question with `--rules-enabled`, and do not settle it on a tree with no
+// violation either: a zero there cannot separate "did not run" from "ran and found nothing". That
+// was tried and it could not distinguish the two.
 //
 // What does settle it is a probe tree with a planted violation, whose config names only the
 // namespaced key:

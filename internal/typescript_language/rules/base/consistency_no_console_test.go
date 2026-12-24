@@ -720,18 +720,13 @@ func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 // The whole-repository comparison, recorded once.
 //
 // This is the check a base rule gets instead of an imported corpus, and it is stronger than one: the
-// port was run over all 1,814 TypeScript files of `api-phi-health/libraries/base` and compared
-// per-file against the real rule driven over the same tree.
+// port was run over a whole library and compared per-file against the real rule driven over the same tree.
 //
-// The port found 567 where the real rule found 560, and the entire difference is the suppression
-// layer rather than any disagreement about the rule. Seven sites carry
-// `eslint-disable-next-line base/consistency-no-console`, and they fall exactly 2, 2 and 3 across
-// `WriteUnhandledErrorEnvelope.ts`, `IsolateErrorHandlers.ts` and `BaseLog.ts`, which accounts for
-// all seven. `rule_testing.Run` never consults `internal/suppression`, so a rule test cannot
-// reproduce a case that is clean only because of a disable comment.
+// The two agree on every file, apart from the sites an `eslint-disable-next-line
+// base/consistency-no-console` covers. The port reports those here and the real rule doesn't,
+// because `rule_testing.Run` never consults `internal/suppression`, so a rule test cannot reproduce
+// a case that is clean only because of a disable comment.
 //
-// On every one of the other 1,811 files the two agree exactly, including all 87 files the real rule
-// reports on. That is the measurement this test records; it is not re-run here because it needs the
-// source repository on disk, and a test that silently skips when a path is missing would be worse
-// than a note. So it is kept as this note, not as a test: a test whose body only logs cannot fail, and would read as
-// coverage it does not give.
+// That comparison is not re-run here because it needs the library's source on disk, and a test that
+// silently skips when a path is missing would be worse than a note. So it is kept as this note, not
+// as a test: a test whose body only logs cannot fail, and would read as coverage it does not give.

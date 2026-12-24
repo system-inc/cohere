@@ -45,7 +45,7 @@ func TestConsistencyRequirePascalCaseFileNameFires(test *testing.T) {
 		{"/project/source/graphQlSchema.generated.ts", "graphQlSchema.generated.ts", "GraphQlSchema.Generated.ts"},
 		// An Adamic file is TypeScript, read as the `.ts` it stands for.
 		{"/project/source/astArena.a", "astArena.a", "AstArena.a"},
-		{"/project/workers/apple/cert/AppleRootCA-G2.ts", "AppleRootCA-G2.ts", "AppleRootCAG2.ts"},
+		{"/project/source/AppleRootCA-G2.ts", "AppleRootCA-G2.ts", "AppleRootCAG2.ts"},
 		// A hook-shaped name whose file exports no function of that name.
 		{"/project/source/useWindowSize.ts", "useWindowSize.ts", "UseWindowSize.ts"},
 		// A declaration file no tool writes, the vendored ones among them.

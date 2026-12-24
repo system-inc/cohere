@@ -506,12 +506,12 @@ func TestStrictReadsTypeScriptParameterLists(test *testing.T) {
 
 // A TypeScript file is strict whatever its shape, so it reads as upstream's `implied` mode.
 //
-// The case that found it is api's Base ProjectSecrets.Test.ts, a Jest file with no import or export.
-// TypeScript's module detection makes it a script, and the rule asked for a directive in each of its
-// top-level functions, while ESLint, whose flat config parses every `.ts` file as a module, was silent
-// (#hks3djf). The compiler makes every TypeScript file strict, and that is upstream's
-// `impliedStrict`. Every row was replayed through the installed rule with the TypeScript parser and
-// `impliedStrict` on, the fixed source included.
+// The case that found it is a Jest file with no import or export. TypeScript's module detection
+// makes it a script, and the rule asked for a directive in each of its top-level functions, while
+// ESLint, whose flat config parses every `.ts` file as a module, was silent (#hks3djf). The
+// compiler makes every TypeScript file strict, and that is upstream's `impliedStrict`. Every row
+// was replayed through the installed rule with the TypeScript parser and `impliedStrict` on, the
+// fixed source included.
 func TestStrictReadsATypeScriptFileAsImpliedStrict(test *testing.T) {
 	test.Parallel()
 

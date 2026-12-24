@@ -1121,11 +1121,11 @@ func TestNoMisusedSpreadMergedClassDeclarations(test *testing.T) {
 	}
 }
 
-// TestNoMisusedSpreadExemptsAClassWhoseCopyIsComplete pins cohere's second deliberate divergence from
-// upstream: a spread of a class instance is silent when the copy loses nothing, because the class and
-// every base declare no method, accessor or #private member, are written in our own source, and carry
-// only decorators our own source declares. @system_cohere's ruling, 2026-10-03, from api's decorated
-// GraphQL and Serializable data classes (#ynneze5). See noMisusedSpreadCopiesCompletely.
+// TestNoMisusedSpreadExemptsAClassWhoseCopyIsComplete pins cohere's second deliberate divergence
+// from upstream: a spread of a class instance is silent when the copy loses nothing, because the
+// class and every base declare no method, accessor or #private member, are written in our own
+// source, and carry only decorators our own source declares. @system_cohere's ruling, 2026-10-03,
+// for decorated data classes (#ynneze5). See noMisusedSpreadCopiesCompletely.
 //
 // The first group is upstream's invalid 69 through 76 and 83 verbatim, every one a fields-only class,
 // which upstream reports and cohere does not. The rest are the clauses, each with the case it exempts
@@ -1280,9 +1280,9 @@ func TestNoMisusedSpreadExemptsAClassWhoseCopyIsComplete(test *testing.T) {
 		})
 	}
 
-	// Decorators from other files: the package and declaration-file cases a single-file harness cannot
-	// write, against an own-source decorator in a second file, which is exactly api's shape (Base's
-	// GraphQlField imported into an entity).
+	// Decorators from other files: the package and declaration-file cases a single-file harness
+	// cannot write, against an own-source decorator in a second file, the shape of a field's
+	// decorator imported into an entity.
 	subject := "import { Field } from './Field';\nclass A {\n  @Field() a = 1;\n}\nconst o = { ...new A() };"
 	files := []struct {
 		name      string

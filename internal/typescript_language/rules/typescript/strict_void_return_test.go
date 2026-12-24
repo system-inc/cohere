@@ -1162,9 +1162,9 @@ func TestStrictVoidReturnFiresOnJsxCases(test *testing.T) {
 //
 // ESTree has no parenthesis node, so upstream's body is the expression inside the parentheses and
 // its finding starts there. Ours kept the `ParenthesizedExpression` and reported it, one column
-// early: measured on ahra, sites written `(chunk: Buffer) => (tarError += chunk.toString())`
-// disagreed with ESLint by exactly that column. The spans below were measured on the installed
-// 8.67.0 build, including a doubled parenthesis.
+// early: a callback written `(line: string) => (report += line)` disagreed with ESLint by exactly
+// that column. The spans below were measured on the installed 8.67.0 build, including a doubled
+// parenthesis.
 func TestStrictVoidReturnReportsAConciseBodyWithoutItsParentheses(test *testing.T) {
 	test.Parallel()
 
