@@ -54,23 +54,16 @@ type unwantedReturns struct {
 	// options. It is asked once and only where an `any` is given back, since most files hold none.
 	listeners func() rule.Listeners
 
-	// hearing is the place the rule is hearing now, heard every place it has heard, and reported what it said there.
-	hearing  *ast.Node
+	// heard is every place the rule has heard, and reported where each finding it had there starts.
 	heard    map[*ast.Node]bool
-	reported map[unwantedReturn]bool
-}
-
-// unwantedReturn is where a finding strict-void-return had of a place starts.
-type unwantedReturn struct {
-	place *ast.Node
-	start int
+	reported map[int]bool
 }
 
 func newUnwantedReturns(ruleContext rule.Context) *unwantedReturns {
 	unwanted := &unwantedReturns{
 		ruleContext: ruleContext,
 		heard:       map[*ast.Node]bool{},
-		reported:    map[unwantedReturn]bool{},
+		reported:    map[int]bool{},
 	}
 	unwanted.listeners = sync.OnceValue(func() rule.Listeners {
 		if !ruleContext.RuleAsSevereFor(strictVoidReturnName, noUnsafeReturnName) {
@@ -82,7 +75,7 @@ func newUnwantedReturns(ruleContext rule.Context) *unwantedReturns {
 		}
 		listening := ruleContext
 		listening.Report = func(found rule.Diagnostic) {
-			unwanted.reported[unwantedReturn{place: unwanted.hearing, start: found.Range.Pos()}] = true
+			unwanted.reported[found.Range.Pos()] = true
 		}
 		return StrictVoidReturn.Run(listening, options)
 	})
@@ -95,7 +88,6 @@ func (unwanted *unwantedReturns) isReported(function *ast.Node, reportingNode *a
 	if listeners == nil {
 		return false
 	}
-	start := rule.TokenRange(unwanted.ruleContext.SourceFile, ast.SkipParentheses(reportingNode)).Pos()
 	// A method is a place itself. Any other function stands in its parent, or in the object or the attribute around
 	// that.
 	place := function
@@ -104,13 +96,10 @@ func (unwanted *unwantedReturns) isReported(function *ast.Node, reportingNode *a
 			break
 		}
 		if listen := listeners[place.Kind]; listen != nil && !unwanted.heard[place] {
-			unwanted.heard[place], unwanted.hearing = true, place
+			unwanted.heard[place] = true
 			listen(place)
-		}
-		if unwanted.reported[unwantedReturn{place: place, start: start}] {
-			return true
 		}
 		place = place.Parent
 	}
-	return false
+	return unwanted.reported[rule.TokenRange(unwanted.ruleContext.SourceFile, ast.SkipParentheses(reportingNode)).Pos()]
 }
