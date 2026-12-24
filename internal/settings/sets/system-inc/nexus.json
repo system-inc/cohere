@@ -83,6 +83,7 @@
         "nexus/consistency-no-uppercase-initialism": "error",
         "nexus/consistency-require-adapter-name": "error",
         "nexus/consistency-require-api-function-export-name": "error",
+        "nexus/consistency-require-api-key-name": "error",
         "nexus/consistency-require-boolean-name": "off",
         "nexus/consistency-require-constant-casing": "error",
         "nexus/consistency-require-identifier-casing": "error",

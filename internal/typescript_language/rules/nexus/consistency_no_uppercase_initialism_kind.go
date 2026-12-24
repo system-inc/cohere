@@ -22,6 +22,43 @@ var (
 	)
 )
 
+// The messages for a key of an Api, in the same file.
+var (
+	uppercaseInitialismApiKeyText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismApiKey",
+	)
+	uppercaseInitialismApiKeyUnspelledText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismApiKeyUnspelled",
+	)
+)
+
+// judgeUppercaseInitialismApiKeys reports each key of the Api a call makes that word casing changes, a screaming word
+// among them, `CANCEL`, since no other rule reads an object's keys. A key that isn't UpperCamelCase is left to
+// nexus/consistency-require-api-key-name, whose suggestion spells the initialism too, so a key has one finding.
+func judgeUppercaseInitialismApiKeys(ruleContext rule.Context, program rule.Program, call *ast.Node) {
+	if ruleContext.TypeChecker == nil || program == nil {
+		return
+	}
+	for _, key := range apiKeysOf(ruleContext.TypeChecker, program, call) {
+		suggestion, isCertain := word_casing.SuggestedName(key.text)
+		switch {
+		case suggestion == key.text || !isUpperCamelCaseName(key.text):
+		case isCertain:
+			ruleContext.ReportNode(
+				key.name,
+				uppercaseInitialismMessage(uppercaseInitialismApiKeyText, key.text, suggestion),
+			)
+		default:
+			ruleContext.ReportNode(
+				key.name,
+				uppercaseInitialismMessage(uppercaseInitialismApiKeyUnspelledText, key.text, ""),
+			)
+		}
+	}
+}
+
 // uppercaseInitialismKindReads is what a file's walk learns of its kinds: each exported `as const` constant the file
 // reads as a value union, `(typeof Kind)[keyof typeof Kind]`, in the order the walk first met a read, and whether any
 // read sits in an External type.

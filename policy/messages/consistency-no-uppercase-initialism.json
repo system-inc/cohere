@@ -43,6 +43,14 @@
             "text": "The kind {{kind}} spells \"{{name}}\" in capitals, and a kind's keys and values are the names its type reads. <<unspelled>> If these are another system's spellings, name the kind {{externalKind}}, External right before Kind, and it keeps them. <<reasoning>>",
             "languages": ["TypeScript"]
         },
+        "uppercaseInitialismApiKey": {
+            "text": "The Api key \"{{name}}\" is spelled in capitals. Use \"{{suggestedName}}\": a function's name and address are worked out from its key, and <<convention>>. <<reasoning>>",
+            "languages": ["TypeScript"]
+        },
+        "uppercaseInitialismApiKeyUnspelled": {
+            "text": "The Api key \"{{name}}\" is spelled in capitals, and a function's name and address are worked out from its key. <<unspelled>> <<reasoning>>",
+            "languages": ["TypeScript"]
+        },
         "wordCasedRename": {
             "text": "Rename \"{{name}}\" to \"{{suggestedName}}\" at its declaration and at every reference.",
             "languages": ["Go"]

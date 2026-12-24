@@ -300,6 +300,12 @@
         "reason": "The API functions it reads are Nexus's, which are TypeScript; Swift code has no Nexus API function to export."
     },
     {
+        "typeScriptRule": "nexus/consistency-require-api-key-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The Api whose keys it reads is Nexus's, which is TypeScript; Swift code declares no Nexus Api."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-assert-reason",
         "verdict": "NotApplicable",
         "swiftRule": null,
