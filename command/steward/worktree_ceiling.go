@@ -13,7 +13,7 @@ import (
 )
 
 // A machine holds a bounded number of named worktrees (#51bjpvt). Hands made a worktree for each unit of work and
-// left it when the unit landed, so 407 stood on Kirk's Mac at once, each a whole tree of files the disk and its file
+// left it when the unit landed, so 407 stood on one Mac at once, each a whole tree of files the disk and its file
 // watchers pay for. So before a new worktree is made, steward retires up to worktreeRetiredAtMost of the named
 // worktrees whose work has landed and that have stood idle for worktreeIdleAfter, the oldest first: clean, holding no
 // commit origin/main doesn't, under the refusals a removal always makes (retireWorktree). Then, when the worktrees
@@ -42,7 +42,7 @@ const worktreeIdleAfter = 2 * time.Hour
 const worktreeOldestNamed = 5
 
 // worktreeRetiredAtMost is how many named worktrees one make retires before it goes on: a removal takes about five
-// minutes on Kirk's Mac, so retiring every idle one of hundreds would hold the hand making one for hours.
+// minutes on a Mac, so retiring every idle one of hundreds would hold the hand making one for hours.
 const worktreeRetiredAtMost = 3
 
 // stewardMadeMarker is the file steward writes in a named worktree's own git directory when it makes the worktree,

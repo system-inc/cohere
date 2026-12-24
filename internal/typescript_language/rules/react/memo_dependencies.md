@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **Yes**       |
-| Violations in ahra     | **21**        |
 | Plugin                 | `react-hooks` |
 | Auto-fixable           | yes           |
 | Needs type information | no            |
@@ -14,7 +13,7 @@ Validates that useMemo() and useCallback() specify comprehensive dependencies wi
 
 ## Why this recommendation
 
-Missing useMemo/useCallback dependencies are stale-closure bugs, not a convention, and 21 sites is a bounded cleanup for a correctness guardrail.
+Missing useMemo/useCallback dependencies are stale-closure bugs, not a convention, and the cleanup is bounded for a correctness guardrail.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Yes**. The first pass classified rules by

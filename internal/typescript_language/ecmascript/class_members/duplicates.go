@@ -53,8 +53,8 @@ func ForEachDuplicate(members *ast.NodeList, report func(name *ast.Node, key Key
 		//
 		// The corpus this rule inherited is oxc's and is JavaScript-shaped, where a class member
 		// always has a body, so no case in it could reach this. Found by running the binary over a
-		// repository: `BaseSchema.ts` overloads `is` and `in` twice each, four reports on code
-		// `tsc --noEmit` accepts.
+		// repository: a class that overloads two of its methods drew a report on every signature,
+		// on code `tsc --noEmit` accepts.
 		if IsOverloadSignature(member) {
 			continue
 		}

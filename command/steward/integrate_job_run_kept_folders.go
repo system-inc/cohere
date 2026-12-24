@@ -27,11 +27,11 @@ func (job *integrateJobRun) replayDirectory() string {
 }
 
 // runnerVerdictCacheProgram is the form of the program a Mac's runner serves the shared Go cache folder through,
-// recording the job's verdicts and replaying main's snapshot behind the folder (#dbtrzt6, Verdicts' D1 on loom-node's
-// job_wrapper, whose runner lives at its fixed path): the snapshot, a path or `-` for none, then `--owned` and the
-// folder it reads and writes in Go's own layout, then the notes folder the runner makes fresh for the job. Linux's
-// form, a scratch layer with no `--owned`, is the declared road's and never this one. runnerVerdictCacheForm is it as
-// the gate's script matches it too, with bash's `=~`, its `--owned` folder the second group in both.
+// recording the job's verdicts and replaying main's snapshot behind the folder (#dbtrzt6, Verdicts' D1, whose runner
+// lives at its fixed path): the snapshot, a path or `-` for none, then `--owned` and the folder it reads and writes
+// in Go's own layout, then the notes folder the runner makes fresh for the job. Linux's form, a scratch layer with no
+// `--owned`, is the declared road's and never this one. runnerVerdictCacheForm is it as the gate's script matches it
+// too, with bash's `=~`, its `--owned` folder the second group in both.
 const runnerVerdictCacheForm = `^/usr/local/sbin/loom-job-runner verdict-cache (-|/[^ ]+) --owned (/[^ ]+) (/[^ ]+)$`
 
 var runnerVerdictCacheProgram = regexp.MustCompile(runnerVerdictCacheForm)

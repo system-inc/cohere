@@ -564,7 +564,7 @@ const TargetPattern = `^[a-z0-9]+/[a-z0-9]+$`
 // targetPattern is TargetPattern, compiled.
 var targetPattern = regexp.MustCompile(TargetPattern)
 
-// parseTargets reads the go block's targets (#ntamp9e, Kirk's ruling, Nov 10): the platforms, `GOOS/GOARCH`, the
+// parseTargets reads the go block's targets (#ntamp9e): the platforms, `GOOS/GOARCH`, the
 // project is checked under beside the ones its files name. A target only ever adds to them, so an entry that reads
 // as taking one away, `!windows/arm64` or `-windows/arm64`, is refused, and so is one not spelled as a pair, a
 // duplicate, and an entry that is not a string. Whether the toolchain targets the pair is cohere-go's to check,

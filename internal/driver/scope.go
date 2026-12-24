@@ -120,9 +120,9 @@ func describeEnumeration(enumeration format_files.Enumeration, formattable int) 
 // namedPathsScope resolves the paths a caller named on the command line.
 //
 // A positional path was parsed and discarded before this existed, so `cohere --lint OneFile.ts`
-// checked all 3,542 files and reported every finding in the tree. Measured: 3.042s and 5,201
-// findings for one named file, against 3.003s and 5,201 for the whole tree. Same cost, same output,
-// and no way to tell from either that the argument had been ignored.
+// checked all 3,542 files and reported every finding in the tree. Measured: 3.042s for one named
+// file, against 3.003s for the whole tree. Same cost, same output, and no way to tell from either
+// that the argument had been ignored.
 //
 // A named directory expands to the files under it rather than matching by prefix, so membership
 // stays one map lookup for every phase downstream. `.` is the whole tree and says so, which keeps
@@ -293,8 +293,8 @@ func rescopeAfterRebuild(
 // is the same and it is the judgment that is easy to get wrong. The files a caller pointed at are
 // not the answer on their own: a change to an exported type breaks its consumers, and those
 // findings vanish rather than appear. Demonstrated by giving one function an `any` return, which
-// produced seven new findings across the tree, four of them in a consumer two directories from the
-// edit, and a run scoped to the edited file alone saw three.
+// produced several new findings across the tree, most of them in a consumer two directories from
+// the edit, and a run scoped to the edited file alone saw only the rest.
 //
 // Above the closure limit the whole tree is checked and a note says why. A truncated closure would
 // be fast and silently miss findings, which is worse than being slow, and it is the one failure a

@@ -89,11 +89,10 @@ func DecodeNoImplicitGlobalsOptions(raw []byte) (NoImplicitGlobalsSettings, erro
 // `function f(){}`, `let a = 1`, `const a = 1`, `class C {}`, `a = 1` and `for (b in c) {}` is
 // clean under `sourceType: "module"` and reports under `"script"`.
 //
-// This tree is essentially all modules. A scan of `app`, `modules` and the structure libraries found
-// 3174 files carrying a top level import or export against 2 that do not, which is why the audit
-// measured zero violations. That zero is a real property of the tree rather than a blind rule, and
-// the fixtures below prove the rule can fire: the harness builds a file with no import or export as
-// a script, verified with two module controls.
+// A modern project is essentially all modules. A scan of one of our own repositories found a top level
+// import or export in nearly every file, which is why the audit measured zero violations. That zero is a
+// real property of the project rather than a blind rule, and the fixtures below prove the rule can fire: the
+// harness builds a file with no import or export as a script, verified with two module controls.
 //
 // # Four of the five messages are ported and one is declined
 //

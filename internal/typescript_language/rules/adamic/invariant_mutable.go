@@ -331,7 +331,8 @@ func coherentWrites(
  * attribute or an accessor with no setter, and a write through any view throws in strict code before anything
  * is stored (Node: `Cannot set property readable of #<TransformStream> which has only a getter`), as a class's
  * `prototype` does (#b9a0wgy). Measured on the consumers, TransformStream's `readable` seen through
- * pipeThrough's ReadableWritablePair and SVG's `className` seen as an Element's were 17 of a 24-finding sample.
+ * pipeThrough's ReadableWritablePair and SVG's `className` seen as an Element's were about seven in ten of a
+ * sample.
  */
 func readonlyMadeWritable(program rule.Program, pair flow.Pair) bool {
 	if !pair.SourceReadonly || pair.Source.Flags()&checker.TypeFlagsUnit != 0 || pair.SourceProperty == nil {

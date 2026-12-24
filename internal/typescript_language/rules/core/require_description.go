@@ -73,7 +73,7 @@ type RequireDescriptionOptions struct {
 //     as line comments, a multi-line `/* eslint-disable-line ... */`, and a block whose continuation
 //     lines carry `*`. Upstream reports none of them because in ESLint none of them do anything.
 //     In cohere each one suppresses, so it is a suppression without a reason, which is exactly what
-//     Kirk asked this rule to refuse. This is the one place the linters diverge, and it diverges only
+//     this rule refuses. This is the one place the linters diverge, and it diverges only
 //     where the linters' directive grammars already do.
 //
 // # A reason is ESLint's grammar, in both arms

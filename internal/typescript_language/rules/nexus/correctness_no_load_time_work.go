@@ -36,7 +36,7 @@ var noLoadTimeWorkTexts = func() map[string]policy.MessageHandle {
 
 // CorrectnessNoLoadTimeWork reports a statement that does work at a Nexus or Structure module's top level. A module
 // declares, so importing one for a single function starts nothing else: no table filled, no global written, no other
-// module run for its effects (Kirk, #kxbck69).
+// module run for its effects (#kxbck69).
 //
 //	invalid: for (const code of codes) { table.set(code, describe(code)); }
 //	invalid: realm.hold = programHold;

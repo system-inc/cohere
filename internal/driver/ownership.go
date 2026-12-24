@@ -36,9 +36,9 @@ import (
 //     below it, whose own runs format them, so two runs never write one file.
 //   - A tsconfig that cannot be read still claims the files under its directory, by that rule, though what
 //     it includes is unknown. An enclosing tsconfig would otherwise judge them in its own program, where
-//     their imports and options are not theirs, and every type-aware rule floods: 85,000 findings in each of
-//     two copies of a project whose base was missing, at ahra's root (#0xg4y8w). Its own run fails naming
-//     the load error, which is the verdict those files get.
+//     their imports and options are not theirs, and every type-aware rule floods: tens of thousands of
+//     findings in each copy of a project whose base was missing (#0xg4y8w). Its own run fails naming the
+//     load error, which is the verdict those files get.
 //
 // One TypeScript project reads nothing: there is nothing to share, and the run keeps the cost it had.
 

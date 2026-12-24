@@ -33,9 +33,8 @@ import (
 // What the walk never enters is the whole of its correctness, since the markers are everywhere a
 // repository keeps other people's code:
 //
-//   - Whatever .gitignore ignores where cohere runs (Kirk, 2026-10-04: "if its gitignored where you run
-//     cohere we skip it"). Ignored means not this repository's: ahra ignores every clone under
-//     projects/, and each of those has its own gate.
+//   - Whatever .gitignore ignores where cohere runs. Ignored means not this repository's: one of our own
+//     repositories ignores every clone it holds, and each of those has its own gate.
 //   - node_modules, .build, .cache, .git and Go's testdata, ignored or not. node_modules holds packages'
 //     tsconfig.json files, cohere's own swift_language/.build/checkouts holds dozens of SwiftPM checkouts with a
 //     Package.swift each, and testdata holds fixtures, tsconfigs among them.
@@ -50,8 +49,8 @@ import (
 // After the walk each directory of Swift files goes to the nearest Swift marker at or above it, a package's
 // directory or such a candidate. A candidate that claims any file is a Swift project, which the child checks
 // as an Xcode root. One that claims none is not, since project.yml is a weak signal: other tools use the name.
-// So ahraos-presence's CapturePhone, inside the root package's directory, is a project of its own, because its
-// project.yml is nearer to its sources than the root's Package.swift is.
+// So an iOS app inside the root package's directory is a project of its own, because its project.yml is nearer to
+// its sources than the root's Package.swift is.
 //
 // Swift with no marker above it was once checked by nothing, and beside a TypeScript program a green run read
 // clean over code nobody looked at. Such files get a Swift project of their own at the root, a scripts-only root

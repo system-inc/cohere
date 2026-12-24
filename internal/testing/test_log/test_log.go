@@ -8,7 +8,7 @@
 // `filepath.EvalSymlinks` of the path and one of the module's root for every such line (cmd/go's search.InDir, from
 // computeTestInputsID). A test that loads the standard library opens its sources thousands of times: one of
 // internal/go_language's 8 shards, 56 tests, logged 1,414,797 lines, 1,088,874 of them under `GOROOT` and nearly all
-// the rest under temporary directories, and its replay took 21 to 33 s on Kirk's Mac and about 2 minutes on Shackler,
+// the rest under temporary directories, and its replay took 21 to 33 s on one Mac and about 2 minutes on Shackler,
 // where its tests' own run takes about as long (#pp8rm6e).
 //
 // Trim, called on the code tests.Run returned, rewrites the log once the run has closed it, dropping each line go

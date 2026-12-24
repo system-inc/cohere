@@ -72,8 +72,8 @@ func messageConsistentTypeExportsMultipleExportsAreTypes(names string) rule.Mess
 // # Two arms, and only one has exposure in this tree
 //
 // The named-export arm judges `export { ... }`. The star arm judges `export * from './x'` by asking
-// what the other module exports. Measured with a control: this tree holds 88 named exports and 59
-// type exports and zero export-star statements, so the star arm finds nothing here and is ported for
+// what the other module exports. Measured with a control: this tree holds named exports and type
+// exports and zero export-star statements, so the star arm finds nothing here and is ported for
 // correctness rather than for cleanup.
 //
 // # The star arm reproduces an upstream hack, deliberately

@@ -145,11 +145,11 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 		"/project/source/Environment.d.ts",
 		"/project/source/Environment.d.mts",
 		"/project/source/Environment.d.cts",
-		// A brand opens the name as its owner spells it, Kirk's to confirm.
+		// A brand opens the name as its owner spells it.
 		"/project/modules/apple/imessage/iMessageBridge.ts",
 		"/project/modules/apple/imessage/iMessageWherePlace.ts",
 		"/project/modules/apple/imessage/iMessage.ts",
-		// A timestamped migration with a PascalCase rest, Kirk's to confirm.
+		// A timestamped migration with a PascalCase rest.
 		"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts",
 		// Next.js route and convention files, and the file it writes.
 		"/project/app/(main-layout)/[id]/page.tsx",
@@ -371,7 +371,7 @@ func TestConsistencyRequirePascalCaseFileNameRefusesAnImplementationStem(test *t
 	}
 }
 
-// A React hook's file passes when it exports a function of exactly its name, Kirk's to confirm, and is reported
+// A React hook's file passes when it exports a function of exactly its name, and is reported
 // otherwise: the export is read, never the name alone. The baseline first, a hook-shaped name exporting nothing of
 // its name.
 func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) {
@@ -477,7 +477,7 @@ func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) 
 }
 
 // A timestamped migration passes when its timestamp is the six hyphenated fields exactly and its rest is PascalCase,
-// held for Kirk's confirmation at the turn-on, and is reported otherwise. The baseline first, the passing shape.
+// and is reported otherwise. The baseline first, the passing shape.
 func TestConsistencyRequirePascalCaseFileNameReadsAMigrationsTimestamp(test *testing.T) {
 	test.Parallel()
 

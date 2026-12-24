@@ -237,7 +237,7 @@ func TestNoUnwantedPolyfillioIsSilent(test *testing.T) {
 		},
 		{
 			// A src that is not a plain string literal cannot be read, so the rule declines rather
-			// than guessing at the value. This is the one real usage shape in Kirk's tree.
+			// than guessing at the value. This is the one real usage shape in our own code.
 			name:   "computed src expression",
 			source: "import Script from 'next/script';\nexport const A = (p) => <Script src={p.url} />;",
 		},

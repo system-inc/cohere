@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// TestNextLineSuppressesTheLineBelow covers 372 of the 387 suppressions in the codebase this was
-// built against. If only one form works, it has to be this one.
+// TestNextLineSuppressesTheLineBelow covers nearly every suppression in the codebase this was built
+// against. If only one form works, it has to be this one.
 func TestNextLineSuppressesTheLineBelow(test *testing.T) {
 	test.Parallel()
 	source := strings.Join([]string{
@@ -187,7 +187,7 @@ func TestReasonIsParsedAndItsAbsenceIsVisible(test *testing.T) {
 
 // TestSuppressionStillAppliesWithoutAReason is the decision this package makes deliberately. The
 // missing reason is reported as its own finding elsewhere; it does not resurrect the suppressed one.
-// Measured against the codebase cohere gates: 281 of the 306 suppressions naming one of our own
+// Measured against the codebase cohere gates: about nine in ten suppressions naming one of our own
 // rules state no reason, and refusing to honor them would turn one missing convention into hundreds
 // of unrelated failures.
 func TestSuppressionStillAppliesWithoutAReason(test *testing.T) {
@@ -479,10 +479,10 @@ func TestEveryHonoredSpellingClosesItsBlock(test *testing.T) {
 	}
 }
 
-// TestALineCommentFileDisableSuppressesNothing is Kirk's ruling of 2026-10-01: a file-scope disable
-// and an enable are directives only as block comments, which is ESLint's grammar (measured on
-// 10.8.1). As `//` they are prose, and phi web's build scripts hold exactly that prose, which
-// previously disabled every rule for the rest of the file.
+// TestALineCommentFileDisableSuppressesNothing: a file-scope disable and an enable are directives
+// only as block comments, which is ESLint's grammar (measured on 10.8.1). As `//` they are prose,
+// and a build script can hold exactly that prose, which must not disable every rule for the rest
+// of the file.
 //
 // Each case pairs the line form, which must change nothing, with the block form, which must still
 // work, so the test cannot pass by breaking file scope altogether.

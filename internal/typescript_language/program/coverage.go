@@ -64,7 +64,7 @@ type Coverage struct {
 	// SuppressedWithoutReason is how many of those withheld findings were silenced by a directive
 	// that never said why.
 	//
-	// Measured rather than enforced, deliberately. Requiring a reason today would turn 281 working
+	// Measured rather than enforced, deliberately. Requiring a reason today would turn most working
 	// suppressions red for no defect, so the number is printed every run instead, which is what
 	// lets the convention be tightened later from evidence rather than from a guess.
 	SuppressedWithoutReason int

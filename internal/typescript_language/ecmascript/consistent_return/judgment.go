@@ -333,10 +333,10 @@ func isExemptFromEndJudgment(node *ast.Node) bool {
 //
 // # A measured over-report, in the shelf rather than in this judgment
 //
-// A dry run over the ahra tree reported 141 findings where the installed rule reports 130. The 130
-// agree exactly, same file, same line, same column, same message id, and there are zero findings
-// the installed rule produces that this one misses. All 11 extra come from one shape, isolated by
-// bisection down to a minimal pair:
+// A dry run over a large project reported every finding the installed rule does and about one in
+// twelve more. The shared ones agree exactly, same file, same line, same column, same message id,
+// and there are zero findings the installed rule produces that this one misses. Every extra one
+// comes from one shape, isolated by bisection down to a minimal pair:
 //
 //	try { const r = g(); return r; } catch (e) { throw e; } finally { k(); }   EndReachable TRUE
 //	try { return 1; }                catch (e) { throw e; } finally { k(); }   EndReachable false

@@ -2,9 +2,8 @@
 
 |                        |                                                                                                                         |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, but registered `off` until the sites are fixed.** 19 findings on ahra, 0 false. Each is one added listener       |
-| Findings               | **ahra 19** (measured 2026-10-03)                                                                                       |
-| Measured precision     | 19 of 19 true: every reported child has no `'error'` listener anywhere in its file and is never handed away             |
+| **Recommendation**     | **Yes**, at `error`. Each fix is one added listener                                                                     |
+| Measured precision     | every finding read was true: the child has no `'error'` listener anywhere in its file and is never handed away          |
 | Plugin                 | cohere-native, `nexus`                                                                                                  |
 | Auto-fixable           | no                                                                                                                      |
 | Needs type information | yes, to resolve `spawn` and `fork` to `node:child_process`'s declarations; without a checker the rule registers nothing |
@@ -33,50 +32,43 @@ event", which kills the process that spawned the child.
 - **Placement in time is not judged.** A listener attached after an `await`, or on one branch only, is too
   late or partial, and still counts as handling the child. Any `'error'` registration anywhere in the file
   silences the variable. This can only miss a finding, never invent one.
-- **Escapes are trusted.** A child returned or handed to a helper may get its listener there (one site
-  returns `{ process: child }` to its caller). A receiver that does not attach one is a missed finding.
+- **Escapes are trusted.** A child returned or handed to a helper may get its listener there (returning
+  `{ process: child }` to a caller is one). A receiver that does not attach one is a missed finding.
 - **An event argument that is not a string literal type** (`string`, a spread) counts as `'error'`. A
   union of literals that excludes `'error'` does not.
-- **`shell: true`.** A child spawned through a shell gets a missing _program_ as exit code 127, not an
-  `'error'`. It is still reported: the shell itself can fail to spawn (EAGAIN), `kill` can fail, and the
-  child still has no listener. One site on ahra is spawned that way.
+- **`shell: true`.** A child spawned through a shell gets a missing _program_ as exit code 127, not
+  an `'error'`. It is still reported: the shell itself can fail to spawn (EAGAIN), `kill` can fail,
+  and the child still has no listener.
 - **A process-wide `uncaughtException` handler** is not a listener on the child and is not looked for.
 
 ## Where it came from
 
-A long-running daemon in ahra: one of its event sources spawns a watch command and listens to stdout, stderr
+A long-running daemon: one of its event sources spawns a watch command and listens to stdout, stderr
 and `'exit'`, never `'error'`. A missing binary or an EAGAIN kills the whole daemon. Found by the
 cross-language pass of the new-rules sweep (`#tevhg3f`, after clippy's `zombie_processes`), built as
 `#8gcxzsw`.
 
-## Reconciling with the research count
+## Two shapes a search by hand misses
 
-Research counted **9** ("no listener and no escape"). cohere counts **19**. All 9 are in the 19 (two have
-drifted by four lines since the research). The other 10, none false:
+- **Chained and unbound**,
+  `NodeChildProcess.spawn('open', [path], { detached: true, stdio: 'ignore' }).unref()`. The child is never
+  stored, so nothing can ever attach a listener.
+- **`fork`**, as in a launcher that forks a socket server and only `.unref()`s and `.kill()`s it.
 
-- **+9, chained and unbound.** `NodeChildProcess.spawn('open', [path], { detached: true, stdio: 'ignore'
-}).unref()` at nine sites in four files. The child is never stored, so nothing can ever attach a listener;
-  the research probe ("discarded: 0") looked only at bound children.
-- **+1, `fork`.** One launcher forks a socket server and only `.unref()`s and `.kill()`s it. The research
-  probe counted `spawn`.
+## What the findings look like
 
-The research's one escape, a child returned to its caller, is silent here too.
+Every finding was read in context. Each child has no `'error'` listener and no escape in its file.
 
-## The findings, read one by one
+| Shape                                                                    | Reading                                                                                                                             |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Long-lived daemon child                                                  | **Bug**: the daemon dies with the child                                                                                             |
+| Child awaited through a promise that resolves on `'close'`/`'exit'` only | **Bug**: a failed spawn throws instead of settling the promise                                                                      |
+| CLI child that only listens for `'close'`                                | **Bug**: crashes with an unhandled event instead of a message                                                                       |
+| Detached child, unref'd                                                  | **Bug**, low blast radius: a missing `open` cannot happen on macOS, but EAGAIN can, and it kills the command after its work is done |
 
-All 19 read in context. Each child has no `'error'` listener and no escape in its file.
-
-| Shape                                                                    | Sites                                                              | Reading                                                                                                                             |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Long-lived daemon child                                                  | 1, the event source above                                          | **Bug**: the daemon dies with the child                                                                                             |
-| Child awaited through a promise that resolves on `'close'`/`'exit'` only | 5, in four files                                                   | **Bug**: a failed spawn throws instead of settling the promise                                                                      |
-| CLI child that only listens for `'close'`                                | 2, in two files                                                    | **Bug**: crashes with an unhandled event instead of a message                                                                       |
-| Detached child, unref'd                                                  | 11: one detached server, the forked socket server, the nine `open` | **Bug**, low blast radius: a missing `open` cannot happen on macOS, but EAGAIN can, and it kills the command after its work is done |
-
-**Recall spot check**: ahra has 40 `spawn`/`fork` calls from `node:child_process`. The 21 not reported
-were each read: 19 attach `'error'` (`.on('error', ...)`, `.once('error', ...)`, or `on('error', reject)`),
-one hands the child to `events.once(child, 'exit')`, which rejects on `'error'`, and one returns it to its
-caller.
+**Recall check**: of the `spawn` and `fork` calls it leaves alone, nearly all attach `'error'`
+(`.on('error', ...)`, `.once('error', ...)`, or `on('error', reject)`). One handed its child to
+`events.once(child, 'exit')`, which rejects on `'error'`, and one returned it to its caller.
 
 ## Verification
 
@@ -90,8 +82,3 @@ caller.
   `execFile` added as producers (the exec/execFile silent fixture fires); references matched by name
   instead of symbol (the same-name variable fixture and five more go silent); escapes read as neither
   (handed to a function, stored, a method handed on, now fire).
-- `gofmt -l` and `go vet` clean through the overlay. The whole suite through the overlay is green apart
-  from the two expected under an overlay: `TestEveryRegisteredRuleIsReachableFromTheSets` (this rule
-  is not in a set yet) and `TestRulesFlagListsEveryRegisteredRule` (its subprocess builds without
-  the overlay). A first-run timeout in `command/cohere` (`TestOneFixFormatRunSettlesAPrintedArrow`) passed
-  on the rerun.

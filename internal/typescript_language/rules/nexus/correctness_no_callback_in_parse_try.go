@@ -42,7 +42,7 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 //
 // # Where it came from
 //
-// Two sites in ahra, found by the own-history pass of the new-rules sweep (`#tevhg3f`, probe P5) and
+// Two shapes in our own code, found by the own-history pass of the new-rules sweep (`#tevhg3f`, probe P5) and
 // built as task `#hspse4v`:
 //
 //   - A stream-line splitter (`#wv045mc`): one `try` held the `JSON.parse` of each line and the call

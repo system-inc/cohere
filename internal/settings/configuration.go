@@ -7,10 +7,9 @@
 // path-scoped escape hatch is what keeps a rule enabled in the other 3,400 files. That is the same
 // argument suppression comments make one line at a time, made one directory at a time.
 //
-// The live case is 336 findings: `consistency-require-type-suffix` firing across
-// `libraries/structure/source/api/graphql/generated/`, which the gate cohere replaces correctly
-// stays silent on. Generated GraphQL output is not ours to name, so a rule about how we name types
-// has nothing to say about it.
+// The live case is hundreds of findings: `consistency-require-type-suffix` firing across
+// `libraries/structure/source/api/graphql/generated/`, which the gate cohere replaces correctly stays silent on.
+// Generated GraphQL output is not ours to name, so a rule about how we name types has nothing to say about it.
 package settings
 
 import (
@@ -590,7 +589,7 @@ func (configuration *Configuration) sharesRulingWithAny(key string, narrowing ma
 //
 // Getting this wrong is silent in the dangerous direction. An absolute path never matches
 // `modules/**`, so every override quietly stops applying and the rules they scoped off come back,
-// which is exactly the 336 findings this package exists to remove.
+// which are exactly the findings this package exists to remove.
 func (configuration *Configuration) relativePath(path string) string {
 	normalized := filepath.ToSlash(path)
 

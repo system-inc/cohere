@@ -2,9 +2,8 @@
 
 |                        |                                                                                                                |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Registered `off` in every set until a census turns it on.** 3 findings across five repositories, 0 false     |
-| Findings               | **ahra 1**, www-connected-app 2, api-phi-health, www-phi-health and www-ahra-ai 0 (measured 2026-11-10)        |
-| Measured precision     | 3 of 3 true: each is a stream left as a pipe that nothing reads before the child's close is awaited            |
+| **Recommendation**     | **Yes**, at `error`                                                                                            |
+| Measured precision     | every finding read was true: a stream left as a pipe that nothing reads before the child's close is awaited    |
 | Plugin                 | cohere-native, `nexus`                                                                                         |
 | Auto-fixable           | no                                                                                                             |
 | Needs type information | yes, to resolve `spawn` and `events.once` to node's declarations; without a checker the rule registers nothing |
@@ -53,37 +52,28 @@ branch of an `if` and not the other reports.
 
 ## Where it came from
 
-Kirk's Mac ran out of process slots on 2026-11-10. One cause was a Swift app that waited for a child to
-exit before reading its piped output: `ps` printed more than the pipe buffer, the child blocked writing
-and the parent blocked waiting, and 80 such children piled up. Built as `#pte6ec9`.
+A machine ran out of process slots. One cause was a program that waited for a child to exit before
+reading its piped output: `ps` printed more than the pipe buffer, the child blocked writing and the
+parent blocked waiting, and dozens of such children piled up. Built as `#pte6ec9`.
 
-## Census
+## What the findings look like
 
-Each repository linted with only this rule on (`--lint --no-cache --json --timing`), 2026-11-10, the
-`-cohere-zero` checkouts for the four outside ahra.
+| Shape                                                                          | Reading                                                                |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| A command whose stdout is collected and whose stderr is left a pipe            | **Real**: past 64 KB of stderr the child blocks until a timer kills it |
+| `tool --version` with `stdio: ['ignore', 'pipe', 'pipe']`, neither stream read | **Real**, low risk: one line of output fits, and `'ignore'` is the fix |
 
-| Repository        | Findings | Site                                                               | Reading                                                                                                                                              |
-| ----------------- | -------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ahra              | 1        | `modules/presence/PresenceApi.ts:235`, stderr                      | **Real**: `ahra pensieve --recent` collects stdout and leaves stderr a pipe; past 64 KB of stderr the child blocks until the 30-second kill          |
-| www-connected-app | 2        | `libraries/library/ai/anthropic/ClaudeCommandLineInterface.ts:162` | **Real**, low risk: `claude --version` with `stdio: ['ignore', 'pipe', 'pipe']` reads neither stream; one line of output fits, `'ignore'` is the fix |
-| api-phi-health    | 0        |                                                                    |                                                                                                                                                      |
-| www-phi-health    | 0        |                                                                    |                                                                                                                                                      |
-| www-ahra-ai       | 0        |                                                                    |                                                                                                                                                      |
+It is silent, for the right reason, on `stdio: 'inherit'`, `'ignore'`, log descriptors, both piped streams
+read, `stdio` from a variable, and stdout read with stderr inherited.
 
-**Cost on ahra**: 316 ms of rule CPU, 1.0% of all rules. Before the `child_process` text gate it was
-3559 ms, 14.9%, spent resolving the signature of every call in 4954 files; 147 files name the module.
-
-**Recall spot check on ahra**: of its 52 `spawn` calls, the ones read were silent for the right reason:
-`stdio: 'inherit'` (`PhiAnalyticsApi.ts:300`), `'ignore'` (`PlanetScaleApi.ts:96`, `AiSessionCache.ts:566`,
-`ClaudeCloudApi.ts:277`), log descriptors (`AhraOsHeadlessReactions.ts:101`), both piped streams read
-(`LoomHouse.ts:156`), stdio from a variable (`Run.ts:128`), and stdout read with stderr inherited
-(`OllamaApi.ts:69`).
+**Cost**: about 1% of all rules' CPU on a large project. Without the `child_process` text gate it is ten
+times that, spent resolving the signature of every call in every file, when few files name the module.
 
 ## Verification
 
 - Fixtures from the outage's shape (`spawn('ps', ['-eo', 'pid'])` then `await once(child, 'close')`, two
   findings, stdout and stderr), a drain inside an `if`, stderr alone undrained, a drain after the awaited
-  close, `setEncoding` alone, an awaited promise around a close listener, ahra's promise wrapper that
+  close, `setEncoding` alone, an awaited promise around a close listener, a promise wrapper that
   collects stdout only, an `'exit'` listener, renamed, bare-module and destructured imports, a drain on one
   branch of a ternary: 11 firing cases, each on its wait's exact span and message. 18 silent cases cover
   every `stdio` that is not a pipe, unreadable options, `execFile` and `spawnSync`, each kind of drain,

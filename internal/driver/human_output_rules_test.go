@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// The lines are Kirk's, from the visual spec of 2026-10-04, with the glyph slots and path column filled
-// in as the spec describes them.
+// The lines are the output's visual design, the glyph slots and the path column filled as a run fills them.
 func TestChangedFileLinesAlignMixedGlyphs(test *testing.T) {
 	test.Parallel()
 	files := []changedFile{

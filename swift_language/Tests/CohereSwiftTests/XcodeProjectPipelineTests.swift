@@ -1464,8 +1464,8 @@ struct XcodeProjectPipelineTests {
 
     /*
      A plain run writes nothing to project.yml: turning these settings on is migration work that may leave the build
-     failing (it left an iOS target in ahraos-presence with 20 type errors), so each finding carries the edit as a
-     suggestion, never a fix.
+     failing (it left a real iOS target with type errors), so each finding carries the edit as a suggestion, never a
+     fix.
      */
     @Test func aPlainRunLeavesTheSpecAsItIsAndEachFindingCarriesASuggestion() async throws {
         try Self.requireXcodegen()

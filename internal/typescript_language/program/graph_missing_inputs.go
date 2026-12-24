@@ -52,9 +52,9 @@ type MissingInput struct {
 // gitignored path), since its advice is to run the build.
 //
 // Loom's wire project asked for the rest (#4jxsbzr): with no node_modules, its tsconfig's types entries
-// and its package imports resolved to nothing, the checker reported 2,363 TS2304, and a fix still renamed
-// identifiers in two files, reading names that never loaded. A package, a type library or a source file
-// that does not load is the same hazard as a generated file that was never written.
+// and its package imports resolved to nothing, the checker reported thousands of TS2304, and a fix still
+// renamed identifiers, reading names that never loaded. A package, a type library or a source file that
+// does not load is the same hazard as a generated file that was never written.
 //
 // The program decides it, never a list of names: an import is missing when the compiler could not resolve
 // it and no ambient module declares it, a reference path when no file is at its path, and a type reference

@@ -162,8 +162,8 @@ project's types that check left such files out. So a fix could leave a type erro
 could exit 0. A run with `--no-cache` did it only where some file didn't parse. The same fault could hold a sound fix
 back, for an error that was there before it. The check now asks each of those files that can see a fixed one.
 
-One `cohere --fix` now finishes the job (#etfvdq9). On a project of 2,660 files, 942 still had something to fix after one
-run, so fixing everything and pushing met a red check. Now none do. A fix can uncover another, and a rule that reads
+One `cohere --fix` now finishes the job (#etfvdq9). On a project of 2,660 files, about a third still had something to fix
+after one run, so fixing everything and pushing met a red check. Now none do. A fix can uncover another, and a rule that reads
 types could be asked only once a run, so what it would have said next waited for the next `--fix`. cohere now goes over
 the files it fixed again, and at the end over the whole project, until nothing is left. A run with nothing to fix costs
 the same. With something to fix, a first run on a project of 400 files does more work: `cohere` up to 4% more with 40
@@ -524,7 +524,7 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   holds a type error, a run holds the wrap and the save makes it, ahead of the gate and never against it. An
   ignored file, one no package holds, and a buffer that does not parse come back as typed, the reason on
   stderr. The VS Code extension now formats `.go` on save.
-- `--languages <list>` and `--formats <list>` check exactly what they name (#s7gt4bj, Kirk's design). `--languages`
+- `--languages <list>` and `--formats <list>` check exactly what they name (#s7gt4bj). `--languages`
   takes the code, checked, linted and formatted: `go`, `typescript` (JavaScript and Adamic's `.a` included) and
   `swift`. `--formats` takes the files cohere only formats: `json`, `markdown`, `yaml`, `css` and `graphql`. Naming
   either narrows the run to exactly what the two name: `cohere --languages go` checks a repository's Go and nothing
@@ -626,7 +626,7 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   cached, not every file in scope.
 - A repository with several projects ends its default run on one footer line, the way a single project does:
   the run's time and every project's rules, checked, cached and cohered files summed. Each project's gap is on
-  the line with its name, as in `⚠ 👑 lint did not run (CapturePhone)`, and a project that didn't finish or
+  the line with its name, as in `⚠ 👑 lint did not run (ShopPhone)`, and a project that didn't finish or
   failed without a summary is named too. `--verbose` and `--phases` print each project's footer and the line
   counting the projects, as before, and `--json` is unchanged.
 - `--directory` naming a directory that holds more than one language's project, a `tsconfig.json` beside a `go.work`
@@ -801,7 +801,7 @@ No rule set changed.
 
 - On a fresh clone of a Next project, 0.1.0 rewrote files to names that don't exist. With `.next/types`
   not yet generated, `PageProps` is unresolved, and the fix phase read it as the project's own name:
-  `structure/react-component-require-properties-type-suffix` renamed it to `PageProperties` in 39 files
+  `structure/react-component-require-properties-type-suffix` renamed it to `PageProperties` in dozens of files
   of one project. Now, while a generated file the project imports is missing, every lint fix is held, not
   only the type-aware ones. Formatting still runs, since it reads no names. The footer says
   `⚠ 🪄 fixes held`, and `--json` carries `gaps.fixesHeld`. Run `next typegen` (or `next build`) before

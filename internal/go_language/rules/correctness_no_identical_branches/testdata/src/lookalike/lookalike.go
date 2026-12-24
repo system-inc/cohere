@@ -28,11 +28,11 @@ func spreadAgainstSlice(each bool, values []any) string {
 }
 
 // rawAgainstQuoted spell the same text two ways, and literals are compared as written.
-func rawAgainstQuoted(highQuality bool) string {
-	if highQuality {
-		return "pro"
+func rawAgainstQuoted(isExpress bool) string {
+	if isExpress {
+		return "air"
 	} else {
-		return `pro`
+		return `air`
 	}
 }
 

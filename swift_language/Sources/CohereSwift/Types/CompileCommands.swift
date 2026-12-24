@@ -18,9 +18,9 @@ import Foundation
  answer, because a command table that silently came back empty would leave every file unchecked. xcodebuild
  writes the same store, under its derived data rather than the scratch (`BuildLayout`).
 
- Measured on ahraos-macos: 24 arrays for 13 modules. The store repeats a command once per task that
- carries it, and an executable compiles twice (once normally, once testable for its tests, the testable
- one marked by `-entry-point-function-name`). A file takes the normal one when both list it.
+ Measured on an app: more arrays than modules. The store repeats a command once per task that carries it, and an
+ executable compiles twice (once normally, once testable for its tests, the testable one marked by
+ `-entry-point-function-name`). A file takes the normal one when both list it.
  */
 struct CompileCommands {
     /* One module's compile, reduced to what sourcekitd needs to type-check a file of it. */

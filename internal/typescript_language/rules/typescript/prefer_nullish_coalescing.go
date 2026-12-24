@@ -257,9 +257,9 @@ func preferNullishCoalescingSuggestion(replacement string) string {
 //
 // For a month the rule shipped with only the first path while its option decoder parsed
 // `ignoreTernaryTests` and `ignoreIfStatements` and the set enabled it with both on, so a config could
-// not tell. With the rule on in both languages, ESLint found 64 sites in ahra that cohere never reported
-// (55 ternaries, 9 if-assignments) (#10kqgs6). The options now gate real checks, and the corpus test
-// counts every path so a missing one fails by name.
+// not tell. With the rule on in both languages, ESLint found dozens of sites in a large project that
+// cohere never reported, most of them ternaries and the rest if-assignments (#10kqgs6). The options now
+// gate real checks, and the corpus test counts every path so a missing one fails by name.
 //
 // The `noStrictNullCheck` whole-file complaint is still absent: it needs a program compiled without
 // strictNullChecks, which no tree we lint has.

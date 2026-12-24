@@ -27,8 +27,8 @@ import SwiftSyntax
    unset is inherited, and a stream that is not a `Pipe()` is not a pipe this rule knows, so neither is read.
  - A `Pipe()` given straight to the stream (`process.standardError = Pipe()`) is a pipe too, and a certain one
    nothing drains: no name can reach its reading end, and reading the stream back silences the process (below).
-   Its finding says so in its own words, since there is no `let` to read it through. This is the shape of the
-   stderr pipe TypeScript's census found in ahra's PresenceApi.ts, which `stdio` left a pipe nobody read.
+   Its finding says so in its own words, since there is no `let` to read it through. TypeScript's shape of it is a
+   stderr that `stdio` leaves a pipe nobody reads.
  - The wait is `process.waitUntilExit()`. It is reported when some path reaches it with the process's pipe
    still undrained: one finding per pipe, at the first such wait, naming the pipe, the process and the stream
    (both streams when one pipe takes them both).

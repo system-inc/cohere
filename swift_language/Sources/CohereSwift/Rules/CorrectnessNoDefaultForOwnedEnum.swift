@@ -31,23 +31,22 @@ import SwiftSyntax
  that one anchor, the subject is the enum or an optional of it, and every other pattern (a static member, a
  `let` binding, a `where` guard) is still a pattern on it.
 
- One shape keeps its `default`, by Kirk's ruling (2026-10-03): "default is allowed only when every remaining
- case maps to the same constant, nil or rawValue. A switch that decides behavior still lists every case." A
- projection names a value for each case, `case .socks: .socks`, `case .glasses: self.rawValue`, `default: nil`,
- and a case added later has nothing to decide that the constant does not already say: it is not a garment slot,
- or its name is its raw value. The compiler pointing at every such switch buys a list of cases and no decision.
- Read by structure: every arm, the listed ones and the `default`, is one expression or one `return` of one, and
- that expression is a constant. A constant is a literal (a number, a negated number, a string with no
- interpolation, `true`, `false`, `nil`, an array or dictionary of constants), an enum case or static member named
- bare (`.socks`, `Garments.Slot.socks`, `RigTransform.identity`), the subject's raw value (`self.rawValue`, a bare
- `rawValue` when the subject is `self`, `<subject>.rawValue`), or a constructor whose arguments are all constants
- (`RigRotator(pitch: 0, yaw: 0, roll: 0)`, `.part(.mouth)`). A call named by a type (`RigRotator(...)`,
- `SIMD3<Float>(...)`, `.init(...)`) is a constructor by its spelling. A call named by a member or a lowercase
- name (`.part(.mouth)`, `simd_quatd(...)`) could be any function, so it counts only where the index resolved
- the name to an enum element or an initializer. Anything else in any arm makes the switch behavioral and the
- `default` is still reported: a call to a function, an assignment, a branch (`value ? 1 : 0`), a binding read
- from a payload (`case .name(let value): value`), a `break`, or more than one statement. A `where` guard on a
- listed case is the pattern's, not the arm's, and does not decide.
+ One shape keeps its `default`: a switch whose every remaining case maps to the same constant, nil or rawValue. A
+ switch that decides behavior still lists every case. A projection names a value for each case,
+ `case .novel: .novel`, `case .atlas: self.rawValue`, `default: nil`, and a case added later has nothing to decide
+ that the constant does not already say: it has no shelf, or its name is its raw value. The compiler pointing at
+ every such switch buys a list of cases and no decision. Read by structure: every arm, the listed ones and the
+ `default`, is one expression or one `return` of one, and that expression is a constant. A constant is a literal
+ (a number, a negated number, a string with no interpolation, `true`, `false`, `nil`, an array or dictionary of
+ constants), an enum case or static member named bare (`.novel`, `Library.Shelf.novel`, `Placement.zero`), the
+ subject's raw value (`self.rawValue`, a bare `rawValue` when the subject is `self`, `<subject>.rawValue`), or a
+ constructor whose arguments are all constants (`Placement(row: 0, column: 0)`, `.section(.poetry)`). A call named
+ by a type (`Placement(...)`, `SIMD3<Float>(...)`, `.init(...)`) is a constructor by its spelling. A call named by
+ a member or a lowercase name (`.section(.poetry)`, `simd_quatd(...)`) could be any function, so it counts only
+ where the index resolved the name to an enum element or an initializer. Anything else in any arm makes the switch
+ behavioral and the `default` is still reported: a call to a function, an assignment, a branch (`value ? 1 : 0`),
+ a binding read from a payload (`case .name(let value): value`), a `break`, or more than one statement. A `where`
+ guard on a listed case is the pattern's, not the arm's, and does not decide.
 
  Misses, accepted. A switch whose patterns name no element: only `default`, values, ranges, `let` bindings,
  `where`-only clauses. A switch whose every element is written with its type (`Status.running`), which no
@@ -400,7 +399,7 @@ public struct CorrectnessNoDefaultForOwnedEnum: TypedFileRule {
             return false
         }
 
-        /* A type named by its spelling: `RigRotator`, `Garments.Slot`, `SIMD3<Float>`, each part capitalized as types are. */
+        /* A type named by its spelling: `Placement`, `Library.Shelf`, `SIMD3<Float>`, each part capitalized as types are. */
         static func isTypeReference(_ expression: ExprSyntax) -> Bool {
             if let reference = expression.as(DeclReferenceExprSyntax.self) {
                 return reference.argumentNames == nil && reference.baseName.text.first?.isUppercase == true

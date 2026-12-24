@@ -28,37 +28,34 @@ var correctnessNoImportCycleLoadTimeReadText = policy.MessageOf(
 // is declared in a module in the same runtime import cycle as the reader.
 //
 //	invalid: // A.ts imports B.ts, B.ts imports A.ts
-//	         import { RateLimiterModuleErrors } from './B';
-//	         export const BaseErrorIdentifiers = { ...RateLimiterModuleErrors };
+//	         import { SalePrices } from './B';
+//	         export const Prices = { ...SalePrices };
 //	invalid: import { Base } from './B'; export class Derived extends Base {}
 //	invalid: import * as b from './B'; export const limit = b.Limit * 2;
-//	valid:   import { RateLimiterModuleErrors } from './B';
-//	         export function all() { return { ...RateLimiterModuleErrors }; }
+//	valid:   import { SalePrices } from './B';
+//	         export function all() { return { ...SalePrices }; }
 //	valid:   import { helper } from './B'; export const value = helper(); // `function helper` is hoisted
 //	valid:   import type { Shape } from './B'; // no runtime edge, so no cycle
 //
 // # Where it came from
 //
-// `libraries/structure/libraries/nexus/source/protocols/base/errors/BaseErrorIdentifiers.ts:62` in
-// ahra spreads `...RateLimiterModuleErrors` into `BaseErrorIdentifiers` at module top level.
-// `RateLimiterModuleErrors.ts` imports `BaseErrorIdentifierKeys` back from `BaseErrorIdentifiers.ts`,
-// and `isBaseErrorData` from `BaseError.ts`, which imports `BaseErrorIdentifiers.ts` too, so the three
+// A module of names, `Prices.ts`, spreads `...SalePrices` into `Prices` at module top level.
+// `SalePrices.ts` imports `PriceKeys` back from `Prices.ts`, for a guard, `isSalePrice`, so the two
 // files are one cycle. Whichever of them is loaded first decides whether the spread works. Loaded
-// through `BaseErrorIdentifiers.ts`, the rate limiter file runs first and the spread finds it ready.
-// Loaded through `RateLimiterModuleErrors.ts` (or `BaseError.ts`), the identifiers file runs while
-// the rate limiter file is still waiting on it, and the spread throws `Cannot access
-// 'RateLimiterModuleErrors' before initialization`. Nothing in either file changes for that to
-// happen; one new import elsewhere in the program is enough. Found by the JS catalogue pass of the
-// new-rules sweep (`#tevhg3f`, after Biome's `noImportCycles`, refined), built as `#c8armec`.
+// through `Prices.ts`, the sale prices file runs first and the spread finds it ready. Loaded through
+// `SalePrices.ts`, the prices file runs while the sale prices file is still waiting on it, and the
+// spread throws `Cannot access 'SalePrices' before initialization`. Nothing in either file changes for
+// that to happen; one new import elsewhere in the program is enough. Found by the JS catalogue pass of
+// the new-rules sweep (`#tevhg3f`, after Biome's `noImportCycles`, refined), built as `#c8armec`.
 //
 // # Why a cycle alone is not the finding
 //
 // A cycle is a fact, and on its own a harmless one: most cycles only use each other's bindings inside
-// functions, which run after every module has loaded. The research counted 19 cycles in ahra and one
-// read at load. So the rule reports the read, never the cycle: a binding read while the reading
-// module is still loading, declared in another module of the same cycle. Whether the read throws
-// today depends on which module of the cycle the program enters first, which no single file shows and
-// any import can change, so it is reported as the latent crash it is.
+// functions, which run after every module has loaded. Of the cycles the research read in a large
+// project, one held a read at load. So the rule reports the read, never the cycle: a binding read while
+// the reading module is still loading, declared in another module of the same cycle. Whether the read
+// throws today depends on which module of the cycle the program enters first, which no single file shows
+// and any import can change, so it is reported as the latent crash it is.
 //
 // # Which imports are runtime edges
 //

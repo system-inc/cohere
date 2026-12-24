@@ -95,7 +95,7 @@ const (
 // the first that also has to reason about destructuring. Every verdict below was measured against
 // the installed 8.67.0 build driven over a real TypeScript program, one file per program.
 //
-// # 387 findings on the ahra tree
+// # Hundreds of findings on a large project
 //
 // Stated here because a number that size is a decision rather than a side effect. It is the largest
 // this port has produced and the second largest of the porting wave. Nothing about the rule is
@@ -142,8 +142,8 @@ const (
 //
 // # Measured against ESLint, and the three rows that differ are the checker's, not the rule's
 //
-// Run over the ahra tree, 132 files, this reports 435 and ESLint reports 432, with zero findings
-// ESLint has that this misses. All three extra rows are the same shape:
+// Run over 132 files of a large project, this reports a few more than ESLint, with zero findings
+// ESLint has that this misses. They are all the same shape:
 //
 //	const { value, done } = await reader.read();   // reader from fetch(...).body.getReader()
 //

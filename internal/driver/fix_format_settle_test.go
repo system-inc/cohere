@@ -12,8 +12,8 @@ import (
 
 // TestOneFixFormatRunSettlesAPrintedArrow is the case that found the gap, through the real rule and the
 // real printer: a one-line block-bodied arrow that the printer breaks across lines, under
-// nexus/consistency-no-multiline-arrow-function, which repairs a multi-line arrow. Found as 51 arrows
-// in 23 of www-phi-health's files, which one `--fix --format` formatted and left for the next run's
+// nexus/consistency-no-multiline-arrow-function, which repairs a multi-line arrow. Found as dozens of
+// arrows in one project's files, which one `--fix --format` formatted and left for the next run's
 // fixer, so the run's own `--no-fix` check flagged them.
 //
 // One writing run must leave nothing for the check: the fix the printed text triggers lands in the

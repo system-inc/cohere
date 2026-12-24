@@ -18,13 +18,13 @@ import (
 // (copySubmodules), and a linked worktree's configuration is the repository's own unless the repository keeps
 // configuration per worktree. So a `git submodule update` run inside such a worktree writes core.worktree, which names
 // where the checkout of main's submodule keeps its files, into the configuration the checkout of main reads, as the
-// worktree's own path (#xbby493). On Dec 15 that left Kirk's checkout's libraries/typescript_go pointing into a
-// lint_rules worktree, and every adamic ask Loom pushed was refused for an hour, since no checkout on the Mac held the
-// compiler's pin.
+// worktree's own path (#xbby493). That would leave the checkout of main's libraries/typescript_go pointing into another
+// worktree, and every adamic ask Loom pushes would be refused, since no checkout on the Mac would hold the compiler's
+// pin.
 //
 // With extensions.worktreeConfig set and core.worktree in the repository's config.worktree, which only the checkout of
 // main reads, the same command writes nowhere the checkout of main reads. The verb never writes that itself: the
-// repository is Kirk's, so it says the commands that move it, and goes on (system_cohere's ruling on #xbby493). What
+// repository belongs to the person at the Mac, so it says the commands that move it, and goes on (#xbby493). What
 // it refuses is a checkout of main whose core.worktree already names somewhere else, since every worktree it would
 // make or move copies its submodules from a repository whose own checkout no longer reads.
 

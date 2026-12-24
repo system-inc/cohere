@@ -17,7 +17,7 @@ import (
 )
 
 /*
- * Each file is judged by the Cohere.ts at the root of its own repository (Kirk, Dec 16, #r1wsj43). A program holds
+ * Each file is judged by the Cohere.ts at the root of its own repository (#r1wsj43). A program holds
  * the files of the run's repository and of every submodule its tsconfig reaches, so one run carries many
  * configurations: the run's own, and one for each nested repository holding a program file and each repository
  * enclosing one, loaded from that repository's Cohere.ts with its directory as root, or cohere's defaults when it keeps

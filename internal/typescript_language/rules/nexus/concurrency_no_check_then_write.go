@@ -43,15 +43,11 @@ func concurrencyNoCheckThenWriteMessage(write string) rule.Message {
 //
 // # Where it came from
 //
-// `modules/intelligence/IntelligenceMediaGenerationApi.ts` in ahra, `persistArtifact` (fixed
-// 2026-10-01): it found the next free `<index>.<ext>` with `access()` in a loop and then wrote that
-// name with a plain `writeFile`, so two generations saving at once picked the same index and one image
-// was lost. The fix, now at `:121`, writes with `{ flag: 'wx' }` and moves to the next index on
-// `EEXIST`. Eight live copies of the before-shape were found by the new-rules sweep (`#tevhg3f`) and
-// filed as `#9erqsas`: `modules/kling/KlingApi.ts:253` and `:383`, `modules/magnific/MagnificApi.ts:406`,
-// `modules/openai/OpenAiApi.ts:309`, `modules/openai/OpenAiCommandLineInterface.ts:144`,
-// `modules/art/ArtApi.ts:231`, `modules/art/ArtLibrary.ts:65` and
-// `modules/phi/social/PhiSocialLibrary.ts:210`. Built as `#2xqtnzj`.
+// A function that saves generated images: it found the next free `<index>.<ext>` with `access()` in a loop and
+// then wrote that name with a plain `writeFile`, so two generations saving at once picked the same index and one
+// image was lost. The fix writes with `{ flag: 'wx' }` and moves to the next index on `EEXIST`. The new-rules
+// sweep (`#tevhg3f`) found more copies of the before-shape, with a download, an encode or a file copy between
+// the check and the write. Built as `#2xqtnzj`.
 //
 // # Every condition, each one required
 //
@@ -98,18 +94,16 @@ func concurrencyNoCheckThenWriteMessage(write string) rule.Message {
 // Every gap is a missed finding, never a false one.
 //
 //   - A check followed by a write without a loop (`if(!existsSync(path)) writeFileSync(path, ...)`).
-//     Measured by the research probe at 27 such sites on ahra, nearly all create-if-missing and cache
-//     files, where the second writer would write the same bytes. The loop with a counter is what says
-//     the name is being claimed.
+//     Nearly all such sites are create-if-missing and cache files, where the second writer would write the same
+//     bytes. The loop with a counter is what says the name is being claimed.
 //   - A write inside the loop, or in a callback after it, or a check that is not the loop's exit
 //     (`if(!existsSync(path)) break;`, a `catch` that tests the error code before breaking).
 //   - A path read through a property (`input.outputDirectory`), because anything else holding the
 //     object can change it during the `await` between the check and the write, so the two paths cannot
-//     be proven equal. That is how the incident's own before-file read its directory and extension,
-//     so `persistArtifact` as it stood before the fix is a missed finding (a fixture says so); with
-//     the fields read into locals it fires. Also a call other than `path.join` (`path.resolve` reads
-//     the working directory, which can change), and a `const` declared before the loop and spelled
-//     differently on the two sides.
+//     be proven equal. That is how the function above read its directory and extension, so as it stood before
+//     the fix it is a missed finding (a fixture says so); with the fields read into locals it fires. Also a call
+//     other than `path.join` (`path.resolve` reads the working directory, which can change), and a `const`
+//     declared before the loop and spelled differently on the two sides.
 //   - sharp's `toFile` on an instance in a file that does not import `sharp` itself. sharp's `toFile`
 //     is matched only when the method resolves to a declaration in the very file the compiler resolved
 //     this file's own `sharp` import to, a package the resolver identifies as `sharp`. That is identity
@@ -120,9 +114,8 @@ func concurrencyNoCheckThenWriteMessage(write string) rule.Message {
 // # No fix
 //
 // The fix changes the shape of the loop, claim and write in one step and retry on `EEXIST`, and the
-// write is often far from the check, past a network download (`KlingApi.ts:253`) or an encode
-// (`PhiSocialLibrary.ts`). Moving it is the author's job. `#9erqsas` proposes one library helper for
-// all eight sites rather than eight patched loops.
+// write is often far from the check, past a network download or an encode. Moving it is the author's job, and
+// one library helper serves many such sites better than a patched loop at each.
 var ConcurrencyNoCheckThenWrite = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/concurrency-no-check-then-write",
 	NeedsTypeChecker: true,

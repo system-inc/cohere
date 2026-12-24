@@ -4,7 +4,7 @@ import Testing
 
 @testable import CohereSwift
 
-/* Fixtures for consistency-require-matching-file-name: a file named for its main type, and a purpose file with its helpers (Kirk's rulings of 2026-10-03). */
+/* Fixtures for consistency-require-matching-file-name: a file named for its main type, and a purpose file with its helpers (#r3hfpe8). */
 struct FileShapeRuleTests {
     static func file(_ name: String, _ source: String) -> ParsedFile {
         ParsedFile(

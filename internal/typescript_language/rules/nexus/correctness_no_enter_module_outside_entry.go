@@ -65,7 +65,7 @@ var enterModuleOutsideEntryText = policy.MessageOf("nexus/correctness-no-enter-m
 //     LintConfiguration.ts ESLint loads by `--config`. module_roots spares those by name wherever they sit, which errs
 //     toward a file being an entry, so toward a missed finding;
 //   - test material (test_material.IsTestMaterial): a test, a scenes file, or any file in a `tests` folder,
-//     fixtures and helpers alike, which take a test's allowances (Kirk, Dec 18), as a fixture handed to a
+//     fixtures and helpers alike, which take a test's allowances, as a fixture handed to a
 //     bundler by path stands in for an entry;
 //   - another Enter module, as Structure's EnterProject modules build on Nexus's environments.
 //

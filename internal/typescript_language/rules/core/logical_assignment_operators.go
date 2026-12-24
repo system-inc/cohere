@@ -282,8 +282,7 @@ var logicalAssignmentLongForm = map[ast.Kind]string{
 // same rewrite in a plain helper compiles. So under `always` the rule says nothing inside a function
 // the compiler compiles, decided by the react shelf's `IsInsideComponentOrHook`, the predicate the
 // react rules already share rather than a second component detector. ESLint reports there; those
-// are its false positives, and three ahra sites carried them (UsersRolesPage.tsx:121,
-// RestEndpointNodeContent.tsx:335, WebSocketViaSharedWorkerProviderInternal.tsx:309).
+// are its false positives.
 //
 // cohere's configuration does not say whether the compiler is on, since it lives in a Next config as
 // a JavaScript value, so the rule takes it as its own `reactCompiler` option, on by default. Every

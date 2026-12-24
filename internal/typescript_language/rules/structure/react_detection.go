@@ -9,10 +9,10 @@ import (
 //
 // The answer decides whether a PascalCase function is a component, and every rule about components
 // rests on it. It is also where the tailwind port went wrong: JSX element names are plain
-// identifiers in typescript-go's AST, and reading them as bindings produced 3,081 spurious findings
-// (commit 02c720b). The lesson generalizes past that rule. An exemption the original gets free from
-// its AST has to be written down explicitly in ours, because the two ASTs disagree about what a JSX
-// name even is.
+// identifiers in typescript-go's AST, and reading them as bindings produced thousands of spurious
+// findings (commit 02c720b). The lesson generalizes past that rule. An exemption the original gets
+// free from its AST has to be written down explicitly in ours, because the two ASTs disagree about
+// what a JSX name even is.
 
 // jsxWalkDepthLimit bounds the search, matching the original's limit of 20.
 //

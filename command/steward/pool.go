@@ -28,7 +28,7 @@ import (
 // runs were held to one at a time and everything else ran unbounded, each go command on all 16 cores, so a
 // dozen members meant a dozen times sixteen threads: load sat at 110 to 180 all morning on 2026-10-05, a
 // 27s gate took 7 to 10 minutes, a package's CPU inflated about nineteen times, wall-clock deadlines in
-// tests failed, and Kirk's typing lagged.
+// tests failed, and a person's typing lagged.
 //
 // A token is a slot lock (slot-N.lock in the pool directory), taken in arrival order (queueTicket). Go is
 // held to the token's share twice over: -p bounds how many packages it compiles and how many test binaries it

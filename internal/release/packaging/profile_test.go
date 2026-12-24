@@ -195,7 +195,7 @@ func TestTheProfileScriptRefusesTheTagMeasureJsoncNames(test *testing.T) {
 	}
 }
 
-// ahra never leaves Kirk's Mac, so train_profile.sh trains on it only there, where it lives, and the trees that are
+// ahra never leaves the one Mac it lives on, so train_profile.sh trains on it only there, and the trees that are
 // edited or that never run on that Mac train only in a Loom job, whose tree is thrown away. Each refusal comes before
 // anything is built, run or written.
 func TestTheProfileScriptTrainsEachTreeOnlyWhereItMayBe(test *testing.T) {
@@ -208,7 +208,7 @@ func TestTheProfileScriptTrainsEachTreeOnlyWhereItMayBe(test *testing.T) {
 	if scriptError != nil {
 		test.Fatal(scriptError)
 	}
-	ahra := "ahra trains on Kirk's Mac alone"
+	ahra := "ahra trains only on the Mac it lives on"
 	if runtime.GOOS == "darwin" {
 		ahra = "ahra trains where it is, at ~/Projects/ahra, and it isn't here"
 	}

@@ -15,10 +15,10 @@
 //
 // The repository's own utilities are then answered by compiling them. `UtilityEvaluator.Compile`
 // returns the declaration list of an `@utility` block, and its properties are the real CSS property
-// names the class emits. Measured on the corpus: 85 classes are answered this way, every one an
-// ahra or www-connected-app theme utility such as `background--0` or `content--placeholder`, and
-// every one of them a class the framework tables can only answer because the generator was run
-// against a repository that declared it.
+// names the class emits. Measured on the corpus: dozens of classes are answered this way, every one a
+// repository's own theme utility such as `background--0` or `content--placeholder`, and every one of them a
+// class the framework tables can only answer because the generator was run against a repository that
+// declared it.
 //
 // # What moved next, and why a reading was never the substitute
 //
@@ -33,9 +33,9 @@
 //
 // The shortcut this comment warned against is still the wrong one, and naming it is still worth the
 // space because it is the obvious move for anyone reading the emitters for the first time.
-// `Table.Lookup` returns `Order`, indices into `PropertyOrder`, invertible to property names. It got
-// 1,355 of the corpus's 1,530 resolvable classes right and 75 wrong. The port does not use it, and
-// the 75 say why:
+// `Table.Lookup` returns `Order`, indices into `PropertyOrder`, invertible to property names. It got about
+// nine in ten of the corpus's resolvable classes right. The port does not use it, and the ones it got wrong
+// say why:
 //
 //   - **The two table families answer deliberately different questions.**
 //     `OrderingPropertiesByRoot`'s own comment states it: the ordering tables keep `--tw-*` custom
@@ -46,7 +46,7 @@
 //   - **A `--tw-sort` override replaces the reading entirely.** `divide-y` reads `divide-y-width`,
 //     which is not a CSS property and is not what the class declares; the class emits
 //     `border-top-width`, `border-top-style` and their bottom pair. `PropertySort`'s own comment
-//     records the latch that produces this. 8 corpus classes, all `divide-*`.
+//     records the latch that produces this. All `divide-*` classes.
 //   - **A reading is a sorted set of positions, not a declaration list.** `backdrop-blur-sm`
 //     declares `-webkit-backdrop-filter` and `backdrop-filter`; only one has a position.
 //
@@ -55,16 +55,16 @@
 //
 // # What the deletion fixed rather than preserved
 //
-// A generated table knows the repository it was generated from. Measured: 29 of ahra's roots and 27
-// of www-connected-app's were absent from `RootDeclaredProperties`, and 8 of ahra's own `@utility`
+// A generated table knows the repository it was generated from. Measured: dozens of each of two
+// repositories' own roots were absent from `RootDeclaredProperties`, and some of one's own `@utility`
 // blocks were captured into `StaticDeclaredProperties` as though they were Tailwind's. Computing the
 // framework half and compiling the repository half puts each answer with the source that owns it.
 //
 // One answer changed, and it is a correction. `RootDeclaredProperties` stored
 // `{font-size, line-height}` for root `text`; upstream emits the line height only when a modifier is
-// written, so `text-[10px]` declares one property and `text-[10px]/6` declares two. 11 corpus
-// occurrences moved, and the rule got stricter rather than quieter: a class claiming `line-height`
-// it does not set is a class that fails to conflict with `leading-6` when it should.
+// written, so `text-[10px]` declares one property and `text-[10px]/6` declares two. A few corpus
+// occurrences moved, and the rule got stricter rather than quieter: a class claiming `line-height` it does
+// not set is a class that fails to conflict with `leading-6` when it should.
 //
 // # The honest state of the boundary
 //
@@ -85,10 +85,9 @@
 // assumed, because "reads like framework data" is what was said about `CollapseFamilies` and the
 // variant registrations before a measurement that could not have detected a repository token.
 //
-// First, generated against `independent_theme.css` and diffed. That is two observations rather than
-// one wearing two names: 327 roots and 53,301 pairs on ahra against 302 and 45,451 on the
-// independent system. Both produce the same 8 entries, same roots, same shapes, none on either side
-// alone.
+// First, generated against `independent_theme.css` and diffed. That is two observations rather than one
+// wearing two names: the independent system holds fewer roots and pairs than a repository's own. Both
+// produce the same 8 entries, same roots, same shapes, none on either side alone.
 //
 // That measurement is necessary but not sufficient, and the second one says why. A repository
 // `@utility` block can declare a nested selector, and a synthetic one that does contributes a ninth
@@ -122,7 +121,7 @@ import (
 // `class_order_key.go`'s `readingFor` use, so all three agree about who answers for a root.
 //
 // Returns false for a class neither source can read, which is a decline rather than a failure:
-// `reportConflicts` skips it, so it participates in no pair. Measured on the corpus, 16 classes
+// `reportConflicts` skips it, so it participates in no pair. Measured on the corpus, a few classes
 // reach that state (`container`, the gradient stops, `[font:inherit]` and the two
 // `data-[show=*]:fade-*` classes), each one a class whose properties no per-root table can state,
 // and each unchanged by this migration.
@@ -147,12 +146,12 @@ func resolveClassFactsIn(className string, designSystem DesignSystemResult) (cla
 	// instead, so the answer follows from the value the way Tailwind's does and the three override
 	// tables have nothing left to patch. The measurement that justified deleting them ran while both
 	// sides existed: 13 of 13 class overrides and 15 of 15 colour arms reproduced, and 839 of 839
-	// statics, with 8 declines that were this repository's own `@utility` blocks captured into a
+	// statics, with a few declines that were one repository's own `@utility` blocks captured into a
 	// framework table.
 	//
 	// What this fixes rather than preserves is the blindness the tables had to a repository's own
-	// roots. A generated table knows the repository it was generated from, and 29 of ahra's roots
-	// and 27 of www-connected-app's were absent from it.
+	// roots. A generated table knows the repository it was generated from, and dozens of each of
+	// two repositories' own roots were absent from it.
 	parsed := tailwindcollapse.ParseCandidate(className, designSystem.System)
 	if len(parsed) == 0 {
 		return classFacts{}, false
@@ -221,7 +220,7 @@ func composesForRoot(root string) bool {
 //
 // Flattening either half is loud rather than silent, which was measured: forcing `IsColor` to false
 // makes every colour class report its root's width properties, and the corpus goes from 0 findings to
-// 206 across both repositories.
+// hundreds across both repositories.
 func valueResolutionIn(
 	base string,
 	candidate *tailwindcollapse.ParsedCandidate,

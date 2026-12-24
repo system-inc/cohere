@@ -22,11 +22,10 @@ import (
  *	const hasData = !!data;        hasData ? data.energy : 0    compiles
  *	const hasData = Boolean(data); hasData ? data.energy : 0    TS18048, data is possibly undefined
  *
- * That shape is www-phi-health `app/(app-layout)/_layout/sidebar/AppSidebarEnergyBalance.tsx`, whose
- * hand repair was `energyBalanceRequestData !== undefined`, and it broke seven ahra sites the same
- * morning. So the fixer emits the comparison the operand's type admits when the operand is a
- * reference whose narrowing a later line could depend on, keeps `Boolean(x)` where narrowing cannot
- * change anything, and declines (still reporting) when no comparison means the same thing.
+ * That shape broke real code, whose hand repair was `data !== undefined`. So the fixer emits the
+ * comparison the operand's type admits when the operand is a reference whose narrowing a later line
+ * could depend on, keeps `Boolean(x)` where narrowing cannot change anything, and declines (still
+ * reporting) when no comparison means the same thing.
  *
  * Every fixed shape is type-checked after the fix, and the phi shape is also type-checked with the
  * old `Boolean` output, which must fail: that control is what proves the check can see the defect.

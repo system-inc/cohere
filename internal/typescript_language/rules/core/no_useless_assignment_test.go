@@ -306,10 +306,10 @@ func TestNoUselessAssignmentBoundary(test *testing.T) {
 // a barrier stops the backward walk regardless of which path it sits on, so the earlier write looked
 // dead.
 //
-// Measured rather than reasoned. Against the real tree this cost 34 findings at 34 locations, every
-// one of them wrong, and the shape is the commonest one there is: an accumulator seeded before a
-// search. Variables named closestDistance, minimumDistance, bestDistanceSquared, sign and task were
-// all condemned at their initializers. The release binary reports nothing on any of the twenty three
+// Measured rather than reasoned. Against the real tree this cost dozens of findings, every one of
+// them wrong, and the shape is the commonest one there is: an accumulator seeded before a search.
+// Variables named closestDistance, minimumDistance, bestDistanceSquared, sign and task were all
+// condemned at their initializers. The release binary reports nothing on any of the twenty three
 // files involved, with a control case in the same invocation firing to prove the rule was running.
 //
 // No imported case could see it: upstream's corpus writes the shape only with an else arm present,
@@ -483,9 +483,9 @@ func TestNoUselessAssignmentSelfReferentialWritesStayLive(test *testing.T) {
 // A shorthand property (`return { v }`) resolves through GetSymbolAtLocation to the property's own
 // symbol rather than to the variable it reads, so the read lands under a symbol nothing else
 // touches and every write to the variable looks dead. Upstream's corpus contains no shorthand at
-// all, so all 71 clean cases stayed green while the rule produced 223 false positives against the
-// real tree, 50 of them in a single file. The findings count went from 257 to 34 when this was
-// fixed, which is the ratio that makes this the most valuable test in the file.
+// all, so all 71 clean cases stayed green while the rule produced hundreds of false positives
+// against the real tree, dozens of them in a single file. Nearly nine findings in ten went away
+// when this was fixed, which is the ratio that makes this the most valuable test in the file.
 func TestNoUselessAssignmentShorthandPropertyIsARead(test *testing.T) {
 	test.Parallel()
 
@@ -501,7 +501,7 @@ func TestNoUselessAssignmentShorthandPropertyIsARead(test *testing.T) {
 		},
 		{
 			// The shape found in the tree: an uninitialized declaration, writes in every switch
-			// branch, and a shorthand read after. Fifty findings in one file came from this.
+			// branch, and a shorthand read after. Dozens of findings in one file came from this.
 			name:       "switch branches feeding a shorthand property are all live",
 			sourceText: "function f(k) {\n\tlet v;\n\tswitch (k) {\n\t\tcase 1: v = 1; break;\n\t\tdefault: v = 2; break;\n\t}\n\treturn { v };\n}",
 			wantCount:  0,
@@ -579,11 +579,10 @@ func TestNoUselessAssignmentSwitchFlow(test *testing.T) {
 //
 // ESLint's rule says it "will not report variables that are never read", leaving them to
 // `no-unused-vars`, so a binding nothing reads gets one finding there and none here. cohere carried
-// the same guard and still reported every write to `let provenance: string;` in
-// `modules/finance/FinancePositionCommandLineInterface.ts` (three writes, beside the one
-// `no-unused-vars` finding), because a declarator with no initializer is classified as a read for
-// the liveness pass's sake and that classification was reused to decide whether the binding is
-// read at all. It is not a read; it only errs safe inside the dataflow.
+// the same guard and still reported every write to `let provenance: string;`, beside the one
+// `no-unused-vars` finding, because a declarator with no initializer is classified as a read for the
+// liveness pass's sake and that classification was reused to decide whether the binding is read at
+// all. It is not a read; it only errs safe inside the dataflow.
 //
 // Both directions: the uninitialized never-read binding is silent, and the same binding read once
 // after a dead write still reports that write, so the guard cannot be swallowing the rule.

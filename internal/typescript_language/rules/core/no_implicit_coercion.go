@@ -338,9 +338,8 @@ const (
 // `Boolean(x)` evaluates to what `!!x` evaluates to, which is the whole of upstream's argument for
 // the fix, and it is not the whole of what the expression means. TypeScript narrows a reference
 // through `!!x` and through a comparison, including through a const that aliases the result, and it
-// does not narrow through a call. So `const hasData = !!data; hasData ? data.energy : 0` compiles and
-// its `Boolean(data)` rewrite is TS18048. That broke www-phi-health's
-// `AppSidebarEnergyBalance.tsx` and seven ahra sites in one morning, each repaired by hand to the
+// does not narrow through a call. So `const hasData = !!data; hasData ? data.total : 0` compiles and its
+// `Boolean(data)` rewrite is TS18048. That rewrite broke real code, each site repaired by hand to the
 // comparison this now writes.
 //
 // Three answers, decided by the operand and its type:

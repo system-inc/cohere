@@ -3,7 +3,6 @@
 |                        |                       |
 | ---------------------- | --------------------- |
 | **Recommendation**     | **Strong No**         |
-| Violations in ahra     | **337**               |
 | Plugin                 | `eslint-plugin-react` |
 | Auto-fixable           | no                    |
 | Needs type information | no                    |
@@ -23,4 +22,4 @@ defaultProps is deprecated and removed for function components in React 19, so t
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

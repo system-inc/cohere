@@ -44,11 +44,11 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 // The cross-language pass of the new-rules sweep (`#tevhg3f`, after Node's own warning on
 // `process.exit` and Go's `log.Fatal` skipping deferred flushes), built as task `#gjs78wz`. Measured
 // on macOS with Node 24: `console.log` of 4 MB followed by `process.exit(0)` delivered exactly 65,536
-// bytes through a pipe, exit status 0, no error; to a file it was complete. ahra is read through
-// pipes, and its densest command-line file ends some twenty report commands with a block of
-// `console.log` and `process.exit(0)`: a loop printing every line of a report, a line per source on
-// stdout or stderr, an early report and exit and then the full report and another. Other files reach
-// the same exit through `import * as NodeProcess from 'node:process'`.
+// bytes through a pipe, exit status 0, no error; to a file it was complete. A command line is often read
+// through pipes, and a dense one ends each of its report commands with a block of `console.log` and
+// `process.exit(0)`: a loop printing every line of a report, a line per source on stdout or stderr, an
+// early report and exit and then the full report and another. Other files reach the same exit through
+// `import * as NodeProcess from 'node:process'`.
 //
 // # What counts as a write, and as the exit
 //
@@ -85,11 +85,11 @@ func correctnessNoProcessExitAfterOutputMessage() rule.Message {
 //
 // The function the exit is in, plus one level of the functions it calls. A call counts as a write
 // when the checker resolves it to a function with a body whose own body, nested functions aside,
-// makes a write itself: a help printer called before `process.exit(0)` in ahra's own command line and
-// two reports reached through `import()` before an exit in a backup command were the two hazards the
-// rule missed before it read callees (#4pyyvfs). One level only, so a helper that prints through another
-// helper is still a missed finding. The callee is followed only where it can be read and only where
-// its body surely runs before the call returns, each refusal costing a finding and never adding one:
+// makes a write itself: a help printer called before `process.exit(0)` in a command line and a report
+// reached through `import()` before an exit in a backup command were the hazards the rule missed before it
+// read callees (#4pyyvfs). One level only, so a helper that prints through another helper is still a
+// missed finding. The callee is followed only where it can be read and only where its body surely runs
+// before the call returns, each refusal costing a finding and never adding one:
 //
 //   - **In this file or in a module.** A module's function is reachable only through an import, so its
 //     file is in the import closure the findings cache keys on, a dynamic `import()` included. A

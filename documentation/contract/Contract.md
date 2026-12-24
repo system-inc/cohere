@@ -153,14 +153,14 @@ exactly this record and nothing else.
 ```json
 {
     "kind": "project",
-    "root": "/…/ahraos-macos",
-    "package": "AhraOs",
+    "root": "/…/shop",
+    "package": "Shop",
     "elapsedMilliseconds": 412,
     "filesInPackage": 152,
     "filesOurs": 149,
     "filesInScope": 149,
     "scopeDescription": "",
-    "targets": [{ "name": "AhraOsCore", "kind": "library", "files": 14, "languageMode": "6" }],
+    "targets": [{ "name": "ShopCore", "kind": "library", "files": 14, "languageMode": "6" }],
     "excluded": [{ "file": "/…/Scratch.swift", "reason": "ignored by git", "source": ".gitignore:3" }]
 }
 ```
@@ -229,7 +229,7 @@ Rendered (whole package, then scoped):
 
 ```
 package described in 412ms: 152 Swift files in the package, 149 of them ours
-package described in 412ms: 152 Swift files in the package, 149 of them ours, 3 in scope (Sources/AhraOsIpc)
+package described in 412ms: 152 Swift files in the package, 149 of them ours, 3 in scope (Sources/ShopOrders)
 ```
 
 Excluded files print as coverage notes under the lint line, grouped by reason. Up to five files of a
@@ -423,7 +423,7 @@ shader's constants), cases an enum's conformances or raw values may reach, and a
     "filesReformatted": 2,
     "filesNotFormatted": 0,
     "notFormattedReasons": {},
-    "formatScope": "Sources/AhraOsCore",
+    "formatScope": "Sources/ShopCore",
     "changedFiles": [
         { "file": "/…/Pane.swift", "fixedBy": { "cohere-swift/private-over-fileprivate": 3 }, "formatted": true },
         { "file": "/…/Ring.swift", "fixedBy": { "cohere-swift/legacy-constructors": 2 }, "formatted": true }

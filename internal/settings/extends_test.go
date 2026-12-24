@@ -570,7 +570,7 @@ func TestABaseMayCarryOnlyKeysWhoseReadersFollowTheChain(test *testing.T) {
 
 // An override that matches every file of its kind is a top-level rule written in another place, so
 // changing an inherited ruling there needs a stated reason too (#25benkk). api's
-// `["**/*.ts", "**/*.tsx"]` block turned off thirteen rulings the Nexus tier holds at error, and with
+// `["**/*.ts", "**/*.tsx"]` block turned off rulings the Nexus tier holds at error, and with
 // only top-level entries checked it would have loaded with no reason and printed nothing.
 // Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.

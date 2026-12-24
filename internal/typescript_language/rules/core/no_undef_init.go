@@ -194,7 +194,7 @@ func noUndefInitFix(ruleContext rule.Context, node *ast.Node, name *ast.Node) (r
 	// offset already sits past it. Here `Type` and `ExclamationToken` are siblings of the name, and
 	// starting at `name.End()` swallows them: `let x: Thing | undefined = undefined` fixed to
 	// `let x`, silently widening the declaration to `any`. It compiles, so nothing fails, and the
-	// only trace is the diff. Measured on eight files in libraries/structure.
+	// only trace is the diff. Measured on real files.
 	removalStart := name.End()
 	if declaration := node.AsVariableDeclaration(); declaration != nil {
 		if declaration.Type != nil {

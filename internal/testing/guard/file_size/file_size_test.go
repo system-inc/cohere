@@ -485,8 +485,8 @@ var productDataFiles = []productDataFile{
 }
 
 // A test file past 2,000 lines, a fixture past 50 KB, and a test package whose fixtures add up past 50 KB each ask
-// whether they are the right test, and pass only listed with the reason their size is the point (#ch4b1dj, Kirk's
-// litmus in #1mcvp3r). The lines are a question rather than a ceiling: the answer is to delete the test, cut it to
+// whether they are the right test, and pass only listed with the reason their size is the point (#ch4b1dj,
+// #1mcvp3r). The lines are a question rather than a ceiling: the answer is to delete the test, cut it to
 // the cases that matter, generate its input, or keep it with its reason, never to split it, which is why a package's
 // fixtures are summed, so one fixture cut into parts asks the same question it did whole.
 //

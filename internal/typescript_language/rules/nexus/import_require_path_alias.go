@@ -507,11 +507,10 @@ func quotedLike(originalText string, replacement string) string {
 // anything starting with `./`, so that entry matched nothing at all. Every deep relative import
 // under the root went unreported and the tree read clean.
 //
-// Measured on Kirk's tree: 127 findings before, 365 after, and the 238 that appeared are exactly
-// the `app/` and `modules/` imports a hand count had already found. Normalising here rather than at
-// each comparison also means the alias matcher and the strict-root matcher cannot drift, and it
-// accepts `./app` and `app/` for the same directory, which a reader has no reason to expect to
-// differ.
+// Measured on one of our own repositories: nearly three times as many findings after as before, and the ones
+// that appeared are exactly the `app/` and `modules/` imports a hand count had already found. Normalising here
+// rather than at each comparison also means the alias matcher and the strict-root matcher cannot drift, and it
+// accepts `./app` and `app/` for the same directory, which a reader has no reason to expect to differ.
 func normalizeConfiguredDirectory(directory string) string {
 	trimmed := directory
 	for strings.HasPrefix(trimmed, "./") {

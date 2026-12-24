@@ -96,7 +96,7 @@ var setStateInUseMemoMessage = rule.Message{
 // code and wrong for a corpus: **nine of upstream's ten fixtures for this rule do not import
 // React**, so `useState` is a bare undeclared global that resolves to nothing and the whole file is
 // `any`. A pass-rate measured on those fixtures as written would be near zero while the rule is
-// correct on everything Kirk actually writes. See the test file for how that is handled.
+// correct on everything we actually write. See the test file for how that is handled.
 //
 // # Why this needs the intermediate representation and the post-dominator tree
 //

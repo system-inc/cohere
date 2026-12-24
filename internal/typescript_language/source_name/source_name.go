@@ -32,7 +32,7 @@ func TreatedAs(fileName string) string {
 	return fileName
 }
 
-// TestsFolder is the one name a folder of test material takes (Kirk, Dec 18): every test, fixture, helper and scenes
+// TestsFolder is the one name a folder of test material takes: every test, fixture, helper and scenes
 // file of a module sits in the `tests/` folder beside the code it tests, `source/time/tests/Duration.Test.ts` for
 // `source/time/Duration.ts`.
 const TestsFolder = "tests"

@@ -132,7 +132,7 @@ func messageIdentifierCasing(
 //   - a constructor: a function the file calls with `new`, or one that assigns properties of `this`.
 //
 // A leading underscore is flagged on every name this rule judges, as cohere-go and cohere-swift flag it
-// (Kirk, 2026-11-06, #4b337jk, case us05), and so is a trailing one, which both of them report too:
+// (#4b337jk, case us05), and so is a trailing one, which both of them report too:
 // `_cache` is told `cache`, `__meta__` `meta` and `event_` `event`. The underscore is a convention for
 // private or for unused, and TypeScript says private with `#` or `private`, which the compiler checks,
 // while an unused name is deleted, or written as the bare `_`.

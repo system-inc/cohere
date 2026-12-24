@@ -427,10 +427,10 @@ var Offs = []Off{
 		Rule:      "nexus/correctness-no-raw-json",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
 		Reason: "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw " +
-			"`JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 " +
-			"in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the " +
-			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
-			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
+			"`JSON.stringify` and `JSON.parse` onto Nexus's Json: each still holds some, in its source " +
+			"and its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings " +
+			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and " +
+			"Base says its own debt in its Cohere.ts.",
 	},
 }
 
@@ -463,7 +463,7 @@ var Ons = []On{
 			"cohere:system-inc/structure-library",
 		},
 		Reason: "A Nexus or Structure module does nothing when it loads: its top level declares and runs no " +
-			"statement, so importing one for a single function starts nothing else (Kirk, #kxbck69). It holds the " +
+			"statement, so importing one for a single function starts nothing else (#kxbck69). It holds the " +
 			"libraries' own code, and no consumer chain is asked to hold its own yet.",
 	},
 }
@@ -488,7 +488,7 @@ var LibraryOptions = []LibraryOption{
 		Options: `{"allowWithDecorator": true}`,
 		Reason: "A decorated class is a registration, not a namespace: a DI token, an RPC or GraphQL service, or a " +
 			"test's fixture standing for one is empty by design, which is Base's own idiom as " +
-			"cohere:system-inc/base rules it (@system_cohere in 17199, api b9d02dbc). It holds in Base's source as " +
-			"in its tests, and an empty class with no decorator still reports (#hg6gdkz).",
+			"cohere:system-inc/base rules it. It holds in Base's source as in its tests, and an empty class with no " +
+			"decorator still reports (#hg6gdkz).",
 	},
 }

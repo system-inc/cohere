@@ -316,7 +316,7 @@ func sortedCopy(words []string) []string {
 // The order table above would also fail on a harmless reorder, so these say which reorders change a
 // finding. `var` cannot match inside `Vars`, since the lowercase `s` is no word boundary, so `vars`
 // before `var` is visible only in a name holding both words. No name in the ahra corpus does, which
-// is why the 82,704-name run could not see a swap and this case exists.
+// is why a run over a large project's names could not see a swap and this case exists.
 func TestAbbreviationVocabularyOrderIsObservableWhereItMatters(test *testing.T) {
 	test.Parallel()
 

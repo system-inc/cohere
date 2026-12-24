@@ -29,11 +29,11 @@ func correctnessNoLeakedNumberRenderMessage() rule.Message {
 // CorrectnessNoLeakedNumberRender reports an `&&` in a JSX child whose falsy operand is typed as a
 // number, so a `0` or `NaN` is what gets rendered.
 //
-//	invalid: {properties.itemsTotal && <p>{properties.itemsTotal} records</p>}   (itemsTotal?: number)
+//	invalid: {properties.recordCount && <p>{properties.recordCount} records</p>}   (recordCount?: number)
 //	invalid: {items.length && <List items={items} />}
 //	invalid: {flag && count && <Badge />}                                         (reports `count`)
 //	invalid: {open ? total && <Total /> : null}
-//	valid:   {properties.itemsTotal !== undefined && <p>...</p>}
+//	valid:   {properties.recordCount !== undefined && <p>...</p>}
 //	valid:   {items.length > 0 && <List items={items} />}
 //	valid:   {label && <span>{label}</span>}                                      (label: string)
 //	valid:   {children && <div>{children}</div>}                                  (children: ReactNode)
@@ -43,20 +43,19 @@ func correctnessNoLeakedNumberRenderMessage() rule.Message {
 // # Where it came from
 //
 // The JS-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs S6439 and Biome's
-// `noLeakedRender`), built as task `#1g2wqpw`. Three sites in Structure:
+// `noLeakedRender`), built as task `#1g2wqpw`. Three shapes from a component library:
 //
-//   - `source/components/navigation/pagination/PaginationControls.tsx`: `{properties.itemsTotal && (`
-//     prints a bare "0" in the table footer when a table has no records. A bug.
-//   - `source/components/forms/fields/multiple-checkbox-grid/FieldInputMultipleCheckboxGrid.tsx`:
-//     `{properties.maximumSelectionsPerRow && (`, where `0` means no cap (the toggle handler tests
-//     it the same way) and prints "0" under the grid. A bug.
-//   - `source/ops/developers/web-sockets/WebSocketsPage.tsx`: `statistics.connectedAt &&`, typed
-//     `number | null`. Not connected is `null`, and the number is `Date.now()`, so the `0` the type
-//     allows does not happen at runtime. True to the type and harmless; `!== null` says what it means.
+//   - A table's pagination: `{properties.recordCount && (` prints a bare "0" in the table footer when a
+//     table has no records. A bug.
+//   - A grid of checkboxes: `{properties.maximumPerRow && (`, where `0` means no cap (the toggle handler
+//     tests it the same way) and prints "0" under the grid. A bug.
+//   - The time a connection opened: `connection.openedAt &&`, typed `number | null`. Not connected is
+//     `null`, and the number is `Date.now()`, so the `0` the type allows does not happen at runtime. True to
+//     the type and harmless; `!== null` says what it means.
 //
 // eslint-plugin-react's `jsx-no-leaked-render` asks the same question without types and was
-// declined at 428 findings in ahra (`react/jsx_no_leaked_render.md`): it reports every string,
-// object and boolean too. This rule is that question asked of the checker, not that rule configured.
+// declined at hundreds of findings on a large project (`react/jsx_no_leaked_render.md`): it reports every
+// string, object and boolean too. This rule is that question asked of the checker, not that rule configured.
 //
 // # Which operands
 //

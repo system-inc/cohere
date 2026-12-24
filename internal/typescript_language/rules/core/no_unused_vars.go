@@ -130,10 +130,9 @@ func noUnusedVariablesMessage(name string, assigned bool, underscoreSilences boo
 // now redundant. An exemption a project wants is still available by configuring a pattern, where it
 // is visible.
 //
-// History worth keeping, because it explains the `^$` lines a reader will still find in configs: on
-// 2026-09-05 the one finding ESLint made on ahra and this rule did not was `_nextContent` at
-// `modules/pensieve/PensieveBootstrap.Test.ts`, missing only because of the oxc default, and the
-// `^$` patterns were added to close it.
+// History worth keeping, because it explains the `^$` lines a reader will still find in configs: the
+// one finding ESLint made on a large project and this rule did not was an unused `_nextContent`,
+// missing only because of the oxc default, and the `^$` patterns were added to close it.
 //
 // The message offers the underscore escape only when the resolved config honours it, which is to
 // say only when `_` plus the name matches the pattern configured for that kind of binding. Before,
@@ -1234,8 +1233,8 @@ func isStructurallyRequiredParameter(parameter *ast.Node) bool {
 	// An `override` method is deliberately not a third shape. oxc exempts its parameters (its
 	// `is_allowed_param_because_of_method` family), and this port once did too; typescript-eslint does
 	// not, and TypeScript lets an override declare fewer parameters than the method it overrides, so an
-	// unused trailing one can simply go. The arm cost api-phi-health three findings ESLint reports
-	// (#c6jhg93), each fixed upstream by deleting the parameter.
+	// unused trailing one can simply go. The arm cost a project findings ESLint reports (#c6jhg93),
+	// each fixed upstream by deleting the parameter.
 
 	if owner.Kind == ast.KindConstructor {
 		if modifiers := parameter.Modifiers(); modifiers != nil {
@@ -1421,9 +1420,9 @@ func isParameterBeforeAUsedOne(
 		// A later parameter with a default value shields the ones before it, as upstream's
 		// `isAfterLastUsedArg` does: it asks whether a later parameter has any reference, and a default
 		// is a write reference. So `(a, b, c = {})` with only `a` read reports `c`, as assigned and
-		// never used, and not `b`. Measured with lintText on the installed typescript-eslint, and
-		// the shape of api-phi-health's FakeStripePaymentProcessor.ts:122 (#c6jhg93). A default
-		// anywhere in a destructured parameter's pattern counts the same way (#s48y8eg).
+		// never used, and not `b`. Measured with lintText on the installed typescript-eslint, and the
+		// shape of a real constructor (#c6jhg93). A default anywhere in a destructured parameter's
+		// pattern counts the same way (#s48y8eg).
 		if hasDefaultOnTheWayToItsParameter(other.declaration) {
 			return true
 		}

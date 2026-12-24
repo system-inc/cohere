@@ -395,10 +395,10 @@ func TestAnEmptyScopeSurvivesEnumerationNarrowing(test *testing.T) {
 // TestNamedPathsScopeResolvesFilesAndDirectories holds the four answers a named path can produce.
 //
 // A positional path was parsed and discarded before this scope existed, so `cohere --lint OneFile.ts`
-// checked all 3,542 files and printed every finding in the tree: 3.042s and 5,201 findings for one
-// named file, against 3.003s and 5,201 for the whole tree. Nothing in either run said the argument
-// had been ignored, which is why the assertions below are about membership rather than about a
-// count: a scope that silently held everything would satisfy a count.
+// checked all 3,542 files and printed every finding in the tree: 3.042s and thousands of findings for
+// one named file, against 3.003s and the same findings for the whole tree. Nothing in either run said
+// the argument had been ignored, which is why the assertions below are about membership rather than
+// about a count: a scope that silently held everything would satisfy a count.
 func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()

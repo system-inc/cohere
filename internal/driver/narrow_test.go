@@ -61,8 +61,8 @@ func narrowedNames(files []*ast.SourceFile) string {
 // change to an exported type breaks its consumers and those findings vanish rather than appear.
 //
 // Demonstrated on the real tree before this function existed: giving one function an `any` return
-// produced seven new findings, four of them in a consumer two directories from the edit, and a run
-// scoped to the edited file alone saw three.
+// produced several new findings, most of them in a consumer two directories from the edit, and a
+// run scoped to the edited file alone saw only the rest.
 func TestNarrowToClosureAddsConsumersAndCountsThem(test *testing.T) {
 	test.Parallel()
 	ownInvocation := isolatedInvocation()

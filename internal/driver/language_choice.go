@@ -30,7 +30,7 @@ const (
 // languages are the names the two flags take, in the order a list of them is said: the languages, then the formats.
 // Read without regard to case, so `Go` and `go` name one. `typescript` takes JavaScript too, the programs and the
 // loose files alike, and Adamic's `.a`, which a TypeScript program type-checks and lints as its own, until Adamic has
-// a checker of its own (Kirk's design on #s7gt4bj). Every extension cohere's formatter registers is one name's
+// a checker of its own (#s7gt4bj). Every extension cohere's formatter registers is one name's
 // (TestEveryFormattedExtensionIsOneLanguages).
 var languages = []language{
 	{flag: languagesFlagName, name: "go", kind: projectKindGoModule},

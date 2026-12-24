@@ -3,7 +3,6 @@
 |                        |                                                                                    |
 | ---------------------- | ---------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes**, at error in `react` beside the other `structure/react-*` rules (#7c2y6ad) |
-| Findings               | 250 in www, 263 in ahra, 114 in www-connected-app, 0 in api, on 2026-12-19         |
 | Plugin                 | cohere-native, `structure`                                                         |
 | Auto-fixable           | yes, every finding: a redundant memo with no fix for its shape is a note           |
 | Needs type information | yes, the compiler's verdict reads every function through the checker               |
@@ -62,23 +61,13 @@ modelled, upstream's `Invariant` bailouts are gaps, and three unwrap paths the p
 #qgzpt6a retires them. The type check compares the types the checker prints, so two types printed alike are taken as
 the same.
 
-## Census
+## Checked against the compiler
 
-Run on 2026-12-19 against the main it branches from, every rule: this rule's findings are the only ones that move.
+Most gaps are an Undecided unwrap on the array-callback path #qgzpt6a retires, and the most common shape with no fix
+is a block body.
 
-| Tree              | Findings, each with its fix | Gaps named | Redundant, with no fix |
-| ----------------- | --------------------------- | ---------- | ---------------------- |
-| www               | 250                         | 44         | 93                     |
-| ahra              | 263                         | 55         | 66                     |
-| www-connected-app | 114                         | 27         | 52                     |
-| api with Base     | 0, the compiler is off      | 0          | 0                      |
-
-Every gap is an Undecided unwrap, most of them the array-callback path #qgzpt6a retires. The most common shape with no
-fix is a block body.
-
-The fixer, run on a copy of www until a pass changed nothing, made 244 unwraps over 9 runs, and every pass's tree
-type-checked. Each changed file was compiled by babel-plugin-react-compiler 1.0.0 before and after: 240 compile to the
-same code, and 4 don't, so the turn-on is held by #7c2y6ad's ruling until each is settled. Two are a memo of an
-optional chain's `map` that upstream stops memoizing once unwrapped, one keeps only a dependency's optional chain as a
-statement (upstream's SameChecks), and one is a hook upstream gives up on for a hook called in a function the memo
-returns, which the port reads as compiled.
+The fixer was run on a copy of a large project until a pass changed nothing, and every pass's tree type-checked. Each
+changed file was compiled by babel-plugin-react-compiler 1.0.0 before and after, and nearly all compile to the same
+code. The few that didn't were of three kinds (#7c2y6ad): a memo of an optional chain's `map` that upstream stops
+memoizing once unwrapped, one that keeps only a dependency's optional chain as a statement (upstream's SameChecks),
+and a hook upstream gives up on for a hook called in a function the memo returns.

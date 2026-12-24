@@ -435,8 +435,8 @@ func TestAMoveTakesAWorktreeWhoseCommitLandedOnOriginMainAlone(test *testing.T) 
 }
 
 // A worktree's submodule is copied at the pin its own commit names, whatever the checkout of main's submodule holds
-// (#18dtbfz): after #590 Kirk's checkout held TypeScript's old pin, and every worktree linked to it built against a
-// compiler its commit didn't pin. The checkout of main's submodule is left where it was.
+// (#18dtbfz): that checkout can hold an older pin of TypeScript, and a worktree linked to it would build against a
+// compiler its commit doesn't pin. The checkout of main's submodule is left where it was.
 func TestAWorktreeCopiesItsPinWhateverTheCheckoutOfMainHolds(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)

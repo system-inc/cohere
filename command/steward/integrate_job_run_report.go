@@ -22,7 +22,7 @@ import (
 
 // The integrate job's report line (#x7va6ps, #rfthhkg, agreed with Loom's API): what the job ran, said once at the end
 // of every job that got as far as its steps, green or red, as `integrate-job: report <base64 of JSON>`, which Loom
-// reads for the pull request's comments (LandReportLine.ts in loom). Schema 1 is
+// reads for the pull request's comments. Schema 1 is
 // `{schema, packages: {run, replayed, failed}, tests: {passed, failed}, firstFailure}`:
 //   - packages counts every package that ended in the tests' script, its -race run's among them, by run: a package
 //     run plainly and under -race is two. replayed is those that replayed `(cached)`, failed those that failed. Under
@@ -46,10 +46,10 @@ import (
 // Loom's reader takes it as well as schema 1 (system_cohere, #rfthhkg).
 //
 // Schema 3 adds machine, what the job ran on, read at its start (readReportMachine), for the machine line on the pull
-// request's comment (Kirk's ask, #2s5ymaj). Loom's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
+// request's comment (#2s5ymaj). Loom's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
 // (#kj8m9x4).
 //
-// Schema 5 adds verify, the checks step's seconds by its parts (Kirk's ask, #f2dnhaz, its shape Loom's API's on
+// Schema 5 adds verify, the checks step's seconds by its parts (#f2dnhaz, its shape Loom's API's on
 // #2s5ymaj): vet, ruleCpu, docsData, build, the self-check's own build of cohere, isolation, selfCheck and format.
 // selfCheck is `{wall, projects}`: wall the self-check's run of cohere as the job measured it, its build apart, and
 // projects each project's seconds by its label, `.` the root's, as cohere's own summaries say them. cohere runs its
@@ -60,8 +60,8 @@ import (
 // or a stand-in cohere it built none of, is left out, never said as 0. Schema 4 said the projects flat, as though they
 // were shares of Verify (the Go Square's must on #377); no job says it.
 //
-// Schema 6 adds testParts, the tests step by its parts, and testRuns, every package run that ran (Kirk's ask on
-// #kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Loom refuses
+// Schema 6 adds testParts, the tests step by its parts, and testRuns, every package run that ran
+// (#kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Loom refuses
 // docsData under schema 6 and documentation under 5, so the job says 6 only once Loom's reader takes it.
 //
 // Schema 7 says why a red is red (#20xf3gz, integrate_job_run_report_failures.go): failedStep, `{step, check}`, the
@@ -76,9 +76,9 @@ import (
 // integrateJobReportSchema is the schema the report says.
 const integrateJobReportSchema = 7
 
-// reportBytesMost is the most bytes the report's JSON may hold under schema before Loom refuses it
-// (LandReportLineBytesMost): 256 KiB from schema 7, on loom's main, so reportTestRunsMost test runs fit beside its
-// failures, and 64 KiB before it, which Loom's schema 6 reader holds a report to.
+// reportBytesMost is the most bytes the report's JSON may hold under schema before Loom refuses it: 256 KiB from
+// schema 7, so reportTestRunsMost test runs fit beside its failures, and 64 KiB before it, which Loom's schema 6
+// reader holds a report to.
 func reportBytesMost(schema int) int {
 	if schema >= 7 {
 		return 256 * 1024

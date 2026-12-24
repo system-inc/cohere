@@ -23,7 +23,7 @@ import Foundation
    macro defined in a header the scan doesn't read, the SDK's or a remote package's, that names a file in our own
    folders: those headers are pinned by the toolchain and Package.resolved, both in the key, so only an edit to the
    named file of ours would go unseen.
- A target of Swift alone is never scanned, so ahraos-presence pays for its one C++ target, MotionCorrection, alone.
+ A target of Swift alone is never scanned, so a package pays for its C and C++ targets alone.
  */
 struct CFamilyReads: Equatable {
     /* The files and folders outside the target's folders its build reads, absolute. */
@@ -104,7 +104,7 @@ struct CFamilyReads: Equatable {
         }
         /*
          Directives are read by hand, and only a line holding `__has_` meets an expression: every line through the
-         expressions took 28s over MotionCorrection's vendored Eigen on a loaded Mac, measured Dec 2.
+         expressions took 28s over one target's vendored Eigen on a loaded Mac, measured Dec 2.
          */
         var references: [Reference] = []
         let blank: (Character) -> Bool = { $0 == " " || $0 == "\t" }

@@ -14,18 +14,18 @@ import (
 // either, since an unknown run is safer read whole (Qzxis); listed initialisms that spell a run whole split it
 // (HttpApiKey), and a run they don't spell whole stays one word (QzxapiKey, Md5, XmlhttpxKey).
 //
-// A listed initialism's capital and s after one capital are that initialism after a one-letter word, Kirk's IOs, so
+// A listed initialism's capital and s after one capital are that initialism after a one-letter word, as in IOs, so
 // IOs and IOsDevice are left, and after listed initialisms they are that initialism after those, so `APIOs` and
 // `APIOS`, an API operating system, are both ApiOs. A plural stays a plural where the capital and the s are no listed
 // initialism (Ids, Prs, Apids), and where the run before them is neither one capital nor listed initialisms (Xyos,
 // Abos), so the reading stops at one capital.
 //
 // A version, a v and digits after a run, is a word of its own with one capital, so IPv4 is IpV4 and UUIDv4 is UuidV4,
-// while a run of two before any other word gives its last capital to that word, Kirk's IPhone, left with MacOs and
+// while a run of two before any other word gives its last capital to that word, as in IPhone, left with MacOs and
 // YouTube, and IPAddress is IpAddress. A v that opens no version is that word's (XYvalue), and a lone capital before
 // a version is left as a name whose capitals all stand alone leaves it (Av1).
 //
-// A word Initialisms.json spells is spelled as listed wherever a name writes it, Kirk's Sqlite and OkLch, and a name
+// A word Initialisms.json spells is spelled as listed wherever a name writes it, as in Sqlite and OkLch, and a name
 // already spelling it so is left, the X and OAuth of XOAuth1Credentials among them; a listed word followed by more of
 // its letters is another word and folds as any run does (SqLiteral). `IOS` is listed as IOs, so one capital before a
 // listed initialism is no rule of its own (`TTS` is Tts, `DOS` Dos), and a form in capitals opens only where its run

@@ -19,8 +19,8 @@ var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 	"testApartFromSubject",
 )
 
-// ConsistencyRequireTestBesideSubject reports a test kept apart from the file it tests (#8ky1g33, Kirk's rulings of
-// Dec 5 and Dec 18): `source/time/Duration.ts`, then `source/time/tests/Duration.Test.ts` in the `tests/` folder
+// ConsistencyRequireTestBesideSubject reports a test kept apart from the file it tests (#8ky1g33,
+// #dx6gkw6): `source/time/Duration.ts`, then `source/time/tests/Duration.Test.ts` in the `tests/` folder
 // beside it, never a `test/Duration.Test.ts` in a tree that mirrors the source. A reader of one finds the other
 // without a search, and a move of one carries the other.
 //

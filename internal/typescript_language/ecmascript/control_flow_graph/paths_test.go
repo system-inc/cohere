@@ -303,8 +303,8 @@ func buildPathTestGraph(test *testing.T, code string) (*Graph[string], map[strin
  * branch keyed on. The `catch` rethrowing is what makes the end genuinely unreachable, so it is the
  * case where a spurious normal edge is observable.
  *
- * On the ahra tree this took `consistent-return` from 141 findings to 131, matching eslint exactly,
- * and moved no other rule that reads this graph.
+ * On the ahra tree this took `consistent-return` to eslint's findings exactly, and moved no other
+ * rule that reads this graph.
  */
 func TestEndIsUnreachableWhenACatchRethrowsBesideAFinally(test *testing.T) {
 	test.Parallel()

@@ -29,8 +29,8 @@ func expectTestPlacementFinding(test *testing.T, result rule_testing.Result, fol
 	}
 }
 
-// placementModule is a module whose test and scenes files sit in its `tests/` folder, as Kirk's ruling of Dec 18
-// keeps them: `source/Run.ts` tested by `source/tests/Run.Test.ts`, which shows what
+// placementModule is a module whose test and scenes files sit in its `tests/` folder, as the rule keeps
+// them (#dx6gkw6): `source/Run.ts` tested by `source/tests/Run.Test.ts`, which shows what
 // `source/tests/Page.WebBrowser.Scenes.tsx` and `source/tests/Page.Scene.tsx` hold.
 func placementModule() map[string]string {
 	return map[string]string{
@@ -112,7 +112,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsATestInAReportedFolde
 		[3]string{"", "integration", "tests"})
 }
 
-// Rule 1 read from the folder's side (Kirk, Dec 18): a folder holding a `.Test.` file is named `tests`. A folder of
+// Rule 1 read from the folder's side: a folder holding a `.Test.` file is named `tests`. A folder of
 // tests and nothing else is told to rename itself `tests` where it sits, never to nest one inside it, and a folder
 // holding product keeps it while its test moves into the `tests/` folder beside it.
 func TestConsistencyRequireTestMaterialInTestsFolderRenamesAFolderOfTestsAndMovesATestBesideProduct(test *testing.T) {

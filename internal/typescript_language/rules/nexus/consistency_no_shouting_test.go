@@ -250,7 +250,7 @@ func TestConsistencyNoShoutingMasksASingleQuotedPhrase(test *testing.T) {
 // An indented code block is code, like a fence (#vy055vj): a sandbox command's `TMPDIR` and `$HOME` are
 // not a raised voice. The blank line before it is what makes it a block; an indented line straight
 // after prose continues the paragraph and is still read. A block comment's own indentation is set
-// aside first, so only a block indented past the gutter counts. Mirrors nexus's Shouting.Test.ts.
+// aside first, so only a block indented past the gutter counts. Nexus's rule holds the same.
 func TestConsistencyNoShoutingMasksAnIndentedCodeBlock(test *testing.T) {
 	test.Parallel()
 

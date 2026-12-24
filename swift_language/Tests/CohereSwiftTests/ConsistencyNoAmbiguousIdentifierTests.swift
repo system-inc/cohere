@@ -8,8 +8,8 @@ import Testing
  Fixture pairs for `cohere-swift/consistency-no-ambiguous-identifier`, both directions, carrying every case the Go rule's
  own test documents (`consistency_no_ambiguous_identifier_test.go`) that has a Swift shape. Failing cases
  assert the exact line and column of the declared name. The passing cases are the near misses: the
- coordinates, the names somebody else chose, and the discard. Comparators and numeric functions get no exemption
- (Kirk, 2026-11-06), so their letters are failing cases.
+ coordinates, the names somebody else chose, and the discard. Comparators and numeric functions get no exemption,
+ so their letters are failing cases.
  */
 struct ConsistencyNoAmbiguousIdentifierTests {
     static func findings(_ source: String) -> [FindingRecord] {
@@ -90,7 +90,7 @@ struct ConsistencyNoAmbiguousIdentifierTests {
         #expect(Self.findings(source).isEmpty)
     }
 
-    /* No comparator exemption (Kirk, 2026-11-06, call 3): `sort`, `sorted`, `min` and `max`'s `a` and `b` are reported at their declarations. */
+    /* No comparator exemption (call 3 on #4b337jk): `sort`, `sorted`, `min` and `max`'s `a` and `b` are reported at their declarations. */
     @Test func comparatorsAAndBAreFound() {
         let source = """
             let ascending = items.sorted { a, b in a < b }
@@ -108,7 +108,7 @@ struct ConsistencyNoAmbiguousIdentifierTests {
     }
 
     /*
-     No numeric-kernel exemption (Kirk, 2026-11-06, call 3): a function taking and returning only numbers gets no
+     No numeric-kernel exemption (call 3 on #4b337jk): a function taking and returning only numbers gets no
      paper-notation letters. Barycentric `u` and `v`, the law of cosines' `a`, `b` and `c`, a ray's `p` and `t`, a
      closure's `d`, and a typed lerp are each reported, beside the exempt `x` and `y`.
      */

@@ -471,7 +471,7 @@ var releaseVersionPattern = regexp.MustCompile(
 
 // RequireReleaseVersion refuses a version that is not semver, or that is below 0.1.0.
 //
-// cohere's versions start at 0.1.0, by Kirk's ruling of 2026-11-03, which replaced the 1.0.0 of #ed2dp27:
+// cohere's versions start at 0.1.0 rather than 1.0.0 (#ed2dp27):
 // a 0.x says the configuration and the rule sets are still settling, and semver gives 0.x its own
 // contract for that (`CONTRIBUTING.md`, "Versioning and the changelog"). A 0.0.x would read as a toy, so it
 // stays refused. The version is typed by hand into the release workflow, so the floor is enforced here

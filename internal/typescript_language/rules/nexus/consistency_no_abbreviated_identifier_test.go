@@ -193,7 +193,7 @@ func TestConsistencyNoAbbreviatedIdentifierStaysSilent(test *testing.T) {
 		// JSX. A tag is named by HTML or by the component's author, an attribute by whatever
 		// component declares it. Both are plain identifiers in typescript-go and a distinct node
 		// type in the TypeScript parser, so the original never needed these and this port does.
-		// Their absence cost the sibling rule 3,081 false findings on the real tree.
+		// Their absence cost the sibling rule thousands of false findings on the real tree.
 		{"a jsx element named for a component", "export const Thing = () => <Props />;\n"},
 		{"a paired jsx element", "export const Thing = () => <Config>hi</Config>;\n"},
 		{"a jsx attribute name", "export const Thing = () => <div config=\"1\" idx=\"2\" />;\n"},
@@ -458,9 +458,9 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 //
 // A node's Pos() sits before its leading trivia, so a binding preceded by a comment anchors at the
 // comment rather than at the name. That is the one line an `eslint-disable-next-line` above it
-// cannot cover, since the directive matches the line after itself. Measured on the real tree:
-// `params` in McpApi.ts reported at line 240 while its suppression sat on 241 covering 242, so a
-// correctly-suppressed identifier still produced a finding nothing could silence.
+// cannot cover, since the directive matches the line after itself. A `params` reported there, on
+// the line above its own suppression, was a correctly-suppressed identifier with a finding nothing
+// could silence.
 //
 // The rule anchors on rule.TokenRange explicitly rather than leaning on ReportNode to do it. Both
 // trim today, so this asserts the position rather than the call: the guarantee that matters is where
@@ -609,8 +609,8 @@ func TestConsistencyNoAbbreviatedIdentifierStillSkipsTheRestOfTheForeignFamily(t
 
 // TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads holds the principle from
 // api-phi-health's parity sweep (#dx1vrfm): the rule judges names the code declares, never names it
-// reads from elsewhere or renames away from. Each silent row is one of the six reported sites in
-// shape; each reporting row is the nearest shape the rule must still catch.
+// reads from elsewhere or renames away from. Each silent row is a reported site in shape; each
+// reporting row is the nearest shape the rule must still catch.
 func TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads(test *testing.T) {
 	test.Parallel()
 

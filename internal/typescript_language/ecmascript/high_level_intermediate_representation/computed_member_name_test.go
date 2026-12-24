@@ -14,9 +14,8 @@ import (
 // `functionName` read it unguarded. One method spelled `[Symbol.for('x')]() {}` took down the whole
 // file: the linter recovers per file, so nothing in it was checked by any rule.
 //
-// Found by running the binary over a repository, on
-// `libraries/structure/libraries/nexus/source/security/secrets/Secret.ts`, which spells its inspect
-// hook `[Symbol.for('nodejs.util.inspect.custom')]()`. That file had been silently unchecked.
+// Found by running the binary over a repository, on a class that spells its inspect hook
+// `[Symbol.for('nodejs.util.inspect.custom')]()`. That file had been silently unchecked.
 //
 // The empty name is the right answer rather than a fallback. The name feeds `classifyFunction`,
 // which asks whether it reads as a component or a hook, and a computed key is neither.

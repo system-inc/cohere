@@ -16,8 +16,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// steward binaries-changed: whether the binaries a release ships changed since the last release (#5dzpmgm, Kirk's
-// design on #4dhh2hn), so release.yml's first job releases only when they did, and a release means one thing to a
+// steward binaries-changed: whether the binaries a release ships changed since the last release (#5dzpmgm,
+// #4dhh2hn), so release.yml's first job releases only when they did, and a release means one thing to a
 // user, different bits. It runs on a GitHub runner in a checkout with the whole history and its tags, needs no pool
 // and no Loom, and compares what each binary is built from at the checkout's `HEAD` against the newest release tag in
 // `HEAD`'s history, as the measurement's skip is told (#107): from git alone, never by built bytes, since the Swift

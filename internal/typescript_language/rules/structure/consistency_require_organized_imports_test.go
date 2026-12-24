@@ -10,7 +10,7 @@ import (
 )
 
 // The corpus is written rather than imported, because this is one of our own rules and no oxc implementation exists.
-// The headings and the merge are Kirk's rulings on #76rs2g8; the section mechanics, the directive, the comments and the
+// The headings and the merge are the design on #76rs2g8; the section mechanics, the directive, the comments and the
 // fix's declines, were run against the ESLint twin before they were written down.
 //
 // A program's aliases come from its tsconfig, so every row runs in a program built under one. A row names its tree,
@@ -354,7 +354,7 @@ func TestConsistencyOrganizeImportsWithNoProgramHasNoAliases(test *testing.T) {
 // under both spellings of a generated file's name.
 const organizedImportsGeneratedSource = "import z from 'zebra';\nimport a from 'alpha';\n\nexport const X = 1;\n"
 
-// Generated code is held to the rule like hand-written code (Kirk's ruling on generated code, #c076xbg): the
+// Generated code is held to the rule like hand-written code (#c076xbg): the
 // generator writes our form, so a finding here is a defect in the generator.
 func TestConsistencyOrganizeImportsHoldsGeneratedFilesToTheRule(test *testing.T) {
 	test.Parallel()

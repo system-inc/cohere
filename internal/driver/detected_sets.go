@@ -17,7 +17,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
-// Zero config applies the detected sets (Kirk, 2026-10-04, #bfxz13m): a project with no Cohere.ts,
+// Zero config applies the detected sets (#bfxz13m): a project with no Cohere.ts,
 // or one whose chain names no `cohere:` set, gets every set we pick, each where the program shows it
 // fits, and the run's first line names each set and its evidence so nothing is applied silently.
 

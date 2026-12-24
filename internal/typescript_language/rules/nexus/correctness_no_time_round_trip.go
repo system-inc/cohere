@@ -8,7 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
-// CorrectnessNoTimeRoundTrip holds Kirk's rule on a time value turned into another form and straight back (#hx9zmfd):
+// CorrectnessNoTimeRoundTrip reports a time value turned into another form and straight back (#hx9zmfd):
 // it either does nothing, or quietly cuts the digits past the millisecond, and a reader can't tell which was meant, so
 // the code says which.
 //

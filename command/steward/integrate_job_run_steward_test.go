@@ -577,12 +577,11 @@ func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
 	}
 }
 
-// A measurement that fails on an integration holds nothing back (Kirk's ruling, agreed by Loom on #mqnd074, which
-// reverses cohere#779's must): the library writes it a MeasurementFailed finding and ends Measure Skipped saying the
-// measurement failed and why, and the job exits 0 with its landing's lines, the merge's own tree, a message saying it
-// wasn't measured and why, and `integrated <tree>`, and no performance line, which Loom reads as no record to keep, and
-// its report line says no measured. The stand-in for the box's measurement exits 1, as a measurement that couldn't
-// run does.
+// A measurement that fails on an integration holds nothing back (#mqnd074): the library writes it a MeasurementFailed
+// finding and ends Measure Skipped saying the measurement failed and why, and the job exits 0 with its landing's lines,
+// the merge's own tree, a message saying it wasn't measured and why, and `integrated <tree>`, and no performance line,
+// which Loom reads as no record to keep, and its report line says no measured. The stand-in for the box's measurement
+// exits 1, as a measurement that couldn't run does.
 func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

@@ -155,16 +155,15 @@ func TestTheNodePrefixFixWritesTheSpecifierItPromises(test *testing.T) {
 }
 
 // TestImportRequireNodeNamespaceNamesTheModuleAndPointsWhereTheOriginalDoes asserts each arm's whole
-// message and span against the TypeScript original, ImportRequireNodeNamespaceRule.ts.
+// message and span against the TypeScript original.
 //
-// Three defects, found on ahra by comparing with ESLint. The namespace message carried a hardcoded
-// example, "import * as NodeFileSystem from 'node:fs'", so `import NodePath from 'node:path'` at
-// `AhraOsMindLaunch.ts:17` was told to import the wrong module under the wrong alias; the original
-// interpolates the module and its expected alias. The alias message dropped the expected and actual
-// names the original gives ("must be 'NodeFileSystemPromises', got 'NodeFileSystem'"). And the alias
-// finding pointed at the alias name where the original reports the whole `* as alias` specifier,
-// column 13 against 8, while the prefix finding pointed at the specifier where the original reports
-// the declaration.
+// Three defects, found by comparing with ESLint. The namespace message carried a hardcoded example,
+// "import * as NodeFileSystem from 'node:fs'", so `import NodePath from 'node:path'` was told to
+// import the wrong module under the wrong alias; the original interpolates the module and its
+// expected alias. The alias message dropped the expected and actual names the original gives ("must
+// be 'NodeFileSystemPromises', got 'NodeFileSystem'"). And the alias finding pointed at the alias
+// name where the original reports the whole `* as alias` specifier, column 13 against 8, while the
+// prefix finding pointed at the specifier where the original reports the declaration.
 func TestImportRequireNodeNamespaceNamesTheModuleAndPointsWhereTheOriginalDoes(test *testing.T) {
 	test.Parallel()
 

@@ -4,7 +4,7 @@ import SwiftSyntax
 /*
  Every root target compiles in Swift 6 language mode.
 
- Kirk's ruling: Swift 6 is required, with each project migrated as it comes under `c`. Swift 6 mode is
+ Swift 6 is required, with each project migrated as it comes under `c`. Swift 6 mode is
  what makes strict concurrency checking an error rather than a suggestion, so a target in Swift 5 mode is
  a target where the compiler, the first gate, is quietly running weaker.
 

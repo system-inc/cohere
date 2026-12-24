@@ -48,7 +48,7 @@ var schemaFieldTexts = map[string]policy.MessageHandle{
 }
 
 // ConsistencyRequireSchemaFieldByReference reports a field an input, an output or a form builds in place rather than
-// takes by reference from where it is born (#cyzk0c9, Kirk's design through #m38k0rn). A field is born once, in its
+// takes by reference from where it is born (#cyzk0c9, #m38k0rn). A field is born once, in its
 // entity or a named home beside its module, and every schema that carries it names it there, narrowing it where it
 // means to, so a field's type, its limits and its description are said once and can't drift between the inputs,
 // outputs and forms that take it.

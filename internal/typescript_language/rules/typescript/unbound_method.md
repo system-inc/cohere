@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **18**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Enforce unbound methods are called with their expected scope
 
 ## Why this recommendation
 
-It is deliberately turned off in VerifySettings.json and the examples file contains zero recorded violation sites for it, so the count of 18 cannot be corroborated against real code.
+No violation site was recorded for it when it was audited, so its value could not be judged against real code.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **Maybe**. The first pass classified rules by
@@ -23,4 +22,4 @@ It is deliberately turned off in VerifySettings.json and the examples file conta
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

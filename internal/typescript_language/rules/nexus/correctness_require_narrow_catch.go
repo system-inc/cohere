@@ -62,7 +62,7 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 }
 
 // CorrectnessRequireNarrowCatch reports a `catch` that takes every error and handles it as the one it was written
-// for: a catch handles only what it names, and everything else goes on up (#nkzp2bz, Kirk's word).
+// for: a catch handles only what it names, and everything else goes on up (#nkzp2bz).
 //
 //	invalid: try { return read(path); } catch(error) { return undefined; }
 //	invalid: try { save(order); } catch(error) { log(error); }

@@ -11,7 +11,7 @@ import (
 // the race the test was written for landed green: TestDependenceSetsComputedAtOnceOverOneHostAgree was red with 26
 // races with its lock removed, but only by hand.
 //
-// The run is the tests' script's, after the module's plain run passes there (box_verdict.go): measured on Kirk's Mac
+// The run is the tests' script's, after the module's plain run passes there (box_verdict.go): measured on a Mac
 // on 2026-11-12, the five heaviest of these took 591s of wall and about 1,050 CPU-seconds under -race one after
 // another with their race build cached, against a gate of about seven minutes, so not on every landing there.
 //

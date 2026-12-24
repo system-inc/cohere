@@ -46,8 +46,8 @@ var consistencyRequireFakeInTestsFolderText = policy.MessageOf(
 )
 
 // ConsistencyRequireTestMaterialInTestsFolder reports a folder that holds only what tests read and is not named
-// `tests`, a file of test support kept outside one (#8ky1g33, Kirk's ruling of Dec 5), a test or a scenes file
-// kept outside one (Kirk's ruling of Dec 18), and a file named for a fake or a stub kept outside one (#2cmdxr0).
+// `tests`, a file of test support kept outside one (#8ky1g33), a test or a scenes file
+// kept outside one, and a file named for a fake or a stub kept outside one (#2cmdxr0).
 // Every test sits in the `tests/` folder beside the code it tests, `source/time/tests/Duration.Test.ts` for
 // `source/time/Duration.ts`, and everything else tests need, fixtures, helpers, fakes and what a web browser test
 // shows alike, sits there with it, so a folder lists only the product and a mind looking for a test's material never

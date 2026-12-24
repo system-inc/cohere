@@ -440,7 +440,7 @@ func TestNoTyposAppliesThresholdOne(test *testing.T) {
 		},
 		{
 			// Far outside the threshold, and the shape a real codebase actually contains. Measured
-			// on this tree: five exported names begin `getS`, and the nearest is 13 edits away.
+			// on this tree: several exported names begin `getS`, and the nearest is 13 edits away.
 			name:   "an unrelated getter",
 			source: "export const getServerSideNetworkService = 1;",
 		},

@@ -239,7 +239,7 @@ struct ConsistencyNoBooleanOutcomeTests {
         )
     }
 
-    /* Generated code gets every rule, as Kirk ruled for both languages. */
+    /* Generated code gets every rule, in both languages. */
     @Test func aGeneratedFileIsHeldToTheRule() {
         #expect(
             Self.findings(

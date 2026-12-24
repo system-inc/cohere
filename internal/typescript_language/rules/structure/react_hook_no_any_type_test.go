@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// This rule has no upstream corpus on either side. It is one of our own rules, which Kirk asked for directly, so
+// This rule has no upstream corpus on either side. It is one of our own rules, so
 // every fixture below was written from reasoning about our own code rather than imported from a
 // reference implementation, which makes this a weaker artifact than a ported rule with an imported
 // floor. The next reader should know which kind they are holding.
@@ -74,7 +74,7 @@ func TestReactHookAnyTypeFires(test *testing.T) {
 		withReact bool
 	}{
 		{
-			// Kirk's motivating case, verbatim in shape. `tsc` is satisfied by the `declare`, the
+			// The motivating case, verbatim in shape. `tsc` is satisfied by the `declare`, the
 			// setter is called during render, and `set-state-in-render` is silent because `setCount`
 			// is `any` rather than a `Dispatch`. The gate passes on a genuine render loop.
 			name: "an ambient shim declaring useState as returning any",
@@ -147,7 +147,7 @@ export function Widget() {
 		{
 			// A digit after the prefix. React's own pattern is `/^use[A-Z0-9]/` and
 			// `react.IsHookName` on the shelf rejects this, which is why the rule carries its own
-			// predicate. Kirk's tree has no such name today; this pins the behaviour before one
+			// predicate. Our own code has no such name today; this pins the behaviour before one
 			// arrives.
 			name: "a hook whose fourth character is a digit",
 			source: `declare function use2Things(): any;

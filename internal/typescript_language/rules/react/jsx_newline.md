@@ -3,7 +3,6 @@
 |                        |                       |
 | ---------------------- | --------------------- |
 | **Recommendation**     | **Strong No**         |
-| Violations in ahra     | none                  |
 | Plugin                 | `eslint-plugin-react` |
 | Auto-fixable           | yes                   |
 | Needs type information | no                    |

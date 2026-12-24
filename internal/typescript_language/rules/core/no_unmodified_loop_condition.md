@@ -3,7 +3,6 @@
 |                        |                |
 | ---------------------- | -------------- |
 | **Recommendation**     | **Strong Yes** |
-| Violations in ahra     | **3**          |
 | Plugin                 | `eslint core`  |
 | Auto-fixable           | no             |
 | Needs type information | no             |
@@ -28,22 +27,21 @@ hold:
   hoisted declaration further out must be referenced somewhere. A write in an enclosing function's own
   body counts as it stands.
 
-Three sites went silent when this was built, all of the rule's findings then and all three false: a
-flag set by a hoisted SIGINT handler, a flag set by a `cancel` closure beside the async IIFE that runs
-the loop, and a flag set by a helper reached only through the registered handler. 3 findings before, 0
-after. None of ESLint's 37 imported cases moved.
+The shapes it goes silent on: a flag set by a hoisted SIGINT handler, a flag set by a `cancel`
+closure beside the async IIFE that runs the loop, and a flag set by a helper reached only through
+the registered handler. None of ESLint's 37 imported cases moved.
 
 Fixtures: `TestNoUnmodifiedLoopConditionSeesAWriterThatRunsWhileTheLoopIsSuspended` in
-`no_unmodified_loop_condition_test.go`. Nine silent rows (the three sites, a generator `yield`, an
+`no_unmodified_loop_condition_test.go`. Nine silent rows (those three, a generator `yield`, an
 enclosing function's own write, a hoisted handler declared after the loop and registered before it,
 an `await` in the update clause, a closure registered by an enclosing function after starting the
 loop, a hoisted handler further out registered after the loop starts) and ten reporting rows that
 keep the detector alive (an awaiting loop with no writer, a handler beside a loop that never
 suspends, an `await` in a nested function, an `await` only in a `for` initializer, a write in the
 loop's own activation, a closure created after the loop, hoisted writers never registered or
-registered too late, and a closure writing a shadowing binding). The three sites were then
-rewritten so each flag is an AbortController, whose `signal.aborted` is a member read both linters
-treat as dynamic, so neither reports them (#cn8sthd).
+registered too late, and a closure writing a shadowing binding). A flag held as an
+AbortController needs none of this: its `signal.aborted` is a member read both linters treat as
+dynamic, so neither reports it (#cn8sthd).
 
 ## Why this recommendation
 
@@ -51,4 +49,4 @@ Catches a defect rather than a preference, and the cleanup is small enough to do
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

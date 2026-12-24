@@ -189,9 +189,9 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 			//
 			// `node.Loc.Pos()` sits before the trivia, so a binding preceded by a comment
 			// reports at the comment. That is the one line an `eslint-disable-next-line` above
-			// it cannot cover, since the directive matches the line after itself: `params` in
-			// McpApi.ts reported at line 240 while its suppression sat on 241 covering 242, so a
-			// correctly-suppressed identifier still produced a finding nothing could silence.
+			// it cannot cover, since the directive matches the line after itself. A `params`
+			// reported there, on the line above its own suppression, was a correctly-suppressed
+			// identifier with a finding nothing could silence.
 			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), finding.message)
 		}
 		return declaredNameListeners(judge)

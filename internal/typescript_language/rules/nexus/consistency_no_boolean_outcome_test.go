@@ -137,8 +137,8 @@ func TestConsistencyNoBooleanOutcomeStaysSilent(test *testing.T) {
 	}
 }
 
-// Generated code is held to the rule like hand-written code (Kirk's ruling on generated code, #c076xbg):
-// a generator emitting a boolean outcome is fixed at the generator. The rule used to skip these files.
+// Generated code is held to the rule like hand-written code (#c076xbg):
+// a generator emitting a boolean outcome is fixed at the generator.
 func TestConsistencyNoBooleanOutcomeHoldsGeneratedFilesToTheRule(test *testing.T) {
 	test.Parallel()
 	for _, fileName := range []string{"/repository/source/generated/Api.ts", "/repository/source/Api.generated.ts"} {

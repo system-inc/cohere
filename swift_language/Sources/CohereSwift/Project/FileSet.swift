@@ -4,8 +4,8 @@ import Foundation
  Which of the package's Swift files this run treats as ours, and why each of the others is not.
 
  A file is ours when a target of the package, or of a local package inside it that is not vendored,
- compiles it, and git does not ignore it. A generated file is ours too: Kirk's convention (2026-10-03,
- shared with TypeScript) names it `*.generated.swift` and gives it every rule and the formatter, exempting
+ compiles it, and git does not ignore it. A generated file is ours too: our convention, shared
+ with TypeScript, names it `*.generated.swift` and gives it every rule and the formatter, exempting
  it only from file-length, by that name. What git ignores is read from the ignore files and the index themselves
  (`IgnoreRules`, `GitIndex`), with no git process: a tracked file is never ignored, and an untracked file that is
  not ignored is ours too. A new file someone is still writing is exactly the one a gate must see, and TypeScript's
@@ -146,16 +146,15 @@ public struct FileSet: Equatable, Sendable {
 
         /*
          Swift files git would list under the package that no target compiles: standalone scripts, the manifests, an
-         app built by an Xcode project, a separate package beside this one. Measured on Presence: 20 such files,
-         holding 56 force unwraps the target files do not. A script whose nearest project is this run's is ours,
-         checked alone (`StandaloneScript`, #13nbb1s). Every other is named, so a clean verdict over the targets cannot
-         read as a clean verdict over the directory, and a file below a project of its own is left to that project's run.
+         app built by an Xcode project, a separate package beside this one. Measured on an app: such files held dozens
+         of force unwraps the target files do not. A script whose nearest project is this run's is ours, checked alone
+         (`StandaloneScript`, #13nbb1s). Every other is named, so a clean verdict over the targets cannot read as a
+         clean verdict over the directory, and a file below a project of its own is left to that project's run.
 
          Outside a git repository, a `git archive` copy say, the walk reads the package's own ignore files as git would
          were the package's root a repository's, which is what keeps its build output and dependencies out: before
-         this, no walk ran there, and a copy of ahraos-presence checked neither Glyph script nor named it, 1,342 files
-         where its checkout checks 1,343 (the presence Circle, 2026-11-07). A file a target compiles is still ours there,
-         ignored or not, as the note says.
+         this, no walk ran there, and a copy of a package neither checked nor named a script its checkout checks
+         (2026-11-07). A file a target compiles is still ours there, ignored or not, as the note says.
 
          A file the root's `ignorePatterns` match, which the walk's ignore files know nothing of, is left out before it
          is read, so it is neither checked nor named, as discovery never counts it (#75p367n).
@@ -395,8 +394,7 @@ public struct FileSet: Equatable, Sendable {
      project definition cohere checks. A run from the root keeps that project's cache in the root's folder
      (#f2dnhaz), but a person's run inside the project still writes its own there, as did every run before, with
      cohere-swift's scratch in it. It is never source, so a walk that listed it would name a build's generated sources
-     as files nothing checked and hold a listing every one of that project's runs moves (ahraos-macos's
-     `tools/scroll-probe`).
+     as files nothing checked and hold a listing every one of that project's runs moves.
      */
     static func isCohereCache(_ directory: String) -> Bool {
         guard directory.hasSuffix("/.cache/cohere") else { return false }

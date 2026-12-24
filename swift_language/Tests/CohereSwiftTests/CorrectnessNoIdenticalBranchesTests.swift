@@ -425,10 +425,10 @@ struct CorrectnessNoIdenticalBranchesTests {
     }
 
     @Test func ternaryChains() {
-        #expect(Self.findings(#"let mode = a ? "pro" : b ? "pro" : "pro""#) == [#"a ? "pro" : b ? "pro" : "pro""#])
-        #expect(Self.findings(#"let mode = a ? "std" : (b ? "pro" : "pro")"#) == [#"b ? "pro" : "pro""#])
+        #expect(Self.findings(#"let mode = a ? "air" : b ? "air" : "air""#) == [#"a ? "air" : b ? "air" : "air""#])
+        #expect(Self.findings(#"let mode = a ? "ground" : (b ? "air" : "air")"#) == [#"b ? "air" : "air""#])
         #expect(
-            Self.findings(#"let mode = a ? ("pro") : (b ? "pro" : "pro")"#) == [#"a ? ("pro") : (b ? "pro" : "pro")"#]
+            Self.findings(#"let mode = a ? ("air") : (b ? "air" : "air")"#) == [#"a ? ("air") : (b ? "air" : "air")"#]
         )
     }
 
@@ -506,7 +506,7 @@ struct CorrectnessNoIdenticalBranchesTests {
             let name = ready ? item.name : item?.name
             let pattern = ready ? /a b/ : /a  b/
             let text = ready ? "a /* b */ c" : "a  c"
-            let quoted = ready ? "pro" : #"pro"#
+            let quoted = ready ? "air" : #"air"#
             let list = ready ? [prompt] : [prompt,]
             func run(ready: Bool, count: Int) {
                 if ready { let value = 1; use(value) } else { var value = 1; use(value) }
@@ -656,8 +656,8 @@ struct CorrectnessNoIdenticalBranchesTests {
             @ViewBuilder func row() -> some View {
                 if compact { Label("Row") } else { Label("Row") }
             }
-            func mode(highQuality: Bool) -> String {
-                if highQuality { "pro" } else { "pro" }
+            func service(isExpress: Bool) -> String {
+                if isExpress { "air" } else { "air" }
             }
             let handler = { (ready: Bool) in
                 if ready { start() } else { start() }
@@ -673,19 +673,19 @@ struct CorrectnessNoIdenticalBranchesTests {
                 if ready { start() } else { start() }
                 return 1
             }
-            func mode(highQuality: Bool) -> String {
-                if highQuality { log() } else { log() }
-                return "pro"
+            func service(isExpress: Bool) -> String {
+                if isExpress { log() } else { log() }
+                return "air"
             }
-            func modes() -> Void {
-                if highQuality { log() } else { log() }
+            func services() -> Void {
+                if isExpress { log() } else { log() }
             }
             var title: String {
                 get { if compact { log() } else { log() }; return "a" }
                 set { if compact { log() } else { log() } }
             }
             let task = Task {
-                let mode = if highQuality { "pro" } else { "pro" }
+                let mode = if isExpress { "air" } else { "air" }
             }
             if ready { start() } else { start() }
             """
@@ -722,7 +722,7 @@ struct CorrectnessNoIdenticalBranchesTests {
         let messages = CorrectnessNoIdenticalBranches().findings(in: file).map(\.message)
         #expect(
             messages == [
-                "Every branch of this conditional does the same thing, so its condition chooses nothing: the code runs the same way whether it is true or false. Usually one branch was meant to differ and a copy was never edited (highQuality ? \"pro\" : \"pro\"). Write the branch that was meant, or, if both really are the same, drop the conditional and keep one copy."
+                "Every branch of this conditional does the same thing, so its condition chooses nothing: the code runs the same way whether it is true or false. Usually one branch was meant to differ and a copy was never edited (isExpress ? \"air\" : \"air\"). Write the branch that was meant, or, if both really are the same, drop the conditional and keep one copy."
             ]
         )
     }

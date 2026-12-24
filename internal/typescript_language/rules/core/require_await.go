@@ -265,9 +265,9 @@ func requireAwaitIsAwaitUsing(list *ast.Node) bool {
 //  3. Otherwise the span starts at the function and runs to the opening parenthesis.
 //
 // Reproducing only branches two and three puts the start on the `async` keyword whenever a function
-// is a property value, which is five of the eleven shapes below and 490 of the 767 findings this
-// rule produced on the ahra tree. The line was right in every one of them and only the column moved,
-// which is why a differential that compared lines reported perfect agreement.
+// is a property value, which is five of the eleven shapes below and nearly two in three of the
+// findings this rule produced on a large project. The line was right in every one of them and only
+// the column moved, which is why a differential that compared lines reported perfect agreement.
 //
 //	const o = { run: async function(a) {} }         "run: async function"
 //	const o = { async run(a) {} }                   "async run"
@@ -328,8 +328,8 @@ func requireAwaitHeadRange(ruleContext rule.Context, node *ast.Node) core.TextRa
 //
 // Our parser hangs both kinds off the same node, so taking its start includes the `export` and puts
 // the span a keyword too early. This was measured rather than reasoned: a differential against the
-// installed rule over the ahra tree disagreed on 154 findings after the parent branch was fixed,
-// every one of them an exported function, and every one agreeing on the line.
+// installed rule over a large project still disagreed on many findings after the parent branch was
+// fixed, every one of them an exported function, and every one agreeing on the line.
 //
 // So only the export-ish modifiers are skipped, and the class member modifiers are deliberately
 // kept. Skipping all of them would move `static async foo` to `async foo`, which trades one column
@@ -816,9 +816,9 @@ type requireAwaitContextStep struct {
 // After inference, `[1, 2].map(async (n) => n + sync())` resolves to `map<Promise<number>>`, so the
 // contextual type of the callback is `(value: number) => Promise<number>` and the position appears
 // to demand exactly the promise the callback produced. It demands nothing: drop the keyword and `U`
-// becomes `number`, and the call still compiles. Measured on ahra before this existed, the same
-// self-inference exempted `onSelected: async function () {...}` inside `React.useMemo(() => [...])`
-// at `useMetricsExportMenu.tsx:74` and `:92`, both of which ESLint reported and was right about.
+// becomes `number`, and the call still compiles. Without this, the same self-inference exempts an
+// `onSelected: async function () {...}` inside `React.useMemo(() => [...])`, which ESLint reports
+// and is right about.
 //
 // TypeScript's own `ContextFlagsIgnoreNodeInferences` does not close this. It blocks an inference
 // only when the inferred source type's own symbol is the blocked node, which catches
@@ -1157,11 +1157,11 @@ func requireAwaitApplyContextStep(
 
 // requireAwaitHeritageMemberType finds the type a class's own interface declares for this method.
 //
-// `class CoinbaseAdapter implements FinanceAdapterInterface` puts the contract on the class rather
-// than on the method, so `getContextualType` on the method returns nothing. Walking to the heritage
-// clause and asking for the member of the same name recovers it. Measured on ahra: five finance
-// adapters implement one interface whose fetch members return promises, and two of the five
-// genuinely await, so the promise is earned and the other three have no choice about the keyword.
+// `class ImageStoreDiskAdapter implements ImageStoreAdapterInterface` puts the contract on the
+// class rather than on the method, so `getContextualType` on the method returns nothing. Walking to
+// the heritage clause and asking for the member of the same name recovers it. Where several
+// adapters implement one interface whose members return promises, some genuinely await, so the
+// promise is earned and the others have no choice about the keyword.
 func requireAwaitHeritageMemberType(ruleContext rule.Context, node *ast.Node) *checker.Type {
 	if !ast.IsMethodDeclaration(node) || ast.IsStatic(node) {
 		return nil

@@ -2,9 +2,8 @@
 
 |                        |                                                                                                                                                             |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, at `error` once the one ahra site is fixed.** 1 finding, 1 true                                                                                      |
-| Findings               | **ahra 1** (measured 2026-10-03)                                                                                                                            |
-| Measured precision     | 1 of 1 true: the timer's handle is dropped where it is made                                                                                                 |
+| **Recommendation**     | **Yes**, at `error`                                                                                                                                         |
+| Measured precision     | every finding read was true: the timer's handle is dropped where it is made                                                                                 |
 | Plugin                 | cohere-native, `nexus`                                                                                                                                      |
 | Auto-fixable           | no                                                                                                                                                          |
 | Needs type information | yes, to resolve `Promise.race`, `Promise` and `setTimeout` to the default library and the global declarations; without a checker the rule registers nothing |
@@ -19,17 +18,10 @@ carries the precise shape and what stays silent.
 
 ## Where it came from
 
-`modules/phi/social/PhiSocialGenerator.ts:578` in ahra: the per-image render bound races
-`generateImage(...)` against a `new Promise<never>` whose executor arms a ten-minute `setTimeout` and keeps
-nothing, so an unattended batch CLI lingers up to ten minutes after its last image. Found by the
-cross-language pass of the new-rules sweep (`#tevhg3f`, after go vet `lostcancel`), built in `#j03vwm6`.
-
-## Reconciling with the research count
-
-Research counted **1** (`V4_promise_race_timer_leak`). cohere counts **1**, the same site. The task
-believed this site fixed; it is still live at HEAD on 2026-10-03, so the count is 1, not 0. Every
-`Promise.race` in ahra was read: the other two (`TrackedPromise.test.ts:290`, `NeverResolves.test.ts:22`)
-race promises with no timer.
+A batch command that bounds each item's work by racing it against a `new Promise<never>` whose executor
+arms a ten-minute `setTimeout` and keeps nothing, so the command lingers up to ten minutes after its last
+item. Found by the cross-language pass of the new-rules sweep (`#tevhg3f`, after go vet `lostcancel`),
+built in `#j03vwm6`.
 
 ## What it declines
 
@@ -40,8 +32,8 @@ logged and never cleared is missed too.
 
 ## Verification
 
-- Fixtures from the real site both ways: `PhiSocialGenerator`'s race as it stands (one finding, on the
-  `setTimeout`) and fixed (`imageTimer = setTimeout(...)`, `clearTimeout(imageTimer)` in a `finally`,
+- Fixtures in that shape both ways: the race as written (one finding, on the
+  `setTimeout`) and fixed (`timer = setTimeout(...)`, `clearTimeout(timer)` in a `finally`,
   silent). 7 firing shapes, 11 silent shapes, the `@types/node` `declare global` declaration (with the
   merged `namespace setTimeout`) and lib.dom's (`window.setTimeout`, which resolves to the global function
   and the `WindowOrWorkerGlobalScope` member at once).

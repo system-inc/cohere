@@ -47,8 +47,8 @@ type NoConcatenatedClassesOptions struct {
 // while `px-${size}` is not because `px-` is not a class name at all.
 //
 // Measured against the upstream plugin rather than inferred from it. Reporting every interpolated
-// class literal would flag 141 literals in the ahra tree that are all fine; upstream reports a seam,
-// not a template.
+// class literal would flag over a hundred literals in a large project that are all fine; upstream
+// reports a seam, not a template.
 //
 // A `+` is a seam too, `'px-' + size`, when the string is read at all (isConcatenatedLiteral). Only a
 // selector with matchers reaches a `+` operand: one with none reads a direct string and nothing

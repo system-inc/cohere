@@ -13,7 +13,7 @@ import "strings"
 //     {a,b,c}   alternation, which is how `*.{ts,tsx}` is written
 //
 // An approximation here is the dangerous kind of wrong. Treating `**` as `*` makes
-// `**/generated/**/*.ts` miss every nested file and the 336 findings come back; treating `*` as
+// `**/generated/**/*.ts` miss every nested file and their findings come back; treating `*` as
 // crossing slashes makes `modules/*` swallow the whole subtree and silently scope rules off files
 // nobody excluded. The first failure is loud, the second is invisible, which is why the segment
 // boundary is enforced rather than assumed.

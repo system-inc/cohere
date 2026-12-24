@@ -103,7 +103,7 @@ const (
 	booleanReferenceRenames
 )
 
-// ConsistencyRequireBooleanName holds Kirk's two kinds of boolean (#986p9jm, #pwsp8vy): a boolean that describes
+// ConsistencyRequireBooleanName holds the two kinds of boolean (#986p9jm, #pwsp8vy): a boolean that describes
 // state reads as a question, a boolean option names its behavior plainly, and nothing says should, did or was.
 //
 //	valid:   interface PanelStateInterface { hasItems: boolean; canEdit?: boolean }
@@ -140,8 +140,8 @@ const (
 // should, did and was are refused in every position and anywhere in a name, as whole words: `shouldRun`,
 // `isShouldRender` and `hasWasSent` are, `isWasmReady` is not. A function or method is a predicate, named by its verb,
 // and is not judged. A `const` or `let` binding, local or at a module's top, and a renaming or array binding, is read
-// as a lone parameter is: plain or a question, never should, did or was. phi decided the questions for members,
-// properties, private fields, getters and keys (#986p9jm), and Kirk ruled the three words out everywhere.
+// as a lone parameter is: plain or a question, never should, did or was. The questions are for members,
+// properties, private fields, getters and keys (#986p9jm), and the three words are refused everywhere.
 //
 // A member, a literal's key or a schema's field may also be a command: one of booleanCommandVerbs with at least one
 // more word after it, `enableSorting`, `avoidCollisions`, in a type that holds content or facts beside it, so calling

@@ -285,14 +285,14 @@ func immutabilityCheckWrite(
 	// ref is deliberately outside React's data flow, so the whole premise of this rule does not
 	// apply to it.
 	//
-	// This was 180 of 281 findings on Kirk's tree, every single one an ordinary
-	// `handlersReference.current = handlers` inside an effect, and it is the reason step 10 exists.
-	// The 40 imported fixtures were all green over it, because none of them writes through a ref: a
-	// rule can be right about every case its corpus contains and wrong about the most common shape
-	// in the repository it actually runs on. Measured on the executable with a live control in the
-	// same batch, so the silence is a real exemption rather than a probe that could see nothing:
-	// `r.current = 1` is clean in render, in an effect and in a callback, while a non-ref value from
-	// the same hook shape reports.
+	// This was nearly two in three of the findings on one of our own repositories, every single one
+	// an ordinary `handlersReference.current = handlers` inside an effect, and it is the reason
+	// step 10 exists. The 40 imported fixtures were all green over it, because none of them writes
+	// through a ref: a rule can be right about every case its corpus contains and wrong about the
+	// most common shape in the repository it actually runs on. Measured on the executable with a
+	// live control in the same batch, so the silence is a real exemption rather than a probe that
+	// could see nothing: `r.current = 1` is clean in render, in an effect and in a callback, while
+	// a non-ref value from the same hook shape reports.
 	//
 	// `refs.go` owns the render-time half of this question and reports a ref access during render
 	// under its own rule, so the exemption here loses no coverage; it routes the finding to the rule
@@ -515,9 +515,9 @@ func immutabilityHookResultKind(name string) immutabilityAbstractValue {
 // immutabilityMethodCallTransfer handles `object.method(...)`.
 //
 // The hook test reads the property name, so `React.useEffect(...)` behaves like the bare import.
-// refs.go measured this as 235 false positives on Kirk's tree when it was missing, and the same
-// shape is live here: a value frozen inside a `React.useCallback` callback must be frozen by the
-// same rule as one frozen inside `useCallback`.
+// refs.go measured this as hundreds of false positives on one of our own repositories when it was missing, and
+// the same shape is live here: a value frozen inside a `React.useCallback` callback must be frozen by the same
+// rule as one frozen inside `useCallback`.
 //
 // A method call on a value does not freeze the receiver and does not report a mutation through it.
 // Measured: `props.list.push(1)` and `Object.assign(props, {a:1})` are both clean under React, which
@@ -618,8 +618,8 @@ func immutabilityNestedFunctionTransfer(
 	// write to anything else is a write to a binding some intermediate scope owns and the render has
 	// no stake in it.
 	//
-	// Three false-positive classes on Kirk's tree came from omitting this, 30 findings between them,
-	// and all three are shapes React is silent on (measured, against a control that reports twice):
+	// Three false-positive classes on one of our own repositories came from omitting this, and all three are shapes
+	// React is silent on (measured, against a control that reports twice):
 	//
 	//	useEffect(() => { let cancelled = false; ...; return () => { cancelled = true; }; }, [])
 	//	useEffect(() => { let id; function h() { id = setTimeout(...); } ... }, [])
@@ -675,10 +675,10 @@ func immutabilityNestedFunctionTransfer(
 // that member expression to the checker resolves.
 //
 // Measured, and the measurement is the reason this function exists in this shape. Asking through
-// the identifier returned a nil symbol for all 281 findings, which reads exactly like "the checker
-// cannot see React's types here" and would have justified giving up on the exemption. Asking
-// through the write's syntax resolved `RefObject` for 215 of 223 on the same tree in the same run.
-// One phrasing of the same question is blind and the other is not.
+// the identifier returned a nil symbol for every finding, which reads exactly like "the checker cannot see React's
+// types here" and would have justified giving up on the exemption. Asking through the write's syntax resolved
+// `RefObject` for nearly all of them on the same tree in the same run. One phrasing of the same question is blind and
+// the other is not.
 //
 // A hand-written `react.d.ts` stub cannot reproduce this either way, which is why it was measured on
 // the real tree rather than in a fixture: `rule_testing`'s tsconfig sets `types: []` and resolves no
@@ -705,10 +705,9 @@ func immutabilityWriteTargetIsReference(ruleContext rule.Context, node *ast.Node
 	//
 	// `reference.current.style.height = ''` writes to the DOM node a ref holds, and the immediate
 	// object is a `CSSStyleDeclaration` rather than a `RefObject`, so a test on one level answers
-	// false and reports. It was 7 of the 10 remaining findings on Kirk's tree and every one was
+	// false and reports. It was most of the remaining findings on one of our own repositories and every one was
 	// ordinary imperative DOM code inside an effect, which React is silent on: measured, both
-	// `r.current.style.height = ''` and `r.current.options = {}` are clean, against a control that
-	// reports.
+	// `r.current.style.height = ''` and `r.current.options = {}` are clean, against a control that reports.
 	//
 	// The walk is bounded rather than recursive because a member chain is short and a bound cannot
 	// hang a linter on a pathological input.

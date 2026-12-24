@@ -696,7 +696,7 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 // gets wrong), and every string spread in ahra wants code points on purpose: ISO letters mapped to
 // regional indicators, a Latin-1 filter, quote-mark scanning. Each of those findings was
 // intent-false, and the only repair upstream offers is `Array.from(text)`, the same iteration in a
-// different hat, which launders the finding rather than fixing anything. Kirk's ruling, 2026-10-01.
+// different hat, which launders the finding rather than fixing anything.
 //
 // The rows are upstream's invalid 0 through 13 verbatim, then the four ahra sites the gate reports
 // (Countries.ts, PngTextMetadata.ts, two in PensieveDailies.ts), then the constructor shape the old

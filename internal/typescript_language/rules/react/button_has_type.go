@@ -407,9 +407,8 @@ func buttonHasTypePropertyValue(property *ast.Node) *ast.Node {
 // This is where cohere is deliberately quieter than upstream. `complexType` exists because a
 // computed value "could evaluate to a value that silently submits a form", and when the expression's
 // type is a union whose every constituent is a string literal naming a permitted type, it cannot.
-// The real site is `Button.tsx:222` in ahra, `<button type={type}>` with `type = 'button'`
-// destructured from a prop typed `'button' | 'submit' | 'reset'`; ESLint reports it, and the finding
-// is false.
+// The shape is a button component's `<button type={type}>`, with `type = 'button'` destructured from
+// a prop typed `'button' | 'submit' | 'reset'`; ESLint reports it, and the finding is false.
 //
 // Every constituent must be a string literal, so `undefined` (an optional prop with no default, where
 // HTML's `submit` default applies), `string`, `any`, an error type and a type parameter all keep

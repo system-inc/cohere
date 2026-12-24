@@ -122,7 +122,7 @@ func TestReactNoAnchorElementStaysSilent(test *testing.T) {
 			"export function Page() {\n    return <div><span>text</span><abbr>x</abbr></div>;\n}\n",
 		},
 		// The identifier `a` outside JSX is not an element and must not be read as one. This is the
-		// trap that produced 3,081 spurious findings on the Tailwind port.
+		// trap that produced thousands of spurious findings on the Tailwind port.
 		{
 			"a variable named a",
 			anchorFile,

@@ -22,10 +22,9 @@ func takeRunnerEnd(number int, name string) *os.File {
 
 // datagramEndRefusal is what end, an end of the runner's taken whole (takeRunnerEnd), is instead of a Unix datagram
 // socket, nil when it is one: no socket, a socket of another family, or a Unix socket of another type. Test-exec's
-// end is go's of the pair root makes of type `SOCK_DGRAM` (loom-node's job_wrapper/test_exec.go), over which each
-// run hands root a stream socket, so an end of any other kind carries no run. The end is read through its handle
-// (SyscallConn), which holds the descriptor for the read, and never through Fd, which sets blocking a descriptor Go
-// made non-blocking.
+// end is go's of the pair root makes of type `SOCK_DGRAM`, over which each run hands root a stream socket, so an
+// end of any other kind carries no run. The end is read through its handle (SyscallConn), which holds the
+// descriptor for the read, and never through Fd, which sets blocking a descriptor Go made non-blocking.
 func datagramEndRefusal(end *os.File) error {
 	connection, connectionError := end.SyscallConn()
 	if connectionError != nil {

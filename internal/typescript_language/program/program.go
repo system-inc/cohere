@@ -45,8 +45,8 @@ type Options struct {
 	//
 	// Empty means the ones embedded in our pinned typescript-go, which is the correct default: the
 	// checker and its libs are one version, and mixing a newer lib into an older checker produces
-	// hundreds of spurious TS2550/TS2554 (measured: 118 of them on the ahra tree). Point this at a
-	// specific lib directory only when deliberately reproducing another toolchain's result.
+	// spurious TS2550/TS2554, over a hundred of them on a large project. Point this at a specific
+	// lib directory only when deliberately reproducing another toolchain's result.
 	LibraryPath string
 
 	// Checkers is how many checkers to create. Zero means the compiler's own default.

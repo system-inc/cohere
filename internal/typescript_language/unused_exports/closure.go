@@ -315,9 +315,9 @@ func fileDeclarations(file *ast.SourceFile, text string) []declarationRecord {
 //
 // A file the root set spares is alive by convention (a Next.js route, a test, a locale loaded by a
 // computed `import()`), so anything it declares is alive and anything it reaches is alive. This is
-// the single most load-bearing input to the closure: on this tree 1,228 files are spared, and
-// omitting their declarations would darken most of the application in one stroke while looking like
-// a discovery.
+// the single most load-bearing input to the closure: on a large project over a thousand files are
+// spared, and omitting their declarations would darken most of the application in one stroke while
+// looking like a discovery.
 //
 // Mutates: into the caller's root set gathers every spared file's declarations, one call per file
 func collectRootSymbols(file *ast.SourceFile, into map[*ast.Symbol]bool) {

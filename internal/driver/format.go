@@ -117,8 +117,8 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 		// Formatted until the text stops changing, not once. Prettier is not idempotent on every input,
 		// and the native printers match it pass for pass, so one pass can leave a file a second pass
 		// still rewrites. A writing run that formats once then fails its own `--no-fix` check on the
-		// file it just wrote: 7872fceb did exactly that to two of ahra's files. An already formatted
-		// file is the common case and still costs one pass, because its first pass changes nothing.
+		// file it just wrote: 7872fceb did exactly that. An already formatted file is the common case
+		// and still costs one pass, because its first pass changes nothing.
 		//
 		// The guard's tree is of the text as given, so only the first pass is offered it.
 		current := text

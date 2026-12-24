@@ -157,9 +157,9 @@ func TestNoAsyncClientComponentRequiresTheProloguePosition(test *testing.T) {
 // Quoting is transparent and a second directive above does not disarm the rule.
 //
 // The comparison is against the directive's parsed value, so single and double quotes both arm it.
-// This is not cosmetic: every one of the 874 client files in the `ahra` tree writes single quotes
-// with a trailing comment, so a port comparing raw source text would be inert on all of them while
-// the imported corpus, which writes double quotes, stayed green.
+// This is not cosmetic: every client file in the `ahra` tree writes single quotes with a trailing
+// comment, so a port comparing raw source text would be inert on all of them while the imported
+// corpus, which writes double quotes, stayed green.
 func TestNoAsyncClientComponentReadsTheDirectiveValue(test *testing.T) {
 	test.Parallel()
 

@@ -28,7 +28,7 @@ import (
 )
 
 // steward verify: the one command a Loom integrate job runs on its Mac, Shackler or Sun1, to judge a merge Loom made
-// for main (#etpnnw1, Kirk's design; its units #s50bcnr, a warm cache, #6ex523f, measurement first, and the seam with
+// for main (#etpnnw1; its units #s50bcnr, a warm cache, #6ex523f, measurement first, and the seam with
 // Loom, #hnbb5vr). Loom's runner launches it as `go tool steward`, built from the change's own tree, so a change is
 // judged by its own steward (#yz8zhmj), and Loom runs one at a time. It runs one git throughout, the developer tools'
 // own (integrateJobGit), never macOS's shim. It reads the merge from the history Loom's runner copies for the job,
@@ -52,12 +52,11 @@ import (
 //     (integrate_job_run_swift_tests.go), a step whose inputs a passed run keyed replaying it (integrateJobReplay).
 //  6. Measure: performanceScript run here with bash, last, once every test and check has passed, handed the
 //     baseline's binary's sha256, so a merge that builds main's binary times nothing. A red never needs a performance
-//     number, so it pays nothing for one (Kirk's ruling on #1j7qd09, after #519 and #535 each spent about two minutes
-//     measuring and then went red in their tests). Its record is printed on the job's last lines, where Loom reads it
-//     and keeps it by main's commit, and its baseline is main's last landed record, which Loom hands it in
-//     STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting).
-//  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
-//     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
+//     number, so it never spends the two minutes or so one takes (#1j7qd09). Its record is printed on the job's last
+//     lines, where Loom reads it and keeps it by main's commit, and its baseline is main's last landed record, which
+//     Loom hands it in STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting).
+//  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the
+//     landing (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
 //
 // With --fill it judges no merge but the commit it runs at, main's tip itself (#fnrchck, Loom's ruling): the job Loom's
@@ -152,8 +151,8 @@ const integrateJobScratch = "integrate"
 
 // integrateJobMarker opens each of the integrate job's lines Loom's finisher reads, the landing's (landingLines) and
 // the report line (sayReport), and no other: the job's account takes a word of its own (integrateJobAccount). Its value
-// is the finisher's grammar (IntegrateJobMarkers.ts in loom), which reads this word and the old `land-job: `, one of
-// them through a whole job's log, never a mix, so every line takes this one constant (#je6yfxt).
+// is the finisher's grammar, which reads this word and the old `land-job: `, one of them through a whole job's log,
+// never a mix, so every line takes this one constant (#je6yfxt).
 const integrateJobMarker = "integrate-job: "
 
 // verifyReportFramed is the library's --report destination that frames the report on standard output, the job's log,
@@ -468,7 +467,7 @@ func integrateJob(arguments []string) int {
 	}
 	code = job.runVerify(verifyArguments(arguments, reportNamed, process.StandardOutputIsTerminal))
 	job.keepTree()
-	// The job's total Loom's job page reads beside its steps (JobSteps.ts), until it reads the report in their place.
+	// The job's total Loom's job page reads beside its steps, until it reads the report in their place.
 	job.sayMarker("step total %s", integrateJobSeconds(time.Since(job.started)))
 	job.sayReport(code)
 	job.sayDisk("after")
@@ -759,8 +758,8 @@ func (job *integrateJobRun) stepReportedAs(name string, reported string, work fu
 	}
 	// Added, since the report's checks step is every check's, before the tests and after them.
 	job.stepSeconds[reported] += elapsed.Round(100 * time.Millisecond).Seconds()
-	// The step's line Loom's job page builds its timeline from (JobSteps.ts), until the page reads the report's
-	// StepEnded in its place.
+	// The step's line Loom's job page builds its timeline from, until the page reads the report's StepEnded in
+	// its place.
 	job.sayMarker("step %s %s", name, spent)
 	if code != 0 {
 		// A check names itself, where it refused, so a step recorded already is kept.
@@ -1519,7 +1518,7 @@ func (job *integrateJobRun) gateArguments(gated gatedPackages, pin string) []str
 	return append([]string{job.merge, pin, strings.Join(gated.races, ","), job.typeScript}, gated.listing.packages...)
 }
 
-// build compiles everything the tests will run before any test does (#kyrtfvq, Kirk's ask), so a run's account shows
+// build compiles everything the tests will run before any test does (#kyrtfvq), so a run's account shows
 // its compiling apart from its testing: macBoxScript in its build mode (macBoxBuildOnlySetting), handed what the tests
 // are handed, in their environment, with their flags and on their Go cache, runs `go list -export -deps -test` of the
 // packages and `go list -race -export -deps -test` of the race tokens' packages, and tests nothing. The tests then

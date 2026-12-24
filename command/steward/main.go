@@ -194,9 +194,9 @@ const commitGateFlag = "--gate"
 // run lowers itself to testNiceness first.
 const fullPriorityFlag = "--full-priority"
 
-// testNiceness is how nice a run makes itself, and so every go command and test binary it starts. Tests
-// compiling and running on every core held the machine at load 168 on 16 cores and made Kirk's typing lag
-// (2026-10-05); at nice 10 they still take every idle cycle and yield to what a person is doing.
+// testNiceness is how nice a run makes itself, and so every go command and test binary it starts. Tests compiling and
+// running on every core can hold a machine of 16 cores at a load of 168 and make a person's typing lag; at nice 10 they
+// still take every idle cycle and yield to what a person is doing.
 const testNiceness = 10
 
 // nicenessVariable sets another niceness than testNiceness, from 0 to 19, for whoever wants their tests

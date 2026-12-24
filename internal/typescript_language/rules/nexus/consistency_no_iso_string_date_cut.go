@@ -36,9 +36,9 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 //
 // # Where it came from
 //
-// The new-rules sweep (`#tevhg3f`) counted 77 of these in ahra, built as task `#qd05ghr`. The shape is
-// a day with its zone left implicit, and the implicit zone is UTC. Two kinds of real bug sit behind it
-// in ahra:
+// The new-rules sweep (`#tevhg3f`) counted dozens of these in a large project, built as task `#qd05ghr`.
+// The shape is a day with its zone left implicit, and the implicit zone is UTC. Two kinds of real bug
+// sit behind it in ahra:
 //
 //   - **Local arithmetic read as a UTC day.** Four sites step a Date back with
 //     `setDate(getDate() - days)`, in local days, then slice the UTC day, so in a Utah evening every

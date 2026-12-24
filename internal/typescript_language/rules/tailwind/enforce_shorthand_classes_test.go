@@ -303,7 +303,7 @@ func TestEnforceShorthandClassesReportsEachFamilySeparately(test *testing.T) {
 // `w-screen h-screen` matches the `w-(.*) h-(.*)` pattern and would suggest `size-screen`, a class
 // Tailwind never had: the two set `100vw` and `100vh`. The pair stays, and `w-auto h-auto` beside it
 // is the control that the rule still fires through the same harness. Before the check, both
-// reported, and nested literals put two `w-screen h-screen` findings on ahra.
+// reported, and nested literals put `w-screen h-screen` findings on ahra.
 func TestEnforceShorthandClassesSuggestsOnlyClassesThatExist(test *testing.T) {
 	test.Parallel()
 	packageRoot := classOrderFixturePackageRoot(test)

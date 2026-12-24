@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Yes**              |
-| Violations in ahra     | **3**                |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | yes                  |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Disallow duplicate constituents of union or intersection types
 
 ## Why this recommendation
 
-Only 3 sites and one is in generated code (GraphQlOperations.ts), so it is autofixable housekeeping rather than a defect worth top priority.
+It finds few sites, some of them in generated code, so it is autofixable housekeeping rather than a defect worth top priority.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **Yes**. The first pass classified rules by

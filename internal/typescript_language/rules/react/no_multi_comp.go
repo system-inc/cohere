@@ -106,7 +106,7 @@ type detectedComponent struct {
 // # Test material is left alone
 //
 // Upstream has no such exemption. A test, a scenes file and any file in a `tests` folder take a test's allowances here
-// (Kirk's ruling of Dec 18, #dx6gkw6), by the one notion every rule asks, test_material.IsTestMaterial. A web browser
+// (#dx6gkw6), by the one notion every rule asks, test_material.IsTestMaterial. A web browser
 // test's scenes file holds one component per scene by design, and a fixture file may hold several, so splitting them
 // would scatter one test over many files (#bkzsp8p).
 //

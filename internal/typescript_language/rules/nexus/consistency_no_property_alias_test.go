@@ -11,10 +11,10 @@ const propertyAliasFile = "/repository/source/Thing.ts"
 // Every case runs through the typed harness, because four exemptions ask the checker and production
 // always has one.
 //
-// The first two cases are the shapes of the only two live violations in the ahra tree, both of
-// which carry an `eslint-disable-next-line` for this rule. They are the closest thing to an answer
-// key this rule has: it is ours, so there is no upstream corpus, and the tree reports zero findings
-// precisely because those two sites are suppressed.
+// The first two cases are the shapes of the only live violations in the ahra tree, each of which
+// carries an `eslint-disable-next-line` for this rule. They are the closest thing to an answer key
+// this rule has: it is ours, so there is no upstream corpus, and the tree reports zero findings
+// precisely because those sites are suppressed.
 
 func TestConsistencyNoPropertyAliasFires(test *testing.T) {
 	test.Parallel()
@@ -94,8 +94,8 @@ func TestConsistencyNoPropertyAliasFires(test *testing.T) {
 		// The hatch is for hooks, and only hooks. This rule reports when it fails to find the
 		// exemption, so its polarity is inverted from most: a hatch that is too wide loses
 		// findings quietly, and a hatch that is too narrow manufactures accusations against
-		// correct files. 117 of the 231 alias-shaped declarations on the ahra tree are exempted by
-		// this hatch alone, so both directions get a case.
+		// correct files. About half of the alias-shaped declarations on the ahra tree are exempted
+		// by this hatch alone, so both directions get a case.
 		// The two exemptions of #nd52037, each from the side that must still report. A write to the
 		// source before the snapshot, or after its last read, leaves the reach reading what the local
 		// holds, and a write to some other property does not touch the reach at all.
@@ -245,11 +245,11 @@ func TestConsistencyNoPropertyAliasStaysSilent(test *testing.T) {
 			"computed access",
 			"export function run(record: RecordInterface, name: string) {\n    const key = record[name];\n    return key;\n}\n",
 		},
-		// Optional chains, which are 78 of the 231 alias-shaped declarations on the ahra tree and
-		// the single largest exempted group. ESTree wraps `a?.b` in a ChainExpression, so the
+		// Optional chains, which are about one in three of the alias-shaped declarations on the
+		// ahra tree and a large exempted group. ESTree wraps `a?.b` in a ChainExpression, so the
 		// original's `init.type !== 'MemberExpression'` test rejects it before doing anything;
-		// typescript-go has no wrapper, so the exemption has to be written here or the rule
-		// accuses 78 correct files.
+		// typescript-go has no wrapper, so the exemption has to be written here or the rule accuses
+		// correct files.
 		{
 			"an optional access",
 			"export function run(options: OptionsInterface) {\n    const value = options?.value;\n    return value;\n}\n",
@@ -271,8 +271,8 @@ func TestConsistencyNoPropertyAliasStaysSilent(test *testing.T) {
 			"export function run(options: OptionsInterface) {\n    const { timeout } = options;\n    return timeout;\n}\n",
 		},
 		{"an initializer that is not a reach", "export function run() {\n    const value = 1;\n    return value;\n}\n"},
-		// A snapshot taken before its source is written (#nd52037). The first is api's
-		// BaseWorkerNodeRunner.ts:109, where a reach at the read would see undefined.
+		// A snapshot taken before its source is written (#nd52037). The first is a server's `stop`,
+		// where a reach at the read would see undefined.
 		{
 			"a snapshot before its property is cleared",
 			"export class Runner {\n    httpServer: ServerInterface | undefined;\n    stop() {\n        const httpServer = this.httpServer;\n        this.httpServer = undefined;\n        close(httpServer);\n    }\n}\n",
@@ -346,7 +346,7 @@ func TestConsistencyNoPropertyAliasStaysSilent(test *testing.T) {
 			"interface Holder {\n    inner?: { value: number };\n}\nexport function run(holder: Holder, queue: (callback: () => void) => void) {\n    if(holder.inner) {\n        const value = holder.inner.value;\n        queue(() => use(value));\n    }\n}\ndeclare function use(value: unknown): void;\n",
 		},
 		// The narrowing comes after the declaration, on the local, and a closure keeps it (#55sfn9q).
-		// api's two sites, where tsgo refuses the reach: a truthiness check, and a throw on its negation.
+		// api's sites, where tsgo refuses the reach: a truthiness check, and a throw on its negation.
 		{
 			"narrowed after the declaration by if, read in a callback",
 			"interface Input {\n    attributeToUpsert: { key: string } | null;\n}\nexport function run(input: Input, attributes: { key: string }[]) {\n    const attributeToUpsert = input.attributeToUpsert;\n    if(attributeToUpsert) {\n        return attributes.find((attribute) => attribute.key === attributeToUpsert.key);\n    }\n    return undefined;\n}\n",

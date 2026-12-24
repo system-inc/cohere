@@ -75,7 +75,7 @@ var signatureHexColor = regexp.MustCompile(`(?i)#(?:[a-f0-9]{8}|[a-f0-9]{6}|[a-f
 // comparator, which is why sortLikeJavaScript is V8's.
 //
 // Properties compare by bytes, which is what `localeCompare` gives for the alphabet isByteCollatedProperty
-// accepts. Measured on every property name in ahra's 37,070 signatures: the two orders agree.
+// accepts. Measured on every property name in a large project's signatures: the two orders agree.
 func compareSignatureNodes(left *Node, right *Node) int {
 	if left.Kind != KindDeclaration || right.Kind != KindDeclaration {
 		return 0

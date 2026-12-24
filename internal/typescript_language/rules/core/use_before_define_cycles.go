@@ -12,7 +12,7 @@ import (
 // functions that call each other, or two ORM entity classes whose relation decorators each name the
 // other. Whichever is written first refers forward to the second. Reporting both directions asks for
 // an ordering that does not exist, so the only way to a clean file was a suppression (ruled by
-// @system_cohere, 2026-10-03, from 15 such sites in api).
+// @system_cohere, 2026-10-03).
 //
 // So a forward reference is exempt only when both of these hold:
 //

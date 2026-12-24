@@ -3,7 +3,7 @@ import SwiftSyntax
 /*
  No `print` or `debugPrint` in libraries or apps; they log through `os.Logger`.
 
- Kirk's ruling: decided by target kind, inside the rule, never by a path list in config. A command-line
+ Decided by target kind, inside the rule, never by a path list in config. A command-line
  tool's stdout is its interface, so printing there is the job. An app's stdout goes nowhere anyone reads,
  and a library cannot know where its caller's stdout goes. Both log, so the message lands in the unified
  log with a subsystem, a category and a level.

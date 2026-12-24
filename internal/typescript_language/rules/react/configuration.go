@@ -29,7 +29,7 @@ var messageInvalidTypeConfiguration = rule.Message{
 // This seam is what makes the difference visible. The seeded test replaces it with upstream's own
 // test provider, the one the four `error.invalid-type-provider-*` fixtures are written against, and
 // asserts that all four report. Restoring the default and re-running the same four asserts they go
-// silent. That pair is the only available proof that the zero this rule produces on Kirk's tree is
+// silent. That pair is the only available proof that the zero this rule produces on one of our own repositories is
 // a real zero rather than an inert rule.
 //
 // It is deliberately not exported and deliberately not a configuration surface. Making it one would
@@ -80,12 +80,11 @@ const (
 // cohere reads is `Cohere.ts`, which holds severities. So the user-supplied half of this
 // rule's input is absent from this tree by construction rather than by accident.
 //
-// **Measured, not assumed:** `moduleTypeProvider` appears zero times across `~/Projects/ahra`,
-// `~/Projects/phi` and `~/Projects/connected`, with `node_modules` and build output excluded. The
-// control run alongside that zero was `reactCompiler`, which appears in every one of the three
-// trees at `libraries/structure/NextConfiguration.ts`, set to `true`. So the React Compiler is
-// genuinely enabled here and genuinely has no type provider configured, which is the one
-// combination that makes this rule real and silent at the same time.
+// **Measured, not assumed:** `moduleTypeProvider` appears nowhere in the three projects searched, with
+// `node_modules` and build output excluded. The control run alongside that search was `reactCompiler`,
+// which appears in the Next configuration of every one of the three, set to `true`. So the React Compiler
+// is genuinely enabled here and genuinely has no type provider configured, which is the one combination
+// that makes this rule real and silent at the same time.
 //
 // # The half that still fires with no user configuration at all
 //
@@ -166,11 +165,10 @@ var Configuration = rule.Rule[CompilerRuleOptions]{
 				// assumed, and the mutant correctly survived the whole suite.
 				//
 				// It is kept anyway, and the reason is measurable on this tree: it returns before
-				// `BindingsOf` walks the import clause, and on Kirk's tree every single import is
-				// unconfigured, so this line is what keeps the rule from walking 1,242-plus import
-				// clauses to reach a conclusion it can already state. Deleting a subsumed branch is
-				// the standing advice; deleting this one would trade a measured no-op for a
-				// per-import walk.
+				// `BindingsOf` walks the import clause, and in one of our own repositories every single import is
+				// unconfigured, so this line is what keeps the rule from walking every import clause to reach a
+				// conclusion it can already state. Deleting a subsumed branch is the standing advice; deleting
+				// this one would trade a measured no-op for a per-import walk.
 				if !configured {
 					return
 				}

@@ -68,7 +68,7 @@ func closureNames(closure []*ast.SourceFile) []string {
 //
 // A change to Producer breaks Consumer, which the edit never touched, so a run scoped to Producer
 // alone reports nothing about it. Measured on the real tree before this existed: one edited file
-// produced seven new findings, four of them in a consumer two directories away.
+// produced several new findings, most of them in a consumer two directories away.
 func TestDependentClosureReachesConsumersThroughImports(test *testing.T) {
 	test.Parallel()
 	graph := buildFixtureGraph(test, map[string]string{

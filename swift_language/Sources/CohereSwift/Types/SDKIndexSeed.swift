@@ -7,12 +7,12 @@ import Synchronization
  does not index the SDK again (#f6pqraj, ruled 2026-11-07 by system_cohere and cache).
 
  A check indexes every module its files import, the SDK's among them (`-index-system-modules`), because `--unused`
- and the typed rules read which module declares what through those units: without them, ahra's four scripts lost
- their six unused-import findings while the phase said it ran. Into a store that already holds them the frontend
- skips them, but an empty store, every `--no-cache` run and every first run, writes them all again. Measured
- 2026-11-07 on ahra's four scripts at load 10: 1.42s and 5.1 CPU seconds of 1.64s, against 0.20s into a store that
- held them; 30 MB in 2,719 files, the same units each time, a function of the toolchain and the SDK alone, like
- Swift's own module cache for the SDK, which every run already shares.
+ and the typed rules read which module declares what through those units: without them, a project's scripts lost their
+ unused-import findings while the phase said it ran. Into a store that already holds them the frontend skips them, but
+ an empty store, every `--no-cache` run and every first run, writes them all again. Measured 2026-11-07 on ahra's four
+ scripts at load 10: 1.42s and 5.1 CPU seconds of 1.64s, against 0.20s into a store that held them; 30 MB in 2,719
+ files, the same units each time, a function of the toolchain and the SDK alone, like Swift's own module cache for the
+ SDK, which every run already shares.
 
  So a seed is a store of the SDK units alone, never a project's, under `~/Library/Caches/cohere/sdk-index/<key>`,
  never in the project, so `--no-cache` still reads and writes nothing of the project's. A check into an empty store

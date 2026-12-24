@@ -149,9 +149,9 @@ func forEachLivePlacementRepository(
 // satisfiable by a broken rule: a rule that answers "known" for everything reports zero findings, and
 // a rule that answers "unknown" for everything reports the whole corpus.
 //
-// Over the consumer corpus this was zero findings of about 11,300 classes, since those repositories wrote
-// only classes their themes define. The generated corpus has dead classes on purpose, as real code does:
-// a value no `@theme` key answers on a few of each theme's own functional roots (`wash--4`, `edge--7`), each
+// Over the consumer corpus this was zero findings over thousands of classes, since those repositories wrote
+// only classes their themes define. The generated corpus has dead classes on purpose, as real code does: a
+// value no `@theme` key answers on a few of each theme's own functional roots (`wash--4`, `edge--7`), each
 // written once bare and once under a variant, confirmed dead by Tailwind's `candidatesToCss` when they were
 // planted. planted.json names them, six on the planted theme and eight on the public one, and the rule must
 // report exactly those: every other class in the corpus compiles, so a further finding is a false positive
@@ -197,11 +197,11 @@ func TestUnknownClassesReportsExactlyThePlantedDeadClasses(test *testing.T) {
 // TestCanonicalClassesPlacementIsAccountedFor is `enforce-canonical-classes`'s measurement, and it
 // is the one that had to explain a drop rather than only report one.
 //
-// When the split moved onto the live design system the consumer corpus measured placed 9,428 -> 7,287
-// with the same two findings, and the drop was decomposed rather than asserted away: every dropped class
-// was one whose first Tailwind reading is static, and a static has no root-plus-value structure for a
-// collapse family to relate (`flex`, `block`, `border-dashed`). The shipped prefix walk had placed them by
-// forcing a functional reading Tailwind does not take, `border-dashed` as root `border` with value
+// When the split moved onto the live design system the consumer corpus placed about a quarter fewer
+// classes with the same findings, and the drop was decomposed rather than asserted away: every dropped
+// class was one whose first Tailwind reading is static, and a static has no root-plus-value structure for
+// a collapse family to relate (`flex`, `block`, `border-dashed`). The shipped prefix walk had placed them
+// by forcing a functional reading Tailwind does not take, `border-dashed` as root `border` with value
 // `dashed`, and those placements never became findings.
 //
 // That decomposition is what this asserts over the generated corpus: every class the split declines is

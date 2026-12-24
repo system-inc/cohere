@@ -43,7 +43,7 @@ import (
 // this was shared, five escaped spellings of `useCallback` wrapping a setter left
 // `react-hooks/set-state-in-effect` silent where the plain spelling reported, because the cache
 // handed it the memo-intact graph. The walk costs a fraction of lowering, and it matters: measured on
-// ahra, about 600 of 3,785 files carry a backslash, and lowering every function in them on a "maybe"
+// ahra, about one file in six carries a backslash, and lowering every function in them on a "maybe"
 // was half of what preserve-manual-memoization still cost after the plain-text check.
 func MayNameManualMemoization(functionNode *ast.Node, text string) bool {
 	if SpellsManualMemoization(text) {

@@ -61,10 +61,9 @@ func messageShoutingInComment(token string) rule.Message {
 // The generated-code marker a file opens with is not read: its capitals are fixed by a convention
 // tools match exactly.
 //
-// The rule takes no options. Kirk ruled on 2026-11-06 (#4b337jk) that there is no per-project allow
-// list: the shared safe list in internal/text_rules/shouting, which every language reads, is the one mechanism, so
-// an acronym a project needs earns its place there with its reason, and a config that writes `allow`
-// is refused.
+// The rule takes no options, and there is no per-project allow list (#4b337jk): the shared safe list in
+// internal/text_rules/shouting, which every language reads, is the one mechanism, so an acronym a project needs earns
+// its place there with its reason, and a config that writes `allow` is refused.
 var ConsistencyNoShouting = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-no-shouting",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

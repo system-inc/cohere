@@ -1,14 +1,13 @@
 # `nexus/correctness-no-import-cycle-load-time-read`
 
-|                        |                                                                                                                                                                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Recommendation**     | **Yes, but registered `off` until the sites are fixed.** 8 findings on ahra, 0 false, all from two cycles in Nexus, each fixed by moving one helper to a file of its own                                                                                                                   |
-| Findings               | **ahra 8** (measured 2026-10-03)                                                                                                                                                                                                                                                           |
-| Measured precision     | 8 of 8 true: each is a binding read while its module loads, declared in a module of the same runtime import cycle, and each throws `Cannot access ... before initialization` when the cycle is entered at the declaring file                                                               |
-| Plugin                 | cohere-native, `nexus`                                                                                                                                                                                                                                                                     |
-| Auto-fixable           | no                                                                                                                                                                                                                                                                                         |
-| Needs type information | yes, for symbol identity and for TypeScript's elision rule; reads other files (`ReadsOtherFiles`), so the findings cache never replays it                                                                                                                                                  |
-| Cost on ahra           | the program's graph is built once per run: 24 to 124ms wall across five runs (20ms resolving every import, the rest asking the checker about the 70 files inside cycles). `--timing` sums it to 0.4 to 2.7s, because every other worker's wait on the build's lock is counted as its setup |
+|                        |                                                                                                                                                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, at `error`. The usual fix moves one helper to a file of its own                                                                                                                                                                                                                                   |
+| Measured precision     | every finding read was true: a binding read while its module loads, declared in a module of the same runtime import cycle, which throws `Cannot access ... before initialization` when the cycle is entered at the declaring file                                                                          |
+| Plugin                 | cohere-native, `nexus`                                                                                                                                                                                                                                                                                     |
+| Auto-fixable           | no                                                                                                                                                                                                                                                                                                         |
+| Needs type information | yes, for symbol identity and for TypeScript's elision rule; reads other files (`ReadsOtherFiles`), so the findings cache never replays it                                                                                                                                                                  |
+| Cost                   | the program's graph is built once per run: 24 to 124ms wall across five runs on a large project (20ms resolving every import, the rest asking the checker about the files inside cycles). `--timing` sums it to 0.4 to 2.7s, because every other worker's wait on the build's lock is counted as its setup |
 
 ## What it checks
 
@@ -27,8 +26,8 @@ cohere has no program-level hook: a rule runs per file. Rules that need the whol
 build a derived index once per program, under a package lock, keyed by `ProgramIdentity`, and declare
 `ReadsOtherFiles`. This rule does the same. The graph is built in two passes: a syntactic one over every
 import and re-export not written `type` (cheap, a resolution per specifier), and a checker pass that keeps
-only the edges TypeScript would emit, run only on files inside a cycle of the first pass. On ahra both
-passes found the same 20 cycles over 70 files, so the second pass dropped nothing today; its fixtures are
+only the edges TypeScript would emit, run only on files inside a cycle of the first pass. On a large
+project both passes found the same cycles, so the second pass dropped nothing there; its fixtures are
 what show it is needed.
 
 ## Which imports execute
@@ -43,41 +42,28 @@ bundle).
 
 ## Where it came from
 
-`libraries/structure/libraries/nexus/source/protocols/base/errors/BaseErrorIdentifiers.ts:62` spreads
-`...RateLimiterModuleErrors` at module top level. `RateLimiterModuleErrors.ts` imports
-`BaseErrorIdentifierKeys` back for `isRateLimitErrorData`, and `isBaseErrorData` from `BaseError.ts`,
-which imports the identifiers file too. Found by the JS catalogue pass of the new-rules sweep (`#tevhg3f`,
-after Biome's `noImportCycles`, refined), built as `#c8armec`.
+A module of names, `Prices.ts`, spreads `...SalePrices` at its top level, and `SalePrices.ts` imports
+`PriceKeys` back for a guard, `isSalePrice`. Found by the JS catalogue pass of the new-rules sweep
+(`#tevhg3f`, after Biome's `noImportCycles`, refined), built as `#c8armec`.
 
-## Reconciling with the research count
+## What the findings look like
 
-Research counted **1** dangerous cycle (and 19 cycles in all). cohere reports **8** reads in **2** cycles,
-out of 20 cycles in all. The gap is two things, neither a false positive:
+| Shape                                                                                        | Reading                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `...SalePrices` read at the top of `Prices.ts`, cycle `Prices → SalePrices → Prices`         | **Bug**: entered at `SalePrices.ts`, the spread throws                                                                                                            |
+| `class Novel extends Book`, and each of its siblings, cycle `Novel → Book → Catalog → Novel` | **Bug**, the textbook form: `Book.ts` imports a helper from `Catalog.ts`, which imports every concrete class. Entered at `Book.ts`, every class definition throws |
 
-- **The research counted cycles, the rule counts reads.** Its probe emitted one hit per cycle with reads.
-- **The research probe skipped `extends`.** It stopped at `ts.isTypeNode`, which is true for the
-  `ExpressionWithTypeArguments` a class heritage clause holds, so `class ArraySchema extends BaseSchema`
-  never counted. That is the textbook form of this bug: `BaseSchema.ts` imports
-  `normalizeValidatorMessageOverrides` from `Schema.ts`, which imports every concrete schema, each of which
-  extends `BaseSchema` at load. Entered at `BaseSchema.ts`, all seven class definitions throw. The rule
-  reports them: `ArraySchema.ts:11`, `BooleanSchema.ts:8`, `DateSchema.ts:8`, `FileSchema.ts:8`,
-  `NumberSchema.ts:8`, `ObjectSchema.ts:11`, `StringSchema.ts:25`.
-- 20 cycles against 19: the tree has moved since the research run; every one of the 20 was read.
+The rule counts reads, not cycles, so one cycle can hold several findings. An `extends` has to be read on
+purpose: `ts.isTypeNode` is true for the `ExpressionWithTypeArguments` a class heritage clause holds, so a
+walk that stops at type nodes never sees one.
 
-## The findings, read one by one
-
-| Site                                                                                     | Reading                                                                                                                                           |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nexus/source/protocols/base/errors/BaseErrorIdentifiers.ts:62`                          | **Bug**: `...RateLimiterModuleErrors`, cycle `BaseErrorIdentifiers → RateLimiterModuleErrors → BaseErrorIdentifiers` (and through `BaseError.ts`) |
-| `nexus/source/validation/schema/{Array,Boolean,Date,File,Number,Object,String}Schema.ts` | **Bug** x7: `extends BaseSchema`, cycle `XSchema → BaseSchema → Schema → XSchema`                                                                 |
-
-**Recall spot check.** Every load-time read in all 20 cycles that matched an import from the same cycle
-and was declined was logged: one, `Tabs.tsx` reading `TabItem`, a `function` declaration, which is hoisted
-and initialized before any module in the cycle runs. Correctly silent.
+**Recall check.** In every cycle read, the one load-time read of the same cycle that was declined was of a
+`function` declaration, which is hoisted and initialized before any module in the cycle runs. Correctly
+silent.
 
 ## What it declines, on purpose
 
-- **A cycle with no read at load.** 18 of the 20 cycles are components rendering each other, or modules
+- **A cycle with no read at load.** Nearly all cycles are components rendering each other, or modules
   calling each other inside functions. Harmless, and a plain cycle rule would report all of them.
 - **A hoisted `function`,** even though calling one at load can still reach an uninitialized binding inside
   its body. Following calls is not done; a missed finding.
@@ -86,10 +72,10 @@ and initialized before any module in the cycle runs. Correctly silent.
 
 ## Verification
 
-- Fixtures both ways from the real site: the three-file `BaseErrorIdentifiers` cycle reports the one
-  spread and not the two outside the cycle, the other two members stay silent, and the fix (the guard moved
-  to `RateLimitErrorData.ts`) is silent. 26 firing shapes and 29 silent ones, including every runtime and
-  erased back edge, a barrel, a type-only re-export, `'use server'`, and three JSX component cases.
+- Fixtures both ways in the first shape: the three-file cycle reports the one spread and not the two
+  outside the cycle, the other two members stay silent, and the fix (the guard moved to a file of its own)
+  is silent. 26 firing shapes and 29 silent ones, including every runtime and erased back edge, a barrel, a
+  type-only re-export, `'use server'`, and three JSX component cases.
 - Mutation check, each mutant through `go test -overlay`, all killed: the load-time boundary removed
   (function bodies, methods, shadowing), elision skipped (a value import used only in types, a shadowing
   parameter, an inline type specifier, a type re-export), functions not hoisted, `extends` not read,

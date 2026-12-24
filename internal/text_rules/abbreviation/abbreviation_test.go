@@ -874,7 +874,7 @@ func TestNameWordsReadEveryWordTheSharedVocabularyHoldsAsItDoes(test *testing.T)
 		test.Errorf("policy/NameWords.json holds no int or ints, so no folder is judged on them (#hgf0d5c)")
 	}
 	if !nameWords["docs"] {
-		test.Errorf("policy/NameWords.json holds no docs, Kirk's word on #zyq63kk")
+		test.Errorf("policy/NameWords.json holds no docs, so no folder is judged on it (#zyq63kk)")
 	}
 	if _, found := abbreviation.Policy.Find("docs"); found {
 		test.Errorf("the shared vocabulary judges docs, so every identifier rule would read it")

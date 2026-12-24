@@ -3,7 +3,6 @@
 |                        |                       |
 | ---------------------- | --------------------- |
 | **Recommendation**     | **No**                |
-| Violations in ahra     | **1111**              |
 | Plugin                 | `eslint-plugin-react` |
 | Auto-fixable           | no                    |
 | Needs type information | no                    |
@@ -14,7 +13,7 @@ Enforce JSX maximum depth
 
 ## Why this recommendation
 
-It is an arbitrary structural-complexity cap, not formatting, so Prettier is not the reason to decline; the real reason is that 1111 hits mean the codebase has settled on deeper JSX trees.
+It is an arbitrary structural-complexity cap, not formatting, so Prettier is not the reason to decline; the real reason is that over a thousand hits mean the code has settled on deeper JSX trees.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong No** to **No**. The first pass classified rules by
@@ -23,4 +22,4 @@ It is an arbitrary structural-complexity cap, not formatting, so Prettier is not
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

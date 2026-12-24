@@ -9,11 +9,11 @@ import (
 )
 
 // unreadableMemoryBound is the memory limit cohere-go sets when available memory could not be read, as a bound alone:
-// the driver's policy then leaves Go's defaults, no limit and the collector at its default percent, and nothing
-// else would stop a load that holds more than expected short of the machine. It is 8 GiB, Kirk's on #4thngsd
-// (2026-11-07, "I have 128 GB unified"). It was 5 GiB, and near it the runtime spends CPU returning memory to the
-// system and taking it back. Measured as a cap under the policy on a cold run of cohere's root, cohere-go alone, three
-// interleaved rounds each, in the slot of 2026-11-07 14:00 (main 4e142795, load 11 to 20):
+// the driver's policy then leaves Go's defaults, no limit and the collector at its default percent, and nothing else
+// would stop a load that holds more than expected short of the machine. It is 8 GiB (#4thngsd), since near 5 GiB the
+// runtime spends CPU returning memory to the system and taking it back. Measured as a cap under the policy on a cold
+// run of cohere's root, cohere-go alone, three interleaved rounds each, in the slot of 2026-11-07 14:00 (main 4e142795,
+// load 11 to 20):
 //
 //	policy and a 5 GiB cap:  36.5 to 40.8s user, 5.93 to 6.37s wall, 5.6 GB peak
 //	policy and an 8 GiB cap: 34.2 to 35.5s user, 5.37 to 5.57s wall, 8.5 GB peak

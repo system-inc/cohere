@@ -91,8 +91,8 @@ var environmentEnteredFirstTexts = map[string]policy.MessageHandle{
 //
 // The import is told by the name it's written with, not by the file it resolves to, since the build aliases
 // EnterBuildEnvironment by that name, and a relative path to the same file is never aliased. First, rather than
-// anywhere, is the one position that needs no argument and stays right as the file grows, which is what
-// EnterNodeEnvironment.ts's header tells a Node entry.
+// anywhere, is the one position that needs no argument and stays right as the file grows, which is what Nexus tells a
+// Node entry.
 //
 // # The fix
 //

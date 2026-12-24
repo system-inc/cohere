@@ -133,9 +133,9 @@ func lowerFirstCharacter(word string) string {
 // reservedWords are the words a program cannot use as a binding name.
 //
 // A trailing underscore is the usual escape when a keyword is the name the domain wants, and
-// ChatUsageReportService used exactly that for a Durable Object handle: "do_". Folding the separator
-// away produced "do", which parses as the loop keyword and took the file with it. A suggestion that
-// cannot be typed is worse than no suggestion, so a name whose escape is load bearing is left alone.
+// a Durable Object handle uses exactly that: "do_". Folding the separator away produced "do", which
+// parses as the loop keyword and took the file with it. A suggestion that cannot be typed is worse
+// than no suggestion, so a name whose escape is load bearing is left alone.
 var reservedWords = map[string]bool{
 	"arguments": true, "await": true, "break": true, "case": true, "catch": true, "class": true,
 	"const": true, "continue": true, "debugger": true, "default": true, "delete": true, "do": true,

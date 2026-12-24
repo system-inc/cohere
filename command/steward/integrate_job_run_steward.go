@@ -438,8 +438,8 @@ func (job *integrateJobRun) releaseToken(code int) {
 
 // measureStep measures the merge last, once every test and check has passed, so a red pays nothing for a number it
 // never needs. It then makes the landing's lines, which carry the record, only now, so a job that refuses hands Loom
-// none, whatever its exit. A measurement never holds back the verdict or the landing (Kirk's ruling, agreed by Loom on
-// #mqnd074, steward-go#24): one that refused, or whose record couldn't be written, the library records Skipped as a
+// none, whatever its exit. A measurement never holds back the verdict or the landing (#mqnd074,
+// steward-go#24): one that refused, or whose record couldn't be written, the library records Skipped as a
 // measurement that failed, with its MeasurementFailed finding, and the landing's lines are made without a record
 // (notMeasured), so the merge integrates and a later landing measures; a quiet window over it is Skipped saying so,
 // the same way. A box that wasn't quiet is Skipped with its reason, its NotQuiet record still on the landing's lines,

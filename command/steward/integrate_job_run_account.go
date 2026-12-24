@@ -20,8 +20,8 @@ import (
 	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
-// The integrate job's account (#ged8ew1): plain lines, each opening with integrateJobAccount, which Kirk's Square rows
-// from the first landings' logs. What each step said of itself as it passed; the runner's declared Go cache's size and
+// The integrate job's account (#ged8ew1): plain lines, each opening with integrateJobAccount, so a reader finds them in
+// a landing's log. What each step said of itself as it passed; the runner's declared Go cache's size and
 // entries before and after the tests, which say how much was compiled against how much was cached, read that way rather
 // than counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain run and
 // the -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over the

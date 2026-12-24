@@ -6,7 +6,7 @@ import Testing
 /*
  Standalone scripts (#13nbb1s): a file run as `swift <file>` that no target compiles is checked alone, for the platform
  its imports name, with our settings, the compiler's `SIL` passes and every file rule, and a file of
- declarations only stays the named gap it was. Two icon scripts in ahraos-presence were the first such scripts.
+ declarations only stays the named gap it was. An app's icon scripts were the first such scripts.
 
  The pipeline tests run the whole of cohere-swift over a package in a repository (a `.git` beside it), so the file set walks
  for the files no target compiles, with the scripts planted beside its one clean target. Serialized, because each
@@ -414,8 +414,7 @@ struct StandaloneScriptTests {
      Outside a git repository, a `git archive` copy of ahraos-presence say, a script is checked and a file of
      declarations named, as in a checkout: the walk reads the package's own ignore files as git would, so what they
      ignore (here a build folder holding a generated script) is no more this run's than in a repository. Before, no
-     walk ran outside git, and the copy's two icon scripts were neither checked nor named (the presence Circle,
-     2026-11-07).
+     walk ran outside git, and the copy's scripts were neither checked nor named (the presence Circle, 2026-11-07).
      */
     @Test func outsideAnyRepositoryAScriptIsCheckedAndADeclarationsFileNamed() async throws {
         let root = try Self.package(

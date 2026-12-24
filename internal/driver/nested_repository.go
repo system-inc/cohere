@@ -21,13 +21,13 @@ import (
 )
 
 /*
- * Nested repositories: a library checked out inside a project, such as libraries/structure in ahra
- * and libraries/structure/libraries/nexus inside it.
+ * Nested repositories: a library checked out inside a project, such as a submodule under
+ * libraries/, and one checked out inside that.
  *
  * A run at the project's root checks, lints, fixes and formats its submodules as it does its own files
- * (Kirk, 2026-12-12, #s1jv8bs), since a project owns all the code in its submodules and brings it into the
+ * (#s1jv8bs), since a project owns all the code in its submodules and brings it into the
  * future. Each submodule's files are judged by its own Cohere.ts, or cohere's defaults when it keeps none
- * (Kirk, 2026-12-16, #r1wsj43, attachNestedConfigurations), never by the root's. Somebody else's code a
+ * (#r1wsj43, attachNestedConfigurations), never by the root's. Somebody else's code a
  * repository pins is the one honest ignore: an ordinary ThirdParty entry in the root's ignorePatterns, and
  * then it is neither read nor written, since a parent's ignore wins.
  *
@@ -37,8 +37,7 @@ import (
  * library (#wzmrf71). `--no-fix` writes nothing anywhere, and reports each nested file a writing run
  * would rewrite.
  *
- * Before this, from Oct 3, a run at the root never wrote into a library and only reported its drift, so
- * every library needed a run of its own; phi_api met that over libraries/base on Dec 12.
+ * A run at the root that only reported a library's drift would leave every library needing a run of its own.
  */
 
 // writeRepositoryRoot is the repository a run started at start may write: the nearest directory at or

@@ -3,7 +3,6 @@
 |                        |                                                                                                                  |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes, at `error`.** Zero findings today; it guards four shapes that run without throwing and quietly do nothing |
-| Findings               | **ahra 0** (measured 2026-10-03; research count 0 for each shape)                                                |
 | Measured precision     | no findings to read                                                                                              |
 | Plugin                 | cohere-native, `nexus`                                                                                           |
 | Auto-fixable           | no                                                                                                               |
@@ -26,8 +25,8 @@ fields of its own), a project class named `Map` and an intersection are left alo
 
 ## Where it came from
 
-The JavaScript catalog pass of the new-rules sweep (`#tevhg3f`, items 9 and 10), built in `#j03vwm6`. The
-probes counted zero of every shape in ahra and Structure; the fixtures are synthetic.
+The JavaScript catalog pass of the new-rules sweep (`#tevhg3f`, items 9 and 10), built in `#j03vwm6`. It is
+a guard: a probe found none of these shapes in our own code, and the fixtures are synthetic.
 
 ## Existing rules checked
 
@@ -45,9 +44,9 @@ probes counted zero of every shape in ahra and Structure; the fixtures are synth
 
 - **`indexOf(...) > 0`** (sonarjs `index-of-compare-to-positive-number`), listed in the task. Not exact:
   `> 0` also means "found, and not at the start". `fontSize.indexOf(fontSizeType) > 0` in scriptaculous
-  (`~/Projects/yougetsignal/.../effects.js:430`) requires a number before the unit, and TypeScript's own
+  requires a number before the unit, and TypeScript's own
   `tools/scripts/gen/generatedFile.test.mts:75` asserts `calls.indexOf("build") > 0`, that build ran and was
-  not first. No type tells the two intents apart. ahra has no site either way.
+  not first. No type tells the two intents apart.
 - `in` with a wide `string`, a number or a symbol on the left (`index in sparse` finds holes; a wide string
   may hold an index), a wide `string` or `symbol` key in brackets (it may name `size` or `Symbol.iterator`),
   `items?.length` (may be `undefined`), `ArrayLike` and plain `{ length: number }` objects (their length is
@@ -64,4 +63,4 @@ probes counted zero of every shape in ahra and Structure; the fixtures are synth
   `Object` resolution, and the collection argument. A check that the size access is typed `number` alone was
   written, found unreachable by its surviving mutant (the receiver test already refuses `items?.length` on a
   list that may be `undefined`), and removed.
-- The built binary reports the four planted shapes on a scratch project with ahra's compiler options.
+- The built binary reports the four planted shapes on a scratch project.

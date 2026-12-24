@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **395**              |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Disallow member access on a value with type `any`
 
 ## Why this recommendation
 
-5 of 6 sampled sites are `.from`/`.toString` on the `Buffer: any` global injected by @cloudflare/workers-types, so the count measures a broken ambient type, not unsafe code.
+Most sampled sites are `.from`/`.toString` on the `Buffer: any` global injected by @cloudflare/workers-types, so the count measures a broken ambient type, not unsafe code.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Yes** to **Maybe**. The first pass classified rules by
@@ -23,24 +22,17 @@ Disallow member access on a value with type `any`
 
 ## What fixing looks like
 
-Not auto-fixable, and site-by-site is the wrong place to start. Measured on ahra, 2026-09-08:
-**188 of 507 sites are `Buffer`**, and they are not unsafe code at all. `@cloudflare/workers-types`
+Not auto-fixable, and site-by-site is the wrong place to start. On a large project **more than a
+third of the sites were `Buffer`**, and they are not unsafe code at all. `@cloudflare/workers-types`
 ships `declare const Buffer: any` (index.d.ts:486), and the base TypeScript configuration lists it
 after `node` in `types`, so the `any` wins over the real declaration from `@types/node`. A two-line
 file calling `Buffer.from(...).toString('hex')` produces nine findings.
 
-Removing `@cloudflare/workers-types` from the `types` array was measured on the same tree:
-
-    no-unsafe-member-access    507 -> 264
-    no-unsafe-assignment       435 -> 331
-    no-unsafe-call             257 ->  42
-    no-unsafe-argument         141 ->  86
-    total                    1,340 -> 723
-    type diagnostics            15 ->  20
-
-617 findings for one config line. The five new type errors are real bugs the `any` was hiding
-(`Uint8Array` passed where `Buffer` is required, in ThingsApi and the see/look route), which is the
-rule doing its job one level up.
+Removing `@cloudflare/workers-types` from the `types` array on the same tree cut the findings of the
+four unsafe rules nearly in half for one config line: `no-unsafe-call` by five in six,
+`no-unsafe-member-access` by half, `no-unsafe-argument` by four in ten and `no-unsafe-assignment` by
+a quarter. The few new type errors it brought are real bugs the `any` was hiding (`Uint8Array`
+passed where `Buffer` is required), which is the rule doing its job one level up.
 
 The general lesson, and the reason this section exists: _*on any of the four unsafe-* rules, count
 by the type that is `any` before touching a single call site._* A broken ambient declaration

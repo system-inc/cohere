@@ -21,7 +21,7 @@ import (
 // never names the second is still caught, at the deadline.
 // waiterBound only keeps a waiter that never names its holder from hanging the test: each wait ends at the event it
 // watches for, a run joining the line or the third naming the second, so a fast machine never reaches it. It is long
-// because a minute was outrun on Kirk's Mac under a full gate's load (#den6hfe, Nov 19), and the second run holds its
+// because a minute was outrun on a Mac under a full gate's load (#den6hfe), and the second run holds its
 // token until the test lets it go, so the third names it however long its looks take.
 const waiterBound = 10 * time.Minute
 

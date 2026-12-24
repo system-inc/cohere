@@ -343,12 +343,12 @@ func TestImmutabilityStaysSilent(test *testing.T) {
 			//
 			// Added for a surviving mutant: forcing the ownership test always-true left every fixture
 			// green, because nothing in the imported set declares a variable inside a callback and writes
-			// it from a deeper one. It was 30 findings on Kirk's tree.
+			// it from a deeper one. It was dozens of findings on one of our repositories.
 			// A ref reached by name rather than by type, which is the half of the ref exemption a
 			// fixture can actually see. `rule_testing`'s tsconfig sets `types: []` and resolves no
 			// `node_modules`, so `@types/react` never resolves here and the checker half of that
 			// exemption is unreachable through this harness at all; it is pinned by the dry run instead,
-			// where it removed 211 findings. Measured clean under React against
+			// where it removed hundreds of findings. Measured clean under React against
 			// `f_non_ref_name_current_write`, which is the same shape with a name the ref regex rejects.
 			name: "s_ref_by_name_is_exempt",
 			source: `function Component(props) {

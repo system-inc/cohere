@@ -197,7 +197,7 @@ func reportUnknownRuleReferences(sourceFile *ast.SourceFile, directives *suppres
 // orderings of one identical set, so two runs could not be diffed and a walk-order change read as a
 // regression nobody caused (#zevtfkq). It was left unsorted once on the grounds that sorting costs
 // something on a path over 3,481 files. That cost was never measured and is not what this pays:
-// this sorts findings, not files, and the whole ahra tree returned 52 on 2026-10-01.
+// this sorts findings, not files, and even a large project returns few of them.
 //
 // File then position is the order ESLint and tsc print, so a reader comparing the linters reads the
 // same sequence in both. Rule name, message id and description only break ties at one range, and
@@ -286,8 +286,8 @@ func namesOnlyUnrunRules(directive *suppression.Directive, ranRule map[string]bo
 //
 // Such a directive silences nothing whether or not cohere ports the rules, because a rule that is off
 // cannot report, so it is dead rather than waiting on a port. The excuse is for a rule the config
-// would run if this binary had it. ESLint flagged 13 `no-await-in-loop` directives in ahra as unused
-// and was right, while cohere excused them as unported (#ezhwsbc). One named rule the config would run
+// would run if this binary had it. ESLint flagged `no-await-in-loop` directives in ahra as unused and
+// was right, while cohere excused them as unported (#ezhwsbc). One named rule the config would run
 // keeps the excuse, because the directive may be load-bearing for that one.
 //
 // Looked up by the name the directive wrote, which is the name the config is keyed by.

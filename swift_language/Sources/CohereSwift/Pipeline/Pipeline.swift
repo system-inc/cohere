@@ -1378,7 +1378,10 @@ public struct Pipeline {
             filesOurs: fileSet.owned.count,
             filesInScope: scope.files.count,
             scopeDescription: scope.description,
-            /* A local package's targets are named `<package>/<target>`, so a reader can tell Presence's own targets from VRMKit's. */
+            /*
+             A local package's targets are named `<package>/<target>`, so a reader can tell the root's own targets from
+             a local package's.
+             */
             targets: package.allPackages.flatMap { member in
                 member.targets.map { target in
                     let name = member.root == package.root ? target.name : "\(member.name)/\(target.name)"

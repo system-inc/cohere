@@ -250,15 +250,15 @@ func isDeclaringName(identifier *ast.Node) bool {
 	// for `b`, so the source name `a` fell through and was walked as an ordinary reference.
 	//
 	// That is invisible until a module cycle makes the checker resolve it back into this file, and
-	// then it is a false positive with no obvious cause. Measured on the ahra tree:
+	// then it is a false positive with no obvious cause, as in these two files:
 	//
-	//	useRouter.ts:11   import { useRouter as useNextRouter } from '.../router/Navigation'
-	//	Navigation.ts:31  export { useRouter } from '.../router/hooks/useRouter'
-	//	useRouter.ts:16   export function useRouter() { ... }
+	//	useCart.ts   import { useCart as useBaseCart } from './Cart'
+	//	Cart.ts      export { useCart } from './useCart'
+	//	useCart.ts   export function useCart() { ... }
 	//
-	// The re-export sends the symbol straight back, so `useRouter` at line 11 resolved to the
-	// function declared at line 16 and `no-use-before-define` reported a temporal-dead-zone error
-	// on an import binding, which is hoisted and cannot have one. ESLint reports zero on that file
+	// The re-export sends the symbol straight back, so the imported `useCart` resolved to the
+	// function declared below it and `no-use-before-define` reported a temporal-dead-zone error on
+	// an import binding, which is hoisted and cannot have one. ESLint reports zero on that file
 	// because eslint-scope never creates a reference for either half of an import specifier.
 	//
 	// No imported fixture can see this: it needs a real module graph with a cycle, and upstream's

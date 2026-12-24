@@ -8,7 +8,7 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // nothing in common.
 //
 // No decoder: the rule takes no options. A name ending in At is a moment in every project, and an option naming exempt
-// names would be an allowance Kirk's rule leaves none of (#0ady0hp).
+// names would be an allowance, and the rule leaves none (#0ady0hp).
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyNoDurationAtName})
 }

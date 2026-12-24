@@ -55,9 +55,9 @@
 //     result, a call, an array, an object. Retires with #qgzpt6a's function-expression effects.
 //
 // Measured on www's own files and Structure in ahra against upstream 1.0.0's unwrap of every compiled memo:
-// without the paths, ten sites read Identical where upstream's memoization changes; with them, none do, and 19 of
-// the 284 sites where the port and upstream both say Identical read Undecided instead. The score test beside the
-// corpus (unwrap_memoization_test.go in conformance/score) pins the corpus's agreement.
+// without the paths, some sites read Identical where upstream's memoization changes; with them, none do, and about
+// one in fifteen of the sites where the port and upstream both say Identical read Undecided instead. The score test
+// beside the corpus (unwrap_memoization_test.go in conformance/score) pins the corpus's agreement.
 //
 // Only Identical is a safe unwrap for a fixer to make. SameChecks keeps every cache check, and what it changes is
 // code the memo alone kept alive, but the port can't yet tell it from Identical reliably, so a fixer reports it

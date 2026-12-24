@@ -38,13 +38,13 @@ var concurrencyNoLostUpdatePrelude = strings.Join([]string{
 	"interface Entry { retries: number; position: number; status: string }",
 	"declare const entries: Entry[];",
 	"let count = 0;",
-	"let blockoutBottomRow = 0;",
+	"let lowestShelf = 0;",
 	"let tokenCache: { token: string; expiresAt: number } | undefined;",
 	"const state = {",
 	"    count: 0, total: 0, other: 0, lastRunAt: 0, items: [] as number[],",
 	"    cache: undefined as number[] | undefined, byKey: {} as Record<string, number>,",
 	"};",
-	"interface Account { oauth2: { token: string; ads: string } }",
+	"interface Account { card: { token: string; branch: string } }",
 	"declare function getAccount(key: string): Account;",
 	"declare function updateAccount(key: string, patch: unknown): void;",
 	"declare function updateProfile(key: string, patch: unknown): void;",
@@ -58,78 +58,64 @@ var concurrencyNoLostUpdatePrelude = strings.Join([]string{
 	"",
 }, "\n")
 
-// concurrencyNoLostUpdatePhiSocialTerminal is `withPhiStdoutFilter` from
-// `modules/phi/social/PhiSocialTerminal.ts:430` at `HEAD` on 2026-10-01, verbatim apart from the
-// declarations its imports supply. `ArtTerminal.ts` carries the same function. It reported three times
-// before the save-and-restore condition, once per restored handler, and must stay silent.
-var concurrencyNoLostUpdatePhiSocialTerminal = strings.Join([]string{
-	"declare const console: { log(...values: unknown[]): void; info(...values: unknown[]): void };",
+// concurrencyNoLostUpdatePrinterFilter sends everything a shop's receipt printer prints through a filter
+// while a callback runs, and must stay silent. Three handlers are saved, replaced and put back in `finally`.
+// The third is saved bound (`write.bind(...)`), so what is put back is derived from the saved value rather
+// than identical to it, and only the replacement between makes it a restore. The buffer the handlers share
+// is written by the nested function and read and emptied after the await, where nothing it held goes back.
+var concurrencyNoLostUpdatePrinterFilter = strings.Join([]string{
+	"declare const printer: { log(...values: unknown[]): void; info(...values: unknown[]): void };",
 	"declare const process: { stdout: { write(chunk: string | Uint8Array): boolean } };",
-	"declare function stringifyArgument(value: unknown): string;",
-	"declare function bytesToUtf8(bytes: Uint8Array): string;",
-	"type PhiStdoutFilterHandlerInterface = (line: string) => string | undefined;",
-	"export async function withPhiStdoutFilter<T>(",
-	"    handler: PhiStdoutFilterHandlerInterface,",
-	"    callback: () => Promise<T>,",
-	"): Promise<T> {",
-	"    const originalLog = console.log;",
-	"    const originalInfo = console.info;",
-	"    const originalStdoutWrite = process.stdout.write.bind(process.stdout);",
+	"declare function textOf(value: unknown): string;",
+	"declare function decode(bytes: Uint8Array): string;",
+	"type LineFilter = (line: string) => string | undefined;",
+	"export async function withFilteredReceipt<T>(filter: LineFilter, print: () => Promise<T>): Promise<T> {",
+	"    const savedLog = printer.log;",
+	"    const savedInfo = printer.info;",
+	"    const savedWrite = process.stdout.write.bind(process.stdout);",
+	"    let pending = '';",
 	"",
-	"    let buffer = '';",
-	"",
-	"    function emit(text: string): void {",
-	"        if(text.length > 0 && !text.includes('\\n')) {",
-	"            const rewritten = handler(text);",
-	"            if(rewritten === undefined) {",
-	"                originalStdoutWrite(text);",
+	"    function pass(text: string): void {",
+	"        pending += text;",
+	"        let lineEnd = pending.indexOf('\\n');",
+	"        while(lineEnd !== -1) {",
+	"            const line = pending.slice(0, lineEnd);",
+	"            pending = pending.slice(lineEnd + 1);",
+	"            const filtered = filter(line);",
+	"            if(filtered === undefined) {",
+	"                savedWrite(line + '\\n');",
 	"            }",
-	"            else if(rewritten.length > 0) {",
-	"                originalStdoutWrite(rewritten);",
+	"            else if(filtered.length > 0) {",
+	"                savedWrite(filtered + '\\n');",
 	"            }",
-	"            return;",
-	"        }",
-	"        buffer += text;",
-	"        let newlineIndex = buffer.indexOf('\\n');",
-	"        while(newlineIndex !== -1) {",
-	"            const rawLine = buffer.slice(0, newlineIndex);",
-	"            buffer = buffer.slice(newlineIndex + 1);",
-	"            const rewritten = handler(rawLine);",
-	"            if(rewritten === undefined) {",
-	"                originalStdoutWrite(rawLine + '\\n');",
-	"            }",
-	"            else if(rewritten.length > 0) {",
-	"                originalStdoutWrite(rewritten + '\\n');",
-	"            }",
-	"            newlineIndex = buffer.indexOf('\\n');",
+	"            lineEnd = pending.indexOf('\\n');",
 	"        }",
 	"    }",
 	"",
-	"    console.log = function filteredLog(...arguments_: unknown[]) {",
-	"        emit(arguments_.map(stringifyArgument).join(' ') + '\\n');",
+	"    printer.log = function filteredLog(...values: unknown[]) {",
+	"        pass(values.map(textOf).join(' ') + '\\n');",
 	"    };",
-	"    console.info = function filteredInfo(...arguments_: unknown[]) {",
-	"        emit(arguments_.map(stringifyArgument).join(' ') + '\\n');",
+	"    printer.info = function filteredInfo(...values: unknown[]) {",
+	"        pass(values.map(textOf).join(' ') + '\\n');",
 	"    };",
 	"    process.stdout.write = function filteredWrite(chunk: string | Uint8Array) {",
-	"        const text = typeof chunk === 'string' ? chunk : bytesToUtf8(chunk);",
-	"        emit(text);",
+	"        pass(typeof chunk === 'string' ? chunk : decode(chunk));",
 	"        return true;",
 	"    } as typeof process.stdout.write;",
 	"",
 	"    try {",
-	"        return await callback();",
+	"        return await print();",
 	"    }",
 	"    finally {",
-	"        if(buffer.length > 0) {",
-	"            const rewritten = handler(buffer);",
-	"            if(rewritten === undefined) originalStdoutWrite(buffer);",
-	"            else if(rewritten.length > 0) originalStdoutWrite(rewritten + '\\n');",
-	"            buffer = '';",
+	"        if(pending.length > 0) {",
+	"            const filtered = filter(pending);",
+	"            if(filtered === undefined) savedWrite(pending);",
+	"            else if(filtered.length > 0) savedWrite(filtered + '\\n');",
+	"            pending = '';",
 	"        }",
-	"        console.log = originalLog;",
-	"        console.info = originalInfo;",
-	"        process.stdout.write = originalStdoutWrite;",
+	"        printer.log = savedLog;",
+	"        printer.info = savedInfo;",
+	"        process.stdout.write = savedWrite;",
 	"    }",
 	"}",
 	"",
@@ -140,8 +126,8 @@ func concurrencyNoLostUpdateSource(lines ...string) string {
 }
 
 // Each case is a whole file after the prelude and the number of findings it must produce. The
-// reporting half is Kirk's four shapes from the ruling, then the paths that reach them; the silent
-// half starts with the shapes upstream `require-atomic-updates` reported on ahra (39 findings, none a
+// reporting half is the four shapes the rule was written for, then the paths that reach them; the silent
+// half starts with the shapes upstream `require-atomic-updates` reported on ahra (none a
 // read-modify-write), reduced, then the near misses the conditions exist to separate.
 func TestConcurrencyNoLostUpdate(test *testing.T) {
 	test.Parallel()
@@ -248,9 +234,9 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 			"export async function f() { state.count = table[state.count] + (await next()); }"), 1},
 
 		// Silent: the shapes upstream reported on ahra.
-		{"a timestamp after an await (PhiSocialGenerator, ArtGenerator)", concurrencyNoLostUpdateSource(
+		{"a timestamp after an await", concurrencyNoLostUpdateSource(
 			"export async function f() { const items = await load(); use(items); state.lastRunAt = Date.now(); }"), 0},
-		{"restoring a saved handler in finally (ArtTerminal, PhiSocialTerminal)", concurrencyNoLostUpdateSource(
+		{"restoring a saved handler in finally", concurrencyNoLostUpdateSource(
 			"export async function f() {",
 			"    const originalLog = console.log;",
 			"    const originalInfo = console.info;",
@@ -260,8 +246,8 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 			"    finally { console.log = originalLog; console.info = originalInfo; }",
 			"}"), 0},
 		{
-			"PhiSocialTerminal.ts:430, a bound original restored in finally, verbatim",
-			concurrencyNoLostUpdatePhiSocialTerminal,
+			"a bound original restored in finally, in a whole function",
+			concurrencyNoLostUpdatePrinterFilter,
 			0,
 		},
 		{"the same restore with the replacement removed is an update", concurrencyNoLostUpdateSource(
@@ -277,19 +263,19 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		{"a replacement before the suspension makes the write a restore", concurrencyNoLostUpdateSource(
 			"export async function f() { const old = state.count; state.count = 0; await save(); state.count = old + 1; }",
 		), 0},
-		{"a callback's own parameter object in Promise.all (SomfyShadeController)", concurrencyNoLostUpdateSource(
+		{"a callback's own parameter object in Promise.all", concurrencyNoLostUpdateSource(
 			"export async function f() {",
 			"    await Promise.all(entries.map(async (entry) => {",
 			"        entry.position = await getPosition();",
 			"        if (entry.position > 0) { entry.status = 'done'; }",
 			"    }));",
 			"}"), 0},
-		{"a constant (RainbowMatrix)", concurrencyNoLostUpdateSource(
-			"export async function f() { if (blockoutBottomRow > 0) { await save(); blockoutBottomRow = -1; } }"), 0},
-		{"a cache replaced wholesale (GoogleClient, ApnsApi)", concurrencyNoLostUpdateSource(
+		{"a constant", concurrencyNoLostUpdateSource(
+			"export async function f() { if (lowestShelf > 0) { await save(); lowestShelf = -1; } }"), 0},
+		{"a cache replaced wholesale", concurrencyNoLostUpdateSource(
 			"export async function f() { if (!tokenCache) { tokenCache = { token: await sign(), expiresAt: Date.now() }; } return tokenCache; }",
 		), 0},
-		{"a parameter's fields from a response (SpotifyApi)", concurrencyNoLostUpdateSource(
+		{"a parameter's fields from a response", concurrencyNoLostUpdateSource(
 			"export async function f(credentials: { accessToken: string; expiresAt: number }) {",
 			"    const data = await sign();",
 			"    credentials.accessToken = data;",
@@ -341,7 +327,7 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		{"a const of a different property", concurrencyNoLostUpdateSource(
 			"export async function f() { const old = state.other; await save(); state.count = old + 1; }"), 0},
 		{
-			"an awaited call's result is the callee's answer (SpotifyApi, QuickBooksClient)",
+			"an awaited call's result is the callee's answer",
 			concurrencyNoLostUpdateSource(
 				"declare function exchange(request: { body: { refresh: number } }): Promise<{ json(): Promise<{ next: number }> }>;",
 				"export async function f() {",
@@ -398,11 +384,11 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		), 0},
 
 		// Writes through a store's write call (storeAccessOf). Reporting.
-		{"a store write built from a read before the await (RedditClient)", concurrencyNoLostUpdateSource(
+		{"a store write built from a read before the await", concurrencyNoLostUpdateSource(
 			"export async function f(accountKey: string) {",
 			"    const account = getAccount(accountKey);",
 			"    const token = await sign();",
-			"    updateAccount(accountKey, { oauth2: { ...account.oauth2, token } });",
+			"    updateAccount(accountKey, { card: { ...account.card, token } });",
 			"}"), 1},
 		{"a store read inside the written value, before its await", concurrencyNoLostUpdateSource(
 			"export async function f() { saveSettings({ ...loadSettings(), theme: await sign() }); }"), 1},
@@ -430,11 +416,11 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		), 1},
 
 		// Writes through a store's write call. Silent.
-		{"the Reddit fix: read the account again after the await", concurrencyNoLostUpdateSource(
+		{"the fix: read the account again after the await", concurrencyNoLostUpdateSource(
 			"export async function f(accountKey: string) {",
 			"    const token = await sign();",
 			"    const account = getAccount(accountKey);",
-			"    updateAccount(accountKey, { oauth2: { ...account.oauth2, token } });",
+			"    updateAccount(accountKey, { card: { ...account.card, token } });",
 			"}"), 0},
 		{"a different key is a different entry", concurrencyNoLostUpdateSource(
 			"export async function f() { const account = getAccount(key); await save(); updateAccount('other', { ...account }); }",
@@ -445,7 +431,7 @@ func TestConcurrencyNoLostUpdate(test *testing.T) {
 		{"a verbatim write back is a restore", concurrencyNoLostUpdateSource(
 			"export async function f() {",
 			"    const saved = getAccount(key);",
-			"    updateAccount(key, { oauth2: { token: '', ads: '' } });",
+			"    updateAccount(key, { card: { token: '', branch: '' } });",
 			"    try { await run(); }",
 			"    finally { updateAccount(key, saved); }",
 			"}"), 0},

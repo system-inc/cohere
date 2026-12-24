@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **Yes**       |
-| Violations in ahra     | none          |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | no            |
 | Needs type information | no            |
@@ -14,7 +13,7 @@ Disallow confusing multiline expressions
 
 ## Why this recommendation
 
-Not a formatting preference: it catches ASI hazards that Prettier's output cannot express, the tree is already clean at 0 violations, and eslint-config-prettier does not disable it.
+Not a formatting preference: it catches ASI hazards that Prettier's output cannot express, our own trees are already clean, and eslint-config-prettier does not disable it.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong No** to **Yes**. The first pass classified rules by

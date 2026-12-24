@@ -15,11 +15,10 @@
 // said the scan happened once.
 //
 // Measured here: a full load of this repository's `theme.css` graph is 0.68ms warm, 9 stylesheets
-// resolving 744 theme entries and 37 `@utility` blocks. Per-file across 1,862 files that is 1.27
-// seconds of pure waste, and the shape of the failure is that every test still passes. So
-// `BuildCount` exists on the loaded value and
-// `internal/rules/tailwind` asserts it, because a counter is the only form of the build-once claim
-// that cannot decay into a lie without something turning red.
+// resolving every theme entry and `@utility` block. Per-file across 1,862 files that is 1.27 seconds of
+// pure waste, and the shape of the failure is that every test still passes. So `BuildCount` exists on the
+// loaded value and `internal/rules/tailwind` asserts it, because a counter is the only form of the
+// build-once claim that cannot decay into a lie without something turning red.
 //
 // # Immutable after build
 //
@@ -96,11 +95,11 @@ var _ DesignSystem = (*LoadedDesignSystem)(nil)
 // `KnownRoots` in collapse_table.go, and the reason is that the generated table was not describing
 // Tailwind.
 //
-// Measured: `KnownStatics` held 895 names against the 890 the framework registers, and the 27 it
-// carried beyond them are ahra's own `@utility` blocks. `markdown-content`, `prose`,
-// `scrollbar-hide`, the `slide-in-from-*` family, `fade-in` and `zoom-in`. `fade-in` and `zoom-in`
-// are declared by ahra and not by www-connected-app, so a table under a "Source: Tailwind 4.3.3"
-// header was telling every other repository that two of ahra's animations were framework utilities.
+// Measured: `KnownStatics` held names beyond the ones the framework registers, and they are ahra's own
+// `@utility` blocks. `markdown-content`, `prose`, `scrollbar-hide`, the `slide-in-from-*` family,
+// `fade-in` and `zoom-in`. `fade-in` and `zoom-in` are declared by ahra and not by www-connected-app,
+// so a table under a "Source: Tailwind 4.3.3" header was telling every other repository that two of
+// ahra's animations were framework utilities.
 //
 // The repository's own blocks are answered before HasUtility's switch, from `system.utilityRoots`, so
 // nothing is lost by dropping them here: a repository that declares `prose` still gets it, and one that

@@ -448,7 +448,7 @@ const constantCasingGraphQlClientFactory = "export type BaseGraphQlExecutorType 
 // Whether a constant holds a function is read from its type through the checker, so the factory that
 // made it can live in any module and carry any name. The two real sites are ConnectedGraphQl.ts:14
 // and PhiGraphQl.ts:57 in ahra, each holding the client `createGraphQlClient` returns and each called
-// by name across 16 files. The rule as it stood could not follow the import, so it told both to
+// by name across many files. The rule as it stood could not follow the import, so it told both to
 // become PascalCase and both carried a suppression saying so.
 func TestConsistencyRequireConstantCasingReadsTheRealSitesThroughTheirType(test *testing.T) {
 	test.Parallel()
@@ -667,8 +667,7 @@ func TestConsistencyRequireConstantCasingReadsWhatACallHandsBackThroughItsType(t
 			nil,
 		},
 
-		// A component is a function JSX needs capitalized: the compound and memo shapes from
-		// Structure's Dialog.tsx and TableVirtualizedRow.tsx.
+		// A component is a function JSX needs capitalized: a compound component and a memo one.
 		{
 			"a compound component",
 			"import type { ReactElement } from './react';\n" +

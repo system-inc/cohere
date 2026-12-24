@@ -15,8 +15,8 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// steward global-update install|uninstall: a launchd agent on Kirk's Mac that keeps the npm global cohere he chose on
-// the newest release. install finds the global install his `~/.local/bin/cohere` leads to, builds
+// steward global-update install|uninstall: a launchd agent that keeps a Mac's npm global cohere on the newest release.
+// install finds the global install `~/.local/bin/cohere` leads to, builds
 // command/cohere-global-update into `~/Library/Application Support/cohere`, outside the package it updates so a broken
 // release can't break its updater, writes the agent's plist into `~/Library/LaunchAgents` and loads it, every 10
 // minutes running one update tick of that install's prefix. Installing again builds and loads the same agent afresh.
@@ -32,8 +32,8 @@ const (
 	globalUpdateProgram = "cohere-global-update"
 )
 
-// globalUpdateLink is the path below home whose links lead to the global install Kirk chose, and globalUpdatePackage
-// the npm global install's launcher below its prefix, which the link must end at.
+// globalUpdateLink is the path below home whose links lead to the global install a person chose, and
+// globalUpdatePackage the npm global install's launcher below its prefix, which the link must end at.
 const globalUpdateLink = ".local/bin/cohere"
 
 var globalUpdatePackage = filepath.Join("lib", "node_modules", "@system-inc", "cohere", "bin", "cohere")

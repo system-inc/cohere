@@ -42,7 +42,7 @@ type Filled struct {
 
 	// IsNexus is whether the interface is nexus's own: every declaration of it sits in a file of nexus's, one the
 	// program imports by nexus's alias (isNexusFile). An interface of the same shape of name declared anywhere else
-	// is some other family's adapter interface, MindRuntimeAdapterInterface or FinanceAdapterInterface, and no
+	// is some other family's adapter interface, ImageStoreAdapterInterface or PaymentAdapterInterface, and no
 	// capability of nexus.
 	IsNexus bool
 

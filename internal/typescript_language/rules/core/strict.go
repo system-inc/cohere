@@ -154,10 +154,10 @@ func messageStrictWrapFor(description string) rule.Message {
 // redundant, delete it. Every other mode, and the whole nesting apparatus below, applies only to a
 // script.
 //
-// That matters more here than upstream, because this tree is essentially all modules: measured,
-// 2,917 of 2,919 TypeScript files carry a top-level import or export, and the two that do not are
-// still compiled as modules. So the mode option is nearly inert in practice and the rule is, in
-// effect, a guard against somebody pasting a directive into a module.
+// That matters more here than upstream, because a modern project is essentially all modules: measured,
+// nearly every TypeScript file carries a top-level import or export, and the few that do not are still
+// compiled as modules. So the mode option is nearly inert in practice and the rule is, in effect, a
+// guard against somebody pasting a directive into a module.
 //
 // The script arms are ported in full anyway. They are not dead code -- a `.js` or `.cjs` file reaches
 // them -- and reproducing only the arm this tree exercises would be a port of the configuration rather

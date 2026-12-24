@@ -29,25 +29,25 @@ func correctnessNoIdenticalBranchesMessage() rule.Message {
 // CorrectnessNoIdenticalBranches reports a conditional whose every branch is the same code, so the
 // condition is silently ignored.
 //
-//	invalid: { name: 'model_mode', value: highQuality ? 'pro' : 'pro' }
+//	invalid: { name: 'service', value: isExpress ? 'air' : 'air' }
 //	invalid: if (ready) { start(); } else { start(); }
 //	invalid: if (a) { start(); } else if (b) { start(); } else { start(); }
 //	invalid: if (a) { stop(); } else if (b) { start(); } else { start(); }   (b is ignored)
-//	valid:   { name: 'model_mode', value: highQuality ? 'pro' : 'std' }
+//	valid:   { name: 'service', value: isExpress ? 'air' : 'ground' }
 //	valid:   if (a) { start(); } else if (b) { start(); } else { stop(); }
 //	valid:   if (a) { start(); } else if (b) { start(); }
 //	valid:   typeof value === 'string' ? format(value) : format(value)   (the branches pick overloads)
 //
 // # Where it came from
 //
-// `modules/kling/KlingApi.ts:156` and `:187` in ahra, `highQuality ? 'pro' : 'pro'`: a quality flag
-// that silently did nothing in two request builders. Found by both research passes of the new-rules
-// sweep (`#tevhg3f`), built as task `#052jffy`.
+// `isExpress ? 'air' : 'air'`: a flag that silently did nothing in either of the request builders it
+// was handed to. Found by both research passes of the new-rules sweep (`#tevhg3f`), built as task
+// `#052jffy`.
 //
 // # Equality is structural
 //
 // Two branches are the same when they are the same tree written with the same tokens: whitespace,
-// line breaks and comments do not count, and nothing else is forgiven. `'pro'` and `"pro"` are
+// line breaks and comments do not count, and nothing else is forgiven. `'air'` and `"air"` are
 // different tokens and stay different, `[]` and `[ ]` are the same. Literals, identifiers and
 // template text are compared exactly as written, so a regular expression, a string or JSX text that
 // happens to contain `/* */` or doubled spaces is never collapsed by the comment and whitespace
@@ -107,13 +107,13 @@ func correctnessNoIdenticalBranchesMessage() rule.Message {
 //     since one may end in `break` and fall nowhere while the other falls through into the next
 //     case, and the default case is usually the one written without the `break`, so a
 //     token-equality check would miss the common shape and a normalized one is a semantic
-//     judgment about fallthrough rather than a structural one. Measured on the three trees as
-//     zero candidates; see the document beside this file.
+//     judgment about fallthrough rather than a structural one. Measured on three projects as no
+//     candidates; see the document beside this file.
 //
 // # No fix
 //
-// Which branch was meant is the author's call: the KlingApi site needed `'std'` on one side, and
-// deleting the conditional would have kept the bug.
+// Which branch was meant is the author's call: `isExpress ? 'air' : 'air'` needed another value on
+// one side, and deleting the conditional would have kept the bug.
 var CorrectnessNoIdenticalBranches = rule.Rule[rule.NoOptions]{
 	Name:             "nexus/correctness-no-identical-branches",
 	NeedsTypeChecker: true,

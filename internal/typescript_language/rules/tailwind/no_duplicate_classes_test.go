@@ -37,8 +37,8 @@ func TestNoDuplicateClassesReportsRepeats(test *testing.T) {
 			wantIds:  []string{"duplicateClass"},
 		},
 		{
-			// The surface an attribute-only rule cannot see. On the real tree these hold 2,067
-			// literals.
+			// The surface an attribute-only rule cannot see. On a large project these hold
+			// thousands of literals.
 			name:     "callee argument",
 			fileName: "Component.tsx",
 			source:   `const merged = cn('px-4 py-2 px-4');`,
@@ -51,7 +51,7 @@ func TestNoDuplicateClassesReportsRepeats(test *testing.T) {
 			wantIds:  []string{"duplicateClass", "duplicateClass"},
 		},
 		{
-			// The third surface, 125 literals on the real tree.
+			// The third surface, over a hundred literals on a large project.
 			name:     "variable by name",
 			fileName: "Styles.ts",
 			source:   `const className = 'rounded-md rounded-md';`,
@@ -275,8 +275,7 @@ func TestTemplateHoleIsReportedButNotFixed(test *testing.T) {
 //
 // The tempting shape for this rule is to listen to JSX attributes and stop, which is what the
 // obvious reading of "class names live in className" produces. It measures correct on most of the
-// tree: attributes are 7,773 of the 9,965 class literals in the real corpus. It is also blind to
-// 2,192 of them.
+// tree: attributes are 78% of the class literals in the real corpus. It is also blind to the rest.
 //
 // So a deliberately narrowed reader runs against the same sources and is required to lose findings
 // that the real rule catches. A guard that has never returned a positive has not been shown to work.

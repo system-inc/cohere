@@ -10,7 +10,7 @@
 // That is our rule for all three languages, Go and TypeScript through this package and Swift through its
 // IgnoreRules (#jgk8ppa): the repository's rules alone, every `.gitignore` plus info/exclude, a worktree's in its
 // common directory, matched case sensitively, never the global excludes file or core.ignorecase. A verdict belongs
-// to the repository, never the machine, so one tree checks the same files on Kirk's Mac and on a Linux box. Where
+// to the repository, never the machine, so one tree checks the same files on a Mac and on a Linux box. Where
 // that differs from git on a case-insensitive Mac, it checks more, the safe side, and a tracked file is never
 // ignored. A new language reads the same rules.
 //

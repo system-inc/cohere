@@ -124,9 +124,8 @@ func TestConsistencyNoMultilineArrowFunctionReportsEachArrowOnce(test *testing.T
 }
 
 // The fix, as fix vectors. Every expected output below was produced by the installed TypeScript
-// original (`ConsistencyNoMultilineArrowFunctionRule.ts`, driven through ESLint's `verifyAndFix`
-// on 2026-10-01) and is byte-identical to it, except where a case says otherwise. The first four are
-// the real ahra sites the rule review named.
+// original (driven through ESLint's `verifyAndFix`) and is byte-identical to it, except where a
+// case says otherwise. The first four are real sites the rule review named.
 func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 	test.Parallel()
 

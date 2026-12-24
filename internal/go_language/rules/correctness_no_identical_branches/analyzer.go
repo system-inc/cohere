@@ -4,7 +4,7 @@
 // An if whose two branches are the same code, or a switch whose every clause is, chooses nothing: the code runs the
 // same way whatever the condition says. It is nearly always a copied branch that was never edited, and the reader
 // trusts a decision that is not being made. It is the Go twin of nexus/correctness-no-identical-branches, whose first
-// site was a quality flag in ahra that picked 'pro' either way, and of cohere-swift's port of it.
+// site was a flag that picked the same value either way, and of cohere-swift's port of it.
 //
 // # What it reports, and what it leaves alone, by decision
 //
@@ -30,7 +30,7 @@
 // # Same tokens can still be different code
 //
 // Two branches are the same when they are the same syntax tree, with comments and layout ignored and every literal
-// compared as written, so `"pro"` and a raw-string `pro` stay different. Go narrows no type through a condition, so
+// compared as written, so `"air"` and a raw-string `air` stay different. Go narrows no type through a condition, so
 // most of what made the TypeScript twin ask its type checker does not arise. What remains is a name that means one
 // thing in one branch and another in the other, and that is checked through the type information: every name must
 // denote the same object on both sides, or two objects each side declares in the same place. Three shapes hinge on it:

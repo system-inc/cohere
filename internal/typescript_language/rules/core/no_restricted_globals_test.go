@@ -497,13 +497,12 @@ func TestDecodeNoRestrictedGlobalsOptions(test *testing.T) {
 //
 // An intrinsic JSX tag is named by HTML, an attribute by the component, and a destructuring or
 // object-literal key by the object's type. None reads the global. They reported because the key's
-// symbol, when the object's type lives in a declaration file, is that file's property: `open:` in
-// Collapsible.tsx:43 destructures Radix's props, declared in its `.d.ts`, so the shadow check saw a
+// symbol, when the object's type lives in a declaration file, is that file's property. A component
+// destructured `open:` from a package's props, declared in its `.d.ts`, so the shadow check saw a
 // name not declared in source. `length`, declared in the standard library, reproduces it in one line.
 //
-// The firing rows are the controls: a component tag and a shorthand both read a binding, and
-// WisdomGateItems.ts:304 before #war4qsy read a bare `status`, which is `window.status` and rendered
-// empty every time.
+// The firing rows are the controls: a component tag and a shorthand both read a binding, and a bare
+// `status` with no variable of that name is `window.status`, which renders empty every time.
 func TestNoRestrictedGlobalsJudgesOnlyValueReferences(test *testing.T) {
 	test.Parallel()
 
@@ -567,10 +566,10 @@ func TestNoRestrictedGlobalsJudgesOnlyValueReferences(test *testing.T) {
 
 // TestNoRestrictedGlobalsSkipsAnotherModulesExportName pins the specifier half (#wajqfd1).
 //
-// `export { print as printGraphQlNode } from 'graphql'` in Base's GraphQlLibrary.ts:53 reported once
-// `print` joined the confusing-browser-globals list. The `print` there names graphql's export, not a
-// binding in this file, and it resolves to graphql's declaration file, so the shadow check saw a
-// name not declared in source. An import specifier's imported name is the same shape.
+// `export { print as printGraphQlNode } from 'graphql'` in Base reported once `print` joined the
+// confusing-browser-globals list. The `print` there names graphql's export, not a binding in this
+// file, and it resolves to graphql's declaration file, so the shadow check saw a name not declared
+// in source. An import specifier's imported name is the same shape.
 //
 // Every row was measured on ESLint 10 with @typescript-eslint/parser restricting `print`: the
 // export-from and import rows are clean, and the firing rows report at the `print` they name. A

@@ -114,8 +114,8 @@ var messageNoInvalidThisUnexpectedThis = rule.Message{
 // # Two decisions this rule does not make
 //
 // Silencing it would take an explicit `"no-invalid-this": "off"` in `Cohere.ts`, which is
-// a well-established shape there (fifteen keys are already `off`). That is Kirk's call, not a
-// porter's, and turning a rule on or off through a spelling difference rather than because someone
+// a well-established shape there (fifteen keys are already `off`). That is for a set or a
+// project to say, not a porter, and turning a rule on or off through a spelling difference rather than because someone
 // changed their mind is the worst way to make such a change -- it leaves no trace and reads as an
 // accident nobody authored.
 //

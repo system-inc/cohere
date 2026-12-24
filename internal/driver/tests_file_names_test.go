@@ -22,7 +22,7 @@ func testsFileFindings(findings []folderFinding) []string {
 	return files
 }
 
-// Every file directly in a `tests` folder is named in PascalCase, whatever its extension (Kirk, Dec 18): a fixture, a
+// Every file directly in a `tests` folder is named in PascalCase, whatever its extension: a fixture, a
 // golden and a page pass in PascalCase, and in any other casing each is reported at its own path, with its own
 // finding. The same lowercase names outside a `tests` folder, in a subfolder of one, which is named for its contents,
 // in a folder only holding the word, or ignored by .gitignore, are not judged, and neither is a name opening on a dot.

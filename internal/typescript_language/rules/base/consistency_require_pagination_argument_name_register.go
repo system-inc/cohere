@@ -7,9 +7,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // A file of its own rather than a line in a shared `register.go`, so two authors landing at once
 // touch nothing in common.
 //
-// Registered and left unenabled. `base` is api-phi-health's layer rather than ahra's, api-phi-health
-// carries no settings file of its own, and ahra's config names no `base/` rule. Where these
-// get turned on is Kirk's call rather than a porter's.
+// On at error in the sets that judge Base and the projects built on it,
+// cohere:system-inc/base-library and cohere:system-inc/base.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyRequirePaginationArgumentName})
 }

@@ -15,7 +15,7 @@ const (
 // origin to nearest: what the code runs on, every other package, then our own layers from the bottom up, then
 // the file's neighbours. A file is organized when its imports appear under these headings in this order.
 //
-// The order is Kirk's (#76rs2g8): a reader writing an import knows its heading from the line being typed, with
+// The order is by origin (#76rs2g8), so a reader writing an import knows its heading from the line being typed, with
 // nothing to count or classify. Base and Structure share the fourth place, since a tree is built on one or the other,
 // and each is rendered only when the program declares its alias. A program's other aliases get headings of their own
 // between Project and Local, which PathAliases.Headings places.
@@ -88,8 +88,8 @@ func CompareCaseFolded(first string, second string) int {
 // `@nexus/source/Zebra` sorts after `@nexus/source/apple` as `Zebra` sorts after `apple` in a list of names. The
 // organized rendering sorts a heading by it, and a fix that adds an import places it by it, so the two agree.
 //
-// The order inside a heading waits on Kirk's ruling (D5 on #76rs2g8). Byte order, the other candidate, is
-// strings.Compare here and nothing else.
+// Byte order, the other candidate, is strings.Compare here and nothing else, and the choice between them is still open
+// (D5 on #76rs2g8).
 func CompareModulePaths(first string, second string) int {
 	return CompareCaseFolded(first, second)
 }

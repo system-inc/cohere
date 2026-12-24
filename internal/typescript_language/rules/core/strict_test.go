@@ -64,8 +64,8 @@ func runStrictIn(test *testing.T, fileName string, testCase strictCase) rule_tes
 // # The corpus is mostly script and this tree is almost entirely modules
 //
 // Upstream's tester defaults to `ecmaVersion: 5, sourceType: "script"`, so 107 of its 128 cases are
-// scripts, 17 modules and 4 commonjs. That is the opposite of what cohere lints: measured, 2,917 of
-// 2,919 TypeScript files in the tree carry a top-level import or export.
+// scripts, 17 modules and 4 commonjs. That is the opposite of what cohere lints: measured, nearly
+// every TypeScript file in the tree carries a top-level import or export.
 //
 // The script cases are still expressible and are imported. A file with no import or export is not an
 // external module even under the harness's `moduleDetection: "force"`, which was probed rather than
@@ -570,7 +570,7 @@ func TestStrictReadsATypeScriptFileAsImpliedStrict(test *testing.T) {
 // The verdict follows the compiler, which no tsconfig changes, read through the program a real run has.
 //
 // tsgo binds every TypeScript file as strict whatever `strict` and `alwaysStrict` say (see
-// CompilerImpliesStrict), so a `strict: false` script is as implied as any other (Kirk's ruling, #8skx4es).
+// CompilerImpliesStrict), so a `strict: false` script is as implied as any other (#8skx4es).
 // That row is the one that discriminates: a rule reading `strict`, or `alwaysStrict` through it, asks
 // the script for a directive there, as this rule did before. The JavaScript control in
 // TestStrictReadsATypeScriptFileAsImpliedStrict keeps a rule that read every file as implied red.
@@ -637,7 +637,7 @@ func TestStrictRepairPreservesTypeSyntax(test *testing.T) {
 //
 // Upstream's first act inside its Program listener is `if (node.sourceType === "module") mode =
 // "module"`, which overrides whatever was configured. That is the arm this tree actually runs:
-// measured, 2,917 of 2,919 TypeScript files here carry a top-level import or export.
+// measured, nearly every TypeScript file here carries a top-level import or export.
 //
 // Each row configures a different mode and expects the same `module` finding, which is what pins
 // the override. Without them a rule that simply ignored the option would look correct.

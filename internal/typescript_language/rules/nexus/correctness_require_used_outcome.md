@@ -1,13 +1,12 @@
 # `nexus/correctness-require-used-outcome`
 
-|                        |                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Recommendation**     | **Yes, on at `error` in the typescript set.** We fix forward, in the bump that takes the release carrying it |
-| Findings               | **ahra 30** (measured 2026-12-07): 28 statements, 1 `void`, 1 field read, 0 void callbacks, 0 bindings       |
-| Measured precision     | 30 of 30 true: each drops a value whose type is an outcome union, and none of them reads that outcome        |
-| Plugin                 | cohere-native, `nexus`                                                                                       |
-| Auto-fixable           | no                                                                                                           |
-| Needs type information | yes, to read the call's type, an arrow's contextual type and the binding a reference reads                   |
+|                        |                                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes, on at `error` in the typescript set.** We fix forward, in the bump that takes the release carrying it   |
+| Measured precision     | every finding read was true: a dropped value whose type is an outcome union, with nothing reading that outcome |
+| Plugin                 | cohere-native, `nexus`                                                                                         |
+| Auto-fixable           | no                                                                                                             |
+| Needs type information | yes, to read the call's type, an arrow's contextual type and the binding a reference reads                     |
 
 ## What it checks
 
@@ -31,7 +30,7 @@ declined shapes (outcomes inside containers, a binding written twice, a block-bo
 
 ## Where it came from
 
-Kirk's word on 2026-12-07 (`#yyrmwwf`): a rule like Rust's `#[must_use]`, for outcomes. TypeScript refuses a
+A rule like Rust's `#[must_use]`, for outcomes (`#yyrmwwf`). TypeScript refuses a
 read of a field only one arm carries before the outcome is checked, but lets the whole value be dropped. Nexus's
 File and Directory return outcomes rather than throwing, so a dropped outcome is a swallowed error.
 
@@ -39,16 +38,12 @@ It reports every shape our first outcome rule did, which knew Nexus's five JSON 
 types by name (`#1vf0qwd`), and those cases are among its fixtures. That rule offered `void` as its opt-out, so a
 `void` before an outcome call, correct by it, is a finding here.
 
-## The census
+## What the findings look like
 
-On ahra, 30 findings, all read. Most are `await run.pass()`-style steps in loom's tests whose outcome the test
-never asserts. The rest: `flagTaskAsIntent` in the wisdom throne, whose comment says a tag failure is logged
-but whose `TaskNotFound` arm is dropped and only a throw is caught; `Directory.remove` in a steward check's
-`finally`; four `postCompletionGesture` calls in the wisdom controls; `readAndSay` before four rethrows in
-loom's gap check; a `void restoreServicesRestartManifest(...)`; and one call in a test read through a cast to
-one arm (`(answered('Golem') as { reading }).reading`) after a twin call's outcome was checked. The one `void`
-is the only one in ahra before an outcome call; none is before one of the five JSON producers. CPU 200ms over
-6281 files, 1.2% of rule CPU.
+Most are steps in tests whose outcome the test never asserts. The rest: a helper whose comment says a failure
+is logged, but whose failing arm is dropped and only a throw is caught; a removal in a `finally`; an answer
+read out just before a rethrow; and a call read through a cast to one arm after a twin call's outcome was
+checked. A `void` before an outcome call is rare. The rule takes about 1% of rule CPU on a large project.
 
 ## Verification
 

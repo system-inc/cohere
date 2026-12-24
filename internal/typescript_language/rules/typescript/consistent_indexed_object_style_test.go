@@ -1056,9 +1056,9 @@ func TestConsistentIndexedObjectStyleFiresOnUpstreamFailCases(test *testing.T) {
 //
 // This shipped broken. The interface repair replaced the whole declaration starting at its first
 // modifier while building the alias from `type <name> = `, so `export interface X { [k: string]: V }`
-// became `type X = Record<string, V>;` and six imports across the structure library stopped
-// resolving. Upstream never had this defect only because estree hangs `export` on a wrapper node
-// outside the replaced range; our declaration owns its modifiers.
+// became `type X = Record<string, V>;` and the imports of it across a library stopped resolving.
+// Upstream never had this defect only because estree hangs `export` on a wrapper node outside the
+// replaced range; our declaration owns its modifiers.
 //
 // `declare` is carried too, which is a measured divergence: upstream's installed build rewrites
 // `declare interface X` to `type X`, dropping it. That is harmless for a type alias, and carrying it

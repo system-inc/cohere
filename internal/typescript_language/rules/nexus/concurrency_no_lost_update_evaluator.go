@@ -129,11 +129,10 @@ func (evaluator concurrencyNoLostUpdateEvaluator) evaluate(
 		operand := node.AsAwaitExpression().Expression
 		outcomes := evaluator.evaluate(operand, suspended)
 		// An awaited call's value is the callee's answer, produced across the suspension, and not a
-		// computation made here from what this function handed it. Measured on ahra: the OAuth refresh
-		// in `modules/spotify/SpotifyApi.ts:91` and `modules/finance/connections/QuickBooksClient.ts:156`
-		// sends the old refresh token in a `fetch` body and writes back the rotated one from the
-		// response, and carrying the argument through the call reported both as computed from the old
-		// token. Awaiting a value that is not a call (`await count`) still carries it.
+		// computation made here from what this function handed it. An OAuth refresh sends the old refresh
+		// token in a `fetch` body and writes back the rotated one from the response, and carrying the
+		// argument through the call would report the new token as computed from the old one. Awaiting a
+		// value that is not a call (`await count`) still carries it.
 		producedByCallee := false
 		// An awaited read of the target store is the exception: the callee's answer is the entry. It
 		// is read as the promise settles, so this await does not stale it; a later one does.

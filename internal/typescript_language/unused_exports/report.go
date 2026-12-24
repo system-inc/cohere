@@ -93,10 +93,10 @@ func Write(out io.Writer, report *Report, showIntentional bool) error {
 		//
 		// The depth is "at least", not an invariant. It is the longest chain this traversal happened
 		// to follow, and a worklist reaches a symbol by whichever path it pops first, so the number
-		// moves run to run. Measured on the ahra tree: 8, 9 and 10 across three runs whose findings
-		// were byte-identical at 1042 clusters and 2051 declarations every time. The set is the
-		// result; the depth is a liveness signal about the traversal, and saying so stops a reader
-		// from reading a moving number as an unstable analysis.
+		// moves run to run. Measured on a large project: 8, 9 and 10 across three runs whose findings
+		// were byte-identical every time. The set is the result; the depth is a liveness signal about
+		// the traversal, and saying so stops a reader from reading a moving number as an unstable
+		// analysis.
 		fmt.Fprintf(writer,
 			"  the closure walked %d declarations and reached a depth of at least %d\n",
 			report.DeclarationsAnalyzed, report.ClosurePasses,

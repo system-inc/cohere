@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Strong No**        |
-| Violations in ahra     | **508**              |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Disallow comparing an enum value with a non-enum value
 
 ## Why this recommendation
 
-The codebase declares zero `enum`s, and every sampled violation compares TSESTree AST_NODE_TYPES string unions in our own lint rules, so all 508 hits are false positives.
+Our code declares no `enum`, and every sampled violation compares TSESTree AST_NODE_TYPES string unions in a lint rule, so its hundreds of hits on a large project are false positives.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Strong No**. The first pass classified rules by
@@ -23,4 +22,4 @@ The codebase declares zero `enum`s, and every sampled violation compares TSESTre
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

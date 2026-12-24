@@ -10,8 +10,8 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// TestABareRunFormats is Kirk's ruling through the run, in process (#b1sjy7b, 2026-10-04: "running cohere should
-// type check lint fix format all in one call"): a bare cohere formats, --fix formats, --no-fix reports
+// TestABareRunFormats reads the default through the run, in process (#b1sjy7b), where one call
+// type-checks, lints, fixes and formats: a bare cohere formats, --fix formats, --no-fix reports
 // formatting and exits on it, and --no-format leaves it out of all three.
 func TestABareRunFormats(test *testing.T) {
 	test.Parallel()

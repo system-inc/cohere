@@ -36,7 +36,7 @@ func whySaid(errors string, ranPackage string) string {
 	return found[1]
 }
 
-// The account says why each test package that ran rather than replayed ran (Kirk's ask on #d49qcjg), against the record
+// The account says why each test package that ran rather than replayed ran (#d49qcjg), against the record
 // the last job left in the runner's steward folder, never in the copied tree: the first job has no record; the second
 // finds alpha's binary changed, since a package it's built from has another build ID, and says the command's ran
 // unexplained, since its binary is the last job's and nothing named moved.

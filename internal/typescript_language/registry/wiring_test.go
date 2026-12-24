@@ -49,9 +49,9 @@ func TestEveryRegisteredRuleIsReachableFromTheSets(test *testing.T) {
 	// The last one, @typescript-eslint/no-deprecated, left when its fix waves took every consumer to 0
 	// and cohere:typescript turned it on (#hc1qnze).
 	deliberatelyNotEnabled := map[string]string{
-		"nexus/correctness-no-load-time-work": "On at error only in the sets that judge Nexus, Phi's nexus-project " +
-			"and Structure from their own roots (library_sets.Ons), and named in no consumer set: Kirk asked it of " +
-			"the libraries' own code, and no consuming project yet (#kxbck69).",
+		"nexus/correctness-no-load-time-work": "On at error only in the sets that judge Nexus, nexus-project " +
+			"and Structure from their own roots (library_sets.Ons), and named in no consumer set: it is asked of " +
+			"the libraries' own code, and of no consuming project yet (#kxbck69).",
 		"nexus/boundary-no-product-name": "Named only in the sets that judge Nexus, Base and Structure from " +
 			"their own roots (library_sets.Ons and Offs), and in no consumer set: a shared library names no product, " +
 			"and a product's own project names it freely (#4de1x11, Kirk on #1ddjmw7).",

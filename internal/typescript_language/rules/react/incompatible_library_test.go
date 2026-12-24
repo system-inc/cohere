@@ -107,7 +107,7 @@ func TestIncompatibleLibraryFiresOnUpstreamFixtures(test *testing.T) {
 // TestIncompatibleLibraryFiresOnTheRealDefaultTable is the proof this rule is not configuration-bound.
 //
 // It runs without the seeded table, so the rule consults the shipped
-// `defaultIncompatibleLibraryTable` exactly as it does on Kirk's tree. All three entries report on
+// `defaultIncompatibleLibraryTable` exactly as it does on one of our own repositories. All three entries report on
 // their real library names with no configuration whatsoever, which is the finding that separates
 // this rule from `react/config`: that one's default table is self-consistent and can never fire,
 // while this one's carries a live message at every entry.
@@ -321,7 +321,7 @@ func TestIncompatibleLibraryStaysSilent(test *testing.T) {
 	}{
 		// oxc's single passing case, verbatim, including its leading newline.
 		{"oxcPassCase", "\nfunction Component(props) {\n  return <div>{props.text}</div>;\n}\n"},
-		// A module the table answers nothing for. This is the case every import on Kirk's tree
+		// A module the table answers nothing for. This is the case every import on one of our own repositories
 		// takes, and it is why this rule finds nothing there.
 		{
 			"unconfiguredModule",

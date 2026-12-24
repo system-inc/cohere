@@ -619,8 +619,8 @@ export function Component(properties: { n: number }) {
 // identifier arm follows: only those evaluated each time the function holding the provider runs.
 //
 // The silent rows were each measured silent on the installed eslint-plugin-react 7.37.5; the first
-// is the Providers.tsx shape that cohere reported and ESLint did not. The last reporting row is the
-// one upstream misses (it resolves names only in the JSX's own block scope) and cohere reports.
+// is the shape that cohere reported and ESLint did not. The last reporting row is the one upstream
+// misses (it resolves names only in the JSX's own block scope) and cohere reports.
 func TestJsxNoConstructedContextValuesOnlyCountsPerRenderDeclarations(test *testing.T) {
 	test.Parallel()
 

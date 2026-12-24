@@ -276,8 +276,9 @@ export async function surveyOwnContributions(designSystem, resolveRoot) {
  * `getClassOrder` takes the position of the first (`sort.ts:22`). Taking the first here matches it.
  *
  * A null return means the class produced no reading at all. That is not agreement and callers must
- * not count it as one: in the ahra corpus 10 of 1,208 distinct classes return null, and a harness
- * that scored them as passes would be blind on exactly the classes most likely to break.
+ * not count it as one: in one repository's corpus about one distinct class in a hundred returns
+ * null, and a harness that scored them as passes would be blind on exactly the classes most likely
+ * to break.
  */
 export function readingOf(designSystem, className) {
     let candidate;

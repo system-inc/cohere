@@ -3,11 +3,10 @@ import SwiftSyntax
 /*
  Every escape hatch carries a why-comment directly above the declaration that uses it.
 
- The ruling (@system_cohere, on Kirk's suppression ruling): `@unchecked Sendable` and
- `nonisolated(unsafe)` are allowed only with a why-comment directly above each one. An escape hatch the
- compiler is told to trust is a suppression, and every suppression states its reason. `@preconcurrency
- import` is the same kind of thing (the compiler is told to stop checking a module), so it is held to the
- same rule.
+ `@unchecked Sendable` and `nonisolated(unsafe)` are allowed only with a why-comment directly above each one. An
+ escape hatch the compiler is told to trust is a suppression, and every suppression states its reason.
+ `@preconcurrency import` is the same kind of thing (the compiler is told to stop checking a module), so it is
+ held to the same rule.
 
  "Directly above" means a comment in the declaration's leading trivia with no blank line between it and the
  declaration. A comment two paragraphs up is about something else.

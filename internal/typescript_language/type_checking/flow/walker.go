@@ -145,8 +145,8 @@ type WalkOptions struct {
 	// ObjectIntersections pairs an intersection's object members and reads an intersection source's
 	// properties, as the walk does an object's (#b9a0wgy). invariant-mutable asks for it: `{ pet: Animal } &
 	// Named` written from `{ pet: Dog } & Named` is its hole, proven in Node. The other rules don't: an
-	// intersection's members read one at a time are no slot of theirs, and every member paired was about
-	// 2,900 false no-optional-widening findings per frontend (#53w68gt). An intersection with a primitive
+	// intersection's members read one at a time are no slot of theirs, and every member paired was thousands
+	// of false no-optional-widening findings on a frontend (#53w68gt). An intersection with a primitive
 	// member (a brand) is never paired this way: its object member is a phantom.
 	ObjectIntersections bool
 
@@ -416,8 +416,8 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 	 *
 	 * Only those members. Pairing every member reached two shapes no ruling covers: a branded primitive
 	 * (`string & { readonly [brand]?: ... }`), whose phantom member no-optional-widening then read as an
-	 * optional property a string literal lacks, about 2,900 findings on each frontend; and an intersection
-	 * of object types (React props, typescript-eslint's RuleModuleWithName), a few hundred more for
+	 * optional property a string literal lacks, thousands of findings on a frontend; and an intersection of
+	 * object types (React props, typescript-eslint's RuleModuleWithName), hundreds more for
 	 * invariant-mutable. Measured on the four consumers, and left for their own ruling.
 	 */
 	if pair.Target.Flags()&checker.TypeFlagsIntersection != 0 {
@@ -503,10 +503,10 @@ func (walker *Walker) isSlotContainer(subjectType *checker.Type) bool {
  * Only a source that flows into the parameter: one assignable to it, and not merely the parameter narrowed.
  * Measured on the four consumers, the walk otherwise met three shapes that are no flow at all:
  *   - `clone: <T extends this>() => T` seen under two receivers pairs one signature's `T` with the
- *     other's, two unrelated parameters (21 findings, api);
+ *     other's, two unrelated parameters;
  *   - a source union pairs every member, so `readonly Entity[]` met the parameter `Entity` it is not
- *     assignable to (4);
- *   - `{} & T` into `T` is `T` with its nullishness ruled out, whose parts are `T`'s own (3, SharedState).
+ *     assignable to;
+ *   - `{} & T` into `T` is `T` with its nullishness ruled out, whose parts are `T`'s own.
  * An `any` or `never` source is no value the slot could be shared with either.
  */
 func (walker *Walker) typeParameterSlot(pair Pair) (Pair, bool) {
@@ -545,12 +545,12 @@ func (walker *Walker) typeParameterSlot(pair Pair) (Pair, bool) {
  * the parameter is one mutable slot, judged whole as a target parameter is: invariant-mutable asks whether the
  * target is assignable back to the parameter, which a type other than the parameter never is.
  *
- * Judged whole everywhere, it measured four findings on ahra with no Node probe behind any of them: a `T extends
- * Element` given to `IntersectionObserver.observe`, a `{ content: string }` filter over a generic turn, a spread of
- * that turn, and a document whose readonly slot the whole judgment ignored. A parameter seen as a wider object
- * can hold a narrower writable field only through an instantiation that narrows one, where a container's
- * elements are what every instantiation narrows. A field holding a container under a parameter (`Pack extends {
- * pets: Animal[] }` seen as `{ pets: Animal[] }`) is the gap this leaves.
+ * Judged whole everywhere, it gave findings on a large project with no Node probe behind any of them: a
+ * `T extends Element` given to `IntersectionObserver.observe`, a `{ content: string }` filter over a generic turn,
+ * a spread of that turn, and a document whose readonly slot the whole judgment ignored. A parameter seen as a wider
+ * object can hold a narrower writable field only through an instantiation that narrows one, where a container's
+ * elements are what every instantiation narrows. A field holding a container under a parameter
+ * (`Pack extends { pets: Animal[] }` seen as `{ pets: Animal[] }`) is the gap this leaves.
  */
 func (walker *Walker) sourceTypeParameterSlot(pair Pair, depth int) (Pair, bool) {
 	constraint := checker.CheckerGetBaseConstraintOfType(walker.typeChecker, pair.Source)
@@ -812,9 +812,9 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 	}
 	// A class's `prototype` is not writable: assigning it throws in strict code before anything is stored,
 	// so a constructor's `prototype` is a read-only slot (Node probe on #b9a0wgy). Read-only, not skipped:
-	// nominal-class still judges what it holds, and skipping it dropped 24 of its api findings. The value decides it,
+	// nominal-class still judges what it holds, and skipping it dropped some of its findings. The value decides it,
 	// the source: through an intersection target the walk meets `{ prototype: object }` alone, with no construct
-	// signature of its own. Every `() => typeof Entity` resolver was about 84 findings this way.
+	// signature of its own. Every `() => typeof Entity` resolver was a finding this way.
 	isConstructor := len(
 		checker.CheckerGetSignaturesOfType(walker.typeChecker, source, checker.SignatureKindConstruct),
 	) > 0 ||
@@ -894,9 +894,9 @@ func (walker *Walker) writeTypesOf(part Pair, sourceProperty *ast.Symbol, proper
  * parameters of its own is instantiated in the context of the target's canonical signature, its type arguments
  * inferred from the target's parameters and return. Each signature's parts are otherwise in its own type
  * parameters, and pairing them as they stand paired one `T` with an unrelated other: Promise's
- * `then<TResult1, TResult2>` seen under two promises was 3,287 findings on the consumers, the shape #53w68gt measured
- * for `clone<T>`, and a generic function's `Promise<RowType[]>` reached `then` with two unrelated `RowType`s. A
- * target alone with type parameters is compared as it stands, as tsc compares it.
+ * `then<TResult1, TResult2>` seen under two promises was thousands of findings on the consumers, the shape #53w68gt
+ * measured for `clone<T>`, and a generic function's `Promise<RowType[]>` reached `then` with two unrelated
+ * `RowType`s. A target alone with type parameters is compared as it stands, as tsc compares it.
  *
  * One declared function seen under two types is matched to itself instead, type parameter for type parameter
  * (matchedTo), wherever its bounds hold or the walk is offered those that fail, which then come with it to be judged.
@@ -1106,9 +1106,9 @@ func declaredInDeclarationFile(symbol *ast.Symbol) bool {
  * returns is a literal or a new container (isFresh, isNewContainer), so nobody else holds the value: `return
  * this.dogs.slice()`, `return [rex]`, `() => [rex]`. One declared with no body in a declaration file is the
  * library's, whose returns are taken as built: an iterator's `next()` hands back a new result each call, and was
- * 276 findings on the consumers when a method's return was first paired (#gvzdft9). One with no body in the
- * project's own source, an interface's or a function type's, is not, since whatever implements it may hand back
- * what it holds.
+ * hundreds of findings on the consumers when a method's return was first paired (#gvzdft9). One with no body in
+ * the project's own source, an interface's or a function type's, is not, since whatever implements it may hand
+ * back what it holds.
  */
 func (walker *Walker) returnsBuilt(function *checker.Type) (bool, []*ast.Node) {
 	symbol := function.Symbol()

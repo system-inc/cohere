@@ -115,8 +115,8 @@ func (analysis *independentAwaitLoopAnalysis) holdsItsOwnAwait() bool {
 // awaitsTheItemItself answers whether an await's operand is the collection's own element: the
 // for-of binding, or `xs[i]` in the indexed form. Such a promise was started before the loop
 // began, so awaiting it in turn serializes no work, and `Promise.all` would change nothing but
-// the spelling. Measured on ahra: four loops in PromiseGroup.Test.ts collect already-running
-// promises this way and were the largest false-positive class before this test existed.
+// the spelling. Tests that collect already-running promises this way were the largest class of
+// false positives before this check existed.
 func (analysis *independentAwaitLoopAnalysis) awaitsTheItemItself(operand *ast.Node) bool {
 	unwrapped := independentAwaitLoopSkipWrappers(operand)
 	switch unwrapped.Kind {
@@ -237,10 +237,9 @@ func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(opera
 // callbacks included.
 //
 // Inside a `catch` the question narrows to the one asked of a callee: a `console.warn` reporting
-// that one item failed is not output whose order the reader follows. Measured on ahra: a recall
-// sample of upstream sites this rule declined found GmailApi.ts:583 silenced only by
-// `console.warn('[Gmail] Failed to fetch draft:', ...)` in its catch, a loop that is otherwise the
-// same shape as EmailApi.ts:504, which reports.
+// that one item failed is not output whose order the reader follows. Counting it would silence a
+// loop over independent requests that only warns, `console.warn('Failed to fetch:', ...)`, when one
+// of them fails.
 func (analysis *independentAwaitLoopAnalysis) hasOrderedSideEffect() bool {
 	found := false
 	var visit func(node *ast.Node, insideFunction bool, insideCatch bool)
@@ -317,11 +316,11 @@ func (analysis *independentAwaitLoopAnalysis) isBugFunctionCall(call *ast.Node) 
 // calleeMakesOrderedCall follows a call to the function it names, one level, and answers whether
 // that function's own body makes an ordered call.
 //
-// The loop body is not where a CLI prints. `await generateFacetMonthly(facet, month)` prints a
-// multi-line block per month from inside the callee, and `announceDelivery(recipient, await ...)`
-// prints a line per recipient, so the order the loop imposes is the order the reader sees.
-// Measured on ahra: three of the first pass's thirteen false positives were exactly this, each with
-// `console.log` directly in the callee.
+// The loop body is not where a CLI prints. `await printMonthlyReport(station, month)` prints a
+// multi-line block per month from inside the callee, and `announceArrival(order, await ...)` prints
+// a line per order, so the order the loop imposes is the order the reader sees. About a quarter of
+// the first pass's false positives were exactly this, each with `console.log` directly in the
+// callee.
 //
 // One level, deliberately. Following calls further reaches the shared helpers every module calls,
 // and a log line three frames down in a request wrapper would silence nearly every API loop. The
@@ -368,10 +367,9 @@ func (analysis *independentAwaitLoopAnalysis) bodyMakesOrderedCall(body *ast.Nod
 		if node == nil || found {
 			return
 		}
-		// A failure path is not the output a reader watches. Measured on ahra: the first version of
-		// this scan counted catch blocks and silenced thirteen loops, among them every boot loader
-		// (`console.error` when a domain fails to load), FinanceSync (`delay` before its one retry)
-		// and AhraOsTriggers (`delay` before a gh retry). All of them sit in a catch.
+		// A failure path is not the output a reader watches. Counting catch blocks would silence
+		// loops that print or wait only when something fails: a boot loader's `console.error` when
+		// one entry fails to load, a `delay` before a retry.
 		if node.Kind == ast.KindCatchClause {
 			return
 		}

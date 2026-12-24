@@ -66,13 +66,14 @@ func TestTheFolderCheckReportsTheOutermostAbbreviatedFolder(test *testing.T) {
 	}
 }
 
-// A folder is judged only when it holds, at any depth the walk enters, a file the run covers: tracked, or untracked
-// and not ignored (#13fpvdf). Kirk's root read red over a docs/ left holding only Finder's ignored .DS_Store after git
-// removed its tracked files at a rename. So a docs/ holding only an ignored file passes, and so does one whose only
-// content is a folder of ignored files, or a folder with no file at all; the same docs/ with one untracked file that
-// is not ignored, or one tracked file the ignore rules would otherwise match, fails. A docs/ holding a covered file
-// only deeper down, in a docs/ of its own, qualifies by it, and is the one reported, outermost. The index is the claim
-// for the tracked one, so it is recorded as `git add --force tracked/docs/.DS_Store` leaves it, written without git.
+// A folder is judged only when it holds, at any depth the walk enters, a file the run covers: tracked, or untracked and
+// not ignored (#13fpvdf). When git removes a docs/ folder's tracked files at a rename, Finder's ignored .DS_Store can
+// be all that keeps the folder there, with nothing left to rename. So a docs/ holding only an ignored file passes, and
+// so does one whose only content is a folder of ignored files, or a folder with no file at all; the same docs/ with one
+// untracked file that is not ignored, or one tracked file the ignore rules would otherwise match, fails. A docs/
+// holding a covered file only deeper down, in a docs/ of its own, qualifies by it, and is the one reported, outermost.
+// The index is the claim for the tracked one, so it is recorded as `git add --force tracked/docs/.DS_Store` leaves it,
+// written without git.
 func TestTheFolderCheckJudgesOnlyFoldersHoldingAFileTheRunCovers(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -105,7 +106,7 @@ func TestTheFolderCheckJudgesOnlyFoldersHoldingAFileTheRunCovers(test *testing.T
 }
 
 // `vars` is judged in a folder's name, whole, as a prefix and as a segment, as policy/NameWords.json holds it beside
-// the shared vocabulary (#1ykwdb9): Loom's wire/vars/ is the folder Kirk saw. It asks rather than spells out, since it
+// the shared vocabulary (#1ykwdb9). It asks rather than spells out, since it
 // can mean JavaScript's var keyword, and variables/ passes.
 func TestTheFolderCheckReportsTheVariablesAbbreviation(test *testing.T) {
 	test.Parallel()

@@ -49,7 +49,7 @@ func correctnessRequireDrainedChildOutputMessage(stream string, event string) ru
 //
 // # Where it came from
 //
-// Kirk's Mac ran out of process slots on 2026-11-10. One cause was a Swift app that waited for a
+// A Mac ran out of process slots on 2026-11-10. One cause was a Swift app that waited for a
 // child to exit before reading its piped output: when `ps` printed more than the 64 KB pipe buffer,
 // the child blocked on its write and the parent blocked on the wait, forever, and 80 such children
 // piled up. node has the same hazard. A stream left as a pipe and never read fills, the child stops

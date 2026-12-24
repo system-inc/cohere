@@ -122,10 +122,10 @@ func (suppressionIndex *Index) Unused() []*Directive {
 
 // WithoutReason returns the directives that never said why.
 //
-// Measured before it is enforced. Across the codebase cohere gates, 281 of the 306 directives
+// Measured before it is enforced. Across the codebase cohere gates, about nine in ten directives
 // naming one of our own rules carry no reason, so a hard requirement on day one would turn working
-// code red rather than teaching anyone anything. The count is the argument for the requirement;
-// the requirement is a policy the caller sets.
+// code red rather than teaching anyone anything. The count is the argument for the requirement; the
+// requirement is a policy the caller sets.
 func (suppressionIndex *Index) WithoutReason() []*Directive {
 	if suppressionIndex == nil {
 		return nil

@@ -374,7 +374,7 @@ func TestNoConsoleReportsAnyBindingNamedConsole(test *testing.T) {
 	}
 }
 
-// TestNoConsoleExemptsATestFile pins call 6 (Kirk, 2026-11-06, #4b337jk): a console call in a test file
+// TestNoConsoleExemptsATestFile pins call 6 of #4b337jk: a console call in a test file
 // is clean, a test file being `test_material.IsTestFile`'s `.test` name before a script extension or
 // Adamic's `.test.a`. Every extension's own row is in source_name's test; here is one of each kind. The
 // reporting rows are the near misses, each a name that resembles a test and is not one by our
@@ -419,7 +419,7 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 	}
 }
 
-// Every file of test material is exempt (Kirk, Dec 18): a fixture or a helper in a `tests` folder, at any depth, and a
+// Every file of test material is exempt: a fixture or a helper in a `tests` folder, at any depth, and a
 // web browser test's scenes file, whichever spelling of its role. The same fixture beside the product, or in a folder
 // only resembling `tests`, reports.
 func TestNoConsoleExemptsTestMaterial(test *testing.T) {

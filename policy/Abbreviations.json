@@ -240,7 +240,7 @@
         {
             "abbreviation": "vars",
             "advice": "Use \"Variables\" for variables, or a name saying it means JavaScript's var keyword.",
-            "reason": "Before `var`, so the longer word wins. It asks rather than offering `Variables` for the reason `var` does: a census of the Go fix's renames found `Var` and `Vars` in names meaning JavaScript's var keyword, which is no variable. Judged as the whole name and as a prefix too, by Kirk's ask (#1ykwdb9), each giving the same advice, and in folder names through policy/NameWords.json, which holds the same entry.",
+            "reason": "Before `var`, so the longer word wins. It asks rather than offering `Variables` for the reason `var` does: a census of the Go fix's renames found `Var` and `Vars` in names meaning JavaScript's var keyword, which is no variable. Judged as the whole name and as a prefix too (#1ykwdb9), each giving the same advice, and in folder names through policy/NameWords.json, which holds the same entry.",
             "whole": { "style": "advice" },
             "prefix": { "phase": "late", "style": "advice" },
             "segment": { "style": "advice" }
@@ -357,7 +357,7 @@
         {
             "abbreviation": "instr",
             "expansions": ["instruction"],
-            "reason": "The census found it meaning an instruction in all 30 of its findings, the IR's and api's chat instructions alike.",
+            "reason": "The census found it meaning an instruction in all of its findings, the IR's and api's chat instructions alike.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -373,7 +373,7 @@
         {
             "abbreviation": "succ",
             "expansions": ["successor"],
-            "reason": "The census found it naming a block's successor in all 5 of its findings. `Success` and `Succeed` never read as it.",
+            "reason": "The census found it naming a block's successor in all of its findings. `Success` and `Succeed` never read as it.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -389,7 +389,7 @@
         {
             "abbreviation": "pred",
             "expansions": ["predecessor", "predicate"],
-            "reason": "It has two meanings, so every message names both: the census found it naming a block's predecessor in go/ir in all 5 of its findings, while outside an IR it most often names a predicate, a filter's `func(T) bool`. `Predicate` and `Predict` spelled out never read as it.",
+            "reason": "It has two meanings, so every message names both: the census found it naming a block's predecessor in go/ir in all of its findings, while outside an IR it most often names a predicate, a filter's `func(T) bool`. `Predicate` and `Predict` spelled out never read as it.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -397,7 +397,7 @@
         {
             "abbreviation": "prog",
             "expansions": ["program"],
-            "reason": "The census found it naming the IR's Program in all 22 of its findings. `Progress` never reads as it.",
+            "reason": "The census found it naming the IR's Program in all of its findings. `Progress` never reads as it.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -405,7 +405,7 @@
         {
             "abbreviation": "alloc",
             "expansions": ["allocation"],
-            "reason": "The census found it naming the IR's Allocation in all 4 of its findings, never the verb. `Allocate` and `Allocator` never read as it.",
+            "reason": "The census found it naming the IR's Allocation in all of its findings, never the verb. `Allocate` and `Allocator` never read as it.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -413,7 +413,7 @@
         {
             "abbreviation": "addr",
             "expansions": ["address"],
-            "reason": "The census found it meaning an address in all 24 of its findings: a shipping address, an IP range's address, and the IR's addresses.",
+            "reason": "The census found it meaning an address in all of its findings: a shipping address, an IP range's address, and the IR's addresses.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -429,7 +429,7 @@
         {
             "abbreviation": "cond",
             "expansions": ["condition"],
-            "reason": "The census found it meaning a condition in all 22 of its findings: the IR's branch conditions and ESLint's no-cond-assign, whose Go names spell the rule.",
+            "reason": "The census found it meaning a condition in all of its findings: the IR's branch conditions and ESLint's no-cond-assign, whose Go names spell the rule.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -445,7 +445,7 @@
         {
             "abbreviation": "expr",
             "expansions": ["expression"],
-            "reason": "The census found it meaning an expression in all 62 of its findings: go/ast's in the IR, SQL's in api's Drizzle adapters, TypeScript's in a GraphQL document pass.",
+            "reason": "The census found it meaning an expression in all of its findings: go/ast's in the IR, SQL's in api's Drizzle adapters, TypeScript's in a GraphQL document pass.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -454,7 +454,7 @@
             "abbreviation": "func",
             "expansions": ["function"],
             "advice": "Use a name for its role, as \"callback\", \"handler\" or \"factory\", or a more descriptive name ending in \"Function\".",
-            "reason": "The census found it meaning a function in all 290 of its findings, Go's `XxxFunc` function types and ESLint's func-name-matching, no-func-assign, no-loop-func and no-new-func among them. The whole word gives advice rather than the bare expansion, since `function` is reserved in TypeScript, as `arguments` is for `args`, and a bare `func` is a keyword in Go and Swift.",
+            "reason": "The census found it meaning a function in all of its findings, Go's `XxxFunc` function types and ESLint's func-name-matching, no-func-assign, no-loop-func and no-new-func among them. The whole word gives advice rather than the bare expansion, since `function` is reserved in TypeScript, as `arguments` is for `args`, and a bare `func` is a keyword in Go and Swift.",
             "whole": { "style": "advice" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -462,7 +462,7 @@
         {
             "abbreviation": "fset",
             "expansions": ["fileSet"],
-            "reason": "The census found it naming a token.FileSet in all 9 of its findings.",
+            "reason": "The census found it naming a token.FileSet in all of its findings.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -470,7 +470,7 @@
         {
             "abbreviation": "recv",
             "expansions": ["receiver", "receive"],
-            "reason": "It has two meanings, so every message names both: the census found it naming a method's receiver in most of its 25 findings, and a receive in the rest, a select case's `<-ch` and the IR's Receive instruction.",
+            "reason": "It has two meanings, so every message names both: the census found it naming a method's receiver in most of its findings, and a receive in the rest, a select case's `<-ch` and the IR's Receive instruction.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -478,7 +478,7 @@
         {
             "abbreviation": "op",
             "expansions": ["operation", "operator", "operand"],
-            "reason": "It has three meanings, so every message names them all: the census found an operation (api's batch operations, ahra's diff operations, a no-op), an operator (a finance rule's match operator, the IR's token) and an operand (the IR's `for _, op := range ops`). `BinOp` and `UnOp` read as `Op` and get the same message. `ops` is no entry: the census found it naming the Ops portal, a product area and its `/ops` route in four apps, in most of its 618 findings, and the IR's operands in one, so the name is the product's to decide rather than this vocabulary's.",
+            "reason": "It has three meanings, so every message names them all: the census found an operation (api's batch operations, ahra's diff operations, a no-op), an operator (a finance rule's match operator, the IR's token) and an operand (the IR's `for _, op := range ops`). `BinOp` and `UnOp` read as `Op` and get the same message. `ops` is no entry: the census found it naming the Ops portal, a product area and its `/ops` route in four apps, in most of its findings, and the IR's operands in one, so the name is the product's to decide rather than this vocabulary's.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -486,7 +486,7 @@
         {
             "abbreviation": "stmt",
             "expansions": ["statement"],
-            "reason": "The census found it meaning a statement in all 38 of its findings: go/ast's in the IR and SQL's in a migration runner.",
+            "reason": "The census found it meaning a statement in all of its findings: go/ast's in the IR and SQL's in a migration runner.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -494,7 +494,7 @@
         {
             "abbreviation": "ptr",
             "expansions": ["pointer"],
-            "reason": "The census found it meaning a pointer in all 12 of its findings, a DNS PTR record's among them, which is a pointer record.",
+            "reason": "The census found it meaning a pointer in all of its findings, a DNS PTR record's among them, which is a pointer record.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -502,7 +502,7 @@
         {
             "abbreviation": "typ",
             "expansions": ["type"],
-            "reason": "Go's habit for a value of types.Type, since `type` is Go's keyword: the census found it meaning a type in all 82 of its findings. In Go the whole word asks for a descriptive name ending in \"Type\", as `err` and `ctx` do, since the bare expansion is Go's already. A JSON Web Token's `typ` header is the RFC's own spelling, and the census found it in each consumer's copy of JsonWebToken.ts.",
+            "reason": "Go's habit for a value of types.Type, since `type` is Go's keyword: the census found it meaning a type every time. In Go the whole word asks for a descriptive name ending in \"Type\", as `err` and `ctx` do, since the bare expansion is Go's already. A JSON Web Token's `typ` header is the RFC's own spelling.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -518,7 +518,7 @@
         {
             "abbreviation": "anon",
             "expansions": ["anonymous"],
-            "reason": "The census found it naming the IR's anonymous functions and variables in all 5 of its findings.",
+            "reason": "The census found it naming the IR's anonymous functions and variables in all of its findings.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -534,7 +534,7 @@
         {
             "abbreviation": "auth",
             "expansions": ["authentication", "authorization"],
-            "reason": "It has two meanings, so every message names both and the Go engine renames neither. A census of 156 findings in four codebases found it meaning authentication in nearly all of them, a credentials file, a login command and the mode a client signs in with, a webhook's signature check, a TLS client's certificate and AES-GCM's authenticated data, and authorization in a handful, an OAuth authorization code and URL and a card's pre-authorization, so authentication comes first. Each form needs a word boundary after it, so `author`, `authority`, `Authorization` and `isAuthenticated` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so OAuth's `OAuth` never does. Last in the file, after `deref`, so no earlier entry's finding moves.",
+            "reason": "It has two meanings, so every message names both and the Go engine renames neither. A census of four codebases found it meaning authentication in nearly all of them, a credentials file, a login command and the mode a client signs in with, a webhook's signature check, a TLS client's certificate and AES-GCM's authenticated data, and authorization in a handful, an OAuth authorization code and URL and a card's pre-authorization, so authentication comes first. Each form needs a word boundary after it, so `author`, `authority`, `Authorization` and `isAuthenticated` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so OAuth's `OAuth` never does. Last in the file, after `deref`, so no earlier entry's finding moves.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
@@ -558,7 +558,7 @@
         {
             "abbreviation": "impl",
             "advice": "Name it for what it is, without \"Impl\". Where its interface carries the \"Interface\" suffix, the class that implements it takes the plain name: \"OrmDatabase\" implements \"OrmDatabaseInterface\".",
-            "reason": "Short for implementation, though no rename to that word would help: `OrmDatabaseImplementation` is as wrong as `OrmDatabaseImpl`, since we name an interface with the `Interface` suffix so the class can own the plain name. So it has no `expansions`, every form gives advice and names no spelling, and the Go engine renames nothing. A class name ending in the whole word `Implementation` is nexus/consistency-require-type-suffix's to refuse, and a file name nexus/consistency-require-pascal-case-file-name's, since the word is no abbreviation. Each form needs a word boundary after it, so `Implementation`, `Implement`, `Implicit`, `Implies` and `simple` never read as it. A census of api, Base, Nexus, www, Structure and ahra found 3 names and 4 files, all Base's ORM classes (#ftpcgxt). Last in the file, after `authz`, so no earlier entry's finding moves.",
+            "reason": "Short for implementation, though no rename to that word would help: `OrmDatabaseImplementation` is as wrong as `OrmDatabaseImpl`, since we name an interface with the `Interface` suffix so the class can own the plain name. So it has no `expansions`, every form gives advice and names no spelling, and the Go engine renames nothing. A class name ending in the whole word `Implementation` is nexus/consistency-require-type-suffix's to refuse, and a file name nexus/consistency-require-pascal-case-file-name's, since the word is no abbreviation. Each form needs a word boundary after it, so `Implementation`, `Implement`, `Implicit`, `Implies` and `simple` never read as it. A census of six repositories found it only in Base's ORM classes (#ftpcgxt). Last in the file, after `authz`, so no earlier entry's finding moves.",
             "whole": { "style": "advice" },
             "prefix": { "phase": "late", "style": "advice" },
             "segment": { "style": "advice" }
@@ -691,7 +691,7 @@
         {
             "abbreviation": "int",
             "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt.",
-            "reason": "Kirk's ask (#hgf0d5c): if a name is our spelling and not the platform's, it does not abbreviate. In our names `int` almost always means integer, and sometimes an interrupt, as adamic's signal tests say `SignalInt` for SIGINT, so every form gives advice naming integer and asks for a name saying it means an interrupt otherwise, and the Go engine renames nothing: the whole name, a late prefix as in `intValue`, a suffix as in `maxInt`, and a segment as in `readIntList`. Each needs a word boundary after it, so `interval`, `internal`, `integer`, `interface`, `intent` and `Intl` never read as it, and a suffix or a segment needs the capital, so `hint`, `print` and `point` never do. A digit closes the word as it does for every entry, so `readInt16` and `isInt64` are judged. The platform's spellings keep it two ways. A name the platform declares is never one a file declares: TypeScript's `parseInt` and `BigInt` called, Go's `int` through `uint64`, `strconv.ParseInt` and `math.MaxInt`, Swift's `Int`, and a member a library's or an External type declares. And a name of ours that quotes one of the platform's whole names, `bytesToBigInt` or Go's `toInt32` for ECMAScript's ToInt32, holds it as an allowed segment, read at a name's end too. A bare `Int` beside it is ours. With `ints`, last in the file, after `temp`, so no earlier entry's finding moves.",
+            "reason": "A name that is our spelling and not the platform's does not abbreviate (#hgf0d5c). In our names `int` almost always means integer, and sometimes an interrupt, as adamic's signal tests say `SignalInt` for SIGINT, so every form gives advice naming integer and asks for a name saying it means an interrupt otherwise, and the Go engine renames nothing: the whole name, a late prefix as in `intValue`, a suffix as in `maxInt`, and a segment as in `readIntList`. Each needs a word boundary after it, so `interval`, `internal`, `integer`, `interface`, `intent` and `Intl` never read as it, and a suffix or a segment needs the capital, so `hint`, `print` and `point` never do. A digit closes the word as it does for every entry, so `readInt16` and `isInt64` are judged. The platform's spellings keep it two ways. A name the platform declares is never one a file declares: TypeScript's `parseInt` and `BigInt` called, Go's `int` through `uint64`, `strconv.ParseInt` and `math.MaxInt`, Swift's `Int`, and a member a library's or an External type declares. And a name of ours that quotes one of the platform's whole names, `bytesToBigInt` or Go's `toInt32` for ECMAScript's ToInt32, holds it as an allowed segment, read at a name's end too. A bare `Int` beside it is ours. With `ints`, last in the file, after `temp`, so no earlier entry's finding moves.",
             "whole": { "style": "advice" },
             "prefix": { "phase": "late", "style": "advice" },
             "suffix": { "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt." },

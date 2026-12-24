@@ -43,11 +43,11 @@ var anonymousComponentWrapperNames = map[string]bool{
 // # Only a component's displayName
 //
 // `displayName` is also an ordinary field name: an organization, a user, a calendar event all have
-// one. Matching the property name alone reported every one of those, and with the rule on in
-// api-phi-health all 17 findings were domain fields in plain `.ts` services (#qpms5xz, #gf3a2m8).
-// So the target has to be a component this file declares at its top level, recognized by the
-// detector the other `react-component` rules share: a capitalized function `IsLikelyReactComponent`
-// accepts, a capitalized class or binding extending a React component base, or a `memo` or `forwardRef` result.
+// one. Matching the property name alone reported every one of those, and with the rule on in an API project
+// every finding was a domain field in a plain `.ts` service (#qpms5xz, #gf3a2m8). So the target has to be a
+// component this file declares at its top level, recognized by the detector the other `react-component` rules
+// share: a capitalized function `IsLikelyReactComponent` accepts, a capitalized class or binding extending a
+// React component base, or a `memo` or `forwardRef` result.
 //
 // The set is gathered from the whole file the first time an assignment needs it, not during the
 // walk, because a function declaration hoists: `Field.displayName = 'Field'` above

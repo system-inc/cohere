@@ -1005,8 +1005,7 @@ save({ enabled: true });`,
 		},
 		{
 			// The tuple's element is typed by the union of its own elements' types, so the key meets the literal's own
-			// property beside lib's String.prototype.at, and the literal owns nothing it declares (ahra's
-			// TasksSqliteClocks, #wh61c47).
+			// property beside lib's String.prototype.at, and the literal owns nothing it declares (#wh61c47).
 			name: "a callback's tuple whose literal meets a lib member of its name",
 			source: `export interface SeenInterface { by: string; at: boolean }
 export function seen(rows: { id: string; reader: string }[]): Map<string, SeenInterface> {

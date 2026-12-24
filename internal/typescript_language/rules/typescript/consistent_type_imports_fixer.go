@@ -217,8 +217,8 @@ func (fixer *consistentTypeImportsFixer) toTypeImportDeclaration(
 	// `verbatimModuleSyntax` that compiles to `import {} from 'm'`, a side-effect import the original
 	// never had. So when every name is a type one way or the other, the whole declaration becomes
 	// `import type`, inline keywords stripped, in either style. Upstream counts inline names as neither
-	// type nor value and writes the split, or the inline marks; phi api's codemod wrote the
-	// whole-declaration form, and the corpus comparison found the four sites.
+	// type nor value and writes the split, or the inline marks; a project's codemod wrote the
+	// whole-declaration form, and the corpus comparison found where the two differed.
 	if specifiers.defaultSpecifier == nil && specifiers.namespaceSpecifier == nil {
 		everyNameIsAType := len(specifiers.namedSpecifiers) > 0
 		for _, named := range specifiers.namedSpecifiers {

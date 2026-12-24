@@ -34,7 +34,7 @@ func messageNamesNotSorted(name string, previous string) rule.Message {
 }
 
 // ConsistencyRequireSortedNamedImports reports a list of named imports or re-exports that is out of alphabetical
-// order, and its fix puts the list in order (#5ych8bq, Kirk's ruling of Dec 5).
+// order, and its fix puts the list in order (#5ych8bq).
 //
 //	valid:   import { arrayCompact, arrayFromLength, swapArrayElements } from '@nexus/source/collections/Array';
 //	invalid: import { swapArrayElements, arrayCompact, arrayFromLength } from '@nexus/source/collections/Array';

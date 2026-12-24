@@ -75,7 +75,7 @@ func (ownership *declaredNameOwnership) declares(node *ast.Node, name string) (b
 	// A name Next.js reads off this route file by name is the framework's spelling, not ours, and a consumer's options
 	// cannot be trusted to list it: `maxDuration` passes the abbreviation rule's `max[A-Z]` gate and no consumer named
 	// it, so that rule told route authors to write `maximumDuration`, which Next then silently ignores. That is the
-	// shape of the rename that cost five phi web routes their prerendering, so the floor comes from
+	// shape of the rename that cost real routes their prerendering, so the floor comes from
 	// `next_js.IsRouteContractExport` whatever the consumer passes, and `fetchCache` is Next's as `maxDuration` is.
 	//
 	// The module-scope declaration is exempt, but not a nested binding that shares its spelling: a `const config`

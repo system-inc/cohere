@@ -52,7 +52,7 @@ type NoUnknownClassesOptions struct {
 // answering it from the property tables is wrong in the direction that reports correct code.
 // `from-black/70` sets only `--tw-gradient-from`, `container` emits several rules, and `fade-in`
 // sets only `--enter-opacity`; all three are deliberately absent from those tables and all three are
-// real. Measured on the ahra tree, that mistake produced 12 findings on valid classes.
+// real. Measured on a large project, that mistake reported valid classes.
 //
 // So existence is asked of the design system rather than of a table. See class_existence.go: the
 // question is whether the repository in front of the linter can read the class as a candidate, which

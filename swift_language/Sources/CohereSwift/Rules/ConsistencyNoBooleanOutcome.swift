@@ -40,15 +40,15 @@ import SwiftSyntax
  What it accepts as safe, and why: an enum with payloads, `Result`, and a throwing function, which are the repair; a
  literal or optional flag (`Bool?`), as the original skips `success: true` and a union with `undefined`, since neither
  is the bare two-valued flag; a flag named anything else (`isDone`, `matched`); a companion named anything else
- (`said`, `errorCode`, `daemonValue`); a field set with no companion, like Presence's `BodyRemoval.Outcome`, whose
- `isFailure` sits beside `said`.
+ (`said`, `errorCode`, `storedValue`); a field set with no companion, like an `Outcome` whose `isFailure` sits beside
+ `said`.
 
  Known misses, every one a finding not made and never one invented:
- - An inline tuple, which is where Swift most often writes this shape: a property's type (macOS's
-   `DeveloperSettingsView`, `[String: (ok: Bool, value: String)]`), a function's return type, a closure's. The
-   original reads only declarations and leaves `Record<string, { ok: boolean; value: string }>` alone the same way,
-   but TypeScript reaches for a named interface far more often than Swift reaches for a named tuple, so this port
-   finds less of the idea than the original does.
+ - An inline tuple, which is where Swift most often writes this shape: a property's type
+   (`[String: (ok: Bool, value: String)]`), a function's return type, a closure's. The original reads only declarations
+   and leaves `Record<string, { ok: boolean; value: string }>` alone the same way, but TypeScript reaches for a named
+   interface far more often than Swift reaches for a named tuple, so this port finds less of the idea than the original
+   does.
  - A `class`, `actor`, `protocol` or enum case with labeled associated values: the original listens to no class,
    and a protocol's property requirements are a contract on conformers, not a result. A struct's stored properties
    inside `#if`, and a flag whose type is inferred (`var failed = false`), which an interface cannot spell.
@@ -82,7 +82,8 @@ public struct ConsistencyNoBooleanOutcome: FileRule {
         ("Cloudflare API v4", ["success", "errors", "messages", "result"])
     ]
 
-    /* Stripped from a declaration's name, repeatedly, so the suggestion reads right: `ClaudeCallResultInterface` suggests `ClaudeCallOutcome`. */
+    /* Stripped from a declaration's name, repeatedly, so the suggestion reads right:
+    `OrderPlacementResultInterface` suggests `OrderPlacementOutcome`. */
     static let roleSuffixes = ["Interface", "Type", "Result", "Response", "Properties"]
 
     /* SwiftUI's component protocols: a conforming struct's fields are display state its parent hands down, as React properties are. */

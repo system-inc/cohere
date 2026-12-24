@@ -16,7 +16,7 @@ import (
 // steward removes the work folders killed go commands leave behind (#7gxem33).
 //
 // A go command builds in a folder of its own, go-build and digits, in the temporary folder, and removes it as it ends.
-// One that is killed or passes a deadline removes nothing: on 2026-12-22 Kirk's Mac held 80 of them, about 13.6 GB,
+// One that is killed or passes a deadline removes nothing: on 2026-12-22 one Mac held 80 of them, about 13.6 GB,
 // and about 23 more appear in a busy hour. A `GOTMPDIR` of its own for each run would make them easy to find, but Go's
 // testing.TempDir reads that variable and Go keys a test's cached result on every variable the test reads, so a new
 // path each run would rerun nearly every test. So the sweep looks in the temporary folder itself.

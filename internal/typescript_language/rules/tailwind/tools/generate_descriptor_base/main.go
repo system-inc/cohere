@@ -72,9 +72,8 @@
 // and a second copy is a second thing to drift.
 //
 // `PerDeclaration` is not printed. It is derived from the repository's own `@utility` blocks, and
-// while both corpus repositories report the same 18 roots, they report them because they share the
-// Structure submodule that declares them. Deriving it live is the only answer that is right for a
-// repository this command never saw.
+// while both corpus repositories report the same roots, they report them because they share the Structure submodule
+// that declares them. Deriving it live is the only answer that is right for a repository this command never saw.
 //
 // # Which rows are printed
 //

@@ -1,13 +1,12 @@
 // Package changelog writes a release's section of CHANGELOG.md from what changed in the rule sets cohere
 // carries, and says the smallest version that change allows.
 //
-// The versioning policy Kirk approved (#ed2dp27), from 0.1.0 by his ruling of 2026-11-03: cohere is
-// semver. From 1.0.0, turning a rule on in a set is a minor version, because a project that passed before
-// can fail after it, which is a change a person opts into by taking a minor, and a major version is for
-// breaking the configuration format or the command line. Below 1.0.0, semver moves both of those into the
-// minor, so a patch only relaxes or fixes and anything that can fail a project or break a configuration
-// takes the next minor. The sets are the part of a release a diff can read exactly, so their entries are generated;
-// what changed in cohere itself is written by a person under the same heading.
+// The versioning policy (#ed2dp27): below 1.0.0 a version's number is our own rather than semver's (#4dhh2hn,
+// RequireBump), so it says nothing about what changed. From 1.0.0 cohere is semver: turning a rule on in a set is a
+// minor version, because a project that passed before can fail after it, which is a change a person opts into by taking
+// a minor, and a major version is for breaking the configuration format or the command line. The sets are the part of a
+// release a diff can read exactly, so their entries are generated; what changed in cohere itself is written by a person
+// under the same heading.
 package changelog
 
 import (
@@ -467,10 +466,10 @@ func Render(version string, date string, changed map[string]SetChanges, first ma
 // major.minor.patch. A prerelease, which release.Build allows, has no section of its own: the section is
 // written for the release it leads to.
 //
-// Below 1.0.0 the version is Kirk's numbering, not semver's (#4dhh2hn): 0.2.N, N the highest pull request merged
+// Below 1.0.0 the version is our own numbering, not semver's (#4dhh2hn): 0.2.N, N the highest pull request merged
 // into main when it was cut, or the next above the last release when that is no higher (#bk1rvy9), and the minor
-// moves only when Kirk says. The number says nothing about the size of a change, so any version after the last is
-// allowed, whatever the rule sets did. Leaving 0.x for 1.0.0 is always allowed.
+// moves only when a person decides it does. The number says nothing about the size of a change, so any version after
+// the last is allowed, whatever the rule sets did. Leaving 0.x for 1.0.0 is always allowed.
 func RequireBump(previous string, next string, bump Bump) error {
 	from, parseVersionError := parseVersion(previous)
 	if parseVersionError != nil {

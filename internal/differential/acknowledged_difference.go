@@ -12,11 +12,11 @@ import "fmt"
 //
 // The entries were first keyed by line, and a line is the wrong key for a table that lives in another
 // repository from the code it describes. Any edit above a site moves it, so by 2026-10-04 most of the
-// table named lines that no longer held its finding (Map.tsx 747, 765 and 784, Button.tsx 222, the
-// loop sites at 305, 548 and 689, a misused spread in a file since renamed), and every such entry went
-// on excusing whatever happened to land on that line next (#cn8sthd). So an entry names text from its
-// finding's own source line instead, the enclosing declaration's name when it sits there or the
-// expression the rule reports, which moves with the code and survives edits elsewhere in the file.
+// table named lines that no longer held its finding, one of them in a file since renamed, and every
+// such entry went on excusing whatever happened to land on that line next (#cn8sthd). So an entry
+// names text from its finding's own source line instead, the enclosing declaration's name when it sits
+// there or the expression the rule reports, which moves with the code and survives edits elsewhere in
+// the file.
 type AcknowledgedDifference struct {
 	File string
 	// Rule is the rule as NormalizeRuleName keys it, its plugin included (`nexus/consistency-no-enum`),

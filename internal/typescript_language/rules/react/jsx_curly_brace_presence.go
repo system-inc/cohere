@@ -413,7 +413,7 @@ func jsxCurlyBracePresenceLintUnnecessary(
 		// The attribute test is upstream's `isWhiteSpaceLiteral`, whose `node.value &&` makes an
 		// empty string not whitespace, so `label={''}` reports and repairs to `label=""`. Testing
 		// the value against `/^\s*$/` alone, which an empty string satisfies, silenced it: ESLint
-		// reported two sites in www-phi-health that this did not (#t5dwy1t).
+		// reported real sites that this did not (#t5dwy1t).
 		if inAttribute {
 			if jsxCurlyBracePresenceIsWhitespaceLiteral(expression) {
 				return

@@ -533,8 +533,7 @@ func TestRequireAtomicUpdatesFinallyReportsOnce(test *testing.T) {
 // Both directions are asserted. The second case is the divergence; the first is the control that
 // keeps it from passing on a rule that simply reports every catch-block write.
 //
-// This is `modules/kingdom/KingdomShadeController.ts:203` on the real tree, and it is one of the 8
-// findings cohere reports there that ESLint does not. See the rule's doc comment.
+// This is a real shape, and one cohere reports that ESLint does not. See the rule's doc comment.
 func TestRequireAtomicUpdatesCatchDoesNotInheritTryRefresh(test *testing.T) {
 	test.Parallel()
 
@@ -586,13 +585,12 @@ declare function use(value: unknown): void;
 	})
 }
 
-// TestRequireAtomicUpdatesRestoreInFinallyIsJudged pins the shape behind seven of the eight findings
+// TestRequireAtomicUpdatesRestoreInFinallyIsJudged pins the shape behind nearly all the findings
 // cohere reports on the real tree that ESLint does not.
 //
 // A handler saved into a local, replaced, and restored in a `finally` after an await is a real
 // last-writer-wins race: two overlapping calls restore in the wrong order and the second installs a
-// handler that was already torn down. `modules/art/ArtTerminal.ts:414-416` and
-// `modules/phi/social/PhiSocialTerminal.ts:480-482` are that pattern over `console.log`,
+// handler that was already torn down. Command lines write that pattern over `console.log`,
 // `console.info` and `process.stdout.write`.
 //
 // ESLint is silent on it here, and the cause is which globals a `.ts` file receives from this
@@ -602,9 +600,9 @@ declare function use(value: unknown): void;
 // declaration, and both report, which is what makes the ESLint difference attributable to resolution
 // rather than to the shape being one we get wrong.
 //
-// This mirrors the control seeded into `ArtTerminal.ts` itself: two structurally identical writes in
-// one `finally`, one over a locally declared object and one over `console`, produced exactly one
-// ESLint finding, the local one. Same file, same run, opposite verdicts.
+// This mirrors the control seeded into a real file: two structurally identical writes in one
+// `finally`, one over a locally declared object and one over `console`, produced exactly one ESLint
+// finding, the local one. Same file, same run, opposite verdicts.
 func TestRequireAtomicUpdatesRestoreInFinallyIsJudged(test *testing.T) {
 	test.Parallel()
 

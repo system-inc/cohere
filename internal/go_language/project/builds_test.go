@@ -544,7 +544,7 @@ func TestBuildsForKeepsTagsOffPlatformBuilds(test *testing.T) {
 	requireEachCompiledOnce(test, census, builds, unbuilt)
 }
 
-// Target platforms are the ones the files name and the host's (#ntamp9e, Kirk's ruling, Nov 10). adamic's shape: a
+// Target platforms are the ones the files name and the host's (#ntamp9e). adamic's shape: a
 // linux file, a darwin file, and a fallback whose constraint only rules those two out, meant for wasm. With no
 // settings, the targets are darwin and linux, so the fallback is no target's, named as a gap, and windows, which the
 // fallback's constraint lets in, is never chosen for it. With wasip1/wasm among the settings' targets, a build on it
@@ -583,7 +583,7 @@ func TestBuildsForSatisfiesANegationOnlyConstraintFromTheTargets(test *testing.T
 	}
 }
 
-// A target the settings list is always built, whether or not a file is its alone (#14vweg1, Kirk's ruling, Nov 10):
+// A target the settings list is always built, whether or not a file is its alone (#14vweg1):
 // windows/amd64 listed over a module whose files every platform compiles is a build of its own, so the shared code is
 // type-checked for it, on its own architecture, with cgo off. The host's own platform listed adds nothing, the host's
 // build being it. The targets the files name stay as needed: a linux file still gets linux's build, and a listed

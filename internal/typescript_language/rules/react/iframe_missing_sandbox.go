@@ -213,9 +213,8 @@ func iframeMissingSandboxInvalidValue(value string) rule.Message {
 // needs both tokens and also a framed document in the framing page's own origin, since only then can
 // the frame's script reach the parent and strip its own `sandbox`. A cross-origin document gets
 // its own origin back from `allow-same-origin`, which is what a YouTube player needs for its own
-// storage, and it can reach nothing of ours whatever its tokens. Three real embeds in phi web,
-// `HomePagePodcastSection.tsx:46`, `PodcastEpisodePlayer.tsx:71` and `YouTubeEmbed.tsx:23`, all
-// `youtube-nocookie.com`, were findings upstream would raise and none of them is a defect.
+// storage, and it can reach nothing of ours whatever its tokens. Upstream would raise a finding on every
+// `youtube-nocookie.com` embed, and none of them is a defect.
 //
 // So the combination is silent only when the frame is provably cross-origin, and reports on
 // everything else, same-origin or unknown, by @system_cohere_lint's ruling of 2026-10-04 (#3rxx2y9):
@@ -446,12 +445,12 @@ const (
 // iframeMissingSandboxValueIsCrossOrigin decides a `src` value from its text when it has one, from a
 // `const` binding's initializer when it names one, and from its type otherwise.
 //
-// A template expression is decided from its head alone, which is how all three real embeds in phi
-// web are written: `https://www.youtube-nocookie.com/embed/${id}?rel=0` fixes its origin before the
-// first substitution. PodcastEpisodePlayer passes that template through a `const`, so a const's
-// initializer is read once, never a chain of them. Anything else asks the checker, and every string
-// literal or template literal constituent must be cross-origin; a plain `string` proves nothing, and
-// one constituent that is not provably cross-origin is enough to report, since the value can be it.
+// A template expression is decided from its head alone, which is how an embed is usually written:
+// `https://www.youtube-nocookie.com/embed/${id}?rel=0` fixes its origin before the first
+// substitution. A component may pass that template through a `const`, so a const's initializer is
+// read once, never a chain of them. Anything else asks the checker, and every string literal or
+// template literal constituent must be cross-origin; a plain `string` proves nothing, and one
+// constituent that is not provably cross-origin is enough to report, since the value can be it.
 func iframeMissingSandboxValueIsCrossOrigin(ruleContext rule.Context, value *ast.Node, followConst bool) bool {
 	if value == nil {
 		return false

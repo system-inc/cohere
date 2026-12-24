@@ -26,7 +26,7 @@ import SwiftSyntax
  One exemption, the Go rule's: `x`, `y` and `z`, the coordinate names, where the single letter is the
  conventional spelling and a longer one reads worse.
 
- No other context earns a single letter, Kirk's ruling (2026-11-06, call 3 on #4b337jk): a comparator's `a` and
+ No other context earns a single letter (call 3 on #4b337jk): a comparator's `a` and
  `b` (`items.sorted { a, b in ... }`) and a numeric function's paper notation (`s`, `t`, `d`) are reported like
  any other single letter, in every language (corpus cases am03 to am05). A comparator's operands read
  as well as `left` and `right`, or as what they hold, and a formula's letters as the quantities they stand for.

@@ -85,9 +85,8 @@ const (
 // each, its level, the percent under which each reads level, and its doubted, how far the user plus system time rose of
 // each row doubted. Each map is nil when it would hold no row, and none is read of a baseline.
 //
-// The record is awareness, never a gate on speed (Kirk, Nov 21: "It's ok if we need to add cool shit and slow down
-// total time, we are just aware of the change"), so a change reads as a plain fact, and nothing refuses or holds a
-// landing for it.
+// The record is awareness, never a gate on speed: a feature may cost some time, as long as the change says how much. So
+// a change reads as a plain fact, and nothing refuses or holds a landing for it.
 func performanceCompared(current performanceFile, baseline performanceBaseline) performanceFile {
 	read := current
 	read.Compared, read.ComparedBy, read.Level, read.Doubted = nil, nil, nil, nil

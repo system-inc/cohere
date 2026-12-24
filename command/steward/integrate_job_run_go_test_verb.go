@@ -15,19 +15,17 @@ import (
 
 // The runner's go-test verb (#stewverb): a proof whose script runs as a pool Mac's second account, B, has its tests'
 // verdicts recorded only when the runner's own go ran them, which the script asks for as
-// `loom-job-runner go-test [-race] [-run=<pattern>] <pattern>...` on the end the runner names in goTestFileVariable
-// (loom-node job_wrapper/go_test_client.go). Root runs `go test -json` with the job kind's own flags and environment
-// in a fresh copy of the job's work, one verb at a time, and streams go's output and exit back. So when the job hands
-// steward that end, and only then, the gate's recorded runs, the module's, each shard's and the -race runs, go through
-// the verb, one after another (throughGoTestVerb); the shard listing, the test binaries' builds, the checks' own go
-// tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own go; and the keyed whole tree
-// readers are asked of root, which runs steward whole-tree for them as the job account, before any test
-// (wholeTreeAsked).
-// The verb tests a pristine tree root lays at a commit from the job's signed body, never the tree the job copies, and
-// names that commit in goTestTreeVariable, where the job can't set it (#stewverb, road (c) by commit). Steward runs its
-// tests through the verb only when that commit is the one it judges (treeHeldToMerge), so the verb's verdicts are that
-// commit's, and refuses the verb while a whole tree reader's tests would run in the recorded runs
-// (wholeTreeReadersInRecordedRuns).
+// `loom-job-runner go-test [-race] [-run=<pattern>] <pattern>...` on the end the runner names in goTestFileVariable.
+// Root runs `go test -json` with the job kind's own flags and environment in a fresh copy of the job's work, one verb
+// at a time, and streams go's output and exit back. So when the job hands steward that end, and only then, the gate's
+// recorded runs, the module's, each shard's and the -race runs, go through the verb, one after another
+// (throughGoTestVerb); the shard listing, the test binaries' builds, the checks' own go tests and the tests the verb
+// can't carry (goTestVerbUncarried) stay on the account's own go; and the keyed whole tree readers are asked of root,
+// which runs steward whole-tree for them as the job account, before any test (wholeTreeAsked). The verb tests a
+// pristine tree root lays at a commit from the job's signed body, never the tree the job copies, and names that commit
+// in goTestTreeVariable, where the job can't set it (#stewverb, road (c) by commit). Steward runs its tests through the
+// verb only when that commit is the one it judges (treeHeldToMerge), so the verb's verdicts are that commit's, and
+// refuses the verb while a whole tree reader's tests would run in the recorded runs (wholeTreeReadersInRecordedRuns).
 
 // goTestFileVariable names the descriptor of the runner's go-test verb, which the runner sets in a second account's
 // script alone.
@@ -38,9 +36,9 @@ const goTestFileVariable = "LOOM_GO_TEST_FD"
 // can't override, so it says what the verb's verdicts are of.
 const goTestTreeVariable = "LOOM_GO_TEST_TREE"
 
-// goTestRunner is where loom-node's release installs the runner, root:root 0755, on Linux and on a Mac alike: its
-// runnerPath (loom-node job_wrapper/jobwrapper.go), the path every job's sudoers line and a Mac's LaunchDaemon run
-// it by. goTestRunnerVariable names another in its place, for a test.
+// goTestRunner is where loom-node's release installs the runner, root:root 0755, on Linux and on a Mac alike, the
+// path every job's sudoers line and a Mac's LaunchDaemon run it by. goTestRunnerVariable names another in its
+// place, for a test.
 const (
 	goTestRunner         = "/usr/local/sbin/loom-job-runner"
 	goTestRunnerVariable = "COHERE_DEV_INTEGRATE_JOB_RUNNER"
@@ -508,8 +506,8 @@ func handedEnd(environment []string, end *os.File, variable string, inScript int
 }
 
 // goTestVerbRefusedMarker opens the line the client of the runner's go-test verb says on its standard error when the
-// verb didn't run: refused, `loom-job-runner: go-test: <word> <why>`, unanswered, or never asked (loom-node
-// job_wrapper/go_test_client.go), and goTestVerbRefusedSaid opens the box's refusal it reads as (verbRefusal).
+// verb didn't run: refused, `loom-job-runner: go-test: <word> <why>`, unanswered, or never asked, and
+// goTestVerbRefusedSaid opens the box's refusal it reads as (verbRefusal).
 const (
 	goTestVerbRefusedMarker = "loom-job-runner: go-test"
 	goTestVerbRefusedSaid   = "the runner's go-test verb refused it in "

@@ -47,8 +47,8 @@ function's own, two different variables each keep their fix, and a variable read
 A file Next loads its configuration through is never judged: next.config at the project root, and every file it
 loads by a relative specifier, transitively. Next loads it in Node before the program's path aliases resolve (Next
 issue 74140) and before any environment is entered, so `@nexus/source/environment/EnvironmentVariables` can't be
-reached there and the machine's own variables are the ones it runs with; Structure's NextConfiguration.ts reads its
-build settings from `process.env` this way. The closure is read from the program, never from a list of file names.
+reached there and the machine's own variables are the ones it runs with, so a configuration reads its
+build settings from `process.env`. The closure is read from the program, never from a list of file names.
 A file next.config imports for types alone, or names through an alias, isn't loaded there and is judged.
 
 ## Names the build writes in

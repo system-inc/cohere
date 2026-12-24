@@ -8,8 +8,8 @@
 //
 // `parseCandidate` is a generator, and a class can have more than one reading. `border-b` is both
 // the functional root `border-b` with no value and the root `border` with the named value `b`, in
-// that order, and Tailwind compiles them in order and keeps the first that produces CSS. 178 of
-// the 1,229 classes this repository actually writes read more than one way, and 2,760 of the 5,056
+// that order, and Tailwind compiles them in order and keeps the first that produces CSS. About one
+// in seven of the classes a large project writes read more than one way, and 2,760 of the 5,056
 // classes in the fixture do.
 //
 // So the readings are a sequence, never a set. A port that produces the same readings in a

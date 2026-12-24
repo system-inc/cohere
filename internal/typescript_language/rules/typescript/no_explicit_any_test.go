@@ -484,7 +484,7 @@ func TestNoExplicitAnyReportsOneMessage(test *testing.T) {
 //
 // Measured on the release binary: `oxlint --fix` with no options left the file byte-identical, and
 // the same run with `fixToUnknown` set rewrote it. A port offering the repair unconditionally would
-// pass every message-id fixture in this file while silently rewriting Kirk's tree, which is the
+// pass every message-id fixture in this file while silently rewriting a whole tree, which is the
 // exact failure mode an unattended fix has and a suggestion does not.
 func TestNoExplicitAnyOffersNoRepairByDefault(test *testing.T) {
 	test.Parallel()

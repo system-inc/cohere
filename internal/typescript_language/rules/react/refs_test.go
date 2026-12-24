@@ -722,9 +722,9 @@ func TestRefsExemptsTheMergeRefsShape(test *testing.T) {
 // A property load aliases its result to its object, which is how an alias chain keeps its identity.
 // Applied to a props bag holding a ref beside ordinary fields it is a disaster: reading the ref
 // field marks the whole object as a ref, and every other field read off it then reports as a ref
-// access. This was 6 findings in one file on Kirk's tree, all on a `currentWidth: number` and a
-// `columnId: string`, and no upstream fixture can see it because upstream types each property
-// independently rather than aliasing through the object.
+// access. This was several findings in one file of a real project, all on a `currentWidth: number` and a
+// `columnId: string`, and no upstream fixture can see it because upstream types each property independently
+// rather than aliasing through the object.
 //
 // The assertion is that reading the ref field does not make the number field a finding. It also
 // pins that the ref field itself is still tracked, so a fix that simply stopped seeing refs on

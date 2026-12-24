@@ -69,8 +69,9 @@ func (fake *globalUpdateFake) host(home string) globalUpdateHost {
 	}
 }
 
-// globalUpdateHome is a home whose `.local/bin/cohere` leads, as npm and Kirk link it, to an npm global install of
-// cohere below a prefix, and that prefix with its links resolved. Both paths hold a space and characters XML escapes.
+// globalUpdateHome is a home whose `.local/bin/cohere` links to the `cohere` in an npm prefix's bin, which npm links to
+// the global install's launcher below that prefix, and the prefix with its links resolved. Both paths hold a space and
+// characters XML escapes.
 func globalUpdateHome(test *testing.T) (string, string) {
 	test.Helper()
 	root := test.TempDir()

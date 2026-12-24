@@ -398,17 +398,17 @@ func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, 
 // a stand-in. Unset or empty, the scan is said unchecked here.
 const preflightOnlyLandScanVariable = "COHERE_DEV_LAND_SCAN"
 
-// preflightOnlyMessageBytesMost is the most bytes of a text the land scan reads, Loom's `LandDoorScanBodyBytesMost`:
-// Loom's land refuses a message past it as one it can't check.
+// preflightOnlyMessageBytesMost is the most bytes of a text the land scan reads, Loom's own bound: its land refuses
+// a message past it as one it can't check.
 const preflightOnlyMessageBytesMost = 65536
 
 // preflightOnlyLandScanBound is how long one ask of the land scan may run before it is stopped and its text said
-// unchecked, Loom's own bound (`LandDoorScanTimeoutMilliseconds`): both scanners' self test and the text with room.
+// unchecked, Loom's own bound: both scanners' self test and the text with room.
 const preflightOnlyLandScanBound = 5 * time.Minute
 
-// preflightOnlyLandScanLinePrefix opens the one line the land scan's text form answers, in Loom's own spelling
-// (`LandDoorScan.ts`), and the patterns after it hold a refusal's fields to their shapes before a word of them is
-// said, as Loom's reading of it does.
+// preflightOnlyLandScanLinePrefix opens the one line the land scan's text form answers, in Loom's own spelling,
+// and the patterns after it hold a refusal's fields to their shapes before a word of them is said, as Loom's
+// reading of it does.
 const preflightOnlyLandScanLinePrefix = "door-scan 1 text - - "
 
 // preflightOnlyLandScanFindsCount is how many finds the scan counts.
@@ -438,15 +438,14 @@ type preflightOnlyText struct {
 	text  string
 }
 
-// preflightOnlyMessages holds the pull request's texts to what Loom's land refuses at the integration
-// (LandPublicCheck.ts messageJudged), since cohere is public and every message a pull request carries goes public with
-// it: each commit's message the head brings and onto doesn't hold, read as Loom reads it, and the title, refused when
-// one holds a machine path (reportMachinePaths, Loom's MachinePathMarks in source/capacity/machines/MachinePaths.ts),
-// when it is past the bytes the land scan reads (preflightOnlyMessageBytesMost), or when the land scan's text form
-// finds something in it, where this machine has the scan (preflightOnlyLandScanVariable). Every text refused is named
-// in the one refusal, so a mind fixes them all at once, and each by its commit or as the title with the rule, never the
-// text it matched, since the refusal is said where the text mustn't be. It returns what this machine couldn't check,
-// empty when it checked all, and the refusal.
+// preflightOnlyMessages holds the pull request's texts to what Loom's land refuses at the integration, since cohere is
+// public and every message a pull request carries goes public with it: each commit's message the head brings and onto
+// doesn't hold, read as Loom reads it, and the title, refused when one holds a machine path (reportMachinePaths), when
+// it is past the bytes the land scan reads (preflightOnlyMessageBytesMost), or when the land scan's text form finds
+// something in it, where this machine has the scan (preflightOnlyLandScanVariable). Every text refused is named in the
+// one refusal, so a mind fixes them all at once, and each by its commit or as the title with the rule, never the text
+// it matched, since the refusal is said where the text mustn't be. It returns what this machine couldn't check, empty
+// when it checked all, and the refusal.
 func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title string) (string, string, error) {
 	git := func(arguments ...string) (string, error) { return gitOutput(repository, arguments...) }
 	listing, listError := git(append([]string{"rev-list", "--reverse"},
@@ -531,10 +530,10 @@ func preflightOnlyMachinePathRule() string {
 }
 
 // preflightOnlyLandScan asks the text form of Loom's land scan, command, of text on its standard input, and reads its
-// answer's first line in the scan's grammar, as Loom's land reads it (`LandDoorScan.ts` `doorAnswerOf`): `passed` with
-// exit 0 is clean, both returns empty; `refused` with exit 1, its fields each held to their shapes, is found, the
-// finds' scanner:rule fields alone; and anything else, or a command that can't start, is why it couldn't say, never a
-// pass and never a refusal, in fixed words or the scan's own held to a word's shape, never the line it printed.
+// answer's first line in the scan's grammar, as Loom's land reads it: `passed` with exit 0 is clean, both returns
+// empty; `refused` with exit 1, its fields each held to their shapes, is found, the finds' scanner:rule fields alone;
+// and anything else, or a command that can't start, is why it couldn't say, never a pass and never a refusal, in fixed
+// words or the scan's own held to a word's shape, never the line it printed.
 func preflightOnlyLandScan(command []string, text string) (string, string) {
 	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyLandScanBound)
 	defer cancel()

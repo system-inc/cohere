@@ -82,8 +82,8 @@ var nearMissConfusableWords = map[string]bool{"params": true, "props": true, "pa
 //
 // The failure is silent in every direction. The file compiles, the page renders, the types pass,
 // and Next simply never calls the function: no static params means no prerendering, no metadata
-// means the default title. Five phi web routes exported `generateStaticParameters` from 2025-06-20,
-// the commit that migrated them from the old repository, and none of them prerendered.
+// means the default title. Real routes exported `generateStaticParameters` for a long time, and none
+// of them prerendered.
 //
 // Which names count comes from `next_js.RouteContractExports`, read from the installed Next build
 // rather than its documentation, and differs by file: a page has `generateMetadata` and no `POST`, a

@@ -186,9 +186,8 @@ func collectListInteriors(node *ast.Node, collectAt func(int)) {
 		// the comma and the bracket.
 		//
 		// Measured, with a control: the same array written without a trailing comma on the last
-		// element finds both comments, and with one finds only the first. On Kirk's tree this was 8
-		// findings across 4 files for `no-inline-comments` before the fix, and the shape is common
-		// in hand-maintained lists.
+		// element finds both comments, and with one finds only the first. On one of our own repositories it changed
+		// what `no-inline-comments` reports, and the shape is common in hand-maintained lists.
 		if len(list.Nodes) > 0 {
 			collectAt(list.End())
 			return

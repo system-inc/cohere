@@ -48,17 +48,15 @@ func messageWindowLocalStorage() rule.Message {
 // whose parent is a member access, which this is. Bare `window.localStorage` as a value falls
 // between the two branches.
 //
-// There is exactly one occurrence in the tree, `NetworkService.ts:228`, passing it as a persister's
-// storage, with no disable comment. It is a real violation of what the rule says it enforces and
-// the gate cannot see it.
+// Structure holds one occurrence, passing it as a persister's storage, with no disable comment. It
+// is a real violation of what the rule says it enforces and the gate cannot see it.
 //
 // So this rule reports it and the gate does not, and the differential will classify it
 // `only-cohere`. That is correct rather than a regression: reproducing the gap would mean shipping
 // a bug to keep a number matching. Ruled by `@system_cohere` after the discrepancy was measured.
 //
-// The six other direct uses in `services/network/internal/` all carry per-line disable comments, so
-// the rule fires on them and the suppression layer withholds the findings, exactly as under the
-// gate.
+// The other direct uses there all carry per-line disable comments, so the rule fires on them and
+// the suppression layer withholds the findings, exactly as under the gate.
 var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 	Name: "structure/storage-no-direct-local-storage",
 	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.

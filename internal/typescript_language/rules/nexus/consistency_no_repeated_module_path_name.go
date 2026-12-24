@@ -99,8 +99,8 @@ func decodeConsistencyNoRepeatedModulePathNameOptions(
 // A domain is the first folder under a domain root, and a domain root is the nearest folder above the file whose
 // name is one of DomainRootNames, `source` or `modules` by default. A domain may hold a module of its own name, since
 // the domain is the first word of every path in it: `source/environment/Environment.ts` passes, as does
-// `modules/porings/Porings.ts`, while `modules/environments/systems/scenes/Scenes.ts` is reported. A file directly in
-// a domain root passes for the same reason, the root being the first word of every path in it.
+// `modules/catalog/Catalog.ts`, while `modules/shop/systems/shelves/Shelves.ts` is reported. A file directly in a
+// domain root passes for the same reason, the root being the first word of every path in it.
 //
 // Only a production module is judged: the files the other file-name rules judge (typeScriptFileNameWords), written in
 // TypeScript, under a domain root, and none of test material (test_material.IsTestMaterial), a test, a

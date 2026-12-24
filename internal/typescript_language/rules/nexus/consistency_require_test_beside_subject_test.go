@@ -93,10 +93,9 @@ export const ran = run() + old();`
 	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/Run.Test.ts"))
 }
 
-// A test in the `tests/` folder beside its subject is beside it (Kirk's ruling of Dec 18): `source/tests/Run.Test.ts`
-// importing `../Run` is the layout every test takes, as phi_api's reproduction of 0.2.1318's finding holds it. A test
-// in a `tests` folder's subfolder sits beside the folder holding that `tests`, and a flow test named for no file it
-// imports is silent in any `tests` folder.
+// A test in the `tests/` folder beside its subject is beside it (#dx6gkw6): `source/tests/Run.Test.ts` importing
+// `../Run` is the layout every test takes. A test in a `tests` folder's subfolder sits beside the folder holding that
+// `tests`, and a flow test named for no file it imports is silent in any `tests` folder.
 func TestConsistencyRequireTestBesideSubjectLeavesATestInTheTestsFolderBesideItsSubject(test *testing.T) {
 	test.Parallel()
 

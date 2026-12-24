@@ -22,8 +22,8 @@ import (
 //
 // A name here is a contract rather than a choice. Renaming it, recasing it, or dropping its `export`
 // produces a file that compiles, renders, and is never read for that name again, so the route quietly
-// loses its static params, its metadata, or its revalidation. No error says so anywhere. Five phi web
-// routes exported `generateStaticParameters` for fifteen months for exactly this reason.
+// loses its static params, its metadata, or its revalidation. No error says so anywhere. Real routes
+// exported `generateStaticParameters` for a long time for exactly this reason.
 var routeSegmentConfiguration = []string{
 	"config",
 	"generateStaticParams",
