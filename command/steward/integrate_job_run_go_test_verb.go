@@ -72,7 +72,7 @@ var goTestVerbUncarried = []struct {
 	{"github.com/system-inc/cohere/internal/release/changelog", false, "TestSetsAtACommitMatchTheTree reads the " +
 		"module's git status, which the verb's copy lacks, and skips green on any git error"},
 	{"github.com/system-inc/cohere/internal/release/notices", false, "TestNoGplFileIsTracked greps the module's " +
-		"tracked files with git, which the verb's copy lacks, and fails red without it"},
+		"tracked files with git, which the verb's copy lacks, and skips green without it"},
 }
 
 // goTestVerbUnrecordedOpening opens the account's line of the tests run unrecorded beside the verb

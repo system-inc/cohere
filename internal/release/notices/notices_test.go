@@ -250,7 +250,8 @@ func TestEveryLicenseTextIsUsedAndEveryReferenceExists(test *testing.T) {
 
 // TestNoGplFileIsTracked holds the copyleft check the license survey came back clean on. git's own test
 // corpus is GPL, so the gitignore matcher's cases are written by us and never copied from it, and nothing
-// else GPL may be committed either. A tracked file holding a `GNU` license's title fails here by name.
+// else GPL may be committed either. A tracked file holding a `GNU` license's title fails here by name. The integrate
+// job runs it in a repository, and so does submit's box.
 func TestNoGplFileIsTracked(test *testing.T) {
 	test.Parallel()
 
@@ -266,21 +267,7 @@ func TestNoGplFileIsTracked(test *testing.T) {
 	for _, title := range titles {
 		arguments = append(arguments, "-e", title)
 	}
-	// By -C, never started in the module root, for the reason TestEveryGoModRequirementIsCredited gives.
-	output, outputError := exec.Command("git", append([]string{"-C", moduleRoot(test)}, arguments...)...).Output()
-	var exitError *exec.ExitError
-	if outputError != nil && !(errors.As(outputError, &exitError) && exitError.ExitCode() == 1) {
-		test.Fatalf("git grep could not search the tracked files: %v", outputError)
-	}
-	for _, path := range strings.Fields(string(output)) {
-		// Microsoft's notice mentions the LGPL in a sentence and carries no GPL code.
-		if path == NoticeFileName {
-			continue
-		}
-		test.Errorf("%s is tracked and carries a GNU license", path)
-	}
-
-	// And the search can find one: a GPL title in a file git tracks is reported.
+	// First, that the search can find one: a GPL title in a file git tracks is reported.
 	probe := test.TempDir()
 	for _, step := range [][]string{{"init", "--quiet"}, {"add", "COPYING"}} {
 		if step[0] == "add" {
@@ -310,6 +297,26 @@ func TestNoGplFileIsTracked(test *testing.T) {
 			"the search found %q in a repository tracking a GPL file, so it can't be trusted to find one",
 			found,
 		)
+	}
+
+	// Which files are tracked is git's to say, and a tree laid with no repository, as a house Mac's job has it, has
+	// nobody to ask.
+	_, repositoryError := os.Lstat(filepath.Join(moduleRoot(test), ".git"))
+	if errors.Is(repositoryError, fs.ErrNotExist) {
+		test.Skip("this tree is no git repository, so nothing says which of its files are tracked")
+	}
+	// By -C, never started in the module root, for the reason TestEveryGoModRequirementIsCredited gives.
+	output, outputError := exec.Command("git", append([]string{"-C", moduleRoot(test)}, arguments...)...).Output()
+	var exitError *exec.ExitError
+	if outputError != nil && !(errors.As(outputError, &exitError) && exitError.ExitCode() == 1) {
+		test.Fatalf("git grep could not search the tracked files: %v", outputError)
+	}
+	for _, path := range strings.Fields(string(output)) {
+		// Microsoft's notice mentions the LGPL in a sentence and carries no GPL code.
+		if path == NoticeFileName {
+			continue
+		}
+		test.Errorf("%s is tracked and carries a GNU license", path)
 	}
 }
 
