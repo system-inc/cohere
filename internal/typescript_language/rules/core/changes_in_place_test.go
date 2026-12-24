@@ -322,6 +322,10 @@ while(day < end) { step(day); }`},
 let night = new Date(0);
 const step = (from: Date): void => { night = addDays(from, 1); };
 while(night < end) { step(night); }`},
+		{"it counts up by the loop's name", `
+let cursor: any = 0;
+const step = (from: any): void => { ++cursor; };
+while(cursor < 9) { step(cursor); }`},
 		{"it changes the date by the loop's name", `
 const step = (from: Date): void => { day.setDate(from.getDate() + 1); };
 while(day < end) { step(day); }`},
