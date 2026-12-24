@@ -199,6 +199,9 @@ type cohereInvocation struct {
 	// over the file the run was handed, never one the run cache's tee points at, so progress stays out of a
 	// recording as it always did.
 	progress *dispatch.Progress
+	// afterBuild is told the tsconfig of each program the run builds, once it is built and before anything else reads
+	// one. Only a test sets it, to save a file at that very moment.
+	afterBuild func(configurationFileName string)
 }
 
 // newCohereInvocation is a run's state before anything has run: the streams it was handed, the verdict descriptor main
@@ -231,6 +234,13 @@ func (invocation *cohereInvocation) armOnces() {
 	invocation.swiftVersionOutput = sync.OnceValues(func() (string, error) {
 		return readSwiftVersionOutput(invocation)
 	})
+}
+
+// programBuilt says that the program of configurationFileName is built (afterBuild).
+func (invocation *cohereInvocation) programBuilt(configurationFileName string) {
+	if invocation.afterBuild != nil {
+		invocation.afterBuild(configurationFileName)
+	}
 }
 
 // environmentValue is the run's value of the variable name, empty when it has none.

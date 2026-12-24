@@ -1,6 +1,7 @@
 package settings_chain
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,6 +111,7 @@ func ReadLayers(
 			if detection.Found != nil {
 				return withBases(settings_file.Layer{
 					Path:      absolute,
+					IsAbsent:  true,
 					Raw:       settings_file.RawConfiguration{Extends: detection.Found.Extends()},
 					Present:   map[string]bool{},
 					Detection: detection,
@@ -155,7 +157,7 @@ func ReadLayers(
 		return nil, checkSwiftBlockPlacementError
 	}
 
-	layer := settings_file.Layer{Path: absolute, Raw: raw, Present: present}
+	layer := settings_file.Layer{Path: absolute, Digest: sha256.Sum256(contents), Raw: raw, Present: present}
 	// A written set is a choice of sets, and an empty list a choice of none, so either is taken whole: only a file
 	// that leaves `extends` out, or names only files in it, is given a library's sets.
 	if isHead && (!present["extends"] || namesOnlyFiles(raw.Extends)) {

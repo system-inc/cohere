@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1395,6 +1394,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 		return
 	}
 	caches := &programCaches{directory: session.directory, anchor: session.anchor, table: session.table}
+	caches.keepOptionsOf(graph, location)
 	if !reuseFindings(invocation, graph, location, caches) {
 		return
 	}
@@ -1476,9 +1476,17 @@ func reuseFindings(
 //
 // Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
 //
-// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records
+// A program built again reads its configs again, and one saved since the first build gives it other options than the
+// ones the caches are keyed on. Its answers are kept under no key then, and it replays none (#fnxg0d6). A config this
+// run formatted is such a one too, so the run after it starts colder, once.
+//
+// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records, and its findings and types
+// sections are let go when the rebuilt graph's options are others
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
 	rebuilt.FindingsReuse = replaced.FindingsReuse
+	if caches != nil && !caches.isKeyOf(rebuilt) {
+		caches.findings, caches.types, rebuilt.FindingsReuse = nil, nil, nil
+	}
 	// A graph the type guard checked has its shapes, and the slot has them too (keepWhenLanded).
 	if replaced.Shapes == nil || rebuilt.Shapes != nil {
 		return
@@ -1515,6 +1523,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		typesKey,
 		readsSavedFindings(invocation),
 	)
+	caches.keepOptionsOf(graph, location)
 	invocation.pendingTypes = caches
 }
 
@@ -1689,14 +1698,15 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 // settingsFingerprintOf is the digest of everything configuration, loaded for location, judges all its files by alike,
 // to which SettingsFingerprintFor adds the per-file sets each file gets:
 //
-//   - every source of its chain, each by its path from the project root and the hash of its bytes, an embedded set
-//     by its text, read the way the loader reads it. Under zero config they are the detected sets and the project's own
-//     file when it has one (detectedSetsSources). A base edited alone changes which rules run and with what options,
-//     and a settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is
-//     absent, since a Cohere.ts created where a repository kept none changes what judges its files. A project with no
-//     settings file whose tsconfig reaches a library of ours has that missing file at the head of its chain, the layer
-//     the library's sets are read into, so a source that is not there is keyed as absent, never refused: refusing it
-//     left such a project with no findings cache on any run;
+//   - every source of its chain, each by its path from the project root and the hash of the bytes the loader read, an
+//     embedded set's text among them (settings.Configuration.SourceDigests). The disk isn't read again: a file saved
+//     since the load would leave the old settings' findings under the new ones' key (#fnxg0d6). Under zero config they
+//     are the detected sets and the project's own file when it has one. A base edited alone changes which rules run and
+//     with what options, and a settings file's `settings` and `reasons` are among its bytes. The file's name is in it
+//     even when it is absent, since a Cohere.ts created where a repository kept none changes what judges its files. A
+//     project with no settings file whose tsconfig reaches a library of ours has that missing file at the head of its
+//     chain, the layer the library's sets are read into, so a source that is not there is keyed as absent, never
+//     refused: refusing it left such a project with no findings cache on any run;
 //   - under zero config, whether each per-file set applies to any file and which stylesheet makes the project
 //     Tailwind's (DetectionFingerprint), decided by the files the configuration governs;
 //   - which library of ours gave the sets, and the module that recognized it: the outcome, never the module's
@@ -1708,16 +1718,15 @@ func settingsFingerprintOf(
 ) ([sha256.Size]byte, error) {
 	digest := sha256.New()
 	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigFileName))
-	for _, source := range detectedSetsSources(location) {
-		contents, sourceContentsError := settings_chain.SourceContents(source)
-		if errors.Is(sourceContentsError, fs.ErrNotExist) && !settings_file.IsSet(source) {
-			fmt.Fprintf(digest, "source %s absent\n", anchor.Stable(source))
-			continue
+	for _, source := range configuration.SourceDigests {
+		switch {
+		case source.IsAbsent:
+			fmt.Fprintf(digest, "source %s absent\n", anchor.Stable(source.Path))
+		case source.Digest == [sha256.Size]byte{}:
+			return [sha256.Size]byte{}, fmt.Errorf("%s was read for the settings and changed meanwhile", source.Path)
+		default:
+			fmt.Fprintf(digest, "source %s=%x\n", anchor.Stable(source.Path), source.Digest)
 		}
-		if sourceContentsError != nil {
-			return [sha256.Size]byte{}, sourceContentsError
-		}
-		fmt.Fprintf(digest, "source %s=%x\n", anchor.Stable(source), sha256.Sum256(contents))
 	}
 	fmt.Fprintf(digest, "detected-sets=%s\n", configuration.DetectionFingerprint())
 	fmt.Fprintf(digest, "library=%s\n", configuration.Detection.Outcome(anchor.Stable))
@@ -1888,18 +1897,20 @@ func attachBaseShareFindingsCache(
 }
 
 // compilerOptionsFacts is graph's tsconfig, configurationFileName, every file in its extends chain, and the same of
-// each project it references, at any depth, by path from root and bytes, with the files that project holds. Its own
-// options are how the compiler reads those files (Program.GetRedirectForResolution). It decides how each file parses,
-// which a cacheable rule walks, and how each checks, which the types section replays.
+// each project it references, at any depth, by path from root and bytes, with the files that project holds. The bytes
+// are those the program read (program.Graph.ConfigurationDigest), never the disk's as they are by now, and a config
+// whose bytes the program can't answer for gives no facts, so no key. Its own options are how the compiler reads those
+// files (Program.GetRedirectForResolution). It decides how each file parses, which a cacheable rule walks, and how each
+// checks, which the types section replays.
 func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
 	facts := []string{}
 	anchor := program.NewPathAnchor(root)
 	fileFact := func(label string, path string) error {
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return readError
+		digest, digestError := graph.ConfigurationDigest(path)
+		if digestError != nil {
+			return digestError
 		}
-		facts = append(facts, fmt.Sprintf("%s %s=%x", label, anchor.Stable(path), sha256.Sum256(contents)))
+		facts = append(facts, fmt.Sprintf("%s %s=%x", label, anchor.Stable(path), digest))
 		return nil
 	}
 	if fileFactError := fileFact("tsconfig", configurationFileName); fileFactError != nil {
