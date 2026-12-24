@@ -1,6 +1,7 @@
 package release
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Signing describes how the macOS binaries are signed and notarized.
@@ -168,7 +170,8 @@ func verifySignatureWith(codesign func(arguments ...string) ([]byte, error), bin
 // blocked. The npm install path does not set quarantine at all, so this does not affect it.
 //
 // Each submission is announced to progress as it starts and as it is accepted, since it waits minutes on Apple's
-// service; a nil progress announces nothing, and an announcement that cannot be written stops the release.
+// service; a nil progress announces nothing, and an announcement that cannot be written stops the release. One that the
+// network failed under is made again (submitToNotary).
 func Notarize(binaryPath string, signing Signing, progress io.Writer) error {
 	if !signing.CanNotarize() {
 		return fmt.Errorf("no notarytool keychain profile and no notary key configured")
@@ -208,9 +211,14 @@ func Notarize(binaryPath string, signing Signing, progress io.Writer) error {
 	// Without --wait the command returns as soon as the upload finishes, and a release would
 	// continue on a submission that has not been judged yet.
 	arguments = append(arguments, "--wait", "--output-format", "json")
-	command := exec.Command("xcrun", arguments...)
-	command.Stderr = os.Stderr
-	output, outputError := command.Output()
+	output, outputError := submitToNotary(binaryPath, progress, time.Sleep, func() ([]byte, string, error) {
+		var said bytes.Buffer
+		command := exec.Command("xcrun", arguments...)
+		// Shown as it is said, since the wait is minutes, and kept for telling a network error from Apple's answer.
+		command.Stderr = io.MultiWriter(os.Stderr, &said)
+		output, outputError := command.Output()
+		return output, said.String(), outputError
+	})
 	if outputError != nil {
 		return fmt.Errorf("notarizing %s: %w\n%s", binaryPath, outputError, output)
 	}
