@@ -78,10 +78,9 @@ func TestConsistencyNoMultilineArrowFunctionStaysSilent(test *testing.T) {
 
 		// An arrow indented inside a multi-line literal. Pos() sits before the leading newline and
 		// indentation, so measuring the span from it puts the start on the previous line and this
-		// genuinely single-line arrow reads as multi-line. This exact shape was the rule's one
-		// false finding on the ahra tree, in a fixture list of non-constructible values where
-		// converting it to a function expression would have given it a prototype and flipped the
-		// assertion it exists to make.
+		// genuinely single-line arrow reads as multi-line. The shape is a list of values that cannot
+		// be constructed, where converting the arrow to a function expression would give it a prototype
+		// and flip the assertion the list exists to make.
 		{
 			"single-line arrow inside a multi-line array",
 			"const values = [\n    SimpleClass,\n    () => {},\n    42,\n];\n",
@@ -125,7 +124,7 @@ func TestConsistencyNoMultilineArrowFunctionReportsEachArrowOnce(test *testing.T
 
 // The fix, as fix vectors. Every expected output below was produced by the installed TypeScript
 // original (driven through ESLint's `verifyAndFix`) and is byte-identical to it, except where a
-// case says otherwise. The first four are real sites the rule review named.
+// case says otherwise.
 func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 	test.Parallel()
 
@@ -136,24 +135,9 @@ func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 		wantSource string
 	}{
 		{
-			"a command's run property", arrowFile,
-			"const commands = {\n    'status': {\n        description: 'Show the current state',\n        run: () => {\n            store.showState();\n        },\n    },\n};\n",
-			"const commands = {\n    'status': {\n        description: 'Show the current state',\n        run: function() {\n            store.showState();\n        },\n    },\n};\n",
-		},
-		{
-			"an async arrow in a class field", arrowFile,
-			"class Commands {\n    commands = {\n        run: {\n            run: async (commandArguments: string[]) => {\n                const flags = parseFlags(commandArguments, ['verbose']);\n                await go(flags);\n            },\n        },\n    };\n}\n",
-			"class Commands {\n    commands = {\n        run: {\n            run: async function(commandArguments: string[]) {\n                const flags = parseFlags(commandArguments, ['verbose']);\n                await go(flags);\n            },\n        },\n    };\n}\n",
-		},
-		{
-			"ClaudeUtilities.ts: a setTimeout callback", arrowFile,
-			"const timer = setTimeout(() => {\n    abortController.abort();\n}, timeoutInMilliseconds);\n",
-			"const timer = setTimeout(function() {\n    abortController.abort();\n}, timeoutInMilliseconds);\n",
-		},
-		{
-			"CompositeConversationSource.Test.ts: a parameter default", arrowFile,
-			"const source = {\n    id,\n    readConversation: (reference, options = {}) => {\n        calls.push({ reference, options });\n        return [];\n    },\n};\n",
-			"const source = {\n    id,\n    readConversation: function(reference, options = {}) {\n        calls.push({ reference, options });\n        return [];\n    },\n};\n",
+			"a parameter default", arrowFile,
+			"const f = (title, options = {}) => {\n    return [title, options];\n};\n",
+			"const f = function(title, options = {}) {\n    return [title, options];\n};\n",
 		},
 		{
 			"a bare parameter gains parentheses", arrowFile,

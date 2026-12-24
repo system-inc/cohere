@@ -32,8 +32,8 @@ func consistencyNoReturnVoidMessage() rule.Message {
 //
 // # Where it came from
 //
-// Ten `return void console.log('Usage: ...')` lines in one command-line interface, each an early exit
-// and a log folded into one statement. The call is a statement of its own, and then `return;`.
+// A command-line interface that wrote `return void console.log('Usage: ...')` at every early exit, folding
+// a log and a return into one statement. The call is a statement of its own, and then `return;`.
 //
 // # What it reports, and what it leaves alone
 //

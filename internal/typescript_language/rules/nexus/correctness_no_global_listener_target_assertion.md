@@ -49,9 +49,8 @@ same thing and narrows. If that is judged a false positive, the narrowing exempt
 
 ## Verification
 
-- Fixtures both ways: the Tab handler on `document` (one finding) and the fixed
-  shape on the textarea (silent). 6 more firing shapes (window, arrow, the `<T>` spelling, `!`,
-  `as unknown as`, a `const` handler, a nested callback, a union of specific types, an SVG type); 18 silent
+- Fixtures both ways: 7 firing shapes (window, arrow, the `<T>` spelling, `!`, `as unknown as`, a `const`
+  handler, a function declaration, a nested callback, a union of specific types, an SVG type); 18 silent
   shapes (`HTMLElement`, `Element`, `Node`, `SVGElement`, an `instanceof` guard, a textarea's own listener,
   `ref.current`, `document.body`, a parameter named `document`, `currentTarget`, a nested handler's own
   `event`, a `let` handler, `as Window` on a message, a function that is not a listener, a parameter typed

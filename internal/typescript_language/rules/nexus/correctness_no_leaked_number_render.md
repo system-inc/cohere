@@ -54,8 +54,8 @@ declined.
 
 ## Verification
 
-- Fixtures in those three shapes, each before (one finding on the operand) and after (a boolean
-  condition, silent). 21 firing shapes and 25 silent shapes beside them.
+- Fixtures both ways: 21 firing shapes, among them an optional number, a nullable one and a property read,
+  and 25 silent shapes.
 - Mutation check, each mutant a copy through `go test -overlay -count=1`, each killed: a declining part read
   as silent (`a ReactNode`, `a string or a number`); the JSX-child test removed (`an attribute, not a
 child`); non-zero literals read as leaking (`a number literal union with no zero`, `a non-zero

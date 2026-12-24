@@ -20,7 +20,6 @@ var correctnessNoLeakedNumberRenderPrelude = strings.Join([]string{
 	"}",
 	"type ReactNode = string | number | boolean | null | undefined | JSX.Element;",
 	"declare function Badge(properties: { visible?: unknown }): JSX.Element;",
-	"declare function addCommas(value: number): string;",
 	"declare const count: number;",
 	"declare const optionalCount: number | undefined;",
 	"declare const nullableCount: number | null;",
@@ -87,119 +86,6 @@ func correctnessNoLeakedNumberRenderExpect(test *testing.T, result rule_testing.
 			test.Fatalf("finding %d is %q, want %q (all: %q)", index, got[index], want[index], got)
 		}
 	}
-}
-
-// correctnessNoLeakedNumberRenderPagination models the records count in Structure's
-// `source/components/navigation/pagination/PaginationControls.tsx` on 2026-10-03, trimmed to the
-// property it reads and the block around it. `condition` is what guards the records line: the file
-// as it stands passes `properties.itemsTotal`.
-func correctnessNoLeakedNumberRenderPagination(condition string) string {
-	return correctnessNoLeakedNumberRenderSource(
-		"export interface PaginationControlsBaseProperties {",
-		"    page: number;",
-		"    itemsTotal?: number;",
-		"    itemsPerPage?: number;",
-		"}",
-		"export function PaginationControls(properties: PaginationControlsBaseProperties) {",
-		"    return (",
-		"        <div className=\"flex items-center gap-2\">",
-		"            {"+condition+" && (",
-		"                <p className=\"me-10\">",
-		"                    {addCommas(properties.itemsTotal ?? 0)} records",
-		"                </p>",
-		"            )}",
-		"            <p>Show</p>",
-		"        </div>",
-		"    );",
-		"}",
-	)
-}
-
-// correctnessNoLeakedNumberRenderCheckboxGrid models the cap note at the foot of Structure's
-// `source/components/forms/fields/multiple-checkbox-grid/FieldInputMultipleCheckboxGrid.tsx` on
-// 2026-10-03.
-func correctnessNoLeakedNumberRenderCheckboxGrid(condition string) string {
-	return correctnessNoLeakedNumberRenderSource(
-		"export interface FieldInputMultipleCheckboxGridProperties {",
-		"    maximumSelectionsPerRow?: number;",
-		"}",
-		"export function FieldInputMultipleCheckboxGrid(properties: FieldInputMultipleCheckboxGridProperties) {",
-		"    return (",
-		"        <div>",
-		"            <table />",
-		"            {"+condition+" && (",
-		"                <p className=\"text-xs content--4\">",
-		"                    Maximum {properties.maximumSelectionsPerRow} selection",
-		"                    {properties.maximumSelectionsPerRow !== 1 ? 's' : ''} per row",
-		"                </p>",
-		"            )}",
-		"        </div>",
-		"    );",
-		"}",
-	)
-}
-
-// correctnessNoLeakedNumberRenderWebSockets models the statistics block of Structure's
-// `source/ops/developers/web-sockets/WebSocketsPage.tsx` on 2026-10-03, with `connectedAt` typed as
-// `WebSocketSharedWorkerTypes.ts` types it.
-func correctnessNoLeakedNumberRenderWebSockets(condition string) string {
-	return correctnessNoLeakedNumberRenderSource(
-		"interface WebSocketStatisticsInterface { messagesSent: number; connectedAt: number | null }",
-		"declare const information: { statistics: WebSocketStatisticsInterface | null };",
-		"declare const formattedTimes: { connectedSince: string };",
-		"export function WebSocketsPage() {",
-		"    return (",
-		"        <div>",
-		"            {information.statistics && (",
-		"                <>",
-		"                    {"+condition+" && (",
-		"                        <>",
-		"                            <p className=\"font-bold\">Connected Since</p>",
-		"                            <p>{formattedTimes.connectedSince}</p>",
-		"                        </>",
-		"                    )}",
-		"                </>",
-		"            )}",
-		"        </div>",
-		"    );",
-		"}",
-	)
-}
-
-// The three real sites as they stand: each operand is reported, and nothing else is.
-func TestCorrectnessNoLeakedNumberRenderFiresOnTheRealSites(test *testing.T) {
-	test.Parallel()
-
-	correctnessNoLeakedNumberRenderExpect(test,
-		correctnessNoLeakedNumberRenderRun(test, correctnessNoLeakedNumberRenderPagination("properties.itemsTotal")),
-		"properties.itemsTotal")
-	correctnessNoLeakedNumberRenderExpect(test,
-		correctnessNoLeakedNumberRenderRun(
-			test,
-			correctnessNoLeakedNumberRenderCheckboxGrid("properties.maximumSelectionsPerRow"),
-		),
-		"properties.maximumSelectionsPerRow")
-	correctnessNoLeakedNumberRenderExpect(test,
-		correctnessNoLeakedNumberRenderRun(
-			test,
-			correctnessNoLeakedNumberRenderWebSockets("information.statistics.connectedAt"),
-		),
-		"information.statistics.connectedAt")
-}
-
-// The same three sites fixed: each condition is a boolean, and nothing fires. The outer
-// `information.statistics &&` in the WebSockets page is an object and stays silent in both.
-func TestCorrectnessNoLeakedNumberRenderStaysSilentOnTheFixedSites(test *testing.T) {
-	test.Parallel()
-
-	rule_testing.ExpectClean(test, correctnessNoLeakedNumberRenderRun(test,
-		correctnessNoLeakedNumberRenderPagination("properties.itemsTotal !== undefined")))
-	rule_testing.ExpectClean(test, correctnessNoLeakedNumberRenderRun(test,
-		correctnessNoLeakedNumberRenderCheckboxGrid(
-			"properties.maximumSelectionsPerRow !== undefined && properties.maximumSelectionsPerRow > 0",
-		)))
-	rule_testing.ExpectClean(test, correctnessNoLeakedNumberRenderRun(test,
-		correctnessNoLeakedNumberRenderWebSockets("information.statistics.connectedAt !== null")))
 }
 
 func TestCorrectnessNoLeakedNumberRenderFires(test *testing.T) {

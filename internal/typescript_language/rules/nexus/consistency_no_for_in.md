@@ -32,7 +32,7 @@ repairs.
 
 ## Reported here and accepted by `guard-for-in`
 
-A loop guarded with `Object.hasOwn`, one whose body is a single `if`, and one opening with a `continue`
+A loop whose body is a single `if`, such as an `Object.hasOwn` guard, and one opening with a `continue`
 that is not a guard. Each is a fixture in `consistency_no_for_in_test.go`, beside the unguarded loops both
 rules report.
 

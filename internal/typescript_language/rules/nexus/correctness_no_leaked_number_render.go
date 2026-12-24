@@ -81,29 +81,28 @@ func correctnessNoLeakedNumberRenderMessage() rule.Message {
 //     (`1 | 2 | 3`), a numeric enum member, and `never`.
 //
 // Anything else in the union declines the whole leaf: `string`, an object, `any`, `unknown`, a type
-// parameter with no constraint. `ReactNode` contains `number`: the research probe that counted every
-// type containing it found 39 more hits typed `ReactNode` and excluded them all, because a value
-// typed as a node is meant to be rendered, `0` included. `string | number` is declined for the same
-// reason: the operand is something the author renders as text. A literal whose value the checker
-// does not hold (a computed enum member) is allowed and never reported, which can miss a zero member
-// but never invents one.
+// parameter with no constraint. `ReactNode` contains `number`, and it is declined because a value typed
+// as a node is meant to be rendered, `0` included. `string | number` is declined for the same reason:
+// the operand is something the author renders as text. A literal whose value the checker does not hold
+// (a computed enum member) is allowed and never reported, which can miss a zero member but never
+// invents one.
 //
 // # What it cannot see
 //
 // The type of a number does not say its range. `if(count > 0) { return <p>{count && 'some'}</p>; }`
 // still reports, because `number` is all the checker knows there. The fix (`count > 0 &&`) costs
-// nothing in that case and states the intent the type cannot. No such site exists in ahra today.
+// nothing in that case and states the intent the type cannot.
 //
 // # No fix
 //
-// Whether a `0` should render nothing or "0 records" is the author's call: `PaginationControls`
+// Whether a `0` should render nothing or "0 records" is the author's call: a table's pagination
 // arguably wants the count shown, and `!!count`, `count > 0` and `count !== undefined` each mean
 // something different at a different site.
 var CorrectnessNoLeakedNumberRender = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-leaked-number-render",
 
 	// The whole rule is a question about the operand's type; without the checker it would be
-	// eslint-plugin-react's untyped rule, declined at 428.
+	// eslint-plugin-react's untyped rule, which is declined above.
 	NeedsTypeChecker: true,
 	// The rule asks only for the operand's type, never into an imported body.
 	TypeReach: rule.TypeReachShapes,

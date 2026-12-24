@@ -13,9 +13,7 @@ func consistencyNoReturnVoidSource(lines ...string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// The real sites are the ten in `modules/phi/PhiSocialMediaCommandLineInterface.ts` at `HEAD` on
-// 2026-10-01, in its two shapes: the braceless `if` (eight of them) and the braced one (two). Each case
-// asserts the finding and the whole rewritten source.
+// Each case asserts the finding and the whole rewritten source.
 func TestConsistencyNoReturnVoidFixes(test *testing.T) {
 	test.Parallel()
 
@@ -24,43 +22,6 @@ func TestConsistencyNoReturnVoidFixes(test *testing.T) {
 		source string
 		fixed  string
 	}{
-		{
-			"PhiSocialMediaCommandLineInterface.ts:106, the braceless if gains braces",
-			consistencyNoReturnVoidSource(
-				"export async function run(subcommand: string, rest: string[]) {",
-				"    if(subcommand === 'show') {",
-				"        if(!rest[0]) return void console.log('Usage: ahra phi social show <postId>');",
-				"        await show(rest[0]);",
-				"    }",
-				"}",
-			),
-			consistencyNoReturnVoidSource(
-				"export async function run(subcommand: string, rest: string[]) {",
-				"    if(subcommand === 'show') {",
-				"        if(!rest[0]) { console.log('Usage: ahra phi social show <postId>'); return; }",
-				"        await show(rest[0]);",
-				"    }",
-				"}",
-			),
-		},
-		{
-			"PhiSocialMediaCommandLineInterface.ts:148, inside a block it splits at the same indentation",
-			consistencyNoReturnVoidSource(
-				"export async function run(postId: string, imagePath: string) {",
-				"    if(!postId || !imagePath) {",
-				"        return void console.log('Usage: ahra phi social upload <postId> --image <path>');",
-				"    }",
-				"}",
-			),
-			consistencyNoReturnVoidSource(
-				"export async function run(postId: string, imagePath: string) {",
-				"    if(!postId || !imagePath) {",
-				"        console.log('Usage: ahra phi social upload <postId> --image <path>');",
-				"        return;",
-				"    }",
-				"}",
-			),
-		},
 		{
 			"an else branch and a loop body are braceless positions too",
 			consistencyNoReturnVoidSource(
@@ -236,17 +197,9 @@ func TestConsistencyNoReturnVoidStaysSilent(test *testing.T) {
 		name  string
 		lines []string
 	}{
-		// SeeClusterCard.tsx:254 at `HEAD`. The callback idiom: an arrow body, not a return statement.
+		// The callback idiom: an arrow body, not a return statement.
 		{"the arrow-shorthand callback idiom", []string{
-			"const element = <Button onClick={() => void handleEnroll()} disabled={isEnrolling}>Enroll</Button>;",
-		}},
-		{"the rewritten form", []string{
-			"export async function run(rest: string[]) {",
-			"    if(!rest[0]) {",
-			"        console.log('Usage: ahra phi social show <postId>');",
-			"        return;",
-			"    }",
-			"}",
+			"const button = <button onClick={() => void save()}>Save</button>;",
 		}},
 		{"a void expression statement marking a dropped promise", []string{
 			"function run() {",

@@ -86,7 +86,7 @@ func TestConsistencyRequireConstantCasingFires(test *testing.T) {
 		{
 			"class type annotation", constantCasingFile,
 			"import { Client } from 'x';\nimport { lookup } from 'y';\n" +
-				"export const DiscordClient: Client = lookup();\n",
+				"export const SearchClient: Client = lookup();\n",
 			"requireCamelCaseInstance",
 		},
 
@@ -432,98 +432,11 @@ func suggestionFrom(test *testing.T, description string) string {
 	return rest[:closing]
 }
 
-// The factory both real sites call, as ahra's modules/system/base/BaseGraphQlClient.ts declares it:
-// a callable executor that also carries a `requestCapturingSetCookie` method.
-const constantCasingGraphQlClientFactory = "export type BaseGraphQlExecutorType = (\n" +
-	"    query: string,\n    variables?: Record<string, unknown>,\n) => Promise<Record<string, unknown>>;\n" +
-	"export type BaseGraphQlClientType = BaseGraphQlExecutorType & {\n" +
-	"    requestCapturingSetCookie: (query: string) => Promise<{ data: Record<string, unknown> }>;\n};\n" +
-	"export function createGraphQlClient(options: { name: string; defaultApiUrl: string }): BaseGraphQlClientType {\n" +
-	"    const executor = async function (query: string): Promise<Record<string, unknown>> {\n" +
-	"        return { query, name: options.name };\n    };\n" +
-	"    return Object.assign(executor, {\n" +
-	"        requestCapturingSetCookie: async function (query: string) {\n" +
-	"            return { data: { query, url: options.defaultApiUrl } };\n        },\n    });\n}\n"
-
-// Whether a constant holds a function is read from its type through the checker, so the factory that
-// made it can live in any module and carry any name. The two real sites are ConnectedGraphQl.ts:14
-// and PhiGraphQl.ts:57 in ahra, each holding the client `createGraphQlClient` returns and each called
-// by name across many files. The rule as it stood could not follow the import, so it told both to
-// become PascalCase and both carried a suppression saying so.
-func TestConsistencyRequireConstantCasingReadsTheRealSitesThroughTheirType(test *testing.T) {
-	test.Parallel()
-
-	const factoryPath = "source/system/base/BaseGraphQlClient.ts"
-	cases := []struct {
-		name    string
-		files   map[string]string
-		subject string
-		wantIds []string
-	}{
-		{
-			"ConnectedGraphQl.ts:14, the client an imported factory returns",
-			map[string]string{
-				factoryPath: constantCasingGraphQlClientFactory,
-				"source/connected/ConnectedGraphQl.ts": "import { createGraphQlClient } " +
-					"from '../system/base/BaseGraphQlClient';\n" +
-					"export const connectedGraphQlClient = createGraphQlClient({\n" +
-					"    name: 'Connected',\n    defaultApiUrl: 'https://api.connected.app/graphql',\n});\n",
-				"source/connected/ConnectedAgents.ts": "import { connectedGraphQlClient } " +
-					"from './ConnectedGraphQl';\n" +
-					"export function listAgents(): Promise<Record<string, unknown>> {\n" +
-					"    return connectedGraphQlClient('query { agents { id } }');\n}\n",
-			},
-			"source/connected/ConnectedGraphQl.ts",
-			nil,
-		},
-		{
-			"PhiGraphQl.ts:57, the same factory reached from deeper in the tree",
-			map[string]string{
-				factoryPath: constantCasingGraphQlClientFactory,
-				"source/phi/core/PhiGraphQl.ts": "import { createGraphQlClient } " +
-					"from '../../system/base/BaseGraphQlClient';\n" +
-					"export const phiGraphQlClient = createGraphQlClient({\n" +
-					"    name: 'Phi',\n    defaultApiUrl: 'https://phi.health/api/graphql',\n});\n",
-				"source/phi/core/PhiTickets.ts": "import { phiGraphQlClient } from './PhiGraphQl';\n" +
-					"export function listTickets(): Promise<Record<string, unknown>> {\n" +
-					"    return phiGraphQlClient('query { tickets { id } }');\n}\n",
-			},
-			"source/phi/core/PhiGraphQl.ts",
-			nil,
-		},
-		{
-			// The other direction stays silent: the type only permits camelCase, never requires it, so a
-			// PascalCase callable from an imported factory is judged as the constant it may be. Base's
-			// Verify* decorators and GraphQlQuery are exactly this shape, used as `@VerifyEmail`.
-			"the same client named PascalCase, as a decorator would be",
-			map[string]string{
-				factoryPath: constantCasingGraphQlClientFactory,
-				"source/connected/ConnectedGraphQl.ts": "import { createGraphQlClient } " +
-					"from '../system/base/BaseGraphQlClient';\n" +
-					"export const ConnectedGraphQlClient = createGraphQlClient({\n" +
-					"    name: 'Connected',\n    defaultApiUrl: 'https://api.connected.app/graphql',\n});\n",
-			},
-			"source/connected/ConnectedGraphQl.ts",
-			nil,
-		},
-	}
-	for _, testCase := range cases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunTypedFiles(
-				test,
-				ConsistencyRequireConstantCasing,
-				testCase.files,
-				testCase.subject,
-			)
-			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
-		})
-	}
-}
-
-// The factories the neighbours below call, one per kind of value a call can hand back.
+// The factories the cases below call, one per kind of value a call can hand back.
 const constantCasingFactories = "export interface Store {\n    get(): string;\n    set(value: string): void;\n}\n" +
 	"export declare function createStore(): Store;\n" +
+	"export interface Printer {\n    (label: string): string;\n    close(): void;\n}\n" +
+	"export declare function createPrinter(): Printer;\n" +
 	"export class Decimal {\n    constructor(public value: number) {}\n}\n" +
 	"export declare function createDecimalClass(): typeof Decimal;\n" +
 	"export interface CallableConstructor {\n    (value: string): string;\n    new (value: string): object;\n}\n" +
@@ -548,8 +461,9 @@ const constantCasingReact = "export interface ReactElement {\n" +
 	"export declare function memo<P>(\n    component: (props: P) => ReactNode,\n" +
 	"    compare?: (previous: P, next: P) => boolean,\n): MemoExoticComponent<P>;\n"
 
-// The neighbours of the real sites: what a type with a call signature must also be, or not be, for
-// the constant to count as a function. Each is a call to a factory in another module, the shape no
+// Whether a constant holds a function is read from its type through the checker, so the factory that made it
+// can live in any module and carry any name. These are what a type with a call signature must also be, or not
+// be, for the constant to count as a function. Most are a call to a factory in another module, the shape no
 // local evidence can answer.
 func TestConsistencyRequireConstantCasingReadsWhatACallHandsBackThroughItsType(test *testing.T) {
 	test.Parallel()
@@ -559,6 +473,19 @@ func TestConsistencyRequireConstantCasingReadsWhatACallHandsBackThroughItsType(t
 		sourceText string
 		wantIds    []string
 	}{
+		// A function that carries a method is still a function. The type only permits camelCase, never requires
+		// it, since a decorator is a callable too and is written `@PrintLabel`.
+		{
+			"a function with a method, camelCase",
+			"import { createPrinter } from './Factories';\nexport const printLabel = createPrinter();\n",
+			nil,
+		},
+		{
+			"a function with a method, PascalCase",
+			"import { createPrinter } from './Factories';\nexport const PrintLabel = createPrinter();\n",
+			nil,
+		},
+
 		// An object with methods holds them; it is not called, so it is a constant.
 		{
 			"an object with methods, camelCase",
@@ -729,8 +656,6 @@ func TestConsistencyRequireConstantCasingReadsWhatACallHandsBackThroughItsType(t
 }
 
 // The rename fix, against a real type graph, since references are resolved through the checker.
-// The first case is the shape of the pensieve batch that motivated it (PensieveRemember.ts:56,
-// `const MaximumDraftBytes = 512 * 1024;`, read further down the file).
 func TestConsistencyRequireConstantCasingRenamesAFileLocalConstant(test *testing.T) {
 	test.Parallel()
 
@@ -742,15 +667,15 @@ func TestConsistencyRequireConstantCasingRenamesAFileLocalConstant(test *testing
 	}{
 		{
 			"declaration and every read",
-			"const MaximumDraftBytes = 512 * 1024;\n" +
+			"const MaximumLabelLength = 40;\n" +
 				"export function isTooLong(text: string): boolean {\n" +
-				"    return text.length > MaximumDraftBytes;\n}\n" +
-				"export const Limits = [MaximumDraftBytes, MaximumDraftBytes / 2];\n",
+				"    return text.length > MaximumLabelLength;\n}\n" +
+				"export const Limits = [MaximumLabelLength, MaximumLabelLength / 2];\n",
 			"requireCamelCaseLocal",
-			"const maximumDraftBytes = 512 * 1024;\n" +
+			"const maximumLabelLength = 40;\n" +
 				"export function isTooLong(text: string): boolean {\n" +
-				"    return text.length > maximumDraftBytes;\n}\n" +
-				"export const Limits = [maximumDraftBytes, maximumDraftBytes / 2];\n",
+				"    return text.length > maximumLabelLength;\n}\n" +
+				"export const Limits = [maximumLabelLength, maximumLabelLength / 2];\n",
 		},
 		{
 			// A leading underscore is flagged (us05), and the rename drops it at every read.
@@ -903,15 +828,13 @@ func TestConsistencyRequireConstantCasingDoesNotRenameAnExport(test *testing.T) 
 }
 
 // An exported camelCase constant nothing imports is told to drop the export; one something imports,
-// or might, keeps the PascalCase advice. The shape is MediumConversationSource.ts:73
-// (`defaultMediumArchiveDirectory`, exported and read only in its own file) against
-// StructureLinter.ts:66 (`printConfigFlagName`, imported by Structure.ts).
+// or might, keeps the PascalCase advice.
 func TestConsistencyRequireConstantCasingTellsAnUnimportedExportToDropTheExport(test *testing.T) {
 	test.Parallel()
 
-	const subject = "source/MediumConversationSource.ts"
-	const subjectText = "export const defaultMediumArchiveDirectory = '/archive';\n" +
-		"export const ArchivePath = defaultMediumArchiveDirectory + '/medium';\n"
+	const subject = "source/Catalog.ts"
+	const subjectText = "export const defaultCatalogDirectory = '/archive';\n" +
+		"export const CatalogPath = defaultCatalogDirectory + '/books';\n"
 
 	cases := []struct {
 		name     string
@@ -921,34 +844,35 @@ func TestConsistencyRequireConstantCasingTellsAnUnimportedExportToDropTheExport(
 		{"no importer at all", "", "dropUnimportedExport"},
 		{
 			"an importer that takes a different name",
-			"import { ArchivePath } from './MediumConversationSource';\nexport const Path = ArchivePath;\n",
+			"import { CatalogPath } from './Catalog';\nexport const Path = CatalogPath;\n",
 			"dropUnimportedExport",
 		},
-		{"an import run only for its effects", "import './MediumConversationSource';\n", "dropUnimportedExport"},
+		{"an import run only for its effects", "import './Catalog';\n", "dropUnimportedExport"},
 		{
 			"a named import",
-			"import { defaultMediumArchiveDirectory } from './MediumConversationSource';\nexport const Path = defaultMediumArchiveDirectory;\n",
+			"import { defaultCatalogDirectory } from './Catalog';\nexport const Path = defaultCatalogDirectory;\n",
 			"requirePascalCaseExported",
 		},
 		{
 			"an aliased import",
-			"import { defaultMediumArchiveDirectory as directory } from './MediumConversationSource';\nexport const Path = directory;\n",
+			"import { defaultCatalogDirectory as directory } from './Catalog';\nexport const Path = directory;\n",
 			"requirePascalCaseExported",
 		},
 		{
 			"a namespace import",
-			"import * as Medium from './MediumConversationSource';\nexport const Path = Medium.ArchivePath;\n",
+			"import * as Catalog from './Catalog';\nexport const Path = Catalog.CatalogPath;\n",
 			"requirePascalCaseExported",
 		},
 		{
 			"a named re-export",
-			"export { defaultMediumArchiveDirectory } from './MediumConversationSource';\n",
+			"export { defaultCatalogDirectory } from './Catalog';\n",
 			"requirePascalCaseExported",
 		},
-		{"a star re-export", "export * from './MediumConversationSource';\n", "requirePascalCaseExported"},
+		{"a star re-export", "export * from './Catalog';\n", "requirePascalCaseExported"},
 		{
 			"a dynamic import",
-			"export async function load(): Promise<string> {\n    const medium = await import('./MediumConversationSource');\n    return medium.ArchivePath;\n}\n",
+			"export async function load(): Promise<string> {\n" +
+				"    const catalog = await import('./Catalog');\n    return catalog.CatalogPath;\n}\n",
 			"requirePascalCaseExported",
 		},
 	}
@@ -970,16 +894,14 @@ func TestConsistencyRequireConstantCasingTellsAnUnimportedExportToDropTheExport(
 func TestConsistencyRequireConstantCasingTrustsAFileLoadedWithoutAnImport(test *testing.T) {
 	test.Parallel()
 
-	const subject = "source/Medium.Test.ts"
+	const subject = "source/Catalog.Test.ts"
 	result := rule_testing.RunTypedFiles(test, ConsistencyRequireConstantCasing,
 		map[string]string{subject: "export const fixtureDirectory = '/archive';\n"}, subject)
 	rule_testing.ExpectFindings(test, result, "requirePascalCaseExported")
 }
 
 // A constant exported by a local `export { ... }` clause is exported, matched to the clause through
-// the checker. The false finding this fixes: PensieveCommandBoundary.ts declares
-// `const IdentitySafePensieveCommandPaths = new Set([...])` and exports it on line 39 with
-// `export { IdentitySafePensieveCommandPaths };`, and the rule told it to become camelCase.
+// the checker, so a PascalCase one is never told to become camelCase as a file-local constant would be.
 func TestConsistencyRequireConstantCasingCountsALocalExportClause(test *testing.T) {
 	test.Parallel()
 
@@ -990,7 +912,7 @@ func TestConsistencyRequireConstantCasingCountsALocalExportClause(test *testing.
 	}{
 		{
 			"PascalCase exported through a clause is clean",
-			"const IdentitySafePensieveCommandPaths = new Set(['a']);\nexport { IdentitySafePensieveCommandPaths };\n",
+			"const OrderColumns = [1];\nexport { OrderColumns };\n",
 			nil,
 		},
 		{
@@ -1278,6 +1200,6 @@ func TestConsistencyRequireConstantCasingReadsTheProjectsImportsWhereverItSits(t
 		map[string]string{
 			"source/Loader.ts": "export async function load(name: string): Promise<unknown> {\n" +
 				"    return import(`./plugins/${name}`);\n}\n",
-			"source/plugins/Medium.ts": "export const defaultMediumArchiveDirectory = '/archive';\n",
-		}, "source/plugins/Medium.ts", rule.Given[ConsistencyRequireConstantCasingOptions]{}, true)
+			"source/plugins/Catalog.ts": "export const defaultCatalogDirectory = '/archive';\n",
+		}, "source/plugins/Catalog.ts", rule.Given[ConsistencyRequireConstantCasingOptions]{}, true)
 }
