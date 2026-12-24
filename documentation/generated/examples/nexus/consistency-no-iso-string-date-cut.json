@@ -1,16 +1,16 @@
 {
     "rule": "nexus/consistency-no-iso-string-date-cut",
     "firing": {
-        "file": "/repository/source/calendar/CalendarDay.ts",
-        "source": "export function dateIso8601(date: Date, timeZone?: string): string {\n    if(timeZone === undefined) {\n        return date.toISOString().split('T')[0] ?? '';\n    }\n    const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });\n    return dayFormat.format(date);\n}\n",
+        "file": "source/Case.ts",
+        "source": "export const loggedDay = (): string => new Date().toISOString().slice(0, 10);\n",
         "findings": [
             {
-                "line": 3,
-                "column": 16,
-                "endLine": 3,
-                "endColumn": 48,
+                "line": 1,
+                "column": 40,
+                "endLine": 1,
+                "endColumn": 77,
                 "messageId": "isoStringCutToDate",
-                "message": "This cuts a `toISOString()` string down to its date part. `toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone instead: `Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date()`, with `Instant` from `@nexus/source/time/Instant`, when the UTC day is meant, or the same with `timeZone: TimeZone.current()`, with `TimeZone` from `@nexus/source/time/TimeZone`, when the local day is meant."
+                "message": "This cuts a `toISOString()` string down to its date part. `toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say which zone's day you mean: `Intl.DateTimeFormat` takes a `timeZone`, and its `formatToParts` gives the year, the month and the day by name, to put together yourself. Don't cut or compare what its `format` writes, since how a locale writes a date can change with an update. If the UTC day is the one you mean, say so where you cut it: `// cohere-disable-next-line nexus/consistency-no-iso-string-date-cut -- <why it is the UTC day>`."
             }
         ]
     },
