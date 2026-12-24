@@ -186,6 +186,27 @@ func TestCorrectnessNoCallerDataMutationSeesARecursionHandedOn(test *testing.T) 
 	}
 }
 
+// A recursion through a `const` that holds an arrow owns nothing: the graph its ownership is read from holds the file's
+// function and method declarations alone, so its write reports. An arrow inside a declared function takes no call away
+// from that function, so the recursion through it still owns its set.
+func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
+		"const visit = (node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void => {",
+		"    seen.add(node);",
+		"    for(const child of node.children) visit(child, seen);",
+		"};",
+		"function walk(node: TreeNodeInterface, passed = new Set<TreeNodeInterface>()): void {",
+		"    passed.add(node);",
+		"    const next = (child: TreeNodeInterface): void => walk(child, passed);",
+		"    for(const child of node.children) next(child);",
+		"}",
+		"export function start(root: TreeNodeInterface): void { visit(root); walk(root); }",
+	))
+	correctnessNoCallerDataMutationExpect(test, result, "seen.add")
+}
+
 // An ECMAScript private method is read as its TypeScript-private twin: a call to it is an edge of the call graph,
 // resolved through the checker as any call is, so a recursion through `#subquery` owns its accumulator as one
 // through `private subquery` does. Every case runs in both spellings and expects one verdict, `{declare}` and
