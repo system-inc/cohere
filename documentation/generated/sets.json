@@ -2180,7 +2180,7 @@
                     "**/*.Test.a",
                     "**/tests/**"
                 ],
-                "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test material, and agree (#yfkhkvy). Test material is a .Test name before every script extension, the ones test_material.IsTestFile names, and any file in a tests folder, where a test's fixtures and helpers sit (Kirk, Dec 18), so this scope and the rules that exempt test material agree (#4b337jk, #jgqqgmw).",
+                "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test material, and agree (#yfkhkvy). Test material is a .Test name before every script extension, the ones test_material.IsTestFile names, and any file in a tests folder, where a test's fixtures and helpers sit, so this scope and the rules that exempt test material agree (#4b337jk, #jgqqgmw).",
                 "rules": {
                     "error": ["no-use-before-define"]
                 },
@@ -3162,7 +3162,7 @@
             {
                 "definedIn": "cohere:system-inc/structure",
                 "files": ["**/graphql/GraphQl*.Generated.ts"],
-                "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: the GraphQL schema itself names fields like min, max and idx, a wire change waiting on Kirk because the Phi mobile app may read them. When it lands, this override is deleted.",
+                "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: the GraphQL schema itself names fields like min, max and idx, a wire change still to be decided, since an installed mobile app may read them. When it lands, this override is deleted.",
                 "rules": {
                     "off": ["nexus/consistency-no-abbreviated-identifier"]
                 }

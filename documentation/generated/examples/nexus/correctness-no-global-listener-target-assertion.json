@@ -2,13 +2,61 @@
     "rule": "nexus/correctness-no-global-listener-target-assertion",
     "firing": {
         "file": "/repository/source/CorrectnessNoGlobalListenerTargetAssertion.ts",
-        "source": "/// <reference lib=\"dom\" />\ndeclare function use(value: unknown): void;\ndeclare const textarea: HTMLTextAreaElement;\ndeclare const textareaReference: { current: HTMLTextAreaElement | null };\nexport function attachTabHandler(code: string, setCode?: (code: string) => void) {\n    function handleKeyDown(event: KeyboardEvent) {\n        if(event.key !== 'Tab') return;\n        event.preventDefault();\n        const target = event.target as HTMLTextAreaElement;\n        const start = target.selectionStart;\n        setCode?.(code.substring(0, target.selectionStart) + '    ' + code.substring(target.selectionEnd));\n        target.selectionStart = target.selectionEnd = start + 2;\n    }\n    document.addEventListener('keydown', handleKeyDown);\n    return function() {\n        document.removeEventListener('keydown', handleKeyDown);\n    };\n}\n",
+        "source": "/// <reference lib=\"dom\" />\ndeclare function use(value: unknown): void;\ndeclare const textarea: HTMLTextAreaElement;\ndeclare const textareaReference: { current: HTMLTextAreaElement | null };\nwindow.addEventListener('click', (event) => { (event.target as HTMLInputElement).select(); });\ndocument.addEventListener('input', function(event) { use((<HTMLInputElement>event.target).value); });\nconst handleChange = function(event: Event) { use((event.target! as HTMLSelectElement).value); };\ndocument.addEventListener('change', handleChange);\nconst handlePaste = (event: ClipboardEvent) => { use(((event.target) as unknown as HTMLTextAreaElement).value); };\n(document).addEventListener('paste', handlePaste, { capture: true });\ndocument.addEventListener('keyup', function(event) {\n    requestAnimationFrame(function() { use((event.target as HTMLInputElement | HTMLTextAreaElement | null)?.value); });\n});\nwindow.addEventListener('pointerdown', function(event) { use((event.target as SVGPathElement).getTotalLength()); });\nfunction handleTab(event: KeyboardEvent) { use((event.target as HTMLTextAreaElement).selectionStart); }\ndocument.addEventListener('keydown', handleTab);\n",
         "findings": [
             {
+                "line": 5,
+                "column": 48,
+                "endLine": 5,
+                "endColumn": 80,
+                "messageId": "globalListenerTargetAssertion",
+                "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
+            },
+            {
+                "line": 6,
+                "column": 59,
+                "endLine": 6,
+                "endColumn": 89,
+                "messageId": "globalListenerTargetAssertion",
+                "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
+            },
+            {
+                "line": 7,
+                "column": 52,
+                "endLine": 7,
+                "endColumn": 86,
+                "messageId": "globalListenerTargetAssertion",
+                "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
+            },
+            {
                 "line": 9,
-                "column": 24,
+                "column": 55,
                 "endLine": 9,
-                "endColumn": 59,
+                "endColumn": 103,
+                "messageId": "globalListenerTargetAssertion",
+                "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
+            },
+            {
+                "line": 12,
+                "column": 45,
+                "endLine": 12,
+                "endColumn": 106,
+                "messageId": "globalListenerTargetAssertion",
+                "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
+            },
+            {
+                "line": 14,
+                "column": 63,
+                "endLine": 14,
+                "endColumn": 93,
+                "messageId": "globalListenerTargetAssertion",
+                "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
+            },
+            {
+                "line": 15,
+                "column": 49,
+                "endLine": 15,
+                "endColumn": 84,
                 "messageId": "globalListenerTargetAssertion",
                 "message": "This asserts `event.target` to a specific element type inside a listener on `document` or `window`. A listener that high up hears the event from every element on the page, so the target is whatever was clicked or focused, and a member read through the assertion (`selectionStart`, `value`, `checked`) is `undefined` on any other element. Check it with `instanceof` first, which narrows the type and makes the assertion unnecessary, or listen on the element itself and read `event.currentTarget`."
             }
