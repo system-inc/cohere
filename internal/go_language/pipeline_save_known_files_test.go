@@ -24,6 +24,18 @@ type savedRun struct {
 // and a save asks no write anyway. It fails the test unless the save answers with text at exit 0.
 func saveRun(test *testing.T, root string, file string, buffer []byte) savedRun {
 	test.Helper()
+	return saveConfigured(test, root, file, buffer, nil)
+}
+
+// saveConfigured is saveRun with configure, when not nil, given the pipeline before it runs.
+func saveConfigured(
+	test *testing.T,
+	root string,
+	file string,
+	buffer []byte,
+	configure func(*pipeline),
+) savedRun {
+	test.Helper()
 	request, parseError := parseInvocation([]string{"--contract", fmt.Sprint(contract.Version), "--root", root,
 		"--fix", "--stdin-filepath", file})
 	if parseError != nil {
@@ -47,6 +59,9 @@ func saveRun(test *testing.T, root string, file string, buffer []byte) savedRun 
 	var output bytes.Buffer
 	var standardError bytes.Buffer
 	pipeline := newPipeline(request, described, ruleSettings, registered, io.Discard, &standardError, nil)
+	if configure != nil {
+		configure(pipeline)
+	}
 	isolatePipeline(test, pipeline)
 	if exitCode := pipeline.runStdin(&output); exitCode != exitClean || output.Len() == 0 {
 		test.Fatalf("the save of %s exited %d with %d bytes of text, want exit 0 and text:\n%s", file, exitCode,
