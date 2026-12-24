@@ -748,6 +748,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.Gaps.CrashedFiles = len(summary.Crashes)
 	invocation.summary.Gaps.RuleCrashes = len(summary.RuleCrashes)
 	invocation.summary.Gaps.Crashes = crashes
+	nameCacheCrashes(invocation, out, coverage)
 	invocation.summary.Skips = rulesSkippingEveryFile(summary.Notes, coverage.RulesOffered)
 	// With runtimes, no one walk's coverage says what lint judged, so the counts are over every program's files.
 	if counts := report.Counts; counts != nil {
@@ -1174,12 +1175,22 @@ func nodesReplayedClause(coverage program.Coverage) string {
 // tell the two apart, and how many replayed files ran type-aware rules again because something they import
 // changed: content-keyed rules on every importer of a changed file, shape-keyed ones only where a shape
 // changed. The design-system rules are counted apart, since a stylesheet re-runs them too, and so are the derived
-// ones, re-run by the program-wide data their fingerprint covers. Empty when nothing was replayed.
+// ones, re-run by the program-wide data their fingerprint covers. The files an earlier walk of this very run judged,
+// before a fix, are named apart, since no cache remembered those. Empty when nothing was replayed.
 func replayedFromCache(result program.Result) string {
-	if result.FilesReplayed == 0 {
+	var from []string
+	if result.FilesReplayed > 0 {
+		from = append(from, fmt.Sprintf("%d of %d files replayed from cache", result.FilesReplayed,
+			result.Coverage.FilesWalked))
+	}
+	if len(result.KeptFiles) > 0 {
+		from = append(from, fmt.Sprintf("%d of %d files kept as this run judged them before its fixes",
+			len(result.KeptFiles), result.Coverage.FilesWalked))
+	}
+	if len(from) == 0 {
 		return ""
 	}
-	replayed := fmt.Sprintf("; %d of %d files replayed from cache", result.FilesReplayed, result.Coverage.FilesWalked)
+	replayed := "; " + strings.Join(from, " and ")
 	if result.TypeAwareRerun > 0 || result.ShapeKeyedRerun > 0 {
 		replayed += fmt.Sprintf(
 			" (type-aware rules ran again on %d of them, shape-keyed on %d)",

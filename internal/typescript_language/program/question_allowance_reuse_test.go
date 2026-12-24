@@ -111,6 +111,45 @@ func TestAFileJudgedAfterTheCheckerGaveUpIsJudgedAgain(test *testing.T) {
 	}
 }
 
+// A fix hands on nothing of a walk the checker gave up in. The program after it judges b.ts again and is told, as with
+// no cache, and what an earlier run saved still serves c.ts. The run leaves nothing, whether or not a walk follows the
+// fix.
+func TestAWalkAfterAFixIsHandedNothingOfOneTheCheckerGaveUpIn(test *testing.T) {
+	test.Parallel()
+	const plain = "export interface FirstInterface { readonly held: string }\n"
+	files := spentFiles()
+	deep := files["deep.d.ts"]
+	files["deep.d.ts"] = strings.Replace(deep, "Deep<5000>", "Deep<50>", 1)
+	root := writeProject(test, files)
+	earlier := spentGraph(test, root)
+	_, _, saved := walkSpent(test, earlier, earlier.ProjectFiles(), nil)
+	writeForTest(test, root, "deep.d.ts", deep)
+
+	graph := spentGraph(test, root)
+	if ended, _, _ := walkSpent(test, graph, graph.ProjectFiles(), saved); fmt.Sprint(ended) != "[a.ts]" {
+		test.Fatalf("the rule ended on %v, not on a.ts alone, so b.ts was told and shows nothing", ended)
+	}
+	writeForTest(test, root, "a.ts", plain)
+	after := graph.FindingsReuse.After(sha256.Sum256([]byte("options")), saved)
+	if after.Recorded() != nil {
+		test.Error("a run that ends after the fix leaves findings of a walk the checker gave up in")
+	}
+	fixed := spentGraph(test, root)
+	fixed.FindingsReuse = after
+	result, walkError := fixed.Walk(context.Background(), fixed.ProjectFiles(),
+		rule_testing.EntriesOf(test, sharedDeepTypeRule(fixed)))
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	if crashes := result.Coverage.RulesCrashed; len(crashes) != 1 || path.Base(crashes[0].FileName) != "b.ts" {
+		test.Errorf("after the fix the rule ended on %v, want b.ts, which it was never answered about", crashes)
+	}
+	if len(result.KeptFiles) != 0 || !result.ReplayedFiles[filepath.ToSlash(filepath.Join(root, "c.ts"))] {
+		test.Errorf("it kept %v and replayed %v, want nothing kept and the earlier run's c.ts", result.KeptFiles,
+			result.ReplayedFiles)
+	}
+}
+
 // What a walk leaves rests on the checkers it asked, so a later walk of one graph leaves nothing either, whichever
 // cache it has. The checker tells it nothing, over a file the rule isn't ended on, so it names the rule the first walk
 // ended, or it would read as whole.

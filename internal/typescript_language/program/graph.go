@@ -196,6 +196,12 @@ type Graph struct {
 	expected *expectedErrors
 	// unheard is the files whose type errors the project asks not to hear, nil before a walk that reads types.
 	unheard *unheardFiles
+
+	// checkedFiles are the files whose types were checked, but for those a walk checks itself, and isAllChecked whether
+	// every file's were. See groundOf.
+	checkedMutex sync.Mutex
+	checkedFiles map[*ast.SourceFile]struct{}
+	isAllChecked bool
 }
 
 // Retire marks a graph out of date: the fix phase rewrote files, so a new graph is built from the new bytes.
@@ -446,6 +452,7 @@ func (graph *Graph) Diagnostics(callerContext context.Context, sourceFile *ast.S
 
 	graph.requireUnaskedCheckers()
 	diagnostics := graph.Program.GetBindDiagnostics(callerContext, sourceFile)
+	graph.noteChecked(false, sourceFile)
 	return append(diagnostics, graph.Program.GetSemanticDiagnostics(callerContext, sourceFile)...)
 }
 
@@ -481,6 +488,7 @@ func (graph *Graph) allPartsPastSyntax(callerContext context.Context) TypeDiagno
 		Semantic: graph.Program.GetSemanticDiagnostics(callerContext, nil),
 	}
 	parts.Global = graph.Program.GetGlobalDiagnostics(callerContext)
+	graph.noteChecked(true)
 	return parts
 }
 
@@ -795,6 +803,7 @@ func (graph *Graph) semanticDiagnosticsOf(callerContext context.Context, files [
 		}()
 	}
 	waitGroup.Wait()
+	graph.noteChecked(false, files...)
 	return results
 }
 
@@ -827,10 +836,10 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 
 	var mutex sync.Mutex
 	diagnostics := []rule.Diagnostic{}
-	filesReplayed, typeAwareRerun, shapeKeyedRerun, designSystemRerun, derivedRerun := 0, 0, 0, 0, 0
+	typeAwareRerun, shapeKeyedRerun, designSystemRerun, derivedRerun := 0, 0, 0, 0
 	derivedRules := RuleReplays{}
 	filesOnForeignCheckers := 0
-	replayedFiles := map[string]bool{}
+	replayedFiles, keptFiles := map[string]bool{}, map[string]bool{}
 
 	// Computed once per walk, before any worker runs, and only when the findings cache is in use: about
 	// 47ms on ahra, the one cost type-aware caching adds over the walk. Shape fingerprints need this run's
@@ -942,8 +951,8 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			defer waitGroup.Done()
 
 			localDiagnostics := []rule.Diagnostic{}
-			localReplayed := 0
 			var localReplayedFiles []string
+			var localKeptFiles []string
 			localTypeAwareRerun := 0
 			localShapeKeyedRerun := 0
 			localDesignSystemRerun := 0
@@ -1064,6 +1073,8 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						derived:          classes.derived,
 
 						derivedTypes: classes.derivedTypes,
+
+						ground: graph.groundOf(sourceFile),
 					}
 					keys.derivedFingerprints = derivedKeys(
 						classes,
@@ -1107,8 +1118,11 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 								walkSlots = append(walkSlots, selection.slots[index])
 							}
 						}
-						localReplayed++
-						localReplayedFiles = append(localReplayedFiles, sourceFile.FileName().AsString())
+						if hits.isThisRuns {
+							localKeptFiles = append(localKeptFiles, sourceFile.FileName().AsString())
+						} else {
+							localReplayedFiles = append(localReplayedFiles, sourceFile.FileName().AsString())
+						}
 						if !hits.typed && len(keys.typed) > 0 {
 							localTypeAwareRerun++
 						}
@@ -1282,7 +1296,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						visited,
 						silenced,
 					); eligible {
-						reuse.keep(entry)
+						reuse.keep(entry, keys.ground)
 					}
 				}
 				if recording && replayed != nil {
@@ -1296,7 +1310,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						walkedRecord,
 						silenced,
 					); eligible {
-						reuse.keep(entry)
+						reuse.keep(entry, keys.ground)
 					}
 				}
 			}
@@ -1397,9 +1411,11 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				adamic[fileName] = record
 			}
 			timings.merge(localTimings)
-			filesReplayed += localReplayed
 			for _, fileName := range localReplayedFiles {
 				replayedFiles[fileName] = true
+			}
+			for _, fileName := range localKeptFiles {
+				keptFiles[fileName] = true
 			}
 			typeAwareRerun += localTypeAwareRerun
 			shapeKeyedRerun += localShapeKeyedRerun
@@ -1439,8 +1455,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	return Result{
 		Diagnostics:       diagnostics,
 		Timings:           timings,
-		FilesReplayed:     filesReplayed,
+		FilesReplayed:     len(replayedFiles),
 		ReplayedFiles:     replayedFiles,
+		KeptFiles:         keptFiles,
 		TypeAwareRerun:    typeAwareRerun,
 		ShapeKeyedRerun:   shapeKeyedRerun,
 		DesignSystemRerun: designSystemRerun,
@@ -1467,13 +1484,14 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			DeadSuppressions:                suppressed.dead,
 			UnrunSuppressions:               suppressed.unrun,
 
-			FilesCrashed:      fileCrashes,
-			RulesCrashed:      graph.rememberTypesThatRanOut(ruleCrashesAll),
-			FilesIgnored:      filesIgnored,
-			FilesTypesOnly:    filesTypesOnly,
-			FilesNarrowed:     filesNarrowed,
-			RulesScopedOff:    scopedOff,
-			RulesUnconfigured: unconfigured,
+			FilesCrashed:        fileCrashes,
+			RulesCrashed:        graph.rememberTypesThatRanOut(ruleCrashesAll),
+			FingerprintsCrashed: programFingerprints.crashes(graph),
+			FilesIgnored:        filesIgnored,
+			FilesTypesOnly:      filesTypesOnly,
+			FilesNarrowed:       filesNarrowed,
+			RulesScopedOff:      scopedOff,
+			RulesUnconfigured:   unconfigured,
 
 			UnrunRuleReferences: unrunRuleReferences,
 		},
@@ -1673,7 +1691,8 @@ func (graph *Graph) assignFilesToWorkers(
 // choose what a rule reads, so two selections giving one rule different options can fingerprint it
 // differently (#s9k38p3). Gathered once per selection from the walk's memo, which computes each rule and
 // options pair once, whatever the number of selections or workers. A fingerprint that panics is left out,
-// which keys no file the selection serves: the rule's findings there neither replay nor record this run.
+// which keys no file the selection serves: the rule's findings there neither replay nor record this run, and the walk
+// names it (Coverage.FingerprintsCrashed).
 //
 // Mutates: selection keeps the fingerprints gathered here, so its later files reuse them
 func (graph *Graph) programFingerprints(

@@ -36,6 +36,9 @@ type cacheKeys struct {
 	keptParts  map[string]*keptRuleParts
 	keepsParts map[string]bool
 	ask        func(ruleName string, answer func(ruleContext rule.Context)) (panicked bool)
+
+	// ground is what the run has done to the file's types so far, which this run's own findings of it must share.
+	ground typesGround
 }
 
 // answersHold is whether the derived rule called name keeps no parts, or would be answered today what it was when entry

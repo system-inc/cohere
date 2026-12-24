@@ -117,6 +117,11 @@ refused though Node runs it; write `0o755`.
 never said so, though that rule's fixes for the file were missing. A run that a type error stops before lint names the
 crash too.
 
+A rule that crashes while cohere prepares its cache is now named (#hx41vaa). Its findings were right, since the rule
+then runs on every file, but nothing said why every run was slower. The run names the rule and the cause as a bug in
+cohere, a replay says the same, the footer marks it, and `--json` lists it under `gaps.cacheCrashes`. The run passes or
+fails as it would have, with a cache or without one.
+
 Swift types are checked on Xcode 26.6 (Swift 6.3) again. From 0.2.515, `cohere` in a Swift package there never ran the
 Swift compiler: it reported a type error at the package's own Package.swift, "the build server's build/initialize exited
 before answering: error: Build server requires --build-system swiftbuild", and exited 1, whatever the package held. The
@@ -233,6 +238,15 @@ says it is incomplete. A run that only checks still counts the first round's fix
 rule about every file, even right after a plain `cohere` that had just answered all of it, so it cost far more than the
 run that does more. It now asks only about the files that changed and those the change can reach, and `--verbose` says
 how many files it replayed. It saves no findings of its own, so a file it fixes is judged again by your next run.
+
+A run that fixes something no longer judges every file again afterward (#cmm029q). On a first run, with nothing saved,
+fixing one file made cohere ask every rule about the whole project twice. It now asks again only about the files it
+fixed and those that import them, and keeps what it found of the rest, which `--verbose` counts. A plain `cohere` and
+`cohere --fix --types` gain by it. `cohere --fix` alone doesn't, since it lints once before types are checked and once
+after, and what a rule is told can depend on that. A run that formats the tsconfig still judges everything again.
+
+This also closes a gap on later runs. When a fix dropped the last import of a page Next serves from a `tests` folder, a
+saved finding about the files beside it could be reported though it no longer held.
 
 In an Xcode project, a file edited since the last build is judged however slow the disk is (#fqr4fex). To judge one, cohere
 reads how to compile it from a file its own `xcodebuild` leaves behind. Xcode writes that file in the background, so a

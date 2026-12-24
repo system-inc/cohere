@@ -18,6 +18,10 @@ type runGaps struct {
 	// is a gap nobody can act on, so the list is always as long as the two counts together, and it is the
 	// same record `--json` prints as a `crash` line.
 	Crashes []runCrash `json:"crashes,omitempty"`
+	// CacheCrashes is each rule that crashed while a run prepared its findings cache, with the cause. Counted apart
+	// from Crashes, since the rule ran on every file and no verdict is missing: it fails no run, and the same code gets
+	// the same verdict with `--no-cache`. It is cohere's bug all the same, so every view names it.
+	CacheCrashes []cacheCrash `json:"cacheCrashes,omitempty"`
 	// RulesSkippingEverything is the rules that declined every file they were offered.
 	RulesSkippingEverything int  `json:"rulesSkippingEverything"`
 	FormattingNotChecked    bool `json:"formattingNotChecked"`

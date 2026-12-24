@@ -1326,7 +1326,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return newTypeGuard(invocation, backgroundContext, location, over, rebuild)
 		}
 		rebuilding := programRebuild{
-			invocation: invocation, build: rebuild, everything: lintScope.Everything, guardOf: guardOf,
+			invocation: invocation, location: location, build: rebuild, everything: lintScope.Everything,
+			guardOf: guardOf,
 		}
 		outcome, fixed, applyProposedFixesError := settleFixes(
 			fixedProgram{graph: graph, files: projectFiles, guard: guardOf(graph)},
@@ -1644,6 +1645,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 					reusableWalk.Coverage.RulesOffered,
 				)
 				declineRunCacheOnPatternTimeouts(invocation, patternTimeoutsIn(reusableWalk.Notes))
+				nameCacheCrashes(invocation, invocation.streams.output, reusableWalk.Coverage)
 			}
 			if invocation.adamicReadinessRequested {
 				invocation.summary.Adamic = notMeasured("types bailed")
