@@ -89,6 +89,8 @@ func TestTypesThatRunOutInALaterRoundStopTheFixing(test *testing.T) {
 		if buildError != nil {
 			test.Fatal(buildError)
 		}
+		// The guard gives the run a slot when it has none, and the one of the depth before is another project's.
+		testInvocation.pendingTypes = nil
 		graph.FindingsReuse = program.NewFindingsReuse([32]byte{1}, nil, program.PathAnchor{})
 		location := projectLocation{Root: directory, ConfigurationFileName: filepath.Join(directory, "tsconfig.json")}
 		guardOf := func(over *program.Graph) *typeGuard {
