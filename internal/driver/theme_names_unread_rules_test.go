@@ -169,19 +169,18 @@ func TestARunOnOnePathJudgesByTheLibrarysThemeNames(test *testing.T) {
 func TestTheSmallerThemeLossesAreSaidByVerboseAlone(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
-		name    string
-		write   func(fixture *runCacheFixture)
-		said    string
-		isNamed bool
+		name  string
+		write func(fixture *runCacheFixture)
+		said  string
 	}{
 		{"one unread set", func(fixture *runCacheFixture) {
 			fixture.write(themeRowTheme, themeRowNoNames+"export const LampSizes = ['Tall'] as const;\n")
-		}, "skipped on 1 file, a set of names here isn't a plain list, so its values go unjudged", true},
+		}, "skipped on 1 file, no plain list of names in LampVariants, so those values go unjudged"},
 		{"no theme file", func(fixture *runCacheFixture) {
 			fixture.remove(themeRowTheme)
 			fixture.write("libraries/structure/source/components/lamps/LampLooks.ts", themeRowNames)
-		}, "skipped on 2 files, no theme file found in the library", false},
-		{"no library", func(fixture *runCacheFixture) { fixture.remove("libraries") }, "", false},
+		}, "skipped on 2 files, no theme file found in the library"},
+		{"no library", func(fixture *runCacheFixture) { fixture.remove("libraries") }, ""},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -194,11 +193,6 @@ func TestTheSmallerThemeLossesAreSaidByVerboseAlone(test *testing.T) {
 			}
 			if lines := themeRowLines(output); strings.Join(lines, "\n") != strings.Join(want, "\n") {
 				test.Fatalf("the run says %q, want %q:\n%s", lines, want, output)
-			}
-			// --coverage names the set, and names none where none is unread.
-			detailed, _ := fixture.run(false, "--no-fix", "--coverage")
-			if isNamed := strings.Contains(detailed, "names not read: LampVariants"); isNamed != row.isNamed {
-				test.Errorf("--coverage names the unread set %t, want %t:\n%s", isNamed, row.isNamed, detailed)
 			}
 		})
 	}
