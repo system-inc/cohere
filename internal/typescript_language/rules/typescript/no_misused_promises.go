@@ -28,7 +28,7 @@ func buildSpreadMessage() rule.Message {
 	}
 }
 
-// The six ids say which kind of place it is, and the words are voidPlaces', the same for each kind.
+// The six ids say which kind of place it is, and the words are voidPlaceWords', the same for each kind.
 func buildVoidReturnArgumentMessage(words string) rule.Message {
 	return rule.Message{Id: "voidReturnArgument", Description: words}
 }
@@ -179,7 +179,7 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // Upstream says that a promise was returned "where a void return was expected", which is true and says neither what
 // goes wrong nor what to do, so people wrap the call to quiet it and the failure is as lost as before. The six
 // void-return messages say instead where the function went, that nothing waits for it, and what to do about it, under
-// upstream's ids (voidPlaces.nobodyWaits, #f3b03hs). strict-void-return leaves the places reported here to this rule.
+// upstream's ids (voidPlaceWords, #f3b03hs). strict-void-return leaves the places reported here to this rule.
 //
 // # There are no fixes and no suggestions
 //
@@ -259,6 +259,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checked := settings.checkedVoidPlaces()
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
+		words := voidPlaceWords{typeChecker: ruleContext.TypeChecker}
 
 		checkArrayPredicates := func(node *ast.Node) {
 			parent := node.Parent
@@ -403,7 +404,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checkJsxAttribute := func(node *ast.JsxAttribute) {
 			if wanted := places.ofAttribute(node); wanted != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage(
-					places.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+					words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
@@ -417,7 +418,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			misused := places.ofArguments(node)
 			for index, argument := range node.Arguments() {
 				if wanted := misused[index]; wanted != nil {
-					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(places.argumentWords(node, wanted)))
+					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(words.ofArgument(node, wanted)))
 				}
 			}
 		}
@@ -430,7 +431,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			for _, nodeMember := range node.Members() {
 				for _, inherited := range places.ofInheritedMember(nodeMember, heritageTypes) {
 					ruleContext.ReportNode(nodeMember, buildVoidReturnInheritedMethodMessage(
-						places.inheritedWords(nodeMember, inherited)))
+						words.ofInheritedMember(nodeMember, inherited)))
 				}
 			}
 		}
@@ -453,27 +454,27 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				value = value.Type()
 			}
 			ruleContext.ReportNode(value, buildVoidReturnPropertyMessage(
-				places.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+				words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
 		}
 
 		checkReturnStatement := func(node *ast.ReturnStatement) {
 			if wanted := places.ofReturn(node); wanted != nil {
 				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage(
-					places.nobodyWaits(nothingWaitsFor(nil), wanted)))
+					words.nobodyWaits(nothingWaitsFor(nil), wanted)))
 			}
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
 			if wanted := places.ofAssignment(node); wanted != nil {
 				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage(
-					places.nobodyWaits(nothingWaitsFor(lastNameOf(node.Left)), wanted)))
+					words.nobodyWaits(nothingWaitsFor(lastNameOf(node.Left)), wanted)))
 			}
 		}
 
 		checkVariableDeclaration := func(node *ast.VariableDeclaration) {
 			if wanted := places.ofVariable(node); wanted != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage(
-					places.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
+					words.nobodyWaits(nothingWaitsFor(node.Name()), wanted)))
 			}
 		}
 
