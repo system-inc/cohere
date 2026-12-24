@@ -1,0 +1,201 @@
+package caught_promise_test
+
+import (
+	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/caught_promise"
+)
+
+// caughtPromiseLibrary is what the rows import: React's hook, another package's of the same name, and a function
+// written somewhere else.
+const caughtPromiseLibrary = `declare module 'react' {
+	export function useCallback<Callback extends Function>(callback: Callback, dependencies: unknown[]): Callback;
+	const React: { useCallback: typeof useCallback };
+	export default React;
+}
+declare module 'hooks' {
+	export function useCallback<Callback extends Function>(callback: Callback, dependencies: unknown[]): Callback;
+	export function useList(): { loadMore: () => Promise<void> };
+}
+declare module 'elsewhere' { export function sync(): Promise<void> }
+`
+
+// caughtPromiseDeclarations is what every row reads. A row hands its function to judge.
+const caughtPromiseDeclarations = `import React, { useCallback } from 'react';
+import { useCallback as useOther, useList } from 'hooks';
+import { sync } from 'elsewhere';
+declare function judge(given: unknown): void;
+declare function load(): Promise<string>;
+declare function save(text: string): Promise<void>;
+declare function report(error: unknown): Promise<void>;
+declare function show(text: unknown): void;
+declare function read(): string;
+declare function fail(error: unknown): never;
+declare function loose(): any;
+declare function open(): AsyncDisposable;
+declare const text: string;
+declare const ready: boolean;
+declare const lines: AsyncIterable<string>;
+class URL { constructor(readonly text: string) {} }
+async function store(given: string): Promise<void> {
+	try { await save(given); } catch (error) { show(error); }
+}
+async function risky(): Promise<void> { await save('a'); }
+`
+
+// caughtPromiseProbe reports what is handed to judge where nothing gets out of it.
+var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
+	Name:             "test-caught-promise",
+	NeedsTypeChecker: true,
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		return rule.Listeners{ast.KindCallExpression: func(node *ast.Node) {
+			if !ast.IsIdentifier(node.Expression()) || node.Expression().Text() != "judge" {
+				return
+			}
+			messageId := "GetsOut"
+			if caught_promise.NothingGetsOut(ruleContext, node.Arguments()[0]) {
+				messageId = "Caught"
+			}
+			ruleContext.ReportNode(node, rule.Message{Id: messageId, Description: messageId})
+		}}
+	},
+}
+
+func runCaughtPromiseRows(test *testing.T, want string, rows map[string]string) {
+	test.Helper()
+	for name, program := range rows {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, caughtPromiseProbe, map[string]string{
+				"file.ts":      caughtPromiseDeclarations + program,
+				"library.d.ts": caughtPromiseLibrary,
+			}, "file.ts")
+			rule_testing.ExpectFindings(test, result, want)
+		})
+	}
+}
+
+// TestNothingGetsOutOfWhatCatchesItself: each usual way to write a function that catches everything is seen, so the
+// rows of what gets out differ from one of these in the one thing that lets it.
+func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
+	test.Parallel()
+	runCaughtPromiseRows(test, "Caught", map[string]string{
+		"one try":           `judge(async () => { try { await save(text); } catch (error) { show(error); } });`,
+		"one try, no name":  `judge(async () => { try { await save(text); } catch { show('failed'); } });`,
+		"one try, silent":   `judge(async () => { try { await save(text); } catch {} });`,
+		"a function's":      `judge(async function () { try { await save(text); } catch (error) { show(error); } });`,
+		"with a finally":    `judge(async () => { try { await save(text); } catch (error) { show(error); } finally { show(''); } });`,
+		"a throw it hears":  `judge(async () => { try { await save(text); throw new Error('a'); } catch (error) { show(error); } });`,
+		"plain work before": `judge(async () => { show('saving'); const now = read(); try { await save(now); } catch { show(now); } });`,
+		"an early way out":  `judge(async () => { if (!ready) return; try { await save(text); } catch { show(''); } });`,
+		"a wait in the try": `judge(async () => { try { return await save(text); } catch (error) { show(error); } });`,
+		"a loop in the try": `judge(async () => { try { for await (const line of lines) show(line); } catch { show(''); } });`,
+		"a throw in a function of its own": `judge(async () => {
+	const stop = () => { throw new Error('a'); };
+	try { await save(text); show(stop); } catch { show(''); }
+});`,
+		"plain parameters":       `judge(async ({ id, name = 'none' }: { id: string; name?: string }) => { try { await save(id + name); } catch { show(''); } });`,
+		"a catch at the end":     `judge(() => save(text).catch((error) => { show(error); }));`,
+		"a catch by name":        `judge(() => save(text).catch(show));`,
+		"a catch and a finally":  `judge(() => save(text).catch(show).finally(() => show('')));`,
+		"a catch after a then":   `judge(() => load().then((loaded) => save(loaded)).catch(show));`,
+		"a catch that is caught": `judge(() => save(text).catch(() => store('failed')));`,
+		"a catch that is async":  `judge(() => save(text).catch(async (error) => { try { await report(error); } catch { show(''); } }));`,
+		"a call of one":          `judge(() => store(text));`,
+		"a call of one, waited":  `judge(async () => await store(text));`,
+		"a call in braces":       `judge(async () => { await store(text); });`,
+		"given back in braces":   `judge(() => { return store(text); });`,
+		"by name":                `judge(store);`,
+		"a constant by name":     `const tick = async () => { try { await save(text); } catch { show(''); } }; judge(tick);`,
+		"a variable never written again": `let tick = async () => { try { await save(text); } catch { show(''); } };
+judge(tick);`,
+		"useCallback":              `const tick = useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
+		"React.useCallback":        `const tick = React.useCallback(async () => { try { await save(text); } catch { show(''); } }, []); judge(() => tick());`,
+		"useCallback in place":     `judge(useCallback(async () => { try { await save(text); } catch { show(''); } }, []));`,
+		"a caught wait in a catch": `judge(async () => { try { await save(text); } catch { await store('failed'); } });`,
+		"a caught wait in a finally": `judge(async () => {
+	try { await save(text); } catch { show(''); } finally { await save('').catch(show); }
+});`,
+		"one that starts itself over": `async function poll(): Promise<void> {
+	try { await save(text); } catch { await poll(); }
+}
+judge(poll);`,
+	})
+}
+
+// TestSomethingGetsOutOfTheRest: every way for a failure to get past a `try` or a `.catch` that the design names, and
+// what can't be seen in the file.
+func TestSomethingGetsOutOfTheRest(test *testing.T) {
+	test.Parallel()
+	runCaughtPromiseRows(test, "GetsOut", map[string]string{
+		"nothing catches":    `judge(async () => { await save(text); });`,
+		"a try and no catch": `judge(async () => { try { await save(text); } finally { show(''); } });`,
+
+		// A `catch` that throws again.
+		"a catch that throws":         `judge(async () => { try { await save(text); } catch (error) { show(error); throw error; } });`,
+		"a catch that may throw":      `judge(async () => { try { await save(text); } catch (error) { if (ready) { throw error; } } });`,
+		"a catch that calls to throw": `judge(async () => { try { await save(text); } catch (error) { fail(error); } });`,
+		"a finally that throws":       `judge(async () => { try { await save(text); } catch { show(''); } finally { if (ready) throw new Error('a'); } });`,
+
+		// A `catch` or a `finally` that waits for a promise, or gives one back.
+		"a catch that waits":                 `judge(async () => { try { await save(text); } catch (error) { await report(error); } });`,
+		"a catch that gives one":             `judge(async () => { try { await save(text); } catch (error) { return report(error); } });`,
+		"a catch that waits for one of ours": `judge(async () => { try { await save(text); } catch { await risky(); } });`,
+		"a finally that waits":               `judge(async () => { try { await save(text); } catch { show(''); } finally { await save(''); } });`,
+		"a catch that waits in a loop":       `judge(async () => { try { await save(text); } catch { for await (const line of lines) show(line); } });`,
+		"a catch that closes at its end":     `judge(async () => { try { await save(text); } catch { await using file = open(); show(file); } });`,
+
+		// A `.catch` that hands on.
+		"a .catch that hands on":            `judge(() => save(text).catch((error) => report(error)));`,
+		"a .catch that hands on, in braces": `judge(() => save(text).catch((error) => { return report(error); }));`,
+		"a .catch that hands on by name":    `judge(() => save(text).catch(report));`,
+		"a .catch that throws":              `judge(() => save(text).catch((error) => { throw error; }));`,
+		"a .catch that never comes back":    `judge(() => save(text).catch(fail));`,
+		"a .catch of ours that throws":      `function again(error: unknown) { throw error; } judge(() => save(text).catch(again));`,
+		"a .catch that is async":            `judge(() => save(text).catch(async (error) => { await report(error); }));`,
+		"a .catch with a default":           `judge(() => save(text).catch((error, now = read()) => { show(now); }));`,
+		"a .catch of nothing":               `judge(() => save(text).catch(undefined));`,
+		"a .catch of whatever":              `judge(() => save(text).catch(loose()));`,
+		"a .finally that fails":             `judge(() => save(text).catch(show).finally(() => report('')));`,
+		"a .finally and no .catch":          `judge(() => save(text).finally(() => show('')));`,
+		"a .then after the .catch":          `judge(() => save(text).catch(show).then(() => save('')));`,
+		"a .then with two":                  `judge(() => load().then((loaded) => save(loaded), show));`,
+		"a catch of something else":         `declare const net: { catch(use: (text: string) => void): Promise<void> }; judge(() => net.catch(show));`,
+
+		// Before the `try`.
+		"a wait before":           `judge(async () => { const now = await load(); try { await save(now); } catch { show(''); } });`,
+		"a caught wait before":    `judge(async () => { await store(''); try { await save(text); } catch { show(''); } });`,
+		"a parse before":          `judge(async () => { const now = JSON.parse(text); try { await save(now); } catch { show(''); } });`,
+		"an address before":       `judge(async () => { const now = new URL(text); try { await save(now.text); } catch { show(''); } });`,
+		"a throw before":          `judge(async () => { if (!ready) throw new Error('a'); try { await save(text); } catch { show(''); } });`,
+		"a promise before":        `judge(async () => { if (!ready) return save(''); try { await save(text); } catch { show(''); } });`,
+		"a parse handed over":     `judge(() => store(JSON.parse(text)));`,
+		"a parse before a .catch": `judge(async () => save(JSON.parse(text)).catch(show));`,
+
+		// As the function takes what it is given.
+		"a default that calls":        `judge(async (now = read()) => { try { await save(now); } catch { show(''); } });`,
+		"a default inside that calls": `judge(async ({ now = read() }: { now?: string }) => { try { await save(now); } catch { show(''); } });`,
+		"a default that makes":        `judge(async (now = new URL(text)) => { try { await save(now.text); } catch { show(''); } });`,
+
+		// In and after the `try`.
+		"no wait in the try": `judge(async () => { try { return save(text); } catch { show(''); } });`,
+		"a wait after":       `judge(async () => { try { await save(text); } catch { show(''); } await save(''); });`,
+		"plain work after":   `judge(async () => { try { await save(text); } catch { show(''); } show('done'); });`,
+
+		// What can't be seen, and what isn't what it looks like.
+		"from another file":        `judge(sync);`,
+		"a call of another file's": `judge(() => sync());`,
+		"a parameter":              `export function start(run: () => Promise<void>) { judge(run); }`,
+		"a method":                 `declare const store2: { save(): Promise<void> }; judge(() => store2.save());`,
+		"out of a hook's result":   `const { loadMore } = useList(); judge(() => loadMore());`,
+		"another useCallback":      `const tick = useOther(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
+		"useCallback of a name":    `const tick = useCallback(sync, []); judge(tick);`,
+		"written over":             `let tick = async () => { try { await save(text); } catch { show(''); } }; tick = risky; judge(tick);`,
+		"a generator":              `judge(async function* () { try { await save(text); } catch { show(''); } });`,
+		"a choice of two":          `judge(() => (ready ? store(text) : save(text)));`,
+		"a call of one that fails": `judge(() => risky());`,
+	})
+}
