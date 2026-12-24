@@ -308,7 +308,7 @@ func TestTheInitialismRuleNamesAFileWithoutTheInterfacePrefix(test *testing.T) {
 func TestAScreamingSnakeCaseNameKeepsItsI(test *testing.T) {
 	test.Parallel()
 
-	for _, name := range []string{"IURL_MAP", "IHTTP_STATUS", "IUI_2", "IDB_CONFIG"} {
+	for _, name := range []string{"IURL_MAP", "IHTTP_STATUS", "IUI_THEME", "IDB_CONFIG"} {
 		for _, source := range []string{
 			"export type " + name + " = { id: string };\n",
 			"export interface " + name + " { id: string }\n",
