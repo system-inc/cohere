@@ -339,17 +339,16 @@ func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) 
 	}
 	checked.check = startTypeCheck(guard.callerContext, built, caches)
 	checked.check.wait()
+	if checked.check.stoppedAtSyntax {
+		// Now, since a later round's rules may ask this program's checkers before anybody asks what the check says.
+		checked.check.goPastSyntax(guard.callerContext)
+	}
 	return checked, nil
 }
 
-// errorsOf is a finished check's errors. One of a program in which some file doesn't parse says nothing of any file's
-// types, so every file is asked again.
+// errorsOf is a finished check's errors, those past a file that doesn't parse too, which the check itself stops at.
 func (guard *typeGuard) errorsOf(checked *guardedProgram) []*ast.Diagnostic {
-	if checked.check.stoppedAtSyntax {
-		return slices.Concat(checked.graph.DiagnosticsOf(guard.callerContext, checked.graph.ProjectFiles()),
-			checked.outside)
-	}
-	return slices.Concat(checked.check.checked, checked.outside)
+	return slices.Concat(checked.check.checked, checked.check.past, checked.outside)
 }
 
 // brokenBy is each file of checked with an error the program before the fixes had not, in name order, an error in no

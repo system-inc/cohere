@@ -19,9 +19,10 @@ type NestedRepository struct {
 	Configuration *Configuration
 
 	// GovernsNoFile is whether no program file the run checks is the repository's own: it holds none, or the
-	// repositories enclosing it ignore every one, and a repository nested in it holds some. It is loaded for its
-	// ignores alone, which reach the repositories nested in it, so it has no selectors to check against its files and
-	// no sets line to print.
+	// repositories enclosing it ignore every one, and a repository nested in it holds some, or the project imports a
+	// file of its own that the tsconfig doesn't name. It is loaded for its ignores alone, which reach the repositories
+	// nested in it and the files imported, so it has no selectors to check against its files and no sets line to
+	// print.
 	GovernsNoFile bool
 }
 

@@ -1452,6 +1452,17 @@ func (found discovery) swiftYield(project discoveredProject) projectYield {
 	return yield
 }
 
+// otherTypeScriptProjects is the tsconfig of every TypeScript project that runs but the one at index.
+func (found discovery) otherTypeScriptProjects(index int) []string {
+	var others []string
+	for position, project := range found.Projects {
+		if position != index && project.Kind == projectKindTypeScriptProgram {
+			others = append(others, found.configurationPath(project))
+		}
+	}
+	return others
+}
+
 // configurationPath is the absolute path of a TypeScript project's tsconfig.
 func (found discovery) configurationPath(project discoveredProject) string {
 	name := project.ConfigurationFile

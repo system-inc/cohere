@@ -33,8 +33,8 @@ func (graph *Graph) OwnImports() *OwnImports {
 }
 
 // OutsideFiles is the program's own files that aren't among ProjectFiles: ones a project file imports that the tsconfig
-// doesn't name, or that another tsconfig holds. No check that replays the types section asks them, and no phase reports
-// their errors.
+// doesn't name, or that another tsconfig holds. The type check reports on those of them that are ImportedFiles, and a
+// check that replays the types section asks no other.
 func (graph *Graph) OutsideFiles() []*ast.SourceFile {
 	inProject := map[*ast.SourceFile]bool{}
 	for _, sourceFile := range graph.ProjectFiles() {
@@ -49,9 +49,11 @@ func (graph *Graph) OutsideFiles() []*ast.SourceFile {
 	return outside
 }
 
-// isOwn is whether sourceFile is neither an installed library's nor a bundled lib.
+// isOwn is whether sourceFile is neither an installed library's nor a bundled lib. The compiler counts a package linked
+// into node_modules among the installed, and a workspace links its own there, whose files are the repository's.
 func (graph *Graph) isOwn(sourceFile *ast.SourceFile) bool {
-	return !graph.Program.IsSourceFileFromExternalLibrary(sourceFile) && !graph.Program.IsLibFile(sourceFile)
+	isInstalled := graph.Program.IsSourceFileFromExternalLibrary(sourceFile) && graph.isInNodeModules(sourceFile)
+	return !isInstalled && !graph.Program.IsLibFile(sourceFile)
 }
 
 // DiagnosticsOf is the syntax and semantic diagnostics of files, each asked alone. AllDiagnosticParts stops at the

@@ -465,6 +465,9 @@ func (report *pipelineReport) incompleteness() string {
 	if len(report.invocation.summary.Gaps.TypesRanOut) > 0 {
 		return typesRanOutSentence
 	}
+	if len(report.invocation.summary.Gaps.Unparsed) > 0 {
+		return unparsedSentence
+	}
 	return ""
 }
 

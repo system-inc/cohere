@@ -3,7 +3,9 @@ package driver
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -59,8 +61,9 @@ type nestedConfigurations struct {
 //
 // A nested repository is loaded when a program file at or below it survives the ignores of every configuration
 // enclosing it, one that holds no program file of its own included, since its ignores still reach the repositories
-// nested in it (settings.NestedRepository.GovernsNoFile). One whose every file below is ignored above is never loaded:
-// the parent decided not to check it, as loom's `libraries/**` does its Structure submodule.
+// nested in it (settings.NestedRepository.GovernsNoFile), and so is one the project only imports a file of. One whose
+// every file below is ignored above is never loaded: the parent decided not to check it, as loom's `libraries/**` does
+// its Structure submodule.
 //
 // listing, the run's own, answers which folders hold a settings file or a `.git`, nil for a run that asks the disk.
 //
@@ -79,6 +82,9 @@ func attachNestedConfigurations(
 	}
 	byBoundary := map[string]settings_file.Governing{}
 	boundaryFiles := map[string][]*ast.SourceFile{}
+	// The files the project only imports, by boundary. Nothing but the type check reads one, so the settings of its
+	// repository are asked for their ignores alone, and it is no file of theirs for a selector to match.
+	boundaryImports := map[string][]*ast.SourceFile{}
 	var plainFolders []settings_file.Governing
 	walked := map[string]bool{}
 	for _, sourceFile := range graph.ProjectFiles() {
@@ -98,9 +104,24 @@ func attachNestedConfigurations(
 		byBoundary[governing.Directory] = governing
 		boundaryFiles[governing.Directory] = append(boundaryFiles[governing.Directory], sourceFile)
 	}
+	for _, sourceFile := range graph.ImportedFiles() {
+		directory := filepath.Dir(sourceFile.FileName().AsString())
+		governing, governingError := resolver.For(directory)
+		if governingError != nil {
+			return found, governingError
+		}
+		markWalked(walked, directory, governing.Directory)
+		if governing.Directory != rootGoverning.Directory {
+			byBoundary[governing.Directory] = governing
+			boundaryImports[governing.Directory] = append(boundaryImports[governing.Directory], sourceFile)
+		}
+	}
 	// Every repository between one holding a program file and the run's own is a boundary too, one holding no program
 	// file of its own included, since its ignores reach the repositories nested in it as the run's reach them all.
-	for directory := range boundaryFiles {
+	for _, directory := range slices.Concat(
+		slices.Collect(maps.Keys(boundaryFiles)),
+		slices.Collect(maps.Keys(boundaryImports)),
+	) {
 		if enclosingError := addEnclosingBoundaries(
 			resolver,
 			rootGoverning.Directory,
@@ -147,6 +168,12 @@ func attachNestedConfigurations(
 					files = append(files, sourceFile)
 				}
 			}
+		}
+		for below, belowFiles := range boundaryImports {
+			reached = reached || pathWithin(below, directory) &&
+				slices.ContainsFunc(belowFiles, func(sourceFile *ast.SourceFile) bool {
+					return !ignoredByEnclosing(lintConfiguration, repositories, sourceFile.FileName().AsString())
+				})
 		}
 		if !reached {
 			continue

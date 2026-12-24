@@ -327,9 +327,9 @@ func (graph *Graph) OwnShapeFingerprints() map[tspath.PathKey][sha256.Size]byte 
 	return graph.shapeFingerprints
 }
 
-// ShapeFingerprints gives each project file a hash of everything its types can depend on, like TypeFingerprints, except
-// that what it hashes of every other file in its import closure is that file's shape rather than its bytes. A comment
-// in a file imported by half the tree changes its own fingerprint and nobody else's.
+// ShapeFingerprints gives each file the type check reports on (CheckedFiles) a hash of everything its types can depend
+// on, like TypeFingerprints, except that what it hashes of every other file in its import closure is that file's shape
+// rather than its bytes. A comment in a file imported by half the tree changes its own fingerprint and nobody else's.
 //
 // The file's own bytes are still in its fingerprint, all of them: a rule reads its own file's comments too.
 // The files of TypeFingerprints' global component are hashed bytes and all, since a global declaration changes
@@ -356,14 +356,14 @@ func (graph *Graph) shapeComponentsOver(shapes map[string]FileShape) ComponentFi
 	return graph.typeGraph().fingerprints(graph.Anchor, shown)
 }
 
-// withOwnText is each project file's fingerprint in components with the file's own text added.
+// withOwnText is each of CheckedFiles' fingerprint in components with the file's own text added.
 func (graph *Graph) withOwnText(components ComponentFingerprints) map[tspath.PathKey][sha256.Size]byte {
-	projectFiles := graph.ProjectFiles()
+	files := graph.CheckedFiles()
 	parts := graph.typeGraph()
-	fingerprints := make(map[tspath.PathKey][sha256.Size]byte, len(projectFiles))
-	for _, sourceFile := range projectFiles {
+	fingerprints := make(map[tspath.PathKey][sha256.Size]byte, len(files))
+	for _, sourceFile := range files {
 		hash := sha256.New()
-		component := components.ByFile[sourceFile.PathKey()]
+		component := components.Of(sourceFile)
 		content := parts.contents[sourceFile.PathKey()]
 		hash.Write(component[:])
 		hash.Write(content[:])

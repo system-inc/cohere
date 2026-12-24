@@ -146,8 +146,8 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if summary.FilesCached > 0 {
 		inside = append(inside, grouped(summary.FilesCached)+" cached")
 	}
-	if summary.FilesTypesOnly > 0 {
-		inside = append(inside, grouped(summary.FilesTypesOnly)+" types-only")
+	if typesOnly := summary.FilesTypesOnly + summary.FilesImported; typesOnly > 0 {
+		inside = append(inside, grouped(typesOnly)+" types-only")
 	}
 	inside = append(inside, summary.PlacedPackages.segments()...)
 	// One build is every run's, so only a Go run that checked others beside the host's says how many.
@@ -398,6 +398,10 @@ func uncheckedMarkers(summary runSummary) []string {
 	if len(gaps.RulesStopped) > 0 {
 		markers = append(markers, "⚠ "+
 			counted(len(gaps.RulesStopped), "rule stopped on a file", "rules stopped on a file"))
+	}
+	if len(gaps.Unparsed) > 0 {
+		markers = append(markers, "⚠ checked without "+
+			counted(len(gaps.Unparsed), "file that doesn't parse", "files that don't parse"))
 	}
 	if len(gaps.TypesRanOut) > 0 {
 		markers = append(markers, "⚠ types ran out in "+counted(len(gaps.TypesRanOut), "file", "files"))

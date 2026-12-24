@@ -149,6 +149,11 @@ type runGaps struct {
 	// that linted (nameTypesThatRanOut): a rule that read the type was answered `any`, so a finding may be missing. A
 	// gap that makes the run incomplete, not a failure, since the project may expect the error (#yt7tswg).
 	TypesRanOut []string `json:"typesRanOut,omitempty"`
+	// Unparsed is each file that doesn't parse and that the run reports nothing on, by its path from the root: one the
+	// settings ignore, an installed package's, or one outside a named path. The type check went on without it, so what
+	// it exports may read as `any`, or as missing in a file that imports it. A gap that makes the run incomplete, not a
+	// failure: ignoring a file is the project's choice, and nobody can mend an installed one (#gxf5j6t).
+	Unparsed []string `json:"unparsed,omitempty"`
 	// CompilationUndecided is each site a rule judging React Compiler's output left unjudged because the port
 	// could not decide whether the compiler compiles the function holding it (rule.Context.CompilationUndecided),
 	// with the reason, sorted by file, position and rule (#7c2y6ad). Not a failure: the rule stayed silent there
@@ -285,6 +290,11 @@ const rulesStoppedSentence = "the notes above name the rules stopped on a file, 
 
 // typesRanOutSentence is the run's account when every phase ran and TypeScript's checker gave up on a type.
 const typesRanOutSentence = "the notes above name the files whose types ran out, which rules may have read as `any`"
+
+// unparsedSentence is the run's account when every phase ran and the type check went on without a file that doesn't
+// parse.
+const unparsedSentence = "the notes above name the files that don't parse, whose exports may read as " +
+	"`any` or as missing"
 
 // changedDuringRunSentence is the run's account when every phase ran and a file changed under it.
 const changedDuringRunSentence = "the notes above name the files that changed during the run, whose findings " +

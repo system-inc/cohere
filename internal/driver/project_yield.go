@@ -7,6 +7,11 @@ type projectYield struct {
 	// Files are files the tsconfig includes that a nearer one owns, absolute.
 	Files []string `json:"files"`
 
+	// OtherProjects are the tsconfigs of the other TypeScript projects that run beside this one, absolute, so the type
+	// check leaves a file this project imports to the one that holds it (program.Options.OtherProjects). Left out of
+	// the encoding when empty, so a run beside none keeps the replay key it had.
+	OtherProjects []string `json:"otherProjects,omitempty"`
+
 	// Directories are directories the run's format walk leaves out, absolute, each formatted by the run
 	// of the project there. The project's own directory means the walk formats nothing: another tsconfig
 	// in the same directory formats it. A Swift run's are the Swift projects below it, whose files its
@@ -32,7 +37,7 @@ type projectYield struct {
 // one a run that is not one of several has.
 func (yield projectYield) yieldsNothing() bool {
 	return len(yield.Files) == 0 && len(yield.Directories) == 0 && len(yield.LeftOutExtensions) == 0 &&
-		len(yield.Ignored) == 0 && !yield.RootSettings
+		len(yield.Ignored) == 0 && !yield.RootSettings && len(yield.OtherProjects) == 0
 }
 
 // yieldedFiles is the run's yielded files as the set program.Options.Yielded takes, nil when it yields none.

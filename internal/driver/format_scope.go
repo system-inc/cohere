@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
@@ -48,6 +50,10 @@ type formatScope struct {
 	// enumerated count is not a number anybody wants beside the count actually checked.
 	RequestDescription string
 
+	// imported is the files the project imports and its tsconfig doesn't name that a run over less than the project
+	// type-checks (program.Graph.ImportedFiles), by path. The scope a run formats has none.
+	imported map[tspath.PathKey]struct{}
+
 	// recorded, when set, says a file outside the scope is out only because the format record vouches
 	// for its bytes, and answers whether a given text is still those bytes. A fix that rewrites such a
 	// file hands the transform text the record never saw, so it is formatted after all: the record
@@ -88,6 +94,18 @@ type formatScope struct {
 
 	// fixturesJoined is how many of the program's files under testdata the scope counts, on record as formatted or not.
 	fixturesJoined int
+}
+
+// importedAmong is which of files, a program's ImportedFiles, the scope's run type-checks: all of them when the whole
+// project is in scope.
+func (scope formatScope) importedAmong(files []*ast.SourceFile) []*ast.SourceFile {
+	if scope.Everything {
+		return files
+	}
+	return slices.DeleteFunc(slices.Clone(files), func(sourceFile *ast.SourceFile) bool {
+		_, isInScope := scope.imported[sourceFile.PathKey()]
+		return !isInScope
+	})
 }
 
 // claimAdamic is the scope once the program is built, and the `.a` files it claims (#6mhafvb). An Adamic file

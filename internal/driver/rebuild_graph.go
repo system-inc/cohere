@@ -25,7 +25,7 @@ func rebuildGraph(
 	directory string,
 	singleThreaded bool,
 	lintConfiguration *settings.Configuration,
-	yieldedFiles map[string]struct{},
+	yield projectYield,
 	overlay map[string]string,
 	inputs *program.InputRecorder,
 ) (*program.Graph, time.Duration, error) {
@@ -39,7 +39,8 @@ func rebuildGraph(
 		SingleThreaded:        singleThreaded,
 		Checkers:              testCheckerCount(invocation),
 		ContentPack:           openContentPack(invocation, directory),
-		Yielded:               yieldedFiles,
+		Yielded:               yield.yieldedFiles(),
+		OtherProjects:         yield.OtherProjects,
 		Overlay:               overlay,
 		Inputs:                inputs,
 	})
