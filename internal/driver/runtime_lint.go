@@ -357,11 +357,14 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 	byIdentity := map[lintFindingIdentity]int{}
 	merged.result.Coverage.FilesCrashed = slices.Clone(base.Coverage.FilesCrashed)
 	merged.result.Coverage.RulesCrashed = slices.Clone(base.Coverage.RulesCrashed)
+	merged.result.Coverage.FingerprintsCrashed = slices.Clone(base.Coverage.FingerprintsCrashed)
 	if baseShare != nil {
 		merged.result.Coverage.FilesCrashed = append(merged.result.Coverage.FilesCrashed,
 			baseShare.result.Coverage.FilesCrashed...)
 		merged.result.Coverage.RulesCrashed = append(merged.result.Coverage.RulesCrashed,
 			baseShare.result.Coverage.RulesCrashed...)
+		merged.result.Coverage.FingerprintsCrashed = append(merged.result.Coverage.FingerprintsCrashed,
+			baseShare.result.Coverage.FingerprintsCrashed...)
 		merged.result.DerivedRules = merged.result.DerivedRules.Plus(baseShare.result.DerivedRules)
 	}
 	// Copies, filled below, so the base walk's own maps are never written. Adamic stays nil when no walk measured
@@ -419,6 +422,8 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 			walked.result.Coverage.FilesCrashed...)
 		merged.result.Coverage.RulesCrashed = append(merged.result.Coverage.RulesCrashed,
 			walked.result.Coverage.RulesCrashed...)
+		merged.result.Coverage.FingerprintsCrashed = append(merged.result.Coverage.FingerprintsCrashed,
+			walked.result.Coverage.FingerprintsCrashed...)
 		merged.result.DerivedRules = merged.result.DerivedRules.Plus(walked.result.DerivedRules)
 		for fileName := range walked.files {
 			lintedBy[fileName]++

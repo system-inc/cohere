@@ -1351,13 +1351,14 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			DeadSuppressions:                suppressed.dead,
 			UnrunSuppressions:               suppressed.unrun,
 
-			FilesCrashed:      fileCrashes,
-			RulesCrashed:      ruleCrashesAll,
-			FilesIgnored:      filesIgnored,
-			FilesTypesOnly:    filesTypesOnly,
-			FilesNarrowed:     filesNarrowed,
-			RulesScopedOff:    scopedOff,
-			RulesUnconfigured: unconfigured,
+			FilesCrashed:        fileCrashes,
+			RulesCrashed:        ruleCrashesAll,
+			FingerprintsCrashed: programFingerprints.crashes(graph),
+			FilesIgnored:        filesIgnored,
+			FilesTypesOnly:      filesTypesOnly,
+			FilesNarrowed:       filesNarrowed,
+			RulesScopedOff:      scopedOff,
+			RulesUnconfigured:   unconfigured,
 
 			UnrunRuleReferences: unrunRuleReferences,
 		},
@@ -1565,7 +1566,8 @@ func (graph *Graph) assignFilesToWorkers(
 // choose what a rule reads, so two selections giving one rule different options can fingerprint it
 // differently (#s9k38p3). Gathered once per selection from the walk's memo, which computes each rule and
 // options pair once, whatever the number of selections or workers. A fingerprint that panics is left out,
-// which keys no file the selection serves: the rule's findings there neither replay nor record this run.
+// which keys no file the selection serves: the rule's findings there neither replay nor record this run, and the walk
+// names it (Coverage.FingerprintsCrashed).
 //
 // Mutates: selection keeps the fingerprints gathered here, so its later files reuse them
 func (graph *Graph) programFingerprints(
