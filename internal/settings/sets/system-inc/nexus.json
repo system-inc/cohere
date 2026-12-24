@@ -60,17 +60,17 @@
                 ]
             }
         ],
-        "better-tailwindcss/enforce-canonical-classes": "error",
-        "better-tailwindcss/enforce-consistent-class-order": "error",
+        "better-tailwindcss/enforce-canonical-classes": "off",
+        "better-tailwindcss/enforce-consistent-class-order": "off",
         "better-tailwindcss/enforce-consistent-important-position": "error",
         "better-tailwindcss/enforce-consistent-variable-syntax": "error",
-        "better-tailwindcss/enforce-consistent-variant-order": "error",
+        "better-tailwindcss/enforce-consistent-variant-order": "off",
         "better-tailwindcss/enforce-shorthand-classes": "error",
         "better-tailwindcss/no-concatenated-classes": "error",
-        "better-tailwindcss/no-conflicting-classes": "error",
+        "better-tailwindcss/no-conflicting-classes": "off",
         "better-tailwindcss/no-deprecated-classes": "error",
         "better-tailwindcss/no-duplicate-classes": "error",
-        "better-tailwindcss/no-unknown-classes": "error",
+        "better-tailwindcss/no-unknown-classes": "off",
         "better-tailwindcss/no-unnecessary-whitespace": "error",
         "nexus/boundary-no-nexus-outside-import": "error",
         "nexus/boundary-no-product-name": "error",
@@ -272,7 +272,7 @@
         "react/static-property-placement": "error",
         "react/style-prop-object": "error",
         "react/void-dom-elements-no-children": "error",
-        "structure/boundary-no-project-theme-value": "error",
+        "structure/boundary-no-project-theme-value": "off",
         "structure/consistency-require-matching-file-name": "error",
         "structure/consistency-require-organized-imports": "error",
         "structure/import-require-react-namespace": "error",
@@ -309,12 +309,19 @@
         "structure/react-hook-require-effect-comment": "error",
         "structure/react-hook-require-result-naming": "error",
         "structure/storage-no-direct-local-storage": "error",
-        "structure/tailwind-no-physical-direction": "error"
+        "structure/tailwind-no-physical-direction": "off"
     },
     "reasons": {
+        "better-tailwindcss/enforce-canonical-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-consistent-class-order": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-consistent-variant-order": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/no-conflicting-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/no-unknown-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
         "nexus/consistency-require-boolean-name": "Off in Nexus's and Structure's sets until phi's boolean waves (#pwsp8vy) take each library's state booleans to questions with is, has or can, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts."
+        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
+        "structure/boundary-no-project-theme-value": "The rule holds the components Structure draws to the values of Structure's own theme. Nexus draws nothing, and neither does Phi's nexus-project, so it has nothing to judge there. Turn it on with the library's first component (#jtg95bh).",
+        "structure/tailwind-no-physical-direction": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
     },
     "overrides": [
         {
