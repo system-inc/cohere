@@ -447,7 +447,7 @@ struct ConsistencyNoIsoStringDateCutTests {
     @Test func eachFindingIsTheCatalogsMessage() {
         let found = Self.everyMessageSources.flatMap { Self.records($0) }
         let messages = [
-            RuleMessages.ConsistencyNoIsoStringDateCut.isoStringCutToDate(),
+            RuleMessages.ConsistencyNoIsoStringDateCut.isoStringCutToDate(repair: .formatStyle),
             RuleMessages.ConsistencyNoIsoStringDateCut.isoDateWithoutTimeZone(renderer: .formatStyle),
             RuleMessages.ConsistencyNoIsoStringDateCut.isoDateWithoutTimeZone(renderer: .dateFormatter),
         ]

@@ -1,10 +1,14 @@
 package nexus
 
 import (
+	"crypto/sha256"
+	"strings"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -18,11 +22,44 @@ var correctnessNoNullishStrippingAssertionText = policy.MessageOf(
 	correctnessNoNullishStrippingAssertionId,
 )
 
-func correctnessNoNullishStrippingAssertionMessage() rule.Message {
+// The two ways the message says to state a proof: with nexus's Assert, and as a check that throws.
+var (
+	correctnessNoNullishStrippingAssertionLibraryProof = correctnessNoNullishStrippingAssertionText.
+								Option("proof", "library")
+	correctnessNoNullishStrippingAssertionPlainProof = correctnessNoNullishStrippingAssertionText.
+								Option("proof", "plain")
+)
+
+// correctnessNoNullishStrippingAssertionMessage names nexus's Assert only to a program that can import it. `required`
+// there rules out `null` and `undefined` alike, and a check rules out only what it names, so the plain proof checks for
+// what the assertion strips, no more and no less.
+func correctnessNoNullishStrippingAssertionMessage(program rule.Program, stripped checker.TypeFlags) rule.Message {
+	proof := correctnessNoNullishStrippingAssertionLibraryProof
+	var values map[string]string
+	if !mapped_module.CanImport(program, consistencyRequireAssertReasonModule) {
+		proof = correctnessNoNullishStrippingAssertionPlainProof
+		var checks []string
+		if stripped&checker.TypeFlagsUndefined != 0 {
+			checks = append(checks, "value === undefined")
+		}
+		if stripped&checker.TypeFlagsNull != 0 {
+			checks = append(checks, "value === null")
+		}
+		values = map[string]string{"isMissing": strings.Join(checks, " || ")}
+	}
 	return rule.Message{
 		Id:          correctnessNoNullishStrippingAssertionId,
-		Description: correctnessNoNullishStrippingAssertionText.Render(nil),
+		Description: correctnessNoNullishStrippingAssertionText.Render(values, proof),
 	}
+}
+
+// correctnessNoNullishStrippingAssertionFingerprint is the rule's program fingerprint: whether the program can import
+// the module its message names.
+func correctnessNoNullishStrippingAssertionFingerprint(
+	program rule.Program,
+	_ rule.Given[rule.NoOptions],
+) [sha256.Size]byte {
+	return mapped_module.CanImportFingerprint(program, []string{consistencyRequireAssertReasonModule})
 }
 
 // CorrectnessNoNullishStrippingAssertion reports a type assertion that removes `undefined` or `null`
@@ -120,6 +157,9 @@ var CorrectnessNoNullishStrippingAssertion = rule.Rule[rule.NoOptions]{
 	// Every finding is decided by the types on both sides of the assertion; there is no syntactic
 	// subset of this rule that could run without the checker.
 	NeedsTypeChecker: true,
+	// Whether the program can import what the message names reads its `paths` and whether a file is there.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: correctnessNoNullishStrippingAssertionFingerprint,
 	// The rule asks only for the types at the assertion itself, never into an imported body.
 	TypeReach: rule.TypeReachShapes,
 
@@ -128,8 +168,11 @@ var CorrectnessNoNullishStrippingAssertion = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 		check := func(node *ast.Node, expression *ast.Node, typeNode *ast.Node) {
-			if correctnessNoNullishStrippingAssertionStrips(ruleContext.TypeChecker, node, expression, typeNode) {
-				ruleContext.ReportNode(node, correctnessNoNullishStrippingAssertionMessage())
+			stripped := correctnessNoNullishStrippingAssertionStrips(
+				ruleContext.TypeChecker, node, expression, typeNode)
+			if stripped != 0 {
+				ruleContext.ReportNode(node,
+					correctnessNoNullishStrippingAssertionMessage(ruleContext.Program, stripped))
 			}
 		}
 		return rule.Listeners{
@@ -145,56 +188,59 @@ var CorrectnessNoNullishStrippingAssertion = rule.Rule[rule.NoOptions]{
 
 // correctnessNoNullishStrippingAssertionStrips is the whole decision for one assertion, in the order
 // the doc comment gives it: the syntactic declines, the original side, the asserted side, then the
-// partition with the style rule.
+// partition with the style rule. It answers which of Null and Undefined the assertion strips, or none for
+// one the rule leaves alone.
 func correctnessNoNullishStrippingAssertionStrips(
 	typeChecker *checker.Checker,
 	node *ast.Node,
 	expression *ast.Node,
 	typeNode *ast.Node,
-) bool {
+) checker.TypeFlags {
 	if expression == nil || typeNode == nil {
-		return false
+		return 0
 	}
 	// The cast is the target here, not a name inside one, so the compiler's own answer is the whole of it.
 	if ast.IsAssignmentTarget(node) {
-		return false
+		return 0
 	}
 
 	// `any` and `unknown` need no decline of their own: neither is a union, neither carries the Null or
 	// Undefined flag, so the nothing-to-strip test below declines both.
 	originalType := typeChecker.GetTypeAtLocation(expression)
 	if originalType == nil {
-		return false
+		return 0
 	}
 	originalTypes := type_checking.UnionTypeParts(originalType)
+	var stripped checker.TypeFlags
 	nonNullishOriginalTypes := make([]*checker.Type, 0, len(originalTypes))
 	for _, originalType := range originalTypes {
-		if type_checking.IsTypeFlagSet(originalType, checker.TypeFlagsNull|checker.TypeFlagsUndefined) {
+		if nullish := originalType.Flags() & (checker.TypeFlagsNull | checker.TypeFlagsUndefined); nullish != 0 {
+			stripped |= nullish
 			continue
 		}
 		nonNullishOriginalTypes = append(nonNullishOriginalTypes, originalType)
 	}
 	// Nothing nullish to strip, or nothing but nullish.
 	if len(nonNullishOriginalTypes) == len(originalTypes) || len(nonNullishOriginalTypes) == 0 {
-		return false
+		return 0
 	}
 
 	assertedType := typeChecker.GetTypeAtLocation(typeNode)
 	if assertedType == nil || type_checking.IsTypeFlagSet(assertedType, checker.TypeFlagsNever) {
-		return false
+		return 0
 	}
 	assertedTypes := type_checking.UnionTypeParts(assertedType)
 	for _, assertedPart := range assertedTypes {
 		if correctnessNoNullishStrippingAssertionCouldBeNullish(typeChecker, assertedPart, 0) {
-			return false
+			return 0
 		}
 	}
 
 	// The style rule's finding: the assertion removes the nullish constituents and nothing else.
 	if correctnessNoNullishStrippingAssertionIsPureRemoval(assertedTypes, nonNullishOriginalTypes) {
-		return false
+		return 0
 	}
-	return true
+	return stripped
 }
 
 // correctnessNoNullishStrippingAssertionCouldBeNullish answers whether one asserted constituent can

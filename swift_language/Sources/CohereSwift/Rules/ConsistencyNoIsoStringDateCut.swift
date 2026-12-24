@@ -141,7 +141,7 @@ public struct ConsistencyNoIsoStringDateCut: TypedFileRule {
         var message: RuleMessages.Message {
             switch self {
                 case .cut:
-                    RuleMessages.ConsistencyNoIsoStringDateCut.isoStringCutToDate()
+                    RuleMessages.ConsistencyNoIsoStringDateCut.isoStringCutToDate(repair: .formatStyle)
                 case .dateOnlyStyle:
                     RuleMessages.ConsistencyNoIsoStringDateCut.isoDateWithoutTimeZone(renderer: .formatStyle)
                 case .dateOnlyFormatter:

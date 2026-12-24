@@ -826,6 +826,15 @@ removal, `not fixed: the project's own program alone judges the rules of this di
 holds one naming both kinds of rule, since no runtime can say whether the rules it did not run use it; in any other
 file the runtime judges the directive whole, and removes it as a run with no runtimes would.
 
+- A finding names a module of Nexus only to a project that can import it (#hfz1cvf). `cohere:typescript` and the sets
+  over it told everybody to import `@nexus/source/...`, which most projects don't have. Where the project's `paths` lead
+  to the module, imported yet or not, no word changes. Everywhere else:
+    - `nexus/consistency-no-hand-rolled-delay` reports nothing, since there is no `delay` for the wait to spell again.
+    - `@typescript-eslint/no-non-null-assertion` and `nexus/correctness-no-nullish-stripping-assertion` say to state a
+      proof as a check that throws.
+    - `nexus/consistency-no-iso-string-date-cut` says to name the zone whose day is meant, with `Intl.DateTimeFormat`'s
+      `formatToParts`, and how to keep a cut that means the UTC day.
+
 An installed cohere returns the moment its report and exit code are out, on macOS and Linux, and finishes writing its
 cache on its own, which takes a tenth off a run after an edit: 618 ms to 549 in a project of 4,000 files. A caller that
 captures the output, a git hook or an editor among them, isn't held either: cohere lets go of stdout and stderr as it

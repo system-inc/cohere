@@ -302,10 +302,84 @@ func TestNoNonNullAssertionMessageGivesTheRepairsInOrder(test *testing.T) {
 		"guard it",
 		"fix the type",
 		"restructure so the index goes away",
-		"`required(value, 'why it holds')` from `@nexus/source/errors/Assert`",
+		"`if(value === undefined) { throw new Error('why it holds'); }`",
 	)
 	noNonNullAssertionExpectInOrder(test, result.Diagnostics[0].Suggestions[0].Message.Description,
 		"`?.`", "only where a missing value is really possible")
+}
+
+// TestNoNonNullAssertionNamesNexusOnlyWhereItIs: the proof is nexus's `required` in a project that can import it,
+// imported yet or not, and names nothing of nexus's in one whose nexus has no Assert or that has no nexus.
+func TestNoNonNullAssertionNamesNexusOnlyWhereItIs(test *testing.T) {
+	test.Parallel()
+	const subject = "source/Case.ts"
+	const library = "`required(value, 'why it holds')` from `@nexus/source/errors/Assert`"
+	mapped := `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], "types": [], "noEmit": true,
+		"paths": { "@nexus/*": ["./libraries/nexus/*"] } }, "include": ["source/**/*.ts"] }`
+	source := "declare const foo: string | undefined;\nexport const r = foo!;\n"
+	for name, row := range map[string]struct {
+		files map[string]string
+		named bool
+	}{
+		"nexus with Assert": {map[string]string{"tsconfig.json": mapped, subject: source,
+			"libraries/nexus/source/errors/Assert.ts": "export {};\n"}, true},
+		"nexus with no Assert":  {map[string]string{"tsconfig.json": mapped, subject: source}, false},
+		"a project of no nexus": {map[string]string{subject: source}, false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, NoNonNullAssertion, row.files, subject)
+			rule_testing.ExpectFindings(test, result, "noNonNull")
+			said := result.Diagnostics[0].Message.Description
+			if strings.Contains(said, library) != row.named || strings.Contains(said, "@nexus") != row.named ||
+				strings.Contains(said, "throw new Error") == row.named {
+				test.Errorf("nexus is named %t, want %t: %s", !row.named, row.named, said)
+			}
+		})
+	}
+}
+
+// TestNoNonNullAssertionPlainProofHoldsToTheLetter: the rule reads no types, so its plain proof spells the check for
+// `undefined` and says what to write for `null` and for both. Each, followed to the letter, compiles with the `!` gone.
+func TestNoNonNullAssertionPlainProofHoldsToTheLetter(test *testing.T) {
+	test.Parallel()
+	const subject = "source/Case.ts"
+	const spelled = "if(value === undefined) { throw new Error('why it holds'); }"
+	const both = "value === undefined || value === null"
+	configuration := `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], "types": [],
+		"noEmit": true }, "include": ["source/**/*.ts"] }`
+	for missing, row := range map[string]struct {
+		says  string
+		check string
+	}{
+		"undefined": {"`" + spelled + "`", spelled},
+		"null": {"Write `null` in place of `undefined` where the type says `null`",
+			strings.Replace(spelled, "undefined", "null", 1)},
+		"null | undefined": {"`" + both + "` where it says both",
+			strings.Replace(spelled, "value === undefined", both, 1)},
+	} {
+		test.Run(missing, func(test *testing.T) {
+			test.Parallel()
+			project := func(lines string) map[string]string {
+				return map[string]string{"tsconfig.json": configuration,
+					subject: "declare const value: string | " + missing + ";\n" + lines}
+			}
+			reported := rule_testing.RunTypedFiles(test, NoNonNullAssertion,
+				project("export const size = value!.length;\n"), subject)
+			rule_testing.ExpectFindings(test, reported, "noNonNull")
+			if said := reported.Diagnostics[0].Message.Description; !strings.Contains(said, row.says) {
+				test.Fatalf("the message doesn't say %q:\n%s", row.says, said)
+			}
+			if len(rule_testing.TypeErrors(test, project("export const size = value.length;\n"))) == 0 {
+				test.Fatal("the value compiles unchecked, so the check below would prove nothing")
+			}
+			repaired := project(row.check + "\nexport const size = value.length;\n")
+			rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, NoNonNullAssertion, repaired, subject))
+			if errors := rule_testing.TypeErrors(test, repaired); len(errors) != 0 {
+				test.Errorf("the check as the message says to write it leaves %q", errors)
+			}
+		})
+	}
 }
 
 // noNonNullAssertionExpectInOrder fails unless each part appears in text after the one before it.
