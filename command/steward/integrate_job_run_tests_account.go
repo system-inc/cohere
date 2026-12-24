@@ -96,8 +96,8 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 			job.sayMarker("step box -race %s", step)
 		}
 	}
-	// Each part's own CPU, and how many of the box's cores they kept busy (#ca09g8n), on the script's road, whose output says
-	// them; its cores are the ones the job handed the script (macBoxCoresSetting).
+	// Each part's own CPU, and how many of the box's cores they kept busy (#ca09g8n), on the script's road, whose output
+	// says them; its cores are the ones the job handed the script (macBoxCoresSetting).
 	for _, line := range partsCpuLines(tests.output, macBoxCores()) {
 		job.say("tests %s", line)
 	}
