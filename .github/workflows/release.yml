@@ -1488,9 +1488,10 @@ jobs:
     darwin-x64:
         needs: [plan, build-mac, steward-darwin-x64]
         runs-on: macos-26-intel
-        # Four times the slowest of the last 13 good runs, 310 seconds, so a lost Mac costs 30 minutes with GitHub's 10
-        # on top, and one hung download still fits.
-        timeout-minutes: 20
+        # The slowest of 80 good runs took 310 seconds, its wait for assemble included, so 12 minutes holds that and one
+        # download hung for its five. It's kept near them because a lost Mac costs all of it and 5 to 10 minutes more:
+        # one that died setting up Node held a release for 25 (51340114516).
+        timeout-minutes: 12
         permissions:
             actions: read
             contents: read
@@ -1682,7 +1683,10 @@ jobs:
             - name: Prove the launcher runs an intact install and refuses every tamper
               # The launcher's cases on macOS, with its verdicts under ~/Library/Caches and the two cases only a
               # package shipping cohere-swift holds, on the oldest Node a consumer is likely to run it with.
-              run: bash .github/scripts/check-launcher.sh
+              # First, under macOS's own bash, that a run whose temporary folder never came removes nothing (#kjaj3e6).
+              run: |
+                  /bin/bash .github/scripts/check-launcher.sh check
+                  bash .github/scripts/check-launcher.sh
 
             # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
             - name: Prune the Go cache to what this run read

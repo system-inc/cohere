@@ -22,6 +22,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 vsix="$output/cohere-$version.vsix"
 
 stage=$(mktemp -d)
+# Gone when the script ends, stopped or not, since a developer's machine keeps its temporary folder for days. A file
+# still held open is left, and never changes what the script says.
+trap 'cd / && rm -rf "${stage:?}" || true' EXIT
 cp -R "$source/." "$stage/"
 cp "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/NOTICE" "$root/THIRD_PARTY_NOTICES.md" "$stage/"
 cat > "$stage/LICENSE.md" << 'EOF'

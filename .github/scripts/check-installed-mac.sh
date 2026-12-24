@@ -38,6 +38,9 @@ expect() {
 
 # The proofs below read a package as release.yml stages it, from ./dist, so the installed one is laid out that way.
 stage=$(mktemp -d)
+# Gone when the script ends, stopped or not, since a developer's machine keeps its temporary folder for days. A file
+# still held open is left, and never changes what the script says.
+trap 'cd / && rm -rf "${stage:?}" || true' EXIT
 mkdir "$stage/dist"
 cp -R "$project/node_modules/@system-inc/cohere-$platform" "$stage/dist/"
 binaries="$stage/dist/cohere-$platform/bin"

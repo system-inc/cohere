@@ -8,7 +8,8 @@
 # npm serves a release's attestations before the key they name: 0.2.1115's audit, about six minutes after publish,
 # answered "has attestations but no corresponding public key(s) can be found", and the same audit passed on a Mac a
 # little later and on a rerun (#s0vc0je). That answer is a wait, so it is read again every 30 s, for up to 10 minutes,
-# and past that fails saying what it waited for. Any other failure is the release's, and fails at once.
+# and past that exits 3 saying what it waited for: npm is late, and nothing about the release failed (#tzzyj3b). Any
+# other failure is the release's, and exits 1 at once.
 set -euo pipefail
 
 # The words npm prints when an attestation names a key it doesn't serve yet.
@@ -48,7 +49,7 @@ audit() {
     done
     rm -f "$output"
     echo "npm served no key for this release's attestations after $attempts reads, $(((attempts - 1) * interval)) s"
-    return 1
+    return 3
 }
 
 # check_case audits against a stand-in npm that answers the unserved key so many times, then $2, and prints the audit's
@@ -93,7 +94,7 @@ check() {
     done << 'CASES'
 0 pass exit_0_asked_1
 2 pass exit_0_asked_3
-4 pass exit_1_asked_4
+4 pass exit_3_asked_4
 0 tampered exit_1_asked_1
 1 tampered exit_1_asked_2
 CASES

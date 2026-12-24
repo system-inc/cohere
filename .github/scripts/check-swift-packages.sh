@@ -24,6 +24,9 @@ checkout=$1
 shift
 
 gate=$(mktemp -d)
+# Gone when the script ends, stopped or not, since a developer's machine keeps its temporary folder for days. A file
+# still held open is left, and never changes what the script says.
+trap 'cd / && rm -rf "${gate:?}" || true' EXIT
 mkdir -p "$gate/Sample/Sources/Sample"
 printf '// swift-tools-version:6.2\nimport PackageDescription\n\nlet package = Package(name: "Sample", targets: [.target(name: "Sample")])\n' \
     > "$gate/Sample/Package.swift"
@@ -34,7 +37,7 @@ done
 
 cd "$gate"
 chmod 000 "$checkout"
-trap 'chmod 755 "$checkout"' EXIT
+trap 'chmod 755 "$checkout"; cd / && rm -rf "${gate:?}" || true' EXIT
 # Proved rather than assumed: a wall that lets the read through would pass this whole check while
 # showing nothing.
 if ls "$checkout" > /dev/null 2>&1; then

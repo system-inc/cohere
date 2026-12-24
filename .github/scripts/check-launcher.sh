@@ -1,7 +1,8 @@
 #!/bin/bash
 # Proves the npm launcher runs an intact install and refuses every tamper, before anything publishes.
 #
-#     check-launcher.sh
+#     check-launcher.sh          every case, against ./dist
+#     check-launcher.sh check    that a run whose mktemp fails removes nothing
 #
 # Run from the directory holding ./dist, as release.yml leaves it, on a runner whose own platform package
 # is staged there: the assemble job, darwin-x64 and every Linux clean machine. The launcher is run by Node
@@ -22,6 +23,34 @@
 # neither, fails the script.
 set -euo pipefail
 
+# The cases' folder is removed at the end, so a run that never got one must stop before that, with nothing removed.
+# macOS's own bash 3.2 is the one to ask: there `cd ""` succeeds and stays where it is, so a folder read through a
+# failed mktemp in one line was the directory the script was started from.
+if [ "${1:-}" = check ]; then
+    script="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
+    scratch=$(mktemp -d)
+    mkdir "$scratch/bin" "$scratch/started-from"
+    printf '#!/bin/sh\nexit 1\n' > "$scratch/bin/mktemp"
+    chmod 755 "$scratch/bin/mktemp"
+    echo kept > "$scratch/started-from/file"
+    status=0
+    (cd "$scratch/started-from" && PATH="$scratch/bin:$PATH" "$BASH" "$script") > "$scratch/log" 2>&1 || status=$?
+    left=gone
+    if [ -f "$scratch/started-from/file" ]; then
+        left=kept
+        rm "$scratch/started-from/file"
+        rmdir "$scratch/started-from"
+    fi
+    rm "$scratch/bin/mktemp" "$scratch/log"
+    rmdir "$scratch/bin" "$scratch"
+    if [ "$status" -eq 0 ] || [ "$left" != kept ]; then
+        echo "FAIL a run whose mktemp fails exited $status, and the folder it was started from is $left"
+        exit 1
+    fi
+    echo "PASS a run whose mktemp fails stops, and removes nothing"
+    exit 0
+fi
+
 platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
@@ -38,7 +67,21 @@ scripts="$(cd "$(dirname "$0")" && pwd -P)"
 flip_byte="$scripts/flip-byte.js"
 # Through every link, as Node resolves the launcher and the package, so the paths a refusal names are the
 # paths held here (macOS's temporary directory is under a link).
-proofs=$(cd "$(mktemp -d)" && pwd -P)
+# On two lines, so that a mktemp that fails stops the script here (the check at the top).
+made=$(mktemp -d)
+proofs=$(cd "$made" && pwd -P)
+
+# Every case's install is gone when the script ends, stopped or not: each holds a whole package, over 3 GB in all, and
+# a developer's machine keeps its temporary folder for days. A file still held open is left, and never changes what the
+# script says.
+registry_pid=
+clean_up() {
+    if [ -n "$registry_pid" ]; then
+        kill "$registry_pid" 2> /dev/null || true
+    fi
+    rm -rf "${proofs:?}" || true
+}
+trap clean_up EXIT
 
 passes=0
 failures=0
@@ -699,7 +742,6 @@ node -e '
     server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(process.argv[1], String(server.address().port)));
 ' "$registry_ready" "$newer" &
 registry_pid=$!
-trap 'kill "$registry_pid" 2> /dev/null || true' EXIT
 for _ in $(seq 1 50); do
     [ -s "$registry_ready" ] && break
     sleep 0.1

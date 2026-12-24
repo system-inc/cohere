@@ -189,6 +189,8 @@ jobs:
         runs-on: ubuntu-latest
         # The audit waits up to 10 minutes for npm to serve the key a fresh release's attestations name.
         timeout-minutes: 20
+        outputs:
+            key: ${{ steps.verify.outputs.key }}
         steps:
             - uses: actions/checkout@v4
               with:
@@ -199,6 +201,7 @@ jobs:
                   node-version: 22
 
             - name: Install, then verify with the README's three commands
+              id: verify
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ inputs.version }}
@@ -211,17 +214,31 @@ jobs:
                   # The README's `npm audit signatures`, waiting while npm hasn't served the key the release's
                   # attestations name, which 0.2.1115's read six minutes after publish (#s0vc0je).
                   bash "$GITHUB_WORKSPACE/.github/scripts/audit-signatures.sh" check
-                  bash "$GITHUB_WORKSPACE/.github/scripts/audit-signatures.sh" run
+                  # A key that never came leaves the other two to run, and says so for the verdict, which makes it a
+                  # note (#tzzyj3b). The job still fails, since that is what running a run's failed jobs again reads.
+                  audited=0
+                  bash "$GITHUB_WORKSPACE/.github/scripts/audit-signatures.sh" run || audited=$?
+                  if [ "$audited" -ne 0 ] && [ "$audited" -ne 3 ]; then
+                      exit "$audited"
+                  fi
 
                   cd "$(dirname "$(realpath node_modules/@system-inc/cohere)")"
                   gh release download "v$VERSION" --repo system-inc/cohere --pattern SHA256SUMS --output - | shasum -a 256 -c --ignore-missing
                   gh attestation verify cohere-linux-x64/bin/cohere --repo system-inc/cohere
 
+                  # Last, so that a late key is all that is said to be missing only once the other two have passed.
+                  if [ "$audited" -eq 3 ]; then
+                      echo "key=late" >> "$GITHUB_OUTPUT"
+                      echo "npm's key is all that is missing"
+                      exit 1
+                  fi
+
     # An install that fails after the packages are on npm is said on the release itself, where a reader looks
     # (#83nngqe): the notes gain a warning naming this run, and this job fails, so the run is red too. A run whose
     # installs all pass takes off every warning an earlier run for its version put there, so a failure that was npm's
-    # and passed on a rerun never stands on the release (#s0vc0je). An install GitHub gave no Mac failed nothing, so it
-    # is a note saying what isn't checked yet, never a warning (#tzzyj3b). install-warning.sh writes and clears both.
+    # and passed on a rerun never stands on the release (#s0vc0je). An install GitHub gave no Mac failed nothing, and
+    # neither did a release whose signing key npm hasn't served yet, so each is a note saying what isn't checked, never
+    # a warning (#tzzyj3b). install-warning.sh decides which, writes them and clears them.
     verdict:
         needs:
             [
@@ -253,27 +270,9 @@ jobs:
                   VERIFIED: ${{ needs.verified-as-the-readme-says.result }}
                   CACHED: ${{ needs.cached-runs-hold.result }}
                   APPLE_SILICON: ${{ needs.installed-on-apple-silicon.result }}
+                  KEY: ${{ needs.verified-as-the-readme-says.outputs.key }}
                   RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
                   bash .github/scripts/install-warning.sh check
-                  if [ "$APPLE_SILICON" != "success" ] &&
-                      bash .github/scripts/install-warning.sh never-ran "$GITHUB_RUN_ID" installed-on-apple-silicon; then
-                      APPLE_SILICON="not run, no runner was free"
-                  fi
-                  if [ "$SERVED" = "success" ] && [ "$INSTALLED" = "success" ] && [ "$VERIFIED" = "success" ] &&
-                      [ "$CACHED" = "success" ]; then
-                      if [ "$APPLE_SILICON" = "success" ]; then
-                          echo "every check of $VERSION from npm passed"
-                          bash .github/scripts/install-warning.sh clear "$VERSION"
-                          exit 0
-                      fi
-                      if [ "$APPLE_SILICON" = "not run, no runner was free" ]; then
-                          echo "every check of $VERSION that ran passed, and Apple silicon's got no runner"
-                          bash .github/scripts/install-warning.sh note "$VERSION" "$RUN"
-                          exit 0
-                      fi
-                  fi
-                  bash .github/scripts/install-warning.sh add "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$APPLE_SILICON" \
-                      "$VERIFIED" "$CACHED"
-                  echo "the install check of $VERSION from npm did not pass, and the release says so"
-                  exit 1
+                  bash .github/scripts/install-warning.sh say "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$APPLE_SILICON" \
+                      "$VERIFIED" "$CACHED" "$KEY"

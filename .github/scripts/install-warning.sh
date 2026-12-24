@@ -1,11 +1,15 @@
 #!/bin/bash
 # Puts a warning on a release's page when a check of what npm serves of it failed, an install or its cached runs held
-# to cold ones, or a note when the install on Apple silicon got no runner, and takes both off when a later run for the
-# same version passes.
+# to cold ones, or a note when all that's missing is something that never came, a runner for Apple silicon or npm's
+# signing key, and takes both off when a later run for the same version passes.
 #
+#     install-warning.sh say <version> <run> <registry> <installs> <apple silicon> <verification> <cached> <key>
+#                                               does whichever of the next three the results call for, and exits 1 when
+#                                               it warns; <key> is late when npm never served the key, and empty if not
 #     install-warning.sh add <version> <run> <registry> <installs> <apple silicon> <verification> <cached>
 #                                               leaves one warning, and no note
-#     install-warning.sh note <version> <run>   leaves one note that Apple silicon isn't checked yet, and no warning
+#     install-warning.sh note <version> <run> <mac | key>...
+#                                               leaves a note for each thing that never came, and no warning
 #     install-warning.sh clear <version>        takes every such warning and note off
 #     install-warning.sh never-ran <run> <job>  exits 0 when GitHub gave the run's job no runner, and 1 otherwise
 #     install-warning.sh check                  the cases of all of these
@@ -16,7 +20,8 @@
 # version, each one whole, and leaves the rest of the notes as they are, a warning a person wrote among them.
 #
 # A job GitHub gives no runner failed nothing: 28 releases warned of an install that had never started, and the few
-# warnings that meant something looked the same (#tzzyj3b). So that is a note, which says what isn't checked yet.
+# warnings that meant something looked the same (#tzzyj3b). So that is a note, which says what isn't checked yet. So is
+# npm's signing key when npm serves it late: over 17 minutes after the release once, and five releases warned of it.
 set -euo pipefail
 
 # warning_opening and warning_lead are the first two lines of every warning this script writes; clear removes exactly
@@ -30,10 +35,13 @@ warning_lead_of_installs() {
     echo "> Installing $1 from npm and gating a project with it did not pass on every runner"
 }
 
-# note_opening and note_lead are a note's first two lines, as the warning's are.
+# note_opening and a lead are a note's first two lines, as the warning's are. install-retry.sh finds a note by its lead.
 note_opening="> [!NOTE]"
-note_lead() {
+note_lead_of_mac() {
     echo "> $1 is not checked on Apple silicon yet"
+}
+note_lead_of_key() {
+    echo "> $1's npm signatures are not checked yet"
 }
 
 # read_notes prints the release's notes. Replaced in check.
@@ -61,15 +69,21 @@ add() {
     rm -f "$notes"
 }
 
-# note leaves the release with one note that Apple silicon isn't checked, in place of any warning or note this script
-# left before: every check that ran passed.
+# note leaves the release with a note for each thing that never came, in place of any warning or note this script left
+# before: every check that could run passed.
 note() {
-    local version=$1 run=$2 notes
+    local version=$1 run=$2 notes missing
+    shift 2
     notes=$(mktemp)
     {
-        echo "$note_opening"
-        echo "$(note_lead "$version"): GitHub had no Mac free to install it on, and it is tried again until one is. Every other check passed: $run"
-        echo
+        for missing in "$@"; do
+            echo "$note_opening"
+            case $missing in
+                mac) echo "$(note_lead_of_mac "$version"): GitHub had no Mac free to install it on, and it is tried again until one is. Every other check passed: $run" ;;
+                key) echo "$(note_lead_of_key "$version"): npm had not served the key they are signed with, and it is tried again until it has. Every other check passed: $run" ;;
+            esac
+            echo
+        done
         read_notes "$version" | without_warnings "$version"
     } > "$notes"
     write_notes "$version" "$notes"
@@ -115,14 +129,16 @@ without_warnings() {
     local version=$1
     awk -v opening="$warning_opening" -v lead="$(warning_lead "$version")" \
         -v installs="$(warning_lead_of_installs "$version")" \
-        -v note_opening="$note_opening" -v note_lead="$(note_lead "$version")" '
+        -v note_opening="$note_opening" -v mac="$(note_lead_of_mac "$version")" \
+        -v key="$(note_lead_of_key "$version")" '
         { lines[NR] = $0 }
         END {
             line = 1
             while (line <= NR) {
                 if (line < NR && ((lines[line] == opening &&
                     (index(lines[line + 1], lead) == 1 || index(lines[line + 1], installs) == 1)) ||
-                    (lines[line] == note_opening && index(lines[line + 1], note_lead) == 1))) {
+                    (lines[line] == note_opening &&
+                    (index(lines[line + 1], mac) == 1 || index(lines[line + 1], key) == 1)))) {
                     line += 2
                     if (line <= NR && lines[line] == "") {
                         line++
@@ -150,6 +166,36 @@ clear_warnings() {
     rm -f "$notes" "$cleared"
 }
 
+# say reads what every check of a version from npm came to and leaves its release saying so: nothing when all passed, a
+# note for each thing that never came when that is all that's missing, and one warning otherwise.
+say() {
+    local version=$1 run=$2 registry=$3 installs=$4 apple_silicon=$5 verification=$6 cached=$7 key=$8 waits=()
+    local no_runner="not run, no runner was free"
+    if [ "$apple_silicon" != success ] && never_ran "${run##*/}" installed-on-apple-silicon; then
+        apple_silicon=$no_runner
+        waits+=(mac)
+    fi
+    if [ "$verification" = failure ] && [ "$key" = late ]; then
+        verification="not finished, npm's key was late"
+        waits+=(key)
+    fi
+    if [ "$registry" = success ] && [ "$installs" = success ] && [ "$cached" = success ] &&
+        { [ "$apple_silicon" = success ] || [ "$apple_silicon" = "$no_runner" ]; } &&
+        { [ "$verification" = success ] || [[ " ${waits[*]-} " == *" key "* ]]; }; then
+        if [ "${#waits[@]}" -eq 0 ]; then
+            echo "every check of $version from npm passed"
+            clear_warnings "$version"
+        else
+            echo "every check of $version that could run passed, and what never came: ${waits[*]}"
+            note "$version" "$run" "${waits[@]}"
+        fi
+        return 0
+    fi
+    add "$version" "$run" "$registry" "$installs" "$apple_silicon" "$verification" "$cached"
+    echo "the check of $version from npm did not pass, and the release says so"
+    return 1
+}
+
 # check_case clears a release whose notes are $1, with \n for each line break, or runs the command after $1 on it, and
 # prints what the notes become, or "unwritten" when they were left alone.
 check_case() {
@@ -161,7 +207,10 @@ check_case() {
         printf '%b' "$before" > "$scratch/notes"
         read_notes() { cat "$scratch/notes"; }
         write_notes() { cp "$2" "$scratch/written"; }
-        "$@" > /dev/null
+        # A run's Apple silicon job as say reads it: the runs ending in 2 got no runner, and the others ran.
+        jobs_of() { [[ "$1" == *2 ]] && printf '7\t0\n' || printf '7\t4\n'; }
+        notices_of() { echo "The job was not acquired by Runner of type hosted even after multiple attempts"; }
+        "$@" > /dev/null || true
         if [ -f "$scratch/written" ]; then
             cat "$scratch/written"
         else
@@ -201,14 +250,29 @@ check() {
     note="> [!NOTE]\n> 0.2.9 is not checked on Apple silicon yet: GitHub had no Mac free to install it on, and it is tried again until one is. Every other check passed: https://example.invalid/runs/2\n\n"
     expect "a note is cleared" "$note$notes" "$notes"
     expect "a person's own note is kept" "> [!NOTE]\n> Read this before upgrading.\n\n$notes" "unwritten"
-    expect "a release with no note gains one" "$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
-    expect "a second note takes the first one's place" "$note$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
-    expect "a note takes a warning's place" "$warning$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2
-    expect "another version's warning stands beside a note" "$other$notes" "$note$other$notes" note 0.2.9 https://example.invalid/runs/2
+    expect "a release with no note gains one" "$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2 mac
+    expect "a second note takes the first one's place" "$note$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2 mac
+    expect "a note takes a warning's place" "$warning$notes" "$note$notes" note 0.2.9 https://example.invalid/runs/2 mac
+    expect "another version's warning stands beside a note" "$other$notes" "$note$other$notes" note 0.2.9 https://example.invalid/runs/2 mac
 
     local failure="> [!WARNING]\n> What npm serves of 0.2.9 did not pass every check (registry success, installs success, Apple silicon failure, verification success, cached runs held to cold ones success): https://example.invalid/runs/2\n\n"
     expect "a warning takes a note's place" "$note$notes" "$failure$notes" add 0.2.9 https://example.invalid/runs/2 success success failure success success
     expect "a warning takes an earlier one's place" "$warning$notes" "$failure$notes" add 0.2.9 https://example.invalid/runs/2 success success failure success success
+
+    # say over each way the checks can come out. The run ending in 2 is one whose Apple silicon job got no runner.
+    local key_note ran=https://example.invalid/runs/3 none=https://example.invalid/runs/2
+    key_note="> [!NOTE]\n> 0.2.9's npm signatures are not checked yet: npm had not served the key they are signed with, and it is tried again until it has. Every other check passed: RUN\n\n"
+    expect "all passed clears a note of each kind" "$note${key_note/RUN/$none}$notes" "$notes" say 0.2.9 $ran success success success success success ""
+    expect "no Mac is a note" "$notes" "$note$notes" say 0.2.9 $none success success cancelled success success ""
+    expect "a late key is a note" "$notes" "${key_note/RUN/$ran}$notes" say 0.2.9 $ran success success success failure success late
+    expect "neither came, and each has its note" "$notes" "$note${key_note/RUN/$none}$notes" say 0.2.9 $none success success cancelled failure success late
+    warned() {
+        printf '%s' "> [!WARNING]\n> What npm serves of 0.2.9 did not pass every check (registry success, installs $2, Apple silicon $3, verification $4, cached runs held to cold ones $5): $1\n\n$notes"
+    }
+    expect "a verification that failed on its own is a warning" "$notes" "$(warned $ran success success failure success)" say 0.2.9 $ran success success success failure success ""
+    expect "a late key beside a failed install is a warning" "$notes" "$(warned $ran failure success "not finished, npm's key was late" success)" say 0.2.9 $ran success failure success failure success late
+    expect "no Mac beside cached runs that differ is a warning" "$notes" "$(warned $none success "not run, no runner was free" success failure)" say 0.2.9 $none success success cancelled success failure ""
+    expect "an Apple silicon install that failed is a warning, whatever the key" "$notes" "$(warned $ran success failure "not finished, npm's key was late" success)" say 0.2.9 $ran success success failure failure success late
 
     # expect_ran holds never_ran, over a job of $3's steps annotated with $4, to $2.
     expect_ran() {
@@ -244,7 +308,7 @@ check() {
 
 usage() {
     echo "usage: install-warning.sh add <version> <run> <registry> <installs> <apple silicon> <verification> <cached> |" \
-        "note <version> <run> | clear <version> | never-ran <run> <job> | check" >&2
+        "say <the same as add> <key> | note <version> <run> <mac | key>... | clear <version> | never-ran <run> <job> | check" >&2
     exit 2
 }
 
@@ -253,9 +317,14 @@ case ${1:-} in
         [ $# -eq 8 ] || usage
         add "$2" "$3" "$4" "$5" "$6" "$7" "$8"
         ;;
+    say)
+        [ $# -eq 9 ] || usage
+        say "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9"
+        ;;
     note)
-        [ $# -eq 3 ] || usage
-        note "$2" "$3"
+        [ $# -ge 4 ] || usage
+        shift
+        note "$@"
         ;;
     never-ran)
         [ $# -eq 3 ] || usage
