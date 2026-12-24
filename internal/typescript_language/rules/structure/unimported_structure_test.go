@@ -62,7 +62,10 @@ func TestAComponentRuleIsQuietWithoutItsModule(test *testing.T) {
 	}{
 		"an anchor": {ReactElementNoAnchor, "export const page = <a href=\"/about\">About</a>;\n", linkModule,
 			[]string{horizontalRuleModule, localStorageServiceModule}, "noAnchorElement"},
-		"a horizontal rule": {ReactElementNoHorizontalRule, "export const page = <hr />;\n", horizontalRuleModule,
+		// Longer than the rule's other rows: the documentation shows a rule's shortest clean row, and this source is
+		// clean only for what the project lacks, which a reader of the page can't see.
+		"a horizontal rule": {ReactElementNoHorizontalRule,
+			"export const page = <section><p>Starters</p><hr /><p>Desserts</p></section>;\n", horizontalRuleModule,
 			[]string{linkModule, localStorageServiceModule}, "noHrElement"},
 		"local storage": {StorageNoDirectLocalStorage, "export const kept = localStorage.getItem('kept');\n",
 			localStorageServiceModule, []string{linkModule, horizontalRuleModule}, "directLocalStorage"},
