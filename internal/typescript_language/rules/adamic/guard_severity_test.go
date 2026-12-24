@@ -6,6 +6,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/typescript"
 )
 
 // guardedTrust is a program a rule passes by only while it trusts guards, and reports with an error of its own where it
@@ -28,6 +29,12 @@ func needs(opening string) func(guard string) string {
 	return func(guard string) string {
 		return opening + guard + " on for every linted file, but the settings turn it off for "
 	}
+}
+
+// warnedBesideAnyWrite is what no-indexed-access-write says outside generic code where guard only warns.
+func warnedBesideAnyWrite(guard string) string {
+	return " Outside generic code this rule stays quiet while " + guard + " is as severe as this one, and the " +
+		"settings only warn with it in this file."
 }
 
 // guardedTrusts is each trust a rule puts in another over every file the program lints. The guards are written out
@@ -111,13 +118,10 @@ export function merged<Shape extends object>(shape: ExactType<Shape>): Shape {
 			},
 			messageId: "indexedAccessWrite",
 			off: func(guard string) string {
-				return " Outside generic code this is left to " + guard + " while that rule is on for every linted " +
-					"file, but the settings turn it off for "
+				return " Outside generic code this rule stays quiet while " + guard + " is on for every linted file, " +
+					"and the settings turn it off for "
 			},
-			warned: func(guard string) string {
-				return " Outside generic code this is left to " + guard + " while that rule is as severe as this " +
-					"one, but the settings only warn with it in this file."
-			},
+			warned: warnedBesideAnyWrite,
 		},
 	}
 }
@@ -147,9 +151,9 @@ func runIndexedWriteGuarded(test *testing.T, source string, guards rule_testing.
 // its type hides, and the guard says so at that line, at the strength the project chose. So a guard that only warns
 // still counts, here and anywhere, and only one that is off withdraws the trust.
 //
-// no-indexed-access-write leaves the very site to no-unsafe-return. There a warning would replace this rule's error,
-// and a gate that was red would pass, so that guard must be as severe in the file as this rule is. A rule that only
-// warns itself loses nothing to it.
+// no-indexed-access-write stays quiet at the very site beside no-unsafe-return. There a warning would replace this
+// rule's error, and a gate that was red would pass, so that guard must be as severe in the file as this rule is. A rule
+// that only warns itself loses nothing to it.
 func TestAWarningStandsInForNoErrorAtTheSameSite(test *testing.T) {
 	test.Parallel()
 	const everywhere, warnsHere = rule_testing.GuardOnEverywhere, rule_testing.GuardWarnsHere
@@ -199,6 +203,40 @@ func TestAWarningStandsInForNoErrorAtTheSameSite(test *testing.T) {
 			expect(guard+" and the rule both warn here", warnsHere, guard, warnsHere, "")
 			expect(guard+" is off for another file, and the rule warns here", warnsHere, guard, offElsewhere, off)
 		}
+	}
+}
+
+// TestAnAnyNoUnsafeReturnMissesIsReportedBesideItsWarning: with no-unsafe-return at a warning, an `any` that reaches a
+// generic slot is reported even where that rule has nothing to say of it, since it reads only what a function's own
+// body returns (#pkjhz78). Both rows are meant: the first `any` gets no other finding, so this one is the only word on
+// it, and the second gets no-explicit-any's too, which speaks of the type written and not of the slot it fills.
+func TestAnAnyNoUnsafeReturnMissesIsReportedBesideItsWarning(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		source           string
+		isAnyTypeWritten bool
+	}{
+		"JSON.parse given by name, which no other rule reports": {
+			source: "type Parse = <T>(text: string) => T[keyof T];\nexport const parse: Parse = JSON.parse;\n",
+		},
+		"a return type written any, which no-explicit-any reports too": {
+			source: getterInterface + "export const loose: Getter = {\n" +
+				"    get(_o: unknown, _k: PropertyKey): any { return JSON.parse('1'); },\n};\n",
+			isAnyTypeWritten: true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runIndexedWriteGuarded(test, row.source,
+				rule_testing.Guards{noIndexedAccessWriteGuard: rule_testing.GuardWarnsHere})
+			rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
+			expectDescriptionSays(test, result, warnedBesideAnyWrite(noIndexedAccessWriteGuard))
+			rule_testing.ExpectClean(test, runAdamic(test, typescript.NoUnsafeReturn, row.source))
+			written := runAdamic(test, typescript.NoExplicitAny, row.source)
+			if isReported := len(written.Diagnostics) != 0; isReported != row.isAnyTypeWritten {
+				test.Errorf("no-explicit-any reports it: %t, want %t", isReported, row.isAnyTypeWritten)
+			}
+		})
 	}
 }
 

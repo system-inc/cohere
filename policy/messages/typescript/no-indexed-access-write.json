@@ -3,8 +3,8 @@
     "phrases": {
         "trust": {
             "held": "",
-            "withdrawn": " Outside generic code this is left to {{guard}} while that rule is on for every linted file, but the settings turn it off for {{where}}.",
-            "warned": " Outside generic code this is left to {{guard}} while that rule is as severe as this one, but the settings only warn with it in this file."
+            "withdrawn": " Outside generic code this rule stays quiet while {{guard}} is on for every linted file, and the settings turn it off for {{where}}.",
+            "warned": " Outside generic code this rule stays quiet while {{guard}} is as severe as this one, and the settings only warn with it in this file."
         }
     },
     "messages": {
