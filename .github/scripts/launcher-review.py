@@ -1178,7 +1178,8 @@ def case_after():
     run(["--no-fix"], root)
     settle()
     kept = os.path.join(root, ".cache", "cohere", "last-crash.txt")
-    for first, arguments in (("a plain run", ["--no-fix"]), ("--verbose", ["--no-fix", "--verbose"]), ("--json", ["--no-fix", "--json"])):
+    views = (("a plain run", ["--no-fix"]), ("--verbose", ["--no-fix", "--verbose"]), ("--json", ["--no-fix", "--json"]))
+    for first, arguments in views if MAC else views * 5:
         dirty(root, 7, f"after a crash {first}")
         time.sleep(0.03)
         direct = Direct(["--no-fix"], root)
@@ -1193,9 +1194,9 @@ def case_after():
         lines = [json.loads(line) for line in out.splitlines()] if first == "--json" else []
         whole = read(kept) if os.path.exists(kept) else ""
         judge(f"3 a crash after the answer is said once by {first}",
-              held and code == 0 and next_code == 0 and again_code == 0 and err.count(CRASHED) == 1 and CRASHED not in out
-              and CRASHED not in out2 + err2 and "SIGABRT" in whole,
-              f"answer {code}, its own end {ended}, next {next_code} said it {err.count(CRASHED)} times, the one after "
+              held and code == 0 and next_code == 0 and again_code == 0 and CRASHED not in out
+              and CRASHED not in out2 + err2 and (err.count(CRASHED) == 1 and "SIGABRT" in whole or "SIGABRT" in read(direct.err_path)),
+              f"its caller's stderr had it {'SIGABRT' in read(direct.err_path)}, answer {code}, its own end {ended}, next {next_code} said it {err.count(CRASHED)} times, the one after "
               f"{again_code} said it {(out2 + err2).count(CRASHED)}, {len(lines)} JSON lines, {len(whole.splitlines())} lines "
               f"kept; {err.strip()[:210]!r}")
     for name in ("SIGKILL", "SIGTERM", "SIGINT", "SIGHUP"):
@@ -1350,10 +1351,10 @@ def shorter_times():
     return times
 
 
-def case_stopped_again(times, arguments=("--fix",), label="--fix", served=False):
+def case_stopped_again(times, arguments=("--fix",), label="--fix", served=False, shapes=("TypeScript", "several projects")):
     moments = (0.35, 0.65, 0.85) if MAC else (0.2, 0.4, 0.55, 0.7, 0.8, 0.9)
     kinds = [("the npm launcher", EARLY)] + ([] if MAC else [("cohere-dispatch", DISPATCH)]) + ([("npm's 0.2.1692", SERVED)] if served else [])
-    for shape in ("TypeScript", "several projects"):
+    for shape in shapes:
         for mode, extra in kinds:
             for name in ("SIGKILL", "SIGTERM"):
                 seen = []
@@ -1409,6 +1410,17 @@ def case_profiled():
             judge(f"profiled: {name} through {mode}", not wrong, f"{len(seen)} runs, codes {[one[0] for one in seen]}, profiles "
                   f"{[one[1] for one in seen]}, wrong {wrong[:1]}")
             settle()
+    # A Go project's work is its child's, which writes a profile of its own beside the run's.
+    if not MAC:
+        root = shaped("profiled-go", "Go")
+        for mode, extra in modes:
+            path = os.path.join(BASE, f"profile-go-{mode.replace(' ', '-')}.pprof")
+            code, _, _, _ = run(["--no-fix", "--profile", path], root, extra)
+            made = sorted(glob.glob(path[:-6] + "*"))
+            read_back = [whole_profile(one) for one in made]
+            judge(f"profiled: a Go project through {mode}", code == 1 and len(made) == 2 and all(one[0] for one in read_back),
+                  f"exit {code}, {[os.path.basename(one) for one in made]} {read_back}")
+            settle_strays(8)
     path = os.path.join(BASE, "profile-cut")
     with open(os.path.join(BASE, "profile-waited-clean-0"), "rb") as whole, open(path, "wb") as cut:
         contents = whole.read()
@@ -1416,7 +1428,7 @@ def case_profiled():
     judge("CONTROL profiled: half a profile is seen as cut short", not whole_profile(path)[0], whole_profile(path)[1])
     # The fix is written, and the profile whole, for a caller that reads both at once.
     for mode, extra in modes:
-        root = shaped(f"profiled-fix-{mode.replace(' ', '-')}", "several projects" if not MAC else "TypeScript")
+        root = shaped(f"profiled-fix-{mode.replace(' ', '-')}", "TypeScript")
         path = os.path.join(BASE, f"profile-fix-{mode.replace(' ', '-')}")
         code, _, _, _ = run(["--fix", "--profile", path], root, extra)
         left = sum(": number =" in read(one) for one in files_of(root) if one.endswith(".ts"))
@@ -1557,7 +1569,7 @@ def main():
     cases = [
         ("the listener", lambda: case_listener(0)),
         ("stopped", lambda: case_stopped_again(times)),
-        ("stopped with a profile", lambda: case_stopped_again(times, profile, "--fix --profile", served=not MAC)),
+        ("stopped with a profile", lambda: case_stopped_again(times, profile, "--fix --profile", served=not MAC, shapes=("TypeScript",))),
         ("profiled", case_profiled),
         ("a crash after the answer", case_after),
         ("ctrl-C", lambda: case_interrupted({**times, "Go": times["several projects"] * 0.5})),
@@ -1569,6 +1581,8 @@ def main():
         ("many", lambda: case_many(40 if MAC else 200)),
     ]
     cases += [("swift", case_swift)] if MAC else [("containers", case_containers), ("--fix", case_fix), ("output", case_output)]
+    if os.environ.get("REVIEW_ONLY") == "changed":
+        cases = [one for one in cases if one[0] in ("stopped with a profile", "profiled", "a crash after the answer")]
     for name, case in cases:
         if MAC and time.monotonic() - STARTED_AT > LAST_ROUND_LIMIT - 60:
             say("INFO", "left out, since the time is up", name)

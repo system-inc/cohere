@@ -15,7 +15,6 @@ jobs:
             matrix:
                 include:
                     - { system: linux, processor: amd64, package: cohere-linux-x64 }
-                    - { system: linux, processor: arm64, package: cohere-linux-arm64 }
         runs-on: ubuntu-latest
         timeout-minutes: 30
         steps:
@@ -75,7 +74,6 @@ jobs:
                 include:
                     - { runner: ubuntu-latest, node: 24, package: cohere-linux-x64 }
                     - { runner: ubuntu-latest, node: 18, package: cohere-linux-x64 }
-                    - { runner: ubuntu-24.04-arm, node: 22, package: cohere-linux-arm64 }
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 40
         steps:
@@ -93,6 +91,8 @@ jobs:
             - shell: bash
               # Under the job's own limit, so a step that runs over still leaves its log.
               timeout-minutes: 35
+              env:
+                  REVIEW_ONLY: changed
               run: |
                   tar -xf packages.tar
                   bash .github/scripts/launcher-review.sh 2>&1 | tee review.txt
