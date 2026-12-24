@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,9 +20,9 @@ import (
 // moduleRoot is the module's root: go test runs in this package's directory, four below it.
 const moduleRoot = "../../../.."
 
-// moduleCopy copies every file a check reads into a fresh directory: documentation/generated, the rule names Build
-// writes as Go, and the sources beside them that SourceInputs reads. A test plants a change in the copy and never
-// touches the module's own files.
+// moduleCopy copies every file a check reads into a fresh directory: documentation/generated, the rule names and the
+// record Build writes in internal/rule_names, and the sources beside them that SourceInputs reads. A test plants a
+// change in the copy and never touches the module's own files.
 func moduleCopy(test *testing.T) string {
 	test.Helper()
 	root := test.TempDir()
@@ -43,6 +45,7 @@ func moduleCopy(test *testing.T) string {
 		"CHANGELOG.md",
 		"documentation/changelog/2026-11/05-bbp9r1k.md",
 		paths.RuleNamesPath,
+		paths.RuleRecordPath,
 	} {
 		copyFile(relative)
 	}
@@ -261,4 +264,65 @@ func TestCheckRecapturesTheExamples(test *testing.T) {
 			test.Errorf("an empty capture passed as a check: %v", staleFilesError)
 		}
 	})
+}
+
+// A rule that is gone and not listed as retired fails every write, its files written, and stays in the record, so
+// running the generator again never quiets it. Once a person deletes its line, no write brings it back. A record that
+// lacks a rule is stale, as any file that is behind.
+func TestAWriteFailsWhileARuleIsGoneAndUnlisted(test *testing.T) {
+	test.Parallel()
+	const gone = "nexus/gone"
+	root := moduleCopy(test)
+	recordPath := filepath.Join(root, filepath.FromSlash(paths.RuleRecordPath))
+	committed, readError := os.ReadFile(recordPath)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	first, isCut := strings.CutSuffix(string(committed), "\n")
+	if !isCut {
+		test.Fatal("the committed record doesn't end in a line break")
+	}
+	source := sources{root: root, help: noHelp}
+	writeRecord := func(contents string) {
+		test.Helper()
+		if writeError := os.WriteFile(recordPath, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+
+	writeRecord(first + "\n" + gone + "\n")
+	for range 2 {
+		var output bytes.Buffer
+		if writeError := writeFiles(source, test.TempDir(), false, &output); !errors.Is(writeError, errorUnlisted) {
+			test.Errorf("a write with %s gone and unlisted returned %v, want errorUnlisted", gone, writeError)
+		}
+		if said := documentation_data.UnlistedRetirementMessage(gone); !strings.Contains(output.String(), said) {
+			test.Errorf("the write doesn't say %q:\n%s", said, output.String())
+		}
+		written, readError := os.ReadFile(recordPath)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if !slices.Contains(strings.Split(string(written), "\n"), gone) {
+			test.Errorf("the write took %s out of the record", gone)
+		}
+	}
+
+	writeRecord(string(committed))
+	if writeError := writeFiles(source, test.TempDir(), false, &bytes.Buffer{}); writeError != nil {
+		test.Errorf("a write with the line deleted by hand failed: %v", writeError)
+	}
+	if written, readError := os.ReadFile(recordPath); readError != nil || !bytes.Equal(written, committed) {
+		test.Errorf("a write changed the record once the line was deleted, or it can't be read: %v", readError)
+	}
+
+	const recorded = "max-lines"
+	writeRecord(strings.Replace(string(committed), "\n"+recorded+"\n", "\n", 1))
+	stale, staleFilesError := staleFiles(source, test.TempDir(), false)
+	if staleFilesError != nil {
+		test.Fatal(staleFilesError)
+	}
+	if !slices.Equal(stale, []string{paths.RuleRecordPath}) {
+		test.Errorf("a record that lacks %s leaves %v stale, want the record alone", recorded, stale)
+	}
 }

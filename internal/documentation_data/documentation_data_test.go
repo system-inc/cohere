@@ -56,7 +56,7 @@ func staleAgainstCommitted(test *testing.T, files map[string][]byte) []string {
 	return stale
 }
 
-// TestTheRenderedFilesAreCurrent: documentation/generated and internal/rule_names' generated file are what Build
+// TestTheRenderedFilesAreCurrent: documentation/generated and what Build writes in internal/rule_names are what Build
 // renders now from the committed examples, every file but cli.json, which needs the binary built. It is
 // -check-rendering's depth: the examples themselves are recaptured only by the generator's -check, which takes minutes
 // and runs in the release's module check.
@@ -989,9 +989,8 @@ func sameOptions(test *testing.T, left []json.RawMessage, right []json.RawMessag
 	return true
 }
 
-// A retired rule is none cohere has, one renamed names a rule it does, and a rule that leaves the registry without a
-// line in the list is said when the names are generated, but for Go's and Swift's, whose settings read no list.
-func TestARetiredRuleIsGoneAndOneUnlistedIsSaid(test *testing.T) {
+// A retired rule is none cohere has, and one renamed names a rule it does.
+func TestARetiredRuleIsGoneAndOneRenamedIsHere(test *testing.T) {
 	test.Parallel()
 	inputs := sourceInputs(test)
 	registered := map[string]bool{}
@@ -1009,13 +1008,5 @@ func TestARetiredRuleIsGoneAndOneUnlistedIsSaid(test *testing.T) {
 		if renamedTo := settings.RenamedTo(name); renamedTo != "" && !registered[renamedTo] {
 			test.Errorf("%s is said to be %s now, which the registry doesn't have", name, renamedTo)
 		}
-	}
-	committed := append(rule_names.RuleNames(), retired...)
-	if unlisted := UnlistedRetirements(committed, inputs); len(unlisted) != 0 {
-		test.Errorf("%v read as gone and unlisted, want none", unlisted)
-	}
-	committed = append(committed, "nexus/gone", "cohere-go/gone", "cohere-swift/gone")
-	if unlisted := UnlistedRetirements(committed, inputs); !slices.Equal(unlisted, []string{"nexus/gone"}) {
-		test.Errorf("%v read as gone and unlisted, want nexus/gone alone", unlisted)
 	}
 }
