@@ -70,6 +70,13 @@ func turnsRun(test *testing.T, atOnce int, available string, variables ...string
 func turnsRunInOrder(test *testing.T, longestFirst string, atOnce int, available string,
 	variables ...string) (string, []string, error) {
 	test.Helper()
+	return turnsRunOf(test, sharedBoxGate, longestFirst, atOnce, available, variables...)
+}
+
+// turnsRunOf is turnsRunInOrder over gate, sharedBoxGate or one a test changed.
+func turnsRunOf(test *testing.T, gate string, longestFirst string, atOnce int, available string,
+	variables ...string) (string, []string, error) {
+	test.Helper()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
 	goroot := filepath.Join(test.TempDir(), "go")
@@ -87,9 +94,9 @@ func turnsRunInOrder(test *testing.T, longestFirst string, atOnce int, available
 	writeFixtureFile(test, log, "")
 	environment := append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
 		"TMPDIR="+test.TempDir(), "integrateJob=1", "GATE_LOG="+log)
-	gateScript := strings.Replace(sharedBoxGate, boxAvailableMemoryLine,
+	gateScript := strings.Replace(gate, boxAvailableMemoryLine,
 		`availableMemory() { printf '%s' "$available"; }`, 1)
-	if gateScript == sharedBoxGate {
+	if gateScript == gate {
 		test.Fatal("the gate holds no line reading the memory available")
 	}
 	ordered := `partsLongestFirst="` + boxPartsLongestFirst + `"`
@@ -101,18 +108,18 @@ func turnsRunInOrder(test *testing.T, longestFirst string, atOnce int, available
 		`partsAtOnce="$6"; available="$7"; longestFirst="$8"; ` + "shift 8\nbesideAsked=off\n" + gateScript
 	installedNode, installedNodeDigest := standInNode(test)
 	// Handed on its input, as an integrate job hands its own (runIntegrateJobScript).
-	gate := exec.Command("bash", "-s", "--", goroot, digest, installedNode, installedNodeDigest,
+	running := exec.Command("bash", "-s", "--", goroot, digest, installedNode, installedNodeDigest,
 		"./internal/edit,./internal/go_language@AtOnce", strconv.Itoa(atOnce), available, longestFirst,
 		"./...")
-	gate.Stdin = strings.NewReader(script)
-	gate.Dir, gate.Env, gate.SysProcAttr = tree, withTestsKept(append(environment, variables...)), ownGroup()
+	running.Stdin = strings.NewReader(script)
+	running.Dir, running.Env, running.SysProcAttr = tree, withTestsKept(append(environment, variables...)), ownGroup()
 	var output bytes.Buffer
-	gate.Stdout, gate.Stderr = &output, &output
-	if startError := gate.Start(); startError != nil {
+	running.Stdout, running.Stderr = &output, &output
+	if startError := running.Start(); startError != nil {
 		test.Fatal(startError)
 	}
-	group := gate.Process.Pid
-	gateError := gate.Wait()
+	group := running.Process.Pid
+	gateError := running.Wait()
 	stopLeftInGroup(group, discarded())
 	if groupAlive(group, discarded()) {
 		test.Errorf("the script's group still runs after the integrate job stopped what it left")
@@ -203,6 +210,23 @@ func TestThePartsStartInTheOrderSaid(test *testing.T) {
 	})
 	if len(starts) != 3 || starts[2] != "start race" || events[2] == "start race" {
 		test.Errorf("the parts ran as %q, want race, named by no one, last and once another ended", events)
+	}
+}
+
+// An end is read whole or not at all: here each part's end stands empty for over a second before it is written, twice
+// as long as the stage waits between looks, and no part that passed is taken for a red.
+func TestAnEndStillBeingWrittenIsNoRed(test *testing.T) {
+	test.Parallel()
+	// The shell empties the file as the function starts, and the function writes it after its pause.
+	const written = `endSaid() { echo "$2" > `
+	paused := strings.Replace(sharedBoxGate, written,
+		`endWritten() { sleep 1.2; echo "$1"; }`+"\n"+`endSaid() { endWritten "$2" > `, 1)
+	if paused == sharedBoxGate {
+		test.Fatalf("the gate writes no end as %q", written)
+	}
+	said, events, gateError := turnsRunOf(test, paused, boxPartsLongestFirst, 2, "96")
+	if gateError != nil || len(events) != 6 || strings.Contains(said, boxStoppedMarker) {
+		test.Errorf("three parts that passed ended %v, running as %q:\n%s", gateError, events, said)
 	}
 }
 
