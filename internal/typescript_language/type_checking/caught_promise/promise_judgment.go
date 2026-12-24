@@ -144,13 +144,19 @@ func (judgment *promiseJudgment) isWorkInOneTry(statements []*ast.Node) bool {
 	try := statements[at].AsTryStatement()
 	return try.CatchClause != nil &&
 		!findsInOwnCode(try.TryBlock, judgment.handsOnPromise) &&
+		!judgment.makesLoosePromise(try.TryBlock, letGo) &&
 		judgment.isCalm(try.CatchClause, waitsForTheCaught) &&
 		(try.FinallyBlock == nil || judgment.isCalm(try.FinallyBlock, waitsForTheCaught))
 }
 
-// isCalm is whether code outside a `try` lets nothing out: it throws nothing, hands on no promise that isn't caught,
-// and waits for no more than waits says.
+// isCalm is whether code outside a `try` lets nothing out: it throws nothing, makes and hands on no promise that isn't
+// caught, and waits for no more than waits says.
 func (judgment *promiseJudgment) isCalm(code *ast.Node, waits waiting) bool {
+	return judgment.isQuiet(code, waits) && !judgment.makesLoosePromise(code, letGo)
+}
+
+// isQuiet is isCalm of what code does itself, whatever promises it makes.
+func (judgment *promiseJudgment) isQuiet(code *ast.Node, waits waiting) bool {
 	return !findsInOwnCode(code, func(node *ast.Node) bool {
 		switch node.Kind {
 		case ast.KindThrowStatement:
@@ -180,11 +186,15 @@ func isParse(call *ast.Node) bool {
 		ast.IsIdentifier(callee.Expression()) && callee.Expression().Text() == "JSON"
 }
 
-// handsOnPromise is whether node is `return load()` or `void load()`, with no `await`, of a promise that isn't caught.
-// No `try` around it catches what goes wrong, since the function has gone on by then.
-//
-// A promise let go in a statement of its own, `load();`, is no-floating-promises' to report. That rule passes over
-// `void load()`, so nobody else would speak of one.
+// makesLoosePromise is whether code makes a promise that nothing waits for and that isn't caught itself. taken is what
+// becomes of the value of code.
+func (judgment *promiseJudgment) makesLoosePromise(code *ast.Node, taken taking) bool {
+	return loosePromises{judgment: judgment, returned: letGo}.isIn(code, taken)
+}
+
+// handsOnPromise is whether node is `return pending` or `void pending`, with no `await`, of a promise that isn't
+// caught. No `try` around it catches what goes wrong, since the function has gone on by then. This one may have been
+// made anywhere: to give it back is to take on its failure.
 func (judgment *promiseJudgment) handsOnPromise(node *ast.Node) bool {
 	return (ast.IsReturnStatement(node) && node.Expression() != nil || ast.IsVoidExpression(node)) &&
 		judgment.givesLoosePromise(node.Expression())
@@ -224,7 +234,8 @@ func (judgment *promiseJudgment) isCaught(expression *ast.Node, stands standing)
 	switch callee.Name().Text() {
 	case "catch":
 		handler := call.Arguments()[0]
-		if !judgment.isCalm(promise, waitsForNothing) || !judgment.isHandlerCalm(handler) {
+		if !judgment.isQuiet(promise, waitsForNothing) || judgment.makesLoosePromise(promise, awaited) ||
+			!judgment.isSurelyFunction(handler) || !judgment.isHandlerCalm(handler) {
 			return false
 		}
 		if judgment.isEmptyHandler(handler) {
@@ -267,6 +278,18 @@ func (judgment *promiseJudgment) isEmptyHandler(handler *ast.Node) bool {
 	braces := rule.TokenRange(judgment.ruleContext.SourceFile, function.Body())
 	return !type_checking.HasCommentsInRange(judgment.ruleContext.SourceFile,
 		core.NewTextRange(braces.Pos()+1, braces.End()-1))
+}
+
+// isSurelyFunction is whether every part of value's type can be called. `save().catch(options.onError)` catches nothing
+// where `onError` may be left out, and `any` may be anything.
+func (judgment *promiseJudgment) isSurelyFunction(value *ast.Node) bool {
+	typeChecker := judgment.ruleContext.TypeChecker
+	for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeAtLocation(value)) {
+		if len(type_checking.GetCallSignatures(typeChecker, part)) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // isPlainFunction is whether value is a function that gives back no promise and does come back, by its type.

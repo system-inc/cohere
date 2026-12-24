@@ -6,6 +6,9 @@
 // `try` with a `catch`, a promise with a `.catch` at its end, and a function that only calls one of those. Anything
 // else is answered as if something could get out, so a rule that goes quiet by this answer goes quiet too seldom.
 //
+// A promise the function makes on the way counts too. One that isn't awaited where it's made fails after the `try` has
+// been left, so nothing there hears of it (loosePromises).
+//
 // It reads the function's own body and the ones that body calls in the same file. A function from another file, a
 // parameter, a method and one taken out of a hook's result can't be seen.
 package caught_promise
