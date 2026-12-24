@@ -18,5 +18,5 @@
         "file": "source/orders/Orders.ts",
         "source": "export type Stamp = Date;\n"
     },
-    "assertedMessageIds": ["dateHeld", "dateType", "dateValue", "toDateKept"]
+    "assertedMessageIds": ["dateHeld", "dateType", "dateValue", "nativeDateImport", "toDateKept"]
 }
