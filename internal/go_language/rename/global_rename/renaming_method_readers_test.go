@@ -6,8 +6,8 @@ import (
 )
 
 // A template parsed from an embedded file calls its value's method and reads its field by the names the file spells,
-// which no Go literal holds: both keep their names, the method for its receiver reaching a template and the field as
-// the encoding guard has always kept a field a template reads.
+// which no Go literal holds: both keep their names, the method since html/template imports text/template, which can
+// look one up, and the field as every exported one.
 func TestAMethodAndAFieldATemplateFileReadsAreRefused(test *testing.T) {
 	test.Parallel()
 	fixture := newFixture(test, map[string]string{
@@ -45,8 +45,8 @@ func Render() string {
 	requireRefused(test, result, "LinkURL", "encoding guard")
 	requireRefused(test, result, "PageID", "encoding guard")
 	for _, rejection := range result.Rejections {
-		if rejection.OldName == "LinkURL" && !strings.Contains(rejection.Reason, "reaches a template") {
-			test.Errorf("LinkURL is refused as %q, want its receiver reaching a template", rejection.Reason)
+		if rejection.OldName == "LinkURL" && !strings.Contains(rejection.Reason, "text/template") {
+			test.Errorf("LinkURL is refused as %q, want it to name text/template", rejection.Reason)
 		}
 	}
 }

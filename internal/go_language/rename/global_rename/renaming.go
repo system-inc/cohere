@@ -25,12 +25,7 @@ type Proposal struct {
 
 // Options change what the renaming may do beyond renaming identifiers.
 type Options struct {
-	// TagEncodedFields lets a field an encoder reads by name keep its key by gaining a tag that spells the old
-	// name, where it has no tag yet. Without it such a field is refused.
-	TagEncodedFields bool
-	// RenameUnproven renames what the encoding guard found no reader of. Without it an exported field, and a type or a
-	// method an encoder the workspace uses could name, is refused, since the guard does not see every way a value
-	// reaches an encoder (refuseUnproven): it is for a caller whose person reads the result.
+	// RenameUnproven leaves the encoding guard out (refuseUnproven), and only a test of the other guards sets it.
 	RenameUnproven bool
 	// ReviewedLiterals clears string literals a person read and judged unable to name a declaration: by the
 	// name the literal spells, then by the file relative to the root, the reason. Every other literal of that
@@ -84,14 +79,6 @@ type Rejection struct {
 	File string
 }
 
-// EncodedField is a proposed field an encoder or reflection can read, and what the guard decided.
-type EncodedField struct {
-	Rename
-	Encoders []string
-	Tag      string
-	Outcome  string
-}
-
 // candidate is one proposed rename, with what the renaming knows about its declaration.
 type candidate struct {
 	Rename
@@ -125,8 +112,8 @@ type renaming struct {
 	implied map[Key][]Key
 	sites   map[Key][]site
 	result  *Result
-	// encoded is the encoding guard's analysis, kept for the report.
-	encoded *encodingAnalysis
+	// reflectNameReaders holds each package variant's answer to readsNamesThroughReflect, once asked.
+	reflectNameReaders map[*packages.Package]bool
 	// templateRunners holds each package variant's answer to runsTemplates, once asked.
 	templateRunners map[*packages.Package]bool
 	// importedPaths holds, for each package variant asked about, the paths it is or imports, directly or not.
@@ -137,15 +124,11 @@ type renaming struct {
 	usedReviews map[string]bool
 	// twinEdits rename, with a candidate, its platform twins' declarations in files the load does not check.
 	twinEdits map[Key][]local_rename.Edit
-	// tagEdits add, with an encoded field's rename, the tag that keeps its key; a refused rename adds none.
-	tagEdits map[Key][]local_rename.Edit
 	// platforms is what the files only another platform builds name, read with types under that platform.
 	platforms *platformReading
 	// unbuilt is, under HostOnly, each directory of a root package holding a Go file the host does not build, with
 	// the first such file, relative to the root.
 	unbuilt map[string]string
-	// methodLookup is computedMethodLookup's answer, nil until asked.
-	methodLookup *string
 	// outside is what the files the load does not hold can name, nil until refuseUpfront reads them.
 	outside *outsideFiles
 	// stamps is what the repository's files stamp into a build, nil until a string that one could is up for renaming.
@@ -161,22 +144,22 @@ type renaming struct {
 // Plan verifies proposals against the loaded workspace and returns what survived and why the rest did not.
 func Plan(loaded *workspace.Workspace, proposals []Proposal, options Options) *Result {
 	renaming := &renaming{
-		workspace:       loaded,
-		options:         options,
-		roots:           loaded.Roots,
-		workspacePaths:  map[string]bool{},
-		editableFiles:   map[string]bool{},
-		variantsOfFile:  map[string][]*packages.Package{},
-		candidates:      map[Key]*candidate{},
-		accepted:        map[Key]string{},
-		implied:         map[Key][]Key{},
-		sites:           map[Key][]site{},
-		result:          &Result{},
-		usedReviews:     map[string]bool{},
-		twinEdits:       map[Key][]local_rename.Edit{},
-		tagEdits:        map[Key][]local_rename.Edit{},
-		templateRunners: map[*packages.Package]bool{},
-		importedPaths:   map[*packages.Package]map[string]bool{},
+		workspace:          loaded,
+		options:            options,
+		roots:              loaded.Roots,
+		workspacePaths:     map[string]bool{},
+		editableFiles:      map[string]bool{},
+		variantsOfFile:     map[string][]*packages.Package{},
+		candidates:         map[Key]*candidate{},
+		accepted:           map[Key]string{},
+		implied:            map[Key][]Key{},
+		sites:              map[Key][]site{},
+		result:             &Result{},
+		usedReviews:        map[string]bool{},
+		twinEdits:          map[Key][]local_rename.Edit{},
+		templateRunners:    map[*packages.Package]bool{},
+		reflectNameReaders: map[*packages.Package]bool{},
+		importedPaths:      map[*packages.Package]map[string]bool{},
 	}
 	if len(loaded.Roots) == 0 {
 		return renaming.result
@@ -589,13 +572,9 @@ func (renaming *renaming) finish() {
 	sort.Slice(renaming.result.Rejections, func(left, right int) bool {
 		return positionLess(renaming.result.Rejections[left].Position, renaming.result.Rejections[right].Position)
 	})
-	sort.Slice(renaming.result.EncodedFields, func(left, right int) bool {
-		return positionLess(renaming.result.EncodedFields[left].Position, renaming.result.EncodedFields[right].Position)
-	})
 	sort.Strings(renaming.result.Unresolved)
 	sort.Strings(renaming.result.SelectionModelMismatches)
 	sort.Strings(renaming.result.SatisfactionModelMismatches)
-	sort.Strings(renaming.result.OpaqueEncoderArguments)
 }
 
 func positionLess(left, right token.Position) bool {
@@ -606,265 +585,6 @@ func positionLess(left, right token.Position) bool {
 		return left.Line < right.Line
 	}
 	return left.Column < right.Column
-}
-
-func (renaming *renaming) analyzeEncoding() *encodingAnalysis {
-	analysis := &encodingAnalysis{
-		renaming:            renaming,
-		fields:              map[Key]encoder{},
-		types:               map[Key]encoder{},
-		parameters:          map[Key]encoder{},
-		typeParameters:      map[Key]encoder{},
-		methodSinks:         map[string]map[int]encoder{},
-		parameterKeys:       map[Key]bool{},
-		methodParameters:    map[Key]methodParameter{},
-		assignments:         map[Key][]valueSite{},
-		fieldAssignments:    map[Key][]valueSite{},
-		returns:             map[Key]map[int][]valueSite{},
-		literalReturns:      map[*ast.FuncLit]map[int][]valueSite{},
-		functionLiterals:    map[Key]*ast.FuncLit{},
-		typeParametersOf:    map[Key][]Key{},
-		receiverTypeAliases: map[Key]Key{},
-		visitedTypes:        map[types.Type]encoder{},
-		visitedExpressions:  map[siteKey]encoder{},
-		visitedKeys:         map[valueKey]encoder{},
-		opaque:              map[string]bool{},
-		reflectNameReaders:  map[*packages.Package]bool{},
-	}
-	analysis.typeNames = newTypeNameFlow(analysis)
-	for _, analyzedPackage := range renaming.workspace.Analyzed {
-		analysis.index(analyzedPackage)
-	}
-	for {
-		before := analysis.sinkCount()
-		for _, call := range analysis.calls {
-			analysis.visitCall(call)
-		}
-		for _, instance := range analysis.instances {
-			analysis.visitInstance(instance)
-		}
-		for key, set := range analysis.parameters {
-			if parameter, isMethod := analysis.methodParameters[key]; isMethod {
-				if analysis.methodSinks[parameter.name] == nil {
-					analysis.methodSinks[parameter.name] = map[int]encoder{}
-				}
-				analysis.methodSinks[parameter.name][parameter.index] |= set
-			}
-		}
-		if analysis.sinkCount() == before {
-			break
-		}
-	}
-	for _, value := range analysis.functionValues {
-		analysis.checkFunctionValue(value)
-	}
-	for description := range analysis.opaque {
-		renaming.result.OpaqueEncoderArguments = append(renaming.result.OpaqueEncoderArguments, description)
-	}
-	readers := 0
-	for _, reads := range analysis.reflectNameReaders {
-		if reads {
-			readers++
-		}
-	}
-	renaming.result.Notes = append(renaming.result.Notes, fmt.Sprintf(
-		"package variants calling reflect: %d, of them reading Go names through it or handing its values on: %d",
-		len(analysis.reflectNameReaders), readers))
-	return analysis
-}
-
-// fieldDeclarations finds the declaration of every field candidate.
-func (renaming *renaming) fieldDeclarations() map[Key]fieldDeclaration {
-	declarations := map[Key]fieldDeclaration{}
-	for _, rootsPackage := range renaming.roots {
-		for _, file := range rootsPackage.Syntax {
-			ast.Inspect(file, func(node ast.Node) bool {
-				structType, isStruct := node.(*ast.StructType)
-				if !isStruct {
-					return true
-				}
-				for _, field := range structType.Fields.List {
-					identifiers := field.Names
-					if len(identifiers) == 0 {
-						if embedded := embeddedTypeIdentifier(field.Type); embedded != nil {
-							identifiers = []*ast.Ident{embedded}
-						}
-					}
-					for _, identifier := range identifiers {
-						variable, isVariable := rootsPackage.TypesInfo.Defs[identifier].(*types.Var)
-						if !isVariable {
-							continue
-						}
-						key := renaming.keyer.key(variable)
-						if _, proposed := renaming.candidates[key]; proposed {
-							if _, recorded := declarations[key]; !recorded {
-								declarations[key] = fieldDeclaration{
-									goPackage: rootsPackage,
-									field:     field,
-									structure: structType,
-								}
-							}
-						}
-					}
-				}
-				return true
-			})
-		}
-	}
-	return declarations
-}
-
-// refuseEncoded applies the encoding guard: a field an encoder or reflection reads by name keeps its name
-// unless a tag already names its key, or, with TagEncodedFields, gains one that spells the old name. A type
-// keeps its name only where something reads a type's name (typeNameReaders): json and gob read a struct's field
-// names and never its type's, and a reflect value that only walks a type's fields reads none. A method keeps its
-// name where a template or a computed reflect lookup calls it by name (methodReaderRefusal).
-func (renaming *renaming) refuseEncoded() {
-	declarations := renaming.fieldDeclarations()
-	for _, key := range renaming.sortedCandidateKeys() {
-		candidate := renaming.candidates[key]
-		if _, open := renaming.accepted[key]; !open {
-			continue
-		}
-		switch candidate.Kind {
-		case KindType:
-			set := renaming.encoded.types[key] & typeNameReaders
-			if set != 0 {
-				renaming.reject(
-					key,
-					"encoding guard",
-					fmt.Sprintf("the type's name is read at run time by %s", strings.Join(set.names(), ", ")),
-				)
-			}
-			continue
-		case KindMethod:
-			if reason := renaming.methodReaderRefusal(candidate); reason != "" {
-				renaming.reject(key, "encoding guard", reason)
-			}
-			continue
-		case KindField, KindEmbeddedField:
-		default:
-			continue
-		}
-		set := renaming.encoded.fields[key] &^ typeNameFamilies
-		if set == 0 {
-			continue
-		}
-		declaration, found := declarations[key]
-		record := EncodedField{Rename: candidate.Rename, Encoders: set.names()}
-		if !found {
-			record.Outcome = "refused: declaration not found"
-			renaming.result.EncodedFields = append(renaming.result.EncodedFields, record)
-			renaming.reject(key, "encoding guard", "an encoder reaches the field and its declaration was not found")
-			continue
-		}
-		tag := tagOf(declaration.field)
-		record.Tag = string(tag)
-		if !token.IsExported(candidate.OldName) {
-			// Every encoder but reflection skips an unexported field.
-			set &= encoderReflect
-			if set == 0 {
-				record.Outcome = "kept: unexported, encoders skip it"
-				renaming.result.EncodedFields = append(renaming.result.EncodedFields, record)
-				continue
-			}
-		}
-		if candidate.Kind == KindEmbeddedField && set&^(encoderJson|encoderSlog) == 0 && !namesKey(tag, "json") {
-			embeddedType, _ := dereference(candidate.object.Type())
-			if _, isStruct := embeddedType.Underlying().(*types.Struct); isStruct {
-				record.Outcome = "kept: an embedded struct, which json flattens"
-				renaming.result.EncodedFields = append(renaming.result.EncodedFields, record)
-				continue
-			}
-		}
-		var unmet []string
-		unfixable := false
-		for _, entry := range encoderNames {
-			if set&entry.encoder == 0 {
-				continue
-			}
-			if entry.tag == "" {
-				unfixable = true
-				unmet = append(unmet, entry.name)
-				continue
-			}
-			if !namesKey(tag, entry.tag) {
-				unmet = append(unmet, entry.name)
-			}
-		}
-		switch {
-		case len(unmet) == 0:
-			record.Outcome = "kept: its tag names the key"
-		case unfixable:
-			record.Outcome = "refused: " + strings.Join(unmet, ", ") + " read the Go name, which no tag changes"
-			renaming.reject(
-				key,
-				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+"; "+strings.Join(unmet, ", ")+" read the Go name",
-			)
-		case !renaming.options.TagEncodedFields:
-			record.Outcome = "refused: no tag names its key"
-			renaming.reject(
-				key,
-				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+" with no tag naming its key",
-			)
-		case declaration.field.Tag != nil:
-			record.Outcome = "refused: it has a tag without that key, which is edited by hand"
-			renaming.reject(
-				key,
-				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+"; it has a tag without that key, edit by hand",
-			)
-		case candidate.Kind == KindEmbeddedField || len(declaration.field.Names) != 1:
-			record.Outcome = "refused: a tag here would name more than this field, or an embedded one"
-			renaming.reject(
-				key,
-				"encoding guard",
-				"reached by "+strings.Join(set.names(), ", ")+"; a tag cannot be added to this declaration alone",
-			)
-		default:
-			tagText := renaming.keepingTag(candidate.OldName, set, declaration.structure)
-			position := declaration.goPackage.Fset.PositionFor(declaration.field.Type.End(), false)
-			renaming.tagEdits[key] = append(renaming.tagEdits[key], local_rename.Edit{
-				Filename: position.Filename, Offset: position.Offset, OldText: "", NewText: " `" + tagText + "`",
-			})
-			record.Outcome = "tag added: `" + tagText + "`"
-		}
-		renaming.result.EncodedFields = append(renaming.result.EncodedFields, record)
-	}
-}
-
-// keepingTag is the tag that keeps an encoded field's key: json, and the same for every other key-naming
-// encoder that reaches it or that its sibling fields already tag.
-func (renaming *renaming) keepingTag(oldName string, set encoder, structure *ast.StructType) string {
-	wanted := map[string]bool{"json": true}
-	for _, entry := range encoderNames {
-		if set&entry.encoder != 0 && entry.tag != "" {
-			wanted[entry.tag] = true
-		}
-	}
-	for _, sibling := range structure.Fields.List {
-		siblingTag := tagOf(sibling)
-		for _, name := range []string{"xml", "yaml", "toml"} {
-			if _, present := siblingTag.Lookup(name); present {
-				wanted[name] = true
-			}
-		}
-	}
-	var parts []string
-	for _, name := range []string{"json", "xml", "yaml", "toml"} {
-		if !wanted[name] {
-			continue
-		}
-		key := oldName
-		if name == "yaml" {
-			// yaml's default key is the field name in lower case.
-			key = strings.ToLower(oldName)
-		}
-		parts = append(parts, fmt.Sprintf("%s:%q", name, key))
-	}
-	return strings.Join(parts, " ")
 }
 
 // readPlatforms loads the tree under each platform that the build-constrained files of a reached directory need, and

@@ -42,8 +42,8 @@
 
 # The passes, in landing order. A pass is its command's folder under tools/go_codemods/command, or that and its
 # flags separated by spaces and quoted as one word, so a flag's value may hold a comma.
-passes=(test_names error_names context_names receiver_names word_names loop_names 'initialisms -tag-encoded-fields'
-	'word_names -global -tag-encoded-fields -rename-owned-spellings' octal_prefix)
+passes=(test_names error_names context_names receiver_names word_names loop_names initialisms
+	'word_names -global -rename-owned-spellings' octal_prefix)
 
 if [[ ! -f go.work || ! -d tools/go_codemods/command ]]; then
 	echo "naming_passes: run this from the root of a cohere worktree (no go.work or tools/go_codemods here)" >&2
