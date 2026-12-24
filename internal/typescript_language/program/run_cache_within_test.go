@@ -98,11 +98,12 @@ func TestRecordRunCacheWithinKeepsNoDirectoryOutsideTheRoots(test *testing.T) {
 	}
 }
 
-// TestRecordRunCacheWithinHoldsEveryListingToTheClock: a listed directory that changed after the run began reading
-// refuses the record, though it holds no file the run read, since its listing decided which files exist. A package
-// created under it mid-run would otherwise be recorded with the new listing and replayed over by a verdict that
-// never saw it.
-func TestRecordRunCacheWithinHoldsEveryListingToTheClock(test *testing.T) {
+// TestARecordHoldsEveryListingToTheClock: a listed directory that changed after the run began reading refuses the
+// record, though it holds no file the run read, since its listing decided which files exist. A package created under it
+// mid-run would otherwise be recorded with the new listing and replayed over by a verdict that never saw it. So it is
+// for a Go run, whose child names its listings, and for a TypeScript one, whose listings come among the paths it read
+// or from the format walk. A directory only asked about refuses nothing: one above the project changes all day.
+func TestARecordHoldsEveryListingToTheClock(test *testing.T) {
 	test.Parallel()
 	tree := newWithinTree(test)
 	// After the tree was made, at the file system's resolution, and before the package appears.
@@ -112,9 +113,20 @@ func TestRecordRunCacheWithinHoldsEveryListingToTheClock(test *testing.T) {
 	if createDirectoryError := os.Mkdir(filepath.Join(tree.listed, "late"), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	_, withinError := program.RecordRunCacheWithin([]string{tree.root}, "key", []string{tree.source},
-		[]string{tree.listed}, nil, nil, nil, 0, readSince, nil)
-	if withinError == nil || !strings.Contains(withinError.Error(), tree.listed) {
-		test.Fatalf("a listing changed after the clock was recorded: %v", withinError)
+	for name, row := range map[string]struct {
+		roots, files, listed, probed []string
+		isRecorded                   bool
+	}{
+		"a Go run's":                  {roots: []string{tree.root}, listed: []string{tree.listed}},
+		"one the build listed":        {files: []string{tree.listed}},
+		"one the format walk listed":  {listed: []string{tree.listed}},
+		"one the build only asked of": {files: []string{tree.listed}, probed: []string{tree.listed}, isRecorded: true},
+	} {
+		_, recordError := program.RecordRunCacheWithin(row.roots, "key", append(row.files, tree.source), row.listed,
+			nil, row.probed, nil, 0, readSince, nil)
+		if row.isRecorded != (recordError == nil) ||
+			recordError != nil && !strings.Contains(recordError.Error(), tree.listed) {
+			test.Errorf("%s: recorded is wanted %t, and it is %v", name, row.isRecorded, recordError)
+		}
 	}
 }
