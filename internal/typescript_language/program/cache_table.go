@@ -103,19 +103,11 @@ type FormatSection struct {
 	Entries map[string]FormatEntry
 }
 
-// FormatEntry is one file's format status: Sum is the SHA-256 of a text the formatter left unchanged
-// under the options Options fingerprints, and Size and ModifiedNanoseconds are the file's signature
-// when its bytes last matched Sum, so an unchanged file is a stat rather than a read.
-type FormatEntry struct {
-	Sum                 string
-	Options             string
-	Size                int64
-	ModifiedNanoseconds int64
-}
-
 // cacheTableVersion is the format, and it moves whenever the encoded shape or its meaning does. The shape
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
+//
+// 26: a format entry carries its file's change time and inode (#n279gjm).
 //
 // 25: the types section holds the keys of fixes that were checked and left no error (#ska25tj).
 //
@@ -170,7 +162,7 @@ type FormatEntry struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 25
+const cacheTableVersion = 26
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"

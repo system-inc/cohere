@@ -94,14 +94,17 @@ func (fixture recordFixture) formatEverything(test *testing.T) {
 	}
 }
 
-// aged moves a file's modification time into the past, past the second inside which no signature is
-// recorded, so the next read can be answered by stat alone.
-func aged(test *testing.T, path string) {
+// aged moves the files' modification times into the past, and waits out the second inside which no signature is
+// recorded, since nothing moves a change time back. The next read can be answered by stat alone.
+func aged(test *testing.T, paths ...string) {
 	test.Helper()
 	old := time.Now().Add(-time.Minute)
-	if changeTimesError := os.Chtimes(path, old, old); changeTimesError != nil {
-		test.Fatal(changeTimesError)
+	for _, path := range paths {
+		if changeTimesError := os.Chtimes(path, old, old); changeTimesError != nil {
+			test.Fatal(changeTimesError)
+		}
 	}
+	time.Sleep(1100 * time.Millisecond)
 }
 
 func assertScope(test *testing.T, got []string, want ...string) {
@@ -270,9 +273,7 @@ func TestAVerifiedFileIsAnsweredByStatAndAnEditIsStillSeen(test *testing.T) {
 	test.Parallel()
 	fixture := newRecordFixture(test)
 	fixture.formatEverything(test)
-	for _, name := range []string{"A.ts", "B.ts"} {
-		aged(test, fixture.path(name))
-	}
+	aged(test, fixture.path("A.ts"), fixture.path("B.ts"))
 
 	// The first read verifies by content and records each signature.
 	files, universe, record, _ := fixture.scope(test)
@@ -289,6 +290,59 @@ func TestAVerifiedFileIsAnsweredByStatAndAnEditIsStillSeen(test *testing.T) {
 	writeTree(test, fixture.root, map[string]string{"A.ts": "export const a = 9;\n"})
 	files, _, _, _ = fixture.scope(test)
 	assertScope(test, files, "A.ts")
+}
+
+// A file put in another's place under the size and modification time it had is read again, and so is one written over
+// under them. Only its change time or its inode says so.
+func TestAFileReplacedUnderItsOldSizeAndTimeIsStillSeen(test *testing.T) {
+	test.Parallel()
+	const other = "export const a = 9;\n"
+	for name, replace := range map[string]func(test *testing.T, path string){
+		"written over": func(test *testing.T, path string) {
+			if writeError := os.WriteFile(path, []byte(other), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		},
+		"another file moved there": func(test *testing.T, path string) {
+			if writeError := os.WriteFile(path+".new", []byte(other), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+			if renameError := os.Rename(path+".new", path); renameError != nil {
+				test.Fatal(renameError)
+			}
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newRecordFixture(test)
+			fixture.formatEverything(test)
+			path := fixture.path("A.ts")
+			aged(test, path)
+			// Signed by the run that reads it, which finds its bytes on record.
+			fixture.formatEverything(test)
+			before, statError := os.Stat(path)
+			if statError != nil {
+				test.Fatal(statError)
+			}
+			if !loadFormatRecord(fixture.invocation, fixture.root).entries[path].IsSignedAs(path, before) {
+				test.Fatal("the file was given no signature, so it would be read again whatever took its place")
+			}
+
+			replace(test, path)
+			if changeTimesError := os.Chtimes(path, before.ModTime(), before.ModTime()); changeTimesError != nil {
+				test.Fatal(changeTimesError)
+			}
+			after, statError := os.Stat(path)
+			if statError != nil {
+				test.Fatal(statError)
+			}
+			if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+				test.Fatalf("its size and time moved, which says it changed: %v and %v", before, after)
+			}
+			files, _, _, _ := fixture.scope(test)
+			assertScope(test, files, "A.ts")
+		})
+	}
 }
 
 func TestDeclaredSubmodulesReadsTheGitmodulesPaths(test *testing.T) {

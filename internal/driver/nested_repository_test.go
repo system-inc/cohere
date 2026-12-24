@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/edit"
@@ -314,12 +313,8 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	formatter.enumerate = func(walkRoot string) (format_files.Enumeration, error) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
 	}
-	// Older than the second a fresh write is left unsigned for.
 	tidy := filepath.Join(library, "source", "Tidy.ts")
-	past := time.Now().Add(-time.Hour)
-	if changeTimesError := os.Chtimes(tidy, past, past); changeTimesError != nil {
-		test.Fatal(changeTimesError)
-	}
+	aged(test, tidy)
 	drifted := func() []string {
 		test.Helper()
 		check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false, nil)
@@ -336,8 +331,12 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	// Recorded, then signed on the next check, which finds its bytes on record.
 	drifted()
 	drifted()
-	if entry := readFormatSection(ownInvocation, library).Entries[tidy]; entry.ModifiedNanoseconds != past.UnixNano() {
-		test.Fatalf("Tidy.ts was not signed with its modification time: %+v", entry)
+	information, statError := os.Stat(tidy)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	if entry := readFormatSection(ownInvocation, library).Entries[tidy]; !entry.IsSignedAs(tidy, information) {
+		test.Fatalf("Tidy.ts was not signed: %+v", entry)
 	}
 
 	writeTree(test, root, map[string]string{"library/source/Tidy.ts": "export const tidy   =   1\n"})

@@ -30,7 +30,9 @@ func sampleCacheTable() *program.CacheTable {
 	table.Formatted = &program.FormatSection{
 		Key: "format-key",
 		Entries: map[string]program.FormatEntry{
-			"/project/source/a.ts": {Sum: "sum", Options: "options", Size: 20, ModifiedNanoseconds: 7},
+			"/project/source/a.ts": {
+				Sum: "sum", Options: "options", Size: 20, ModifiedNanoseconds: 7, ChangedNanoseconds: 8, Inode: 9,
+			},
 		},
 	}
 	return table
@@ -97,6 +99,8 @@ func TestCacheTableRoundTripsEverySection(test *testing.T) {
 			Options:             "options",
 			Size:                20,
 			ModifiedNanoseconds: 7,
+			ChangedNanoseconds:  8,
+			Inode:               9,
 		}) {
 		test.Errorf("the format section did not survive: %+v", decoded.Formatted)
 	}
