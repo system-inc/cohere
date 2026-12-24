@@ -24,6 +24,19 @@ var (
 	booleanRefusedWordText      = policy.MessageOf("nexus/consistency-require-boolean-name", "refusedWord")
 )
 
+// booleanPlainWays are how each message about an option says what its name leaves out, by whether the name opens with
+// one of booleanStateVerbs, whose plain form is the verb without its s.
+var booleanPlainWays = map[string]map[bool]policy.MessageOption{
+	booleanOptionPlainText.Id: {
+		false: booleanOptionPlainText.Option("optionInstead", "question"),
+		true:  booleanOptionPlainText.Option("optionInstead", "verb"),
+	},
+	booleanInstructionPlainText.Id: {
+		false: booleanInstructionPlainText.Option("instructionInstead", "question"),
+		true:  booleanInstructionPlainText.Option("instructionInstead", "verb"),
+	},
+}
+
 // booleanKind is which of the two kinds of boolean a declaration is, read off where it is declared, or the binding
 // that may be either.
 type booleanKind int
@@ -45,29 +58,17 @@ const (
 	booleanBinding
 )
 
-// booleanQuestionWords open a state's name, and an option's name opens with none of them. booleanRefusedWords are a
-// word of no boolean's name, anywhere in it: should is what a setting said before settings were named plainly, and did
+// booleanQuestionWords open a state's name, and an option's name opens with none of them. booleanStateVerbs open one
+// as well where another word follows, `allowsVotes`, since each says what is true of the thing the boolean is on, in
+// plainer English than `isVotingAllowed`; the words are Kirk's (#4216vf3). booleanRefusedWords are a word of no
+// boolean's name, anywhere in it: should is what a setting said before settings were named plainly, and did
 // and was say when, which is and has already say (`hasLoaded`, `isCancelled`). The words are what the rule judges, so
 // they are its own.
 var (
 	booleanQuestionWords = map[string]bool{"is": true, "has": true, "can": true}
+	booleanStateVerbs    = map[string]bool{"allows": true, "owns": true, "requires": true}
 	booleanRefusedWords  = map[string]bool{"should": true, "did": true, "was": true}
 )
-
-// booleanCommandVerbs open a name that says what to do, `enableSorting`, where another word follows to say what it acts
-// on. Each is a verb a state's name seldom opens with. Left off are the words that name a state as well, open, close,
-// clear, clean, empty and complete, and the two that are as often a noun, `resetPending` and `skipRequested`.
-var booleanCommandVerbs = map[string]bool{
-	"allow":      true,
-	"avoid":      true,
-	"disable":    true,
-	"distribute": true,
-	"enable":     true,
-	"fill":       true,
-	"hide":       true,
-	"keep":       true,
-	"show":       true,
-}
 
 // booleanValueName is a member that holds whatever its container does, as a JSON node's does, and says nothing of it.
 const booleanValueName = "value"
@@ -107,6 +108,7 @@ const (
 // state reads as a question, a boolean option names its behavior plainly, and nothing says should, did or was.
 //
 //	valid:   interface PanelStateInterface { hasItems: boolean; canEdit?: boolean }
+//	valid:   interface PostInterface { allowsVotes: boolean; requiresMembership: boolean }
 //	valid:   interface CopyOptionsInterface { recursive: boolean }
 //	valid:   interface PanelProperties { showHeader?: boolean }   (what a component is told to do)
 //	invalid: interface PanelProperties { open: boolean; onOpenChange(open: boolean): void }
@@ -121,6 +123,7 @@ const (
 //	invalid: export const page = { truncated: true }
 //	invalid: class Batch { isolated = true }               (is opens a word, not this one)
 //	invalid: interface CopyOptionsInterface { isRecursive: boolean }
+//	invalid: interface CopyOptionsInterface { allowsLinks: boolean }   (an option is `allowLinks`)
 //	invalid: function copy(options: { shouldOverwrite: boolean }): void
 //	invalid: function retry(wasCancelled: boolean): void
 //	invalid: const shouldRun = queue.length > 0
@@ -132,11 +135,12 @@ const (
 //
 // What a name is judged by is where it is declared. A property, a private field, a getter, a member of a type, and a
 // key of an object literal nothing types are state, and open with is, has or can as a whole word, read by the house's
-// word split (file_name_words.WordsOf), so `isolated`, `hash` and `cancel` are no questions. A member of a type whose
-// own declared name ends in Options or Settings, before its role suffix, is an option, and so is a member of a
-// parameter's inline object type; either opens with none of is, has or can. The type's own declaration is read,
-// climbing only through type syntax as rule.IsInExternalContractType climbs, so a type literal nested in a bag's member
-// is the bag's, and an alias naming a bag's type makes nothing a bag. A lone parameter may be plain or a question.
+// word split (file_name_words.WordsOf), so `isolated`, `hash` and `cancel` are no questions. State may open with
+// allows, owns or requires too, with another word after it, `ownsFile`, and wherever this says a question, either will
+// do. A member of a type whose own declared name ends in Options or Settings, before its role suffix, is an option, and
+// so is a member of a parameter's inline object type; either opens with none of the six. The type's own declaration is
+// read, climbing only through type syntax as rule.IsInExternalContractType climbs, so a type literal nested in a bag's
+// member is the bag's, and an alias naming a bag's type makes nothing a bag. A lone parameter may be plain or a question.
 // should, did and was are refused in every position and anywhere in a name, as whole words: `shouldRun`,
 // `isShouldRender` and `hasWasSent` are, `isWasmReady` is not. A function or method is a predicate, named by its verb,
 // and is not judged. A `const` or `let` binding, local or at a module's top, and a renaming or array binding, is read
@@ -147,9 +151,10 @@ const (
 // more word after it, `enableSorting`, `avoidCollisions`, in a type that holds content or facts beside it, so calling
 // the type Options would be untrue. The verb is matched as a whole word in that form alone, so `enabled`,
 // `showsWritten` and `show` by itself are still asked for a question. What follows the verb isn't read. After show a
-// participle is usually an instruction, `showArchived`, so one there is no sign of state, and the few states that open
-// with a verb that is a noun too, `fillPending`, are missed. A field's `.instruction()` is for a name whose words don't
-// tell, `rebillNow`.
+// participle is usually an instruction, `showArchived`, so one there is no sign of state, but after a verb that names a
+// thing that happens too, a last word that says how it went is, `loadFailed` and `pauseRequested` (booleanNounVerbs).
+// The verbs are a few hundred ordinary ones (boolean_command_verbs.go). A field's `.instruction()` is for a name whose
+// words don't tell, `singleton`.
 //
 // A component's own properties hold both kinds side by side, state like `isOpen` and instructions like `showHeader` and
 // `closeOnSelect`, and one thing in the type tells them apart: a boolean with a change handler of its own beside it,
@@ -292,18 +297,26 @@ var ConsistencyRequireBooleanName = rule.Rule[rule.NoOptions]{
 			}
 			// Each message takes the values its text names and no others.
 			values := map[string]string{"name": name}
+			options := []policy.MessageOption{}
 			switch text.Id {
-			case booleanOptionPlainText.Id:
+			case booleanOptionPlainText.Id, booleanInstructionPlainText.Id:
 				values["word"] = finding.word
-				values["owner"] = declaration.owner
+				if text.Id == booleanOptionPlainText.Id {
+					values["owner"] = declaration.owner
+				}
+				isVerb := booleanStateVerbs[finding.word]
+				if isVerb {
+					values["plainWord"] = strings.TrimSuffix(finding.word, "s")
+				}
+				options = append(options, booleanPlainWays[text.Id][isVerb])
 			case booleanChangeHandlerText.Id:
 				values["handler"] = handler
-			case booleanInstructionPlainText.Id, booleanRefusedWordText.Id:
+			case booleanRefusedWordText.Id:
 				values["word"] = finding.word
 			}
 			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), rule.Message{
 				Id:          text.Id,
-				Description: text.Render(values),
+				Description: text.Render(values, options...),
 			})
 		}
 		return declaredNameListeners(judge)
@@ -502,20 +515,14 @@ func booleanNameFinding(name string, kind booleanKind) (booleanFinding, bool) {
 		}
 	}
 	first := strings.ToLower(words[0])
+	opensAsState := booleanQuestionWords[first] || (len(words) > 1 && booleanStateVerbs[first])
 	switch {
-	case kind == booleanState && !booleanQuestionWords[first]:
+	case kind == booleanState && !opensAsState:
 		return booleanFinding{text: booleanStateQuestionText}, true
-	case kind == booleanOption && booleanQuestionWords[first]:
+	case kind == booleanOption && opensAsState:
 		return booleanFinding{text: booleanOptionPlainText, word: first}, true
 	}
 	return booleanFinding{}, false
-}
-
-// isBooleanCommand reports a name that says what to do and to what, one of booleanCommandVerbs and at least one more
-// word.
-func isBooleanCommand(name string) bool {
-	words := file_name_words.WordsOf(name)
-	return len(words) > 1 && booleanCommandVerbs[strings.ToLower(words[0])]
 }
 
 // isBooleanNameType reports a type the rule judges a name of: boolean, true or false, alone or in a union with
