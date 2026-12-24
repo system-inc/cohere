@@ -495,8 +495,9 @@ func TestAListingUnderTheHostsBuildListIsHeldToTheHostsModuleFiles(test *testing
 		if moves {
 			written("beside/go.mod", "module example.com/beside\n\ngo 1.26\n")(test, root)
 		}
-		runs := &aheadRuns{root: root, environment: []string{"GOOS=plan9", "CGO_ENABLED=0"}, patterns: movedPatterns,
-			store: newMemoryStore()}
+		// The processor is named too, since go has no plan9 for the arm64 some hosts are.
+		runs := &aheadRuns{root: root, environment: []string{"GOOS=plan9", "GOARCH=amd64", "CGO_ENABLED=0"},
+			patterns: movedPatterns, store: newMemoryStore()}
 		build := goEnvironmentOf(test, root, runs.environment)
 		if !build.ShareModulesOf(host, false) {
 			test.Fatal("the build doesn't read the host's build list, so this proves nothing")
