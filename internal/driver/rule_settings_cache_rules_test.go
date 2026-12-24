@@ -133,6 +133,63 @@ export class Store {
 	}
 }
 
+// A guard's options alone move a cached verdict, for each file by its own: strict-void-return leaves a promise nobody
+// waits for to no-misused-promises only where that rule looks (rule.RuleOptionsFor). Told not to, by the settings or by
+// an override for one file, the place is this rule's in that file and is judged again there. Each run is warm over the
+// one before, and says what a cold one does.
+func TestAGuardsOptionsMoveTheVerdictOnAWarmRun(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	const looksAway = `["error", {"checksVoidReturn": false}]`
+	settingsWith := func(everywhere string, inA string) string {
+		return settings_fixture.CohereTypeScript(`{"extends": ["cohere:typescript"], "rules": {` +
+			`"@typescript-eslint/strict-void-return": "error", "@typescript-eslint/no-misused-promises": ` +
+			everywhere + `}, "overrides": [{"files": ["source/a.ts"], "rules": {` +
+			`"@typescript-eslint/no-misused-promises": ` + inA + `}}]}`)
+	}
+	source := "declare function later(run: () => void): void;\nlater(async () => {});\nexport const kept = 1;\n"
+	fixture.write("source/a.ts", source)
+	fixture.write("source/c.ts", source)
+	fixture.write("source/nested/b.ts", "export const b = 1;\n")
+	fixture.write("Cohere.ts", settingsWith(`"error"`, `"error"`))
+	fixture.commit()
+	ruleSettingsCacheRecord(fixture)
+
+	const promises, voids = "no-misused-promises", "strict-void-return"
+	for _, step := range []struct {
+		name       string
+		everywhere string
+		inA        string
+		wantA      string
+		wantC      string
+	}{
+		{"an override looks away in a.ts", `"error"`, looksAway, voids, promises},
+		{"neither looks away", `"error"`, `"error"`, promises, promises},
+		{"every file looks away", looksAway, `"error"`, voids, voids},
+		{"every file but a.ts", looksAway, `["error", {"checksVoidReturn": true}]`, promises, voids},
+	} {
+		fixture.write("Cohere.ts", settingsWith(step.everywhere, step.inA))
+		warm, warmExit := fixture.run(true, "--no-fix", "--json")
+		cold, coldExit := fixture.run(false, "--no-fix", "--json")
+		found := ruleSettingsCacheFindings(warm)
+		if found != ruleSettingsCacheFindings(cold) || warmExit != coldExit {
+			test.Errorf("where %s the warm run differs from a cold one (exit %d against %d):\n--- warm\n%s\n"+
+				"--- cold\n%s", step.name, warmExit, coldExit, found, ruleSettingsCacheFindings(cold))
+		}
+		for file, want := range map[string]string{"source/a.ts": step.wantA, "source/c.ts": step.wantC} {
+			for _, speaks := range []string{promises, voids} {
+				reported := slices.ContainsFunc(strings.Split(found, "\n"), func(finding string) bool {
+					return strings.Contains(finding, file+`"`) && strings.Contains(finding, `/`+speaks+`"`)
+				})
+				if reported != (speaks == want) {
+					test.Errorf("where %s, %s reported in %s: %t, want %s alone, in\n%s", step.name, speaks, file,
+						reported, want, found)
+				}
+			}
+		}
+	}
+}
+
 // A file added where an override turns a rule off moves the key with no settings file changing, since RuleOnEverywhere
 // answers from every linted file. no-var is off under source/ and on again for a.ts and b.ts, so it is on for every
 // linted file until c.ts is added, and then off for one.

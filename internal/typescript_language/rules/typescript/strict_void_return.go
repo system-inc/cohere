@@ -95,6 +95,12 @@ func DecodeStrictVoidReturnOptions(raw []byte) (StrictVoidReturnOptions, error) 
 // quiet where it is a statement in fewer characters: it does something, and what it gives back is no promise, no
 // function nobody calls and no answer to a question (unread_value.IsStatement, #f3b03hs). A written-out `return value`
 // is still reported. In a promise's setup function `no-promise-executor-return` speaks instead (isLeftToExecutorRule).
+//
+// # Deliberate divergence: a promise is no-misused-promises' to report
+//
+// Upstream's two rules both report `later(async () => {})`. Here a place that one reports is left to it, where it is on
+// and as severe as this rule (isLeftToPromiseRule). Its own judgment and its own options are asked, so what it is told
+// not to look at, or never does, is still reported here.
 var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	Name: "@typescript-eslint/strict-void-return",
 
@@ -105,7 +111,7 @@ var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	// Whether a method that only answers, as `name.trim()` does, is the default library's.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
-	Guards: []string{strictVoidReturnExecutorGuard},
+	Guards: []string{strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard},
 
 	Run: func(ruleContext rule.Context, options rule.Given[StrictVoidReturnOptions]) rule.Listeners {
 		settings, isSettings := options.Read()

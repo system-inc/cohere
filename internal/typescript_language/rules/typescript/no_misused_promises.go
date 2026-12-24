@@ -1,7 +1,6 @@
 package typescript
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -28,44 +27,25 @@ func buildSpreadMessage() rule.Message {
 		Description: "Expected a non-Promise value to be spreaded in an object.",
 	}
 }
-func buildVoidReturnArgumentMessage() rule.Message {
-	return rule.Message{
-		Id:          "voidReturnArgument",
-		Description: "Promise returned in function argument where a void return was expected.",
-	}
+
+// The six ids say which kind of place it is, and the words are voidPlaces', the same for each kind.
+func buildVoidReturnArgumentMessage(words string) rule.Message {
+	return rule.Message{Id: "voidReturnArgument", Description: words}
 }
-func buildVoidReturnAttributeMessage() rule.Message {
-	return rule.Message{
-		Id:          "voidReturnAttribute",
-		Description: "Promise-returning function provided to attribute where a void return was expected.",
-	}
+func buildVoidReturnAttributeMessage(words string) rule.Message {
+	return rule.Message{Id: "voidReturnAttribute", Description: words}
 }
-func buildVoidReturnInheritedMethodMessage(heritageTypeName string) rule.Message {
-	return rule.Message{
-		Id: "voidReturnInheritedMethod",
-		Description: fmt.Sprintf(
-			"Promise-returning method provided where a void return was expected by extended/implemented type '%v'.",
-			heritageTypeName,
-		),
-	}
+func buildVoidReturnInheritedMethodMessage(words string) rule.Message {
+	return rule.Message{Id: "voidReturnInheritedMethod", Description: words}
 }
-func buildVoidReturnPropertyMessage() rule.Message {
-	return rule.Message{
-		Id:          "voidReturnProperty",
-		Description: "Promise-returning function provided to property where a void return was expected.",
-	}
+func buildVoidReturnPropertyMessage(words string) rule.Message {
+	return rule.Message{Id: "voidReturnProperty", Description: words}
 }
-func buildVoidReturnReturnValueMessage() rule.Message {
-	return rule.Message{
-		Id:          "voidReturnReturnValue",
-		Description: "Promise-returning function provided to return value where a void return was expected.",
-	}
+func buildVoidReturnReturnValueMessage(words string) rule.Message {
+	return rule.Message{Id: "voidReturnReturnValue", Description: words}
 }
-func buildVoidReturnVariableMessage() rule.Message {
-	return rule.Message{
-		Id:          "voidReturnVariable",
-		Description: "Promise-returning function provided to variable where a void return was expected.",
-	}
+func buildVoidReturnVariableMessage(words string) rule.Message {
+	return rule.Message{Id: "voidReturnVariable", Description: words}
 }
 
 type NoMisusedPromisesChecksVoidReturnOptions struct {
@@ -161,8 +141,8 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 //
 // Every option on this rule defaults to true: all three top-level checks and all six void-return
 // sub-flags. That is nine fields whose default is not the zero value, so a plain `bool` could not
-// tell "the user wrote false" from "the user wrote nothing", and the entire defaulting block at the
-// top of `Run` reads exactly that distinction. Flattening any of them would silently turn the whole
+// tell "the user wrote false" from "the user wrote nothing", and the defaults at the top of `Run` and
+// in checkedVoidPlaces read exactly that distinction. Flattening any of them would silently turn the whole
 // rule off for a config that merely omitted a key. `ChecksVoidReturnOpts` is a pointer to a struct
 // for the same reason one level up.
 //
@@ -193,6 +173,13 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // oxlint runs tsgolint and the differential harness compares against oxlint, so correcting it would
 // read as a difference the harness can see. A fixture asserts the exact rendered text so the next
 // sync notices if upstream fixes it.
+//
+// # Deliberate divergence: the words for a function nobody waits for
+//
+// Upstream says that a promise was returned "where a void return was expected", which is true and says neither what
+// goes wrong nor what to do, so people wrap the call to quiet it and the failure is as lost as before. The six
+// void-return messages say instead who starts the function, that nobody waits for it, and what to do about it, under
+// upstream's ids (voidPlaces.nobodyWaits, #f3b03hs). strict-void-return leaves the places reported here to this rule.
 //
 // # There are no fixes and no suggestions
 //
@@ -269,30 +256,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		if settings.ChecksSpreads == nil {
 			settings.ChecksSpreads = type_checking.Reference(true)
 		}
-		if settings.ChecksVoidReturn == nil {
-			settings.ChecksVoidReturn = type_checking.Reference(true)
-		}
-		if settings.ChecksVoidReturnOpts == nil {
-			settings.ChecksVoidReturnOpts = type_checking.Reference(NoMisusedPromisesChecksVoidReturnOptions{})
-		}
-		if settings.ChecksVoidReturnOpts.Arguments == nil {
-			settings.ChecksVoidReturnOpts.Arguments = type_checking.Reference(true)
-		}
-		if settings.ChecksVoidReturnOpts.Attributes == nil {
-			settings.ChecksVoidReturnOpts.Attributes = type_checking.Reference(true)
-		}
-		if settings.ChecksVoidReturnOpts.InheritedMethods == nil {
-			settings.ChecksVoidReturnOpts.InheritedMethods = type_checking.Reference(true)
-		}
-		if settings.ChecksVoidReturnOpts.Properties == nil {
-			settings.ChecksVoidReturnOpts.Properties = type_checking.Reference(true)
-		}
-		if settings.ChecksVoidReturnOpts.Returns == nil {
-			settings.ChecksVoidReturnOpts.Returns = type_checking.Reference(true)
-		}
-		if settings.ChecksVoidReturnOpts.Variables == nil {
-			settings.ChecksVoidReturnOpts.Variables = type_checking.Reference(true)
-		}
+		checked := settings.checkedVoidPlaces()
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
 
@@ -437,8 +401,9 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		}
 
 		checkJsxAttribute := func(node *ast.JsxAttribute) {
-			if places.ofAttribute(node) != nil {
-				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage())
+			if wanted := places.ofAttribute(node); wanted != nil {
+				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage(
+					places.nobodyWaits(whateverCalls(node.Name()), wanted)))
 			}
 		}
 
@@ -451,8 +416,8 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checkArguments := func(node *ast.Expression) {
 			misused := places.ofArguments(node)
 			for index, argument := range node.Arguments() {
-				if misused[index] != nil {
-					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage())
+				if wanted := misused[index]; wanted != nil {
+					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(places.argumentWords(node, wanted)))
 				}
 			}
 		}
@@ -464,18 +429,15 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			}
 			for _, nodeMember := range node.Members() {
 				for _, inherited := range places.ofInheritedMember(nodeMember, heritageTypes) {
-					ruleContext.ReportNode(
-						nodeMember,
-						buildVoidReturnInheritedMethodMessage(
-							ruleContext.TypeChecker.TypeToString(inherited.heritageType),
-						),
-					)
+					ruleContext.ReportNode(nodeMember, buildVoidReturnInheritedMethodMessage(
+						places.inheritedWords(nodeMember, inherited)))
 				}
 			}
 		}
 
 		checkProperty := func(node *ast.Node) {
-			if places.ofProperty(node) == nil {
+			wanted := places.ofProperty(node)
+			if wanted == nil {
 				return
 			}
 			// A function's own return type is pointed at where it's written. Otherwise the whole function is, over a
@@ -490,24 +452,28 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			if ast.IsFunctionLike(value) && value.Type() != nil {
 				value = value.Type()
 			}
-			ruleContext.ReportNode(value, buildVoidReturnPropertyMessage())
+			ruleContext.ReportNode(value, buildVoidReturnPropertyMessage(
+				places.nobodyWaits(whateverCalls(node.Name()), wanted)))
 		}
 
 		checkReturnStatement := func(node *ast.ReturnStatement) {
-			if places.ofReturn(node) != nil {
-				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage())
+			if wanted := places.ofReturn(node); wanted != nil {
+				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage(
+					places.nobodyWaits(whateverCalls(nil), wanted)))
 			}
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
-			if places.ofAssignment(node) != nil {
-				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage())
+			if wanted := places.ofAssignment(node); wanted != nil {
+				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage(
+					places.nobodyWaits(whateverCalls(lastNameOf(node.Left)), wanted)))
 			}
 		}
 
 		checkVariableDeclaration := func(node *ast.VariableDeclaration) {
-			if places.ofVariable(node) != nil {
-				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage())
+			if wanted := places.ofVariable(node); wanted != nil {
+				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage(
+					places.nobodyWaits(whateverCalls(node.Name()), wanted)))
 			}
 		}
 
@@ -517,9 +483,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 					checkConditional(node, false)
 				}
 
-				if *settings.ChecksVoidReturn &&
-					*settings.ChecksVoidReturnOpts.Variables &&
-					ast.IsAssignmentExpression(node, false) {
+				if checked.variables && ast.IsAssignmentExpression(node, false) {
 					checkAssignment(node.AsBinaryExpression())
 				}
 			},
@@ -550,39 +514,32 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			listeners[ast.KindIfStatement] = func(node *ast.Node) { checkConditional(node.Expression(), true) }
 		}
 
-		if *settings.ChecksVoidReturn {
-			if *settings.ChecksVoidReturnOpts.Arguments {
-				listeners[ast.KindCallExpression] = checkArguments
-				listeners[ast.KindNewExpression] = checkArguments
+		if checked.arguments {
+			listeners[ast.KindCallExpression] = checkArguments
+			listeners[ast.KindNewExpression] = checkArguments
+		}
+		if checked.attributes {
+			listeners[ast.KindJsxAttribute] = func(node *ast.Node) { checkJsxAttribute(node.AsJsxAttribute()) }
+		}
+		if checked.inheritedMethods {
+			listeners[ast.KindClassDeclaration] = checkClassLikeOrInterfaceNode
+			listeners[ast.KindClassExpression] = checkClassLikeOrInterfaceNode
+			listeners[ast.KindInterfaceDeclaration] = checkClassLikeOrInterfaceNode
+		}
+		if checked.properties {
+			listeners[ast.KindPropertyAssignment] = checkProperty
+			listeners[ast.KindMethodDeclaration] = checkProperty
+			listeners[ast.KindShorthandPropertyAssignment] = checkProperty
+		}
+		if checked.returns {
+			listeners[ast.KindReturnStatement] = func(node *ast.Node) {
+				checkReturnStatement(node.AsReturnStatement())
 			}
-			if *settings.ChecksVoidReturnOpts.Attributes {
-				listeners[ast.KindJsxAttribute] = func(node *ast.Node) { checkJsxAttribute(node.AsJsxAttribute()) }
+		}
+		if checked.variables {
+			listeners[ast.KindVariableDeclaration] = func(node *ast.Node) {
+				checkVariableDeclaration(node.AsVariableDeclaration())
 			}
-			if *settings.ChecksVoidReturnOpts.InheritedMethods {
-				listeners[ast.KindClassDeclaration] = checkClassLikeOrInterfaceNode
-				listeners[ast.KindClassExpression] = checkClassLikeOrInterfaceNode
-				listeners[ast.KindInterfaceDeclaration] = checkClassLikeOrInterfaceNode
-			}
-			if *settings.ChecksVoidReturnOpts.Properties {
-				listeners[ast.KindPropertyAssignment] = checkProperty
-				listeners[ast.KindMethodDeclaration] = checkProperty
-				listeners[ast.KindShorthandPropertyAssignment] = checkProperty
-			}
-			if *settings.ChecksVoidReturnOpts.Returns {
-				listeners[ast.KindReturnStatement] = func(
-					node *ast.Node,
-				) {
-					checkReturnStatement(node.AsReturnStatement())
-				}
-			}
-			if *settings.ChecksVoidReturnOpts.Variables {
-				listeners[ast.KindVariableDeclaration] = func(
-					node *ast.Node,
-				) {
-					checkVariableDeclaration(node.AsVariableDeclaration())
-				}
-			}
-
 		}
 		if *settings.ChecksSpreads {
 			listeners[ast.KindSpreadElement] = checkSpread
