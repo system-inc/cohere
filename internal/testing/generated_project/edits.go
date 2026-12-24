@@ -10,6 +10,9 @@ const (
 	tideChangePath     = "source/findings/TideChange.ts"
 )
 
+// tideNarrowed is the name of the edit that takes a finding away.
+const tideNarrowed = "tide-narrowed"
+
 // editedPlace is a file two edits are made to, a comment and a type, and what they are named for.
 type editedPlace struct {
 	name string
@@ -43,6 +46,6 @@ func editsOf(fixed map[string]string) []Edit {
 			Text: "// A note on what this file is for.\n" + text}}}, typed)
 	}
 	// The two tides left are the two its switch handles, so the finding the project stands with is gone.
-	return append(edits, Edit{Name: "tide-narrowed", Clears: []string{tideChangePath}, Files: []File{{Path: tidePath,
+	return append(edits, Edit{Name: tideNarrowed, Clears: []string{tideChangePath}, Files: []File{{Path: tidePath,
 		Text: strings.Replace(fixed[tidePath], " | 'Slack'", "", 1)}}})
 }
