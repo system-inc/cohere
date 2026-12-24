@@ -12,6 +12,42 @@
 
 Disallow assigning a value with type `any` to variables and properties
 
+## Deliberate divergence: a type written on the parameter of `.then`
+
+```ts
+const data: Person = await reply.json(); // reported, upstream too
+reply.json().then((data: Person) => greet(data)); // reported here
+```
+
+`reply.json()` is a `Promise<any>`: nobody has checked what comes back. Both lines call it a `Person`, TypeScript
+believes both, and the first wrong reply fails somewhere else. Upstream reports only the first (#99wss7f).
+
+**What to do.** Take the data as `unknown` and check it, with a schema's `parse` or a test of your own:
+
+```ts
+reply.json().then((data: unknown) => {
+    if (!isPerson(data)) throw new Error('not a person');
+    greet(data);
+});
+```
+
+A list, `Promise<any[]>`, and a tuple, as `Promise.all([first.json(), second.json()])` gives, are reported where the
+type written says more than `unknown` of what's in them. Take those as `unknown[]` and `[unknown, unknown]`.
+
+**Where it's quiet**
+
+- The type written is `unknown`, or `any`, which claims nothing and is `no-explicit-any`'s to report.
+- The promise already has a type, as `reply.text()` does.
+- What `then` is called on is no `Promise`: a `then` of your own, or a bare `PromiseLike<any>`.
+- The error a `catch` or a `then`'s second argument is given, which `use-unknown-in-catch-callback-variable` reads.
+
+**Known limits.** A type written over an `any` is still believed in these places:
+
+- A function given by name: `reply.json().then(greet)`, where `greet` takes a `Person`.
+- A callback of anything but a promise: `rows.map((row: Order) => row.total)` over an `any[]`, a worker's message, a
+  stream's chunk.
+- An `any` inside an object: a `Promise<{ data: any }>` taken as `{ data: Person }`. The same is believed of a `const`.
+
 ## Why this recommendation
 
 Catches a defect rather than a preference. The cleanup is real but bounded.
