@@ -52,6 +52,9 @@ func submitOnMac(arguments []string) int {
 	if code != 0 && strings.Contains(said.String(), submitMacFull) {
 		return submitBoxRefused("the Mac's disk filled while the tests ran, so what failed says nothing of the change")
 	}
+	if code == submitBoxNoVerdict {
+		return submitBoxRefused(note)
+	}
 	verdict := "passed, "
 	if code != 0 {
 		verdict = "failed, in its words above, "
@@ -89,17 +92,55 @@ func startSubmitMacTests(tree string, packages []string, environment []string,
 	return testing
 }
 
+// submitMacRunning is a line go prints of a test its limit found running: the test, and for how long.
+var submitMacRunning = regexp.MustCompile(`^\t\t(\S+ \([0-9a-z.]+\))$`)
+
+// submitMacRunningMost is how many of them are said of a package.
+const submitMacRunningMost = 3
+
+// submitMacOutOfTime is each package of a run that failed by go's limit alone, with what was running when it came, or
+// nil when anything else failed in the run. The limit says nothing against a change: on a Mac that tests nearly every
+// package at once, two that pass alone met it (#hma1e7q). What was running tells a hang, which may be the change's own.
+func submitMacOutOfTime(verdict boxVerdict) []string {
+	if len(verdict.failedTests) > 0 || verdict.unread != nil {
+		return nil
+	}
+	stopped := []string{}
+	for _, importPath := range verdict.packagesFailed {
+		if len(verdict.timeouts[importPath]) == 0 {
+			return nil
+		}
+		running := []string{}
+		for _, line := range verdict.timeouts[importPath] {
+			if found := submitMacRunning.FindStringSubmatch(strings.TrimRight(line, "\n")); found != nil {
+				running = append(running, found[1])
+			}
+		}
+		more := ""
+		if len(running) > submitMacRunningMost {
+			more = fmt.Sprintf(" and %d more", len(running)-submitMacRunningMost)
+			running = running[:submitMacRunningMost]
+		}
+		stopped = append(stopped, importPath+" while "+strings.Join(running, ", ")+more+" ran")
+	}
+	return stopped
+}
+
 // submitMacEnd waits for testing's tests and returns their exit code, their note, and what skipped itself with each
-// test's own reason, a line for each reason, so none of them reads as a pass. A red's note names each test that failed.
+// test's own reason, a line for each reason, so none of them reads as a pass. A red's note names each test that failed,
+// and submitBoxNoVerdict's each package go's limit stopped, when nothing else failed.
 //
 // Mutates: said what failed is written to it whole
 func submitMacEnd(testing *submitBoxTests, said *strings.Builder) (int, string, []string) {
 	packages, failed, isRed, reasons := 0, []string{}, false, map[string][]string{}
+	stopped := []string{}
 	for _, run := range testing.runs {
 		verdict, passed := run.end(said)
 		packages += len(verdict.packageSeconds)
 		if !passed {
-			isRed = true
+			outOfTime := submitMacOutOfTime(verdict)
+			stopped = append(stopped, outOfTime...)
+			isRed = isRed || len(outOfTime) == 0
 			failed = append(failed, verdict.failedTests...)
 		}
 		for name, reason := range skipReasons(verdict) {
@@ -117,6 +158,10 @@ func submitMacEnd(testing *submitBoxTests, said *strings.Builder) (int, string, 
 			return 1, "with no test named", skips
 		}
 		return 1, strings.Join(failed, ", "), skips
+	}
+	if len(stopped) > 0 {
+		return submitBoxNoVerdict, "go's limit of " + submitMacTestsMost + " stopped " + strings.Join(stopped, ", ") +
+			", so they weren't judged, and nothing else failed", skips
 	}
 	return 0, fmt.Sprintf("%d test binaries on %s/%s in %s", packages, runtime.GOOS, runtime.GOARCH,
 		submitSeconds(time.Since(testing.started))), skips

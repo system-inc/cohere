@@ -229,6 +229,54 @@ func TestAMacWithAFullDiskJudgesNothing(test *testing.T) {
 	}
 }
 
+// A run that failed by go's limit alone gives no verdict, and names each package it stopped and what was running then,
+// for how long, so a hang can be told. A test that failed beside it, or a package that failed another way, is a red.
+func TestAMacOutOfTimeJudgesNothing(test *testing.T) {
+	test.Parallel()
+	const slow = `{"Action":"output","Package":"slow","Test":"TestA","Output":"panic: test timed out after 12m0s\n"}` +
+		"\n" + `{"Action":"output","Package":"slow","Test":"TestA","Output":"\trunning tests:\n"}` + "\n" +
+		`{"Action":"output","Package":"slow","Test":"TestA","Output":"\t\tTestA (11m58s)\n"}` + "\n" +
+		`{"Action":"output","Package":"slow","Test":"TestA","Output":"\t\tTestB/deep (3.5s)\n"}` + "\n" +
+		`{"Action":"output","Package":"slow","Test":"TestA","Output":"\t\tTestC (1s)\n"}` + "\n" +
+		`{"Action":"output","Package":"slow","Test":"TestA","Output":"\t\tTestD (1s)\n"}` + "\n" +
+		`{"Action":"output","Package":"slow","Test":"TestA","Output":"goroutine 7 [chan receive]:\n"}` + "\n" +
+		`{"Action":"fail","Package":"slow"}` + "\n"
+	const passed = `{"Action":"pass","Package":"quick"}` + "\n"
+	const failed = `{"Action":"fail","Package":"other","Test":"TestPlanted"}` + "\n" +
+		`{"Action":"fail","Package":"other"}` + "\n"
+	const failedFirst = `{"Action":"fail","Package":"slow","Test":"TestPlanted"}` + "\n"
+	const unbuilt = `{"Action":"fail","Package":"unbuilt"}` + "\n"
+	const stopped = "go's limit of 12m stopped slow while TestA (11m58s), TestB/deep (3.5s), TestC (1s) and 1 more ran"
+	for name, row := range map[string]struct {
+		runs []string
+		code int
+		note string
+	}{
+		"the limit alone":                  {[]string{passed + slow}, submitBoxNoVerdict, stopped},
+		"the limit in one run of two":      {[]string{passed, slow}, submitBoxNoVerdict, stopped},
+		"a test that failed beside it":     {[]string{slow + failed}, 1, "other TestPlanted"},
+		"a test that failed before it":     {[]string{failedFirst + slow}, 1, "slow TestPlanted"},
+		"a test that failed in another":    {[]string{slow, failed}, 1, "other TestPlanted"},
+		"a package that failed beside it":  {[]string{slow + unbuilt}, 1, "with no test named"},
+		"a package that failed in another": {[]string{unbuilt, slow}, 1, "with no test named"},
+	} {
+		testing := &submitBoxTests{}
+		for _, output := range row.runs {
+			run := &submitBoxTestRun{isEnded: true, endError: errors.New("exit status 1")}
+			run.output.WriteString(output)
+			testing.runs = append(testing.runs, run)
+		}
+		if row.runs[0] == passed {
+			testing.runs[0].endError = nil
+		}
+		var said strings.Builder
+		code, note, _ := submitMacEnd(testing, &said)
+		if code != row.code || !strings.HasPrefix(note, row.note) {
+			test.Errorf("%s: exit %d noting %q, want %d noting %q", name, code, note, row.code, row.note)
+		}
+	}
+}
+
 // commitTree makes tree a repository of one commit holding all of it.
 func commitTree(test *testing.T, tree string) {
 	test.Helper()
