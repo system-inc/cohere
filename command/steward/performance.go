@@ -686,12 +686,11 @@ type performanceMeasurement struct {
 	typeScript, typeScriptUntimed string
 }
 
-// lastRunIs reports whether the run the script said last is the one key names (performanceRunKey), so a line about a
-// run is never read as another's.
-func (measurement performanceMeasurement) lastRunIs(key string) bool {
-	last := len(measurement.runs) - 1
-	return last >= 0 && performanceRunKey(measurement.runs[last].mode, measurement.runs[last].tree,
-		measurement.runs[last].round) == key
+// performanceLastRunIs reports whether the last of runs is the one key names (performanceRunKey), so a line the script
+// says about a run is never read as another's.
+func performanceLastRunIs(runs []performanceRun, key string) bool {
+	last := len(runs) - 1
+	return last >= 0 && performanceRunKey(runs[last].mode, runs[last].tree, runs[last].round) == key
 }
 
 // performanceRunKey names a run by its row's mode and tree and its round, as the script's run and finding lines say
@@ -1343,14 +1342,15 @@ func readPerformance(
 			if memoryProblem != "" {
 				return performanceMeasurement{}, memoryProblem
 			}
-			if !measurement.lastRunIs(key) {
+			if !performanceLastRunIs(measurement.runs, key) {
 				return performanceMeasurement{}, fmt.Sprintf("%s's memory line %q follows another run's line", box,
 					rest)
 			}
 			measurement.runs[len(measurement.runs)-1].memory = memory
 		case "judged":
 			fields := strings.Fields(rest)
-			if len(fields) != 4 || !measurement.lastRunIs(performanceRunKey(fields[0], fields[1], fields[2])) {
+			if len(fields) != 4 || !performanceLastRunIs(measurement.runs,
+				performanceRunKey(fields[0], fields[1], fields[2])) {
 				return performanceMeasurement{}, fmt.Sprintf("%s's judged line %q doesn't read as the run before it "+
 					"and a count of files", box, rest)
 			}
