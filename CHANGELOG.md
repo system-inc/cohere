@@ -579,6 +579,10 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   `timeEnd` (#pyeysjc). A number under one of them, or under a longer name ending in one, as `clipTimeStart` does, is
   a new finding, and each asks for a Duration. A name that says its unit, `retryAfterInSeconds`, is left alone as
   before.
+- `nexus/consistency-require-time-unit` reads three more names as times: `timeLeft`, `lifetime` and `latency`
+  (#0s4gb89). A number under one of them, or under a longer name ending in one, as `linkLifetime` does, is a new
+  finding, and each asks for a Duration. A name that says its unit, `latencyInMilliseconds`, or ends in another word,
+  `lifetimeValue`, is left alone.
 - `nexus/consistency-require-time-unit` no longer calls a span a moment (#0s4gb89). `loadTime`, `waitTime` and
   `expiresIn` were each told to be an Instant, which would hold a length as a moment. `expiresIn` and `expiresAfter` are
   now asked to be a Duration. A name ending in `Time`, or `expires` alone, is offered both, unless its value shows

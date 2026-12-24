@@ -40,13 +40,14 @@ var (
 //
 // A name is a time by its words, read by the house's word split (file_name_words.WordsOf), so `format` and
 // `heartbeat` are none and `createdAt` is one. The words are policy/TimeWords.json's: a name whose last word is at,
-// time, timeout, delay, ttl, age, interval, duration or elapsed, whose last two are reset after, retry after, time
-// start or time end, or whose first word is expires or elapsed. Its first word decides before its last, so
-// `elapsedTime` is a span. A moment, at or expires at, is asked to be an Instant, and a span, as nearly every other
-// is, a Duration: `retryAfter` and `expiresIn` are how long to wait, and `timeStart` how far into a recording a part
-// of it starts. A word said of both, time or a bare expires, is offered both, since `startTime` is a moment and
-// `loadTime` a span. What the declaration starts from decides before its name, where it shows which: one moment taken
-// from another is a span, and Date.now() is a moment (time_value_reader.go).
+// time, timeout, delay, ttl, age, interval, duration, elapsed, lifetime or latency, whose last two are reset after,
+// retry after, time start, time end, time left or life time, or whose first word is expires or elapsed. Its first
+// word decides before its last, so `elapsedTime` is a span. A moment, at or expires at, is asked to be an Instant,
+// and a span, as nearly every other is, a Duration: `retryAfter` and `expiresIn` are how long to wait, and
+// `timeStart` how far into a recording a part of it starts. A word said of both, time or a bare expires, is offered
+// both, since `startTime` is a moment and `loadTime` a span. What the declaration starts from decides before its
+// name, where it shows which: one moment taken from another is a span, and Date.now() is a moment
+// (time_value_reader.go).
 //
 // A name that says In and then a unit, nanoseconds through years, names its unit and is left alone, as
 // `expiresInSeconds` and `ageInYears` are. A unit said without In, `millisecondsElapsed`, names none, since the house
@@ -85,6 +86,15 @@ var (
 // Known limits. A handle is still reported on a member or an exported name given it in another file, on what a function
 // of ours answers that its own file never clears, and on what a getter answers. A length goes unreported where a
 // declaration file of the project's describes a global setTimeout of its own, whose answer is no handle.
+//
+// `lifetime`, `latency` and `timeLeft` are reported where they name another number too: a price or a total,
+// `{ monthly: 9, lifetime: 249 }`, a weight or a score, `{ cost: 0.3, latency: 0.2 }`, and where a label starts,
+// `dateTimeLeft`.
+//
+// Three kinds of name often hold a length and are never read as one, since the name and its type are the same where
+// they hold something else: `uptime` is as often a percentage, a name ending in `wait` a flag, a moment or how many are
+// waiting, and a plural, `timeouts` or `delays`, how many there were. A record or a list of lengths, `pollIntervals`,
+// is no number, and is not judged either.
 //
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
