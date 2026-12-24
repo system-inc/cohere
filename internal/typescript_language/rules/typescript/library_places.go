@@ -14,7 +14,7 @@ type libraryPlaces struct {
 	voidPlaces
 }
 
-// isLibrarysPlace is whether value, a function isReported may be asked about, stands where only a library calls it: a
+// isLibrarysPlace is whether value, a function isJudged says yes to, stands where only a library calls it: a
 // timer, a server, a listener, a DOM or a React handler. Nobody there could have waited for a promise, however it was
 // written. A place of the project's own could, and that its type says `() => void` may be the very mistake, so it is
 // never one: a function, a component or a variable of ours, whoever's type it has.
