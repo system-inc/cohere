@@ -90,7 +90,7 @@ func keptAfterFixes(test *testing.T, output string) int {
 
 // A run with nothing saved that fixes a file doesn't judge again the files the fix can't change, and says and leaves
 // what it does with no cache: the same words, a held fix's reason among them, the same exit and the same bytes. The
-// check after it finds what one with no cache finds, and replays every file.
+// check after it finds what one with no cache finds.
 //
 // It judges them all again where it can't tell that what the first round found still holds. `--fix` alone asks that
 // round's rules before any type is checked and the next one's after, and a run that formats the tsconfig moves what
@@ -164,6 +164,71 @@ func TestAFirstRunKeepsWhatItJudgedBeforeItsFixes(test *testing.T) {
 			if saysMoved != row.formatsSettings {
 				test.Errorf("the run says a fix moved what findings are kept under: %t, want %t\n%s", saysMoved,
 					row.formatsSettings, verbose)
+			}
+		})
+	}
+}
+
+// A run that formats its own tsconfig leaves the next run what a cold one finds, its type errors and its findings, when
+// the options in that tsconfig are new to the cache: they were saved on one line since the last run. Each way round,
+// one kind of answer comes and the other goes.
+//
+// Where the run also fixes a file, its program is made again and reads the tsconfig it formatted, so what this run was
+// keyed on isn't what the next one is.
+func TestARunThatFormatsItsTsconfigLeavesWhatAColdRunFinds(test *testing.T) {
+	test.Parallel()
+	const compares = "@typescript-eslint/no-unnecessary-boolean-literal-compare"
+	tsconfig := func(isStrict bool) string {
+		return `{"compilerOptions":{"strict":` + strconv.FormatBool(isStrict) + `,"noEmit":true,"target":"es2022",` +
+			`"module":"esnext","moduleResolution":"bundler","lib":["ES2022"],"types":[]},"include":["*.ts"],` +
+			`"exclude":["Cohere.ts"]}`
+	}
+	for _, row := range []struct {
+		name       string
+		isStrict   bool
+		fixesAFile bool
+	}{
+		{name: "type errors come", isStrict: true},
+		{name: "type errors come, and a file is fixed", isStrict: true, fixesAFile: true},
+		{name: "type errors go"},
+		{name: "type errors go, and a file is fixed", fixesAFile: true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeGuardedProject(test, map[string]string{
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"` + compares + `":"error",` +
+					`"prefer-const":"error"}}`),
+				"tsconfig.json": tsconfig(!row.isStrict),
+				"Untyped.ts":    "export function untyped(value) {\n    return value;\n}\n",
+				"Settled.ts":    settledText,
+			})
+			runInProcess(test, root, nil)
+			runInProcess(test, root, nil, "--no-fix")
+
+			saved := map[string]string{"tsconfig.json": tsconfig(row.isStrict)}
+			if row.fixesAFile {
+				saved["Settled.ts"] = "let settled = 1;\nexport const doubled = settled * 2;\n"
+			}
+			writeTree(test, root, saved)
+			runInProcess(test, root, nil)
+			left := treeForTest(test, root)
+			for name, text := range saved {
+				if left[name] == text {
+					test.Fatalf("the run left %s as it was saved, so it wrote nothing there", name)
+				}
+			}
+
+			next, nextExit := runInProcess(test, root, nil, "--no-fix", "--json")
+			cold, coldExit := runInProcess(test, root, nil, "--no-fix", "--json", "--no-cache")
+			if found := len(typeErrorsIn(test, root, cold)); found > 0 != row.isStrict {
+				test.Fatalf("a cold run finds %d type errors, so the fixture proves nothing", found)
+			}
+			if strings.Contains(ruleSettingsCacheFindings(cold), compares) == row.isStrict {
+				test.Fatalf("a cold run's findings don't turn on the options, so this proves nothing:\n%s", cold)
+			}
+			if ruleSettingsCacheFindings(next) != ruleSettingsCacheFindings(cold) || nextExit != coldExit {
+				test.Errorf("the next run exits %d and finds\n%s\nwith no cache it exits %d and finds\n%s", nextExit,
+					next, coldExit, cold)
 			}
 		})
 	}
