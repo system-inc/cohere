@@ -87,8 +87,8 @@ struct PackageModelTests {
             targets: [],
         )
         let owned = PackageModel(
-            name: "VRMKit",
-            root: URL(fileURLWithPath: "/repo/Libraries/VRMKit"),
+            name: "ShopKit",
+            root: URL(fileURLWithPath: "/repo/Libraries/ShopKit"),
             toolsVersion: "6.0.0",
             targets: [],
         )

@@ -145,7 +145,7 @@ public struct CorrectnessNoDefaultForOwnedEnum: TypedFileRule {
         var enumEnd = 0
         while true {
             guard let identifier = reader.identifier() else { return nil }
-            /* A private type's name is followed by its file's discriminator and `LL`: `14HandProbePhase33_B31C...LLO`. */
+            /* A private type's name is followed by its file's discriminator and `LL`: `5Phase33_90E4...LLO`. */
             if let next = reader.peek, MangledNameReader.isDigit(next) {
                 guard reader.identifier() != nil, reader.bytes[reader.position...].starts(with: "LL".utf8) else {
                     return nil

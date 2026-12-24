@@ -219,7 +219,7 @@ struct FileNameRuleTests {
         /* An initialism in capitals, here Switzerland's code, is no abbreviation of the vocabulary's. */
         "/project/Sources/Fixture/FlagCH.swift",
         /* Google Docs, the product, is an allowed segment of the name words, and `doc` is no entry (#zyq63kk). */
-        "/project/Sources/Fixture/GoogleDocsClient.swift",
+        "/project/Sources/Fixture/GoogleDocsReader.swift",
         "/project/Sources/Fixture/DocPrinter.swift",
         "/project/Sources/Fixture/Documentation.swift",
         /* Words that hold `sync`'s letters (#h8xahnf). */

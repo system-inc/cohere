@@ -245,7 +245,7 @@ struct StandaloneScriptTests {
         #expect(run.typesBuild.hasSuffix("(1 for iOS)"), "\(run.typesBuild)")
     }
 
-    /* ahra's shape in a fresh repository with no project at its root: a script, a file of declarations, a dependency's Swift and a nested package's. */
+    /* A fresh repository with no project at its root: a script, a file of declarations, a dependency's Swift and a nested package's. */
     static func scriptsOnlyRoot() throws -> URL {
         let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-scripts-root-\(UUID().uuidString)",
@@ -254,7 +254,7 @@ struct StandaloneScriptTests {
         for (path, text) in [
             ".git/info/exclude": "",
             "package.json": "{}\n",
-            "modules/ebay/EbayVision.swift":
+            "modules/labels/LabelReader.swift":
                 "import Foundation\n\nlet words = CommandLine.arguments.count\nprint(words)\n",
             "modules/stray/Leftover.swift": "struct Leftover {\n    let value: Int\n}\n",
             "node_modules/dependency/Tool.swift": "print(1)\n",
@@ -273,7 +273,7 @@ struct StandaloneScriptTests {
 
     /*
      A root holding no Package.swift and no Xcode project is the scripts-only root discovery gives the Swift no project
-     claims (#wpd36zj), ahra's shape: its scripts are checked alone with no target checked before them, a file of
+     claims (#wpd36zj): its scripts are checked alone with no target checked before them, a file of
      declarations stays a named gap, and what discovery never enters or another project claims is not this run's.
      Its coverage query names the root alone.
      */
@@ -289,7 +289,7 @@ struct StandaloneScriptTests {
         let project = try #require(run.of("project").first)
         #expect(project["projectKind"] as? String == "Scripts")
         #expect(project["filesOurs"] as? Int == 1)
-        #expect(Self.scriptTargets(run) == ["EbayVision:1"])
+        #expect(Self.scriptTargets(run) == ["LabelReader:1"])
         #expect(
             Self.excluded(run) == [
                 "Leftover.swift: no target of this package compiles it, and it holds only declarations, so it is no script to check alone"
@@ -340,7 +340,7 @@ struct StandaloneScriptTests {
 
         #expect(run.findings.isEmpty, "\(run.of("finding"))")
         #expect(run.exitCode == 0)
-        #expect(Self.scriptTargets(run) == ["EbayVision:1"])
+        #expect(Self.scriptTargets(run) == ["LabelReader:1"])
         #expect(
             Self.excluded(run) == [
                 "Leftover.swift: no target of this package compiles it, and it holds only declarations, so it is no script to check alone"
@@ -370,7 +370,7 @@ struct StandaloneScriptTests {
 
         #expect(run.findings.isEmpty, "\(run.of("finding"))")
         #expect(run.exitCode == 0)
-        #expect(Self.scriptTargets(run) == ["EbayVision:1"])
+        #expect(Self.scriptTargets(run) == ["LabelReader:1"])
         #expect(
             Self.excluded(run) == [
                 "Leftover.swift: no target of this package compiles it, and it holds only declarations, so it is no script to check alone"
@@ -397,13 +397,13 @@ struct StandaloneScriptTests {
         }
         let files = relative("files")
         let directories = relative("directories")
-        #expect(files.contains("modules/ebay/EbayVision.swift"), "the script is not named: \(files.sorted())")
+        #expect(files.contains("modules/labels/LabelReader.swift"), "the script is not named: \(files.sorted())")
         #expect(
             files.contains("modules/stray/Leftover.swift"),
             "the file read to tell it is no script: \(files.sorted())",
         )
         #expect(
-            directories.contains("modules/ebay"),
+            directories.contains("modules/labels"),
             "a script added beside it moves no listing: \(directories.sorted())",
         )
         let dependency = (files.union(directories).union(relative("absent"))).filter { $0.hasPrefix("node_modules") }
@@ -411,10 +411,10 @@ struct StandaloneScriptTests {
     }
 
     /*
-     Outside a git repository, a `git archive` copy of ahraos-presence say, a script is checked and a file of
+     Outside a git repository, a `git archive` copy say, a script is checked and a file of
      declarations named, as in a checkout: the walk reads the package's own ignore files as git would, so what they
      ignore (here a build folder holding a generated script) is no more this run's than in a repository. Before, no
-     walk ran outside git, and the copy's scripts were neither checked nor named (the presence Circle, 2026-11-07).
+     walk ran outside git, and the copy's scripts were neither checked nor named.
      */
     @Test func outsideAnyRepositoryAScriptIsCheckedAndADeclarationsFileNamed() async throws {
         let root = try Self.package(

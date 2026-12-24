@@ -183,8 +183,8 @@ func TestConsistencyNoShoutingMasksASingleQuotedPhrase(test *testing.T) {
 			"// the pragma reads 'SYNCHRONOUS FULL', then commits\nexport const Value = 1;\n",
 		},
 		// A leading apostrophe after a space and a plural possessive later on the line meet both
-		// boundaries, so they read as a quoted phrase of any length, as nexus reads them (Nexus
-		// 81002da). The price of passing 'do NOT disturb' is this pair.
+		// boundaries, so they read as a quoted phrase of any length, as nexus reads
+		// them. The price of passing 'do NOT disturb' is this pair.
 		{
 			"a leading apostrophe and a plural possessive pair",
 			"// the '90s were LOUD and the users' data was quiet\nexport const Value = 1;\n",

@@ -47,7 +47,7 @@ import SwiftSyntax
    - A name bound in this file: a parameter annotated with one of those types (the annotation's name resolved to
      the standard library's); a `let` or `var` annotated with one, or initialized with a value shown to be one; an
      `if let`, `guard let` or `while let` of an optional one; a `for` loop variable over an array literal of string
-     literals (`for location in ["Store", "Dataset"]`) or over a collection whose element is shown, through the
+     literals (`for location in ["Shelf", "Archive"]`) or over a collection whose element is shown, through the
      standard library's `sorted`, `reversed`, `filter`, `shuffled`, `prefix`, `suffix`, `dropFirst`, `dropLast`,
      `lazy`, `enumerated`, `keys`, `values`, `Array(...)`, `Set(...)` and `+`, a tuple pattern taking a
      dictionary's key and value or a tuple's members in order.
@@ -64,7 +64,7 @@ import SwiftSyntax
    - A closed enum's `rawValue` (an enum's own, as its symbol says), and an enum case interpolated whole, which
      prints its case name: TypeScript's literal union.
    - A `let` initialized with a string literal that holds no quote, local or a property in this file
-     (`let path = "Genshin/Motions/Clip.vrma"`, `static let table = "items"`): a compile-time name, TypeScript's
+     (`let path = "Novels/Book.epub"`, `static let table = "items"`): a compile-time name, TypeScript's
      `const` with a literal type. A `var` initialized the same way is a `String`, as a TypeScript `let` is.
    - A value inside double quotes or backquotes (an identifier), and one outside any quotes (a table name, a clause
      of `?` placeholders, `LIMIT \(count)`): the TypeScript rule reports neither.

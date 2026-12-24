@@ -9,9 +9,9 @@ import Testing
  and the project is built with xcodebuild into the scratch, whose compiler records are the types phase (block B,
  #gg0x95n).
 
- The fixture is an xcodegen spec for an iOS app, the shape of an iOS target in ahraos-presence: a sources folder the
- target compiles, a target Info.plist the spec asks xcodegen to write, and a script beside them that no target
- compiles. A `.git` directory makes it a repository, so the run reads ignore rules and lists unclaimed files.
+ The fixture is an xcodegen spec for an iOS app: a sources folder the target compiles, a target Info.plist the spec
+ asks xcodegen to write, and a script beside them that no target compiles. A `.git` directory makes it a repository,
+ so the run reads ignore rules and lists unclaimed files.
 
  These need xcodegen and Xcode with the iOS SDK. Without them they fail and say so, since a skipped test reads like
  a passing one. Serialized, because each runs an xcodebuild, and several at once on one machine only slow each other.
@@ -1156,10 +1156,10 @@ struct XcodeProjectPipelineTests {
      #8f8vy1n: a build moves nothing the last run's inputs record names, so the run after it can replay. xcodebuild
      makes empty `.swiftpm` folders in each package a build links. Removed after every build, they left the package's
      listing as it was and moved its directory's times, which the record names, so every build cost each project
-     naming that package its next replay: on ahraos-presence, an app's builds cost the package beside it its
-     replays. Here the first run builds and makes them, the second reads that build and is the record, and a
-     third builds again into a scratch of its own, as a `--no-cache` run does. Every path the record names must read
-     as the driver's replay compares it, unmoved. An edit to the linked package's source still moves one.
+     naming that package its next replay, as an app's builds would cost the package beside it. Here the first run
+     builds and makes them, the second reads that build and is the record, and a third builds again into a scratch of
+     its own, as a `--no-cache` run does. Every path the record names must read as the driver's replay compares it,
+     unmoved. An edit to the linked package's source still moves one.
      */
     @Test func aBuildMovesNothingTheLastRunsRecordNames() async throws {
         try Self.requireXcodegen()
