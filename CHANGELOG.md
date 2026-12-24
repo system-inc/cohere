@@ -14,6 +14,15 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+The casing rules take iPhone, iPad, iPod, iMac, iCloud, iTunes, iCal and iRobot at the start of a type's name, as they
+take iMessage (#hg1x8sk). `iPhoneModel` passes, and `iPhonemodel` is told `iPhoneModel`. This holds for a type's name
+in TypeScript and in Swift, and for an exported constant's and a file's in TypeScript. Each is spelled as its owner
+spells it.
+
+`nexus/consistency-no-uppercase-initialism` suggests a type's name without an `I` that only says interface (#hg1x8sk).
+`IAPIResponse` is told `ApiResponse`, where it was told `IapiResponse`. In TypeScript and in Go, a run of capitals now
+splits at `DB`, `UI` and `IDB` too, so `UIURL` is told `UiUrl`.
+
 A rule that crashes while fixes are applied no longer ends the run (#wpgcwea). After a pass of fixes cohere asks the
 rules about the text they leave, and a rule that crashed on that text ended the process with exit 2 and a stack trace,
 so nothing was fixed, formatted or reported. The run now names the rule and the file, as it does for a rule that crashes

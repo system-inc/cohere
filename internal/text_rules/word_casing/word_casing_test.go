@@ -228,6 +228,43 @@ func TestIsScreamingWord(test *testing.T) {
 	}
 }
 
+// A name opens with a listed word where its first capitals, or its first word, are listed initialisms or a listed
+// spelling, whole. A capital that opens the next word is none of theirs, and a name opening lower-case has no such
+// word.
+func TestOpensWithListedWord(test *testing.T) {
+	test.Parallel()
+	for name, want := range map[string]bool{
+		"HTTPClient":    true,
+		"HttpClient":    true,
+		"HTTPAPIKey":    true,
+		"HTTPv2Client":  true,
+		"URLs":          true,
+		"UiState":       true,
+		"Ui":            true,
+		"DBConnection":  true,
+		"IDBStore":      true,
+		"IOSVersion":    true,
+		"IOsVersion":    true,
+		"OAuthConfig":   true,
+		"SQLiteStore":   true,
+		"UIDescriptor":  true,
+		"UIDValidity":   false,
+		"OStream":       false,
+		"SQLiteral":     false,
+		"Uint":          false,
+		"DsType":        false,
+		"Order":         false,
+		"X":             false,
+		"osVersion":     false,
+		"":              false,
+		"HttpsomeThing": false,
+	} {
+		if got := word_casing.OpensWithListedWord(name); got != want {
+			test.Errorf("OpensWithListedWord(%q) = %t, want %t", name, got, want)
+		}
+	}
+}
+
 // Every listed spelling is what word casing writes for its written form, certainly, and a name spelling it so is
 // left, so the list can neither suggest a name the rule would report again nor report our own spelling.
 func TestEveryListedSpellingIsWordCasingsOwn(test *testing.T) {

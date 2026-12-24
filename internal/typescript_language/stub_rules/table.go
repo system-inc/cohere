@@ -281,6 +281,7 @@ var Rows = slices.Concat(
 		{Name: "nexus/consistency-no-enum"},
 		{Name: "nexus/consistency-no-for-in"},
 		{Name: "nexus/consistency-no-hand-rolled-delay"},
+		{Name: "nexus/consistency-no-interface-prefix"},
 		{Name: "nexus/consistency-no-iso-string-date-cut"},
 		{Name: "nexus/consistency-no-label"},
 		{Name: "nexus/consistency-no-long-line-comment", Arity: rule.OptionArityOne},

@@ -1,0 +1,20 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-interface-prefix"
+    },
+    "phrases": {
+        "prefix": "\"{{name}}\" starts with an \"I\" that only says interface",
+        "oneWord": "If the \"I\" is part of its first word, spell that as one word, \"{{oneWordName}}\"."
+    },
+    "messages": {
+        "interfacePrefix": {
+            "text": "<<prefix>>. Name it \"{{suggestedName}}\". <<oneWord>>"
+        },
+        "interfacePrefixTaken": {
+            "text": "<<prefix>>, and this file already has a \"{{suggestedName}}\". Give it a name that says how the two differ. <<oneWord>>"
+        },
+        "interfacePrefixUnspelled": {
+            "text": "<<prefix>>. Take it off, and give each word of the name one capital. No name is suggested, since where this name's words split is a guess."
+        }
+    }
+}

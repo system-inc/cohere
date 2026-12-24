@@ -1,0 +1,66 @@
+# `nexus/consistency-no-interface-prefix`
+
+|                        |                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, at error in `cohere:style`, beside `nexus/consistency-require-type-suffix` |
+| Plugin                 | cohere-native, `nexus`                                                           |
+| Auto-fixable           | no, deliberately (a rename moves every use, across files the rule doesn't see)   |
+| Needs type information | only to tell a name someone else gave                                            |
+
+## What it checks
+
+An interface, a type alias, a class or an enum, exported or not, whose name starts with an `I` that only says
+interface. `IOrderInterface` is told `OrderInterface`. The suffix says already what kind of type it is, and the letter
+in front comes before the word a reader looks for.
+
+The `I` is read as that prefix in front of a word, a capital and two small letters, and in front of an initialism
+`policy/Initialisms.json` lists: `IUiState`, `IDbConnection`, `IHTTPClient`.
+
+An export that gives a type such a name is checked too, `export type { Account as IAccount }`.
+
+`interface IOrder` breaks this rule at one end and `nexus/consistency-require-type-suffix` at the other. Both report
+it, and both messages name `OrderInterface`. `nexus/consistency-no-uppercase-initialism` tells `IAPIResponse`
+`ApiResponse`. One function, `withoutInterfacePrefix`, says which names have the prefix, and all three rules ask it, so
+none suggests a name another refuses.
+
+Where the file already has the name it would suggest, the message asks for one that says how the two differ.
+
+## When the I belongs to the word
+
+Write it as one word. An index node is an `InodeInterface`, and the message offers that name.
+
+## What it leaves
+
+- `IdentifierType`, `IpAddressInterface`, `IDsType`, `IOStream` and `IDBStore`, which the letters leave out.
+- A name whose own file shows the `I` is a letter of its own. `ITerm` beside `PTerm`: another type there has the same
+  rest after another capital. A `T` on a type alias, an `E` on an enum and a `C` on a class don't count, since those
+  letters say a kind as the `I` does. And `IAgreeCheckboxProps` beside `IAgreeCheckbox`: the name without its `Props`,
+  `Properties` or `Options` is a function or a constant the file declares or imports. Only the file itself is read, so
+  an edit elsewhere can't change the answer.
+- A name that starts with a brand `policy/Brands.json` lists, its small i written as a capital:
+  `IMessageThreadInterface`, `IPhoneModelType`, `ICalEventInterface`. `IPadding` is no iPad, so it is reported.
+- A name that starts with `IFrame`, HTML's iframe: `IFrameProperties`. `IFramework` is reported.
+- A name someone else gave: a declaration merging with a library's, one restating TypeScript's own `IArguments`, and
+  an export of a module the program does not implement.
+
+## Known limits
+
+It reports these, where the `I` is a word or a letter of its own and nothing in the file says so. Spelled as one word
+they pass:
+
+- `INode`, `IVec2`, `ISpyRound` and `IChingHexagram`, told `InodeInterface`, `Ivec2Interface`, `IspyRoundInterface` and
+  `IchingHexagramInterface`.
+- `ICSSOptions`, for an initialism of its own the list doesn't hold, whose rest is one it does.
+
+It says nothing of these, where an `I` in front is likely the prefix:
+
+- `IMessage`, `IPhoneNumber`, `ICloudProvider`, `ITunesList`, `IPadStart`, `IPodSpec`, `IRobotArm`, `IFrameRate`: a name
+  that starts like a brand, or like an iframe. The name alone can't tell, and a miss costs less than a false report.
+- `IOsProcess`, which is also how we spell iOS.
+- `ITvShow`, `IIpRange`, `IS3Config`: a short word or an initialism `policy/Initialisms.json` doesn't list.
+- `export { Account as IAccount } from './Account'`, which doesn't say it is a type, and an import's local name.
+
+## Swift
+
+`internal/documentation_data/SwiftPortVerdicts.json` gives it the verdict `NotApplicable`, as it gives
+`nexus/consistency-require-type-suffix`.
