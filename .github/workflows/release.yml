@@ -2298,16 +2298,17 @@ jobs:
 
     # This release's cached runs, held to its cold ones over a generated project of 3,000 files, which the planted cases
     # of ten files say nothing about (#48wbdaj). It starts beside the builds and takes the Linux package as soon as that
-    # one build ends, so it is done before the Mac builds are: about 15 minutes after plan, where the earliest
-    # publish read on Dec 23 began at 19. No job needs it, since one that did would be held by a lost runner, and
-    # lost-machine.sh passes over it by this name, so its machine lost never ends the run.
+    # one build ends, about 4 minutes after plan. The first on GitHub walked for 13 minutes (0.2.1802, Dec 24), and one
+    # that takes its whole 25 is still read: the earliest publish read on Dec 23 began 19 minutes after plan, and it
+    # waits 10 for this. No job needs it, since one that did would be held by a lost runner, and lost-machine.sh passes
+    # over it by this name, so its machine lost never ends the run.
     # cached-walk.sh says what stops a release and what doesn't. Its last two steps are the verdict `publish` reads.
     cached-walk:
         needs: plan
         runs-on: ubuntu-latest
         # The run isn't over until this job is, and the next release waits for the run, so a lost runner costs this much.
-        # The wait below has 10 minutes and the walk 15.
-        timeout-minutes: 30
+        # The wait below has 10 minutes and the walk 25.
+        timeout-minutes: 40
         # Red here says a cached run differs, and it is publish that refuses the release for it.
         continue-on-error: true
         permissions:
