@@ -672,6 +672,10 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   `react/jsx-no-constructed-context-values` stay quiet where the compiler already keeps the value. A function is read
   when its one `return` is its last statement, and so is a call to one. Any other stays undecided, with the reason
   and the line in `--verbose`.
+- A `next.config` whose settings could be changed through a second name is no longer read as turning `reactCompiler` on
+  (#ck212zq, #f2e2rts). After `const other = settings; other.reactCompiler = false`, or a second `module.exports`, Next
+  ran with the compiler off and those rules judged the project as if it were on. They now judge nothing there, and
+  `--verbose` names the line. An export, a copy or a read that can't change the setting is read as before.
 - `no-global-assign` and `no-implicit-globals` read from the types which globals a program may set (#h4cwj2k).
   `no-global-assign` no longer reports a write the page or worker allows, as in `onload = null` or
   `location = '/'`: a property `Window` or `DedicatedWorkerGlobalScope` declares without `readonly`, or with a
