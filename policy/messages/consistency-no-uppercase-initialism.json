@@ -15,6 +15,10 @@
         "uppercaseInitialismUnspelled": {
             "text": "Identifier \"{{name}}\" spells an initialism in capitals. <<unspelled>> <<reasoning>>"
         },
+        "uppercaseInitialismTaken": {
+            "text": "Identifier \"{{name}}\" spells an initialism in capitals, and starts with an \"I\" that only says interface. This file already has a \"{{suggestedName}}\", so give it a name that says how the two differ: <<convention>>. <<reasoning>>",
+            "languages": ["TypeScript"]
+        },
         "uppercaseInitialismFileName": {
             "text": "The file name \"{{name}}\" spells an initialism in capitals. Rename it \"{{suggestedName}}\": <<convention>>. <<reasoning>>",
             "languages": ["TypeScript"]

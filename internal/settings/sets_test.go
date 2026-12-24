@@ -97,6 +97,44 @@ func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 	}
 }
 
+// nexus/consistency-no-interface-prefix comes only with cohere:style, which asks a type's name for its suffix too
+// (#hg1x8sk). The name it gives where the I belongs to the word, InodeInterface for `INode`, answers both rules, so a
+// set that asks for no suffix has no use for it: cohere:adamic never names it, and no set but cohere:style does.
+func TestTheInterfacePrefixRuleComesOnlyWithCohereStyle(test *testing.T) {
+	test.Parallel()
+	const prefixRule, suffixRule = "nexus/consistency-no-interface-prefix", "nexus/consistency-require-type-suffix"
+	names, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
+	for _, name := range names {
+		contents, readError := settings_chain.SourceContents(name)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		isStyle := name == settings_file.SetPrefix+"style"
+		if isNamed := strings.Contains(string(contents), `"`+prefixRule+`"`); isNamed != isStyle {
+			test.Errorf("%s names %s: %t, want only cohere:style to", name, prefixRule, isNamed)
+		}
+		directory := writeConfigs(
+			test,
+			map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`)},
+		)
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
+		if name == settings_file.SetPrefix+"adamic" {
+			if setting, configured := loaded.Rules[prefixRule]; configured {
+				test.Errorf("%s gives %s %+v, want it unnamed", name, prefixRule, setting)
+			}
+			continue
+		}
+		for _, rule := range []string{prefixRule, suffixRule} {
+			if severity := loaded.Rules[rule].Severity; severity != SeverityError {
+				test.Errorf("%s gives %s %v, want error, as cohere:style has it", name, rule, severity)
+			}
+		}
+	}
+}
+
 // adamic/no-prototype-member-copy is off in every set cohere carries while #pfkn5cr decides what takes its place:
 // cohere:adamic holds it off and says why, every set over it follows, and cohere:style never names it. A project that
 // turns it on by name over any set has it on.

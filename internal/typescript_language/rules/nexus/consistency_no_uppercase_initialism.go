@@ -20,6 +20,10 @@ var (
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismUnspelled",
 	)
+	uppercaseInitialismTakenText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismTaken",
+	)
 	uppercaseInitialismFileNameText = policy.MessageOf(
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismFileName",
@@ -86,6 +90,10 @@ const jsonSerializationMethod = "toJSON"
 //     route's `GET` and `POST`, the only exports Next.js reads by name in capitals, are screaming words too;
 //   - a file name a framework or a tool chooses, and a locale's translation table, `zh-TW.ts`, as
 //     nexus/consistency-require-pascal-case-file-name leaves them, and every file name when no project root is known.
+//
+// A type's name that opens with an `I` that only says interface is told a name without it, `IAPIResponse` ApiResponse,
+// and so is the file named for it, since nexus/consistency-no-interface-prefix refuses the name with it on
+// (withoutInterfacePrefix).
 //
 // Where the name's words split is a guess, `ABCart` reading Cart or art, the finding names no spelling
 // (word_casing.SuggestedName). Otherwise a parameter, a local and a function nothing outside the file can name are
@@ -209,6 +217,10 @@ func judgeUppercaseInitialismFileName(ruleContext rule.Context, options rule.Giv
 	if suggestion == stem || isScreamingSnakeCase(stem) || word_casing.IsScreamingWord(stem) {
 		return
 	}
+	if plainName, hasPrefix := withoutInterfacePrefix(ruleContext.SourceFile.AsNode(), stem); hasPrefix {
+		// The file is named for the type in it, whose name takes no interface prefix.
+		suggestion, isCertain = plainName.text, plainName.isCertain
+	}
 	start := ruleContext.SourceFile.AsNode().Loc
 	if !isCertain {
 		ruleContext.ReportRange(
@@ -330,5 +342,28 @@ func judgeUppercaseInitialismType(ruleContext rule.Context, node *ast.Node) {
 		rule.IsDeclaredByAContract(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(name)) {
 		return
 	}
-	judgeUppercaseInitialismName(ruleContext, name, false)
+	plainName, hasPrefix := withoutInterfacePrefix(node, name.Text())
+	if !hasPrefix {
+		judgeUppercaseInitialismName(ruleContext, name, false)
+		return
+	}
+	judgeUppercaseInitialismPrefixedType(ruleContext, node, plainName)
+}
+
+// judgeUppercaseInitialismPrefixedType judges a type's name that opens with the interface prefix, `IAPIResponse`. The
+// name it suggests has the prefix off, `ApiResponse`, since nexus/consistency-no-interface-prefix refuses the name with
+// it on, and where the file has that name already it asks for another, as that rule does.
+func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.Node, plainName plainTypeName) {
+	name := node.Name()
+	if word_casing.WordCased(name.Text()) == name.Text() || word_casing.IsScreamingWord(name.Text()) {
+		return
+	}
+	text, suggestion := uppercaseInitialismText, plainName.text
+	switch {
+	case !plainName.isCertain:
+		text, suggestion = uppercaseInitialismUnspelledText, ""
+	case isNameTaken(node, plainName.text):
+		text = uppercaseInitialismTakenText
+	}
+	ruleContext.ReportNode(name, uppercaseInitialismMessage(text, name.Text(), suggestion))
 }

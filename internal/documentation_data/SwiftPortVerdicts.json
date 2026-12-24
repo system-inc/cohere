@@ -186,6 +186,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-no-interface-prefix",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The rule stands beside the suffixes nexus/consistency-require-type-suffix asks of a TypeScript type, which Swift names don't carry, and a Swift protocol takes a plain noun or an ending such as -able by Swift's own naming guide, never an I in front."
+    },
+    {
         "typeScriptRule": "nexus/consistency-no-iso-string-date-cut",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-no-iso-string-date-cut",

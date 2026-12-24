@@ -31,6 +31,7 @@
         "nexus/boundary-no-internal-import": "error",
         "nexus/consistency-no-ambiguous-identifier": "error",
         "nexus/consistency-no-enum": "error",
+        "nexus/consistency-no-interface-prefix": "error",
         "nexus/consistency-no-long-line-comment": "error",
         "nexus/consistency-no-multiline-arrow-function": "error",
         "nexus/consistency-no-screaming-snake-case": "error",
