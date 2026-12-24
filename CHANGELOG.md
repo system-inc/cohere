@@ -597,6 +597,12 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- `nexus/correctness-require-environment-entered-first` judges a Worker's main and no file Next starts (#30a0wca). A
+  project's build puts the import that enters the environment into each file Next starts, so one passes with the line or
+  without it, and `--fix` writes none there. Take this release together with a Structure whose build does that, since
+  nothing else checks those files. A Worker's main enters by importing
+  `@nexus/source/environment/EnterCloudflareWorkerEnvironment` first, or a module that itself imports it first, as
+  Base's `WorkerPreload` does. A preload that doesn't is reported. Where your Base's does, `--fix` writes that one line.
 - The word "engine" is gone from what cohere prints and reads (#9gjmwgs). Go is checked by cohere-go, the
   hidden mode `cohere go-language` (was `cohere go-engine`), and a script that starts one reads the new names:
   `COHERE_PROJECT_KIND` (was `COHERE_PROJECT_ENGINE`) with the values `TypeScriptProgram`, `SwiftPackage`,

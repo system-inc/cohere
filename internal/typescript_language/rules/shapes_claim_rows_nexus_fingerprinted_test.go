@@ -32,6 +32,22 @@ var nexusFingerprintedShapesClaimRows = []shapesClaimRow{
 				"export default {};\n",
 		},
 	},
+	// A worker's main enters by the module it imports first where that module enters first, which its own file says.
+	{
+		rule: "nexus/correctness-require-environment-entered-first",
+		files: map[string]string{
+			"tsconfig.json": nexusPathsTsconfig,
+			"libraries/nexus/source/environment/EnterCloudflareWorkerEnvironment.ts": "// Enters it.\nexport {};\n",
+			"Setup.ts": "// The worker's own.\nimport '@nexus/source/environment/EnterCloudflareWorkerEnvironment';\n" +
+				"export const shop = 'corner';\n",
+			"WorkerMain.ts": "import './Setup';\nexport default {};\n",
+		},
+		judged: "WorkerMain.ts",
+		worker: "WorkerMain.ts",
+		edited: map[string]string{
+			"Setup.ts": "export const shop = 'corner';\n",
+		},
+	},
 	// Node's globals are missing in a file a worker loads, which the files on the way to it say as above.
 	{
 		rule: "nexus/correctness-no-node-global-on-workerd",
