@@ -2,10 +2,12 @@ package settings_file
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,6 +87,9 @@ type Detection struct {
 	// PackageJsonFile is the package.json in ProjectDirectory, absolute, when the recognized row gives sets beside its
 	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
 	PackageJsonFile string
+
+	// digests is of the text read of each of inputs, by path.
+	digests map[string][sha256.Size]byte
 
 	// treeInputs are the markers and directories the Marker rows looked for, and the enclosing tsconfig chain an
 	// AliasRoot row read (TreeInputs).
@@ -237,6 +242,7 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 	// A project with no tsconfig has no `paths`, and a nil mapping resolves nothing, so only a Marker row can match it.
 	if mapping != nil {
 		detection.TsconfigFiles = mapping.Files
+		detection.digests = maps.Clone(mapping.Digests)
 	}
 	for _, recognition := range Recognitions {
 		var found *Recognized
@@ -268,7 +274,7 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 			return detection, nil
 		}
 		packageJson := filepath.Join(detection.ProjectDirectory, packageJsonFileName)
-		dependencies, packageDependenciesError := packageDependencies(packageJson)
+		dependencies, digest, packageDependenciesError := packageDependencies(packageJson)
 		if packageDependenciesError != nil {
 			return nil, fmt.Errorf("reading %s to find the sets %s takes beside %s's: %w", packageJson,
 				detection.SettingsFile, recognition.Library, packageDependenciesError)
@@ -277,6 +283,10 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 			return detection, nil
 		}
 		detection.PackageJsonFile = packageJson
+		if detection.digests == nil {
+			detection.digests = map[string][sha256.Size]byte{}
+		}
+		detection.digests[packageJson] = digest
 		for _, beside := range recognition.Beside {
 			if dependencies[beside.Dependency] {
 				detection.Found.Beside = append(detection.Found.Beside, beside)
@@ -424,13 +434,13 @@ func sameDirectory(first string, second string) bool {
 // packageDependencies is every package the package.json at path lists in `dependencies`, `devDependencies` or
 // `peerDependencies`, by name, or nil when there is no file there. A file that can't be read or parsed is an error,
 // never an empty list, so a broken package.json never reads as one that depends on nothing.
-func packageDependencies(path string) (map[string]bool, error) {
+func packageDependencies(path string) (map[string]bool, [sha256.Size]byte, error) {
 	contents, readError := os.ReadFile(path)
 	if errors.Is(readError, fs.ErrNotExist) {
-		return nil, nil
+		return nil, [sha256.Size]byte{}, nil
 	}
 	if readError != nil {
-		return nil, readError
+		return nil, [sha256.Size]byte{}, readError
 	}
 	var manifest struct {
 		Dependencies            map[string]json.RawMessage `json:"dependencies"`
@@ -438,7 +448,7 @@ func packageDependencies(path string) (map[string]bool, error) {
 		PeerDependencies        map[string]json.RawMessage `json:"peerDependencies"`
 	}
 	if decodeError := json.Unmarshal(contents, &manifest); decodeError != nil {
-		return nil, decodeError
+		return nil, [sha256.Size]byte{}, decodeError
 	}
 	dependencies := map[string]bool{}
 	for _, listed := range []map[string]json.RawMessage{
@@ -450,7 +460,7 @@ func packageDependencies(path string) (map[string]bool, error) {
 			dependencies[name] = true
 		}
 	}
-	return dependencies, nil
+	return dependencies, sha256.Sum256(contents), nil
 }
 
 // exportAnswers are the answers exportsName has given this process, by module and name, each kept with the bytes it

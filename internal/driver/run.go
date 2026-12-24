@@ -877,6 +877,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				return runEnd{}, fmt.Errorf("building the type graph: %w", emptyProjectError)
 			}
 		}
+		invocation.programBuilt(location.ConfigurationFileName)
 		graph = built
 		buildDuration = time.Since(buildStart)
 		if early != nil {

@@ -610,6 +610,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 	}
 
 	loaded.Sources = settings_file.SourcesOfLayers(layers)
+	loaded.SourceDigests = settings_file.SourceDigestsOfLayers(layers)
 	loaded.Detection = layers[len(layers)-1].Detection
 	loaded.reach = reach
 	return loaded, nil

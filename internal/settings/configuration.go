@@ -60,6 +60,10 @@ type Configuration struct {
 	// the project's own file does.
 	Sources []string
 
+	// SourceDigests is each of Sources with the digest of the bytes this configuration was read from, for a cache's
+	// key to hold: read again later, a source somebody saved meanwhile would be another configuration's.
+	SourceDigests []settings_file.SourceDigest
+
 	// Detection is how the project's own file, naming no `extends` or only files in it, was looked up for the
 	// library it stands on, nil when its `extends` names a set or is empty. Its Account says where the sets came
 	// from.

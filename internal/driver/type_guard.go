@@ -331,7 +331,8 @@ func (guard *typeGuard) check(texts map[string]string) (*guardedProgram, error) 
 	}
 	checked := &guardedProgram{graph: built, building: building}
 	var caches *programCaches
-	if slot := guard.invocation.baseCaches(); slot != nil && slot.types != nil && guard.graph.Shapes != nil {
+	if slot := guard.invocation.baseCaches(); slot != nil && slot.types != nil && guard.graph.Shapes != nil &&
+		slot.isKeyOf(built) {
 		built.Shapes, checked.computedShapes = built.FileShapes(guard.graph.Shapes)
 		checked.trial = slot.types.Trial()
 		caches = &programCaches{types: checked.trial}

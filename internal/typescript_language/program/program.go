@@ -480,6 +480,8 @@ func buildOnce(options Options) (*Graph, error) {
 		}
 		fileSystem = newOverlayFileSystem(fileSystem, overlay)
 	}
+	configurationReads := newConfigurationReads()
+	fileSystem = &configurationReadsFileSystem{FS: fileSystem, reads: configurationReads}
 
 	configurationStarted := time.Now()
 	if !fileSystem.FileExists(tspath.RootedFilePath(configurationFileName)) {
@@ -647,6 +649,11 @@ func buildOnce(options Options) (*Graph, error) {
 		return nil, fmt.Errorf("the program built from %s contains no source files", configurationFileName)
 	}
 
+	configurationReads.finish(configurationFiles(
+		configurationFileName,
+		parsedCommandLine,
+		builtProgram.RangeResolvedProjectReference,
+	))
 	return &Graph{
 		Program:               builtProgram,
 		Configuration:         parsedCommandLine,
@@ -656,6 +663,7 @@ func buildOnce(options Options) (*Graph, error) {
 		emptyProject:          emptyProject,
 		contentPack:           options.ContentPack,
 		readIdentities:        identities,
+		configurationReads:    configurationReads,
 	}, nil
 }
 
