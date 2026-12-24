@@ -1323,6 +1323,11 @@ compiles it rather than which constraint the host's build fails: `no target plat
 a file whose constraint only rules out the platforms the project's files name, which a target in the settings' go block
 can check (#ntamp9e), `only another architecture than the host's ...`, or `a program of its own, ...` (#rkw4xcn).
 
+The editor's save, `--stdin-filepath`, checks no build, the host's or another's (#8ckjpag). It answers with one file's
+text, what `--fix` would write for the buffer, from the host's load of the file's package and what that imports, and
+writes no record. So a mistake that only another platform's build can see is no part of its answer, one the buffer
+itself makes among them, and the next run over the saved file reports it.
+
 A type error only another build finds is a finding of that build, so the lint phase writes it as a compiler finding
 record, after the types phase has ended, and the lint record counts it in `typeErrors` (#rw6tg3a), additive within
 contract 3 and written only when it is not 0. The phase's finding records are `findings` plus `typeErrors`, and the
