@@ -28,14 +28,17 @@ const (
 const (
 	noThemeNamesReason = "Structure's theme files give no names this rule can read"
 	noThemeFileReason  = "no theme file found in the library"
+	unreadThemeReason  = "a set of names here isn't a plain list, so its values go unjudged"
 )
 
-// themeSkips are the reasons result's file was skipped for, sorted.
+// themeSkips are the reasons result's file was skipped for, sorted, with the sets the rule names as not read.
 func themeSkips(result rule_testing.Result) []string {
 	reasons := []string{}
 	for note := range result.Notes {
 		if reason, isSkip := strings.CutPrefix(note, rule.SkippedNotePrefix); isSkip {
 			reasons = append(reasons, reason)
+		} else {
+			reasons = append(reasons, note)
 		}
 	}
 	slices.Sort(reasons)
@@ -129,33 +132,72 @@ func TestAThemeSetReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 			}
 			expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{},
-				[]string{"no plain list of names in LampVariants, so those values go unjudged"})
+				[]string{unreadThemeReason, "names not read: LampVariants"})
 			expectThemeJudgment(test, files, shelfThemePath, []string{}, []string{})
 		})
 	}
 }
 
-// A list the theme file keeps to itself gives no names, so its component goes unjudged, and nothing is said of it: it's
-// no set the library offers. The same list exported is the neighbour that reports.
-func TestAThemeListTheFileKeepsToItselfGivesNoNames(test *testing.T) {
+// A list or an interface the theme file keeps to itself is no set the library offers, whether it's alone or beside one
+// that is: it gives no name, spoils no set, and nothing is said of it. The first row is the neighbour, the same list
+// exported.
+func TestAThemeSetTheFileKeepsToItselfDecidesNothing(test *testing.T) {
 	test.Parallel()
-	list := "const LampVariants = ['Amber'] as const;\n"
-	for theme, reported := range map[string][]string{list: {}, "export " + list: {"Neon"}} {
-		files := map[string]string{lampThemePath: theme, shelfThemePath: shelfTheme, lampLibraryPath: useLamp}
-		expectThemeJudgment(test, files, lampLibraryPath, reported, []string{})
-		expectThemeJudgment(test, files, lampThemePath, []string{}, []string{})
+	useDim := "export const right = <Lamp variant=\"Amber\" />;\nexport const wrong = <Lamp variant=\"Dim\" />;\n"
+	for name, row := range map[string]struct {
+		theme    string
+		reported []string
+	}{
+		"the list exported":      {"export const LampVariants = ['Amber'] as const;\n", []string{"Dim"}},
+		"a private list alone":   {"const LampVariants = ['Amber'] as const;\n", []string{}},
+		"an unread private list": {"const LampVariants = Object.keys({ Amber: 1 });\n", []string{}},
+		"a private list beside an exported interface": {
+			"const LampVariants = ['Dim'] as const;\nexport interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n",
+			[]string{"Dim"},
+		},
+		"an unread private list beside an exported interface": {
+			"const LampVariants = Object.keys({ Dim: 1 });\n" +
+				"export interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n",
+			[]string{"Dim"},
+		},
+		"a private interface beside an exported list": {
+			"interface LampVariantsInterface {\n    Dim: 'Dim';\n}\nexport const LampVariants = ['Amber'] as const;\n",
+			[]string{"Dim"},
+		},
+		"an unread private interface beside an exported list": {
+			"interface LampVariantsInterface {}\nexport const LampVariants = ['Amber'] as const;\n",
+			[]string{"Dim"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{lampThemePath: row.theme, shelfThemePath: shelfTheme, lampLibraryPath: useDim}
+			expectThemeJudgment(test, files, lampLibraryPath, row.reported, []string{})
+			expectThemeJudgment(test, files, lampThemePath, []string{}, []string{})
+		})
 	}
 }
 
-// A theme file with two sets that can't be read names both in the one reason it's skipped for.
-func TestAThemeFileNamesEverySetItCantGive(test *testing.T) {
+// A value the library writes into a component's own property type, beside the list's type, is reported, in either
+// shape. That's a known choice, and the rule's comment says what it would take to change.
+func TestAValueBesideTheListsTypeIsReported(test *testing.T) {
 	test.Parallel()
-	expectThemeJudgment(test, map[string]string{
-		lampThemePath: "export const LampVariants = ['Amber'];\nexport const LampKinds = ['Hanging'] as const;\n" +
-			"export const LampSizes = Object.keys({ Tall: 1 });\n",
-		lampLibraryPath: useLamp,
-	}, lampThemePath, []string{},
-		[]string{"no plain list of names in LampVariants, LampSizes, so those values go unjudged"})
+	for name, theme := range map[string]string{
+		"a list": "export const LampVariants = ['Amber'] as const;\n" +
+			"export type LampVariantType = (typeof LampVariants)[number];\n",
+		"an interface": "export interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n" +
+			"export type LampVariantType = keyof LampVariantsInterface;\n",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectThemeJudgment(test, map[string]string{
+				lampThemePath: theme,
+				lampLibraryPath: "import type { LampVariantType } from './LampTheme';\n" +
+					"declare function Lamp(properties: { variant?: LampVariantType | 'Custom' }): unknown;\n" +
+					"export const listed = <Lamp variant=\"Amber\" />;\nexport const custom = <Lamp variant=\"Custom\" />;\n",
+			}, lampLibraryPath, []string{"Custom"}, []string{})
+		})
+	}
 }
 
 // An older library's interface that holds more than its written keys is read by half too.
@@ -174,7 +216,7 @@ func TestAThemeInterfaceReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 			files := map[string]string{lampThemePath: theme, shelfThemePath: shelfTheme, lampLibraryPath: useLamp}
 			expectThemeJudgment(test, files, lampLibraryPath, []string{}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{},
-				[]string{"no plain list of names in LampVariantsInterface, so those values go unjudged"})
+				[]string{unreadThemeReason, "names not read: LampVariantsInterface"})
 		})
 	}
 }
@@ -186,7 +228,7 @@ func TestAThemeSetInTwoPlacesAllowsEitherAndNeedsBoth(test *testing.T) {
 	amber, dim := "export const LampVariants = ['Amber'] as const;\n", "export const LampVariants = ['Dim'] as const;\n"
 	useBoth := useLamp + "export const other = <Lamp variant=\"Dim\" />;\n"
 	unread := "export const LampVariants = Object.keys({ Dim: 1 });\n"
-	inUnread := []string{"no plain list of names in LampVariants, so those values go unjudged"}
+	inUnread := []string{unreadThemeReason, "names not read: LampVariants"}
 	expectThemeJudgment(test, map[string]string{
 		lampThemePath: amber, otherLampThemePath: dim, lampLibraryPath: useBoth,
 	}, lampLibraryPath, []string{"Neon"}, []string{})
