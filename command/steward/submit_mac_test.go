@@ -197,23 +197,25 @@ func TestSubmitMacPackages(test *testing.T) {
 }
 
 // A red on a Mac whose disk filled is no verdict, since a full disk fails whatever writes next, and any other red is
-// one.
+// one, a go that failed after every test it told of had passed among them.
 func TestAMacWithAFullDiskJudgesNothing(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)
 	merge := strings.Repeat("a", 40)
 	for name, row := range map[string]struct {
 		says string
+		ends string
 		exit int
 	}{
-		"a full disk": {"open /tmp/x: no space left on device", submitBoxNoVerdict},
-		"a red":       {"planted: it fails", 1},
+		"a full disk":            {"open /tmp/x: no space left on device", "fail", submitBoxNoVerdict},
+		"a red":                  {"planted: it fails", "fail", 1},
+		"a go that failed alone": {"", "pass", 1},
 	} {
 		directory := test.TempDir()
 		script := "#!/bin/sh\ncat <<'SAID'\n" +
 			`{"Action":"output","Package":"alpha","Test":"TestA","Output":"` + row.says + `\n"}` + "\n" +
-			`{"Action":"fail","Package":"alpha","Test":"TestA"}` + "\n" +
-			`{"Action":"fail","Package":"alpha"}` + "\nSAID\nexit 1\n"
+			`{"Action":"` + row.ends + `","Package":"alpha","Test":"TestA"}` + "\n" +
+			`{"Action":"` + row.ends + `","Package":"alpha"}` + "\nSAID\nexit 1\n"
 		if writeError := executable_testing.WriteFile(filepath.Join(directory, "go"), []byte(script),
 			0o755); writeError != nil {
 			test.Fatal(writeError)
