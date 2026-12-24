@@ -35,6 +35,12 @@ const (
 // do.
 func requireSettingsFindings(test *testing.T, root string, output string, want ...string) {
 	test.Helper()
+	requireSettingsFindingsAs(test, restatedRuleId, root, output, want...)
+}
+
+// requireSettingsFindingsAs is requireSettingsFindings for the findings of one message id, the only one there may be.
+func requireSettingsFindingsAs(test *testing.T, messageId string, root string, output string, want ...string) {
+	test.Helper()
 	realRoot, realPathError := filepath.EvalSymlinks(root)
 	if realPathError != nil {
 		test.Fatal(realPathError)
@@ -59,8 +65,8 @@ func requireSettingsFindings(test *testing.T, root string, output string, want .
 		if finding.Rule != restatedSettingsRule {
 			continue
 		}
-		if finding.Severity != "error" || finding.MessageId != restatedRuleId {
-			test.Errorf("reported as %s %s, want error %s", finding.Severity, finding.MessageId, restatedRuleId)
+		if finding.Severity != "error" || finding.MessageId != messageId {
+			test.Errorf("reported as %s %s, want error %s", finding.Severity, finding.MessageId, messageId)
 		}
 		path := relativeWhereBelow(realRoot, relativeWhereBelow(root, finding.Path))
 		found = append(found, fmt.Sprintf("%s:%d:%d %s", path, finding.Line, finding.Column, finding.Message))

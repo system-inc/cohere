@@ -33,6 +33,7 @@ import (
 	"github.com/system-inc/cohere/internal/documentation_data"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
+	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
@@ -140,6 +141,12 @@ func run(check bool, checkRendering bool, recapture bool) error {
 	files, buildError := documentation_data.Build(inputs)
 	if buildError != nil {
 		return buildError
+	}
+	for _, name := range documentation_data.UnlistedRetirements(rule_names.RuleNames(), inputs) {
+		if _, printError := fmt.Printf("%s is gone: if a release had it, list it in "+
+			"internal/settings/retired_rules.go, or a project that names it is refused\n", name); printError != nil {
+			return fmt.Errorf("saying %s is gone: %w", name, printError)
+		}
 	}
 
 	paths := make([]string, 0, len(files))

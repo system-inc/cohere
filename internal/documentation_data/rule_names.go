@@ -4,10 +4,29 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
+	"github.com/system-inc/cohere/internal/settings"
 )
+
+// UnlistedRetirements is every TypeScript rule among committed, the names internal/rule_names holds, that inputs no
+// longer registers and settings.RetiredTypeScriptRules doesn't list. A project that still names such a rule is refused
+// whole. It is said and not refused, since a rule renamed before any release had it was never one a project could name.
+func UnlistedRetirements(committed []string, inputs Inputs) []string {
+	known := map[string]bool{}
+	for _, registration := range inputs.Registrations {
+		known[registration.Name] = true
+	}
+	for _, name := range settings.RetiredTypeScriptRules() {
+		known[name] = true
+	}
+	return slices.DeleteFunc(slices.Clone(committed), func(name string) bool {
+		return known[name] || strings.HasPrefix(name, "cohere-go/") || strings.HasPrefix(name, "cohere-swift/")
+	})
+}
 
 // renderRuleNames writes rules' names as the rule_names package's source (paths.RuleNamesPath), gofmt'd, so the file
 // is the same bytes for the same rows.
