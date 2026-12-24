@@ -138,3 +138,44 @@ func TestAPathRepointedWhileARunIsGoingLeavesNoOldAnswers(test *testing.T) {
 		})
 	}
 }
+
+// A run is kept for the next though the folders above its project gain files the whole time, as a temporary folder does
+// (#d8er4m1). The project is reached by its own path and through a link, since the folders are noted where they really
+// are.
+func TestARunUnderBusyFoldersIsReplayed(test *testing.T) {
+	test.Parallel()
+	for name, start := range map[string]string{"by its own path": "busy/temporary/project", "through a link": "link"} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			writeTree(test, root, map[string]string{
+				"busy/temporary/project/package.json":  `{"name":"fixture","private":true}`,
+				"busy/temporary/project/.gitignore":    ".cache/\n",
+				"busy/temporary/project/tsconfig.json": `{"compilerOptions":{"noEmit":true},"include":["*.ts"]}`,
+				"busy/temporary/project/Index.ts":      "export const index = 1;\n",
+			})
+			if linkError := os.Symlink("busy/temporary/project", filepath.Join(root, "link")); linkError != nil {
+				test.Fatal(linkError)
+			}
+			run := func(run inProcessRun) string {
+				test.Helper()
+				printed, _ := runInProcessAs(test, run, filepath.Join(root, filepath.FromSlash(start)), nil,
+					"--no-fix", "--no-format", "--json")
+				return printed
+			}
+			isBusy := false
+			first := run(inProcessRun{afterBuild: func(string) {
+				isBusy = true
+				writeTree(test, root, map[string]string{
+					"busy/beside.txt": "beside\n", "busy/temporary/another/file.txt": "another\n",
+				})
+			}})
+			if !isBusy {
+				test.Fatalf("nothing was written while the run went, so this proves nothing:\n%s", first)
+			}
+			if second := run(inProcessRun{}); !strings.Contains(second, `"replayed":true`) {
+				test.Errorf("the next run isn't replayed:\n%s\nafter one that said:\n%s", second, first)
+			}
+		})
+	}
+}

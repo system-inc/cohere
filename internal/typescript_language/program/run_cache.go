@@ -274,7 +274,8 @@ func RecordRunCache(
 	exitCode int,
 	readSince time.Time,
 ) (*RunCache, error) {
-	return RecordRunCacheWithin(nil, key, files, extraDirectories, absent, probed, output, exitCode, readSince, nil)
+	return RecordRunCacheWithin(nil, key, files, extraDirectories, absent, probed, output, exitCode,
+		RunStart{Clock: readSince}, nil)
 }
 
 // RecordRunCacheWithin is RecordRunCache recording the directory holding a file only when that directory is one of
@@ -302,7 +303,7 @@ func RecordRunCacheWithin(
 	probed []string,
 	output []byte,
 	exitCode int,
-	readSince time.Time,
+	start RunStart,
 	trackedIgnored map[string]TrackedIgnoredKey,
 ) (*RunCache, error) {
 	cache := &RunCache{Version: runCacheVersion, Key: key, Output: output, ExitCode: exitCode}
@@ -376,7 +377,7 @@ func RecordRunCacheWithin(
 			cache.Inputs[index].ExistenceOnly = true
 		}
 	}
-	if !readSince.IsZero() {
+	if !start.Clock.IsZero() {
 		// Files, the directories holding them, and every directory the run listed, one that holds only directories
 		// among them: a file added to any of them mid-run is one the run never saw (#xnf5p6v). A directory only
 		// probed on the way to a node_modules or a package.json is left out: such ancestors sit above the project,
@@ -389,14 +390,14 @@ func RecordRunCacheWithin(
 			// At or after, not only after: a filesystem that stamps from a coarse clock (Linux) gives a change made
 			// in the same tick as the clock the clock's own time, and that change is one the run may not have seen.
 			// Its cost is a run whose input was written in the tick just before it began, which is not recorded.
-			if max(input.ModifiedNanoseconds, input.ChangedNanoseconds) >= readSince.UnixNano() {
+			if max(input.ModifiedNanoseconds, input.ChangedNanoseconds) >= start.Clock.UnixNano() {
 				return nil, fmt.Errorf(
 					"%s changed after the run began reading, so what the run saw of it is not known",
 					input.Path,
 				)
 			}
 		}
-		if movedError := inputsMovedSince(cache.Inputs, linked, readSince); movedError != nil {
+		if movedError := inputsMovedSince(cache.Inputs, linked, start); movedError != nil {
 			return nil, movedError
 		}
 	}
@@ -422,7 +423,7 @@ func RecordRunCacheWithin(
 //
 // Called once every signature is taken: a path moved after its signature and before this is refused here, and one moved
 // after this has another signature by the next run.
-func inputsMovedSince(inputs []RunCacheInput, linked []bool, readSince time.Time) error {
+func inputsMovedSince(inputs []RunCacheInput, linked []bool, start RunStart) error {
 	paths := make([]string, 0, len(inputs))
 	holding := map[string]struct{}{}
 	// A folder's signature was held to the clock already, and one replaced since it was taken has another by the next
@@ -445,7 +446,7 @@ func inputsMovedSince(inputs []RunCacheInput, linked []bool, readSince time.Time
 		}
 	}
 	sort.Strings(paths)
-	for index, placed := range stepsPlacedSince(paths, readSince.UnixNano(), known) {
+	for index, placed := range stepsPlacedSince(paths, start, known) {
 		if placed != "" {
 			return fmt.Errorf(
 				"%s was put there after the run began reading, so what the run found by way of %s is not known",

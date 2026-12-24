@@ -20,11 +20,18 @@ import (
 // Putting something in another's place moves two change times, which nothing in userland can set: its own, since it was
 // made or renamed, and that of the folder holding it, which lost the other. Both are asked. A folder's own time moves
 // with every file added to it, and a temporary directory or a home directory above the project gains one all the time,
-// but the folder holding that one stays as it was. So a run is refused for nothing only when a folder gains something
-// while the one holding it does too, as when git adds a worktree beside the one a run is in and writes in both.
+// but the folder holding that one mostly stays as it was.
 //
-// A file system mounted over a folder moves neither time and is never told, and nor is one whose server keeps no true
-// change time.
+// Where both gain something, a folder above the project is told from one put there by what it was as the run began
+// (RunStart): the same inode on the same device, and two times that are equal. Gaining or losing an entry gives a
+// folder one new time for both, and moving the folder gives it a new change time alone. So one swapped for another is
+// told whatever it gains after, and so is one moved away and back, unless it then gains something in the same run or is
+// touched, or gained something in the very tick of a coarse clock it was moved in. Any other folder both of whose times
+// moved is taken as placed, as when git adds a worktree beside the one a run is in and writes in both, and so is the
+// top folder of a mounted file system.
+//
+// A file system mounted over a folder moves neither time, so one is never told where nothing was put beside it since,
+// and nor is one whose server keeps no true change time.
 //
 // A step that can't be read is taken as placed, since nothing says it wasn't. Where a platform gives no change time
 // (changeTimeAndInode), no step is ever told, and on Windows a link's times are its target's, so only a moved folder
@@ -32,7 +39,7 @@ import (
 //
 // known is the folders the caller has statted already and found unchanged since, none of them a link, which are most of
 // the steps when a run is recorded.
-func stepsPlacedSince(paths []string, since int64, known map[string]struct{}) []string {
+func stepsPlacedSince(paths []string, start RunStart, known map[string]struct{}) []string {
 	placed := make([]string, len(paths))
 	workers := min(runtime.NumCPU(), 8)
 	share := (len(paths) + workers - 1) / workers
@@ -42,7 +49,7 @@ func stepsPlacedSince(paths []string, since int64, known map[string]struct{}) []
 		go func() {
 			defer group.Done()
 			// A walk of its own, since paths beside each other in a sorted list share their folders.
-			walk := pathWalk{since: since, known: known, reached: map[string]pathStep{}}
+			walk := pathWalk{start: start, since: start.Clock.UnixNano(), known: known, reached: map[string]pathStep{}}
 			for index := first; index < min(first+share, len(paths)); index++ {
 				placed[index] = walk.reach(paths[index]).placed
 			}
@@ -54,17 +61,21 @@ func stepsPlacedSince(paths []string, since int64, known map[string]struct{}) []
 
 // pathWalk goes to paths a step at a time, taking each step once.
 type pathWalk struct {
+	start RunStart
 	since int64
 	known map[string]struct{}
+	// passed gathers each folder the walk goes by but the topmost, nil for a walk nobody asked that of.
+	passed map[string]folderIdentity
 	// reached is where each path taken so far leads, a path without links among its folders beside one as spelled.
 	reached map[string]pathStep
 }
 
-// pathStep is where a path leads: the path of what is there, free of links, and its change time. placed is the step
-// that was put there since, and then the rest says nothing.
+// pathStep is where a path leads: the path of what is there, free of links, its change time and its device. placed is
+// the step that was put there since, and then the rest says nothing.
 type pathStep struct {
 	path               string
 	changedNanoseconds int64
+	device             uint64
 	placed             string
 }
 
@@ -77,7 +88,8 @@ func (walk *pathWalk) reach(path string) pathStep {
 	if holding == path {
 		step := pathStep{path: path}
 		if information, statError := os.Lstat(path); statError == nil {
-			step.changedNanoseconds, _ = changeTimeAndInode(path, information)
+			changed, inode := changeTimeAndInode(path, information)
+			step.changedNanoseconds, step.device = changed, folderIdentityOf(information, inode).device
 		} else {
 			step.placed = path
 		}
@@ -106,12 +118,17 @@ func (walk *pathWalk) enter(holding pathStep, name string) pathStep {
 	if statError != nil {
 		return walk.take(path, pathStep{placed: path})
 	}
-	changed, _ := changeTimeAndInode(path, information)
-	if changed >= walk.since && holding.changedNanoseconds >= walk.since {
+	changed, inode := changeTimeAndInode(path, information)
+	if changed >= walk.since && holding.changedNanoseconds >= walk.since &&
+		!walk.start.onlyGained(path, information, changed, inode, holding.device) {
 		return walk.take(path, pathStep{placed: path})
 	}
+	identity := folderIdentityOf(information, inode)
+	if walk.passed != nil && information.IsDir() {
+		walk.passed[path] = identity
+	}
 	if information.Mode()&os.ModeSymlink == 0 {
-		return walk.take(path, pathStep{path: path, changedNanoseconds: changed})
+		return walk.take(path, pathStep{path: path, changedNanoseconds: changed, device: identity.device})
 	}
 	target, readLinkError := os.Readlink(path)
 	if readLinkError != nil {

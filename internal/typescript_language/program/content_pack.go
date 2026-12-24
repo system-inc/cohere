@@ -357,10 +357,11 @@ func (pack *ContentPack) Save() error {
 }
 
 // dropMoved forgets each file read whose path leads by way of something put there since the pack's clock, whose bytes
-// may be another file's than the one its stat was of. The caller holds the mutex.
+// may be another file's than the one its stat was of. It knows no folder's inode from the start, so a file under two
+// busy folders is dropped for nothing, which costs the next run a read. The caller holds the mutex.
 func (pack *ContentPack) dropMoved() {
 	paths := slices.Sorted(maps.Keys(pack.added))
-	for index, placed := range stepsPlacedSince(paths, pack.clockNanoseconds, nil) {
+	for index, placed := range stepsPlacedSince(paths, RunStart{Clock: time.Unix(0, pack.clockNanoseconds)}, nil) {
 		if placed != "" {
 			delete(pack.added, paths[index])
 		}

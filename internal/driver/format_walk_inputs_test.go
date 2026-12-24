@@ -69,7 +69,7 @@ func TestAFileAFormatWalkReadIsNoAbsentInput(test *testing.T) {
 			invocation.runCache = session
 			declareFormatWalk(invocation, walk)
 			_, recordError := program.RecordRunCacheWithin(nil, "key", session.extraFiles, session.extraDirectories,
-				session.extraAbsent, nil, nil, 0, readSince, nil)
+				session.extraAbsent, nil, nil, 0, program.RunStart{Clock: readSince}, nil)
 			if isRecorded := recordError == nil && session.declined == ""; isRecorded != (row.taken == "") {
 				test.Errorf("recorded is %t (%v, declined %q), want it only with nothing taken away", isRecorded,
 					recordError, session.declined)

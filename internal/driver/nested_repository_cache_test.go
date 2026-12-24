@@ -92,12 +92,14 @@ func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 		{"a finding goes away", withFinding, withoutFinding, 0},
 	} {
 		write("libraries/base/Event.ts", step.before)
-		run("--no-fix")
+		// Which says why when it isn't recorded, and nothing after it does.
+		recorded := run("--no-fix")
 		if replayed := run("--no-fix"); !strings.HasPrefix(replayed, "cached: ") {
 			test.Fatalf(
-				"%s: an unchanged tree did not replay, so the edit below proves nothing:\n%s",
+				"%s: an unchanged tree did not replay, so the edit below proves nothing:\n%s\nafter a run that said:\n%s",
 				step.name,
 				replayed,
+				recorded,
 			)
 		}
 
