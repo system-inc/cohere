@@ -87,8 +87,10 @@ func turnsRun(test *testing.T, atOnce int, available string, variables ...string
 	script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
 		`partsAtOnce="$6"; available="$7"; ` + "shift 7\nbesideAsked=off\n" + gateScript
 	installedNode, installedNodeDigest := standInNode(test)
-	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode, installedNodeDigest,
+	// Handed on its input, as an integrate job hands its own (runIntegrateJobScript).
+	gate := exec.Command("bash", "-s", "--", goroot, digest, installedNode, installedNodeDigest,
 		"./internal/edit,./internal/go_language@AtOnce", strconv.Itoa(atOnce), available, "./...")
+	gate.Stdin = strings.NewReader(script)
 	gate.Dir, gate.Env, gate.SysProcAttr = tree, withTestsKept(append(environment, variables...)), ownGroup()
 	var output bytes.Buffer
 	gate.Stdout, gate.Stderr = &output, &output
