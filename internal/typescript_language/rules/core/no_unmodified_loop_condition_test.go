@@ -82,6 +82,27 @@ func TestNoUnmodifiedLoopConditionSeesAWriteThroughACast(test *testing.T) {
 		rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, read), "loopConditionNotModified")
 }
 
+// TestNoUnmodifiedLoopConditionSeesANameWrittenShort: `({ page } = next(page))` writes page, and `use({ page })` reads
+// it. ESLint 10.16.0 gives the same answer on every row.
+func TestNoUnmodifiedLoopConditionSeesANameWrittenShort(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"let page = 1; while (page < 9) { ({ page } = next(page)); }",
+		"let page = 1; while (page < 9) { ({ page = 2 } = next(page)); }",
+	} {
+		rule_testing.ExpectClean(test,
+			rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, source))
+	}
+	for _, source := range []string{
+		"let page = 1; while (page < 9) { use({ page }); }",
+		"let page = 1; let other = 0; while (page < 9) { ({ page: other } = next(page)); }",
+	} {
+		result := rule_testing.RunTyped(test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, source)
+		rule_testing.ExpectFindings(test, result, "loopConditionNotModified")
+	}
+}
+
 // TestNoUnmodifiedLoopConditionOptionOnlyCasesAreRecordedNotAsserted keeps the version gap visible.
 //
 // The clone at 10.9.1 adds `checkConditionalExpressions`; the installed build at 10.8.1 has an empty
@@ -506,6 +527,67 @@ func TestNoUnmodifiedLoopConditionModifierReachedThroughACall(test *testing.T) {
 	}
 }
 
+// TestNoUnmodifiedLoopConditionSeesAWriterKeptInAConst is where cohere is deliberately quieter than ESLint.
+//
+// ESLint 10.16.0 looks for the write in a function declaration only, so it reports every row here whose writer is an
+// arrow function or a function expression, but for the one inside a declaration that the loop calls. The rows with a
+// declaration say what ESLint and cohere both do there, and the ones with a const beside them do the same.
+func TestNoUnmodifiedLoopConditionSeesAWriterKeptInAConst(test *testing.T) {
+	test.Parallel()
+
+	const arrow = "const next = () => { page += 1; }; "
+	const declaration = "function next() { page += 1; } "
+	const loop = "while (page < 9) { next(); }"
+	const handing = "while (page < 9) { queue.push(next); }"
+	for _, testCase := range []struct {
+		name   string
+		source string
+		fires  bool
+	}{
+		{"an arrow function", arrow + loop, false},
+		{"a function expression", "const next = function() { page += 1; }; " + loop, false},
+		{"a function expression with a name of its own", "const next = function turn() { page += 1; }; " + loop, false},
+		{"an arrow function in a cast", "const next = (() => { page += 1; }) as () => void; " + loop, false},
+		{"written after the loop's function", "function run() { " + loop + " } " + arrow, false},
+		{"a const that is handed on in the loop", arrow + handing, false},
+		{"a declaration that is handed on in the loop", declaration + handing, false},
+		{"inside a declaration that the loop calls",
+			"function next() { const turn = () => { page += 1; }; turn(); } " + loop, false},
+		{"inside another const that the loop calls",
+			"const next = () => { const turn = () => { page += 1; }; turn(); }; " + loop, false},
+
+		{"a const that is called only before the loop", arrow + "next(); while (page < 9) { use(); }", true},
+		{"a declaration that is called only before the loop",
+			declaration + "next(); while (page < 9) { use(); }", true},
+		{"a const that another function calls",
+			"const turn = () => { page += 1; }; const next = () => { turn(); }; " + loop, true},
+		{"a declaration that another function calls",
+			"function turn() { page += 1; } function next() { turn(); } " + loop, true},
+		{"a declaration inside a const that the loop calls",
+			"const next = () => { function turn() { page += 1; } turn(); }; " + loop, true},
+		{"a let, which can be given another function", "let next = () => { page += 1; }; " + loop, true},
+		{"a var, which can be given another function", "var next = () => { page += 1; }; " + loop, true},
+		{"a const that holds what another function made of it",
+			"const next = once(() => { page += 1; }); " + loop, true},
+		{"a const taken out of an object, with a function to fall back on",
+			"const { next = () => { page += 1; } } = book; " + loop, true},
+		{"a field", "const book = { next: () => { page += 1; } }; while (page < 9) { book.next(); }", true},
+		{"a const of the loop's own with the same name",
+			arrow + "while (page < 9) { const next = () => { use(); }; next(); }", true},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(
+				test, NoUnmodifiedLoopCondition, unmodifiedLoopFile, "let page = 1; "+testCase.source)
+			if testCase.fires {
+				rule_testing.ExpectFindings(test, result, "loopConditionNotModified")
+			} else {
+				rule_testing.ExpectClean(test, result)
+			}
+		})
+	}
+}
+
 // TestNoUnmodifiedLoopConditionSeesAWriterThatRunsWhileTheLoopIsSuspended is where cohere is
 // deliberately quieter than ESLint.
 //
@@ -657,6 +739,20 @@ process.on('SIGINT', halt);
 function halt(): void {
     stop = true;
 }
+`, false},
+
+		{"a hoisted handler further out that the file exports by its name", `
+let stop = false;
+async function run() {
+    while(!stop) {
+        await sleep();
+    }
+}
+run();
+function halt(): void {
+    stop = true;
+}
+export { halt };
 `, false},
 
 		{"an await only in a for initializer, which runs once", `

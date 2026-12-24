@@ -51,6 +51,11 @@ type Inputs struct {
 	Rankings      map[string]library_sets.Ranking
 	RankedRules   map[string][]string
 
+	// RuleRecord is every name paths.RuleRecordPath holds, and RetiredRules the TypeScript rules listed as retired
+	// (settings.RetiredTypeScriptRules).
+	RuleRecord   []string
+	RetiredRules []string
+
 	// SwiftVerdicts is internal/documentation_data/SwiftPortVerdicts.json.
 	SwiftVerdicts []byte
 
@@ -127,6 +132,7 @@ func Build(inputs Inputs) (map[string][]byte, error) {
 		return nil, renderRuleNamesError
 	}
 	files[paths.RuleNamesPath] = renderedRuleNames
+	files[paths.RuleRecordPath] = renderRuleRecord(inputs)
 
 	changelog, parseChangelogError := parseChangelog(inputs.Changelog)
 	if parseChangelogError != nil {

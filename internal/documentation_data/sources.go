@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/system-inc/cohere/internal/bench_results"
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 	"github.com/system-inc/cohere/internal/go_language"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/release/changelog"
@@ -42,6 +43,7 @@ func SourceInputs(root string) (Inputs, error) {
 		GeneratedSets: library_sets.Libraries,
 		Rankings:      library_sets.Rankings,
 		RankedRules:   ranked,
+		RetiredRules:  settings.RetiredTypeScriptRules(),
 		GoRules:       rules.All(),
 		GoFixingRules: go_language.FixingRules(),
 	}
@@ -51,6 +53,12 @@ func SourceInputs(root string) (Inputs, error) {
 	); readError != nil {
 		return inputs, readError
 	}
+	// A record that isn't there is refused rather than started afresh, which would forget every rule that left.
+	ruleRecord, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(paths.RuleRecordPath)))
+	if readError != nil {
+		return inputs, readError
+	}
+	inputs.RuleRecord = readRuleRecord(ruleRecord)
 	if inputs.SwiftRules, readError = os.ReadFile(
 		filepath.Join(root, "swift_language", "Rules.json"),
 	); readError != nil {

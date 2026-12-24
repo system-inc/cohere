@@ -3,7 +3,7 @@
 // reads: a test binary that linked those would change with every rule, and rerun every test it holds (#409q5yq).
 package paths
 
-// The files Build produces under Directory. RuleNamesPath is the one it writes elsewhere.
+// The files Build produces under Directory. RuleNamesPath and RuleRecordPath are the ones it writes elsewhere.
 const (
 	Directory                = "documentation/generated"
 	RulesPath                = Directory + "/rules.json"
@@ -21,10 +21,15 @@ const (
 // named documentation, which the go command ignores, and so nothing is decoded at run time (#zyq63kk).
 const RuleNamesPath = "internal/rule_names/rule_names.generated.go"
 
+// RuleRecordPath is the record Build writes beside them: every name a TypeScript rule has had, one a line. Build only
+// adds to it, so a rule that left without a line in internal/settings/retired_rules.go is still seen after every
+// generator has run (#v65wj0y).
+const RuleRecordPath = "internal/rule_names/every_typescript_rule.txt"
+
 // Owned is what the documentation generator owns of what Build writes: Directory whole, since every file under it is
 // one Build makes, and every file Build makes elsewhere by name. documentation_data's tests hold it to Build's output
 // in both directions, and steward's generator owns exactly this. It is a new slice on every call, so no caller can
 // change another's.
 func Owned() []string {
-	return []string{Directory, RuleNamesPath}
+	return []string{Directory, RuleNamesPath, RuleRecordPath}
 }

@@ -1,5 +1,7 @@
 // Command generate writes the website's data (internal/documentation_data) into the module's documentation/generated/
-// directory, and every language's rule names into internal/rule_names. Run it from the module root:
+// directory, and into internal/rule_names every language's rule names and the record of every name a TypeScript rule
+// has had. A write exits 1, its files written, while the record holds a rule that is gone and not listed as retired.
+// Run it from the module root:
 //
 //	go run ./internal/documentation_data/tools/generate                   write the files, examples read back
 //	go run ./internal/documentation_data/tools/generate -capture          write the files, examples recaptured
@@ -23,6 +25,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +36,6 @@ import (
 	"github.com/system-inc/cohere/internal/documentation_data"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
-	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
@@ -64,6 +66,10 @@ var moduleSources = sources{root: ".", help: binaryHelp, capture: captureLintTes
 // errorStale is a check that found stale files, which it has already named: exit 1 with nothing more to say.
 var errorStale = errors.New("stale")
 
+// errorUnlisted is a write whose record holds a rule that is gone and not listed as retired. The write has named it:
+// exit 1 with nothing more to say.
+var errorUnlisted = errors.New("unlisted")
+
 func main() {
 	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
 	carried_sets.Install()
@@ -85,7 +91,7 @@ func main() {
 	flag.Parse()
 
 	if runError := run(*check, *checkRendering, *recapture); runError != nil {
-		if !errors.Is(runError, errorStale) {
+		if !errors.Is(runError, errorStale) && !errors.Is(runError, errorUnlisted) {
 			// Ignored: the exit code below says the run failed even when standard error cannot.
 			fmt.Fprintln(os.Stderr, runError)
 		}
@@ -134,19 +140,21 @@ func run(check bool, checkRendering bool, recapture bool) error {
 		return nil
 	}
 
-	inputs, gatherError := gather(moduleSources, scratch, recapture)
+	return writeFiles(moduleSources, scratch, recapture, os.Stdout)
+}
+
+// writeFiles writes every file under source.root that differs from what Build produces, removes every example Build no
+// longer produces, and says each to output. It returns errorUnlisted, everything written, when the record holds a rule
+// that is gone and not listed as retired, so a script that runs it stops there. The record keeps the name, so the next
+// run says so too.
+func writeFiles(source sources, scratch string, recapture bool, output io.Writer) error {
+	inputs, gatherError := gather(source, scratch, recapture)
 	if gatherError != nil {
 		return gatherError
 	}
 	files, buildError := documentation_data.Build(inputs)
 	if buildError != nil {
 		return buildError
-	}
-	for _, name := range documentation_data.UnlistedRetirements(rule_names.RuleNames(), inputs) {
-		if _, printError := fmt.Printf("%s is gone: if a release had it, list it in "+
-			"internal/settings/retired_rules.go, or a project that names it is refused\n", name); printError != nil {
-			return fmt.Errorf("saying %s is gone: %w", name, printError)
-		}
 	}
 
 	paths := make([]string, 0, len(files))
@@ -155,37 +163,48 @@ func run(check bool, checkRendering bool, recapture bool) error {
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
+		destination := filepath.Join(source.root, filepath.FromSlash(path))
 		// Ignored: a file missing or unreadable is written afresh, and a write that fails returns its error below.
-		existing, _ := os.ReadFile(path)
+		existing, _ := os.ReadFile(destination)
 		if bytes.Equal(existing, files[path]) {
 			continue
 		}
-		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+		if createDirectoryError := os.MkdirAll(filepath.Dir(destination), 0o755); createDirectoryError != nil {
 			return createDirectoryError
 		}
-		if writeError := os.WriteFile(path, files[path], 0o644); writeError != nil {
+		if writeError := os.WriteFile(destination, files[path], 0o644); writeError != nil {
 			return writeError
 		}
-		if _, printError := fmt.Printf("wrote %s\n", path); printError != nil {
+		if _, printError := fmt.Fprintf(output, "wrote %s\n", path); printError != nil {
 			return fmt.Errorf("saying %s was written: %w", path, printError)
 		}
 	}
-	orphans, orphanedExamplesError := documentation_data.OrphanedExamples(".", files)
+	orphans, orphanedExamplesError := documentation_data.OrphanedExamples(source.root, files)
 	if orphanedExamplesError != nil {
 		return orphanedExamplesError
 	}
 	for _, path := range orphans {
-		if removeError := os.Remove(path); removeError != nil {
+		if removeError := os.Remove(filepath.Join(source.root, filepath.FromSlash(path))); removeError != nil {
 			return removeError
 		}
-		if _, printError := fmt.Printf("removed %s\n", path); printError != nil {
+		if _, printError := fmt.Fprintf(output, "removed %s\n", path); printError != nil {
 			return fmt.Errorf("saying %s was removed: %w", path, printError)
 		}
 	}
 	if !recapture {
-		if _, printError := fmt.Println(notRecaptured); printError != nil {
+		if _, printError := fmt.Fprintln(output, notRecaptured); printError != nil {
 			return fmt.Errorf("saying the examples were not recaptured: %w", printError)
 		}
+	}
+	unlisted := documentation_data.UnlistedRetirements(inputs)
+	for _, name := range unlisted {
+		said := documentation_data.UnlistedRetirementMessage(name)
+		if _, printError := fmt.Fprintln(output, said); printError != nil {
+			return fmt.Errorf("saying %s is gone: %w", name, printError)
+		}
+	}
+	if len(unlisted) > 0 {
+		return errorUnlisted
 	}
 	return nil
 }

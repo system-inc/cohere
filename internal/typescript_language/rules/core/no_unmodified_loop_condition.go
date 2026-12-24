@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -62,6 +63,14 @@ var messageUnmodifiedLoopCondition = rule.Message{
 // The second differs only in that `foo` is shadowed by a parameter, so the write is to a different
 // binding entirely and never reaches the loop's variable.
 //
+// cohere is quieter than ESLint in one thing here: a function kept in a `const` counts as a declaration does. See
+// unmodifiedLoopNamesConstantAround.
+//
+// # An object that changes in place, where cohere is quieter than ESLint
+//
+// `while (day < departure) { day.setUTCDate(day.getUTCDate() + 1); }` never assigns `day`, and it ends: `<` compares
+// what the object holds, and its own method changes that. See changesInPlace for which changes count.
+//
 // # The initializer is not a modification, except for `var`
 //
 // `isWriteReference` declines a reference marked as an initializer unless the binding is a `var`.
@@ -98,8 +107,12 @@ var NoUnmodifiedLoopCondition = rule.Rule[rule.NoOptions]{
 	// ++foo; }` and the same source without the parameter differ only in what `foo` binds to, and
 	// upstream answers them differently.
 	NeedsTypeChecker: true,
-	// Reads only this file's declarations (rule.DeclarationsIn), so its findings key on imports' shapes.
+	// Reads only this file's declarations (rule.DeclarationsIn) and the types of what a loop holds, so its findings key
+	// on imports' shapes.
 	TypeReach: rule.TypeReachShapes,
+
+	// Whether a function a loop hands its object to is the default library's (changesInPlace).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The judgment is the whole file's, made once, at the first loop that has a condition. A file
@@ -110,7 +123,7 @@ var NoUnmodifiedLoopCondition = rule.Rule[rule.NoOptions]{
 				return
 			}
 			judged = true
-			reportUnmodifiedLoopConditions(ruleContext)
+			reportUnmodifiedLoopConditions(ruleContext, ruleContext.Program)
 		}
 		return rule.Listeners{
 			ast.KindWhileStatement: judge,
@@ -125,6 +138,9 @@ type unmodifiedLoopCondition struct {
 	// identifier is the reference itself, and where the finding points.
 	identifier *ast.Node
 
+	// declaration is what the reference resolves to, the key of its binding's other references.
+	declaration *ast.Node
+
 	// loop is the loop statement whose test holds this reference.
 	loop *ast.Node
 
@@ -137,12 +153,13 @@ type unmodifiedLoopCondition struct {
 }
 
 // reportUnmodifiedLoopConditions judges every variable in the file.
-func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
+func reportUnmodifiedLoopConditions(ruleContext rule.Context, program rule.Program) {
 	// Same index the loop-function rule builds: every identifier grouped by the declaration it
 	// resolves to. Upstream reads the equivalent off eslint-scope, walking every scope and every
 	// variable in it; iterating the index's keys reaches the same set of bindings, since a binding
 	// with no reference anywhere has nothing in a loop condition either.
 	referencesByDeclaration := functionInLoopReferenceIndex(ruleContext)
+	changes := newChangesInPlace(ruleContext, program, referencesByDeclaration)
 
 	// Declarations in a stable order, because map iteration is randomised and findings are sorted
 	// by position at the end regardless. Sorting here as well keeps a group's members in source
@@ -165,6 +182,7 @@ func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
 		conditions := []*unmodifiedLoopCondition{}
 		for _, identifier := range references {
 			if condition := unmodifiedLoopConditionFor(ruleContext, identifier); condition != nil {
+				condition.declaration = declaration
 				conditions = append(conditions, condition)
 			}
 		}
@@ -205,7 +223,7 @@ func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
 
 		// A condition in a group waits for every member of that group; the rest report now.
 		for _, condition := range conditions {
-			if !condition.modified && condition.group == nil {
+			if !condition.modified && condition.group == nil && !changes.reach(condition) {
 				reported = append(reported, condition.identifier)
 			}
 		}
@@ -221,7 +239,7 @@ func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
 				break
 			}
 		}
-		if !allUnmodified {
+		if !allUnmodified || slices.ContainsFunc(members, changes.reach) {
 			continue
 		}
 		for _, member := range members {
@@ -483,7 +501,8 @@ func unmodifiedLoopIsInLoop(loop *ast.Node, identifier *ast.Node) bool {
 //
 // Directly, when the write itself is in the loop. Indirectly, when the write is inside a named
 // function declaration whose name is referenced from inside the loop, which is upstream's
-// `hasModifierInLoop` reaching through a call.
+// `hasModifierInLoop` reaching through a call. A function kept in a `const` counts as a declaration does
+// (unmodifiedLoopNamesConstantAround).
 func unmodifiedLoopHasModifierInLoop(
 	ruleContext rule.Context,
 	condition *unmodifiedLoopCondition,
@@ -500,10 +519,13 @@ func unmodifiedLoopHasModifierInLoop(
 		return true
 	}
 
-	// Only a function declaration, and only a named one. Upstream's
-	// `getEncloseFunctionDeclaration` climbs to the first FunctionDeclaration and returns null when
-	// it has no id, and it does not consider a function expression or an arrow at all: those have
-	// no name to look up in the enclosing scope.
+	// Deliberately quieter than upstream as well.
+	if unmodifiedLoopNamesConstantAround(condition.loop, modifier, referencesByDeclaration) {
+		return true
+	}
+
+	// Upstream's `getEncloseFunctionDeclaration` climbs to the first FunctionDeclaration and returns
+	// null when it has no id, and it does not consider a function expression or an arrow at all.
 	function := unmodifiedLoopEnclosingFunctionDeclaration(modifier)
 	if function == nil {
 		return false
@@ -513,10 +535,41 @@ func unmodifiedLoopHasModifierInLoop(
 		return false
 	}
 
-	// Every reference to that function's own name, asking whether any of them is in the loop. This
-	// is upstream looking the name up in the scope above the write and reading its references.
-	for _, occurrence := range referencesByDeclaration[function] {
-		if unmodifiedLoopIsInLoop(condition.loop, occurrence) {
+	// Upstream looks the name up in the scope above the write and reads its references.
+	return unmodifiedLoopNamesAny(condition.loop, referencesByDeclaration[function])
+}
+
+// unmodifiedLoopNamesAny reports whether any of the occurrences of a name is in the loop.
+func unmodifiedLoopNamesAny(loop *ast.Node, occurrences []*ast.Node) bool {
+	return slices.ContainsFunc(occurrences, func(occurrence *ast.Node) bool {
+		return unmodifiedLoopIsInLoop(loop, occurrence)
+	})
+}
+
+// unmodifiedLoopNamesConstantAround reports whether a write is inside a function kept in a `const` that the loop names.
+//
+//	const next = () => { page += 1; };
+//	while (page < last) { next(); }
+//
+// Upstream reports this, and the same loop is clean there when `next` is a function declaration. A `const` holds the
+// same function for good, so it's judged as a declaration is: any mention of its name in the loop counts, a call or
+// not, and one more function in between is too far. A `let`, a field or a parameter can hold another function by the
+// time the loop runs, so those stay reported.
+//
+// The climb ends at the first function declaration, as upstream's does. A constant that the loop doesn't name is passed
+// by, since the function around it may be the one that the loop calls.
+func unmodifiedLoopNamesConstantAround(
+	loop *ast.Node,
+	modifier *ast.Node,
+	referencesByDeclaration map[*ast.Node][]*ast.Node,
+) bool {
+	for current := modifier; current != nil && !ast.IsFunctionDeclaration(current); current = current.Parent {
+		if !ast.IsFunctionExpressionOrArrowFunction(current) {
+			continue
+		}
+		holder := pastErasedWrappers(current).Parent
+		if ast.IsVariableDeclaration(holder) && ast.IsVarConst(holder) &&
+			unmodifiedLoopNamesAny(loop, referencesByDeclaration[holder]) {
 			return true
 		}
 	}

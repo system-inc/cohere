@@ -20,7 +20,9 @@ type retirement struct {
 const networkServiceGraphQlWhy = "it judged GraphQL calls through Structure's NetworkService, which no longer has them"
 
 // retiredRules is every TypeScript rule a release of cohere since 0.2.1000 had and this one doesn't. A rule that leaves
-// the registry goes here in the same change, which the documentation's generator says when it drops the name.
+// the registry, or is renamed, goes here in the same change. internal/rule_names/every_typescript_rule.txt keeps its
+// name, and a test and the documentation's generator both fail until it is here, or until its line there is deleted by
+// hand, which is right only for a rule no release ever had.
 //
 // A project named the rule when it was there and did nothing wrong, so its settings load without it and the run says
 // so (RetiredRule). A name that was never a rule is a typo, which is still refused (refuseKeysReachingNoRule).
