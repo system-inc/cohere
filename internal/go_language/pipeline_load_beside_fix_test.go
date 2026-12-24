@@ -257,7 +257,9 @@ func TestOnlyACheckLoadsBesideGofmt(test *testing.T) {
 // stopped (check.ErrorAbandoned), not finished. A pass told to stop only when the load returns waits for the late
 // package to be final, runs its rules to their end and returns finished, and one that started its rules on the late
 // package ran them to their end: about 22 minutes under `-race` at 200,000 statements. Which of the load and the pass
-// returns first is the scheduler's, so the hold waits on the pass's return, never on the order.
+// returns first is the scheduler's, so the hold waits on the pass's return, never on the order. A run that starts no
+// pass beside its load has none to return, so the hold asks for one first: the test then fails saying so, rather than
+// waiting out go test's timeout.
 func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, filepath.Join("testdata", "overlap-test-function"))
@@ -267,8 +269,13 @@ func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 	watch := &preludeWatch{}
 	var pipeline *pipeline
 	var passError error
+	startedNoPass := false
 	watch.onStep = func(step preludeStep) {
 		if step != preludeLoadReturned {
+			return
+		}
+		if pipeline.speculation == nil {
+			startedNoPass = true
 			return
 		}
 		// The pass is never abandoned before this returns, and everything else it may wait for is final once the load
@@ -278,6 +285,10 @@ func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 	}
 	pipeline = watchedPipelineAt(test, root, []string{"--no-fix"}, watch, io.Discard)
 	pipeline.run()
+	if startedNoPass {
+		test.Fatalf("the load returned and the run had started no lint pass beside it, so nothing here shows when one "+
+			"stops: the run told %v", watch.toldSteps())
+	}
 	if !errors.Is(passError, check.ErrorAbandoned) {
 		test.Errorf("the lint pass beside the load returned %v before the run abandoned it, want it stopped on the "+
 			"load's diagnosis (%v)", passError, check.ErrorAbandoned)

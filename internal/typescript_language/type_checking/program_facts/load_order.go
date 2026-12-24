@@ -62,6 +62,7 @@ func (order *LoadOrder) NewFileSet() FileSet {
 // Place is where the program loaded the file at path, one of its own, as FileSet.Add takes it. A path the program
 // doesn't list would read as the first file's place, and no file FileResolutions answers has one: where the compiler
 // folds two copies of a package into one, it answers the copy it kept for both paths, by that copy's own path.
+// TestEveryFileAnImportReachesIsOneItsProgramLists holds the compiler and FileResolutions to that.
 func (order *LoadOrder) Place(path tspath.PathKey) int { return order.places[path] }
 
 // Of hashes how the files of set, and the shared files with them, stand to each other in the program.

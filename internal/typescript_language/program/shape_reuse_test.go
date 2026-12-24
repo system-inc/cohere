@@ -12,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/adamic"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/core"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/next"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
@@ -673,6 +674,156 @@ func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
 				test.Fatalf("after the flip, cached %v (suppressed %d) and cold %v (suppressed %d), want %d",
 					diagnosticKeys(flipped.Diagnostics), flipped.Coverage.Suppressed,
 					diagnosticKeys(cold.Diagnostics), cold.Coverage.Suppressed, tc.plain)
+			}
+		})
+	}
+}
+
+// commentReplayWrite writes the entry a row's getAccount reads. store.ts declares it, and that row's lib.ts does too.
+const commentReplayWrite = "export declare function updateAccount(key: string, account: { count: number }): void;\n"
+
+// commentReplayRow is a rule that judges a file by what lib.ts declares.
+type commentReplayRow struct {
+	subject rule.Entry
+	// names is what an importer takes from lib.ts for source to use. With lib there source has one finding, and with
+	// edited, which changes what source reads there, none.
+	names, lib, edited, source string
+}
+
+// commentReplayRows is a row for each of seven rules that read what other files declare, each with its own lib.ts.
+func commentReplayRows(test *testing.T) []commentReplayRow {
+	test.Helper()
+	const animals = "export interface Animal { readonly name: string }\n" +
+		"export interface Dog extends Animal { readonly bark: () => string }\n"
+	const first = "export interface Both { a?: number; b?: number }\nexport declare const first: { a: number };\n"
+	const schema = "import type { SchemaInterface } from \"@nexus/source/schema/SchemaInterface\";\n"
+	const readAccount = "export declare function getAccount(key: string): { readonly count: number };\n" +
+		"export declare function readRemote(): Promise<number>;\n"
+	return []commentReplayRow{
+		{
+			subject: rule_testing.EntryOf(test, adamic.InvariantMutable),
+			lib:     animals + "export declare const dogs: Dog[];\n",
+			edited:  animals + "export declare const dogs: Animal[];\n",
+			source:  "export const animals: Animal[] = dogs;\n",
+			names:   "type Animal, dogs",
+		},
+		{
+			// The spread of later is accepted once its type declares the key first writes before it, since Both's keys
+			// may be undefined.
+			subject: rule_testing.EntryOf(test, adamic.SingleSpread),
+			lib:     first + "export declare const later: { b: number };\n",
+			edited:  first + "export declare const later: { a: number; b: number };\n",
+			source:  "export const both: Both = { ...first, ...later };\n",
+			names:   "type Both, first, later",
+		},
+		{
+			subject: rule_testing.EntryOf(test, adamic.NoValueClassKey),
+			lib:     "export declare class Moment { readonly at: number; equals(other: Moment): boolean }\n",
+			edited:  "export declare class Moment { readonly at: number; equals(other: string): boolean }\n",
+			source:  "export const seen = new Map<Moment, number>();\n",
+			names:   "type Moment",
+		},
+		{
+			subject: rule_testing.EntryOf(test, nexus.ConsistencyRequireBooleanName),
+			lib:     "export declare const flag: boolean;\n",
+			edited:  "export declare const flag: string;\n",
+			source:  "export const page = { open: flag };\n",
+			names:   "flag",
+		},
+		{
+			subject: rule_testing.EntryOf(test, nexus.ConsistencyRequireSchemaName),
+			lib:     schema + "export declare function makeAccount(): SchemaInterface<string>;\n",
+			edited:  schema + "export declare function makeAccount(): string;\n",
+			source:  "export const account = makeAccount();\n",
+			names:   "makeAccount",
+		},
+		{
+			subject: rule_testing.EntryOf(test, nexus.CorrectnessNoDate),
+			lib:     "export declare const box: { readonly at: Date };\n",
+			edited:  "export declare const box: { readonly at: string };\n",
+			source:  "export const day = box.at;\n",
+			names:   "box",
+		},
+		{
+			// It asks which file declares the two calls, not their types, so the edit moves one of them to store.ts.
+			subject: rule_testing.EntryOf(test, nexus.ConcurrencyNoLostUpdate),
+			lib:     readAccount + commentReplayWrite,
+			edited:  readAccount + "export { updateAccount } from \"./store\";\n",
+			names:   "getAccount, readRemote, updateAccount",
+			source: "export async function refresh(key: string): Promise<void> {\n" +
+				"  const account = getAccount(key);\n" +
+				"  const more = await readRemote();\n" +
+				"  updateAccount(key, { count: account.count + more });\n}\n",
+		},
+	}
+}
+
+// A plain comment in lib.ts runs a rule again on none of the files that import it, whether straight, as direct.ts does,
+// or through middle.ts, as through.ts does. An edit to what the rule reads there runs it again on both. Each rule has a
+// finding on each importer until that edit, so no row passes by judging nothing. A rule put back on contents turns its
+// own row red.
+func TestAPlainCommentRunsNoneOfTheseRulesOnAnImporter(test *testing.T) {
+	test.Parallel()
+	importers := []string{"direct.ts", "through.ts"}
+	for _, row := range commentReplayRows(test) {
+		test.Run(row.subject.Name, func(test *testing.T) {
+			test.Parallel()
+			root := writeProject(test, map[string]string{
+				"tsconfig.json": adapterShapeConfiguration,
+				"libraries/nexus/source/schema/SchemaInterface.ts": "export interface SchemaInterface<Output> { " +
+					"readonly decode: (value: unknown) => Output }\n",
+				"libraries/nexus/source/time/Instant.ts": "export type InstantType = bigint;\n" +
+					"export declare const Instant: { readonly fromDate: (date: Date) => InstantType };\n",
+				"store.ts":   commentReplayWrite,
+				"lib.ts":     row.lib,
+				"middle.ts":  "export * from \"./lib\";\n",
+				"direct.ts":  "import { " + row.names + " } from \"./lib\";\n" + row.source,
+				"through.ts": "import { " + row.names + " } from \"./middle\";\n" + row.source,
+			})
+			counter := &countingRule{ran: map[string]int{}}
+			rules := []rule.Entry{counter.wrap(row.subject)}
+			_, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
+			for _, step := range []struct {
+				name, lib string
+				// runs is how often the rule runs again on each importer, and findings how many it has there after.
+				runs, findings int
+			}{
+				{"a plain comment", "// a note\n" + row.lib + "/* another */\n", 0, 1},
+				{"an edit the rule reads", row.edited, 1, 0},
+			} {
+				if writeError := os.WriteFile(
+					filepath.Join(root, "lib.ts"), []byte(step.lib), 0o644,
+				); writeError != nil {
+					test.Fatal(writeError)
+				}
+				counter.ran = map[string]int{}
+				var warm program.Result
+				warm, recorded, shapes = shapeWalk(test, root, rules, recorded, shapes)
+				ran := counter.snapshot()
+				cold := diagnosticKeys(plainWalk(test, root, rules).Diagnostics)
+				if ran["lib.ts"] != 1 {
+					test.Errorf("after %s, the rule ran %d times on lib.ts itself, want 1", step.name, ran["lib.ts"])
+				}
+				if !reflect.DeepEqual(diagnosticKeys(warm.Diagnostics), cold) {
+					test.Errorf("after %s, the findings differ from an uncached walk's:\n cached %v\n truth  %v",
+						step.name, diagnosticKeys(warm.Diagnostics), cold)
+				}
+				for _, importer := range importers {
+					if ran[importer] != step.runs {
+						test.Errorf("after %s, the rule ran %d times on %s, want %d",
+							step.name, ran[importer], importer, step.runs)
+					}
+					found := 0
+					for _, key := range cold {
+						if strings.HasPrefix(key, importer+"|"+row.subject.Name+"|") {
+							found++
+						}
+					}
+					if found != step.findings {
+						test.Errorf("after %s, %d findings on %s, want %d: %v",
+							step.name, found, importer, step.findings, cold)
+					}
+				}
 			}
 		})
 	}

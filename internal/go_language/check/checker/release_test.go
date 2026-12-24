@@ -14,6 +14,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/collected_memory"
 )
 
 // heavyResult stands in for a large intermediate Result such as the intermediate representation of a package.
@@ -44,12 +45,13 @@ func heavyAnalyzer(name string) *analysis.Analyzer {
 	}
 }
 
-// collected runs the collector and reports whether the heavy Result of the analyzer named name is gone.
+// collected reports whether the heavy Result of the analyzer named name is let go.
 func collected(name string) bool {
-	runtime.GC()
-	heavyResults.mutex.Lock()
-	defer heavyResults.mutex.Unlock()
-	return heavyResults.pointers[name].Value() == nil
+	return collected_memory.IsLetGo(func() bool {
+		heavyResults.mutex.Lock()
+		defer heavyResults.mutex.Unlock()
+		return heavyResults.pointers[name].Value() == nil
+	})
 }
 
 // requiredHeavy is required by readerAnalyzer and is no root, so its Result is an intermediate one.
@@ -199,8 +201,9 @@ func TestADependencysSyntaxIsReleasedOnceItsLastActionFinishesAndAGivenPackagesI
 		test.Errorf("want lower's syntax and type information let go, got %d files and %v", len(lower.Syntax),
 			lower.TypesInfo)
 	}
-	runtime.GC()
-	if lowerFile.Value() != nil || lowerTypeInformation.Value() != nil {
+	if !collected_memory.IsLetGo(func() bool {
+		return lowerFile.Value() == nil && lowerTypeInformation.Value() == nil
+	}) {
 		test.Errorf("want lower's syntax tree and type information collected while the graph is alive, and the " +
 			"graph still holds them")
 	}

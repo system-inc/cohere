@@ -576,6 +576,14 @@ var raceGated = []raceEntry{
 	{directory: "internal/go_language/suppression", reason: "TestBuildConcurrently builds suppression tables from " +
 		"several goroutines"},
 	{
+		directory: "internal/typescript_language/rules/nexus",
+		reason: "TestProgramCachesAskedAtOnceAnswerAsTheyDoAlone asks five caches the rules keep of a whole " +
+			"program, which a walk's workers share, from sixteen goroutines each (program_caches_at_once_test.go, " +
+			"#c1krx1y). Its -race run is the whole package, about 17 s on a house Mac: the package keeps six more " +
+			"caches so, and its other tests, running beside each other, raced in each of the six with its lock " +
+			"taken out, in every run of three (J-m8z8d6b)",
+	},
+	{
 		directory: "internal/typescript_language/rules/typescript",
 		reason: "TestNoDupeClassMembersAndACheckerReadTheClassAtOnce runs " +
 			"the rule beside a checker's read of the class it lints (no_dupe_class_members_concurrency_test.go, " +

@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/compiler"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
+	"github.com/system-inc/cohere/internal/testing/collected_memory"
 )
 
 // What one program's design system read survives another program asking for its own. "Not loaded" has to
@@ -96,10 +97,7 @@ func TestDesignSystemReadsDoNotHoldTheirProgram(test *testing.T) {
 		recordDesignSystemFileSystem(program, NewRecordingFileSystem(osvfs.FS()))
 		return program
 	}())
-	for attempt := 0; attempt < 5 && gone.Value() != nil; attempt++ {
-		runtime.GC()
-	}
-	if gone.Value() != nil {
+	if !collected_memory.IsLetGo(func() bool { return gone.Value() == nil }) {
 		test.Fatal("a program held only by its design system entry was not collected")
 	}
 	kept := &compiler.Program{}

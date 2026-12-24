@@ -54,7 +54,8 @@ import (
 //     vet, the module sums: go list of every package the workspace builds and their tests, which has go verify each
 //     module it extracts and write any sum the tree lacks, refused naming each line it wrote (preflightOnlySums). #491
 //     passed every test and went red after 40 minutes, since the job's build wrote four lines into go.work.sum and its
-//     tree guard refused a tree that moved during the run. Then the job's documentation check (checkDocumentation)
+//     tree guard refused a tree that moved during the run. A root go.mod that loads only through go.work is refused
+//     beside them (rootModuleRefused). Then the job's documentation check (checkDocumentation)
 //     runs there, or replays a pass the preflight recorded of the same inputs, keyed as the job keys it
 //     (documentationKeyAt, preflightOnlyDocumentation). Reorg C's merge spent 40 minutes on Shackler to learn its
 //     rules.json was stale.
@@ -775,8 +776,9 @@ var preflightOnlyGapModule = regexp.MustCompile(`(?m)^go: downloading (\S+) (\S+
 // a package that doesn't load still lists the rest, which has go verify each module zip it extracts and write any sum
 // the files lack; and then the files are read again. One that changed or appeared is refused, naming each line go
 // wrote. A listing that fails on a module this machine's cache lacks can't say, and returns that as unchecked; one
-// that fails any other way is go vet's to say, which fails it in the same words. It returns what it says on the
-// type-check's line, what it couldn't check, and the refusal.
+// that fails any other way is go vet's to say, which fails it in the same words. A root go.mod that go can't load with
+// the workspace off is refused too (rootModuleRefused). It returns what it says on the type-check's line, what it
+// couldn't check, and the refusal.
 func preflightOnlySums(bounded context.Context, repository string, merged preflightOnlyMerged, tree string,
 	environment []string,
 ) (string, string, string, error) {
@@ -853,6 +855,14 @@ func preflightOnlySums(bounded context.Context, repository string, merged prefli
 			"named and `go work sync`, or the lines themselves, under the `go.work` area for go.work.sum",
 			strings.Join(written, "\n  ")), nil
 	}
+	alone := ""
+	if owned.FromWorkspace {
+		unchecked, refusal, listError := rootModuleRefused(bounded, tree, environment)
+		if listError != nil || refusal != "" {
+			return "", "", refusal, listError
+		}
+		alone = unchecked
+	}
 	said := listed.String() + loadingErrors.String()
 	if preflightOnlyCacheGap.MatchString(said) {
 		lacked := []string{}
@@ -872,14 +882,17 @@ func preflightOnlySums(bounded context.Context, repository string, merged prefli
 		if len(lacked) == 0 {
 			lacked = append(lacked, "a module go named no path of")
 		}
-		return "its module sums unchecked", "the module sums (this machine's module cache lacks " +
-			strings.Join(lacked, ", ") + ")", "", nil
+		unchecked := "the module sums (this machine's module cache lacks " + strings.Join(lacked, ", ") + ")"
+		if alone != "" {
+			unchecked += " and " + alone
+		}
+		return "its module sums unchecked", unchecked, "", nil
 	}
 	if loadingError != nil {
 		return fmt.Sprintf("its module sums held as far as go list loaded in %s, which go vet says the rest of",
-			integrateJobSeconds(time.Since(started))), "", "", nil
+			integrateJobSeconds(time.Since(started))), alone, "", nil
 	}
-	return "its module sums held in " + integrateJobSeconds(time.Since(started)), "", "", nil
+	return "its module sums held in " + integrateJobSeconds(time.Since(started)), alone, "", nil
 }
 
 // preflightOnlyReadSums reads each of sumFiles, relative to tree, into what it returns by its name, leaving out a file
