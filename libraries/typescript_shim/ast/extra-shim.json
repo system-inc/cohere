@@ -1,0 +1,19 @@
+{
+    "ExtraFields": {
+        "DiagnosticsCollection": ["count", "fileDiagnostics", "nonFileDiagnostics"]
+    },
+    "TypeSubstitutions": {
+        "ast.diagnosticLocationKey": "diagnosticLocationKeyStandIn"
+    },
+    "ExtraDeclarations": [
+        "// diagnosticLocationKeyStandIn stands in for ast.diagnosticLocationKey, whose name is unexported, field for field.",
+        "// Its text range is written as the two positions it holds, and its path as the string it is. The mirror holds the",
+        "// key in a map's type alone, and a map is one word whatever its key.",
+        "type diagnosticLocationKeyStandIn struct {",
+        "\tpath  string",
+        "\tstart int32",
+        "\tend   int32",
+        "\tcode  int32",
+        "}"
+    ]
+}
