@@ -25,6 +25,10 @@ const submitOnMacFlag = "--on-mac"
 // that hangs is named by go rather than stopped with the job.
 const submitMacTestsMost = "12m"
 
+// submitMacFull is what a program says of a disk with no room left. A Mac's jobs share a volume, and a full one fails
+// whatever writes next.
+const submitMacFull = "no space left on device"
+
 // submitOnMac tests the packages arguments names after the merge, and returns 0 when all pass, 1 when one fails and
 // submitBoxNoVerdict when the tree isn't that merge. Loom lays a Mac's tree with no git of its own and names its commit
 // in integrateJobCommitVariable, so that is what is asked.
@@ -45,6 +49,9 @@ func submitOnMac(arguments []string) int {
 	var said strings.Builder
 	code, note, skips := submitMacEnd(testing, &said)
 	fmt.Fprint(streams.Output, said.String())
+	if code != 0 && strings.Contains(said.String(), submitMacFull) {
+		return submitBoxRefused("the Mac's disk filled while the tests ran, so what failed says nothing of the change")
+	}
 	verdict := "passed, "
 	if code != 0 {
 		verdict = "failed, in its words above, "
@@ -64,11 +71,12 @@ func submitOnMac(arguments []string) int {
 // holds behind its tag.
 //
 // They run under -short. What that leaves out takes minutes to build, cohere-swift and the binaries of other platforms,
-// and each such test says so as it skips, which is said with the verdict. The integrate job runs them.
+// and each such test says so as it skips, which is said with the verdict. The integrate job runs them. One go test runs
+// at a time: the plain and the tagged tests of internal/driver together filled a Mac's volume.
 func startSubmitMacTests(tree string, packages []string, environment []string,
 	rows []tagged_tests.Row,
 ) *submitBoxTests {
-	testing := &submitBoxTests{tree: tree, started: time.Now(), environment: environment,
+	testing := &submitBoxTests{tree: tree, started: time.Now(), environment: environment, inTurn: true,
 		common: []string{"-short", "-timeout", submitMacTestsMost},
 		rows: slices.DeleteFunc(slices.Clone(rows), func(row tagged_tests.Row) bool {
 			return !slices.Contains(packages, row.Directory)

@@ -31,6 +31,8 @@ type submitBoxTests struct {
 	// environment is go test's, and common what every run of it is given.
 	environment []string
 	common      []string
+	// inTurn is whether each run waits for the one before it, where the disk is too small for all of them at once.
+	inTurn bool
 }
 
 // startSubmitBoxTests starts go test of every package of covered in tree and of each of rows, each gated tree test's
@@ -66,6 +68,9 @@ func (testing *submitBoxTests) start(patterns []string) {
 		run.command.Dir, run.command.Env = testing.tree, testing.environment
 		run.command.Stdout, run.command.Stderr = &run.output, &run.output
 		run.startError = run.command.Start()
+		if testing.inTurn && run.startError == nil {
+			run.isEnded, run.endError = true, run.command.Wait()
+		}
 	}
 	start(&submitBoxTestRun{}, patterns...)
 	for _, row := range testing.rows {

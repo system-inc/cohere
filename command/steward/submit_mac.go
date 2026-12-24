@@ -28,13 +28,14 @@ const submitMacModules = "/opt/loom-tools/gomod-cohere"
 
 // submitMacOpening is the shell a Mac's job opens with: the pinned Go and node the integrate job's tests run on, the
 // installed modules, and a Go cache of the job's own. The temporary folder is named by its real path, since macOS's is
-// reached through a link. steward is built and then run, as submitBoxOpening says why.
+// reached through a link. steward is built and then run, as submitBoxOpening says why, with the flags the tests are
+// built with (gateEnvironment), so the two share what they compile.
 const submitMacOpening = `export PATH="` + macBoxGoroot + `/bin:` + macBoxNode + `/bin:` + sharedBoxSystemPath +
 	`" GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS= GOMODCACHE=` + submitMacModules + ` ` + heldTokenVariable +
 	`=` + heldTokenValue + `; scratch="$(cd "${TMPDIR:-/tmp}" && pwd -P)/submit" && mkdir -p "$scratch" && ` +
 	`export TMPDIR="$scratch" GOCACHE="$scratch/gocache" && go version && [ -d "$GOMODCACHE" ] || { echo "` +
 	submitBoxMarker + `the Mac lacks what a proof opens with"; exit 3; }; go build -buildvcs=false ` +
-	`-o "$TMPDIR/steward" ./command/steward || exit 1; "$TMPDIR/steward" submit ` + submitOnMacFlag
+	trimpathFlag + ` -o "$TMPDIR/steward" ./command/steward || exit 1; "$TMPDIR/steward" submit ` + submitOnMacFlag
 
 // submitMacRecord is the Mac's half of a head's record: the job, the packages it was asked to test, and why there is no
 // job when there is none. A record from before a Mac was asked has none of them.

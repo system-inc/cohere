@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
@@ -195,6 +196,37 @@ func TestSubmitMacPackages(test *testing.T) {
 	}
 }
 
+// A red on a Mac whose disk filled is no verdict, since a full disk fails whatever writes next, and any other red is
+// one.
+func TestAMacWithAFullDiskJudgesNothing(test *testing.T) {
+	test.Parallel()
+	fixture := newSubmitFixture(test)
+	merge := strings.Repeat("a", 40)
+	for name, row := range map[string]struct {
+		says string
+		exit int
+	}{
+		"a full disk": {"open /tmp/x: no space left on device", submitBoxNoVerdict},
+		"a red":       {"planted: it fails", 1},
+	} {
+		directory := test.TempDir()
+		script := "#!/bin/sh\ncat <<'SAID'\n" +
+			`{"Action":"output","Package":"alpha","Test":"TestA","Output":"` + row.says + `\n"}` + "\n" +
+			`{"Action":"fail","Package":"alpha","Test":"TestA"}` + "\n" +
+			`{"Action":"fail","Package":"alpha"}` + "\nSAID\nexit 1\n"
+		if writeError := executable_testing.WriteFile(filepath.Join(directory, "go"), []byte(script),
+			0o755); writeError != nil {
+			test.Fatal(writeError)
+		}
+		ran := fixture.submit([]string{integrateJobCommitVariable + "=" + merge,
+			"PATH=" + directory + string(os.PathListSeparator) + fixture.path}, submitOnMacFlag, merge, "alpha")
+		if ran.exit != row.exit || !strings.Contains(ran.output, row.says) {
+			test.Errorf("%s: exit %d, want %d, with the tests' own words:\n%s\n%s", name, ran.exit, row.exit,
+				ran.output, ran.errors)
+		}
+	}
+}
+
 // commitTree makes tree a repository of one commit holding all of it.
 func commitTree(test *testing.T, tree string) {
 	test.Helper()
@@ -246,6 +278,11 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 		}
 		testing := startSubmitMacTests(tree, []string{"probe"}, os.Environ(),
 			[]tagged_tests.Row{{Directory: "probe", Tag: "mytag"}, {Directory: "apart", Tag: "mytag"}})
+		for _, run := range testing.runs {
+			if !run.isEnded {
+				test.Errorf("%s: a run was left going beside the next, and both write to one disk", name)
+			}
+		}
 		var said strings.Builder
 		code, note, skipped := submitMacEnd(testing, &said)
 		if code != row.code || !strings.Contains(note, row.note) || !strings.Contains(said.String(), row.said) {

@@ -20,6 +20,9 @@ type submitBoxTestRun struct {
 	command    *exec.Cmd
 	output     bytes.Buffer
 	startError error
+	// isEnded is whether the run was waited for as it started, and endError how it ended then.
+	isEnded  bool
+	endError error
 }
 
 // end waits for the run and returns its verdict and whether it passed.
@@ -27,7 +30,9 @@ type submitBoxTestRun struct {
 // Mutates: said what failed in the run and each test that skipped itself is written to it
 func (run *submitBoxTestRun) end(said *strings.Builder) (boxVerdict, bool) {
 	runError := run.startError
-	if runError == nil {
+	if run.isEnded {
+		runError = run.endError
+	} else if runError == nil {
 		runError = run.command.Wait()
 	}
 	verdict := readTestJson(run.output.Bytes())
