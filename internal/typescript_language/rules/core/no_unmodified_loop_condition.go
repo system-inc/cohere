@@ -63,6 +63,9 @@ var messageUnmodifiedLoopCondition = rule.Message{
 // The second differs only in that `foo` is shadowed by a parameter, so the write is to a different
 // binding entirely and never reaches the loop's variable.
 //
+// cohere is quieter than ESLint in one thing here: a function kept in a `const` counts as a declaration does. See
+// unmodifiedLoopNamesConstantAround.
+//
 // # An object that changes in place, where cohere is quieter than ESLint
 //
 // `while (day < departure) { day.setUTCDate(day.getUTCDate() + 1); }` never assigns `day`, and it ends: `<` compares
@@ -498,7 +501,8 @@ func unmodifiedLoopIsInLoop(loop *ast.Node, identifier *ast.Node) bool {
 //
 // Directly, when the write itself is in the loop. Indirectly, when the write is inside a named
 // function declaration whose name is referenced from inside the loop, which is upstream's
-// `hasModifierInLoop` reaching through a call.
+// `hasModifierInLoop` reaching through a call. A function kept in a `const` counts as a declaration does
+// (unmodifiedLoopNamesConstantAround).
 func unmodifiedLoopHasModifierInLoop(
 	ruleContext rule.Context,
 	condition *unmodifiedLoopCondition,
@@ -515,10 +519,13 @@ func unmodifiedLoopHasModifierInLoop(
 		return true
 	}
 
-	// Only a function declaration, and only a named one. Upstream's
-	// `getEncloseFunctionDeclaration` climbs to the first FunctionDeclaration and returns null when
-	// it has no id, and it does not consider a function expression or an arrow at all: those have
-	// no name to look up in the enclosing scope.
+	// Deliberately quieter than upstream as well.
+	if unmodifiedLoopNamesConstantAround(condition.loop, modifier, referencesByDeclaration) {
+		return true
+	}
+
+	// Upstream's `getEncloseFunctionDeclaration` climbs to the first FunctionDeclaration and returns
+	// null when it has no id, and it does not consider a function expression or an arrow at all.
 	function := unmodifiedLoopEnclosingFunctionDeclaration(modifier)
 	if function == nil {
 		return false
@@ -528,10 +535,41 @@ func unmodifiedLoopHasModifierInLoop(
 		return false
 	}
 
-	// Every reference to that function's own name, asking whether any of them is in the loop. This
-	// is upstream looking the name up in the scope above the write and reading its references.
-	for _, occurrence := range referencesByDeclaration[function] {
-		if unmodifiedLoopIsInLoop(condition.loop, occurrence) {
+	// Upstream looks the name up in the scope above the write and reads its references.
+	return unmodifiedLoopNamesAny(condition.loop, referencesByDeclaration[function])
+}
+
+// unmodifiedLoopNamesAny reports whether any of the occurrences of a name is in the loop.
+func unmodifiedLoopNamesAny(loop *ast.Node, occurrences []*ast.Node) bool {
+	return slices.ContainsFunc(occurrences, func(occurrence *ast.Node) bool {
+		return unmodifiedLoopIsInLoop(loop, occurrence)
+	})
+}
+
+// unmodifiedLoopNamesConstantAround reports whether a write is inside a function kept in a `const` that the loop names.
+//
+//	const next = () => { page += 1; };
+//	while (page < last) { next(); }
+//
+// Upstream reports this, and the same loop is clean there when `next` is a function declaration. A `const` holds the
+// same function for good, so it's judged as a declaration is: any mention of its name in the loop counts, a call or
+// not, and one more function in between is too far. A `let`, a field or a parameter can hold another function by the
+// time the loop runs, so those stay reported.
+//
+// The climb ends at the first function declaration, as upstream's does. A constant that the loop doesn't name is passed
+// by, since the function around it may be the one that the loop calls.
+func unmodifiedLoopNamesConstantAround(
+	loop *ast.Node,
+	modifier *ast.Node,
+	referencesByDeclaration map[*ast.Node][]*ast.Node,
+) bool {
+	for current := modifier; current != nil && !ast.IsFunctionDeclaration(current); current = current.Parent {
+		if !ast.IsFunctionExpressionOrArrowFunction(current) {
+			continue
+		}
+		holder := pastErasedWrappers(current).Parent
+		if ast.IsVariableDeclaration(holder) && ast.IsVarConst(holder) &&
+			unmodifiedLoopNamesAny(loop, referencesByDeclaration[holder]) {
 			return true
 		}
 	}

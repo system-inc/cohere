@@ -75,11 +75,37 @@ object another name, `const next = day;`, or hands it on inside another object, 
 
 - An imported function changes the object and its value is read, `rows.push(takeRow(day))`. That goes for a short arrow
   function too, `guests.forEach(() => advance(day))` with an imported `advance`.
-- The step is in an arrow function that the loop calls, `const nextDay = () => { day.setDate(day.getDate() + 1); };`. In a
-  `function nextDay() { ... }` it is seen.
+- A function that the loop calls gives back what a call answers, `const nextDay = () => advance(day);` before
+  `nextDay();`. The value counts as read, so `advance` counts only where the change can be seen.
 - The object is changed through another name for it.
 - A flag is cleared by a function that an object of the loop calls back, `deck.onFull(() => { isFull = true; })` before
   `while(!isFull) { deck.load(card); }`.
+
+### A step in a function kept in a `const`
+
+ESLint looks for the write in a `function` declaration that the loop names. It reports this loop, which ends:
+
+```ts
+let page = 1;
+const nextPage = () => {
+    page += 1;
+};
+while(page < last) {
+    nextPage();
+}
+```
+
+cohere takes an arrow function or a function expression in a `const` as it takes a declaration
+(`unmodifiedLoopNamesConstantAround`), and that goes for a step like `day.setDate(...)` too. What holds for a
+declaration, in ESLint as well, holds here:
+
+- Any mention of the name in the loop counts, so `queue.push(nextPage);` is taken for a step. If nothing calls it, the
+  loop never ends and nothing is reported.
+- The loop has to name the function itself. When it calls `turn()`, and `turn` calls `nextPage()`, it is still reported
+  though it ends.
+
+A `let`, a `var` or a field may hold another function by the time the loop runs, and `const nextPage = once(...)` holds
+whatever `once` gives back. A loop that calls one of those is still reported.
 
 ### A write while the loop waits
 

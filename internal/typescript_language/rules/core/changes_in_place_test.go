@@ -109,6 +109,9 @@ while(day < end) { nights.forEach((night) => serve(night, day)); }`},
 		{"a function the loop calls", `
 while(day < end) { step(); }
 function step(): void { day.setDate(day.getDate() + 1); }`},
+		{"an arrow function in a const that the loop calls", `
+const step = () => { day.setDate(day.getDate() + 1); };
+while(day < end) { step(); }`},
 		{"a library function that changes what it is handed first", `
 while(box < limit) { log(Object.assign(box, { size: box.size + 1 })); }`},
 		{"a library function that hands it on", `while(day < end) { advance.call(null, day); }`},
@@ -199,6 +202,19 @@ while(box < limit) { log(box.settle()); }`, []string{"box", "limit"}},
 		{"a callback that answers about it", `while(day < end) { log(days.filter((other) => advance(day))); }`, both},
 		{"printed on the console", `while(day < end) { console.log(day); }`, both},
 		{"put in a list", `while(day < end) { days.push(day); }`, both},
+		{"an arrow function that the loop calls only prints it", `
+const print = () => { console.log(day); };
+while(day < end) { print(); }`, both},
+		{"an arrow function that steps is called before the loop", `
+const step = () => { day.setDate(day.getDate() + 1); };
+step();
+while(day < end) { log(1); }`, both},
+		{"a short arrow function that the loop calls gives back what another answers", `
+const step = () => advance(day);
+while(day < end) { step(); }`, both},
+		{"a function declaration that the loop calls gives back what another answers", `
+function step(): boolean { return advance(day); }
+while(day < end) { step(); }`, both},
 		{"put in a list inside an object", `
 const visits: { day: Date }[] = [];
 while(day < end) { visits.push({ day }); }`, both},
@@ -347,14 +363,17 @@ function move(_texts: TemplateStringsArray, date: Date): void { date.setDate(4);
 while(day < end) { step(day); }`},
 		{"it gives the loop's name another date", `
 let night = new Date(0);
-const step = (from: Date): void => { night = addDays(from, 1); };
+const step = (from: Date): void => { move(from); };
+const move = (from: Date): void => { night = addDays(from, 1); };
 while(night < end) { step(night); }`},
 		{"it counts up by the loop's name", `
 let cursor: any = 0;
-const step = (from: any): void => { ++cursor; };
+const step = (from: any): void => { move(from); };
+const move = (from: any): void => { ++cursor; };
 while(cursor < 9) { step(cursor); }`},
 		{"it changes the date by the loop's name", `
-const step = (from: Date): void => { day.setDate(from.getDate() + 1); };
+const step = (from: Date): void => { move(from); };
+const move = (from: Date): void => { day.setDate(from.getDate() + 1); };
 while(day < end) { step(day); }`},
 		{"a private method", `
 class Walk {
