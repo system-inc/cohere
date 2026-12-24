@@ -450,15 +450,6 @@ var Offs = []Off{
 			"the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 	{
-		Rule:      "nexus/correctness-no-raw-json",
-		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw " +
-			"`JSON.stringify` and `JSON.parse` onto Nexus's Json: each still holds some, in its source " +
-			"and its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings " +
-			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and " +
-			"Base says its own debt in its Cohere.ts.",
-	},
-	{
 		Rule:      "structure/boundary-no-project-theme-value",
 		Libraries: nexusLibrarySets,
 		Reason: "The rule judges only files inside Structure, so in Nexus and in nexus-project it has " +
