@@ -85,7 +85,7 @@ func callerDataMutationPositionsOnCycle(
 			return nil, false
 		}
 		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(parameter.Name())
-		if symbol == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, member, symbol) {
+		if symbol == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 			return nil, false
 		}
 		for _, call := range graph.calls[member] {

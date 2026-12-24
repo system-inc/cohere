@@ -116,7 +116,8 @@ A function is such a helper when all three hold. A write in any other function i
   kept in a `let` or a class property, and a decorated method can be another function altogether. An exported one
   counts, however its export is spelled, and is judged by its calls in its own file.
 
-Each quiet write is counted in `--coverage` under its helper.
+Such a helper needs no `MutatedType` (below) on the parameter it changes. The marker says more there: the calls that hand
+the helper a caller's data are silent too. Each quiet write is counted in `--coverage` under its helper.
 
 What this lets go:
 

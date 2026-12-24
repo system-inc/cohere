@@ -335,8 +335,7 @@ func callerDataMutationTakenFrom(
 		}
 		holder, arrays := callerDataMutationPatternHolder(declaration)
 		taken := depth + arrays
-		function := ast.FindAncestor(holder, ast.IsFunctionLike)
-		if function == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+		if correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 			continue
 		}
 		if holder.Kind == ast.KindParameter {
