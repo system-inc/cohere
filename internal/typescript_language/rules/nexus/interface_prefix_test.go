@@ -247,6 +247,11 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 		{"exports that keep a name, or name a value",
 			"const account = 1;\nexport { account as IAccount };\nexport type { IEditorOptions } from 'editor';\n" +
 				"export { Position as IPlace } from 'editor';\n", ""},
+		{"another file's export whose name is a type here too",
+			"export interface Position { at: number }\nexport { Position as IPlace } from 'editor';\n", ""},
+		{"an export list in another module's declaration",
+			"declare module 'grid' {\n    interface Column { field: string }\n    export type { Column as IColumn };\n}\nexport {};\n",
+			""},
 		{"an import renamed", "import type { Position as IAlias } from 'editor';\nexport const line = (at: IAlias) => at.line;\n",
 			""},
 
@@ -271,6 +276,29 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 				test.Errorf("reported %v, want %q", reported, testCase.reported)
 			}
 		})
+	}
+}
+
+// A file is named for the type in it, so the initialism rule names a file without the prefix too. A file whose I is its
+// own keeps it.
+func TestTheInitialismRuleNamesAFileWithoutTheInterfacePrefix(test *testing.T) {
+	test.Parallel()
+
+	for fileName, suggestedName := range map[string]string{
+		"source/IHTTPClient.ts": "HttpClient.ts",
+		"source/IDBStore.ts":    "IdbStore.ts",
+	} {
+		result := rule_testing.RunTypedFilesWithOptionsFor(
+			test,
+			ConsistencyNoUppercaseInitialism,
+			uppercaseInitialismFiles(fileName, "export const shown = 1;\n"),
+			fileName,
+			func(directory string) ProjectRootOptions { return ProjectRootOptions{ProjectRoot: directory} },
+		)
+		rule_testing.ExpectFindings(test, result, "uppercaseInitialismFileName")
+		if said := result.Diagnostics[0].Message.Description; !strings.Contains(said, `"`+suggestedName+`"`) {
+			test.Errorf("%s is told %q, want it to name %s", fileName, said, suggestedName)
+		}
 	}
 }
 
