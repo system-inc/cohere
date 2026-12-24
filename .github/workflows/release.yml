@@ -40,7 +40,9 @@
 # A step's limit is kept by the machine the step runs on, so it does nothing when the machine itself is gone. That
 # happened to two Intel Macs on Dec 23 (51212702965, 51262728981): the job stood open on whichever step it had reached
 # until GitHub ended it from outside, 10 minutes after the job's limit or after 45 minutes without a word. So a job's
-# limit is what a lost machine costs, and release-retry.yml runs such a release again.
+# limit is what a lost machine costs when nobody sees it. The `lost-machine` job sees it when a step that only moves
+# files stays open, and the run is then ended within about a quarter of an hour (#qzzyqpd). release-retry.yml runs such a
+# release again either way.
 #
 # npm is reached through trusted publishing alone: no stored key, no staging and no approval, since Kirk wants a
 # release automatic. npm trusts this workflow for the seven packages and signs each with provenance from this run.
@@ -54,7 +56,8 @@ on:
 # after it waits as the one pending run, and a newer push replaces it there before it has checked anything out:
 # merges B, C and D arriving during A's release build D alone after A. That loses nothing, since the gate compares
 # a commit with the last release tag, not with the push before it, so D carries B's and C's changes. A run in
-# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait.
+# progress is never cancelled for a newer one: cancelling a release mid-publish is worse than making the next one wait.
+# Only `end-lost-release` ends one, when a machine died before the publish could start.
 concurrency:
     group: release-${{ github.ref }}
     cancel-in-progress: false
@@ -282,6 +285,7 @@ jobs:
               run: |
                   bash .github/scripts/release-version.sh check
                   bash .github/scripts/npm-publish.sh check
+                  bash .github/scripts/lost-machine.sh check
                   picked=$(bash .github/scripts/release-version.sh)
                   version=0.2.${picked%%$'\t'*}
                   echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -733,6 +737,57 @@ jobs:
             # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
             - name: Prune the Go cache to what this run read
               run: bash .github/scripts/go-cache-prune.sh prune
+
+    # Watches the run's machines from one of its own (#qzzyqpd): a dead machine keeps no time limit, and would hold every
+    # release behind it for up to 90 minutes. lost-machine.sh says how it tells. It may fail without failing the release,
+    # and does so on purpose when the release needs another attempt, so GitHub runs it again with the jobs that failed.
+    lost-machine:
+        needs: plan
+        runs-on: ubuntu-latest
+        continue-on-error: true
+        # Longer than the script watches, which is a little under two hours.
+        timeout-minutes: 130
+        permissions:
+            actions: read
+            contents: read
+        outputs:
+            died: ${{ steps.watch.outputs.died }}
+        steps:
+            - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
+              timeout-minutes: 5
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Watch the Macs until their work ends
+              id: watch
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: bash .github/scripts/lost-machine.sh watch
+
+    # Ends the run when a machine died before the publish could start. By force, since an ordinary cancel asks the machine,
+    # which isn't there, and GitHub then takes 6 or 7 minutes. A job of its own, because GitHub drops the log and the
+    # notices of a job still going when its run is ended, and the watcher's are the reason.
+    end-lost-release:
+        needs: lost-machine
+        if: ${{ !cancelled() && needs.lost-machine.outputs.died == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: write
+        steps:
+            - name: End this run
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/force-cancel"
 
     # The darwin-arm64 package's proof on Apple silicon, when an Intel Mac built it (#wb3mv9z). Its sha256 is an output, and
     # publish refuses any other file, so what was proven is what ships. With `ARM64_ON_INTEL` off, the build proved it on
