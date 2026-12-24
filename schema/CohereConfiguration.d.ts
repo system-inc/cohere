@@ -381,6 +381,7 @@ export type CohereRuleName =
     | 'nexus/consistency-no-warning-comment'
     | 'nexus/consistency-require-adapter-name'
     | 'nexus/consistency-require-api-function-export-name'
+    | 'nexus/consistency-require-api-key-name'
     | 'nexus/consistency-require-assert-reason'
     | 'nexus/consistency-require-boolean-name'
     | 'nexus/consistency-require-constant-casing'

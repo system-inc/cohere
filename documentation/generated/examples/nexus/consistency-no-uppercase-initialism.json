@@ -22,6 +22,8 @@
     },
     "assertedMessageIds": [
         "uppercaseInitialism",
+        "uppercaseInitialismApiKey",
+        "uppercaseInitialismApiKeyUnspelled",
         "uppercaseInitialismFileName",
         "uppercaseInitialismFileNameUnspelled",
         "uppercaseInitialismGivenUp",

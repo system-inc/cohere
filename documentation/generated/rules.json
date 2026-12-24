@@ -15,7 +15,7 @@
         "typeScriptRules": "internal/documentation_data/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 854,
+    "count": 855,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -9765,6 +9765,8 @@
             },
             "messageIds": [
                 "uppercaseInitialism",
+                "uppercaseInitialismApiKey",
+                "uppercaseInitialismApiKeyUnspelled",
                 "uppercaseInitialismFileName",
                 "uppercaseInitialismFileNameUnspelled",
                 "uppercaseInitialismGivenUp",
@@ -9956,6 +9958,40 @@
             "category": "consistency",
             "typeAware": true,
             "messageIds": ["exportNotNamedForIdentifier"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
+            }
+        },
+        {
+            "name": "nexus/consistency-require-api-key-name",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "own",
+            "category": "consistency",
+            "typeAware": true,
+            "messageIds": [
+                "noTwoFunctions",
+                "requireNameOfWhatIsRead",
+                "requireNameOfWhatIsReadTaken",
+                "requirePlainVerb",
+                "requireSpelledVerb",
+                "requireSpelledVerbEither",
+                "requireSpelledVerbUnnamed",
+                "requireUpperCamelCase",
+                "requireUpperCamelCaseUnspelled",
+                "requireVerb",
+                "requireVerbApart"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

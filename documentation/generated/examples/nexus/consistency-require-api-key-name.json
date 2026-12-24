@@ -1,0 +1,34 @@
+{
+    "rule": "nexus/consistency-require-api-key-name",
+    "firing": {
+        "file": "source/orders/OrderApi.ts",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nconst Refund = { table: 'refund' };\nexport const OrderApi = Api.fromEntity(Order, { '2': Api.write(true) });\n\nexport const used = [Order, Refund];\n",
+        "findings": [
+            {
+                "line": 4,
+                "column": 49,
+                "endLine": 4,
+                "endColumn": 52,
+                "messageId": "requireUpperCamelCaseUnspelled",
+                "message": "`2` is a key of an Api, so each of its words opens with a capital, with nothing between them, as in `CheckOut`. A function's name and address are worked out from this key, so every caller reads it."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/OrderApi.ts",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nconst Refund = { table: 'refund' };\nexport const functions = { thing: Api.write(true) };\n\nexport const used = [Order, Refund];\n"
+    },
+    "assertedMessageIds": [
+        "noTwoFunctions",
+        "requireNameOfWhatIsRead",
+        "requireNameOfWhatIsReadTaken",
+        "requirePlainVerb",
+        "requireSpelledVerb",
+        "requireSpelledVerbEither",
+        "requireSpelledVerbUnnamed",
+        "requireUpperCamelCase",
+        "requireUpperCamelCaseUnspelled",
+        "requireVerb",
+        "requireVerbApart"
+    ]
+}
