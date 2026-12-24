@@ -16576,13 +16576,7 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["invalidTypeConfiguration"],
-            "sets": [
-                {
-                    "set": "cohere:react",
-                    "severity": "error"
-                }
-            ]
+            "messageIds": ["invalidTypeConfiguration"]
         },
         {
             "name": "react-hooks/error-boundaries",
@@ -17026,13 +17020,7 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["propIsForbidden"],
-            "sets": [
-                {
-                    "set": "cohere:react",
-                    "severity": "error"
-                }
-            ]
+            "messageIds": ["propIsForbidden"]
         },
         {
             "name": "react/forbid-elements",
@@ -17044,13 +17032,7 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["forbiddenElement", "forbiddenElement_message"],
-            "sets": [
-                {
-                    "set": "cohere:react",
-                    "severity": "error"
-                }
-            ]
+            "messageIds": ["forbiddenElement", "forbiddenElement_message"]
         },
         {
             "name": "react/forbid-foreign-prop-types",
