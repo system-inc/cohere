@@ -509,7 +509,7 @@ func TestIgnorePatternsCoverNestedPaths(test *testing.T) {
 	}
 }
 
-// TestNestedRepositoriesAreFoundUnderAPathTheProjectNeverFormats: ahra lists projects/** in its
+// TestNestedRepositoriesAreFoundUnderAPathTheProjectNeverFormats: a project may list projects/** in its
 // ignorePatterns, and the repositories under projects/ are still corpora a harness measures. Discovery
 // reads only .gitignore, and checks a directory for a repository before pruning it, so a gitignored
 // repository is found too; a gitignored plain directory is not descended.
@@ -838,10 +838,10 @@ func TestTheWalkNeverEntersTestdata(test *testing.T) {
 	}
 }
 
-// A directory cohere never enters is never entered by the format walk either, though no ignore file names it, so
-// cohere's own scratch in a repository whose .gitignore leaves `.cache` out is never judged (#fe4vr5s): ahraos-macos
-// read 29 files that would change after a Swift run, `.cache/cohere/swift/package-description.json` among them. Each
-// skip is counted under its name. The control is a directory named like one, which is entered.
+// A directory cohere never enters is never entered by the format walk either, though no ignore file names it,
+// so cohere's own scratch in a repository whose .gitignore leaves `.cache` out is never judged (#fe4vr5s): a
+// Swift run leaves `.cache/cohere/swift/package-description.json` there, and more, all of which would change.
+// Each skip is counted under its name. The control is a directory named like one, which is entered.
 func TestTheWalkNeverEntersWhatDiscoveryNeverEnters(test *testing.T) {
 	test.Parallel()
 	root := writeTree(test, map[string]string{
@@ -872,15 +872,15 @@ func TestTheWalkNeverEntersWhatDiscoveryNeverEnters(test *testing.T) {
 	}
 }
 
-// A directory named Vendor, at any depth, is someone else's code to cohere-swift, so the Format walk never enters
-// it either (#fe4vr5s): at ahraos-macos the Format project read SwiftTerm's README.md and Contents.json under
-// Vendor/SwiftTerm while the Swift run there excluded all 156 of its Swift files as vendored. The control is a
-// directory named like it, which is entered.
+// A directory named Vendor, at any depth, is someone else's code to cohere-swift, so the Format walk never
+// enters it either (#fe4vr5s), or the Format project would read a library's README.md and Contents.json while
+// the Swift run there excludes every one of its Swift files as vendored. The control is a directory named like
+// it, which is entered.
 func TestTheWalkNeverEntersAVendorDirectory(test *testing.T) {
 	test.Parallel()
 	root := writeTree(test, map[string]string{
 		"README.md":                    "# root\n",
-		"Vendor/SwiftTerm/README.md":   "#upstream\n",
+		"Vendor/Terminal/README.md":    "#upstream\n",
 		"App/Vendor/Kit/Contents.json": "{ }\n",
 		"App/VendorNotes/kept.md":      "# kept\n",
 	})

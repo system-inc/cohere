@@ -91,9 +91,9 @@ func messageIdentifierCasing(
 // declared, and its reads are not reported again.
 //
 // A name judged as UpperCamelCase may open with a brand policy/Brands.json lists, spelled exactly as its
-// owner spells it, followed by nothing or by an UpperCamelCase rest: `iMessageCommandLineInterface` passes,
-// and `iMessagecommandLineInterface` is told `iMessageCommandLineInterface`. It is vocabulary, as the
-// shouting and abbreviation lists are, and the file states the bar a brand meets to join it.
+// owner spells it, followed by nothing or by an UpperCamelCase rest: `iMessageThread` passes, and
+// `iMessagethread` is told `iMessageThread`. It is vocabulary, as the shouting and abbreviation lists are,
+// and the file states the bar a brand meets to join it.
 //
 // Each shape has one owner, so no name is judged twice by rules that could disagree. A `const` of the
 // module or of a namespace body belongs to consistency-require-constant-casing, whose casing there

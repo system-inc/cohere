@@ -291,7 +291,7 @@ func TestAbbreviatedReadsTheNameWords(test *testing.T) {
 		}
 	}
 	for _, fileName := range []string{
-		"GoogleDocsApi.ts", "GoogleDocsCommandLineInterface.ts", "googleDocs.ts", "documentation.ts",
+		"GoogleDocsImport.ts", "GoogleDocsReader.ts", "googleDocs.ts", "documentation.ts",
 		"docstring.ts", "Docstring.ts", "doc.ts", "DocReader.ts",
 	} {
 		words, _ := Words(fileName, LanguageTypeScript)

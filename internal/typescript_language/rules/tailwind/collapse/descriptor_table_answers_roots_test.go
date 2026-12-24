@@ -104,7 +104,7 @@ func expectWave3RootsAnswered(test *testing.T, fixture readingsWave, system *Loa
 	)
 
 	// A share of what Tailwind answered rather than a count, so the floor holds each copy to the same
-	// standard: it was 7,000 of ahra's 7,621, and 92% is that, rounded up.
+	// standard.
 	if agreed*100 < fixture.Answered*92 {
 		test.Errorf(
 			"only %d of %d cases agreed; a lookup that stopped answering scores perfectly on any comparison counting disagreements alone",

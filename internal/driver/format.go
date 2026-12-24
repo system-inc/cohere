@@ -117,7 +117,7 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 		// Formatted until the text stops changing, not once. Prettier is not idempotent on every input,
 		// and the native printers match it pass for pass, so one pass can leave a file a second pass
 		// still rewrites. A writing run that formats once then fails its own `--no-fix` check on the
-		// file it just wrote: 7872fceb did exactly that. An already formatted file is the common case
+		// file it just wrote. An already formatted file is the common case
 		// and still costs one pass, because its first pass changes nothing.
 		//
 		// The guard's tree is of the text as given, so only the first pass is offered it.
@@ -212,8 +212,8 @@ func configuredFormatter(workingDirectory string, enabled bool) (fileFormatter, 
 	}
 
 	// Resolving, not one formatter built from format_options.Default: each file formats with the config
-	// its own directory resolves to. Default is ahra's block, and running it over api-phi-health
-	// rewrote every multi-line JSX opening tag, because that repository sets bracketSameLine.
+	// its own directory resolves to. Default is one project's block, and running it over a
+	// project that sets bracketSameLine rewrites every multi-line JSX opening tag.
 	formatter, newResolvingError := native.NewResolving(workingDirectory)
 	if newResolvingError != nil {
 		// Not a nil formatter. Nil already means "nobody asked for a formatter", and the coverage line

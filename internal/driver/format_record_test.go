@@ -40,7 +40,7 @@ func newRecordFixture(test *testing.T) recordFixture {
 		// A submodule's `.git` is a gitlink file.
 		"library/.git":     "gitdir: ../.git/modules/library\n",
 		"library/Inner.ts": "export const inner = 4;\n",
-		// A clone nobody declared, the shape of ahra's `projects/*`.
+		// A clone nobody declared.
 		"projects/clone/.git/HEAD": "ref: refs/heads/main\n",
 		"projects/clone/Outer.ts":  "export const outer = 5;\n",
 	})
@@ -297,7 +297,7 @@ func TestDeclaredSubmodulesReadsTheGitmodulesPaths(test *testing.T) {
 	writeTree(test, directory, map[string]string{".gitmodules": "" +
 		"[submodule \"libraries/structure\"]\n" +
 		"\tpath = libraries/structure\n" +
-		"\turl = git@github.com:ahraia/structure-next.git\n" +
+		"\turl = git@github.com:example/structure.git\n" +
 		"\tbranch = main\n" +
 		"[submodule \"quoted\"]\n" +
 		"\tpath = \"libraries/with space\"\n"})

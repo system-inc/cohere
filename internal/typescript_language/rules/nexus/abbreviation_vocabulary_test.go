@@ -232,7 +232,7 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"selIndex", "recvType", "matchOp",
 		"authHeader", "isAuth", "userAuthToken", "AuthHeader", "isAuthn", "authzPolicy",
 		"impl", "implFor", "OrmDatabaseImpl", "OrmDatabaseImplLookup", "ImplFor", "storeImpl2",
-		"sync", "syncState", "healthDataSyncEnabled", "UserSync", "readFileSync",
+		"sync", "syncState", "orderDataSyncEnabled", "UserSync", "readFileSync",
 		"getMaxAgeInMilliseconds", "minValueOf", "readMinValue", "sessionMaxAge",
 		"getPeriodInfo", "userInfoPanel", "infoPanel", "info",
 		"admin", "adminUser", "getAdminUser", "isAdmin", "requireAdmin", "userAdminPanel", "admins", "getAdmins",

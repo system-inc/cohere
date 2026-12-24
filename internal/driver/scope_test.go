@@ -320,14 +320,13 @@ func TestTheEnumerationDescriptionNamesTheRootAndTheCounts(test *testing.T) {
 // Ignore layers and nested repositories are reported when they removed something.
 //
 // Nested repositories are named rather than counted because "we skipped a repo" is a fact somebody
-// may want to argue with, and a number gives them nothing to argue with. Tonight a whole-tree run
-// wrote into a submodule; four nested repositories exist on this tree and three had not been
-// mentioned by anyone.
+// may want to argue with, and a number gives them nothing to argue with. A whole-tree run can write
+// into a submodule, and a nested repository no line names is one nobody knows is there.
 func TestIgnoreLayersAndNestedRepositoriesAreReported(test *testing.T) {
 	test.Parallel()
 	enumeration := enumerationOf(
 		"/repo", []string{"/repo/a.ts"}, 500, nil,
-		[]string{"libraries/structure", "projects/ahraos-macos"},
+		[]string{"libraries/structure", "projects/macos"},
 		map[string]int{".gitignore": 400, format_files.FormatIgnoreLayer: 28, format_files.IgnorePatternsLayer: 0},
 	)
 
@@ -337,7 +336,7 @@ func TestIgnoreLayersAndNestedRepositoriesAreReported(test *testing.T) {
 		"400 by .gitignore",
 		"28 by format.ignore",
 		"libraries/structure",
-		"projects/ahraos-macos",
+		"projects/macos",
 	} {
 		if !strings.Contains(description, want) {
 			test.Fatalf("want %q in %q", want, description)

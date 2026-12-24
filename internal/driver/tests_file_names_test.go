@@ -103,7 +103,7 @@ func TestTheTestsFileCheckLeavesAGoPackagesFolderToGo(test *testing.T) {
 }
 
 // A `tests` folder Next serves as a route is product, its files named as Next and the product name them: in a
-// TypeScript project, www-connected-app's `app/(main-layout)/tests/page.tsx` is silent. A tests folder inside a route
+// TypeScript project, `app/(main-layout)/tests/page.tsx` is silent. A tests folder inside a route
 // folder, one holding tests and no page, and one under a private folder holding a `page.tsx` are tests folders, and
 // report their files not named in PascalCase. A project nested in another reads its own app directory.
 func TestTheTestsFileCheckLeavesATestsFolderNextServesAsARoute(test *testing.T) {

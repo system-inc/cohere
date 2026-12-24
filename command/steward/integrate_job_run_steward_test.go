@@ -132,7 +132,7 @@ var refusedInLine = regexp.MustCompile(`^[a-z-]+ refused in [0-9]+\.[0-9]s$`)
 // droppedLine reports whether line is one an integrate job's log no longer holds, since the report it frames says
 // each (#tp6rjn3): a red's failed step and a step skipped and why, under the marker or the account's word, any step
 // line under the account's word, and a passed step's line on the error stream. The step lines Loom's job page builds
-// its timeline from (JobSteps.ts) are kept under the marker until the page reads the report in their place: each
+// its timeline from are kept under the marker until the page reads the report in their place: each
 // step's seconds, `step total`, a box's timed part, `step box <part> <seconds>`, and a refused step's `steward: verify
 // step <name> refused in <seconds>` on the error stream.
 func droppedLine(line string) bool {

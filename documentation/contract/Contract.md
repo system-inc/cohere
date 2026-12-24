@@ -266,7 +266,7 @@ reports on the files it could.
 {
     "kind": "finding",
     "source": "rule",
-    "file": "/…/ByteRing.swift",
+    "file": "/…/BookList.swift",
     "line": 159,
     "column": 61,
     "endLine": 159,
@@ -299,7 +299,7 @@ Rendered, one finding per line. Newlines in `message` are collapsed to spaces, a
 `singleLineDescription` does:
 
 ```
-/…/ByteRing.swift:159:61 - force unwrapping crashes on nil … [cohere-swift/force-unwrapping/forceUnwrap]
+/…/BookList.swift:159:61 - force unwrapping crashes on nil … [cohere-swift/force-unwrapping/forceUnwrap]
 /…/Broken.swift:3:23 - error: cannot convert value of type 'String' to specified type 'Int'
 /…/Warning.swift:2:9 - warning: variable 'neverMutated' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]
 /…/Unformatted.swift:12:1 - not in the standard format; a run without --no-fix rewrites it [cohere-swift/consistency-require-formatting/notFormatted]

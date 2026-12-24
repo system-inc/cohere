@@ -81,9 +81,9 @@ func isUpperCamelCaseName(name string) bool {
 	return file_name_words.IsPascalCase(name) || file_name_words.OpensOnListedBrand(name)
 }
 
-// upperCamelCaseSuggestion is the UpperCamelCase form the advice names. A name opening on a listed brand
-// keeps the brand as its owner spells it, so `iMessagecommandLineInterface` is told
-// `iMessageCommandLineInterface` rather than to respell the brand, and any other name is the converter's.
+// upperCamelCaseSuggestion is the UpperCamelCase form the advice names. A name opening on a listed
+// brand keeps the brand as its owner spells it, so `iMessagethread` is told `iMessageThread` rather
+// than to respell the brand, and any other name is the converter's.
 func upperCamelCaseSuggestion(name string) string {
 	if brand, opensOnBrand := policy.Brands.LeadingBrand(name); opensOnBrand {
 		rest := strings.TrimPrefix(name, brand)

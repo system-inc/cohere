@@ -17,12 +17,12 @@ import (
 // means. A rule whose test asserts only the firing direction cannot tell a correct rule from one
 // that reports on everything.
 //
-// Measured on the ahra tree at 03:41: the 139 unported rules produce zero findings, because the gate
-// has been rejecting those violations for months. So a clean differential cannot be the signal to
-// remove the old tool. It reads clean today and would keep reading clean until somebody wrote a
-// violation of an unported rule, at which point it reads clean while the tree gets worse. The
-// completion signal is 171 rules with pairs, which makes this guard the thing standing between a
-// finished-looking catalog and a real one.
+// A project under the old tool shows no findings of an unported rule, because its gate has been
+// rejecting those violations all along. So a clean differential cannot be the signal to remove the
+// old tool. It reads clean today and would keep reading clean until somebody wrote a violation of
+// an unported rule, at which point it reads clean while the tree gets worse. The completion signal
+// is 171 rules with pairs, which makes this guard the thing standing between a finished-looking
+// catalog and a real one.
 //
 // Parsing rather than grepping. The example that made the case was internal/rules/upstream/adapt.go,
 // where a grep for `rule.Rule{` reported an unpaired rule because the adapter built a rule.Rule

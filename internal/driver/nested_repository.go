@@ -392,10 +392,10 @@ func checkNestedRepositories(
 	return check, nil
 }
 
-// declaredNestedRepositories is every submodule root declares, and every one those declare, that is checked out,
-// each relative to root, in the order a walk of the declarations meets them, and the note that names each one left
-// out. Each is read from its own repository's `.gitmodules`: a walk also finds repositories cloned into ignored
-// directories (ahra holds six under `projects/`), and those belong to nobody running here.
+// declaredNestedRepositories is every submodule root declares, and every one those declare, that is checked
+// out, each relative to root, in the order a walk of the declarations meets them, and the note that names each
+// one left out. Each is read from its own repository's `.gitmodules`: a walk also finds repositories cloned
+// into ignored directories (a `projects/` full of clones, say), and those belong to nobody running here.
 //
 // A submodule the root's ignorePatterns name, at any depth, is somebody else's code the repository pins, such as
 // cohere's TypeScript, typescript-go at a commit, and not its to format: it is neither read nor written, nor is

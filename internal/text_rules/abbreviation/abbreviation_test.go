@@ -88,8 +88,8 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"isAuthz", []string{"isAuthorization"}},
 		// `sync` means one of three words, so it names three spellings and the Go engine renames to none (#h8xahnf).
 		{"syncState", []string{"synchronizeState", "synchronousState", "synchronizationState"}},
-		{"healthDataSyncEnabled", []string{
-			"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled", "healthDataSynchronizationEnabled",
+		{"orderDataSyncEnabled", []string{
+			"orderDataSynchronizeEnabled", "orderDataSynchronousEnabled", "orderDataSynchronizationEnabled",
 		}},
 		// `max` and `min` between two words name their one spelling (#p8vappq).
 		{"getMaxAgeInMilliseconds", []string{"getMaximumAgeInMilliseconds"}},
@@ -357,8 +357,8 @@ func TestFindAsksWhichSynchronizationWordIsMeant(test *testing.T) {
 			`"synchronization", whichever it means, or a more descriptive name.`},
 		{"syncState", `Identifier "syncState" should not be abbreviated. Use "synchronizeState", ` +
 			`"synchronousState" or "synchronizationState", whichever it means.`},
-		{"healthDataSyncEnabled", `Identifier "healthDataSyncEnabled" abbreviates "Sync". Use ` +
-			`"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled" or "healthDataSynchronizationEnabled", ` +
+		{"orderDataSyncEnabled", `Identifier "orderDataSyncEnabled" abbreviates "Sync". Use ` +
+			`"orderDataSynchronizeEnabled", "orderDataSynchronousEnabled" or "orderDataSynchronizationEnabled", ` +
 			`whichever it means.`},
 		{"UserSync", `Identifier "UserSync" abbreviates "Sync". Use "UserSynchronize", "UserSynchronous" or ` +
 			`"UserSynchronization", whichever it means.`},

@@ -56,7 +56,7 @@ import (
 // clean over code nobody looked at. Such files get a Swift project of their own at the root, a scripts-only root
 // with no Package.swift (#wpd36zj): the child checks each standalone script among them alone, as `swift <file>`
 // runs it, and names every other file as not checked, by the same nearest-marker rule this walk claims by, so
-// ahra's four scripts under modules/ are checked rather than named. Inside a repository or not: outside one the
+// a repository's standalone scripts are checked rather than named. Inside a repository or not: outside one the
 // child walks by the tree's own ignore files, as this walk does (#13nbb1s). Files the walk never enters, or that
 // .gitignore or the root's ignorePatterns match, give no root, since nobody expects those checked. The child's walk
 // reads only the tree's ignore files, so the root's run is handed the Swift the patterns match, to leave out too
@@ -793,10 +793,10 @@ func (found *discovery) skipWhollyIgnoredGoModules() error {
 }
 
 // countIgnoredBelow counts, against the root's ignorePatterns, every entry of a directory inside a repository
-// of its own, which discovery does not search for projects, and of each directory below it the walk would
-// enter (#cxeq6jw). A submodule or a clone inside a program is checked as part of that program, as Structure is
-// in ahra, so an ignore that keeps its files out of the run is live: api-phi-health's `**/graphql/schemas/**`
-// matches only inside its libraries/nexus-project.
+// of its own, which discovery does not search for projects, and of each directory below it the walk would enter
+// (#cxeq6jw). A submodule or a clone inside a program is checked as part of that program, so an ignore that
+// keeps its files out of the run is live, though its pattern, a `**/generated/**` say, matches nothing outside
+// that repository.
 //
 // It descends as discovery does, under each repository's own ignore files and never into a dependency, build,
 // cache or fixture directory, and it does not enter a directory a pattern takes whole, which it counts once:

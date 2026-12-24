@@ -435,7 +435,7 @@ func holdsGoModuleListed(directory string, listing gitignore.Listing) bool {
 // It checks a directory for a repository before pruning it, as Enumerate does, and prunes only by git's
 // ignore rules, read as Enumerate reads them. The project's own lists (the format ignore list, ignorePatterns) are not
 // read: they say what root formats, and a repository under a path root never formats is still a body of code a printer
-// can be measured on. Reading them is how ahra's `projects/**` hid whole repositories from the differential
+// can be measured on. Reading them would let a `projects/**` hide whole repositories from the differential
 // (#k6vebep).
 func NestedRepositoriesBelow(root string) ([]string, error) {
 	matcher, newGitignoreError := gitignore.New(root)

@@ -9,12 +9,11 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// A project whose tsconfig cannot be read, inside a root whose tsconfig includes its files, is judged by
-// its load failure and by nothing else (#0xg4y8w). At ahra's root, two untracked copies of a project whose
-// Structure base was missing read over a hundred thousand findings: the root linted their files in its own
-// program, where their imports resolve to nothing, so every type-aware rule fired. The run fails naming the
-// error with its text, the unloaded project's files carry no finding of any rule, and the root's own file
-// is still judged.
+// A project whose tsconfig cannot be read, inside a root whose tsconfig includes its files, is judged by its
+// load failure and by nothing else (#0xg4y8w). The root would otherwise lint its files in the root's own
+// program, where their imports resolve to nothing, so every type-aware rule fires on them, by the thousand when
+// a copy of a whole project lies untracked in the tree. The run fails naming the error with its text, the
+// unloaded project's files carry no finding of any rule, and the root's own file is still judged.
 //
 // In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestAProjectWhoseTsconfigFailsToLoadIsJudgedByThatFailureAlone(test *testing.T) {

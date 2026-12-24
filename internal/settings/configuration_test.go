@@ -11,12 +11,11 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// TestTheThreeHundredThirtySixCase is the finding that produced this package.
+// TestAnOverrideTurnsARuleOffInsideGeneratedAlone is the case this package exists for.
 //
-// `consistency-require-type-suffix` fired 336 times across
-// `packages/catalog/source/api/graphql/generated/`, which the gate cohere replaces correctly
-// stays silent on. If this test ever passes in the wrong direction, those 336 come back.
-func TestTheThreeHundredThirtySixCase(test *testing.T) {
+// `consistency-require-type-suffix` reports nearly every type a generator writes, and a project turns it off for
+// its generated folders. Read without the overrides, the rule reports them all.
+func TestAnOverrideTurnsARuleOffInsideGeneratedAlone(test *testing.T) {
 	test.Parallel()
 	configuration := &Configuration{
 		Rules: map[string]RuleSetting{
@@ -32,7 +31,7 @@ func TestTheThreeHundredThirtySixCase(test *testing.T) {
 
 	generated := configuration.Resolve("packages/catalog/source/api/graphql/generated/GraphQlOperations.ts")
 	if generated.Enabled("consistency-require-type-suffix") {
-		test.Fatal("the rule is still enabled inside generated/, which is the 336 findings")
+		test.Fatal("the rule is still enabled inside generated/")
 	}
 
 	// The other half, and the one a too-broad override would break silently: the rule must still run

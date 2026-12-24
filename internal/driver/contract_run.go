@@ -1324,10 +1324,11 @@ const excludedNamedLimit = 5
 // there is one and above the phase line when there is not: a file nobody checked is a coverage fact
 // whether or not lint got to run.
 //
-// Grouped by reason, and counted past a handful. The first run on ahraos-macos printed 107 lines of
-// `vendored under Vendor/` between the lint line and the verdict, which buries the two lines a reader
-// must act on under a hundred that say one thing. A few files are named, because one file left out
-// for a surprising reason is the case worth seeing; a hundred for the same reason are one fact.
+// Grouped by reason, and counted past a handful. A package with a vendored library can print over a
+// hundred lines of `vendored under Vendor/` between the lint line and the verdict, which buries the two
+// lines a reader must act on under a hundred that all say one thing. A few files are named, because one
+// file left out for a surprising reason is the case worth seeing; a hundred for the same reason are one
+// fact.
 //
 // A file under a directory this run yields is left out, whatever its reason: the run of the Swift project
 // there accounts for it, so the root's notes don't name an app's or a tool's files as checked by nothing. What

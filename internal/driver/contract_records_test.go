@@ -190,7 +190,7 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 			"fix: 1 of 2 files rewritten, 1 fixes applied, 0 refused, 1 reformatted\n",
 			"/project/Sources/Example/Warning.swift:2:9 - warning: variable 'neverMutated' was never mutated; consider changing to 'let' constant [#VariableNeverMutated]\n",
 			// The message's newline is collapsed, so the rule tag stays on the line with the position.
-			"/project/Sources/Example/ByteRing.swift:159:61 - A force unwrap crashes the process when the value is nil. Say what happens on nil with guard let or if let. [cohere-swift/force-unwrapping/forceUnwrap]\n",
+			"/project/Sources/Example/BookList.swift:159:61 - A force unwrap crashes the process when the value is nil. Say what happens on nil with guard let or if let. [cohere-swift/force-unwrapping/forceUnwrap]\n",
 			"coverage: 4 rules = 1 found something + 2 ran and found nothing + 1 listened to no files\n",
 			"  this binary was built from a modified tree, so no commit reproduces these findings\n",
 		)
@@ -507,9 +507,9 @@ func TestSwiftRunRefusesBrokenStreams(test *testing.T) {
 		{"a file listed twice", replace(findings, 2, strings.Replace(
 			strings.Replace(findings[2], `"filesRewritten":1`, `"filesRewritten":2`, 1),
 			`"formatted":true}]`,
-			`"formatted":true},{"file":"/project/Sources/Example/ByteRing.swift","fixedBy":{},"formatted":true}]`,
+			`"formatted":true},{"file":"/project/Sources/Example/BookList.swift","fixedBy":{},"formatted":true}]`,
 			1,
-		)), 1, "lists /project/Sources/Example/ByteRing.swift twice"},
+		)), 1, "lists /project/Sources/Example/BookList.swift twice"},
 		{"a file nothing changed", replace(findings, 2, strings.Replace(
 			strings.Replace(findings[2], `{"cohere-swift/legacy-constructors":1}`, `{}`, 1),
 			`"formatted":true`,
@@ -690,15 +690,15 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 		spellings["as /tmp is spelled for /private/tmp"] = "/" + trimmed
 	}
 	writeTree(test, resolvedRoot, map[string]string{
-		"CapturePhone/App/App.swift": "let app = 1\n",
-		"Tools/Sim/Package.swift":    discoveryPackage,
-		"Tools/Sim/Broken.swift":     "let broken = 1\n",
+		"ShopPhone/App/App.swift": "let app = 1\n",
+		"Tools/Sim/Package.swift": discoveryPackage,
+		"Tools/Sim/Broken.swift":  "let broken = 1\n",
 	})
-	yielded := []string{filepath.Join(resolvedRoot, "CapturePhone"), filepath.Join(resolvedRoot, "Tools", "Sim")}
+	yielded := []string{filepath.Join(resolvedRoot, "ShopPhone"), filepath.Join(resolvedRoot, "Tools", "Sim")}
 
 	for name, childRoot := range spellings {
 		excluded := []excludedFile{
-			{childRoot + "/CapturePhone/App/App.swift", "no target of this package compiles it"},
+			{childRoot + "/ShopPhone/App/App.swift", "no target of this package compiles it"},
 			{childRoot + "/Tools/Sim/Package.swift", "a package manifest"},
 			{childRoot + "/Stray/Leftover.swift", declarationsOnlyReason},
 			{childRoot + "/Stray/odd.swift", "a reason no child has given yet"},
@@ -731,7 +731,7 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 					output,
 				)
 			}
-			forbidLines(test, output, "CapturePhone/App/App.swift", "Tools/Sim/Package.swift")
+			forbidLines(test, output, "ShopPhone/App/App.swift", "Tools/Sim/Package.swift")
 			requireLines(test, output,
 				"  not checked: "+childRoot+"/Stray/Leftover.swift ("+declarationsOnlyReason+")\n",
 				"  not checked: "+childRoot+"/Stray/odd.swift (a reason no child has given yet)\n",
@@ -772,7 +772,7 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 				test.Fatal(renderRecordsError)
 			}
 			requireLines(test, output,
-				"  not checked: "+childRoot+"/CapturePhone/App/App.swift (no target of this package compiles it)\n",
+				"  not checked: "+childRoot+"/ShopPhone/App/App.swift (no target of this package compiles it)\n",
 				"  not checked: "+childRoot+"/Tools/Sim/Package.swift (a package manifest)\n",
 			)
 			if len(invocation.summary.Gaps.Unchecked) != 3 {
@@ -806,7 +806,7 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 				test.Fatalf("an unreadable file exited %d, err %v, want 1:\n%s", exitCode, renderRecordsError, output)
 			}
 			requireLines(test, output, "  not checked: "+childRoot+"/Tools/Sim/Broken.swift (could not be read: ")
-			forbidLines(test, output, "CapturePhone/App/App.swift")
+			forbidLines(test, output, "ShopPhone/App/App.swift")
 		})
 	}
 }
@@ -1142,7 +1142,7 @@ func TestSwiftRunListsTheFilesItRewrote(test *testing.T) {
 		test.Fatal(renderRecordsError)
 	}
 	want := []changedFile{{
-		Path:      "Sources/Example/ByteRing.swift",
+		Path:      "Sources/Example/BookList.swift",
 		Fixed:     true,
 		Formatted: true,
 		FixedBy:   map[string]int{"cohere-swift/legacy-constructors": 1},
