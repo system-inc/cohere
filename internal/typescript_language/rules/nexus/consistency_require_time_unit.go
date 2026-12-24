@@ -82,6 +82,10 @@ var (
 // function that clears one, or it is typed `ReturnType<typeof setTimeout>`. A name the file also gives a length, `5000`
 // or the wait of a timer, is judged.
 //
+// A number whose unit is declared beside it is left alone (time_unit_beside.go), `interval` in
+// `{ interval: number; intervalUnit: 'day' | 'month' }`: the two are one time together, and a Duration can't hold a
+// month, which is no fixed length.
+//
 // Known limits. A handle is still reported on a member or an exported name given it in another file, on what a function
 // of ours answers that its own file never clears, and on what a getter answers. A length goes unreported where a
 // declaration file of the project's describes a global setTimeout of its own, whose answer is no handle.
@@ -90,6 +94,12 @@ var (
 // something else: `timeLeft`, `lifetime` and `latency` a price, a count or a score, `uptime` a percentage, a name
 // ending in `wait` a flag, a moment or how many are waiting, and a plural, `timeouts` or `delays`, how many there were.
 // A record or a list of lengths, `pollIntervals`, is no number, and is not judged either.
+//
+// A type that names a unit doesn't say it for the name: `timeout: Milliseconds` is reported, since a number that stays
+// says its unit in its own name, where it is read, and an alias of number takes seconds as well. A type of a few
+// numbers is reported, `delay: 1 | 2 | 3`, though they may be stars, since `interval: 1 | 7 | 30` is a length of the
+// same type. So is a bare name among a table's widths or a score's weights, `{ price: 0.5, time: 0.3 }`, where nothing
+// says what the number is.
 //
 // A member whose name opens with a capital, `RequestTimeout` in a table of HTTP's statuses, is another vocabulary's
 // word and is left alone. An exported const, which the house spells with a capital, is still judged.
@@ -132,8 +142,9 @@ var ConsistencyRequireTimeUnit = rule.Rule[rule.NoOptions]{
 			},
 			report: func(node *ast.Node, name string) {
 				word, found := timeWordOfName(name)
-				// Asked last, since it may read the file's uses of the name, and nearly every name is settled before.
-				if !found || handles.isNameOfOne(node) {
+				// The handle is asked last, since it may read the file's uses of the name, and nearly every name is
+				// settled before.
+				if !found || saysUnitBeside(ruleContext, fields, node) || handles.isNameOfOne(node) {
 					return
 				}
 				// A member that renames the one its type is taken from holds that one's time, and so does a schema's
