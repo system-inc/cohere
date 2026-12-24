@@ -28,7 +28,9 @@ func takeRunVerdictFile(invocation *cohereInvocation) *os.File {
 // the run, writing the cache table, and handing back a heap of several gigabytes (#zqsdzbq, early return).
 //
 // It reports whether a listener got the verdict. After it does, nothing more may reach stdout or stderr,
-// since the caller has moved on; see backgroundNote.
+// since the caller has moved on; see cacheNote. A process that is this run's alone lets go of both here
+// (Request.ReleaseStandardFiles), since a caller that captures them, `$(cohere)`, a hook or an agent's shell, reads
+// until no process holds them, and would wait for this one to end.
 //
 // Mutates: invocation the verdict descriptor is the run's, answered once and then closed
 func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
@@ -37,6 +39,16 @@ func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
 	}
 	file := invocation.verdictFile
 	invocation.verdictFile = nil
+	invocation.listener.settled.Store(true)
+	// The caller is about to have its answer and its prompt back. An interrupt or a hangup meant for whatever runs next
+	// must not stop this process between writing the table and renaming it into place; the rename keeps the old
+	// table whole either way, but there is no reason to throw the new one away. Before the answer rather than after it,
+	// so none lands in between.
+	//
+	// Process-wide, and fine for one run: a signal's disposition belongs to the process, so every run in it ignores
+	// these from here on. Only a run the dispatcher started holds a verdict descriptor, and that process holds that
+	// one run alone.
+	signal.Ignore(os.Interrupt, syscall.SIGHUP)
 	_, writeError := file.Write([]byte{byte(exitCode)})
 	// Ignored: a pipe's write is not buffered, so the byte arrived or the write's own error, checked below, says
 	// it did not, and the close can lose nothing.
@@ -45,26 +57,23 @@ func sendVerdict(invocation *cohereInvocation, exitCode int) bool {
 		return false
 	}
 	invocation.verdictSent = true
-	// The caller has its answer and its prompt back. An interrupt or a hangup meant for whatever runs next must
-	// not stop this process between writing the table and renaming it into place; the rename keeps the old
-	// table whole either way, but there is no reason to throw the new one away.
-	//
-	// Process-wide, and fine for one run: a signal's disposition belongs to the process, so every run in it ignores
-	// these from here on. Only a run the dispatcher started holds a verdict descriptor, and that process holds that
-	// one run alone.
-	signal.Ignore(os.Interrupt, syscall.SIGHUP)
+	if invocation.releaseStandardFiles != nil {
+		invocation.releaseStandardFiles(invocation.crashPath)
+	}
 	return true
 }
 
-// dropVerdict closes the verdict descriptor unanswered, so the dispatcher waits for this process to end
-// and exits with its status, as it would have under exec.
+// dropVerdict leaves the verdict descriptor unanswered, so the dispatcher waits for this process to end and exits with
+// its status, as it would have under exec.
 //
-// Mutates: invocation the verdict descriptor is the run's, closed unanswered here
+// The descriptor stays open until this process does. The dispatcher reads its end then, which is when it stops waiting
+// anyway, and until then its other end still says whether anyone is waiting: a profiled `--fix` whose caller has killed
+// the dispatcher stops like any other.
+//
+// Mutates: invocation the verdict descriptor is the run's, put out of reach of sendVerdict here
 func dropVerdict(invocation *cohereInvocation) {
 	if invocation.verdictFile != nil {
-		// Ignored: nothing was written, and the dispatcher reads the descriptor's end as the answer however the
-		// close goes, since this process's exit closes it too.
-		_ = invocation.verdictFile.Close()
+		invocation.listener.unanswered = invocation.verdictFile
 		invocation.verdictFile = nil
 	}
 }

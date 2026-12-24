@@ -35,6 +35,7 @@ func runContractBinary(
 	interrupts := make(chan os.Signal, 1)
 	notifyForwardedSignals(interrupts)
 	defer signal.Stop(interrupts)
+	defer invocation.listener.tellChild(interrupts)()
 	return runContractBinaryUntil(invocation, binaryPath, arguments, run, standardError, interrupts)
 }
 
@@ -128,6 +129,7 @@ func runContractForText(
 	interrupts := make(chan os.Signal, 1)
 	notifyForwardedSignals(interrupts)
 	defer signal.Stop(interrupts)
+	defer invocation.listener.tellChild(interrupts)()
 
 	command := exec.Command(binaryPath, arguments...)
 	placeChild(command, append(invocation.childEnvironment(), environment...), invocation.workingDirectory)
