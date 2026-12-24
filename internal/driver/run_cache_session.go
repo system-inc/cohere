@@ -2,6 +2,8 @@ package driver
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -89,6 +91,19 @@ type runCacheSession struct {
 	summary []byte
 
 	stdout, stderr teeStream
+}
+
+// declareAbsentIgnoreFile adds path, an ignore file a walk looked for that isn't there by now, to the run's inputs as
+// absent. A folder the walk listed is an input already, so one deleted from it since the walk read it refuses the
+// record. The repository's exclude file sits in `.git/info`, which no walk lists, so that folder is made an input
+// beside it: git writes nothing there from day to day, where it writes `.git` itself at every command.
+func (session *runCacheSession) declareAbsentIgnoreFile(path string) {
+	session.extraAbsent = append(session.extraAbsent, path)
+	holding := filepath.Dir(path)
+	if information, statError := os.Stat(holding); filepath.Base(holding) == "info" && statError == nil &&
+		information.IsDir() {
+		session.extraDirectories = append(session.extraDirectories, holding)
+	}
 }
 
 // printedAnchor is the root the run's output is recorded under, as the person read it (runStreams.printedAnchor).
