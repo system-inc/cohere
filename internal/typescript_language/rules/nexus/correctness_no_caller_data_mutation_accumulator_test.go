@@ -142,6 +142,50 @@ func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorsNearMisses(test *te
 		"seen.add", "seen.add", "seen.add", "seen.add", "seen.add", "seen.add", "seen.add")
 }
 
+// A recursion entered with a new set owns it only while the file shows every caller. Handed on in an object or
+// exported in a list, under its own name or another, the function can be called with anybody's set, so its write
+// reports. The first row, handed to nobody, is what each of the others would answer if the handing on went unseen,
+// and the last keeps a fresh default, which makes the set the walk's own whoever calls.
+func TestCorrectnessNoCallerDataMutationSeesARecursionHandedOn(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		seen   string
+		handOn string
+		want   []string
+	}{
+		{"handed to nobody", "seen: Set<TreeNodeInterface>", "", nil},
+		{"in an object, under its own name", "seen: Set<TreeNodeInterface>",
+			"export const visitors = { visit };", []string{"seen.add"}},
+		{"in an object, under another name", "seen: Set<TreeNodeInterface>",
+			"export const visitors = { walk: visit };", []string{"seen.add"}},
+		{"exported in a list, under its own name", "seen: Set<TreeNodeInterface>",
+			"export { visit };", []string{"seen.add"}},
+		{"exported in a list, under another name", "seen: Set<TreeNodeInterface>",
+			"export { visit as walk };", []string{"seen.add"}},
+		{"in an object, with a fresh default", "seen = new Set<TreeNodeInterface>()",
+			"export const visitors = { visit };", nil},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
+				"function visit(node: TreeNodeInterface, "+testCase.seen+"): void {",
+				"    seen.add(node);",
+				"    for(const child of node.children) visit(child, seen);",
+				"}",
+				"export function visitAll(root: TreeNodeInterface): void { visit(root, new Set()); }",
+				testCase.handOn,
+			))
+			if len(testCase.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			correctnessNoCallerDataMutationExpect(test, result, testCase.want...)
+		})
+	}
+}
+
 // An ECMAScript private method is read as its TypeScript-private twin: a call to it is an edge of the call graph,
 // resolved through the checker as any call is, so a recursion through `#subquery` owns its accumulator as one
 // through `private subquery` does. Every case runs in both spellings and expects one verdict, `{declare}` and
