@@ -394,6 +394,13 @@ func uncheckedMarkers(summary runSummary) []string {
 			"⚠ "+counted(len(gaps.PatternTimeouts), "pattern timed out", "patterns timed out"),
 		)
 	}
+	if len(gaps.RulesStopped) > 0 {
+		markers = append(markers, "⚠ "+
+			counted(len(gaps.RulesStopped), "rule stopped on a file", "rules stopped on a file"))
+	}
+	if len(gaps.TypesRanOut) > 0 {
+		markers = append(markers, "⚠ types ran out in "+counted(len(gaps.TypesRanOut), "file", "files"))
+	}
 	if gaps.EngineUnavailable != nil {
 		marker := "⚠ " + counted(gaps.EngineUnavailable.Files, "Swift file", "Swift files") +
 			" not checked: " + gaps.EngineUnavailable.Reason

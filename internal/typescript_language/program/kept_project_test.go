@@ -34,6 +34,8 @@ type keptProject struct {
 	dropsFindings, dropsParts bool
 	// walksTwice has a cached walk walk its graph again before anything is written.
 	walksTwice bool
+	// before, when set, walks a cached walk's graph first, with no cache, as another of a run's walks may.
+	before func(graph *program.Graph)
 	// fix, when set, edits Paint.ts after a walk, which then walks it and Also.ts again before anything is written.
 	fix func()
 }
@@ -133,6 +135,9 @@ func (project *keptProject) walk(run *exportsRun, isCached bool) (program.Result
 	project.test.Helper()
 	graph := project.build()
 	anchor := program.NewPathAnchor(project.root)
+	if isCached && project.before != nil {
+		project.before(graph)
+	}
 	if isCached {
 		graph.Shapes, _ = graph.FileShapes(nil)
 		findings := project.read(program.CacheTableSections{Findings: true}, anchor).Findings
@@ -158,7 +163,7 @@ func (project *keptProject) walk(run *exportsRun, isCached bool) (program.Result
 		table := program.NewCacheTable()
 		table.Findings, table.Parts = graph.FindingsReuse.Recorded(), graph.FindingsReuse.RecordedParts()
 		sections := program.CacheTableSections{
-			Findings: !project.dropsFindings,
+			Findings: !project.dropsFindings && table.Findings != nil,
 			Parts:    !project.dropsParts && table.Parts != nil,
 		}
 		if writeError := program.WriteCacheTable(

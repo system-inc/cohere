@@ -47,6 +47,7 @@ func rebuildGraph(
 		return nil, time.Since(start), buildError
 	}
 	invocation.programBuilt(configurationFileName)
+	rebuilt.CheckerCrashesOn = invocation.environmentValue(testCheckerCrashVariable)
 	configureLintFrom(rebuilt, lintConfiguration, directory, invocation)
 	return rebuilt, time.Since(start), nil
 }

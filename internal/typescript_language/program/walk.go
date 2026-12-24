@@ -234,9 +234,14 @@ func sortDiagnostics(diagnostics []rule.Diagnostic) {
 type FileCrash struct {
 	FileName string
 	Cause    error
+	// InChecker is whether it was the type checker that panicked as it worked the file's types out, ahead of any rule
+	// (unheardFiles). The file's rules ran all the same, on whatever the panic left of that checker, which answers
+	// `any` for what it was in the middle of. So no verdict that rests on types can be trusted, on any file.
+	InChecker bool
 }
 
-// RuleCrash is one rule that panicked on one file, and the panic it raised.
+// RuleCrash is one rule that panicked on one file, and the panic it raised, or rule.ErrorTypesRanOut for one the walk
+// stopped there.
 type RuleCrash struct {
 	RuleName string
 	FileName string

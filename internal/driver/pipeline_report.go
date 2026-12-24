@@ -459,6 +459,12 @@ func (report *pipelineReport) incompleteness() string {
 	if len(report.invocation.summary.Gaps.PatternTimeouts) > 0 {
 		return patternTimeoutsSentence
 	}
+	if len(report.invocation.summary.Gaps.RulesStopped) > 0 {
+		return rulesStoppedSentence
+	}
+	if len(report.invocation.summary.Gaps.TypesRanOut) > 0 {
+		return typesRanOutSentence
+	}
 	return ""
 }
 

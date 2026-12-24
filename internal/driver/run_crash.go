@@ -8,7 +8,8 @@ import (
 
 // runCrash is a rule that could not finish a file, or a file nothing could check, because cohere crashed.
 //
-// A crash is cohere's bug, never the user's, and a verdict it leaves missing fails the run (#v1ah2qq).
+// A crash is cohere's bug, never the user's, and a verdict it leaves missing fails the run (#v1ah2qq). A rule the walk
+// stopped when its types ran out is neither's bug, and is no crash (stoppedRule).
 // It used to be named only under --verbose while the run ended green: TanStack/query's six react-hooks
 // crashes printed a footer marker and nothing else, so a missing verdict read like a clean one. The README
 // already promised that a run which could not check a file never exits 0.
@@ -27,6 +28,9 @@ type runCrash struct {
 	// Fixing is whether the rule crashed on the text its file's fixes leave rather than on the file. What is missing is
 	// then the fixes it would have made next, and not its verdict on the file. Kept out of `--json`, as Language is.
 	Fixing bool `json:"-"`
+	// InChecker is whether it was TypeScript's checker that crashed on the file, ahead of the rules
+	// (program.FileCrash.InChecker). Rule is then empty. Kept out of `--json`, as Language is.
+	InChecker bool `json:"-"`
 	// Formatting is whether it was the formatter that failed on the file, not a rule. Rule is then formatterRuleName.
 	// Kept out of `--json`, as Language is.
 	Formatting bool `json:"-"`
@@ -55,6 +59,11 @@ func (crash runCrash) message() string {
 	if crash.Rule == "" {
 		what = fmt.Sprintf("cohere crashed on this file (%s). This is a bug in cohere, not in your code: "+
 			"nothing in this file was checked.", crash.Cause)
+	}
+	if crash.InChecker {
+		what = fmt.Sprintf("TypeScript's checker crashed on this file (%s). This is a bug in the checker, not in your "+
+			"code: what it told the rules of any type after that can't be trusted, in this file or another, so a "+
+			"finding may be missing.", crash.Cause)
 	}
 	if crash.Formatting {
 		return fmt.Sprintf("cohere's formatter failed on this file (%s). This is a bug in cohere, not in your code: "+

@@ -64,6 +64,11 @@ type TypesSection struct {
 type TypesEntry struct {
 	Fingerprint [sha256.Size]byte
 	Diagnostics []StoredDiagnostic
+
+	// IsWorkedOut is whether a checker worked out the types of a file the compiler skips, and gave up on none
+	// (unheardFiles). Such a file has no errors whether or not anybody looked, and a run that only type-checks doesn't,
+	// so the next run that lints has to know. It is false for a file the compiler checks, whose entry says enough.
+	IsWorkedOut bool
 }
 
 // TypeDiagnosticsReuse is one run's use of the section: what was stored, and what this run records.
@@ -103,15 +108,25 @@ func (reuse *TypeDiagnosticsReuse) Keep(trial *TypeDiagnosticsReuse) {
 }
 
 // Unchanged reports whether what this run recorded is what the table already holds: every file replayed
-// under the same key, and the global verdict the same. Writing it back would rewrite the table for nothing.
+// under the same key, the global verdict the same, and no more files worked out. Writing it back would rewrite the
+// table for nothing.
 func (reuse *TypeDiagnosticsReuse) Unchanged() bool {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
 	if reuse.recorded == nil || reuse.stored == nil {
 		return reuse.recorded == nil
 	}
-	return reuse.stored.Key == reuse.recorded.Key && reuse.stored.GlobalsClean == reuse.recorded.GlobalsClean &&
-		reuse.replayed == len(reuse.recorded.Entries) && len(reuse.recorded.Entries) == len(reuse.stored.Entries)
+	files := len(reuse.recorded.Entries)
+	if reuse.stored.Key != reuse.recorded.Key || reuse.stored.GlobalsClean != reuse.recorded.GlobalsClean ||
+		reuse.replayed != files || len(reuse.stored.Entries) != files {
+		return false
+	}
+	for name, entry := range reuse.recorded.Entries {
+		if entry.IsWorkedOut != reuse.stored.Entries[name].IsWorkedOut {
+			return false
+		}
+	}
+	return true
 }
 
 // Replayed is how many files' semantic diagnostics this run took from the section.

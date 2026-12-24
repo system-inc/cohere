@@ -43,3 +43,13 @@ func reportForeignCheckers(invocation *cohereInvocation, graph *program.Graph, w
 		showWarning(invocation)
 	}
 }
+
+// setTestInstruments sets what a test asks of the first program's checkers through the environment: every file walked
+// on a checker other than its own (program.walkQueue), and a checker that panics on the file named
+// (program.Graph.CheckerCrashesOn).
+//
+// Mutates: graph its walks do as the test asks
+func setTestInstruments(invocation *cohereInvocation, graph *program.Graph) {
+	graph.WalkOnForeignCheckers = invocation.environmentValue("COHERE_TEST_FOREIGN_CHECKERS") != ""
+	graph.CheckerCrashesOn = invocation.environmentValue(testCheckerCrashVariable)
+}

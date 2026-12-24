@@ -878,8 +878,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if early != nil {
 			early.programs.offer(graph)
 		}
-		// A test instrument: every file walked on a checker other than its own. See program.walkQueue.
-		graph.WalkOnForeignCheckers = invocation.environmentValue("COHERE_TEST_FOREIGN_CHECKERS") != ""
+		setTestInstruments(invocation, graph)
 
 		// The checkers are created now, alongside the work before the walk, rather than by the walk's first
 		// lookup: 74 to 95ms on ahra that otherwise sits on the path to the first worker (#zqsdzbq, lever B).
@@ -1369,6 +1368,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		graph, projectFiles, guard = fixed.graph, fixed.files, fixed.guard
 		heldRepairs, lineEndings := outcome.held, outcome.lineEndings
 		invocation.fixCrashes = outcome.crashes
+		// Lint names its own, which are these where it reuses this walk. A run that only fixes has no other to name.
+		nameStoppedRules(invocation, accountOutput(invocation, invocation.streams.output), outcome.walk.Coverage)
 		fixDuration := time.Since(fixStart)
 		repairsHeld = heldRepairsOf(heldRepairs)
 		// What the fix phase held; the lint phase, when it runs, counts the findings it says it beside instead.
@@ -1646,6 +1647,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 			writeDuplicatesNotRun(invocation, duplicatesRequested,
 				fmt.Sprintf("types bailed with %d type diagnostics", sourceDiagnostics))
+			sayNothingIsKept(invocation, backgroundContext, report, graph, location.Root)
 			writeRunEnd(invocation, report, invocation.streams.output)
 			return runEnd{exitCode: 1}, nil
 		}
@@ -1783,9 +1785,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		switch {
 		case len(result.Coverage.FilesCrashed) > 0:
 			report.incompleteBeyondPhases = namedGapsSentence
-		case len(result.Coverage.RulesCrashed) > 0:
+		case len(rulesThatCrashed(result.Coverage)) > 0:
 			report.incompleteBeyondPhases = namedRuleGapsSentence
-			invocation.summary.Gaps.Unread = missingVerdicts(len(result.Coverage.RulesCrashed))
+			invocation.summary.Gaps.Unread = missingVerdicts(len(rulesThatCrashed(result.Coverage)))
 		}
 
 		if *showTiming {
@@ -1823,6 +1825,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		location,
 	)
 	settleNothingChecked(invocation, graph, projectFiles, lintConfiguration, location, runTypes, runLint)
+	if runLint {
+		nameTypesThatRanOut(invocation, backgroundContext, graph, runtimeChecks.lints, location.Root)
+	}
+	sayNothingIsKept(invocation, backgroundContext, report, graph, location.Root)
 
 	// The phase line prints on every run, success included. A run that checked nothing must not be
 	// able to print like a run that checked everything and found it clean, and a phase summary that

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -183,7 +184,16 @@ func stdinProposals(
 	if walkError != nil {
 		return nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
 	}
+	for _, crash := range crashesFrom(walk.Coverage) {
+		if crash.InChecker {
+			fmt.Fprintf(invocation.streams.errors, "cohere: %s: %s\n", crash.Path, crash.message())
+			showWarning(invocation)
+		}
+	}
+	madeUp := repairsOnMadeUpTypes(callerContext, graph)
 	typed := typedRules(rules)
+	isHeld := func(ruleName string) bool { return madeUp != (fixHeld{}) && restsOnTypes(ruleName, typed) }
+	heldCount := 0
 	var firstPass []edit.Proposal
 	for _, diagnostic := range walk.Diagnostics {
 		if diagnostic.SourceFile == nil ||
@@ -191,11 +201,21 @@ func stdinProposals(
 			diagnostic.SourceFile.FileName().AsString() != normalized {
 			continue
 		}
+		if isHeld(diagnostic.RuleName) {
+			heldCount++
+			continue
+		}
 		firstPass = append(firstPass, edit.Proposal{
 			RuleName:  diagnostic.RuleName,
 			Fixes:     diagnostic.Fixes,
 			AskedOnce: typed[diagnostic.RuleName],
 		})
+	}
+
+	if heldCount > 0 {
+		fmt.Fprintf(invocation.streams.errors, "cohere: %s: %s not made: %s\n", path,
+			counted(heldCount, "fix was", "fixes were"), madeUp.Reason)
+		showWarning(invocation)
 	}
 
 	crashes := &fixCrashes{}
@@ -212,7 +232,10 @@ func stdinProposals(
 			used = true
 			return firstPass, nil
 		}
-		return relint(fileName, current)
+		proposals, relintError := relint(fileName, current)
+		return slices.DeleteFunc(proposals, func(proposal edit.Proposal) bool {
+			return isHeld(proposal.RuleName)
+		}), relintError
 	}, held, nil
 }
 

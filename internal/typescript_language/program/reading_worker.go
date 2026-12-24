@@ -11,6 +11,8 @@ type readingWorker struct {
 	reading *fileReading
 	worker  int
 	timings *Timings
+	// allowance is what a reader may ask of this worker's checker about each file.
+	allowance questionAllowance
 }
 
 // await returns once every file of reads is read. typeChecker is the one this worker is walking on, whose lock the
@@ -96,14 +98,26 @@ func (part *readingWorker) read(asked *askedRead, files []*ast.SourceFile, typeC
 	reading := part.reading
 	var failure any
 	func() {
-		defer func() { failure = recover() }()
+		defer func() {
+			if panicked := recover(); panicked != nil {
+				failure = panicked
+			}
+		}()
 		part.timings.workerMeter().reads(part.timings.forRule(asked.ruleName), func() {
 			// A worker's reader is its own, so it is made and kept without the lock.
 			if asked.readers[part.worker] == nil {
 				asked.readers[part.worker] = asked.reads.NewReader(typeChecker)
 			}
 			for _, sourceFile := range files {
+				part.allowance.startFile(reading.graph, typeChecker, sourceFile)
+				part.allowance.renew()
 				asked.readers[part.worker](sourceFile)
+				if part.allowance.isSpent() {
+					// A reader answered `any` may have missed what the file holds, so each rule that waits on the read
+					// ends with these words.
+					failure = rule.ErrorTypesRanOut
+					return
+				}
 			}
 		})
 	}()

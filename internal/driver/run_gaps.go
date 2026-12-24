@@ -134,6 +134,15 @@ type runGaps struct {
 	// be missing. A gap that makes the run incomplete, not a failure. Each is named, never only counted, sorted by
 	// file, rule and pattern.
 	PatternTimeouts []patternTimeout `json:"patternTimeouts,omitempty"`
+	// RulesStopped is each rule cohere stopped on a file when its types ran out (rule.ErrorTypesRanOut), whose verdict
+	// there is missing, sorted by file and rule. A gap that makes the run incomplete and doesn't fail it: whether
+	// TypeScript's checker gives up on a type can rest on which checker is asked, and so on how many there are, until
+	// a stopped rule is asked again on one that has checked the project in order (#yrws4jw).
+	RulesStopped []stoppedRule `json:"rulesStopped,omitempty"`
+	// TypesRanOut is each file, by its path from the root, that holds a type TypeScript's checker gave up on in a run
+	// that linted (nameTypesThatRanOut): a rule that read the type was answered `any`, so a finding may be missing. A
+	// gap that makes the run incomplete, not a failure, since the project may expect the error (#yt7tswg).
+	TypesRanOut []string `json:"typesRanOut,omitempty"`
 	// CompilationUndecided is each site a rule judging React Compiler's output left unjudged because the port
 	// could not decide whether the compiler compiles the function holding it (rule.Context.CompilationUndecided),
 	// with the reason, sorted by file, position and rule (#7c2y6ad). Not a failure: the rule stayed silent there
@@ -198,6 +207,12 @@ type compilationUndecidedSite struct {
 	Reason string `json:"reason"`
 }
 
+// stoppedRule is a rule and the file it was stopped on, by its path from the project's root.
+type stoppedRule struct {
+	Rule string `json:"rule"`
+	Path string `json:"path"`
+}
+
 // runtimeUnreadImport is one dynamic import a runtime could not read: the runtime, by its label (`Node`, `Library:
 // Node`), the file and where in it, one-based, and its argument as written.
 type runtimeUnreadImport struct {
@@ -255,6 +270,12 @@ const notWrittenSentence = "the notes above name the files whose fixes were not 
 // patternTimeoutsSentence is the run's account when every phase ran and a pattern ran out of time.
 const patternTimeoutsSentence = "the notes above name the patterns that ran out of time, whose rules acted on a " +
 	"stand-in for their answer"
+
+// rulesStoppedSentence is the run's account when every phase ran and a rule was stopped when its types ran out.
+const rulesStoppedSentence = "the notes above name the rules stopped on a file, whose verdict there is missing"
+
+// typesRanOutSentence is the run's account when every phase ran and TypeScript's checker gave up on a type.
+const typesRanOutSentence = "the notes above name the files whose types ran out, which rules may have read as `any`"
 
 // changedDuringRunSentence is the run's account when every phase ran and a file changed under it.
 const changedDuringRunSentence = "the notes above name the files that changed during the run, whose findings " +

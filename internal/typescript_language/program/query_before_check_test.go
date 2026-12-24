@@ -223,10 +223,15 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 			if _, walkError := fused.Walk(backgroundContext, walked, rules); walkError != nil {
 				test.Fatalf("walk: %v", walkError)
 			}
-			if row.own == 0 && !containsCode(fused.Program.GetGlobalDiagnostics(backgroundContext), 2589) {
+			if row.own == 0 && !fused.GaveUp(backgroundContext) {
 				test.Fatal("control: the rule's question left no TS2589 in a checker, so nothing below is proven")
 			}
 			parts := fused.FusedCheck.DiagnosticParts(backgroundContext, fused)
+			// The question's error has the place of the file the rule asked about, so none may move there either.
+			if !slices.Equal(renderedFully(noRules.All()), renderedFully(parts.All())) {
+				test.Errorf("the errors moved with the rule's question\n--- no rules\n%v\n--- with the rule\n%v",
+					renderedFully(noRules.All()), renderedFully(parts.All()))
+			}
 			if !slices.Equal(renderedFully(noRules.Global), renderedFully(parts.Global)) {
 				test.Errorf("the errors with no file moved with the rule's question\n--- no rules\n%v\n"+
 					"--- with the rule\n%v", renderedFully(noRules.Global), renderedFully(parts.Global))

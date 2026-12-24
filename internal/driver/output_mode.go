@@ -200,6 +200,9 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 		invocation.open.Checked = summary.Gaps.CrashedFiles == 0 && summary.Gaps.RuleCrashes == 0 &&
 			!summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
 	}
+	if invocation.open != nil && len(summary.Gaps.RulesStopped) > 0 {
+		invocation.open.Checked = false
+	}
 	recordRunSummary(invocation, summary)
 	// After the record, since it is what this invocation's discovery found and not part of the run: discovery's
 	// ignores and their counts would otherwise be said, or left out, by every replay, and so would an ignore

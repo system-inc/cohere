@@ -28,6 +28,11 @@ type cacheUse struct {
 	// found, and every cache is keyed on it (Request.RunningExecutableError). Absent when the run could name it.
 	OffReason string `json:"offReason,omitempty"`
 
+	// NotKeptReason is why this run leaves nothing of its files for the next, neither type errors nor findings: the
+	// checker gave up on a question, and what it answered every later one by can't be kept (program.Graph.GaveUp). A
+	// project it always gives up in is checked whole every time, which only this says. Absent from every other run.
+	NotKeptReason string `json:"notKeptReason,omitempty"`
+
 	// MissReason is why a run the cache could have answered whole was not, or the argument that keeps a run off the
 	// record (runCacheRefusal), and FindingsMissReason why its files' findings were not replayed: nothing on record, a
 	// key whose named part moved, or files with no entry or with changed bytes. Empty when there is nothing to explain
@@ -55,6 +60,9 @@ func (cache cacheUse) withRuns(invocation *cohereInvocation) cacheUse {
 // is nothing to say.
 func (cache cacheUse) missLine() string {
 	var parts []string
+	if cache.NotKeptReason != "" {
+		parts = append(parts, "nothing of this run's files is kept: "+cache.NotKeptReason)
+	}
 	if cache.MissReason != "" {
 		parts = append(parts, "not replayed whole: "+cache.MissReason)
 	}
