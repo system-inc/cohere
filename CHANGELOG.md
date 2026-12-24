@@ -745,6 +745,9 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   valid declaration merging, as lib.es5.d.ts's own `interface Array<T>` plus `declare var Array`. A project
   that wants it turns it on in its own settings. A `no-redeclare` disable comment is now unused, and so an
   error: delete it.
+- `adamic/no-optional-widening` names the right fault when a value is wrong as every type of a union (#tdx1vhq): it
+  named the first type and gave the fault of the last. The same places are reported, each now with the fault, and the
+  message id, of the type it names.
 - The abbreviation rule no longer guesses what `res`, `ch`, `dir`, `var` and `vars` mean. An audit of
   cohere-go's renames found `res` made `response` where it meant a result or a map's reserve size, `ch` a channel
   where it was a rune, and `dir` a directory where it was a channel's direction. Their messages now name every
