@@ -35,6 +35,9 @@ type Result struct {
 
 	// KeptFiles is the files this walk served with what an earlier walk of this run found (FindingsReuse.After), by
 	// file name. They are none of FilesReplayed's: this run judged them.
+	//
+	// In a run with several runtimes it is the base program's own alone: the files a runtime's program serves so aren't
+	// added, so what the run says it kept is then too few and never too many.
 	KeptFiles map[string]bool
 
 	// TypeAwareRerun and ShapeKeyedRerun are how many of the replayed and the kept files ran their content-keyed and
