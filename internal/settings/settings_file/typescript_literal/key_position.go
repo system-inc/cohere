@@ -1,7 +1,6 @@
 package typescript_literal
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 
@@ -133,11 +132,11 @@ func EntryRemovals(text string, entries map[string][]string) []Removal {
 			removals = append(removals, removalOf(sourceFile, text, property))
 		}
 	}
-	slices.SortFunc(removals, func(one Removal, other Removal) int { return cmp.Compare(one.Start, other.Start) })
+	SortRemovals(removals)
 	return removals
 }
 
-// removalOf is the bytes that go with property, as WithoutKey says.
+// removalOf is the bytes that go with property, or an element of a list, as WithoutKey says.
 func removalOf(sourceFile *ast.SourceFile, text string, property *ast.Node) Removal {
 	var factory ast.NodeFactory
 

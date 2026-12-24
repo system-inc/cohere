@@ -96,6 +96,15 @@ var findingMakers = map[string]func(test *testing.T, invocation *cohereInvocatio
 				{File: path, Name: "another-rule", SaidBy: "cohere:typescript", HasRow: true},
 			}}})
 	},
+	"retiredFindings": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
+		path := filepath.Join(test.TempDir(), "Cohere.ts")
+		reportRestatedSettings(invocation, out, []restatedSettings{{path: path,
+			text: "export default {\n    rules: { 'a-rule': 'error' },\n};\n",
+			retired: []settings.RetiredRule{
+				{File: path, Name: "a-rule", Why: "it went"},
+				{File: path, Name: "another-rule", Why: "it judges more", RenamedTo: "a-new-rule"},
+			}}})
+	},
 	"printUnchecked": func(test *testing.T, invocation *cohereInvocation, out *bufio.Writer) {
 		printUnchecked(invocation, out, []uncheckedFile{
 			{FileName: "/repository/a.ts", Reason: "it doesn't parse"},
