@@ -1274,7 +1274,7 @@ func (graph *Graph) walkOnce(
 					// One file is lost rather than the run. Without this, a panic in any rule on any
 					// node kills the process: files are walked in goroutines, a panic in a goroutine
 					// cannot be recovered by its parent, and nothing else in this codebase recovers.
-					// Measured before this existed: one panic on the branch producing the tree's 128
+					// Measured before this existed: one panic on the branch producing a tree's
 					// findings ended the run at exit 2 with no lint line and no phases line, losing a
 					// completed types phase along with it.
 					//

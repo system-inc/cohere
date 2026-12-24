@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **No**        |
-| Violations in ahra     | **610**       |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | no            |
 | Needs type information | no            |
@@ -14,7 +13,7 @@ Disallow duplicate module imports
 
 ## Why this recommendation
 
-Nearly every hit is the deliberate `import type {...}` / `import {...}` split that our own consistent-type-imports rule produces, as in TasksCenter.tsx lines 42-43, so it would fight an existing rule rather than find defects.
+Nearly every hit is the deliberate `import type {...}` / `import {...}` split that our own consistent-type-imports rule produces, so it would fight an existing rule rather than find defects.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **No**. The first pass classified rules by
@@ -23,4 +22,4 @@ Nearly every hit is the deliberate `import type {...}` / `import {...}` split th
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

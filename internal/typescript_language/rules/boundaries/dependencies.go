@@ -405,10 +405,10 @@ func selectorsMatch(selectors entitySelectors, subject element) bool {
 // resolves only the specifiers TypeScript collects, and in a TypeScript file it collects no `require`
 // call, so the dependency would resolve to nothing; in a JavaScript file it does, but the typed test
 // harness builds a TypeScript-only program, so a `require` branch could be written and never shown to
-// work, and an unproven branch is not shipped. Measured on api-phi-health: both of Base's blocks lint
-// only `.ts`, `.mts` and `.tsx`, and those files hold no `require` call by that bare name (the six
-// `require(` matches are `request.require(key)`, which upstream's `callee.name=require` skips too),
-// so the divergence reaches nothing there today.
+// work, and an unproven branch is not shipped. Measured on a project built on Base: both of Base's blocks
+// lint only `.ts`, `.mts` and `.tsx`, and those files hold no `require` call by that bare name (the
+// `require(` matches are `request.require(key)`, which upstream's `callee.name=require` skips too), so the
+// divergence reaches nothing there today.
 var Dependencies = rule.Rule[DependenciesOptions]{
 	Name: "boundaries/dependencies",
 	// The project root, and where this file's imports resolve. Of an imported file it reads the path alone.

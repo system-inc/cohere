@@ -105,7 +105,7 @@ func resolveNoUseBeforeDefineSettings(options rule.Given[NoUseBeforeDefineOption
 // useBeforeDefineMessage renders the finding for one read, true to the kind of binding it reads.
 //
 // One fixed message used to tell every finding that the read "throws at runtime" or "yields
-// `undefined`". Measured on ahra, 10 of the 12 findings read a function declaration, which is
+// `undefined`". Measured on a large project, most findings read a function declaration, which is
 // hoisted together with its body: the read works, and the message described a crash that cannot
 // happen. The same message told a read inside a function written above a `const` that it throws,
 // when it throws only if that function is called before the declaration runs. So the consequence is
@@ -323,8 +323,9 @@ func checkIdentifierForUseBeforeDefine(
 	// the element, the way `{ key: "x" }` names a property, and the checker happily resolves it to
 	// whatever declaration the surrounding types associate with that attribute. Without this the
 	// rule reports every attribute in the tree whose resolved declaration happens to sit later in
-	// the file: 1,671 findings before the guard, with two of the three largest clusters being an
-	// icon file full of `key=` and a component file full of ordinary props.
+	// the file: well over a thousand findings before the guard on a large project, with two of the
+	// three largest clusters being an icon file full of `key=` and a component file full of
+	// ordinary props.
 	//
 	// Upstream never faces this because eslint-scope does not create a reference for a JSX attribute
 	// name at all, so no imported fixture can see the difference. Measured against the installed
@@ -973,8 +974,9 @@ func useBeforeDefineResolveBinding(ruleContext rule.Context, identifier *ast.Nod
 	// enormous. `GetSymbolAtLocation` on the `form` in `{ form }` resolves to the property's own
 	// symbol, whose only declaration is the shorthand node itself, so a position comparison against
 	// it compares the reference with itself and reports every shorthand property in the tree whose
-	// binding is declared on an earlier line. Measured on the real tree before this guard existed:
-	// 3,243 findings, and the first three read at source were all this. With it, 6.
+	// binding is declared on an earlier line. Measured on a large project before this guard
+	// existed: thousands of findings, and the first ones read at source were all this. With it, a
+	// handful.
 	//
 	// The distinguishing pair is worth keeping in mind, because it is what makes the defect
 	// invisible from the corpus: `{ form }` reported and `{ form: form }` did not, from the same

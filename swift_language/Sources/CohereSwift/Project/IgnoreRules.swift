@@ -3,16 +3,15 @@ import Foundation
 /*
  What git would leave out of a repository, read from the files git itself reads, with no git process.
 
- Kirk's ruling (#67vevpz): cohere runs no git at all. The file set used to ask `git ls-files` which files
- git does not ignore, and the format phase asked `git rev-parse` where the repository starts. Both answers
- are on disk: the repository starts at the nearest `.git`, what it tracks is its index (`GitIndex`), and what
+ cohere runs no git at all (#67vevpz). Which files git does not ignore, and where the repository starts,
+ are both on disk: the repository starts at the nearest `.git`, what it tracks is its index (`GitIndex`), and what
  it ignores is every `.gitignore` from its root down and `info/exclude` in its git directory, a worktree's in the
  common one. Reading them costs no process launch and does not depend on whichever git is first on `PATH`.
 
  The repository's rules alone, matched case sensitively, by the ruling on #jem2gsa (#jgk8ppa), not by git's
  behaviour: git also reads the global excludes file (`core.excludesFile`, else `git/ignore` under `XDG_CONFIG_HOME`
  or `~/.config`) and folds case under `core.ignorecase`, and this reads neither. Both are one machine's
- configuration, so a verdict that read them would check other files on Kirk's Mac than on a Linux box over the
+ configuration, so a verdict that read them would check other files on a Mac than on a Linux box over the
  same commit. Every language reads the same rules (Go's `internal/gitignore` says so for all three). Where this
  differs from git on a case-insensitive Mac it checks more, never less, and a tracked file is never ignored.
 

@@ -5,9 +5,9 @@ import "testing"
 // goSpelling is Go's, as cohere-go/consistency-require-separated-folder-words hands it in.
 var goSpelling = Spelling{Separators: "_", Joiner: "_"}
 
-// The split itself, in Go's spelling, on every folder the census of cohere and loom reports, each with the spelling
-// it asks for, and on the names it must leave alone: words a split would break, names already separated, and names
-// that split no way because no word list holds them. An empty want is a name that passes.
+// The split itself, in Go's spelling, on every folder the census of cohere reports and a few of a shop's, each with
+// the spelling it asks for, and on the names it must leave alone: words a split would break, names already separated,
+// and names that split no way because no word list holds them. An empty want is a name that passes.
 func TestSeparated(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -49,16 +49,16 @@ func TestSeparated(test *testing.T) {
 		{"tsoptions", "ts_options"},
 		{"tspath", "ts_path"},
 		{"unicodeproperties", "unicode_properties"},
-		// The loom census.
-		{"moduletest", "module_test"},
-		{"gateinputs", "gate_inputs"},
-		{"gatelines", "gate_lines"},
-		{"pagecache", "page_cache"},
-		{"jsonlines", "json_lines"},
-		{"livestatus", "live_status"},
-		{"ownerbridge", "owner_bridge"},
-		{"queuebridge", "queue_bridge"},
-		{"treebuilder", "tree_builder"},
+		// A shop's.
+		{"ordertest", "order_test"},
+		{"shelfinputs", "shelf_inputs"},
+		{"orderlines", "order_lines"},
+		{"pricecache", "price_cache"},
+		{"jsonorders", "json_orders"},
+		{"loanstatus", "loan_status"},
+		{"printerqueue", "printer_queue"},
+		{"labelprinter", "label_printer"},
+		{"shelfbuilder", "shelf_builder"},
 		// Ties go to the shorter first piece.
 		{"gatesample", "gate_sample"},
 		{"goplan", "go_plan"},

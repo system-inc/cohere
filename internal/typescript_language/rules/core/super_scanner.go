@@ -85,8 +85,8 @@ func (scanner *superScanner) scanStatements(node *ast.Node) bool {
 		// super(); }` entered without a call leaves the state false and `this.a()` after it
 		// reports, while an `if` entered after `super()` leaves it true. This read `then && else !=
 		// nil && else` once, which reset the state to false after every else-less `if` whatever
-		// held on entry, so a second such `if` after `super()` reported its `this`: 9 false findings
-		// on api-phi-health (#7t7c7g7).
+		// held on entry, so a second such `if` after `super()` reported its `this`, a false finding
+		// (#7t7c7g7).
 		scanner.superCalled = thenScanner.superCalled && elseScanner.superCalled
 		return false
 

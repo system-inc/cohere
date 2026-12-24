@@ -1,12 +1,11 @@
 # `structure/localization-require-translations-reach`
 
-|                        |                                                                                     |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes**, at error in `system-inc/structure` (#4n3x6jy)                              |
-| Findings               | 0 in Structure (280 files read), 0 in www (59), 0 in ahra (none read) on 2026-12-17 |
-| Plugin                 | cohere-native, `structure`                                                          |
-| Auto-fixable           | no, deliberately (a rename reaches every read, and an alias's reads grow)           |
-| Needs type information | yes, the hook is known by its symbol and a section by its type                      |
+|                        |                                                                           |
+| ---------------------- | ------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, at error in `system-inc/structure` (#4n3x6jy)                    |
+| Plugin                 | cohere-native, `structure`                                                |
+| Auto-fixable           | no, deliberately (a rename reaches every read, and an alias's reads grow) |
+| Needs type information | yes, the hook is known by its symbol and a section by its type            |
 
 ## What it checks
 
@@ -50,9 +49,7 @@ the name; a module re-exporting it under another name is missed, and fails open.
 assignment to an existing `let` is not. Structure's server-side `getTranslations` is not judged: the ask named the
 hook.
 
-## Census
+## Checked
 
-Structure was read as its own root with the structure set, since in ahra its files take its own settings, which hold
-no set (`--directory libraries/structure --tsconfig TypeScript.jsonc`). A planted alias and a planted rename in a
-copy of `Time.tsx` were each reported, so the 0 is a reading, not a silence. phi_api's eight section aliases moved in
-wave 1.
+A library of components that shows its words through the hook reads 0. A planted alias and a planted rename in a copy
+of one of its files were each reported, so the 0 is a reading, not a silence.

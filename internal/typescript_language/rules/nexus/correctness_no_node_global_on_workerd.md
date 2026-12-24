@@ -1,13 +1,12 @@
 # `nexus/correctness-no-node-global-on-workerd`
 
-|                        |                                                                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, on at `error` in the typescript set.** A program with no wrangler config gets no listener, so it costs nothing elsewhere                   |
-| Findings               | **api 0, with its two `no-restricted-globals` overrides and without them; ahra 0, unchanged** (measured 2026-12-14)                               |
-| Measured precision     | a probe planting `process.env`, `__dirname` and `name` in api's api worker entry: the first two reported here, `name` by cohere:typescript's list |
-| Plugin                 | cohere-native, `nexus`                                                                                                                            |
-| Auto-fixable           | no                                                                                                                                                |
-| Needs type information | yes, to tell the global from a binding of the same name the program declares                                                                      |
+|                        |                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes, on at `error` in the typescript set.** A program with no wrangler config gets no listener, so it costs nothing elsewhere             |
+| Measured precision     | a probe planting `process.env`, `__dirname` and `name` in a Worker's entry: the first two reported here, `name` by cohere:typescript's list |
+| Plugin                 | cohere-native, `nexus`                                                                                                                      |
+| Auto-fixable           | no                                                                                                                                          |
+| Needs type information | yes, to tell the global from a binding of the same name the program declares                                                                |
 
 ## What it checks
 
@@ -54,11 +53,11 @@ too, an optional chain never), is silent where every worker that reaches the fil
 
 ## Where it came from
 
-api restricted `Buffer`, `process`, `__dirname` and `__filename` on its workers by two `no-restricted-globals`
+A project restricted `Buffer`, `process`, `__dirname` and `__filename` on its workers by two `no-restricted-globals`
 overrides by glob (#4j38rwd). An override's list replaces the inherited one, so cohere:typescript's browser globals went
-unchecked in those files, and the globs missed api's own `source/**`, Base's foundation and every `.tsx` file a
-worker loads. This rule adds Node's globals to cohere:typescript's list on workerd code rather than replacing it, and finds
-that code from each worker's `main`, so the overrides come out of api's Cohere.ts.
+unchecked in those files, and the globs missed shared source and every `.tsx` file a worker loads. This rule adds Node's
+globals to cohere:typescript's list on workerd code rather than replacing it, and finds that code from each worker's
+`main`, so a project's Cohere.ts needs no such overrides.
 
 ## One finding per token
 

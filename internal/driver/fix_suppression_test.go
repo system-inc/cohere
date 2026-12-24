@@ -23,10 +23,9 @@ import (
  * evidence is in `git diff`, which is the last place anyone looks after a formatting pass.
  *
  * It cost a real repair rather than being theoretical.
- * `libraries/structure/source/router/hooks/useRouter.ts` carries a deliberate disable for
- * `nexus/import-no-forbidden-source`, because that module is the implementation the navigation
- * barrel re-exports and importing through the barrel closes a cycle that makes the hook's own type
- * `any`. A fixer run reverted it and reintroduced 108 findings across five rules.
+ * A router's hook carries a deliberate disable for `nexus/import-no-forbidden-source`, because that module is the
+ * implementation the navigation barrel re-exports and importing through the barrel closes a cycle that makes the
+ * hook's own type `any`. A fixer run rewrote it all the same, and findings across five rules followed.
  *
  * # Why this rule and not a more interesting one
  *

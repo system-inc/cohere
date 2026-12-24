@@ -281,8 +281,8 @@ func TestRequireDescriptionCoversWhatCohereHonors(test *testing.T) {
 			options:    `{"ignore":["eslint-disable-line"]}`,
 			wantSpans:  []string{"/* cohere-disable */"},
 		},
-		// A file-scope disable and an enable written as `//` are prose to ESLint, and since Kirk's
-		// ruling of 2026-10-01 to cohere too, so there is no directive to describe.
+		// A file-scope disable and an enable written as `//` are prose to ESLint and to cohere
+		// alike, so there is no directive to describe.
 		{sourceText: "// eslint-disable"},
 		{sourceText: "// eslint-disable eqeqeq"},
 		{sourceText: "// eslint-enable"},

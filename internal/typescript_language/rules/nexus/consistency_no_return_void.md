@@ -1,13 +1,12 @@
 # `nexus/consistency-no-return-void`
 
-|                        |                                                                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes** (Kirk's rulings on `no-confusing-void-expression` and the `void`/`undefined` return rule, 2026-10-01)                             |
-| Findings in ahra       | **10** at HEAD on 2026-10-01, all in `modules/phi/PhiSocialMediaCommandLineInterface.ts`; **0** in the working tree after the syntax wave |
-| Measured precision     | 10 of 10                                                                                                                                  |
-| Plugin                 | cohere-native, `nexus`                                                                                                                    |
-| Auto-fixable           | yes, for the canonical text                                                                                                               |
-| Needs type information | no                                                                                                                                        |
+|                        |                                                                   |
+| ---------------------- | ----------------------------------------------------------------- |
+| **Recommendation**     | **Yes**: the expression is a statement of its own, then `return;` |
+| Measured precision     | every finding read was true                                       |
+| Plugin                 | cohere-native, `nexus`                                            |
+| Auto-fixable           | yes, for the canonical text                                       |
+| Needs type information | no                                                                |
 
 ## What it checks
 
@@ -17,8 +16,8 @@ A `return` statement whose expression is a `void` unary, through parentheses:
 ## Out of scope, deliberately
 
 - **Arrow expression bodies.** `onClick={() => void handleAdd()}` has no `return` statement. It is the
-  idiom for a callback that starts a promise and returns nothing, it appears on every button in
-  `app/(os-layout)/see/`, and the ruling was about the statement. Widening to it would turn a
+  idiom for a callback that starts a promise and returns nothing, it appears on nearly every
+  button, and the ruling was about the statement. Widening to it would turn a
   decided idiom into findings.
 - **`void` expression statements** (`void startServer();`), the dropped-promise marker.
 - **`void` elsewhere inside a returned value** (`return [void a(), 1];`).
@@ -42,11 +41,6 @@ The fix always writes `return;`. In a function typed to return a value,
 
 ## Divergence from ESLint
 
-None to record in `internal/differential/acknowledged.go`: the gate has no rule of this name.
-`@typescript-eslint/no-confusing-void-expression` also reports these ten lines; that overlap is two
+None to record in `internal/differential/acknowledged.go`: ESLint has no rule of this name.
+`@typescript-eslint/no-confusing-void-expression` also reports these lines; that overlap is two
 rules agreeing, not a divergence.
-
-## How the measurement was taken
-
-As for `consistency_no_for_in.md`: real binary on the working tree with a re-anchored scratch config
-(3,745 files, 0 findings), and HEAD by parsing a `git archive` (10 findings, all ten carrying a fix).

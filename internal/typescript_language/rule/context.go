@@ -177,12 +177,11 @@ func (ruleContext Context) asksAbout(ruleName string) bool {
 // The finding is anchored on the node's own text rather than on node.Loc, and that is the whole
 // difference between a usable finding and an unsuppressable one.
 //
-// Loc.Pos() sits before leading trivia, so a node preceded by a comment reports at the comment. A
-// real case from the tree this gates: in modules/mcp/McpApi.ts the binding `params` is on line 242
-// with its `eslint-disable-next-line` on 241, correctly covering it. Anchored on Loc the rule
-// reported 240, swallowing both the comment and the indentation. **A `-next-line` directive only
-// matches the line after itself, so that finding could not be suppressed by anything the author was
-// able to write.**
+// Loc.Pos() sits before leading trivia, so a node preceded by a comment reports at the comment. A real
+// case: a binding `params` on one line with its `eslint-disable-next-line` on the line above, correctly
+// covering it. Anchored on Loc the rule reported a line above them, swallowing both the comment and the
+// indentation. **A `-next-line` directive only matches the line after itself, so that finding could not
+// be suppressed by anything the author was able to write.**
 //
 // It is worse than a cosmetic offset because it is invisible in every count. A finding at the wrong
 // line still reads as a real finding, costs nothing observable, and surfaces only as a suppression

@@ -51,12 +51,11 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //
 // # Why this exists rather than `no-await-in-loop`
 //
-// Upstream's rule reports every await inside every loop: 379 findings on ahra, and a hand-classified
-// sample put three quarters of them as deliberately sequential (pagination, polling, retries,
-// ordered output). A rule that is wrong three times in four teaches its reader to suppress it
-// unread. This one is the same question asked with the program in hand: it reports only when the
-// loop's iterations can be shown not to depend on each other, so the finding is nearly always a real
-// `Promise.all`.
+// Upstream's rule reports every await inside every loop: hundreds of findings on a large project, and a
+// hand-classified sample put three quarters of them as deliberately sequential (pagination, polling, retries,
+// ordered output). A rule that is wrong three times in four teaches its reader to suppress it unread. This one is
+// the same question asked with the program in hand: it reports only when the loop's iterations can be shown not to
+// depend on each other, so the finding is nearly always a real `Promise.all`.
 //
 // # When it fires, and every condition must hold
 //

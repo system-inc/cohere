@@ -159,7 +159,7 @@
         "typeScriptRule": "nexus/consistency-no-duration-at-name",
         "verdict": "Port",
         "swiftRule": null,
-        "reason": "Swift has a Duration and a Date of its own, so Kirk's rule that a name ending in At is a moment (#0ady0hp) holds there too; the twin waits for a census of the house's Swift, with nexus/consistency-require-time-unit's."
+        "reason": "Swift has a Duration and a Date of its own, so the rule that a name ending in At is a moment (#0ady0hp) holds there too; the twin waits for a census of the house's Swift, with nexus/consistency-require-time-unit's."
     },
     {
         "typeScriptRule": "nexus/consistency-no-enum",
@@ -195,7 +195,7 @@
         "typeScriptRule": "nexus/consistency-no-long-line-comment",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "Kirk ruled on 2026-10-03 (#r3hfpe8) that Swift keeps plain // runs as lines and /// for documentation, never folding either into a block, so a run's length is not judged."
+        "reason": "Swift keeps plain // runs as lines and /// for documentation, never folding either into a block (#r3hfpe8), so a run's length is not judged."
     },
     {
         "typeScriptRule": "nexus/consistency-no-multiline-arrow-function",
@@ -303,13 +303,13 @@
         "typeScriptRule": "nexus/consistency-require-boolean-name",
         "verdict": "Port",
         "swiftRule": null,
-        "reason": "Swift's API Design Guidelines already ask a Boolean property to read as an assertion about its receiver (isEmpty), so Kirk's two kinds hold there too; the twin waits for a census of the house's Swift, whose options are an argument label more often than a member of a bag."
+        "reason": "Swift's API Design Guidelines already ask a Boolean property to read as an assertion about its receiver (isEmpty), so the rule's two kinds, a state that reads as a question and an option named plainly, hold there too; the twin waits for a census of the house's Swift, whose options are an argument label more often than a member of a bag."
     },
     {
         "typeScriptRule": "nexus/consistency-require-constant-casing",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "Swift's convention, enforced by cohere-swift/always-use-lower-camel-case, spells every value lowerCamelCase and lets access control state scope, so porting the PascalCase-export rule would contradict it on about 1,470 static lets; the other side is that the scope-signalling idea is Kirk's and could override Swift's convention by ruling."
+        "reason": "Swift's convention, enforced by cohere-swift/always-use-lower-camel-case, spells every value lowerCamelCase and lets access control state scope, so porting the PascalCase-export rule would contradict it on over a thousand static lets; the other side is that casing that says a value's scope is our own convention, and we could choose it over Swift's."
     },
     {
         "typeScriptRule": "nexus/consistency-require-identifier-casing",
@@ -369,19 +369,19 @@
         "typeScriptRule": "nexus/consistency-require-test-beside-subject",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "SwiftPM keeps a package's tests in a test target of their own, apart from the sources they test, so a Swift test has no folder beside its subject to sit in, and Kirk's ruling (#8ky1g33) covers TypeScript and Adamic."
+        "reason": "SwiftPM keeps a package's tests in a test target of their own, apart from the sources they test, so a Swift test has no folder beside its subject to sit in, and the rule that test material sits in a tests folder (#8ky1g33) covers TypeScript and Adamic."
     },
     {
         "typeScriptRule": "nexus/consistency-require-test-material-in-tests-folder",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "SwiftPM keeps a test target's fixtures in that target as its declared resources, so they already sit in one place under the tests, and Kirk's ruling (#8ky1g33) covers TypeScript and Adamic."
+        "reason": "SwiftPM keeps a test target's fixtures in that target as its declared resources, so they already sit in one place under the tests, and the rule that test material sits in a tests folder (#8ky1g33) covers TypeScript and Adamic."
     },
     {
         "typeScriptRule": "nexus/consistency-require-time-unit",
         "verdict": "Port",
         "swiftRule": null,
-        "reason": "Swift has a moment and a span of its own, Date and Duration, so Kirk's ruling on numbers of time (#fq6sjh9) holds there too; the twin waits for a census of the house's Swift, where Foundation's TimeInterval is a Double of seconds that its own APIs name without a unit."
+        "reason": "Swift has a moment and a span of its own, Date and Duration, so the rule that a number of time is read as one of them (#fq6sjh9) holds there too; the twin waits for a census of the house's Swift, where Foundation's TimeInterval is a Double of seconds that its own APIs name without a unit."
     },
     {
         "typeScriptRule": "nexus/consistency-require-type-suffix",

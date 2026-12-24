@@ -683,7 +683,7 @@ public struct ConsistencyNoShouting: FileRule {
             || isUppercaseWord(word[...])
     }
 
-    /* `[A-Za-z]\.[A-Za-z]`: a dot between letters, as in a file name like `PhiSocialUpload.ts`. */
+    /* `[A-Za-z]\.[A-Za-z]`: a dot between letters, as in a file name like `OrderUpload.ts`. */
     static func hasDotBetweenLetters(_ word: [UInt8]) -> Bool {
         guard word.count >= 3 else { return false }
         return (1..<(word.count - 1)).contains { index in

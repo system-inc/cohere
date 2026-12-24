@@ -5,7 +5,7 @@ import SwiftSyntax
  Every target we own compiles under strict memory safety (SE-0458, `.strictMemorySafety()` in its
  `swiftSettings`), so every use of an unsafe construct is visible and marked where it happens.
 
- Kirk ruled it on 2026-10-02 (#fzaq352), for all our repositories, staged a repository at a time. With the setting on, the
+ It holds for all our repositories, staged a repository at a time (#fzaq352). With the setting on, the
  compiler warns at each expression that uses an unsafe pointer, an unchecked conversion or an `@unsafe`
  declaration without saying `unsafe`. The purpose is not the marking. Each flagged site is first asked whether
  a safe API does the job (a span, a typed buffer, a scope narrowed to the one line that needs the pointer), and

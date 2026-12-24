@@ -448,10 +448,10 @@ const unreachableRoots = [];
  * Every root and static name the design system knows, whether or not it declares a CSS property.
  *
  * `no-unknown-classes` asks a different question from every other rule here: not "what does this
- * declare" but "does this exist". Answering it from the properties tables gets 12 real classes wrong
- * on this tree alone, because those tables deliberately exclude things that declare nothing a rule
- * can compare: `from-black/70` sets only `--tw-gradient-from`, `container` emits several rules, and
- * `fade-in` sets only `--enter-opacity`.
+ * declare" but "does this exist". Answering it from the properties tables gets real classes wrong,
+ * because those tables deliberately exclude things that declare nothing a rule can compare:
+ * `from-black/70` sets only `--tw-gradient-from`, `container` emits several rules, and `fade-in`
+ * sets only `--enter-opacity`.
  *
  * Absence from a properties table is not evidence a class does not exist, so existence gets its own
  * list. This is the union of every functional root and every static name, which is what

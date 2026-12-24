@@ -48,9 +48,9 @@ const nextClosureImport = "import { NextConfiguration } from './libraries/struct
 	"export default NextConfiguration;\n"
 
 // nextClosureRule is one of the four rules that decline a file next.config loads, with a source it reports at
-// module scope, as Structure's NextConfiguration.ts writes each, and the message it reports it with. run runs the
-// rule unconfigured over files, judging fileName, and fingerprint reads its program fingerprint over files, each
-// bound to the rule by nextClosureRuleOf, since the rules take different options.
+// module scope, as a Next configuration writes each, and the message it reports it with. run runs the rule
+// unconfigured over files, judging fileName, and fingerprint reads its program fingerprint over files, each bound
+// to the rule by nextClosureRuleOf, since the rules take different options.
 type nextClosureRule struct {
 	name             string
 	source           string

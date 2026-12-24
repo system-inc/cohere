@@ -91,9 +91,9 @@ func messageIdentifierCasing(
 // declared, and its reads are not reported again.
 //
 // A name judged as UpperCamelCase may open with a brand policy/Brands.json lists, spelled exactly as its
-// owner spells it, followed by nothing or by an UpperCamelCase rest: `iMessageCommandLineInterface` passes,
-// and `iMessagecommandLineInterface` is told `iMessageCommandLineInterface`. It is vocabulary, as the
-// shouting and abbreviation lists are, and the file states the bar a brand meets to join it.
+// owner spells it, followed by nothing or by an UpperCamelCase rest: `iMessageThread` passes, and
+// `iMessagethread` is told `iMessageThread`. It is vocabulary, as the shouting and abbreviation lists are,
+// and the file states the bar a brand meets to join it.
 //
 // Each shape has one owner, so no name is judged twice by rules that could disagree. A `const` of the
 // module or of a namespace body belongs to consistency-require-constant-casing, whose casing there
@@ -132,7 +132,7 @@ func messageIdentifierCasing(
 //   - a constructor: a function the file calls with `new`, or one that assigns properties of `this`.
 //
 // A leading underscore is flagged on every name this rule judges, as cohere-go and cohere-swift flag it
-// (Kirk, 2026-11-06, #4b337jk, case us05), and so is a trailing one, which both of them report too:
+// (#4b337jk, case us05), and so is a trailing one, which both of them report too:
 // `_cache` is told `cache`, `__meta__` `meta` and `event_` `event`. The underscore is a convention for
 // private or for unused, and TypeScript says private with `#` or `private`, which the compiler checks,
 // while an unused name is deleted, or written as the bare `_`.

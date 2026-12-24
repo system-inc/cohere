@@ -284,10 +284,10 @@ func conflictFindingsIn(distinct []string, designSystem DesignSystemResult) []co
 // # Why this stopped being a table
 //
 // `RootSelectorShapes` held those eight entries and its own comment worked out why that was not
-// enough: the invariance measurement, 327 roots on ahra against 302 on an independent system both
+// enough: the invariance measurement, a repository's roots and an independent system's both
 // yielding the same 8, was "necessary and insufficient", because a repository `@utility` block can
-// declare a nested selector that no corpus writes. The argument for keeping it was that such a class
-// resolves to false before any pairing, so the gap cannot produce a wrong finding.
+// declare a nested selector that no corpus writes. The argument for keeping it was that such a
+// class resolves to false before any pairing, so the gap cannot produce a wrong finding.
 //
 // That is true and it is a reason the defect is survivable rather than a reason the table is right.
 // The handle bodies are ported, the wrapper is in them, so the shape is computable and the question

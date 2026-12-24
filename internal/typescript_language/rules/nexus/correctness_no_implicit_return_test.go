@@ -160,7 +160,7 @@ export function measure(flag: boolean) {
     return 1;
 }`, false, 1},
 
-	// Kirk's ruling of 2026-08-25: an exhaustive switch ends nothing. Base's getDriver.
+	// An exhaustive switch ends nothing. Base's getDriver.
 	{"an exhaustive switch over a union", `
 type DatabaseType = { driver: 'd1' } | { driver: 'durable' } | { driver: 'planetscale' } | { driver: 'better-sqlite' };
 export function getDriver(databaseType: DatabaseType): string | undefined {

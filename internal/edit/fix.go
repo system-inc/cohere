@@ -372,9 +372,9 @@ func CheckFileSeeded(
 //
 // The transform's output is linted again whenever it changed the text, because a printer can write
 // what a rule repairs. Breaking a one-line block-bodied arrow across lines is the case that found it:
-// 51 arrows in 23 of www-phi-health's files met consistency-no-multiline-arrow-function, whose fix then
-// waited for the next run, so one `--fix --format` left files its own `--no-fix` check flagged. When a
-// fixer fires on the printed text, the fixes land and the result is formatted again, up to
+// dozens of arrows in one project met consistency-no-multiline-arrow-function, whose fix then waited
+// for the next run, so one `--fix --format` left files its own `--no-fix` check flagged. When a fixer
+// fires on the printed text, the fixes land and the result is formatted again, up to
 // FormatFixRoundLimit rounds. A file still changing after that is left exactly as it was found and
 // reported as not converged, naming the rules and the formatter, never written half-settled.
 func FixAndTransformText(

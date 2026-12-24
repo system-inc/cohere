@@ -1,5 +1,5 @@
 // Package nexus holds the rules that describe how Nexus code reads, ported from the TypeScript
-// originals in ahra's libraries/structure/libraries/nexus/code-quality/lint/rules.
+// originals in Nexus's ESLint plugin.
 //
 // The judgment in these rules was made once, in prose, in those files. Porting carries the prose
 // across deliberately: a rule that says only what is wrong gets disabled the first time it is
@@ -435,7 +435,7 @@ func namespaceFixOf(ruleContext rule.Context, node *ast.Node, alias string, bare
 // strict_assert_probe.json holds what Node itself answered, made by hand with the script beside it
 // and never by a test, and TestStrictAssertTablesAgreeWithTheRecording fails for a member here that
 // the recording does not show identical (`===`) on the default and the namespace. On Node v24.14.1
-// all 22 are, and they cover the 13 that ahra's default imports use.
+// all 22 are.
 //
 // A direct call `assert(x)` has no member to read, and the default is not the namespace's `ok`: the
 // recording shows `defaultIsNamespaceOk` false, the default being a function of its own named

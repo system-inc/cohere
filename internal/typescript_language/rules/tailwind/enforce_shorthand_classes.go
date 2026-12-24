@@ -201,9 +201,9 @@ var shorthandGroups = [][]shorthandRule{
 //
 // Upstream reports every collapse twice on a real tree: once as the longhand pair, and once as
 // "Unnecessary whitespace" at the gap its own fixer leaves when it replaces the second class with an
-// empty string. Measured on Kirk's tree, where its four findings are the same two sites. This rule
-// reports two, and the difference is entirely that second class of finding, which describes the
-// state upstream's fix passes through rather than anything in the source a reader wrote.
+// empty string. Measured on one of our own repositories, where its findings come two to a site. This rule reports
+// one, and the difference is entirely that second class of finding, which describes the state upstream's fix
+// passes through rather than anything in the source a reader wrote.
 var EnforceShorthandClasses = rule.Rule[EnforceShorthandClassesOptions]{
 	Name: "better-tailwindcss/enforce-shorthand-classes",
 	// The checker reads the themes the settings name, their declared types and their strings' contextual

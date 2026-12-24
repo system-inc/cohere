@@ -263,7 +263,7 @@ func containsIrregularWhitespace(text string) bool {
 	// The obvious loop ranges over runes and asks the map about each one, and that is what shipped
 	// first. It measured 240ms across 3,407 files, still the most expensive rule in the run, to
 	// report nothing: a map lookup per character over roughly 25 MB of source is the whole cost, and
-	// only four files in that tree contain any of these characters at all, so the tree walk this
+	// only a few files in that tree contain any of these characters at all, so the tree walk this
 	// guard protects almost never runs and the guard itself became the rule's entire expense.
 	//
 	// Every character in the set is either one of two ASCII controls or is non-ASCII, so a byte

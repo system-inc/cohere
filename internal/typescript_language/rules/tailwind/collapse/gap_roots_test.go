@@ -52,8 +52,8 @@ var gapRootResolutionCases = map[string]bool{
 	"fill-red-500":        true, "fill-inherit": true,
 	"fill": false, "fill-nonsense": false, "fill-2": false,
 
-	// The colour-then-scale closures. `text-ss` and `text-dark-4` are the two classes this repository
-	// actually writes that compile to nothing, and are why #31bbwty exists.
+	// The colour-then-scale closures. `text-ss` and `text-dark-4` are classes a real project writes
+	// that compile to nothing, and are why #31bbwty exists.
 	"text-lg": true, "text-red-500": true, "text-inherit": true, "text-lg/6": true,
 	"text-red-500/50": true, "text-lg/none": true, "text-lg/1.5": true,
 	"text": false, "text-ss": false, "text-dark-4": false,

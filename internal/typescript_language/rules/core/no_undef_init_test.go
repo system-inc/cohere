@@ -125,8 +125,8 @@ func TestNoUndefInitFires(test *testing.T) {
 // Upstream's corpus is JavaScript, so not one of its `output` cases carries a type annotation, and
 // a port can pass all eight while destroying every annotated declaration in a TypeScript tree.
 // This is what that looked like: `let x: Thing | undefined = undefined` fixed to `let x`, silently
-// widening to `any`. It compiled, so nothing failed, and the only trace was the diff. Eight files
-// in libraries/structure were rewritten this way before the range was corrected.
+// widening to `any`. It compiled, so nothing failed, and the only trace was the diff. Real files
+// were rewritten this way before the range was corrected.
 //
 // The definite-assignment case is the same hazard one field over: `!` is a sibling of the name too,
 // and dropping it changes what the compiler will accept.

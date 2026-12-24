@@ -92,9 +92,9 @@ func (summary coverageSummary) coverageCountedLine() string {
 //
 // The crash count prints when it is zero, because "0 files crashed" is the claim a clean run makes and
 // a reader should be able to see it made. The reasonless count prints every run rather than being
-// enforced: measured across the codebase cohere gates, 281 of 306 suppressions of our own rules stated
-// no reason, so requiring one would turn working code red for no defect, and printing it is what lets
-// the convention be tightened later from evidence rather than from a guess.
+// enforced: measured across the codebase cohere gates, about nine in ten suppressions of our own rules
+// stated no reason, so requiring one would turn working code red for no defect, and printing it is
+// what lets the convention be tightened later from evidence rather than from a guess.
 func (summary coverageSummary) coverageFilesLine(details bool) string {
 	terms := []string{fmt.Sprintf("%d files crashed", len(summary.Crashes))}
 	if len(summary.RuleCrashes) > 0 {

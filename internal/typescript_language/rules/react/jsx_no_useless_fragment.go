@@ -22,9 +22,9 @@ var (
 // fragment actually holds.
 //
 // The arm covers three shapes and one sentence used to describe all of them as "wraps one thing".
-// Two ahra findings, `AddressesPage.tsx` and `NotificationsPage.tsx`, wrap only a commented-out
-// block of dead JSX: there is no thing, and the repair is to delete the comment and return `null`
-// rather than to "write the child on its own". An empty fragment has no child either.
+// Some fragments wrap only a commented-out block of dead JSX: there is no thing, and the repair is
+// to delete the comment and return `null` rather than to "write the child on its own". An empty
+// fragment has no child either.
 func messageJsxNoUselessFragmentNeedsMoreChildren(ruleContext rule.Context, children []*ast.Node) rule.Message {
 	const why = " A fragment exists to give several siblings a single parent without emitting an element"
 	description := "This fragment wraps one thing, so it does nothing." + why +
@@ -364,9 +364,7 @@ func jsxNoUselessFragmentHasLessThanTwoChildren(children []*ast.Node) bool {
 //	<>{items.map(f)}</>    both silent      the exemption upstream intends
 //	<>{items?.map(f)}</>   upstream REPORTS, we were silent
 //
-// Found on the ahra tree, where it was the whole of a two-finding disagreement:
-// FinanceStatementPayeeGroupsBody.tsx:35 and FinanceStatementTransactionsBody.tsx:29 both wrap a
-// single `properties.x.data?.groups.map(...)` in a fragment.
+// Found on real code that wraps a single `properties.x.data?.groups.map(...)` in a fragment.
 //
 // This is the same parser difference `logicalAssignmentIsOptionalChain` records in
 // `internal/rules/core/logical_assignment_operators.go`, reached from a different rule: any port

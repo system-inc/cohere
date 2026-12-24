@@ -101,9 +101,9 @@ func TestBaseLeavesDrizzlesOnArgumentsToNominalClassByDeclaration(test *testing.
 	test.Parallel()
 	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
 	for _, file := range []string{
-		"databases/phi-planetscale/PhiPlanetScaleSchema.generated.ts",
-		"workers/chat/databases/chat-storage/ChatStorageSchema.generated.ts",
-		"databases/phi-planetscale/PhiPlanetScaleDrizzleConfiguration.generated.ts",
+		"databases/shop-planetscale/ShopPlanetScaleSchema.generated.ts",
+		"workers/orders/databases/order-storage/OrderStorageSchema.generated.ts",
+		"databases/shop-planetscale/ShopPlanetScaleDrizzleConfiguration.generated.ts",
 		"source/modules/commerce/entities/CommerceOrder.ts",
 	} {
 		resolved := loaded.Resolve(filepath.Join(directory, file))
@@ -154,7 +154,7 @@ func TestBaseLeavesTwoThirdPartyMembersToNoOptionalWideningByDeclaration(test *t
 	}
 }
 
-// api-phi-health wrote its own alias table before the set carried one. A project that keeps a table of its own
+// A project may have an alias table of its own from before the set carried one. A project that keeps its own table
 // names it under `departures`, as any departure inside our tiers does, and an unreasoned one is refused, so a
 // project bumping to the release that carries the set's line drops its table or says why it differs.
 func TestABaseProjectsOwnAliasTableIsADeparture(test *testing.T) {

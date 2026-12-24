@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /*
- The paths git's index tracks, read from the index file itself with no git process (#08cv2mp, under Kirk's ruling
+ The paths git's index tracks, read from the index file itself with no git process (#08cv2mp,
  #67vevpz), so a tracked file is never ignored, as `git ls-files` and `git check-ignore` have it: tracking outranks
  every ignore pattern, and a pre-commit hook on a force-added file checks that file.
 

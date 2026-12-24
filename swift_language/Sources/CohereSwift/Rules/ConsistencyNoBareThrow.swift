@@ -3,13 +3,13 @@ import SwiftParser
 import SwiftSyntax
 
 /*
- No throwing an error made up at the throw site: `throw NSError(domain: "DanceImport", code: 1, userInfo:
- [NSLocalizedDescriptionKey: "no video track"])`. The domain is a string nothing else declares and the code a
- number nothing else names, so the failure has no identity a caller can catch: matching it means repeating
- both, `(error as NSError).domain == "DanceImport" && code == 1`, and nothing keeps that in step with the throw.
- The repair declares the failure as a case of an error type of our own (an enum conforming to `Error`, and to
- `LocalizedError` for its text) and throws that case, so a caller catches it by case and the compiler checks
- the match.
+ No throwing an error made up at the throw site:
+ `throw NSError(domain: "OrderImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "no order lines"])`. The domain is
+ a string nothing else declares and the code a number nothing else names, so the failure has no identity a caller can
+ catch: matching it means repeating both, `(error as NSError).domain == "OrderImport" && code == 1`, and nothing keeps
+ that in step with the throw. The repair declares the failure as a case of an error type of our own (an enum conforming
+ to `Error`, and to `LocalizedError` for its text) and throws that case, so a caller catches it by case and the compiler
+ checks the match.
 
  It ports `base/no-bare-throw`, which refuses `throw new Error('x')` and the other built-in constructors that
  carry a message and no identifier. Swift cannot throw a bare string or a plain message, since only a type
@@ -22,10 +22,10 @@ import SwiftSyntax
    its module, so it is read, and a type of ours named `NSError` inside another namespace is not.
  - The original's anchor is exactly a `new` expression, which leaves `throw cause ?? new Error('x')` unread. Swift
    reaches for that shape far more often, to throw a framework's optional error or a fallback
-   (`throw reader.error ?? NSError(domain: "DanceImport", code: 2)`), and the fallback is the same ad-hoc error
-   the rule exists for, built at the same throw site. So the right side of a `??` and both branches of a ternary
-   are read too, through parentheses. That is the one place this rule reaches past the original's syntax, and
-   it is the original's reasoning, not a wider idea.
+   (`throw reader.error ?? NSError(domain: "OrderImport", code: 2)`), and the fallback is the same ad-hoc error the rule
+   exists for, built at the same throw site. So the right side of a `??` and both branches of a ternary are read too,
+   through parentheses. That is the one place this rule reaches past the original's syntax, and it is the original's
+   reasoning, not a wider idea.
  - The original exempts tests and the scaffolding they run on, by path, because a test's thrown message is the
    diagnosis and nothing branches on it. Here that is the target kind: a file of a test target is not read,
    decided inside the rule as `consistency-no-print` decides it, never by a path list. The original's other exemptions (the
@@ -48,14 +48,14 @@ import SwiftSyntax
 
  Known misses, every one a finding not made and never one invented:
  - An error built anywhere but the throw statement and thrown by name, `let error = NSError(...)` then
-   `throw error`, or returned by a helper and thrown as `throw fail("...")` (Presence's `MToonLockerSky`), as the
-   original reads neither a rethrow nor a call.
+   `throw error`, or returned by a helper and thrown as `throw fail("...")`, as the original reads neither a rethrow nor
+   a call.
  - An ad-hoc error delivered by anything but `throw`: `continuation.resume(throwing:)`, `Result.failure(...)`,
    `promise(.failure(...))`. The original reads only throw statements and misses `reject(new Error())` the same
    way.
  - A domain held in a constant of ours (`NSError(domain: Self.errorDomain, ...)`): the rule cannot tell it from
    an SDK constant without resolving the name. And an ad-hoc literal that follows the SDK's spelling
-   (`"com.ahra.ImportErrorDomain"`), which is exempt with the real ones.
+   (`"com.example.ImportErrorDomain"`), which is exempt with the real ones.
  - An `NSError` subclass of ours, `NSError` wrapped in a cast (`throw NSError(...) as Error`), and one on the left
    of a `??`, where it is never optional and the compiler already warns.
  - A test-support file compiled into a library target rather than a test target, which is read and may report.

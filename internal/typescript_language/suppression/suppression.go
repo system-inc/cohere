@@ -27,8 +27,8 @@ package suppression
 import "github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 
 const (
-	// KindNextLine silences the line after the comment. 372 of 387 directives in the corpus, so this
-	// is the form to get exactly right; the others are rounding.
+	// KindNextLine silences the line after the comment. It is nearly every directive in the corpus,
+	// so this is the form to get exactly right; the others are rounding.
 	KindNextLine Kind = iota
 
 	// KindSameLine silences the line the comment sits on, as a trailing comment. 2 in the corpus.

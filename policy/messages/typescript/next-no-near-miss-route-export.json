@@ -3,7 +3,7 @@
         "TypeScript": "structure/next-no-near-miss-route-export"
     },
     "phrases": {
-        "reasoning": "Next.js reads a route file's exports by exact name and ignores every other export without a warning, so this one is dead code and the route silently goes without what it was written to configure. Five phi web routes exported `generateStaticParameters` for fifteen months and never prerendered."
+        "reasoning": "Next.js reads a route file's exports by exact name and ignores every other export without a warning, so this one is dead code and the route silently goes without what it was written to configure. A route can export `generateStaticParameters` for months and never prerender."
     },
     "messages": {
         "nearMissRouteExport": {

@@ -608,10 +608,10 @@ func TestAwaitThenableRequiresTheTypedHarness(test *testing.T) {
 //
 // The rule was absorbed from tsgolint and replayed tsgolint's 48 cases, which agreed. tsgolint
 // predates the `invalidPromiseAggregatorInput` arm, so that replay could not see the arm was
-// missing: cohere was silent on `await Promise.all([getCalendarContext(), getDailyPartialContext()])`
-// at `modules/art/ArtGenerator.ts:210`, where the second element is a synchronous `string`, and
-// ESLint reported it and was right. The doctrine is never worse than ESLint rule by rule, so the
-// reference became the installed typescript-eslint and the reference corpus became its own.
+// missing: cohere was silent on `await Promise.all([loadForecast(), readGreeting()])`, where the
+// second element is a synchronous `string`, and ESLint reported it and was right. The doctrine is
+// never worse than ESLint rule by rule, so the reference became the installed typescript-eslint and
+// the reference corpus became its own.
 //
 // Built mechanically rather than retyped: upstream's test file was transpiled and loaded with
 // `RuleTester` stubbed to collect every case (122 from one `run` call), then each case was replayed
@@ -677,9 +677,9 @@ func TestAwaitThenableUpstreamCorpus(test *testing.T) {
 //
 // A mutation sweep of the aggregator arm left three survivors with the corpus alone: the
 // `PromiseConstructor` receiver check, the parenthesis unwrap on the argument, and the
-// element-access spelling `Promise['all']`. Each case below kills one. The fourth is the ahra site
-// that motivated the arm, `modules/art/ArtGenerator.ts:210`, reduced to its shape, and the fifth
-// pins that a parenthesized element reports without its parentheses, as ESTree's range does.
+// element-access spelling `Promise['all']`. Each case below kills one. The fourth is the everyday
+// form of the mistake, a synchronous call beside an asynchronous one, and the fifth pins that a
+// parenthesized element reports without its parentheses, as ESTree's range does.
 //
 // The tuple branch of awaitThenableValueTypesOfArrayLike also survives deletion, and that one is an
 // equivalent mutant rather than a blind spot: a tuple is array-like, its number index type is the
@@ -701,9 +701,10 @@ func TestAwaitThenableAggregatorShapesTheCorpusDoesNotWrite(test *testing.T) {
 		{"an element access names the aggregator too",
 			"async function run() {\n  await Promise['all']([1, Promise.resolve(2)]);\n}",
 			[]string{"1"}},
-		{"the ahra shape: a synchronous call inside Promise.all",
-			"function getDailyPartialContext(): string {\n  return 'today';\n}\nasync function getCalendarContext(): Promise<string> {\n  return 'calendar';\n}\nasync function run() {\n  const [calendar, daily] = await Promise.all([getCalendarContext(), getDailyPartialContext()]);\n  return calendar + daily;\n}",
-			[]string{"getDailyPartialContext()"}},
+		{"a synchronous call beside an asynchronous one",
+			"declare function loadForecast(): Promise<string>;\ndeclare function readGreeting(): string;\n" +
+				"async function run() {\n  await Promise.all([loadForecast(), readGreeting()]);\n}",
+			[]string{"readGreeting()"}},
 		{"a parenthesized element reports without its parentheses",
 			"async function run() {\n  await Promise.all([(1), Promise.resolve(2)]);\n}",
 			[]string{"1"}},

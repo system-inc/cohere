@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **Maybe**     |
-| Violations in ahra     | **787**       |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | no            |
 | Needs type information | no            |
@@ -18,7 +17,7 @@ Catches a defect rather than a preference, but the volume means it needs a plan 
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.
 
 ## Where cohere is deliberately quieter than ESLint
 
@@ -49,9 +48,8 @@ first refers forward. And one of these has to hold:
 ESLint's `classes: false` exempts every class read from a nested function without asking whether
 anything calls it early. cohere keeps `classes: true` and exempts only the reads that cannot run early.
 
-The class arm made three sites pass: nexus's `BaseSchema.ts`, whose `optional()` and `nullable()`
-construct `OptionalSchema` and `NullableSchema`, which extend `BaseSchema` and so sit below it, and
-ahra's `MindRuntimeSupervisor.ts`, whose `startMindRuntimeSupervisor()` constructs `MindRuntimeSupervisor`,
-a class that reaches back to it through the functions it calls. Nothing else in ahra moved. Fixtures:
-`no_use_before_define_cycle_test.go` and `no_use_before_define_class_waits_test.go`, where each silent
-shape follows the look-alike that still reports.
+Two shapes the class arm lets pass: a base schema whose `optional()` and `nullable()` construct classes
+that extend it and so sit below it, and a start function that constructs a class which reaches back to it
+through the functions it calls. Fixtures: `no_use_before_define_cycle_test.go` and
+`no_use_before_define_class_waits_test.go`, where each silent shape follows the look-alike that still
+reports.

@@ -14,9 +14,9 @@
                     "Go": "whichever branch is taken"
                 },
                 "example": {
-                    "TypeScript": "`highQuality ? 'pro' : 'pro'`",
-                    "Swift": "highQuality ? \"pro\" : \"pro\"",
-                    "Go": "`if highQuality { mode = \"pro\" } else { mode = \"pro\" }`"
+                    "TypeScript": "`isExpress ? 'air' : 'air'`",
+                    "Swift": "isExpress ? \"air\" : \"air\"",
+                    "Go": "`if isExpress { service = \"air\" } else { service = \"air\" }`"
                 }
             }
         }

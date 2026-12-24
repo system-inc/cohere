@@ -51,20 +51,20 @@ const routeSegmentExtensionSeparator = "."
 // the App Router's are the ones the folder and file casing census of 2026-12-06 found in our trees (#c3rekvk):
 //
 //   - A private folder, `_components`, is judged by the name after its underscore, which opts it out of routing and
-//     is Next's, so `_form-fields` passes and `_formFields` asks for `_form-fields`. The census found 262, every one
+//     is Next's, so `_form-fields` passes and `_formFields` asks for `_form-fields`. Every one the census found is
 //     kebab-case after its underscore.
 //   - A route group, `(main-layout)`, is judged by the name inside its parentheses (next_js.RouteGroup), which never
-//     reaches the URL. The census found 12, every one kebab-case inside.
+//     reaches the URL. Every one the census found is kebab-case inside.
 //   - A dynamic segment, `[accountId]`, `[...slug]` or `[[...path]]`, passes when the parameter inside its brackets
 //     is camelCase (next_js.DynamicSegment), since the code reads it as `params.accountId`, an identifier, and an
 //     identifier is camelCase. Any other spelling is reported with the camelCase parameter it asks for, `[entity_key]`
-//     asking for `[entityKey]`. The census found 107.
+//     asking for `[entityKey]`.
 //   - A folder below an `app` folder that directly holds a route handler, `route.ts` or `route.tsx`, answers at a URL
 //     named for its folder, so a kebab-case name and one dotted extension pass: `products.csv`, `me.json` and
-//     `web-socket-shared-worker.js` serve a file of that name. The census found 6. A dotted folder that holds no
-//     route handler, or sits outside an App Router tree, is no URL, and its dot is reported.
+//     `web-socket-shared-worker.js` serve a file of that name. A dotted folder that holds no route handler, or sits
+//     outside an App Router tree, is no URL, and its dot is reported.
 //   - Any other App Router folder, a parallel route's slot, `@modal`, or an intercepting route, `(..)photo`, is told
-//     by its punctuation (next_js.IsRoutingFolder) and not judged. The census found none.
+//     by its punctuation (next_js.IsRoutingFolder) and not judged.
 //   - A dot folder, `.storybook` or `.github`, whose name a tool reads by its exact spelling, is not judged. The
 //     folders below one are still the project's, and judged.
 //   - A Go package's folder, and any folder inside one, is Go's build's to name, as the separated-folder-words rule

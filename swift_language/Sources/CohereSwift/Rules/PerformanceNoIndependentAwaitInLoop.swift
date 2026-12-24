@@ -4,11 +4,11 @@ import SwiftSyntax
 
 /*
  No loop that awaits each item's own work one item at a time when nothing carries from one iteration to the
- next: `for entry in lanes { results.append(await entry.lane.snapshot()) }`. Every lane waits for the one
- before it to answer, so the loop takes the sum of their times where it could take the longest. The repair
- starts them together: `withTaskGroup`, collecting each result with its index when the order matters (a task
- group hands results back as they finish, not in the order they were started), or `async let` for a fixed few,
- or a bounded group when the collection can be large or the far side rate-limits.
+ next: `for entry in shelves { results.append(await entry.shelf.count()) }`. Every shelf waits for the one before
+ it to answer, so the loop takes the sum of their times where it could take the longest. The repair starts them
+ together: `withTaskGroup`, collecting each result with its index when the order matters (a task group hands
+ results back as they finish, not in the order they were started), or `async let` for a fixed few, or a bounded
+ group when the collection can be large or the far side rate-limits.
 
  It ports `nexus/performance-no-independent-await-in-loop`, whose question is the same: report a loop over a
  collection only when its iterations can be shown not to depend on each other, so the finding is nearly always
@@ -57,7 +57,7 @@ import SwiftSyntax
    name ends in `Log` (`syncLog`); names starting `sleep` (`Task.sleep`, `Thread.sleep`), `delay`, `wait`,
    `pause`, `throttle`, `backoff`, `rateLimit` or `print`; a name or receiver containing `progress` or
    `spinner`; and `log`, `info`, `notice`, `warning`, `warn`, `error`, `debug`, `trace`, `critical` or `fault`
-   on a receiver whose last segment contains `log` (`logger.info`, `poolLog.info`). Inside a `catch` in the
+   on a receiver whose last segment contains `log` (`logger.info`, `orderLog.info`). Inside a `catch` in the
    body, and one level into every function of the called name declared in this file, the list narrows as
    TypeScript's does: a log receiver's `error`, `warning`, `warn`, `debug`, `trace`, `critical` and `fault`, a
    write to `standardError` or `stderr`, and `asyncAfter` report a failure or time a request, so they do not
@@ -66,18 +66,18 @@ import SwiftSyntax
 
  Stricter than TypeScript, for actor isolation: every await the loop owns must be the item's own work. An
  `await` covers its whole expression, so the syntax cannot say which call in it suspends: every call, member
- chain and subscript in the operand (outside closures) must reach the item binding (`entry.lane.snapshot()`),
+ chain and subscript in the operand (outside closures) must reach the item binding (`entry.shelf.count()`),
  `items[index]` in the indexed form, or a body `let` bound to such a chain, and at least one must; a bare name
- read as a value and a literal may stand beside them (`await entry.lane.snapshot(resolveSessionId: resolver) <
- 0`). An await on `self`, on an implicit-`self` method, on a free function, on a type's static member or on any
- outer value is the same actor (or, for all the syntax can say, the same actor) on every pass, so the
- iterations would queue on it anyway, and the loop is left alone. That is what keeps the probes in the app it was
- first run on silent (an await on `self` after setting one of its properties, on a nested function, on an outer
- actor, `withCheckedContinuation` around a callback), along with their log lines, `Task.sleep` pacing and outer
+ read as a value and a literal may stand beside them (`await entry.shelf.count(findBook: finder) < 0`). An await
+ on `self`, on an implicit-`self` method, on a free function, on a type's static member or on any outer value is
+ the same actor (or, for all the syntax can say, the same actor) on every pass, so the iterations would queue on
+ it anyway, and the loop is left alone. That is what keeps the probes in the app it was first run on silent (an
+ await on `self` after setting one of its properties, on a nested function, on an outer actor,
+ `withCheckedContinuation` around a callback), along with their log lines, `Task.sleep` pacing and outer
  counters.
 
  The finding spans the loop header, from `for` to the end of its sequence or `where` clause. Measured on
- 2026-10-03 on the two apps it was first run on: two loops in one, and nothing in the other's 1,196 files.
+ 2026-10-03 on the two apps it was first run on, it is rare.
 
  What it accepts as safe, and why: everything above that silences, because it is a reason the code shows for
  going one at a time; a nested `for await` in the body (the iteration consumes a stream, which is not a plain
@@ -401,7 +401,10 @@ public struct PerformanceNoIndependentAwaitInLoop: FileRule {
         return nil
     }
 
-    /* The reference a chain starts from, through calls, members and subscripts (`entry` in `entry.lane[0].snapshot()`), or nil. */
+    /*
+     The reference a chain starts from, through calls, members and subscripts (`entry` in `entry.shelf[0].count()`),
+     or nil.
+     */
     static func baseReference(_ expression: ExprSyntax) -> DeclReferenceExprSyntax? {
         let expression = stripped(expression)
         if let reference = expression.as(DeclReferenceExprSyntax.self) {
@@ -440,7 +443,7 @@ public struct PerformanceNoIndependentAwaitInLoop: FileRule {
         return false
     }
 
-    /* A reference that is a member's name (`.lane` in `entry.lane`) rather than a read of a binding. */
+    /* A reference that is a member's name (`.shelf` in `entry.shelf`) rather than a read of a binding. */
     static func isMemberName(_ reference: DeclReferenceExprSyntax) -> Bool {
         guard let member = reference.parent?.as(MemberAccessExprSyntax.self) else { return false }
         return member.declName.id == reference.id
@@ -773,8 +776,8 @@ public struct PerformanceNoIndependentAwaitInLoop: FileRule {
          Whether an await's operand is work reached from the item. An `await` covers its whole expression, so the
          syntax cannot say which call in it suspends: every call, member chain and subscript in the operand
          (outside closures) must reach the item, `items[index]`, or a body `let` bound to such a chain, and at
-         least one must. A bare name read as a value (`resolver`) and a literal are allowed beside them, so
-         `await entry.lane.snapshot(resolveSessionId: resolver) < 0` is the item's work.
+         least one must. A bare name read as a value (`finder`) and a literal are allowed beside them, so
+         `await entry.shelf.count(findBook: finder) < 0` is the item's work.
          */
         func isItemRooted(_ operand: ExprSyntax, depth: Int) -> Bool {
             guard depth < 8 else { return false }

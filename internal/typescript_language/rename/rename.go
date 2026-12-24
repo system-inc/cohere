@@ -17,23 +17,22 @@
 //
 // A reference is a checker query rather than a heuristic, because the whole type graph is resident
 // in this process. `internal/unused` established the technique this builds on: walk every
-// identifier, ask the checker what it resolves to, and compare symbol pointers. Measured on the
-// ahra tree for `usePreviousValue`, a hook exported from the structure library: grep reports nine
-// lines across five files, the checker reports four reference sites across two, and every one of
-// the five differences is a comment or a markdown file. grep over-matched by five and the checker
-// missed nothing.
+// identifier, ask the checker what it resolves to, and compare symbol pointers. Measured on a large
+// project for one exported hook: grep reports about twice as many lines as the checker reports reference
+// sites, and every one of the differences is a comment or a markdown file. grep over-matched and the
+// checker missed nothing.
 //
 // # Text mentions, and --comments
 //
-// Those five are not references, but they name the symbol, and a rename that leaves them names one that no
-// longer exists (#p9q52mg). So the dry run lists every whole-word mention of the old name apart from its
-// edits: in the comments and strings of the files it touches, and in the markdown the format walk finds
-// under the program's directory. `--comments` with `--write` rewrites the ones in comments and markdown
-// prose, and only when the old name is distinctive (a capital after its first letter, an underscore, a
-// dollar sign or a digit), since a plain word like `value` in a comment is usually English. A string or a
-// fenced code block is listed and never rewritten: a string is a message, a key or a lookup, and an
-// example may be another program's code. Rewritten source still passes the parse guard. mention.go holds
-// the rules. On ahra, `usePreviousValue` reads 4 sites in 2 files and 5 text mentions.
+// Those differences are not references, but they name the symbol, and a rename that leaves them names one
+// that no longer exists (#p9q52mg). So the dry run lists every whole-word mention of the old name apart
+// from its edits: in the comments and strings of the files it touches, and in the markdown the format walk
+// finds under the program's directory. `--comments` with `--write` rewrites the ones in comments and
+// markdown prose, and only when the old name is distinctive (a capital after its first letter, an
+// underscore, a dollar sign or a digit), since a plain word like `value` in a comment is usually English.
+// A string or a fenced code block is listed and never rewritten: a string is a message, a key or a lookup,
+// and an example may be another program's code. Rewritten source still passes the parse guard. mention.go
+// holds the rules.
 //
 // # The five things that decide whether a rename is correct
 //

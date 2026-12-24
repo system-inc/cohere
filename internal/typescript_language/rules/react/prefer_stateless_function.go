@@ -152,8 +152,8 @@ var messagePreferStatelessFunction = rule.Message{
 // comparison against its own name rather than a resolution. Reproduced that way. The narrowing is
 // stated because it is real: an aliased receiver (`const Alias = Foo; Alias.childContextTypes = {}`)
 // resolves upstream and is silent, and is a false positive here. Measured zero occurrences of
-// `childContextTypes` anywhere in this tree, against controls of 146 files for `useEffect` and 1,129
-// for `className`, so nothing exercises even the faithful branch today.
+// `childContextTypes` anywhere in this tree, against controls of over a hundred files for `useEffect`
+// and over a thousand for `className`, so nothing exercises even the faithful branch today.
 //
 // A `childContextTypes` member written inside the class body is a separate path and is handled by
 // the allowed-member list above, which does not contain it.

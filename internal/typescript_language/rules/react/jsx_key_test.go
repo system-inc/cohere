@@ -510,8 +510,8 @@ func TestJsxKeyStaysSilent(test *testing.T) {
 		{"fragment long form key", "[<React.Fragment key={1}></React.Fragment>];", ""},
 		// A keyed element in parentheses, at each position an iterator callback reaches it. ESLint's
 		// parser keeps no paren node, so these read as bare elements there; here the check skipped the
-		// paren to see an element and then read the paren's attributes, and reported a missing key on
-		// all 103 such sites in ahra and www (#ge8899e). Each measured silent on eslint-plugin-react 7.37.5.
+		// paren to see an element and then read the paren's attributes, and reported a missing key on each
+		// of over a hundred such sites (#ge8899e). Each measured silent on eslint-plugin-react 7.37.5.
 		{"keyed element in a parenthesized arrow body", "[1,2,3].map((x) => (<div key={x}>{x}</div>));", ""},
 		{
 			"keyed elements in parenthesized arms of a returned conditional",

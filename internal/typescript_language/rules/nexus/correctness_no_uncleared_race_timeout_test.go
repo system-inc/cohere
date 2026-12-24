@@ -24,7 +24,7 @@ var correctnessNoUnclearedRaceTimeoutNodeTimers = strings.Join([]string{
 }, "\n")
 
 var correctnessNoUnclearedRaceTimeoutPrelude = strings.Join([]string{
-	"declare function generateImage(prompt: string): Promise<{ path: string }>;",
+	"declare function printLabel(address: string): Promise<{ path: string }>;",
 	"declare function work(): Promise<string>;",
 	"declare function timeoutAfter(milliseconds: number): Promise<never>;",
 	"declare function use(value: unknown): void;",
@@ -86,30 +86,30 @@ func correctnessNoUnclearedRaceTimeoutExpect(test *testing.T, result rule_testin
 	}
 }
 
-// correctnessNoUnclearedRaceTimeoutPhiSocial models the per-image render bound in
-// `modules/phi/social/PhiSocialGenerator.ts` in ahra on 2026-10-03, trimmed to the race. `fixed`
-// keeps the handle and clears it in a `finally`.
-func correctnessNoUnclearedRaceTimeoutPhiSocial(fixed bool) string {
+// correctnessNoUnclearedRaceTimeoutLabelPrinter bounds each label a shop prints to ten minutes: a named
+// executor holding a named timer callback, inside a race inside a `try` with a `catch`. `fixed` keeps the
+// handle and clears it in a `finally`.
+func correctnessNoUnclearedRaceTimeoutLabelPrinter(fixed bool) string {
 	timer := "                setTimeout(function fireTimeout() {"
 	declaration := ""
 	finally := ""
 	if fixed {
-		timer = "                imageTimer = setTimeout(function fireTimeout() {"
-		declaration = "    let imageTimer: NodeJS.Timeout | undefined;"
-		finally = "    finally {\n        clearTimeout(imageTimer);\n    }"
+		timer = "                labelTimer = setTimeout(function fireTimeout() {"
+		declaration = "    let labelTimer: NodeJS.Timeout | undefined;"
+		finally = "    finally {\n        clearTimeout(labelTimer);\n    }"
 	}
 	return correctnessNoUnclearedRaceTimeoutSource(
-		"export async function renderImage(prompt: string) {",
-		"    const imageTimeoutInMilliseconds = 10 * 60 * 1000;",
+		"export async function printOne(address: string) {",
+		"    const labelLimit = 10 * 60 * 1000;",
 		declaration,
-		"    let imageResult;",
+		"    let label;",
 		"    try {",
-		"        imageResult = await Promise.race([",
-		"            generateImage(prompt),",
+		"        label = await Promise.race([",
+		"            printLabel(address),",
 		"            new Promise<never>(function rejectAfterTimeout(_resolve, reject) {",
 		timer,
-		"                    reject(new Error(`image-render-timeout after ${Math.round(imageTimeoutInMilliseconds / 1000)}s`));",
-		"                }, imageTimeoutInMilliseconds);",
+		"                    reject(new Error(`the label took over ${Math.round(labelLimit / 1000)}s`));",
+		"                }, labelLimit);",
 		"            }),",
 		"        ]);",
 		"    }",
@@ -118,30 +118,30 @@ func correctnessNoUnclearedRaceTimeoutPhiSocial(fixed bool) string {
 		"        return null;",
 		"    }",
 		finally,
-		"    return imageResult;",
+		"    return label;",
 		"}",
 	)
 }
 
-// The real render bound, before the fix: the ten-minute timer is reported.
-func TestCorrectnessNoUnclearedRaceTimeoutFiresOnPhiSocialGenerator(test *testing.T) {
+// Before the fix: the ten-minute timer is reported.
+func TestCorrectnessNoUnclearedRaceTimeoutFiresInAWholeFunction(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoUnclearedRaceTimeoutRun(test, correctnessNoUnclearedRaceTimeoutPhiSocial(false))
+	result := correctnessNoUnclearedRaceTimeoutRun(test, correctnessNoUnclearedRaceTimeoutLabelPrinter(false))
 	correctnessNoUnclearedRaceTimeoutExpect(test, result, strings.Join([]string{
 		"setTimeout(function fireTimeout() {",
-		"                    reject(new Error(`image-render-timeout after ${Math.round(imageTimeoutInMilliseconds / 1000)}s`));",
-		"                }, imageTimeoutInMilliseconds)",
+		"                    reject(new Error(`the label took over ${Math.round(labelLimit / 1000)}s`));",
+		"                }, labelLimit)",
 	}, "\n"))
 }
 
 // After the fix: the handle is kept and cleared whichever side wins, and nothing fires.
-func TestCorrectnessNoUnclearedRaceTimeoutStaysSilentOnFixedPhiSocialGenerator(test *testing.T) {
+func TestCorrectnessNoUnclearedRaceTimeoutStaysSilentOnceTheHandleIsCleared(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectClean(
 		test,
-		correctnessNoUnclearedRaceTimeoutRun(test, correctnessNoUnclearedRaceTimeoutPhiSocial(true)),
+		correctnessNoUnclearedRaceTimeoutRun(test, correctnessNoUnclearedRaceTimeoutLabelPrinter(true)),
 	)
 }
 

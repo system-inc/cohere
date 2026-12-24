@@ -45,8 +45,8 @@ import (
 // merge's commit names (unitIsolationTreeTest), when the landing changes what a declaration of PerUnit or FileSyntax
 // depends on: the isolation itself in unitIsolationPackage, the inventory's table, a rule directory whose rule
 // declares one of the two, or a package anywhere in the module such a rule's package imports, which runs the sample
-// alone, no rule's fixtures (treeSampleReason). Every other landing skips it, saying why. It ran nightly with the speed
-// guard until Kirk retired the guard (#fx2d2ht); about 24 s (#h350vqr).
+// alone, no rule's fixtures (treeSampleReason). Every other landing skips it, saying why, since the
+// sample takes about 24 s (#fx2d2ht, #h350vqr).
 
 // rulesDirectory is where cohere-go's rules live, relative to the module's root, each in a directory of its own;
 // the directory itself holds the registry, registryFile, and the table of every rule's inputs, ruleInputsFile.

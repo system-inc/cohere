@@ -16,7 +16,7 @@ public struct UnusedRecord: Codable, Equatable, Sendable {
     public var rule: String
     public var messageId: String
     public var message: String
-    /* The code reported, as written and short, for the report's one line per item: `import AhraOsCore`. */
+    /* The code reported, as written and short, for the report's one line per item: `import ShopCore`. */
     public var subject: String
     /* The removal, offered and never applied: `--unused` reports, it does not rewrite. */
     public var suggestions: [FindingRecord.Suggestion]

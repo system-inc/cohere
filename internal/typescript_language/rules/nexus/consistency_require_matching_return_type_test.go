@@ -336,7 +336,7 @@ var consistencyRequireMatchingReturnTypeSilentCases = []struct {
 		"    yield 1;",
 		"}",
 	}},
-	// The ahra dispatcher shape: `return void log(...)` makes the inferred type `undefined`, which is
+	// A dispatcher's shape: `return void log(...)` makes the inferred type `undefined`, which is
 	// the spelling read back rather than a value anybody receives.
 	{"an unannotated async function whose value returns are all void expressions", []string{
 		"export async function dispatch(command: string) {",
@@ -365,7 +365,7 @@ var consistencyRequireMatchingReturnTypeSilentCases = []struct {
 		"    work();",
 		"}",
 	}},
-	// The ahra shapes the void reading got wrong: `undefined` is the value here, and `return;` would
+	// Two shapes where reading the type as void is wrong: `undefined` is the value here, and `return;` would
 	// retype the callback as `void` and break `Array<undefined>` and the stub's consumer.
 	{"a generic mapper instantiated as undefined from its own return", []string{
 		"export const slots = compute(function() {",

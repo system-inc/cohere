@@ -302,7 +302,7 @@ func TestPurityFiresOnMeasuredInputs(test *testing.T) {
 			want:   1,
 		},
 		{
-			// The input that crashed the linter on Kirk's tree, and the reason the recursion guard
+			// The input that crashed the linter on one of our own repositories, and the reason the recursion guard
 			// in `findingsOf` exists. A function passing itself as a callback argument re-enters
 			// its own frame: `findingsOf -> walk -> step -> callbackArguments -> findingsOf` on one
 			// function pointer, which ran until `fatal error: stack overflow`.

@@ -167,14 +167,14 @@ is.
 **The authority is whoever wrote the rule, and its source is in
 `/tmp/lint-sources`.**
 
-| rules                                                | authority                                   | source                                                         |
-| ---------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
-| core `eslint/*`                                      | ESLint                                      | `/tmp/lint-sources/eslint`                                     |
-| `@typescript-eslint/*`                               | typescript-eslint                           | `/tmp/lint-sources/typescript-eslint`                          |
-| `react/*`                                            | jsx-eslint                                  | `/tmp/lint-sources/eslint-plugin-react`                        |
-| `react-hooks/*`, `rules-of-hooks`, `exhaustive-deps` | React                                       | `/tmp/lint-sources/react`                                      |
-| `@next/next/*`                                       | Vercel                                      | not cloned; read the installed build                           |
-| `structure/*`, `nexus/*`, `base/*`                   | Kirk's and Kam's own TypeScript lint layers | in the ahra and api-phi-health trees, and those are the source |
+| rules                                                | authority                      | source                                            |
+| ---------------------------------------------------- | ------------------------------ | ------------------------------------------------- |
+| core `eslint/*`                                      | ESLint                         | `/tmp/lint-sources/eslint`                        |
+| `@typescript-eslint/*`                               | typescript-eslint              | `/tmp/lint-sources/typescript-eslint`             |
+| `react/*`                                            | jsx-eslint                     | `/tmp/lint-sources/eslint-plugin-react`           |
+| `react-hooks/*`, `rules-of-hooks`, `exhaustive-deps` | React                          | `/tmp/lint-sources/react`                         |
+| `@next/next/*`                                       | Vercel                         | not cloned; read the installed build              |
+| `structure/*`, `nexus/*`, `base/*`                   | our own TypeScript lint layers | in our own repositories, and those are the source |
 
 **Every one of these ships a test corpus in its repository, and none of them ship it
 in the published package.** That corpus is your fixture floor and it is richer than
@@ -1782,8 +1782,8 @@ Write the equivalent for your declaration type, and mutate to confirm it catches
 Without it the trap ships and nothing tells you.
 
 **This trap is not confined to declaration-anchor rules.** It bit a flow-analysis rule
-for **223 false positives on the real tree**, fifty in one file, while all 71 imported
-clean cases stayed green. Any rule that resolves an identifier through the checker can
+for **hundreds of false positives on the real tree**, dozens in one file, while all 71
+imported clean cases stayed green. Any rule that resolves an identifier through the checker can
 hit it.
 
 **A shorthand destructuring target needs a different accessor.** `({A} = 0)` resolves
@@ -1916,9 +1916,9 @@ outcome and it is not finished until the guard knows about it.
 
 `TestEveryRegisteredRuleIsReachableFromTheSets` fails for any registered rule the
 sets cannot resolve, because such a rule passes its own fixtures and lints nothing.
-Add an entry to the `deliberatelyNotEnabled` map naming the measured count and why:
+Add an entry to the `deliberatelyNotEnabled` map saying what the measurement showed and why:
 
-    "no-continue": "ported and registered, not enabled: 1,191 findings over 3,540 files,
+    "no-continue": "ported and registered, not enabled: it fires all over a large project,
                     which is a control-flow convention for the whole tree rather than a
                     defect class",
 
@@ -1976,8 +1976,8 @@ briefly believed it. The binary is not quiet about it:
 
 Two separate lines announce it, one of which exists purely to say the run was partial. So
 the failure was not a silent tool; it was **reading the count without reading the statement
-of what ran**, which is smaller and far more common. The same rule measured 508 findings
-once `--lint` was passed.
+of what ran**, which is smaller and far more common. The same rule measured hundreds of
+findings once `--lint` was passed.
 
 The general form is worth more than the flag: **a summary number is only meaningful
 together with the statement of what produced it.** Checking for the `lint:` summary line
@@ -1987,6 +1987,11 @@ telling you in sentences.
 This tells you three things fixtures cannot: whether it fires on real code and whether
 those findings are right, what it costs (one rule was 64.5% of all rule time because it
 rebuilt a map per file), and whether it explodes on files larger than a fixture.
+
+**Write down what it told you, not what the project holds.** This repository is public and
+the tree you ran against usually is not. A comment, a test or a page says what kind of
+project it was and what the run showed, never the project's paths, names, code or number
+of findings. Those go in your task and your report. `CLAUDE.md` beside this file says how.
 
 **A zero is three different things and the file count does not separate them.** An
 author saw thousands of files and "registered no listener on any of them", which read
@@ -2358,7 +2363,8 @@ unless one is a standing guard worth keeping.
 
 Say what you ported, what you measured, and which of the two you are claiming. Name the
 binary you drove, whether your control fired, and any divergence you recorded with the
-command that established it.
+command that established it. The exact counts and the places in a private project go here,
+since the repository leaves them out.
 
 ---
 
@@ -2377,8 +2383,8 @@ confirm it also reports zero. Now two implementations agree, though both could b
 the same thing.
 
 **Strongest, and the bar to aim for: count the subject matter.** Parse the tree and count
-the constructs the rule EXISTS to judge. `unified-signatures` did this and found 11 real
-overload sets across 10 files, one of them 96 signatures deep, then spot-checked two to
+the constructs the rule EXISTS to judge. `unified-signatures` did this and found real overload
+sets across several files, one of them 96 signatures deep, then spot-checked two to
 explain why each correctly declined — one pair differing in RETURN type, which fails the
 unification gate before parameters are compared.
 
@@ -2619,7 +2625,7 @@ measured against upstream's corpus; narrowing it to dodge a config overlap makes
 with the corpus, which is a real defect traded for a cosmetic one. Port faithfully and let
 the duplicate be a config question.
 
-Turning either rule off is Kirk's decision, not an author's, and not a night-watch one.
+Turning either rule off is a decision for every project the set serves, not one for a port's author.
 Report the overlap; do not resolve it.
 
 ### A flaky test is worse than no test

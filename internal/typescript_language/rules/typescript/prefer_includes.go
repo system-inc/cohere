@@ -49,10 +49,11 @@ func messagePreferStringIncludes() rule.Message {
 //
 // # Two rules in one file, and only the second has tree exposure here
 //
-// The `indexOf` half judges a comparison; the regex half judges `/lit/.test(x)`. Measured on this
-// tree with a control: five `indexOf` presence comparisons against 260 `.test(` sites, of which
-// about eighteen are patterns upstream would rewrite. So the regex half is where the value is, and
-// it is also the half with no substrate on the shelf. See `preferIncludesSimplePatternText`.
+// The `indexOf` half judges a comparison; the regex half judges `/lit/.test(x)`. Measured on a large
+// project with a control: a handful of `indexOf` presence comparisons against hundreds of `.test(`
+// sites, of which about one in fourteen are patterns upstream would rewrite. So the regex half is
+// where the value is, and it is also the half with no substrate on the shelf. See
+// `preferIncludesSimplePatternText`.
 //
 // # `includes` has to exist and take the same parameters
 //

@@ -3,7 +3,7 @@ import Foundation
 /*
  What cohere-swift's build scratch keeps that nothing reads any more, removed after a build succeeds. One project
  has one scratch (`Pipeline.scratchPath(for:)`, `swift` in its cache directory), so the scratch itself never
- multiplies; what grows is inside it. The rule is Kirk's, the one the release cache keeps (#ve5gps3, bc85c90): keep
+ multiplies; what grows is inside it. The rule is the one the release cache keeps (#ve5gps3, bc85c90): keep
  what is current and anything used within the last hour, re-check right before removing, and remove one named file
  at a time, a directory only once its files are gone.
 

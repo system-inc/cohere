@@ -110,8 +110,8 @@ func (checker *classMethodsUseThisChecker) isIncludedInstanceMember(node *ast.No
 	//	is(a: T): unknown { ... }                   implementation, which IS judged
 	//
 	// Both are declarations rather than definitions, so `this` is not merely unused but
-	// unmentionable. Measured against ESLint on `BaseSchema.ts`: it reports 2 and an earlier draft
-	// here reported 8, with the six extra all bodiless. The overload case is the sharper one,
+	// unmentionable. Measured against ESLint on a class with both: an earlier draft here reported
+	// four times what ESLint does, with every extra bodiless. The overload case is the sharper one,
 	// because the same name then reports twice and reads as a duplicate rather than as a wrong
 	// verdict.
 	if classMethodsUseThisHasNoBody(member) {

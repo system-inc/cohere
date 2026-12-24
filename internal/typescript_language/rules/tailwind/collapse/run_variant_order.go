@@ -47,7 +47,7 @@ func (order *RunVariantOrder) Variants() []ParsedVariant {
 //
 // A `big.Int` rather than a `uint64` because the shift is by the variant's dense index and a class
 // list using more than 64 distinct variants is ordinary in a large repository. The corpus this is
-// tested against reaches 143 distinct variants in one repository's lists, so a 64-bit mask would
+// tested against reaches more than twice that many in one repository's lists, so a 64-bit mask would
 // have silently wrapped rather than overflowed loudly, producing a mask that compares wrong against
 // exactly the variants a small test never uses.
 //

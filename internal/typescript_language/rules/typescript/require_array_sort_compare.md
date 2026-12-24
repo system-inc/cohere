@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **4**                |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Require `Array#sort` and `Array#toSorted` calls to always provide a `compareFunc
 
 ## Why this recommendation
 
-Already disabled in VerifySettings.json, and 3 of 4 sites are `results.sort()` on small number arrays inside PromiseGroup.test.ts assertions where the default lexicographic sort is harmless.
+Few sites, and most are `results.sort()` on small number arrays inside a test's assertions, where the default lexicographic sort is harmless.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **Maybe**. The first pass classified rules by
@@ -23,4 +22,4 @@ Already disabled in VerifySettings.json, and 3 of 4 sites are `results.sort()` o
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

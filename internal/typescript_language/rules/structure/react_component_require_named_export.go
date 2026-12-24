@@ -40,9 +40,9 @@ func messageComponentRequiresNamedExport() rule.Message {
 // # The exposure, and why that changes what the fixtures are for
 //
 // This is the opposite situation from a rule whose construct is absent. Measured on the tree before
-// this was written: 1,192 non-special `.tsx` files, 1,116 of them declaring a component with a named
-// export, and 0 that would report. So the rule runs on more than a thousand files and has to stay
-// silent on every one.
+// this was written: over a thousand non-special `.tsx` files, nearly all of them declaring a
+// component with a named export, and 0 that would report. So the rule runs on more than a thousand
+// files and has to stay silent on every one.
 //
 // That inverts where the risk sits. A rule that is too narrow reports nothing and looks correct; a
 // rule that is too eager reports hundreds of times and is obvious immediately. The dangerous
@@ -144,10 +144,10 @@ func componentsDeclaredInFile(sourceFile *ast.Node) []declaredComponent {
 			}
 			// IsLikelyReactComponent rather than HasJsxOrReactHookCalls, and the difference is not
 			// cosmetic: the original's analysis calls this predicate, and it accepts a function
-			// whose first parameter is named `properties` before looking for any JSX. Using the
-			// JSX search instead reported ReportBlockRenderer.tsx on the live tree, a file that
-			// does export its component by name, because that component dispatches from a switch
-			// and a bounded property walk cannot enter a switch arm.
+			// whose first parameter is named `properties` before looking for any JSX. Using the JSX
+			// search instead reports a file that does export its component by name, when that
+			// component dispatches from a switch and a bounded property walk cannot enter a switch
+			// arm.
 			if !IsLikelyReactComponent(statement) {
 				return false
 			}

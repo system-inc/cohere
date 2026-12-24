@@ -987,10 +987,10 @@ func TestButtonHasTypeMessagesReadAsWritten(test *testing.T) {
 //
 // Upstream is type-blind, so every non-literal `type` is `complexType` there, including one the
 // checker proves can only be `button`, `submit` or `reset`. The silent rows are that shape, and the
-// first is the real site that motivated it: `libraries/structure/source/components/buttons/Button.tsx`
-// line 222, `<button type={type}>` with `type = 'button'` destructured from a prop typed
-// `'button' | 'submit' | 'reset'`. ESLint 7.37.5 reports it; it is a false positive, because the
-// default removes `undefined` and the annotation removes every other string.
+// first is the ordinary way a component writes it, `<button type={type}>` with `type = 'button'`
+// destructured from a prop typed `'button' | 'submit' | 'reset'`. ESLint 7.37.5 reports it; it is a
+// false positive, because the default removes `undefined` and the annotation removes every other
+// string.
 //
 // The reporting rows are the controls that keep the exemption exactly as wide as the proof: the same
 // prop without the default (so `undefined` is a constituent and HTML's `submit` default can apply), a
@@ -1005,7 +1005,7 @@ func TestButtonHasTypeTrustsAProvenType(test *testing.T) {
 		name       string
 		sourceText string
 	}{
-		{"Button.tsx:222, a defaulted prop typed as the three literals",
+		{"a defaulted prop typed as the three literals",
 			properties + "function Button({ type = 'button' }: ButtonProperties) { return <button type={type} />; }\n"},
 		{"a single literal const",
 			"const kind = 'submit' as const;\nconst a = <button type={kind} />;\n"},

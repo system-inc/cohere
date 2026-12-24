@@ -671,8 +671,8 @@ func TestPreferArrowCallbackSelfReferenceIsResolvedNotMatched(test *testing.T) {
 //
 // The callback walk has an arm for `KindCallExpression` and `KindNewExpression`. A first draft
 // shared one body and called `parent.AsCallExpression()` before testing which kind it had, which is
-// an interface conversion that panics on a NewExpression rather than returning nil. It crashed
-// **71 files** on the real ahra tree, and the fixture suite was completely green:
+// an interface conversion that panics on a NewExpression rather than returning nil. It crashed on
+// every file that holds one, and the fixture suite was completely green:
 //
 //	interface conversion: ast.nodeData is *ast.NewExpression, not *ast.CallExpression
 //

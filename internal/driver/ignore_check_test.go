@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Kirk's rulings on what an ignore leaves checked (#cxeq6jw): a plain entry means never checked at all, its files'
+// What an ignore leaves checked (#cxeq6jw): a plain entry means never checked at all, its files'
 // type errors dropped and their count in no total; an entry with `"check": "Types"` keeps the type check, its
 // files' type errors reported, never linted or formatted, and counted as types-only; where both match a file the
 // explicit one keeps types. cohere's defaults, testdata and Vendor, are listed as ignores and act on no file a

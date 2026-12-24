@@ -14,8 +14,8 @@ import (
 // through the real edit Tailwind, in a bounded number of passes, with nothing refused.
 //
 // Each fixer used to rewrite the whole literal, so on one literal only one of them landed per pass and
-// the rest were refused as overlapping: 6,847 refusals on the perturbed ahra corpus and 8,517 on
-// www-phi-health (#vf1hd6j), every one landing a pass later. Now each edits only its own bytes
+// the rest were refused as overlapping: thousands of refusals on each of two projects with planted
+// faults (#vf1hd6j), every one landing a pass later. Now each edits only its own bytes
 // (class_tokens.go). The order rule waits for the repeat to go, so the shape is two passes that land
 // and a third that finds nothing.
 //

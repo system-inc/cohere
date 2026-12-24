@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **No**               |
-| Violations in ahra     | **174**              |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | no                   |
@@ -14,7 +13,7 @@ Disallow variable declarations from shadowing variables declared in the outer sc
 
 ## Why this recommendation
 
-Every sampled violation is the deliberate `React.useCallback(function handleX() {...})` named-function-expression idiom used 44 times for DevTools stack names, where the inner name is the same binding, not a shadow.
+Every sampled violation is the deliberate `React.useCallback(function handleX() {...})` named-function-expression idiom used for DevTools stack names, where the inner name is the same binding, not a shadow.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Yes** to **No**. The first pass classified rules by
@@ -23,4 +22,4 @@ Every sampled violation is the deliberate `React.useCallback(function handleX() 
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

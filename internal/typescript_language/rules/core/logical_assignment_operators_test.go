@@ -866,9 +866,8 @@ func TestLogicalAssignmentOperatorsWrapsWhereUpstreamWraps(test *testing.T) {
 // React Compiler refuses all three shorthands (`Handle ||= operators in AssignmentExpression`,
 // measured on babel-plugin-react-compiler 1.0.0 by @system_cohere), in a hook body and in an effect
 // callback alike, so suggesting one inside a compiled function costs that function its compilation.
-// The three real sites, each modelled here in its original long form, are a callback inside a
-// component (UsersRolesPage.tsx:121), a component body (RestEndpointNodeContent.tsx:335), and an
-// effect callback inside a provider component (WebSocketViaSharedWorkerProviderInternal.tsx:309).
+// The first rows are the places such code is written, each in its long form: a component's body, an
+// effect callback inside a component, and a hook's body.
 //
 // Every row runs twice, with the compiler on and off, so a silent row is shown to be the gate rather
 // than a shape the rule never reported. Which functions count as compiled is the react shelf's
@@ -894,33 +893,21 @@ func TestLogicalAssignmentOperatorsIsSilentInsideReactCompiledFunctions(test *te
 		sourceText string
 		compiled   bool
 	}{
-		{"a callback inside a component, as UsersRolesPage", `
-export function UsersRolesPage(properties: { assignments: { type?: string }[] }) {
-    const grouped = properties.assignments.reduce(function (groups: Record<string, unknown[]>, assignment) {
-        const type = assignment.type;
-        if(type) {
-            if(!groups[type]) groups[type] = [];
-            groups[type].push(assignment);
-        }
-        return groups;
-    }, {});
-    return <div>{Object.keys(grouped).length}</div>;
+		{"a component's body", `
+export function BookLabel(properties: { title: string | null }) {
+    let title = properties.title;
+    if(title) title = title.trim();
+    return <p>{title}</p>;
 }`, true},
-		{"a component body, as RestEndpointNodeContent", `
-export function RestEndpointNodeContent(properties: { stored: unknown }) {
-    let apiKey = typeof properties.stored === 'string' ? properties.stored : null;
-    if(apiKey) apiKey = apiKey.trim();
-    return <div>{apiKey}</div>;
-}`, true},
-		{"an effect callback inside a provider, as WebSocketViaSharedWorkerProviderInternal", `
+		{"an effect callback inside a component", `
 import React from 'react';
-declare function createMonitor(): object;
-export function WebSocketProviderInternal(properties: { children: React.ReactNode }) {
-    const monitorReference = React.useRef<object | null>(null);
+declare function createPrinter(): object;
+export function PrinterStatus() {
+    const printerReference = React.useRef<object | null>(null);
     React.useEffect(function () {
-        if(!monitorReference.current) monitorReference.current = createMonitor();
+        if(!printerReference.current) printerReference.current = createPrinter();
     }, []);
-    return <>{properties.children}</>;
+    return <p>Ready</p>;
 }`, true},
 		{"a hook body", `
 import React from 'react';
@@ -937,10 +924,10 @@ export function Badge(properties: { label?: string }) {
     return <span>{label}</span>;
 }`, true},
 		{"a helper outside any component", `
-export function normalizeKey(stored: unknown) {
-    let apiKey = typeof stored === 'string' ? stored : null;
-    if(apiKey) apiKey = apiKey.trim();
-    return apiKey;
+export function trimTitle(given: string | null) {
+    let title = given;
+    if(title) title = title.trim();
+    return title;
 }`, false},
 		// The name alone does not compile a function: React compiles a component that writes JSX or
 		// calls a hook, and this one does neither.

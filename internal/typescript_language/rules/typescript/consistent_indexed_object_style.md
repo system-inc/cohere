@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **43**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | yes                  |
 | Needs type information | no                   |

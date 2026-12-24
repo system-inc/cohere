@@ -265,8 +265,8 @@ func TestPreferConstIgnoreReadBeforeAssignOption(test *testing.T) {
 // The Nexus tier runs prefer-const with ignoreReadBeforeAssign because of two values that reference
 // each other: a timer whose callback settles a promise, and a settle function that clears the timer.
 // Every spelling of that pair breaks one of prefer-const and no-use-before-define at their defaults.
-// These are the two sites in ahra that held a disable for it (CodexAppServerClient.ts), reduced, so
-// the tier's option is shown to clear exactly them while a plain never-reassigned let still reports.
+// Here are two spellings of the pair, so the tier's option is shown to clear exactly them while a
+// plain never-reassigned let still reports.
 func TestPreferConstIgnoreReadBeforeAssignClearsMutuallyReferencingTimers(test *testing.T) {
 	test.Parallel()
 

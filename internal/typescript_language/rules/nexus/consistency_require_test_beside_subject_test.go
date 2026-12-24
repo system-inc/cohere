@@ -35,7 +35,7 @@ func expectTestApart(test *testing.T, result rule_testing.Result, specifier stri
 	}
 }
 
-// A test in a tree that mirrors the source, as loom's `test/` does, is reported on the import of its subject.
+// A test in a tree that mirrors the source is reported on the import of its subject.
 func TestConsistencyRequireTestBesideSubjectReportsAMirroredTest(test *testing.T) {
 	test.Parallel()
 
@@ -93,10 +93,9 @@ export const ran = run() + old();`
 	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/Run.Test.ts"))
 }
 
-// A test in the `tests/` folder beside its subject is beside it (Kirk's ruling of Dec 18): `source/tests/Run.Test.ts`
-// importing `../Run` is the layout every test takes, as phi_api's reproduction of 0.2.1318's finding holds it. A test
-// in a `tests` folder's subfolder sits beside the folder holding that `tests`, and a flow test named for no file it
-// imports is silent in any `tests` folder.
+// A test in the `tests/` folder beside its subject is beside it (#dx6gkw6): `source/tests/Run.Test.ts` importing
+// `../Run` is the layout every test takes. A test in a `tests` folder's subfolder sits beside the folder holding that
+// `tests`, and a flow test named for no file it imports is silent in any `tests` folder.
 func TestConsistencyRequireTestBesideSubjectLeavesATestInTheTestsFolderBesideItsSubject(test *testing.T) {
 	test.Parallel()
 
@@ -175,23 +174,23 @@ export const nexus = new NexusDecimal();`,
 		"testApartFromSubject")
 }
 
-// Integration tests grouped below a `tests` tree that holds no product, as api's `workers/api/tests/modules/commerce/`
-// keeps them, are named for no file they import, so each is silent.
+// Integration tests grouped below a `tests` tree that holds no product, as `workers/web/tests/modules/checkout/`
+// may, are named for no file they import, so each is silent.
 func TestConsistencyRequireTestBesideSubjectLeavesTestsGroupedBelowATestsTree(test *testing.T) {
 	test.Parallel()
 
 	files := map[string]string{
-		"workers/api/modules/commerce/Orders.ts":                     `export const orders = 1;`,
-		"workers/api/command-line/Run.ts":                            `export const run = 1;`,
-		"workers/api/tests/modules/commerce/Checkout.Test.ts":        `import { orders } from '../../../modules/commerce/Orders'; export const checkedOut = orders;`,
-		"workers/api/tests/command-line/CommandLineFlow.Test.ts":     `import { run } from '../../command-line/Run'; export const flowed = run;`,
-		"workers/api/tests/modules/commerce/CheckoutFixture.ts":      `export const fixture = 1;`,
-		"workers/api/tests/modules/commerce/CheckoutFixture.Test.ts": `import { fixture } from './CheckoutFixture'; export const read = fixture;`,
+		"workers/web/modules/checkout/Orders.ts":                     `export const orders = 1;`,
+		"workers/web/command-line/Run.ts":                            `export const run = 1;`,
+		"workers/web/tests/modules/checkout/Checkout.Test.ts":        `import { orders } from '../../../modules/checkout/Orders'; export const checkedOut = orders;`,
+		"workers/web/tests/command-line/CommandLineFlow.Test.ts":     `import { run } from '../../command-line/Run'; export const flowed = run;`,
+		"workers/web/tests/modules/checkout/CheckoutFixture.ts":      `export const fixture = 1;`,
+		"workers/web/tests/modules/checkout/CheckoutFixture.Test.ts": `import { fixture } from './CheckoutFixture'; export const read = fixture;`,
 	}
 	for _, name := range []string{
-		"workers/api/tests/modules/commerce/Checkout.Test.ts",
-		"workers/api/tests/command-line/CommandLineFlow.Test.ts",
-		"workers/api/tests/modules/commerce/CheckoutFixture.Test.ts",
+		"workers/web/tests/modules/checkout/Checkout.Test.ts",
+		"workers/web/tests/command-line/CommandLineFlow.Test.ts",
+		"workers/web/tests/modules/checkout/CheckoutFixture.Test.ts",
 	} {
 		rule_testing.ExpectClean(test, runTestBesideSubject(test, files, name))
 	}

@@ -146,17 +146,16 @@ func (report Report) Trustworthy() (bool, []string) {
 // fails if it ever becomes trivially true. The claim is that a table generated from one repository
 // is wrong for another.
 //
-// Measured, the divergence is not where reading the theme result suggests. Theme resolution diverges
-// on *values*, 744 entries against 748 with 22 shared keys carrying different values, and a reading
-// is `{order, count}` where order indexes the declared *property*. A shared class declaring the same
-// property with a different value therefore reads identically in both, and all 95,134 shared
-// registry classes do.
+// Measured, the divergence is not where reading the theme result suggests. Theme resolution
+// diverges on *values*, some shared keys carrying different ones, and a reading is `{order, count}`
+// where order indexes the declared *property*. A shared class declaring the same property with a
+// different value therefore reads identically in both, and all 95,134 shared registry classes do.
 //
-// The divergence is in *membership*: 462 classes exist in exactly one system, because a
+// The divergence is in *membership*: hundreds of classes exist in exactly one system, because a
 // `--color-brand-*` token in one repository's `@theme` is what makes `accent-brand` a class at all.
 // A table generated against ahra has no row answering `accent-brand`, so it declines a class
-// Tailwind compiles. That is a silent-side defect rather than a wrong reading, and it is the sharper
-// statement of why a per-repository table is required.
+// Tailwind compiles. That is a silent-side defect rather than a wrong reading, and it is the
+// sharper statement of why a per-repository table is required.
 //
 // Both axes are returned so that a future Tailwind which starts diverging readings shows up as a
 // number moving off zero rather than as a fixture that quietly still passes.

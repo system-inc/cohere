@@ -1,12 +1,11 @@
 # `@typescript-eslint/prefer-nullish-coalescing`
 
-|                        |                                                                  |
-| ---------------------- | ---------------------------------------------------------------- |
-| **Recommendation**     | **Yes**                                                          |
-| Violations in ahra     | **64** with every check on; none under our sets' interim options |
-| Plugin                 | `@typescript-eslint`                                             |
-| Auto-fixable           | no (a suggestion on every finding)                               |
-| Needs type information | yes                                                              |
+|                        |                                    |
+| ---------------------- | ---------------------------------- |
+| **Recommendation**     | **Yes**                            |
+| Plugin                 | `@typescript-eslint`               |
+| Auto-fixable           | no (a suggestion on every finding) |
+| Needs type information | yes                                |
 
 ## What it checks
 
@@ -32,17 +31,16 @@ The whole-file `noStrictNullCheck` complaint is not implemented. It needs a prog
 
 The `if` check is silent inside a function React Compiler compiles, decided by the same
 `IsInsideComponentOrHook` that `logical-assignment-operators` and the react rules use. Its repair is
-`??=`, and babel-plugin-react-compiler 1.0.0 refuses every logical assignment shorthand (`Handle ??=
-operators in AssignmentExpression`), so the suggestion costs the whole component or hook its
-compilation. The waves that took it showed it: SecretRow (ahra), WebSocketViaSharedWorkerProviderInternal
-(Structure) and ChatReasoningAndTools (www) each went from CompileSuccess to CompileError on one `??=`,
-and compiled again in the long form (#cn8sthd). `logical-assignment-operators` already stays silent
-there, so without this gate the two rules pulled one site in opposite directions.
+`??=`, and babel-plugin-react-compiler 1.0.0 refuses every logical assignment shorthand
+(`Handle ??= operators in AssignmentExpression`), so the suggestion costs the whole component or
+hook its compilation. Components that took it each went from CompileSuccess to CompileError on one
+`??=`, and compiled again in the long form (#cn8sthd). `logical-assignment-operators` already stays
+silent there, so without this gate the two rules would pull one site in opposite directions.
 
 The option is ours, `reactCompiler`, on by default because every tree we lint runs the compiler; a
 project without it sets `{"reactCompiler": false}`. The ternary and `||` checks are not gated: `??` is
-an expression the compiler lowers, and a `||=` was refused before any rewrite. ESLint runs the same
-gate through `NexusTypeScriptEsLintPlugin`'s wrapper of this rule.
+an expression the compiler lowers, and a `||=` was refused before any rewrite. Nexus's ESLint plugin
+wraps this rule with the same gate.
 
 ## Why this recommendation
 
@@ -50,23 +48,10 @@ gate through `NexusTypeScriptEsLintPlugin`'s wrapper of this rule.
 alone. The ternary and `if` forms say the same thing at greater length, and name the subject twice,
 so the two mentions can drift apart.
 
-## The interim options
+## Agreement with ESLint
 
-The ternary and `if` checks shipped late. Until 2026-10-04 the decoder parsed `ignoreTernaryTests` and
-`ignoreIfStatements` while neither check existed, so the options did nothing and this page described
-checks that never ran. ESLint, which does run them, found 64 sites in ahra that cohere never
-reported (#10kqgs6). Our sets turned the rule on with both options set to true in both linters,
-so neither linter reports those shapes while the sites are fixed. The options come off once ahra, www
-and api read 0 in both linters.
-
-Measured with both options off, against ESLint with typescript-eslint 8.67.0 on the same trees, file
-by file, line and column:
-
-| Tree | Ternary | `if` | Agreement with ESLint |
-| ---- | ------- | ---- | --------------------- |
-| ahra | 55      | 9    | 64 of 64              |
-| www  | 33      | 5    | 38 of 38              |
-| api  | 21      | 1    | 22 of 22              |
+ESLint with typescript-eslint 8.67.0 and cohere, with every check on, agreed on every ternary and
+`if` finding in three projects, file by file, line and column.
 
 ## What fixing looks like
 

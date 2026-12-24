@@ -119,8 +119,8 @@ func TestNoDupeClassMembersSeparatesPrivateNames(test *testing.T) {
 // body. The signatures are erased and generate no code, so reporting them says the earlier
 // declaration is dead code that reads as live, which is the reverse of what an overload is.
 //
-// Found on `BaseSchema.ts` in a real repository, which overloads `is` and `in` twice each: four
-// reports on code `tsc --noEmit` accepts without a diagnostic.
+// Found on a class in a real repository that overloads `is` and `in` twice each: four reports on
+// code `tsc --noEmit` accepts without a diagnostic.
 func TestNoDupeClassMembersAllowsOverloadSignatures(test *testing.T) {
 	test.Parallel()
 

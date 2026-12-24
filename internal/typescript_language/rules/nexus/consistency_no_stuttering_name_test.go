@@ -39,8 +39,9 @@ func TestConsistencyNoStutteringNameStaysSilent(test *testing.T) {
 	test.Parallel()
 
 	// The whole design of this rule is that it stays silent on generic names that are doing their
-	// job. The declaration-site version of this idea measured 1,355 hits and roughly forty were
-	// real, so these cases are the rule's reason for existing rather than incidental coverage.
+	// job. The declaration-site version of this idea measured over a thousand hits on a large
+	// project and about one in thirty was real, so these cases are the rule's reason for existing
+	// rather than incidental coverage.
 	cases := []struct {
 		name       string
 		sourceText string

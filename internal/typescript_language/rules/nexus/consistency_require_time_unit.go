@@ -20,7 +20,7 @@ var (
 	timeUnitPositionText       = policy.MessageOf("nexus/consistency-require-time-unit", "position")
 )
 
-// ConsistencyRequireTimeUnit holds Kirk's ruling on numbers of time (Dec 20, #fq6sjh9): a time is a Duration or an
+// ConsistencyRequireTimeUnit holds the rule on numbers of time (#fq6sjh9): a time is a Duration or an
 // Instant, and a bare number of time stays only where another system or storage holds it, named with its unit.
 //
 //	valid:   interface RetryInterface { timeoutInMilliseconds: number }

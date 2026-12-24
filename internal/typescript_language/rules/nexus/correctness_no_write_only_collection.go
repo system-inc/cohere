@@ -35,10 +35,10 @@ func correctnessNoWriteOnlyCollectionMessage() rule.Message {
 //
 // # Where it came from
 //
-// Two maps in one function on ahra's tree, each a `new Map<number, number>()` filled with `.set(key, rank)`
-// while two ranked lists were merged, and never read: the ranks the merged result carried came from a
-// third map. Found by the JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs
-// `no-unused-collection`), built as part of `#j03vwm6`.
+// Two maps in one function, each filled with `.set(key, rank)` while two ranked lists were merged and
+// never read; the ranks the merged result carried came from a third map. Found by the JavaScript-catalog
+// pass of the new-rules sweep (`#tevhg3f`, after sonarjs `no-unused-collection`), built as part of
+// `#j03vwm6`.
 //
 // # The shape, exactly
 //

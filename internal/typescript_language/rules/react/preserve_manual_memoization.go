@@ -100,9 +100,9 @@ var messagePreserveManualMemoizationDependencyMutable = rule.Message{
 // `internal/typescript_language/ecmascript/high_level_intermediate_representation/preserve_manual_memoization.go`,
 // which is a change to a shared pass rather than to this rule, and it belongs in its own commit.
 //
-// Its cost on the real tree, measured: 287 findings at 221 distinct locations across 3,516 files, so
-// 66 findings land on a location that already carries one. A reader sees a repeated line rather than
-// a wrong one, and every repeat names a real memo block that really did lose its memoization.
+// Its cost on a large project, measured: nearly one finding in four lands on a location that already carries one. A
+// reader sees a repeated line rather than a wrong one, and every repeat names a real memo block that really did lose
+// its memoization.
 //
 // # What upstream reports that this cannot
 //
@@ -115,15 +115,14 @@ var messagePreserveManualMemoizationDependencyMutable = rule.Message{
 //
 // # What it costs, measured, because it is the most expensive rule in the tree
 //
-// The first dry run over ahra: 287 findings across 3,516 files in 7,603ms, 43.4% of all rule time,
-// when the rule lowered every outermost function in every file. Since the spelling gate
-// (`hir.MayNameManualMemoization`) it analyzes only a function that can name a memo hook, and a
-// profile on 2026-10-03 put it near 620ms. Since #rwsffzm it starts from a copy of the shared
-// lowering rather than lowering the function again, which on a cold ahra run took 665K objects and
-// 0.06 GB off. What it pays per function it does analyze is inherent: the
-// compiler's intermediate representation and eighteen pipeline passes over it -- mutable range
-// inference, scope assignment, alignment, merging, four prunes and a reactive rebuild -- because the
-// judgment being ported is "what survived compilation", and nothing cheaper can answer it.
+// The first dry run over ahra: 3,516 files in 7,603ms, 43.4% of all rule time, when the rule lowered every outermost
+// function in every file. Since the spelling gate (`hir.MayNameManualMemoization`) it analyzes only a function that
+// can name a memo hook, and a profile on 2026-10-03 put it near 620ms. Since #rwsffzm it starts from a copy of the
+// shared lowering rather than lowering the function again, which on a cold ahra run took 665K objects and 0.06 GB
+// off. What it pays per function it does analyze is inherent: the compiler's intermediate representation and eighteen
+// pipeline passes over it -- mutable range inference, scope assignment, alignment, merging, four prunes and a
+// reactive rebuild -- because the judgment being ported is "what survived compilation", and nothing cheaper can
+// answer it.
 //
 // Recorded here rather than left to be found because a share that large is a config decision
 // somebody may want to make, and it should be made knowing the cost is inherent to the question

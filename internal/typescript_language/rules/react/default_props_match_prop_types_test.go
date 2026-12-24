@@ -591,8 +591,8 @@ func TestDefaultPropsMatchPropTypesFires(test *testing.T) {
 //
 // That trade was measured rather than assumed, on 2026-08-28 and with a seeded control proving the
 // counter worked: this tree contains zero occurrences of `defaultProps`, `propTypes` or
-// `getDefaultProps` in any TypeScript or JavaScript file, against 56 files naming `React.Component`.
-// So the annotation arm would buy nothing here and cost every file the lock.
+// `getDefaultProps` in any TypeScript or JavaScript file, against dozens of files naming
+// `React.Component`. So the annotation arm would buy nothing here and cost every file the lock.
 //
 // Each row below asserts what this port does, which is nothing, so the record fails loudly if that
 // ever changes. The `wantUpstream` column is what the installed build reports, kept beside it so

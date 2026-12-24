@@ -17,7 +17,7 @@ import (
 )
 
 // A worktree's submodules are shared, one read-only checkout for each pin, unless its hand asks for copies of its own
-// (#51bjpvt). Each worktree that copied the TypeScript fork held its 70,000 files, and 407 worktrees on Kirk's Mac ran
+// (#51bjpvt). Each worktree that copied the TypeScript fork held its 70,000 files, and 407 worktrees on one Mac ran
 // the disk at 10,000 operations a second. Go can't build cohere without the fork, since go.work names it and no module
 // cache holds it, so every worktree needs it; almost none change it. So each worktree's submodule is a link to
 // sharedSubmodules/<the submodule's base name>/<pin>, a worktree of the submodule's repository in the checkout of

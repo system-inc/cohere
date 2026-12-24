@@ -62,8 +62,8 @@ import (
 // This rule declines to reproduce them, which is the brief's "a port is not obliged to carry a
 // defect it can see", and the decline is stated here and pinned by a test rather than left silent.
 //
-// It is visible on the real tree rather than only in constructed cases: this rule finds three unused
-// private members where upstream finds four, and the fourth is a method called eight lines above its
+// It is visible on the real tree rather than only in constructed cases: this rule finds one unused
+// private member fewer than upstream does, and that one is a method called eight lines above its
 // own declaration through a local receiver. For an unused-thing rule the direction is the one that
 // matters, since a false positive asks a reader to delete working code.
 //

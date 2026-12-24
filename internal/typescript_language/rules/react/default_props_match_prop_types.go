@@ -94,8 +94,8 @@ func messageDefaultHasNoType(name string) rule.Message {
 //
 // Measured on 2026-08-28 before deciding, with a seeded control to prove the counter worked: the
 // tree contains zero occurrences of `defaultProps`, `propTypes` or `getDefaultProps` across every
-// TypeScript and JavaScript file, against 56 files naming `React.Component`. React 18.3 deprecated
-// `defaultProps` on function components and this codebase has moved past it entirely.
+// TypeScript and JavaScript file, against dozens of files naming `React.Component`. React 18.3
+// deprecated `defaultProps` on function components and this codebase has moved past it entirely.
 //
 // So the trade is a checker lock on 3,516 files against five corpus cases and no real input. The
 // five are recorded in the test file rather than expressed, and if `defaultProps` ever returns to

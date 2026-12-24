@@ -7,8 +7,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // A file of its own rather than a line in the package's shared `register.go`, so two authors landing at once touch
 // nothing in common.
 //
-// No decoder: the rule takes no options. An option bag is told by its type's own name, as Kirk ruled, and an option
-// naming more bags or exempt names would be the allowance the ruling declined.
+// No decoder: the rule takes no options. An option bag is told by its type's own name, and an option
+// naming more bags or exempt names would be an allowance.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyRequireBooleanName})
 }

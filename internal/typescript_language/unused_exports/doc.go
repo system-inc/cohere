@@ -68,8 +68,8 @@
 //	          imported by nothing is not forty live symbols; it is a dead barrel. Counting the
 //	          re-export as a use would make any barrel an unconditional root and would silently
 //	          protect everything behind it: the failure mode where the report goes quiet and looks
-//	          clean. Measured on this tree, this rule is what correctly reports four genuinely
-//	          abandoned payment icons whose ONLY mention anywhere is a barrel nothing imports.
+//	          clean. This rule is what correctly reports an abandoned icon whose only mention
+//	          anywhere is a barrel nothing imports.
 //
 //	          The cost is real and paid knowingly: a barrel that IS imported re-exports through
 //	          `import { X } from './barrel'`, and that import IS a reference which resolves through

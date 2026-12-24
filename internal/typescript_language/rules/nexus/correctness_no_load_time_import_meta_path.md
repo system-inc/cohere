@@ -1,13 +1,12 @@
 # `nexus/correctness-no-load-time-import-meta-path`
 
-|                        |                                                                                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, at `error`, in `cohere:next` and `cohere:system-inc/base`**, silent in a test file, which Node or the test runner runs directly and never bundles                                                                                    |
-| Findings               | **0** in ahra, www-phi-health-cohere-zero, www-ahra-ai-cohere-zero, www-phi-health and www-connected-app, in both linters, after ahra's fix wave (ahra f43214af, five sites) (measured 2026-10-05)                                          |
-| Measured precision     | every finding before the fix wave was a module-scope path in a module a bundle could import, or a test file or ESLint config; the rule leaves a test file alone, and no ESLint config cohere:next reaches reads a path at load (2026-12-13) |
-| Plugin                 | `nexus`, in both linters: cohere's rule and Nexus's ESLint twin hold the same rows                                                                                                                                                          |
-| Auto-fixable           | no                                                                                                                                                                                                                                          |
-| Needs type information | no                                                                                                                                                                                                                                          |
+|                        |                                                                                                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes, at `error`, in `cohere:next` and `cohere:system-inc/base`**, silent in a test file, which Node or the test runner runs directly and never bundles                                                                     |
+| Measured precision     | every finding read was a module-scope path in a module a bundle could import, or a test file or ESLint config; the rule leaves a test file alone, and no ESLint config cohere:next reaches reads a path at load (2026-12-13) |
+| Plugin                 | `nexus`, in both linters: cohere's rule and Nexus's ESLint twin hold the same rows                                                                                                                                           |
+| Auto-fixable           | no                                                                                                                                                                                                                           |
+| Needs type information | no                                                                                                                                                                                                                           |
 
 ## What it checks
 
@@ -30,8 +29,8 @@ right there.
 
 One file is exempt, whole: a file only next.config loads. That is next.config at the project root, or a file
 it loads by a relative specifier, transitively, that no other file of the program loads. Next's config
-loader runs it in Node, never in a server bundle, so both names are defined there; Structure's
-NextConfiguration.ts resolves its loader paths from `import.meta.dirname` this way. The closure is read from
+loader runs it in Node, never in a server bundle, so both names are defined there, and a
+configuration can resolve its loader paths from `import.meta.dirname`. The closure is read from
 the program, never from a list of file names. A file next.config loads that another file loads too, by a
 relative path, an alias, or through another file of the closure, is judged, since that file can put it in a
 bundle. An import for types alone loads nothing, so it neither joins the closure nor counts as another file
@@ -45,10 +44,10 @@ directly and no bundle ever includes it, so both names are defined there and a m
 ## Why it exists
 
 A Next server bundle defines neither name. Turbopack gives the module a synthesized `import.meta` with only
-`url` and `turbopackHot`. ahra's RunSuites.ts joined `import.meta.dirname` at module scope, Next's server
-bundle reached it through the commit command line interface, and the join threw at startup and took the dev
-server down (ahra 36b7fe07, #ay7a8vx). A bare `const directory = import.meta.dirname` is reported too: it
-doesn't throw at load, it throws later, wherever it's joined.
+`url` and `turbopackHot`. A test runner's module joined `import.meta.dirname` at module scope, Next's
+server bundle reached it through a command line interface, and the join threw at startup and took the dev
+server down (#ay7a8vx). A bare `const directory = import.meta.dirname` is reported too: it doesn't throw at
+load, it throws later, wherever it's joined.
 
 ## Where it runs
 

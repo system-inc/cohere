@@ -71,10 +71,9 @@ var messageNoUselessAssignment = rule.Message{
 // The inversion also shipped a false positive, and finding it is the more important half of this
 // rewrite. A write inside an `if` with no `else` does not run on every path, so it cannot kill an
 // earlier write; the inversion expressed the kill as a barrier in the flow graph, and a barrier
-// stops the backward walk regardless of which path it sits on. Against the real tree that reported
-// 34 writes at 34 locations and every one of them was wrong, all of the same shape: an accumulator
-// seeded before a search, `let bestDistance = Infinity`, `let mostRecentTime = 0`,
-// `let scope: string | null = null`. The release binary reports nothing on any of the twenty three
+// stops the backward walk regardless of which path it sits on. Against a real project every write that reported
+// was wrong, all of the same shape: an accumulator seeded before a search, `let bestDistance = Infinity`,
+// `let mostRecentTime = 0`, `let scope: string | null = null`. The release binary reports nothing on any of the
 // files involved, with a control case in the same invocation firing to prove the rule was running.
 //
 // No imported case could see it, because upstream's corpus writes that shape only with an `else`
@@ -256,7 +255,7 @@ func isInsideTryBlock(node *ast.Node) bool {
 // shorthand property then looks dead.
 //
 // Found on real code rather than on the corpus, which contains no shorthand at all. The dry run
-// reported 50 findings in one file, and every one of them traced to
+// reported dozens of findings in one file, and every one of them traced to
 // `let newStartTime: Date; switch (...) { ... newStartTime = ...; } return { newStartTime, ... }`.
 // Reading those findings is what surfaced it; the imported corpus was green throughout.
 func resolveOccurrence(ruleContext rule.Context, identifier *ast.Node) *ast.Symbol {

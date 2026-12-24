@@ -560,9 +560,9 @@ func TestNoArrayIndexKeyKeyExpressionShapes(test *testing.T) {
 
 		// A logical operator is a different node type upstream and is not dispatched to the binary
 		// arm, so all three of these are silent there while being `KindBinaryExpression` here.
-		// Found on the real tree rather than in a fixture: the dry run produced four findings
-		// ESLint does not, every one of them `key={item.id ?? index}`, which is an ordinary thing
-		// to write and which no imported case covers. All measured silent on the installed build.
+		// Found on the real tree rather than in a fixture: the dry run produced findings ESLint
+		// does not, every one of them `key={item.id ?? index}`, which is an ordinary thing to write
+		// and which no imported case covers. All measured silent on the installed build.
 		{"nullish coalescing with the index on the right", "{bar.id ?? i}", nil},
 		{"logical or with the index on the right", "{bar.id || i}", nil},
 		{"logical and with the index on the right", "{bar.id && i}", nil},

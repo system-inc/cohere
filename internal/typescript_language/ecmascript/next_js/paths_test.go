@@ -104,16 +104,16 @@ func TestIsInApplicationDirectory(test *testing.T) {
 	}
 }
 
-// The tree this gates measured 37 `pages/` directories in source that are not Pages Router at all,
-// a PascalCase component convention plus one holding translations. None of them is a document, and
-// a predicate that answered otherwise would put a false-positive surface under every rule that
-// gates this way.
+// The tree this gates measured dozens of `pages/` directories in source that are not Pages Router
+// at all, a PascalCase component convention plus one holding translations. None of them is a
+// document, and a predicate that answered otherwise would put a false-positive surface under every
+// rule that gates this way.
 func TestOurOwnPagesConventionIsNotADocument(test *testing.T) {
 	test.Parallel()
 	for _, filePath := range []string{
 		"libraries/structure/source/modules/account/pages/AccountPage.tsx",
 		"libraries/structure/source/modules/account/pages/index.tsx",
-		"modules/finance/pages/FinanceOverviewPage.tsx",
+		"modules/loans/pages/LoansOverviewPage.tsx",
 	} {
 		if IsDocumentFile(filePath) {
 			test.Fatalf("%q is our own pages convention and must not read as a Next document", filePath)

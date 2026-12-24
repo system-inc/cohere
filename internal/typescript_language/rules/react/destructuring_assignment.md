@@ -3,7 +3,6 @@
 |                        |                       |
 | ---------------------- | --------------------- |
 | **Recommendation**     | **Strong No**         |
-| Violations in ahra     | **6869**              |
 | Plugin                 | `eslint-plugin-react` |
 | Auto-fixable           | yes                   |
 | Needs type information | no                    |
@@ -14,7 +13,7 @@ Enforce consistent usage of destructuring assignment of props, state, and contex
 
 ## Why this recommendation
 
-It does not merely overlap our own rules, it directly contradicts them: react-component-no-destructuring and react-hook-no-destructuring ban destructuring, and every one of the 6869 hits is our `properties.children` / `properties.className` style the CLAUDE.md 'Reach Over Alias' convention mandates.
+It does not merely overlap our own rules, it directly contradicts them: react-component-no-destructuring and react-hook-no-destructuring ban destructuring, and every one of its thousands of hits is our `properties.children` / `properties.className` style the CLAUDE.md 'Reach Over Alias' convention mandates.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **No** to **Strong No**. The first pass classified rules by

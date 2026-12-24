@@ -85,13 +85,13 @@ const (
 //
 // The fix is a rename, and a rename that misses one reference writes a program that does not compile.
 // That parses, so the fix pass has nothing to refuse, and a fix that writes broken code is worse than
-// none (#m0b6r0g: renaming only the parameter and the declaration left one project's `--fix` with 190
-// type errors). So the fix is offered only where the rename is provably whole inside this file: the type is
-// an interface or type alias declared here and only here, nothing outside the file can see it, and its
-// new name appears nowhere in the file. Then every reference to it, found by asking the checker which
-// symbol each same-named identifier is, is renamed with its declaration as one merged fix. Anywhere
-// else the finding stands with no fix, and the author renames through an editor, which sees every
-// file. See wholeRenameFix.
+// none (#m0b6r0g: renaming only the parameter and the declaration left one project's `--fix` with over a
+// hundred type errors). So the fix is offered only where the rename is provably whole inside this file: the
+// type is an interface or type alias declared here and only here, nothing outside the file can see it, and
+// its new name appears nowhere in the file. Then every reference to it, found by asking the checker which
+// symbol each same-named identifier is, is renamed with its declaration as one merged fix. Anywhere else
+// the finding stands with no fix, and the author renames through an editor, which sees every file. See
+// wholeRenameFix.
 //
 // Several findings can name one type, at each component's parameter and at its declaration, and each
 // would carry the same rename. Only the first finding for a type carries it: two copies of one fix
@@ -189,11 +189,11 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 			// `react-component-no-destructuring`'s business, and its type is often a composed one
 			// (`TypeA & { ... }`) rather than the single name this rule renames.
 			//
-			// Caught by the tree rather than by review: without this the rule reported
-			// `MenuItem.tsx`, whose parameter destructures and is typed `MenuItemInterface`. That
-			// is a genuine violation of the convention and the gate does not report it, so
-			// reporting it here would have been a second only-cohere divergence, arrived at by
-			// accident rather than by a ruling.
+			// Caught by the tree rather than by review: without this the rule reports a component
+			// whose parameter destructures and is typed `MenuItemInterface`. That is a genuine
+			// violation of the convention and the gate does not report it, so reporting it here
+			// would have been a second only-cohere divergence, arrived at by accident rather than
+			// by a ruling.
 			parameterName := parameters[0].AsParameterDeclaration().Name()
 			if parameterName == nil || parameterName.Kind != ast.KindIdentifier {
 				return

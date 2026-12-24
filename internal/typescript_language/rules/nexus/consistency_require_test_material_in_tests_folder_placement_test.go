@@ -29,8 +29,8 @@ func expectTestPlacementFinding(test *testing.T, result rule_testing.Result, fol
 	}
 }
 
-// placementModule is a module whose test and scenes files sit in its `tests/` folder, as Kirk's ruling of Dec 18
-// keeps them: `source/Run.ts` tested by `source/tests/Run.Test.ts`, which shows what
+// placementModule is a module whose test and scenes files sit in its `tests/` folder, as the rule keeps
+// them (#dx6gkw6): `source/Run.ts` tested by `source/tests/Run.Test.ts`, which shows what
 // `source/tests/Page.WebBrowser.Scenes.tsx` and `source/tests/Page.Scene.tsx` hold.
 func placementModule() map[string]string {
 	return map[string]string{
@@ -112,7 +112,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsATestInAReportedFolde
 		[3]string{"", "integration", "tests"})
 }
 
-// Rule 1 read from the folder's side (Kirk, Dec 18): a folder holding a `.Test.` file is named `tests`. A folder of
+// Rule 1 read from the folder's side: a folder holding a `.Test.` file is named `tests`. A folder of
 // tests and nothing else is told to rename itself `tests` where it sits, never to nest one inside it, and a folder
 // holding product keeps it while its test moves into the `tests/` folder beside it.
 func TestConsistencyRequireTestMaterialInTestsFolderRenamesAFolderOfTestsAndMovesATestBesideProduct(test *testing.T) {
@@ -144,28 +144,28 @@ export const decoded = decode(readFileSync('../fixtures/vector.json', 'utf8'));`
 		[2]string{"'../fixtures/vector.json'", "codec/fixtures"})
 }
 
-// Tests grouped anywhere below a `tests` segment are in a tests folder, as api's integration tests are under
-// `workers/api/tests/modules/commerce/` and `workers/api/tests/command-line/`: no test there is misplaced, and no
+// Tests grouped anywhere below a `tests` segment are in a tests folder, as integration tests may be under
+// `workers/web/tests/modules/checkout/` and `workers/web/tests/command-line/`: no test there is misplaced, and no
 // folder below a `tests` segment is told to rename itself `tests`, the grouping folders holding only tests among them.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesTestsGroupedBelowATestsTree(test *testing.T) {
 	test.Parallel()
 
 	files := map[string]string{
-		"workers/api/modules/commerce/Orders.ts":                 `export const orders = 1;`,
-		"workers/api/command-line/Run.ts":                        `export const run = 1;`,
-		"workers/api/Main.ts":                                    `import { orders } from './modules/commerce/Orders'; import { run } from './command-line/Run'; export const main = orders + run;`,
-		"workers/api/tests/modules/commerce/Checkout.Test.ts":    `import { orders } from '../../../modules/commerce/Orders'; import { cart } from './Cart'; export const checkedOut = orders + cart;`,
-		"workers/api/tests/modules/commerce/Cart.ts":             `export const cart = 1;`,
-		"workers/api/tests/command-line/CommandLineFlow.Test.ts": `import { run } from '../../command-line/Run'; export const flowed = run;`,
+		"workers/web/modules/checkout/Orders.ts":                 `export const orders = 1;`,
+		"workers/web/command-line/Run.ts":                        `export const run = 1;`,
+		"workers/web/Main.ts":                                    `import { orders } from './modules/checkout/Orders'; import { run } from './command-line/Run'; export const main = orders + run;`,
+		"workers/web/tests/modules/checkout/Checkout.Test.ts":    `import { orders } from '../../../modules/checkout/Orders'; import { cart } from './Cart'; export const checkedOut = orders + cart;`,
+		"workers/web/tests/modules/checkout/Cart.ts":             `export const cart = 1;`,
+		"workers/web/tests/command-line/CommandLineFlow.Test.ts": `import { run } from '../../command-line/Run'; export const flowed = run;`,
 	}
 	for _, name := range []string{
-		"workers/api/tests/modules/commerce/Checkout.Test.ts",
-		"workers/api/tests/modules/commerce/Cart.ts",
-		"workers/api/tests/command-line/CommandLineFlow.Test.ts",
+		"workers/web/tests/modules/checkout/Checkout.Test.ts",
+		"workers/web/tests/modules/checkout/Cart.ts",
+		"workers/web/tests/command-line/CommandLineFlow.Test.ts",
 	} {
 		rule_testing.ExpectClean(test, runTestPlacement(test, files, name))
 	}
-	if reported := testMaterialReportedOf(test, files, "workers/api/tests/command-line/CommandLineFlow.Test.ts"); len(
+	if reported := testMaterialReportedOf(test, files, "workers/web/tests/command-line/CommandLineFlow.Test.ts"); len(
 		reported,
 	) != 0 {
 		test.Errorf("reported %v, want no folder below a tests segment", reported)
@@ -173,13 +173,13 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesTestsGroupedBelowATest
 
 	// With nothing of the product importing them, the whole of `workers/` holds only what tests read, and is moved as
 	// material: its tests already sit in a `tests` folder, so they name no rename.
-	delete(files, "workers/api/Main.ts")
+	delete(files, "workers/web/Main.ts")
 	expectTestMaterialFindings(test,
-		runTestPlacement(test, files, "workers/api/tests/modules/commerce/Checkout.Test.ts"),
-		[2]string{"'../../../modules/commerce/Orders'", "workers"})
+		runTestPlacement(test, files, "workers/web/tests/modules/checkout/Checkout.Test.ts"),
+		[2]string{"'../../../modules/checkout/Orders'", "workers"})
 }
 
-// A `tests` folder Next serves as a route, www-connected-app's `app/(main-layout)/tests/` holding `page.tsx`, is
+// A `tests` folder Next serves as a route, `app/(main-layout)/tests/` holding `page.tsx`, is
 // product, and the rule says nothing of its page or its page component. A tests folder inside a route folder, one
 // holding web browser tests and no page, and one under a private folder holding a `page.tsx` are tests folders still,
 // so the tests in them are where they belong; and a test kept in the route itself is outside any tests folder.

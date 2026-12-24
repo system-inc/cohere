@@ -5,7 +5,7 @@ import Foundation
  (`FileSymbols.isOwned`), and why some may be missing when that could not be told.
 
  A package's are its targets' names, and a standalone script's is its own. An Xcode target's module is named for its
- product, not the target (a target `App` whose `PRODUCT_NAME` is `Capture` compiles into `Capture`), so it is read
+ product, not the target (a target `App` whose `PRODUCT_NAME` is `Shop` compiles into `Shop`), so it is read
  from what the build recorded. The index is asked first: each unit names the file it compiled and that file's module,
  which is the name its declarations are recorded under, and the store holds every target's, where the build system
  keeps the arguments of only its last few builds. Those arguments are asked too (`CompileCommands`), for a project that

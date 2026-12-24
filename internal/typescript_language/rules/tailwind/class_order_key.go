@@ -45,10 +45,9 @@
 // outermost variant is outranked by the other class's.
 //
 // Measured on the corpus before this file existed: 15 disagreeing pairs of 4,265 separable pairs
-// across 7 class lists. `ahra/list-99` is a real literal in this repository where Tailwind keeps
-// `dark:hover:bg-light-50` (mask 5, two variants) ahead of `[&_svg]:me-3` (mask 8, one variant) and
-// the shipped rule reversed them, so the rule reported a finding on correctly ordered code and
-// asked the author to break it.
+// across 7 class lists. In one of those lists Tailwind keeps `dark:hover:bg-light-50` (mask 5, two
+// variants) ahead of `[&_svg]:me-3` (mask 8, one variant) and the shipped rule reversed them, so
+// the rule reported a finding on correctly ordered code and asked the author to break it.
 //
 // # Declining is a state, and it is not the same state as agreeing
 //

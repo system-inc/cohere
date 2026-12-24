@@ -203,11 +203,11 @@ func TestNoUseBeforeDefineReportsTheUseNotTheDeclaration(test *testing.T) {
 // TestNoUseBeforeDefineMessageText asserts the rendered description exactly, per kind of binding.
 //
 // The message used to be one constant telling every finding that the read "throws at runtime" (for
-// `let`, `const` or a class) or "yields `undefined`" (for `var`). Measured on ahra, 10 of the 12
-// findings read a function declaration, which is hoisted with its body, so the read works and the
-// message described a crash that cannot happen; the other two read a module-level `let` and `const`
-// from inside a function written above them, which throws only if that function is called first.
-// Each row below is a kind the message now distinguishes, asserted against literals typed here.
+// `let`, `const` or a class) or "yields `undefined`" (for `var`). Many findings read a function
+// declaration, which is hoisted with its body, so the read works and the message described a crash
+// that cannot happen; others read a module-level `let` and `const` from inside a function written
+// above them, which throws only if that function is called first. Each row below is a kind the
+// message now distinguishes, asserted against literals typed here.
 func TestNoUseBeforeDefineMessageText(test *testing.T) {
 	test.Parallel()
 
@@ -559,8 +559,8 @@ func TestNoUseBeforeDefineQualifiedNames(test *testing.T) {
 // name, so upstream never had a reason to write a case, and its eleven JSX rows are all about
 // component names. Our checker resolves an attribute name to whatever declaration the surrounding
 // types associate with it, which reports whenever that declaration sits later in the file. Measured
-// on the real tree before the guard existed: 1,671 findings, with the two largest clusters being an
-// icon file full of `key=` and a component file full of ordinary props.
+// on the real tree before the guard existed: over a thousand findings, with the two largest
+// clusters being an icon file full of `key=` and a component file full of ordinary props.
 //
 // Every expectation was measured against the installed ESLint rule with the typescript-eslint parser
 // and jsx enabled.
@@ -610,7 +610,8 @@ func TestNoUseBeforeDefineJsxAttributes(test *testing.T) {
 // reference with itself. The recovery is GetShorthandAssignmentValueSymbol.
 //
 // The corpus writes no shorthand property anywhere in its 354 cases, so nothing imported can see
-// this. On the real tree it was 3,243 findings, and the first three read at source were all this.
+// this. On the real tree it was thousands of findings, and the first three read at source were all
+// this.
 func TestNoUseBeforeDefineShorthandProperties(test *testing.T) {
 	test.Parallel()
 
@@ -707,7 +708,7 @@ func TestNoUseBeforeDefineDestructuringPropertyNames(test *testing.T) {
 // What it costs is not subtle: a parameter of an object method walks past the method, past the
 // object literal, and reaches the `const` the object is assigned to, whose initializer contains the
 // whole method body, so every use of every such parameter reads as evaluated during that variable's
-// initialization. On the real tree that was 44 findings in one test file alone.
+// initialization. On the real tree that was dozens of findings in one test file alone.
 //
 // The pair that makes it visible is the last two rows: byte-equivalent code, one spelled as a
 // shorthand method and one as a function expression, which upstream's parser renders identically and

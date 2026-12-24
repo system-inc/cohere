@@ -5,7 +5,7 @@ import SwiftSyntax
  which is worse than a written one: the crash site has no `!` to find. The repair is an optional the
  readers unwrap, or a non-optional set in the initializer.
 
- Kirk's ruling on force unwraps covers this. There is no exception for `@IBOutlet`: none of our code uses
+ Forbidden everywhere, as a force unwrap is. There is no exception for `@IBOutlet`: none of our code uses
  Interface Builder, and a rule decision belongs in the rule, never in config. Matches SwiftLint's
  `implicitly_unwrapped_optional` and swift-format's `NeverUseImplicitlyUnwrappedOptionals`.
  */

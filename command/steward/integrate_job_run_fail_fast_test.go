@@ -37,7 +37,7 @@ func TestATreeOffItsStampBeforeTheTestsRunsNoTest(test *testing.T) {
 	}
 }
 
-// A red integration pays nothing for a performance number (Kirk's ruling on #1j7qd09): the measurement runs last, so a
+// A red integration pays nothing for a performance number (#1j7qd09): the measurement runs last, so a
 // test that fails ends the job before it, its report's Measure step Skipped, with no measure step started on its
 // account and no measurement script run.
 func TestARedIntegrationNeverMeasures(test *testing.T) {

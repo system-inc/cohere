@@ -189,9 +189,9 @@ func recordImportedNames(entry *importedNames, specifier *ast.Node) {
 // importer names a default whatever it likes, so the local name reaches nobody, which is also where
 // the TypeScript original lands.
 //
-// Missing this cost a false finding: `PensieveCommandBoundary.ts` declares
-// `const IdentitySafePensieveCommandPaths` and exports it on line 39 with `export { ... }`, and the
-// rule called it file-local and told it to become camelCase, which would have renamed an export.
+// Missing this is a false finding: a file declares `const SafeCommandPaths` and exports it further
+// down with `export { ... }`, and the rule calls it file-local and tells it to become camelCase,
+// which would rename an export.
 func exportedNamesOf(ruleContext rule.Context, statement *ast.Node, name *ast.Node) []string {
 	if module.IsExported(statement) {
 		return []string{name.Text()}

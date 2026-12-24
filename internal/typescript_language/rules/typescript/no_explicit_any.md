@@ -2,7 +2,6 @@
 
 |                        |                                   |
 | ---------------------- | --------------------------------- |
-| Violations in ahra     | none (measured 2026-12-04)        |
 | Plugin                 | `@typescript-eslint`              |
 | Auto-fixable           | only under `fixToUnknown`         |
 | Needs type information | yes, for a member restating a lib |

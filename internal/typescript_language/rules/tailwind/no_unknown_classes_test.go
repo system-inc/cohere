@@ -221,7 +221,7 @@ func TestNoUnknownClassesReportsTypos(test *testing.T) {
 
 // The silent half, and every case here is one an earlier version of this rule reported.
 //
-// Answering existence from the property tables produced 12 findings on valid classes across the real
+// Answering existence from the property tables produced findings on valid classes across the real
 // corpus. These are those shapes, pinned so the rule cannot regress into asking the wrong question.
 func TestNoUnknownClassesStaysSilent(test *testing.T) {
 	test.Parallel()

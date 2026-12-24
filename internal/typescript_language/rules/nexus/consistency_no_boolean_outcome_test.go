@@ -137,8 +137,8 @@ func TestConsistencyNoBooleanOutcomeStaysSilent(test *testing.T) {
 	}
 }
 
-// Generated code is held to the rule like hand-written code (Kirk's ruling on generated code, #c076xbg):
-// a generator emitting a boolean outcome is fixed at the generator. The rule used to skip these files.
+// Generated code is held to the rule like hand-written code (#c076xbg):
+// a generator emitting a boolean outcome is fixed at the generator.
 func TestConsistencyNoBooleanOutcomeHoldsGeneratedFilesToTheRule(test *testing.T) {
 	test.Parallel()
 	for _, fileName := range []string{"/repository/source/generated/Api.ts", "/repository/source/Api.generated.ts"} {
@@ -164,15 +164,15 @@ func TestConsistencyNoBooleanOutcomeJudgesAProjectsOwnDeclarationFile(test *test
 func TestConsistencyNoBooleanOutcomeRespectsTheAllowedTypeNamesOption(test *testing.T) {
 	test.Parallel()
 
-	// Telemetry envelopes carry timing or cost on both paths, since a failed model call still bills.
-	// Splitting those into a union puts the cost in the success arm and loses it where it is needed.
-	sourceText := "export interface ClaudeCallResultInterface {\n    success: boolean;\n    error: string;\n}\n"
+	// Some results carry a cost on both paths, since a failed print still uses paper. Splitting one into a
+	// union puts the cost in the success arm and loses it where it is needed.
+	sourceText := "export interface PrintJobResultInterface {\n    success: boolean;\n    error: string;\n}\n"
 
 	withoutOption := rule_testing.Run(test, ConsistencyNoBooleanOutcome, outcomeFile, sourceText)
 	rule_testing.ExpectFindings(test, withoutOption, "booleanOutcome")
 
 	withOption := rule_testing.RunWithOptions(test, ConsistencyNoBooleanOutcome, outcomeFile, sourceText,
-		ConsistencyNoBooleanOutcomeOptions{AllowedTypeNames: []string{"ClaudeCallResultInterface"}})
+		ConsistencyNoBooleanOutcomeOptions{AllowedTypeNames: []string{"PrintJobResultInterface"}})
 	rule_testing.ExpectClean(test, withOption)
 }
 
@@ -181,11 +181,11 @@ func TestConsistencyNoBooleanOutcomeSuggestsAStrippedName(test *testing.T) {
 	test.Parallel()
 
 	result := rule_testing.Run(test, ConsistencyNoBooleanOutcome, outcomeFile,
-		"export interface ClaudeCallResultInterface {\n    success: boolean;\n    error: string;\n}\n")
+		"export interface PrintJobResultInterface {\n    success: boolean;\n    error: string;\n}\n")
 	rule_testing.ExpectFindings(test, result, "booleanOutcome")
 
 	description := result.Diagnostics[0].Message.Description
-	if !strings.Contains(description, "ClaudeCallOutcomeType") {
+	if !strings.Contains(description, "PrintJobOutcomeType") {
 		test.Fatalf("expected a stripped suggestion, got: %s", description)
 	}
 }

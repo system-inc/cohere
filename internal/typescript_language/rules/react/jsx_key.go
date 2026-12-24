@@ -291,8 +291,7 @@ var JsxKey = rule.Rule[JsxKeyOptions]{
 			// Skipped once, here, so the element reaches every check below and its finding sits on
 			// the element rather than on the paren, where ESLint's is. Skipping only in the kind test
 			// let `map(x => (<A key={x} />))` pass as an element and then read the paren's attributes,
-			// which are none: 103 keyed elements reported as missing a key across ahra and www
-			// (#ge8899e).
+			// which are none, so a keyed element reported as missing its key (#ge8899e).
 			unwrapped := skipParenthesesSafely(node)
 			if unwrapped == nil {
 				return

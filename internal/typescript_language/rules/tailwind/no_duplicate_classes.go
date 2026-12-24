@@ -44,9 +44,9 @@ type NoDuplicateClassesOptions struct {
 // edits met in the middle without either author seeing the other, and the next person to change
 // that literal inherits the ambiguity about which one is load-bearing.
 //
-// Reads every surface the configuration names, not just JSX attributes. On the ahra tree that
-// is 7,773 attribute literals against 2,192 in callees and variables, so an attribute-only rule
-// would cover 78% of the class surface while printing green over the rest.
+// Reads every surface the configuration names, not just JSX attributes. On a large project about
+// one class literal in five sits in a callee or a variable, so an attribute-only rule would cover
+// 78% of the class surface while printing green over the rest.
 //
 // Fixable, and safe to fix unattended: removing a later duplicate cannot change what the string
 // means, because CSS class order carries no meaning of its own. Ordering is

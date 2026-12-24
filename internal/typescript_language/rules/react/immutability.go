@@ -110,7 +110,7 @@ import (
 // by binding, with an aliasing side map that lets several bindings share one value. Reproduced here
 // as a bounded whole-function sweep in reverse postorder, which is the same shape `refs.go` uses
 // and which settles an acyclic region in a single round because `Function.Blocks` is already in
-// reverse postorder. The bound is ten rounds, matching upstream's own. Measured on Kirk's tree,
+// reverse postorder. The bound is ten rounds, matching upstream's own. Measured on one of our own repositories,
 // every function settled in at most two rounds; see the test file.
 //
 // # Nothing here may depend on phi operand order
@@ -597,8 +597,8 @@ func immutabilitySweepFunction(
 		// Carrying every conclusion forward is the obvious thing and it is wrong in a way the
 		// fixtures cannot see. A value frozen after the loop -- the accumulator built in a `for`
 		// and then handed to a hook on the next line -- would arrive at round two already frozen,
-		// and round two re-executes the loop body and reports the writes that built it. That was 3
-		// of the last 10 findings on Kirk's tree, all of them ordinary
+		// and round two re-executes the loop body and reports the writes that built it. That was
+		// about a third of the last findings on one of our own repositories, all of them ordinary
 		// `for (...) { totals[key] = value; }` followed by a hook call, and React is silent on all
 		// of them: measured, `for (...) { acc[u.id] = 1; } useThing(acc);` is clean while
 		// `for (...) { useThing(acc); acc[u.id] = 1; }` reports. The freeze has to be inside the
@@ -706,7 +706,7 @@ func immutabilityCollectAliases(function *high_level_intermediate_representation
 //
 // A hook's return deliberately does not freeze what it hands back, and that is a removal rather than
 // an omission. Freezing at the return terminal was the obvious transcription of "the caller owns it
-// now", and it was the last false positive on Kirk's tree: `useTranslations` builds a local `result`
+// now", and it was the last false positive on one of our own repositories: `useTranslations` builds a local `result`
 // in a loop and returns it, and because every return terminal was visited before the instruction
 // walk, the freeze landed on the accumulator before the loop that fills it had run.
 //
@@ -977,8 +977,8 @@ func immutabilityHasBackEdge(function *high_level_intermediate_representation.Fu
 //     alias, because `RefObject` is an interface and its alias is correctly nil. That asymmetry is
 //     measured in refs.go against the opposite case, where `Dispatch` lands on the alias.
 //   - The name. React's `enableTreatRefLikeIdentifiersAsRefs` defaults to true and matches
-//     `/^(?:[a-zA-Z$_][\w$]*)Ref$|^ref$/` against the binding whose `current` is accessed. Kirk's
-//     tree spells these `handlersReference` rather than `handlersRef`, so the name half does not
+//     `/^(?:[a-zA-Z$_][\w$]*)Ref$|^ref$/` against the binding whose `current` is accessed. Our own
+//     code spells these `handlersReference` rather than `handlersRef`, so the name half does not
 //     fire on most of them and the checker half is what actually carries this exemption here.
 //
 // The property name is checked too, because the exemption is for writing a ref's `current` and not

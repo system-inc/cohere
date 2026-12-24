@@ -2,14 +2,14 @@ import SwiftOperators
 import SwiftSyntax
 
 /*
- No conditional whose every branch does the same thing: `highQuality ? "pro" : "pro"`, or `if ready { start() }
+ No conditional whose every branch does the same thing: `isExpress ? "air" : "air"`, or `if ready { start() }
  else { start() }`. The condition chooses nothing, so the code runs the same way whether it is true or false. It is
  nearly always a copied branch that was never edited, and the reader trusts a decision that is not being made. The
  repair is to write the branch that was meant, or, if both really are the same, to drop the conditional and keep one
  copy. There is no fix, because which branch was meant is the author's call.
 
- It ports `nexus/correctness-no-identical-branches`, whose first site was a request builder where a quality flag
- picked `'pro'` either way. The shapes map one to one:
+ It ports `nexus/correctness-no-identical-branches`, whose first site was a request builder where a flag picked
+ the same value either way. The shapes map one to one:
  - A ternary is a ternary. cohere-swift's tree is not operator-folded, so the rule folds its own copy with the standard
    operator table, as identical-operands does; folding moves no token, so positions are the file's. Parentheses
    around a whole branch are dropped, so `ready ? (count + 1) : count + 1` matches.
@@ -32,7 +32,7 @@ import SwiftSyntax
  duplicate-conditions compare token kinds: node kinds, each child in the same slot, and every token's kind and text,
  with whitespace and comments ignored. The tree matters as well as the tokens because Swift reads a line break:
  `load\n(next)` is a reference and a tuple, two statements, where `load(next)` is one call, and the two have the
- same tokens. `"pro"` and `#"pro"#` are different tokens and stay different. A multi-line string's segments carry
+ same tokens. `"air"` and `#"air"#` are different tokens and stay different. A multi-line string's segments carry
  their indentation past the closing delimiter in the token, so two literals that differ only there differ.
 
  Where Swift needs a different exactness than TypeScript, each toward finding less:

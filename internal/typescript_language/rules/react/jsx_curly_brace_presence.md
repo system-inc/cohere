@@ -3,7 +3,6 @@
 |                        |                       |
 | ---------------------- | --------------------- |
 | **Recommendation**     | **Maybe**             |
-| Violations in ahra     | **11**                |
 | Plugin                 | `eslint-plugin-react` |
 | Auto-fixable           | yes                   |
 | Needs type information | no                    |
@@ -14,7 +13,7 @@ Disallow unnecessary JSX expressions when literals alone are sufficient or enfor
 
 ## Why this recommendation
 
-Prettier does not add or strip JSX curly braces around string literals, so there is no competing authority, and at only 11 auto-fixable sites it is a cheap consistency win.
+Prettier does not add or strip JSX curly braces around string literals, so there is no competing authority, and with few sites, all of them auto-fixable, it is a cheap consistency win.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong No** to **Maybe**. The first pass classified rules by

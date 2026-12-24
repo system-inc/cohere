@@ -148,10 +148,10 @@ var messageSetStateInEffect = rule.Message{
 // additionally needs the branch test's Place, so `ControlDominators` sits beside it on the shelf
 // rather than inside this rule.
 //
-// Measured on the tree this gates: the control half moved 20 findings to 15, silencing the
-// ref-sentinel shape `if (previousReference.current !== value) setValue(value)`. Tainting a store's
-// own lvalue took it to 10, silencing the measure idiom, `const element = reference.current` and
-// then a read of `element.scrollHeight`, which cannot be computed during render at all.
+// Measured on a large project: the control half silenced a quarter of the findings, the ref-sentinel shape
+// `if (previousReference.current !== value) setValue(value)`. Tainting a store's own lvalue silenced another
+// quarter, the measure idiom, `const element = reference.current` and then a read of `element.scrollHeight`, which
+// cannot be computed during render at all.
 //
 // # Behaviours that look like defects and are upstream's
 //
@@ -194,13 +194,13 @@ var messageSetStateInEffect = rule.Message{
 //
 // # What the dry run actually found, which is the honest summary of this port
 //
-// Run over Kirk's tree with `--no-fix --lint --timing`: 20 findings over 3,407 files, and every one
-// was read rather than counted. It does not explode.
+// Run over one of our own repositories with `--no-fix --lint --timing`: few findings over 3,407 files, and every
+// one was read rather than counted. It does not explode.
 //
 // That figure predates both the manual-memoization erasure and the ref work that landed beside it.
-// Re-measured after the erasure: 2 findings over 3,482 files, both `useCallback`-wrapped async
-// fetches called from an effect, both confirmed against React 7.1.1. One of the two is reported by
-// React as well; the other is not, and the difference is the ref exemption rather than this change.
+// Re-measured after the erasure: over 3,482 files, what is left is `useCallback`-wrapped async fetches called from
+// an effect, each confirmed against React 7.1.1. One is reported by React as well; another is not, and the
+// difference is the ref exemption rather than this change.
 //
 // The cost figure below is also from that first run and has moved since, in the rule's favour: the
 // same tree now attributes about 40ms to this rule, and `refs` is the expensive one at roughly
@@ -226,12 +226,12 @@ var messageSetStateInEffect = rule.Message{
 // of the ref exemption without the control half.
 //
 // **A real minority are true positives that React reports too**, verified the same way: an
-// unguarded functional `setNodes` in an effect keyed on a prop, at
-// `OsKingdomGraphCanvas.tsx:242`, is the clearest, and React reports the reproduced shape.
+// unguarded functional `setNodes` in an effect keyed on a prop is the clearest, and React reports the reproduced
+// shape.
 //
 // A third group is the custom-hook divergence: a setter reached through a hook or a context object
 // rather than a direct `useState`, which the checker still types as `Dispatch` and upstream has
-// lost the shape of. `DropArea.tsx` is that shape, measured silent upstream.
+// lost the shape of, measured silent upstream.
 //
 // The proportion is recorded because it is the fact a reader most needs and the one most likely to
 // go stale: **this rule is materially noisier than upstream until post-dominators land**, and the
@@ -572,9 +572,9 @@ func findSetStateCall(
 				//
 				// The gap was measured rather than reasoned about: `setV(r.current.scrollHeight)`
 				// was exempt while `const e = r.current; setV(e.scrollHeight)` reported, which is
-				// the same code with a name on the intermediate. Four sites in the tree this gates
-				// are the second spelling, all of them the measure idiom, and `scrollHeight` cannot
-				// be read during render at all.
+				// the same code with a name on the intermediate. Real code writes the second
+				// spelling, all of it the measure idiom, and `scrollHeight` cannot be read during
+				// render at all.
 				//
 				// The setter map two hundred lines up already does this for its own `StoreLocal`
 				// arm, which is what makes the omission here a slip rather than a decision.

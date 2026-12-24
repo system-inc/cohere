@@ -11,7 +11,7 @@ import (
 )
 
 // A test that needs a child process starts this test binary as one, playing a role, rather than a program of
-// the machine's: the tests start no process but their own (Kirk's ruling, Nov 25). TestMain reads
+// the machine's: the tests start no process but their own. TestMain reads
 // ownChildVariable before anything else and, when it is set, plays the role and exits, so no test runs in a
 // child.
 

@@ -287,11 +287,8 @@ func refsCreatesJsxOrCallsHook(function *high_level_intermediate_representation.
 			// spells every hook `React.useHook` was never compiled at all, so nothing in it was
 			// checked by this rule.
 			//
-			// Found on a real file rather than by a fixture: `useKingdomLive.tsx` reads a ref
-			// during render, ESLint reported it, and this rule was silent because every hook call
-			// in that file is spelled through the namespace. `unsupported_syntax.go`'s
-			// `isCompilerHookCallee` already accepts both spellings, which is what makes this a gap
-			// rather than a decision.
+			// ESLint reports a ref read during render in such a file, and `unsupported_syntax.go`'s
+			// `isCompilerHookCallee` accepts both spellings too.
 			case *high_level_intermediate_representation.MethodCall:
 				if refsIsHookName(refsPrimitiveStringAt(function, value.Property)) {
 					return true
@@ -512,9 +509,9 @@ func refsNodeHasRefType(ruleContext rule.Context, node *ast.Node) bool {
 	// at the call site (`is_ref_lvalue`, the mergeRefs comment at `:697`), and the type our own
 	// `mergeReferences` returns is `React.RefCallback<T>`.
 	//
-	// Measured: `const set = mergeReferences([inner, ref])` is clean upstream and was 8 findings on
-	// Kirk's tree, one in every form-field component that forwards a ref. The corpus cannot see this
-	// because no fixture merges refs.
+	// Measured: `const set = mergeReferences([inner, ref])` is clean upstream and was a finding on one of our own
+	// repositories for every form-field component that forwards a ref. The corpus cannot see this because no fixture
+	// merges refs.
 	return symbol.Name() == "RefObject" || symbol.Name() == "MutableRefObject" || symbol.Name() == "RefCallback"
 }
 

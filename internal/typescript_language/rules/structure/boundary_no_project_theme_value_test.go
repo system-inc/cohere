@@ -71,7 +71,8 @@ func TestBoundaryNoProjectThemeValueStaysSilent(test *testing.T) {
 		sourceText string
 	}{
 		// Values the theme defines. These are the population the rule runs over and must not touch:
-		// 458 attributes on the real tree resolve to a theme and every one of them is allowed.
+		// hundreds of attributes on the real tree resolve to a theme and every one of them is
+		// allowed.
 		{"a defined variant", libraryFilePath, "export const a = <Button variant=\"Ghost\" />;\n"},
 		{"the other defined variant", libraryFilePath, "export const a = <Button variant=\"Outline\" />;\n"},
 		{"a defined size", libraryFilePath, "export const a = <Button size=\"Small\" />;\n"},
@@ -174,8 +175,8 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 		}, libraryFilePath))
 	})
 
-	// Two theme files sharing a component prefix, which the tree actually contains: there are two
-	// CalendarTheme.ts files, and the second declares a suffix the first does not.
+	// Two theme files sharing a component prefix, which a library can hold: two CalendarTheme.ts
+	// files, the second declaring a suffix the first does not.
 	//
 	// Different suffixes accumulate. `themes[prefix]` is created once and each suffix is written
 	// into it, which is what the original's `Object.assign(existing, suffixMap)` does. Verified by

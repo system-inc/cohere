@@ -90,8 +90,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	lintConfigFileName := commandLine.String("lint-configuration", settings_file.FileName,
 		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the project root's Cohere.ts, or its Cohere.jsonc where it holds no Cohere.ts")
 	singleThreaded := commandLine.Bool("single-threaded", false, "use one checker instead of several")
-	// The whole mutating phase, fixes and format (Kirk's ruling, 2026-10-04, reversing b617c98b's fix-only
-	// reading), narrowed from the rest of the run; --no-format leaves formatting out.
+	// The whole mutating phase, fixes and format, narrowed from the rest of the run; --no-format
+	// leaves formatting out.
 	fixOnly := commandLine.Bool(
 		"fix",
 		false,
@@ -661,9 +661,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	unusedRequest := requestedPhases{phaseUnused: runUnused}
 
 	// `--explain` explains the file as it stands, so it writes nothing: it is a `--no-fix` run with an
-	// explanation after it. It used to run the writing fix phase, so `cohere --explain SecretRow.tsx` in
-	// ahra rewrote two other files, rebuilt the graph, and explained a tree that was no longer the one
-	// asked about (#sm79kfv). Naming it with `--fix`, which only writes, is refused by name.
+	// explanation after it. It used to run the writing fix phase, so `cohere --explain OrderRow.tsx`
+	// rewrote other files, rebuilt the graph, and explained a tree that was no longer the one asked
+	// about (#sm79kfv). Naming it with `--fix`, which only writes, is refused by name.
 	if *explainFile != "" {
 		if *fixOnly {
 			return runEnd{}, fmt.Errorf(
@@ -915,8 +915,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// of a file nobody named still finds it. Only the walk list shrinks.
 	//
 	// Before this, a positional path was parsed and discarded. `cohere --lint OneFile.ts` took
-	// 3.042s and printed 5,201 findings; the whole tree took 3.003s and printed 5,201. Same cost,
-	// same output, and nothing in either run said the argument had been ignored.
+	// 3.042s and printed every finding in the tree; the whole tree took 3.003s and printed the same
+	// ones. Same cost, same output, and nothing in either run said the argument had been ignored.
 	lintScope := formatScope{Everything: true}
 
 	// What this run may write, which is a different set from what it checks and is decided once,
@@ -924,10 +924,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	//
 	// The checked set grows on purpose: a named file's importers are checked because its exported
 	// types reach them, and past the closure limit the whole tree is. Both are about seeing more.
-	// Writing used to ride along with them, so `cohere --fix app` in www-phi-health fell back to the
-	// whole tree and rewrote 15 files in libraries/structure and 2 in its nested nexus, none of them
-	// named. A caller who names paths has said which files the run is about, and a fixable finding
-	// outside them is reported, not repaired. With nothing named the whole project is the caller's.
+	// Writing used to ride along with them, so `cohere --fix app` in a large project fell back to
+	// the whole tree and rewrote files in two nested libraries, none of them named. A caller who
+	// names paths has said which files the run is about, and a fixable finding outside them is
+	// reported, not repaired. With nothing named the whole project is the caller's.
 	writeScope := formatScope{Everything: true}
 
 	if len(commandLine.Args()) > 0 && !*listRules && !*listRulesEnabled {
@@ -1103,9 +1103,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// used to configure none: `cohere --format-all` formatted nothing, and `cohere --no-fix
 		// --format-all` checked nothing, each printing a clean run.
 		//
-		// A run formats by default (Kirk's ruling, 2026-10-04: "running cohere should type check lint fix
-		// format all in one call"), unless --no-format leaves it out or the run is --explain, which explains
-		// the rules on one file and writes nothing.
+		// A run formats by default, since one call type-checks, lints, fixes and formats, unless --no-format
+		// leaves it out or the run is --explain, which explains the rules on one file and writes nothing.
 		if formatterError != nil {
 			return runEnd{}, formatterError
 		}

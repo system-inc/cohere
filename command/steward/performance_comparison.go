@@ -88,9 +88,8 @@ const (
 // when it would hold no row, and none is read of a baseline. Where nothing at all is compared the note says why once,
 // and uncompared holds only the rows whose own counts can't be judged.
 //
-// The record is awareness, never a gate on speed (Kirk, Nov 21: "It's ok if we need to add cool shit and slow down
-// total time, we are just aware of the change"), so a change reads as a plain fact, and nothing refuses or holds a
-// landing for it.
+// The record is awareness, never a gate on speed: a feature may cost some time, as long as the change says how much. So
+// a change reads as a plain fact, and nothing refuses or holds a landing for it.
 func performanceCompared(current performanceFile, baseline performanceBaseline) performanceFile {
 	read := current
 	read.Compared, read.ComparedBy, read.Level, read.Doubted, read.Uncompared = nil, nil, nil, nil, nil

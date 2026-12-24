@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Yes**              |
-| Violations in ahra     | **53**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -14,7 +13,7 @@ Require `.toString()` and `.toLocaleString()` to only be called on objects which
 
 ## Why this recommendation
 
-Real signal, but it is explicitly disabled in VerifySettings.json (`typescript/no-base-to-string: off`) and several sites are deliberate `String(value)` fallbacks in generic serializers like Csv.ts/Tsv.ts that already branch on typeof object.
+Real signal, though several sites are deliberate `String(value)` fallbacks in generic serializers, one for CSV say, that already branch on typeof object.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **Yes**. The first pass classified rules by
@@ -23,4 +22,4 @@ Real signal, but it is explicitly disabled in VerifySettings.json (`typescript/n
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

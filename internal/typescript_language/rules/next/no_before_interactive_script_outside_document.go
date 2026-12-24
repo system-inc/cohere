@@ -112,9 +112,8 @@ var messageNoBeforeInteractiveScriptOutsideDocument = rule.Message{
 // oxc emits one `JSXOpeningElement` for a self-closing element and for the opening half of a paired
 // one, so a single registration covers both. Our parser splits them into `KindJsxSelfClosingElement`
 // and `KindJsxOpeningElement`, so both are registered. Four of upstream's six fail cases are
-// self-closing and two are paired, so the corpus does catch a port that registers only one, but the
-// real reason is on our own tree: the single file in these checkouts that trips this rule writes
-// both forms, two elements, one file.
+// self-closing and two are paired, so the corpus does catch a port that registers only one, but the real reason is real
+// code, where one file writes both forms.
 //
 // # Where the gates are asked
 //

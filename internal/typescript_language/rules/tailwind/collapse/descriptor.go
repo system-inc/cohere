@@ -26,8 +26,8 @@
 //     keywords, theme namespaces longest-first, inference, then the `@none` reading. Theme before
 //     inference is what `bold` proves: it is a `--font-weight` key that also satisfies
 //     `family-name`, so inferring first reads `font-bold` as a font family. Eight registry classes
-//     separate the two orderings. The last step is `@none` rather than the axis fallback, and the
-//     two are different readings on 20 roots in this repository.
+//     separate the two orderings. The last step is `@none` rather than the axis fallback, and the two are different
+//     readings on some roots.
 //
 //  3. A modifier is a third axis with three states rather than a flag. `text-[3px]/50` emits a
 //     `line-height` and `shadow-[3px]/50` emits an alpha, so a modifier moves the reading; `/none`
@@ -44,11 +44,10 @@
 // Two exceptions were measured, both understood, both countable, and both are answered here with
 // "no descriptor answer" rather than a guess:
 //
-//   - 18 registry classes of the form `<animation-root>-translate-full`, from repository `@utility`
-//     blocks whose arity is the count of surviving declarations. `50` is both an `integer` and a
-//     `--percentage-*` key, so two declarations survive; `4` is only an integer, so one does. Arity
-//     is therefore not a function of any single data type, which is the boundary of this model
-//     rather than a defect in it. Answering them is the `@utility` evaluator's job.
+//   - Registry classes of the form `<animation-root>-translate-full`, from repository `@utility` blocks whose arity
+//     is the count of surviving declarations. `50` is both an `integer` and a `--percentage-*` key, so two declarations
+//     survive; `4` is only an integer, so one does. Arity is therefore not a function of any single data type, which is
+//     the boundary of this model rather than a defect in it. Answering them is the `@utility` evaluator's job.
 //
 //   - 4 sweep probes hitting an upstream shadow quirk on `[16/9]` values, where the handler splits
 //     an arbitrary value on `/` looking for a colour slot and emits garbage CSS. No registry
@@ -123,7 +122,7 @@ const (
 	namespaceColorKeyword = "@colorKeyword"
 	// namespaceNone is the reading for a bare value that matched no namespace and inferred as
 	// nothing: bare numbers, fractions, and root-defined keywords. It is the last step of the bare
-	// path rather than the axis Fallback, and the two differ on 20 roots in this repository.
+	// path rather than the axis Fallback, and the two differ on some roots.
 	namespaceNone = "@none"
 )
 

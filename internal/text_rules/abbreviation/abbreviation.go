@@ -15,8 +15,8 @@
 // Within each form the first matching entry reports, and that is observable: `timeoutMsRef` reports the millisecond
 // form because `ms` precedes `ref` among the suffixes. The phases run in a fixed order in Find, and within a phase
 // the file's order is the order. The move from Go literals to this file kept every phase's order and was checked by
-// linting 82,704 names, every distinct identifier in the ahra tree plus every abbreviation in every form, with the
-// binary before and after: the findings were byte-identical.
+// linting every distinct identifier in a large project plus every abbreviation in every form, with the binary before
+// and after: the findings were byte-identical.
 //
 // # Two guards the literals carried, and why they did not come along
 //
@@ -24,9 +24,9 @@
 // not read as `db` and `parsedValue` not as `Val`. Neither could ever fire. A prefix matches only when an uppercase
 // letter follows the abbreviation (`^db[A-Z]`), and every expansion continues in lowercase (`database`), so no name
 // both matched and was already spelled. A suffix guard needs a name ending in both `Val` and `Value`, which no string
-// does. Checked over every entry rather than reasoned per word, then measured: dropping all of them left the
-// 82,704-name run byte-identical. They were not moved into the data, because Swift would have copied them and
-// someone would have tried to tune a guard that changes nothing.
+// does. Checked over every entry rather than reasoned per word, then measured: dropping all of them left that run
+// byte-identical. They were not moved into the data, because Swift would have copied them and someone would have tried
+// to tune a guard that changes nothing.
 //
 // # Keyword terms
 //

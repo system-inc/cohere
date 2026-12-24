@@ -430,7 +430,7 @@ struct UnusedDeclarationsTests {
         #expect(String(decoding: Array(source.utf8)[cut.start..<cut.end], as: UTF8.self) == "func first() {}")
     }
 
-    /* A comment trailing the declaration's line goes with it, and so does one of the two blank lines it stood between. Found on ahraos-macos, where `// unused` trailed the property and the cut kept it and orphaned the doc comment above. */
+    /* A comment trailing the declaration's line goes with it, and so does one of the two blank lines it stood between. A cut that kept a trailing `// unused` would orphan the doc comment above. */
     @Test func removalTakesATrailingCommentAndOneBlankLine() throws {
         let source = """
             final class Holder {

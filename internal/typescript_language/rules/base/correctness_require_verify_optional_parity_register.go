@@ -7,9 +7,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // A file of its own rather than a line in a shared register.go, so two authors landing in this new
 // package at once touch nothing in common.
 //
-// Registered but deliberately not enabled anywhere. The rule belongs to api-phi-health's base
-// layer, which has no VerifySettings.json, and ahra's config carries no base/ keys because base is
-// that project's layer rather than this one's. Where it gets enabled is a decision for Kirk.
+// On at error in the sets that judge Base and the projects built on it,
+// cohere:system-inc/base-library and cohere:system-inc/base.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: CorrectnessRequireVerifyOptionalParity})
 }

@@ -957,8 +957,8 @@ func TestJsxCurlyBracePresenceUsesJavaScriptWhitespaceWhenTrimming(test *testing
 // empty attribute value. Upstream's whitespace-literal test reads an empty value as falsy, so it is
 // not the whitespace an attribute keeps its braces for. The attribute arm once tested the value
 // against `/^\s*$/` alone, which an empty string satisfies, and fell silent where ESLint reported
-// two sites in www-phi-health (#t5dwy1t). Every row was run through 7.37.5 first, and the expected
-// repair is what that run wrote.
+// real sites (#t5dwy1t). Every row was run through 7.37.5 first, and the expected repair is what
+// that run wrote.
 func TestJsxCurlyBracePresenceReportsAnEmptyString(test *testing.T) {
 	test.Parallel()
 

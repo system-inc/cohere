@@ -7,8 +7,8 @@
  * are different claims and they disagree in ways a careful reader would not predict. The one that
  * decides this component is the ignored-key map. Reading the source suggests `--font` names a
  * namespace holding every key starting `--font-`; asking the engine says `--font-weight-*` and
- * `--font-size-*` are excluded from it, so this repository's `--color` namespace holds 567 keys
- * while `keysInNamespaces(['--color'])` returns 558, and the gap is invisible unless a fixture
+ * `--font-size-*` are excluded from it, so this repository's `--color` namespace holds a few keys
+ * more than `keysInNamespaces(['--color'])` returns, and the gap is invisible unless a fixture
  * measures both.
  *
  * # Why this tool asks the design system rather than the Theme class

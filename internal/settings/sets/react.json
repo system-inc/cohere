@@ -97,7 +97,7 @@
         "react/sort-comp": "off"
     },
     "reasons": {
-        "react/boolean-prop-naming": "Kirk's named exception, taste with no bug class behind it: upstream's pattern flags open, disabled, active and enabled, which are the DOM's own names (Kirk's ruling on #c9vmphb, 2026-12-15).",
-        "react/sort-comp": "Inapplicable: it orders a class component's members, and we write no class components (Kirk's ruling on #c9vmphb, 2026-12-15)."
+        "react/boolean-prop-naming": "Taste with no bug class behind it: upstream's pattern flags open, disabled, active and enabled, which are the DOM's own names (#c9vmphb).",
+        "react/sort-comp": "Inapplicable: it orders a class component's members, and we write no class components (#c9vmphb)."
     }
 }

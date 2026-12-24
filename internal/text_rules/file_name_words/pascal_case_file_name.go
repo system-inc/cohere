@@ -11,12 +11,12 @@ import (
 // dot, is PascalCase, and so is every role segment between the stem and the extension. Two readers ask it.
 // nexus/consistency-require-pascal-case-file-name asks it of a TypeScript file, and lays the names a framework or a
 // tool chooses over it as exemptions. The driver's discovery-time folder check asks it of every file directly in a
-// `tests` folder, whatever its extension, with no exemption (Kirk, Dec 18). Both read the same verdict, so a fixture
+// `tests` folder, whatever its extension, with no exemption. Both read the same verdict, so a fixture
 // and the test beside it are named by one judgment.
 
 // IsPascalCase reports whether a name is PascalCase: a capital letter first, then letters and digits only. A leading
 // underscore is refused, as both casing rules and cohere-go and cohere-swift refuse one on every name we declare
-// (Kirk, 2026-11-06, #4b337jk, case us05): it is a convention for private or for unused, and TypeScript says private
+// (#4b337jk, case us05): it is a convention for private or for unused, and TypeScript says private
 // with `#` or `private`, which the compiler checks, while an unused name is deleted, or written as the bare `_`, which
 // is no name and is never judged. An underscore or a hyphen anywhere refuses the name too.
 func IsPascalCase(name string) bool {
@@ -45,7 +45,7 @@ func MatchesCasing(name string, firstLetterMatches func(rune) bool) bool {
 }
 
 // OpensOnListedBrand reports whether a name opens on a brand policy/Brands.json lists, spelled exactly as listed, with
-// a PascalCase rest or none: `iMessageWherePlace` keeps the brand as its owner spells it.
+// a PascalCase rest or none: `iMessageThread` keeps the brand as its owner spells it.
 func OpensOnListedBrand(name string) bool {
 	brand, opensOnBrand := policy.Brands.LeadingBrand(name)
 	if !opensOnBrand {

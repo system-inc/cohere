@@ -12,7 +12,7 @@ import (
 
 // crlfFiles counts the files the formatter was handed with CRLF line endings.
 //
-// The standard format is LF, and formatting is never customized (Kirk's ruling), so a CRLF file is
+// The standard format is LF, and formatting is never customized, so a CRLF file is
 // rewritten by `--fix` and reported by `--no-fix`, which is right. What a reader can't see is why every
 // file in a fresh Windows checkout is suddenly unformatted: git's core.autocrlf, the default there,
 // writes CRLF on checkout and LF on commit, so the files look changed only to cohere. One note says so

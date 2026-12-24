@@ -641,7 +641,7 @@ func TestSetStateInEffectDeclinesACallbackClosingOverNoSetter(test *testing.T) {
 //
 // # What was missing, and how the gap was found
 //
-// This was found by differential run rather than by reading: `s l --linter both` over Kirk's tree
+// This was found by differential run rather than by reading: `s l --linter both` over one of our own repositories
 // had React reporting one finding this rule did not. Reduced, the difference was one wrapper:
 //
 //	const bump = useCallback(() => setState(1), []);  // React reports, this was silent
@@ -679,7 +679,7 @@ func TestSetStateInEffectSeesThroughManualMemoization(test *testing.T) {
 			name:   "useCallbackWrappingASetter",
 			source: "import {useCallback, useEffect, useState} from \"./react\";\n\nfunction Component() {\n  const [state, setState] = useState(0);\n  const bump = useCallback(() => {\n    setState(1);\n  }, []);\n  useEffect(() => {\n    bump();\n  }, [bump]);\n  return state;\n}\n",
 		},
-		// Every setter after the first await, which is the shape the real site has. React reports.
+		// Every setter after the first await. React reports.
 		{
 			name:   "asyncAfterAwait",
 			source: "import {useCallback, useEffect, useState} from \"./react\";\n\nfunction Component() {\n  const [state, setState] = useState(0);\n  const load = useCallback(async () => {\n    const value = await Promise.resolve(1);\n    setState(value);\n  }, []);\n  useEffect(() => {\n    void load();\n  }, [load]);\n  return state;\n}\n",
@@ -716,7 +716,7 @@ func TestSetStateInEffectSeesThroughManualMemoization(test *testing.T) {
 // closure itself. That pass landed here at `f9eba3f`.
 //
 // Landing it was not enough, and the measurement is the interesting part. Wiring the pass in as
-// published changed nothing: 0 findings against 0 over Kirk's tree, identical node counts, this
+// published changed nothing: 0 findings against 0 over one of our own repositories, identical node counts, this
 // fixture still silent. The cause is `memoizedResults`, a deliberate exclusion in that file that
 // declines to inline any callback `DropManualMemoization` marked -- and an inline `useMemo`
 // callback is exactly what gets marked, so the one shape this test is about was the one shape the
@@ -794,11 +794,10 @@ func TestSetStateInEffectDeclinesMemoizationItDoesNotReach(test *testing.T) {
 // TestSetStateInEffectGatesTheSecondLoweringWithoutLosingFindings pins the fast path.
 //
 // `ForFunctionWithoutManualMemoization` skips its own lowering when the function's text names
-// neither memo hook, which is what makes the erasure free: 12,986 of 13,171 functions in Kirk's
-// tree take that path. The risk it introduces is one-directional and silent -- a function the gate
-// wrongly calls memo-free is lowered from the shared cache, so the erasure never runs and the
-// finding disappears with no error anywhere, which is the failure a fixture has to catch because
-// nothing else can.
+// neither memo hook, which is what makes the erasure free: nearly every function in one of our own repositories takes
+// that path. The risk it introduces is one-directional and silent -- a function the gate wrongly calls memo-free is
+// lowered from the shared cache, so the erasure never runs and the finding disappears with no error anywhere, which
+// is the failure a fixture has to catch because nothing else can.
 //
 // Each case here reports, and each would go silent if the gate stopped seeing its spelling.
 func TestSetStateInEffectGatesTheSecondLoweringWithoutLosingFindings(test *testing.T) {

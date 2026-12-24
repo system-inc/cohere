@@ -44,7 +44,7 @@ type ClassLiteralReader struct {
 // own string, and the strings in the branches of a conditional, the operands of `&&`, `||` and `??`
 // that can be the result, the elements of an array, and the expressions inside a template's holes.
 // Prettier's Tailwind plugin sorted every one of these, and until #vf1hd6j measured it this reader
-// returned only the first: 364 nested literals in ahra and 299 in www-phi-health that no rule here
+// returned only the first: hundreds of nested literals in each of two projects that no rule here
 // had ever read.
 //
 // Value positions only, which is narrower than the plugin. Its `sortInside` visits every string

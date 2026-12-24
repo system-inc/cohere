@@ -30,11 +30,11 @@ func namedPathsOutsideProgramError(location projectLocation, names []string) err
 // program, one sentence per path.
 //
 // The walk refuses an empty file set, which is right, and used to say only "nothing to walk: the
-// file set is empty". Measured on ahra: `cohere --lint modules/tasks/data/attachments/pt64fq7/score.mjs`
-// printed exactly that, with nothing saying the file is left out by the tsconfig's `exclude` and
-// ignored by .gitignore besides, so a reader could not tell a scratch file from a broken invocation.
-// The refusal stays; it now carries the reason, with the ignore line that matched when one does,
-// which is what a reader needs to change it. See ignoreSource.
+// file set is empty". `cohere --lint scratch/score.mjs` printed exactly that, with nothing saying
+// the file is left out by the tsconfig's `exclude` and ignored by .gitignore besides, so a reader
+// could not tell a scratch file from a broken invocation. The refusal stays; it now carries the
+// reason, with the ignore line that matched when one does, which is what a reader needs to change
+// it. See ignoreSource.
 func explainNamedPathsOutsideProgram(location projectLocation, names []string) string {
 	configurationName := location.ConfigurationFileName
 	if relative, relativePathError := filepath.Rel(

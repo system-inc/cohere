@@ -45,7 +45,7 @@ import SwiftSyntax
  a closure assigned to a property (`onDone = { try? save() }`) or annotated with a typealias,
  `DispatchQueue.sync { try? write() }` as a statement (its value is the call's, dropped by the call, not by
  the closure), and a toolchain without its demangler are the misses. Raised by
- @system_cohere_swift_ahraos_presence, who measured about 30 of Presence's 515 findings here.
+ @system_cohere_swift_ahraos_presence, who measured about one in seventeen of an app's findings here.
 
  The statement shapes need no types, but a typed rule reports all its shapes together, so a file that no
  source of symbols describes is reported as unchecked for them too, never as clean.

@@ -369,10 +369,8 @@ func TestNoNamespaceNeedsTheTypedHarness(test *testing.T) {
 // plausible summary line.
 //
 // **This is not a hypothetical, and it fired.** During a mid-edit window on this rule, a dry run
-// against the real tree reported six crashed files: two `*ast.PropertyAccessExpression` and four
-// `*ast.CallExpression`, in NavigationTrail.tsx, AssetGridCard.tsx, AssetRowName.tsx,
-// TranslationUtilities.ts, FinanceInventoryAccountGroup.tsx and AssetHero.tsx. The finished rule
-// crashes on none of them.
+// against a real project crashed on several files, some on a `*ast.PropertyAccessExpression` and
+// more on a `*ast.CallExpression`. The finished rule crashes on none of them.
 //
 // The string-literal guard is what prevents the call half, measured rather than read: deleting
 // `if first.Kind != ast.KindStringLiteral` and re-running the first case below panics with exactly

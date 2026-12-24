@@ -33,9 +33,8 @@ import (
 // What the walk never enters is the whole of its correctness, since the markers are everywhere a
 // repository keeps other people's code:
 //
-//   - Whatever .gitignore ignores where cohere runs (Kirk, 2026-10-04: "if its gitignored where you run
-//     cohere we skip it"). Ignored means not this repository's: ahra ignores every clone under
-//     projects/, and each of those has its own gate.
+//   - Whatever .gitignore ignores where cohere runs. Ignored means not this repository's: one of our own
+//     repositories ignores every clone it holds, and each of those has its own gate.
 //   - node_modules, .build, .cache, .git and Go's testdata, ignored or not. node_modules holds packages'
 //     tsconfig.json files, cohere's own swift_language/.build/checkouts holds dozens of SwiftPM checkouts with a
 //     Package.swift each, and testdata holds fixtures, tsconfigs among them.
@@ -50,14 +49,14 @@ import (
 // After the walk each directory of Swift files goes to the nearest Swift marker at or above it, a package's
 // directory or such a candidate. A candidate that claims any file is a Swift project, which the child checks
 // as an Xcode root. One that claims none is not, since project.yml is a weak signal: other tools use the name.
-// So ahraos-presence's CapturePhone, inside the root package's directory, is a project of its own, because its
-// project.yml is nearer to its sources than the root's Package.swift is.
+// So an iOS app inside the root package's directory is a project of its own, because its project.yml is nearer to
+// its sources than the root's Package.swift is.
 //
 // Swift with no marker above it was once checked by nothing, and beside a TypeScript program a green run read
 // clean over code nobody looked at. Such files get a Swift project of their own at the root, a scripts-only root
 // with no Package.swift (#wpd36zj): the child checks each standalone script among them alone, as `swift <file>`
 // runs it, and names every other file as not checked, by the same nearest-marker rule this walk claims by, so
-// ahra's four scripts under modules/ are checked rather than named. Inside a repository or not: outside one the
+// a repository's standalone scripts are checked rather than named. Inside a repository or not: outside one the
 // child walks by the tree's own ignore files, as this walk does (#13nbb1s). Files the walk never enters, or that
 // .gitignore or the root's ignorePatterns match, give no root, since nobody expects those checked. The child's walk
 // reads only the tree's ignore files, so the root's run is handed the Swift the patterns match, to leave out too
@@ -794,10 +793,10 @@ func (found *discovery) skipWhollyIgnoredGoModules() error {
 }
 
 // countIgnoredBelow counts, against the root's ignorePatterns, every entry of a directory inside a repository
-// of its own, which discovery does not search for projects, and of each directory below it the walk would
-// enter (#cxeq6jw). A submodule or a clone inside a program is checked as part of that program, as Structure is
-// in ahra, so an ignore that keeps its files out of the run is live: api-phi-health's `**/graphql/schemas/**`
-// matches only inside its libraries/nexus-project.
+// of its own, which discovery does not search for projects, and of each directory below it the walk would enter
+// (#cxeq6jw). A submodule or a clone inside a program is checked as part of that program, so an ignore that
+// keeps its files out of the run is live, though its pattern, a `**/generated/**` say, matches nothing outside
+// that repository.
 //
 // It descends as discovery does, under each repository's own ignore files and never into a dependency, build,
 // cache or fixture directory, and it does not enter a directory a pattern takes whole, which it counts once:

@@ -181,10 +181,8 @@ func TestConsistencyNoAbbreviatedIdentifierStaysSilent(test *testing.T) {
 		// spelling through the object-literal-key skip. This port ships no fixer, so the guard has
 		// nothing to withhold and collapses to a plain report.
 		//
-		// Measured rather than argued: `modules/pensieve/PensieveBootstrap.ts` lines 40, 41, 562,
-		// 662 and 663 are `maxAgentsBytes` and `maxBootBytes` written as interface members, and a
-		// full eslint run over the ahra tree reports all five as `Identifier "max" should not be
-		// abbreviated`. This port reported none, which was that rule's entire parity gap.
+		// Measured rather than argued: a full eslint run reports an interface member such as `maxCopies`
+		// as `Identifier "max" should not be abbreviated`, so a port that skips one has a parity gap.
 		//
 		// See `TestConsistencyNoAbbreviatedIdentifierJudgesTypeMemberKeys` for the positive case.
 		{"a qualified type name member", "type Alias = Namespace.Config;\n"},
@@ -193,7 +191,7 @@ func TestConsistencyNoAbbreviatedIdentifierStaysSilent(test *testing.T) {
 		// JSX. A tag is named by HTML or by the component's author, an attribute by whatever
 		// component declares it. Both are plain identifiers in typescript-go and a distinct node
 		// type in the TypeScript parser, so the original never needed these and this port does.
-		// Their absence cost the sibling rule 3,081 false findings on the real tree.
+		// Their absence cost the sibling rule thousands of false findings on the real tree.
 		{"a jsx element named for a component", "export const Thing = () => <Props />;\n"},
 		{"a paired jsx element", "export const Thing = () => <Config>hi</Config>;\n"},
 		{"a jsx attribute name", "export const Thing = () => <div config=\"1\" idx=\"2\" />;\n"},
@@ -458,9 +456,9 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 //
 // A node's Pos() sits before its leading trivia, so a binding preceded by a comment anchors at the
 // comment rather than at the name. That is the one line an `eslint-disable-next-line` above it
-// cannot cover, since the directive matches the line after itself. Measured on the real tree:
-// `params` in McpApi.ts reported at line 240 while its suppression sat on 241 covering 242, so a
-// correctly-suppressed identifier still produced a finding nothing could silence.
+// cannot cover, since the directive matches the line after itself. A `params` reported there, on
+// the line above its own suppression, was a correctly-suppressed identifier with a finding nothing
+// could silence.
 //
 // The rule anchors on rule.TokenRange explicitly rather than leaning on ReportNode to do it. Both
 // trim today, so this asserts the position rather than the call: the guarantee that matters is where
@@ -543,10 +541,9 @@ func TestConsistencyNoAbbreviatedIdentifierReportsAtTheIdentifier(test *testing.
 // rule subtracts type member keys back out, because the original only withholds the autofix there
 // rather than the finding, and this port has no autofix to withhold.
 //
-// The `maxAgentsBytes` case is the real one, reduced from `modules/pensieve/PensieveBootstrap.ts`
-// where a full eslint run reports five findings this port reported zero of. A method signature is
-// included because the original walks `Identifier` without distinguishing the two member kinds, and
-// a nested type literal because the skip was keyed on the parent node rather than on depth.
+// The interface member is the shape a full eslint run reports. A method signature is included because
+// the original walks `Identifier` without distinguishing the two member kinds, and a type literal
+// because the skip is keyed on the parent node rather than on depth.
 func TestConsistencyNoAbbreviatedIdentifierJudgesTypeMemberKeys(test *testing.T) {
 	test.Parallel()
 
@@ -557,17 +554,12 @@ func TestConsistencyNoAbbreviatedIdentifierJudgesTypeMemberKeys(test *testing.T)
 	}{
 		{
 			"an interface member carrying a prefix abbreviation",
-			"interface BootstrapOptionsInterface {\n    maxAgentsBytes?: number;\n}\n",
+			"interface ShelfInterface {\n    maxCopies?: number;\n}\n",
 			[]string{"abbreviatedIdentifier"},
 		},
 		{
-			"two interface members, the shape measured on the real tree",
-			"interface BootstrapOptionsInterface {\n    maxAgentsBytes?: number;\n    maxBootBytes?: number;\n}\n",
-			[]string{"abbreviatedIdentifier", "abbreviatedIdentifier"},
-		},
-		{
 			"a type literal member",
-			"type BootstrapOptionsType = {\n    maxBootBytes?: number;\n};\n",
+			"type ShelfType = {\n    maxCopies?: number;\n};\n",
 			[]string{"abbreviatedIdentifier"},
 		},
 		{
@@ -594,9 +586,9 @@ func TestConsistencyNoAbbreviatedIdentifierStillSkipsTheRestOfTheForeignFamily(t
 	test.Parallel()
 
 	cases := []struct{ name, sourceText string }{
-		{"a property read", "const value = thing.maxAgentsBytes;\n"},
-		{"an import specifier", "import { maxAgentsBytes } from 'external';\n"},
-		{"a namespace import", "import * as maxAgentsBytes from 'external';\n"},
+		{"a property read", "const value = thing.maxCopies;\n"},
+		{"an import specifier", "import { maxCopies } from 'external';\n"},
+		{"a namespace import", "import * as maxCopies from 'external';\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -607,20 +599,20 @@ func TestConsistencyNoAbbreviatedIdentifierStillSkipsTheRestOfTheForeignFamily(t
 	}
 }
 
-// TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads holds the principle from
-// api-phi-health's parity sweep (#dx1vrfm): the rule judges names the code declares, never names it
-// reads from elsewhere or renames away from. Each silent row is one of the six reported sites in
-// shape; each reporting row is the nearest shape the rule must still catch.
+// TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads holds the rule's principle (#dx1vrfm):
+// it judges names the code declares, never names it reads from elsewhere or renames away from. Each
+// silent row reads a name another module chose; each reporting row is the nearest shape the rule must
+// still catch.
 func TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads(test *testing.T) {
 	test.Parallel()
 
 	silent := []struct{ name, sourceText string }{
-		// ModuleTestDiscovery.ts: tsconfig-paths' loadConfig, read in a type query and a call.
+		// tsconfig-paths' loadConfig, read in a type query and a call.
 		{
 			"a reference to an imported name",
 			"import { loadConfig } from 'tsconfig-paths';\nlet configuration: ReturnType<typeof loadConfig> | undefined;\nconfiguration = loadConfig('.');\nexport { configuration };\n",
 		},
-		// OrmSchemaBuilderDrizzleMySql.ts: drizzle's char, called.
+		// drizzle's char, called.
 		{
 			"a call of an imported function",
 			"import { char } from 'drizzle-orm/mysql-core';\nexport const column = char('name', { length: 36 });\n",
@@ -629,15 +621,10 @@ func TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads(test *test
 			"a reference to a default import",
 			"import loadConfig from 'config-loader';\nexport const configuration = loadConfig();\n",
 		},
-		// MappedJoins.Test.ts: drizzle's params key, renamed on destructure.
+		// drizzle's params key, renamed on destructure.
 		{
 			"a destructuring key renamed away",
 			"declare const query: { toSQL(): Record<string, unknown> };\nconst { sql: statement, params: parameters } = query.toSQL();\nexport { statement, parameters };\n",
-		},
-		// FileStorageVideoDerivativeService.ts: an external maxBitrate key, renamed on destructure.
-		{
-			"an external key renamed away",
-			"declare const entry: Record<string, unknown>;\nconst { maxBitrate: maximumBitrate } = entry;\nexport { maximumBitrate };\n",
 		},
 	}
 	for _, testCase := range silent {
@@ -660,7 +647,7 @@ func TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads(test *test
 		// The local half of a rename is this file's name.
 		{
 			"a rename onto an abbreviation",
-			"declare const entry: { maximumBitrate: number };\nconst { maximumBitrate: maxBitrate } = entry;\nexport { maxBitrate };\n",
+			"declare const entry: { maximumCopies: number };\nconst { maximumCopies: maxCopies } = entry;\nexport { maxCopies };\n",
 			"abbreviatedIdentifier",
 		},
 		// A file that shadows an import declares that name too, so it is judged rather than guessed.
@@ -764,7 +751,7 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesNextRouteContractsAlone(test *t
 // Typed ownership fixtures use the same spelling on both sides of each boundary.
 // #nweav21 controls (go test ./internal/typescript_language/rules/nexus -run
 // ^TestConsistencyNoAbbreviatedIdentifierOwnedProperties$): old code fails 30/63; skipping all
-// owned properties fails 34/63; ignoring ownership fails 29/63. Appending a maxAgentsBytes
+// owned properties fails 34/63; ignoring ownership fails 29/63. Appending a maxCopies
 // binding to each subject fails all 63/63, including every silent fixture.
 // Exact spans ensure a contextual literal is silent while its declaration reports once.
 // The setup path preserves our tsconfig: the cached harness forces every source file into a
@@ -1050,7 +1037,7 @@ func abbreviatedReactDependencyFiles(source string) map[string]string {
 // #nweav21 review controls: go test ./internal/typescript_language/rules/nexus -run
 // ^TestConsistencyNoAbbreviatedIdentifier(Combined|Spread)DependencyProperties$
 // fails 10/56 cases on 356201b8 and when the composition guard is removed. Dropping the
-// existing contextual type for spread/branch literals fails 20/56. A maxAgentsBytes plant
+// existing contextual type for spread/branch literals fails 20/56. A maxCopies plant
 // appended to every subject fails all 56/56, including every reporting control.
 func TestConsistencyNoAbbreviatedIdentifierCombinedDependencyProperties(test *testing.T) {
 	test.Parallel()

@@ -123,13 +123,12 @@ func preferNullishCoalescingJudgeTernary(ruleContext rule.Context, node *ast.Nod
 //
 // The repair is `??=`, and babel-plugin-react-compiler 1.0.0 refuses all three logical assignment
 // shorthands (BuildHIR, `Handle ??= operators in AssignmentExpression`), so taking the suggestion in a
-// component or a hook costs that whole function its compilation. Measured on the waves that took it
-// (#cn8sthd): SecretRow in ahra, WebSocketViaSharedWorkerProviderInternal in Structure and
-// ChatReasoningAndTools in www each went from CompileSuccess to CompileError on the one `??=`, and
-// compiled again in the long form. `logical-assignment-operators` already stays silent there for the
-// same reason, through the same `IsInsideComponentOrHook`, so the two rules no longer pull one site in
-// opposite directions. The ternary and `||` checks are not gated: `??` is an ordinary expression the
-// compiler lowers, and a `||=` it would rewrite was already refused before the rewrite.
+// component or a hook costs that whole function its compilation. Measured on components that took it
+// (#cn8sthd): each went from CompileSuccess to CompileError on the one `??=`, and compiled again in
+// the long form. `logical-assignment-operators` already stays silent there for the same reason,
+// through the same `IsInsideComponentOrHook`, so the two rules no longer pull one site in opposite
+// directions. The ternary and `||` checks are not gated: `??` is an ordinary expression the compiler
+// lowers, and a `||=` it would rewrite was already refused before the rewrite.
 func preferNullishCoalescingJudgeIf(ruleContext rule.Context, node *ast.Node,
 	settings PreferNullishCoalescingOptions) (preferNullishCoalescingFinding, bool) {
 

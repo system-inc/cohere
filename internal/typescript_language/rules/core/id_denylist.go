@@ -116,7 +116,7 @@ var messageIdDenylistRestrictedPrivate = rule.Message{
 // option naming what to deny, and nothing names one. It is the class of zero the standard calls
 // out: an unconfigured options-driven rule is indistinguishable from a clean tree in a findings
 // count. The rule is registered here and left unenabled; what it would catch depends entirely on
-// the list Kirk chooses.
+// the list a project gives it.
 //
 // # The audit's zero is an unconfigured rule, not an unreachable one, and that was measured
 //

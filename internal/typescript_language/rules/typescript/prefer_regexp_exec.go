@@ -253,8 +253,8 @@ func preferRegexpExecDefinitelyHasNoGlobalFlag(ruleContext rule.Context, argumen
 		//
 		// So a bound identifier is reportable only when it evaluates to a real regex, and a
 		// construction is reportable only when written inline. A first draft here recursed from the
-		// binding into its initializer, which is the intuitive reading and is wrong: it reported 8
-		// sites in this repository that upstream leaves alone, every one of them
+		// binding into its initializer, which is the intuitive reading and is wrong: it reported
+		// sites in a real project that upstream leaves alone, every one of them
 		// `const r = new RegExp(templateWithASubstitution)`. Caught by a differential over 87 real
 		// files, where the corpus -- which has no such shape -- agreed all 37 rows either way.
 		return preferRegexpExecEvaluatesToNonGlobalRegex(ruleContext, argument)
@@ -279,7 +279,7 @@ func preferRegexpExecDefinitelyHasNoGlobalFlag(ruleContext rule.Context, argumen
 // the reference with `getStaticValue` and requires an actual value back; a declaration with no
 // initializer and a construction from a runtime pattern both yield nothing, so the rule stays
 // silent. Recursing into the initializer instead -- asking "could this construction carry a g" --
-// reports both, and over-reported 8 real sites in this repository.
+// reports both, and over-reported a handful of real sites.
 //
 // Only `const` is followed, since a `let` can be reassigned anywhere in the program and its
 // initializer proves nothing at this call site. Measured: upstream is likewise clean on
@@ -295,8 +295,8 @@ func preferRegexpExecEvaluatesToNonGlobalRegex(ruleContext rule.Context, referen
 	// A construction is computable exactly when every argument is, which is the line that separates
 	// `new RegExp('test', '')` -- a real value `getStaticValue` folds to `/test/` -- from
 	// `new RegExp(`^${t}$`)`, which it cannot fold and therefore leaves alone. Both are in evidence:
-	// the first is a corpus case that reports, the second is the shape that over-reported 8 sites
-	// in this repository.
+	// the first is a corpus case that reports, the second is the shape that over-reported a handful
+	// of real sites.
 	if initializer.Kind == ast.KindNewExpression || initializer.Kind == ast.KindCallExpression {
 		return preferRegexpExecIsComputableConstruction(ruleContext, initializer)
 	}

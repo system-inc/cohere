@@ -162,7 +162,7 @@ struct ConsistencyNoShoutingTests {
             [],
         ),
         ("// the skills render through\n// ahra os skills <username> NEVER\n", []),
-        ("// it uploads with\n// pnpm tsx PhiSocialUpload.ts --dry-run NEVER\n", []),
+        ("// it uploads with\n// pnpm tsx OrderUpload.ts --dry-run NEVER\n", []),
         ("// the prose goes on\n// $ ahra run, which NEVER waits\n", []),
         ("// the prose goes on\n// s c, which NEVER waits\n", []),
         ("// the prose goes on\n// s   c --no-cache ALWAYS\n", []),
@@ -212,7 +212,7 @@ struct ConsistencyNoShoutingTests {
     }
 
     /*
-     The parentheses and quote masks nexus's rework added (Nexus 81002da, #158ma2r), each after a positive baseline:
+     The parentheses and quote masks (#158ma2r), each after a positive baseline:
      the same capitals bare are reported, so the mask is what quiets them.
      */
     @Test func asidesAndQuotesOfAnyLengthAreMasked() throws {

@@ -402,20 +402,20 @@ struct BuildInputSnapshotTests {
 
     /*
      A busy folder beside the target that no build reads: data a running app rewrites, ignored by git, and another
-     language's files. Its moving leaves the last check standing (#5ssmnpm): on ahraos-presence, `Local/` rewrote files
-     every few minutes, so every run checked all 1,379 files again, 24s of a 74s run with no Swift file changed. A
-     target's own file moving still checks.
+     language's files. Its moving leaves the last check standing (#5ssmnpm). A folder an app rewrites every few
+     minutes would otherwise make every run check every file again with no Swift file changed. A target's own file
+     moving still checks.
      */
     @Test func aBusyFolderNoTargetReadsLeavesTheLastCheckStanding() async throws {
         let package = try Package()
         defer { TemporaryFolder.remove(package.root) }
         try package.write("Local/\n", at: ".gitignore")
-        try package.write("model 1\n", at: "Local/Assets/Body.vrm")
-        try package.write("export const assets = 1\n", at: "Tools/Presence/Assets.js")
+        try package.write("model 1\n", at: "Local/Models/Cup.bin")
+        try package.write("export const models = 1\n", at: "Tools/Preview/Models.js")
         _ = try await package.run()
-        try package.write("model 2, longer\n", at: "Local/Assets/Body.vrm")
-        try package.write("model\n", at: "Local/Assets/Added.vrm")
-        try package.write("export const assets = 2\n", at: "Tools/Presence/Assets.js")
+        try package.write("model 2, longer\n", at: "Local/Models/Cup.bin")
+        try package.write("model\n", at: "Local/Models/Added.bin")
+        try package.write("export const models = 2\n", at: "Tools/Preview/Models.js")
         let busy = try await package.run()
         #expect(
             busy.build.contains(Self.reusedWords),

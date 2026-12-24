@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Yes**              |
-| Violations in ahra     | **52**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -142,7 +141,7 @@ Adding `async` or taking it away changes nothing.
 
 ## Why this recommendation
 
-4 of 6 sampled sites are the same @cloudflare/workers-types `Buffer: any` artifact; the genuine signal is the JSON.parse returns in Structure.ts/StructureDoctor.ts, which is a smaller real cleanup than 52 suggests.
+Most sampled sites are the same @cloudflare/workers-types `Buffer: any` artifact; the genuine signal is the functions that return what JSON.parse answered, a smaller real cleanup than the count suggests.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong Yes** to **Yes**. The first pass classified rules by
@@ -151,4 +150,4 @@ Adding `async` or taking it away changes nothing.
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

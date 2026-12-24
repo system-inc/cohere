@@ -37,7 +37,7 @@ const (
 // momentWord is the word that says, as a name's last, that the name is a moment.
 const momentWord = "at"
 
-// ConsistencyNoDurationAtName holds Kirk's rule on names of a moment (#0ady0hp): a name ending in At says when, so it
+// ConsistencyNoDurationAtName holds the rule on names of a moment (#0ady0hp): a name ending in At says when, so it
 // holds an Instant and never a Duration, which says how long.
 //
 //	valid:   interface RowInterface { createdAt: Instant }

@@ -176,8 +176,7 @@ func expectTestsFolderRenames(test *testing.T, result rule_testing.Result, want 
 	}
 }
 
-// codecModule is a module whose test reads two fixtures, by a URL and by a relative literal, the shapes Nexus's
-// `encoding/fixtures` is read by.
+// codecModule is a module whose test reads two fixtures, by a URL and by a relative literal.
 func codecModule(folder string) map[string]string {
 	return map[string]string{
 		"codec/Codec.ts": `export function decode(text: string): string { return text; }`,
@@ -306,35 +305,34 @@ func TestConsistencyRequireTestMaterialInTestsFolderReadsAJoinFromItsStart(test 
 }
 
 // A folder held in a constant that is only built on, `const text = join(import.meta.dirname, 'text')` read as
-// `join(text, 'preamble', 'a.md')`, is where paths start, so it reaches only the files the longer paths name, as
-// ahra's `soul/text/` is read.
+// `join(text, 'notices', 'a.md')`, is where paths start, so it reaches only the files the longer paths name.
 func TestConsistencyRequireTestMaterialInTestsFolderReadsABaseThroughItsLongerPaths(test *testing.T) {
 	test.Parallel()
 
 	files := map[string]string{
-		"soul/Build.ts": `export const build = 1;`,
-		"soul/Build.Test.ts": `
+		"library/Build.ts": `export const build = 1;`,
+		"library/Build.Test.ts": `
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from './Build';
 const text = path.join(import.meta.dirname, 'text');
-export const read = build + readFileSync(path.join(text, 'preamble', 'a.md'), 'utf8');
+export const read = build + readFileSync(path.join(text, 'notices', 'a.md'), 'utf8');
 `,
-		"soul/text/preamble/a.md": `a`,
-		"soul/text/preamble/b.md": `b`,
+		"library/text/notices/a.md": `a`,
+		"library/text/notices/b.md": `b`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "soul/Build.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "library/Build.Test.ts"))
 
 	// The same constant handed to a read is a folder read whole.
-	files["soul/Build.Test.ts"] += "export const listed = readdirSync(text);\n"
-	files["soul/Build.Test.ts"] = strings.Replace(files["soul/Build.Test.ts"], "import { readFileSync }",
+	files["library/Build.Test.ts"] += "export const listed = readdirSync(text);\n"
+	files["library/Build.Test.ts"] = strings.Replace(files["library/Build.Test.ts"], "import { readFileSync }",
 		"import { readdirSync, readFileSync }", 1)
-	result := runTestMaterial(test, files, "soul/Build.Test.ts")
-	expectTestMaterialFindings(test, result, [2]string{"path.join(import.meta.dirname, 'text')", "soul/text"})
+	result := runTestMaterial(test, files, "library/Build.Test.ts")
+	expectTestMaterialFindings(test, result, [2]string{"path.join(import.meta.dirname, 'text')", "library/text"})
 }
 
-// A product file reading a folder by a name it computes, `join(import.meta.dirname, 'clearance', name)` or a
-// project-relative `projectPath('parity', 'repositories', name)`, reads it at runtime, so the folder is the product's
+// A product file reading a folder by a name it computes, `join(import.meta.dirname, 'stencils', name)` or a
+// project-relative `projectPath('tags', 'stencils', name)`, reads it at runtime, so the folder is the product's
 // even when tests read every file in it by name.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAFolderTheProductComputesAlone(test *testing.T) {
 	test.Parallel()
@@ -342,44 +340,44 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAFolderTheProductCompu
 	tested := `
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { run } from './Verbs';
-export const scripts = run('scan') + readFileSync(path.join(import.meta.dirname, 'clearance', 'scan.py'), 'utf8')
-	+ readFileSync(path.join(import.meta.dirname, 'clearance', 'end.py'), 'utf8')
-	+ readFileSync(path.join(import.meta.dirname, 'clearance', 'held', 'plant.py'), 'utf8');
+import { run } from './Tags';
+export const scripts = run('small') + readFileSync(path.join(import.meta.dirname, 'stencils', 'small.py'), 'utf8')
+	+ readFileSync(path.join(import.meta.dirname, 'stencils', 'large.py'), 'utf8')
+	+ readFileSync(path.join(import.meta.dirname, 'stencils', 'gift', 'ribbon.py'), 'utf8');
 `
 	// The folder inside it is the product's too: a folder read by a computed name is read at any depth.
 	scripts := map[string]string{
-		"modules/loom/clearance/scan.py":       `print("scan")`,
-		"modules/loom/clearance/end.py":        `print("end")`,
-		"modules/loom/clearance/held/plant.py": `print("plant")`,
-		"modules/loom/Verbs.Test.ts":           tested,
+		"modules/tags/stencils/small.py":       `print("small")`,
+		"modules/tags/stencils/large.py":       `print("large")`,
+		"modules/tags/stencils/gift/ribbon.py": `print("ribbon")`,
+		"modules/tags/Tags.Test.ts":            tested,
 	}
 	for name, product := range map[string]string{
-		"by a join":         `import path from 'node:path'; export function run(name: string): string { return path.join(import.meta.dirname, 'clearance', name + '.py'); }`,
-		"by a project path": `declare function projectPath(...segments: string[]): string; export function run(name: string): string { return projectPath('loom', 'clearance', name); }`,
-		"by a path's tail":  `export function run(name: string): string { return process.cwd() + '/loom/clearance/' + name; }`,
+		"by a join":         `import path from 'node:path'; export function run(name: string): string { return path.join(import.meta.dirname, 'stencils', name + '.py'); }`,
+		"by a project path": `declare function projectPath(...segments: string[]): string; export function run(name: string): string { return projectPath('tags', 'stencils', name); }`,
+		"by a path's tail":  `export function run(name: string): string { return process.cwd() + '/tags/stencils/' + name; }`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{"modules/loom/Verbs.ts": product}
+			files := map[string]string{"modules/tags/Tags.ts": product}
 			for file, contents := range scripts {
 				files[file] = contents
 			}
-			rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/loom/Verbs.Test.ts"))
+			rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/tags/Tags.Test.ts"))
 		})
 	}
 
 	// A product that names the folder in no path, only in a message, leaves it to the tests, and so does one that
 	// names its own folder, or the one above it, to find its neighbours.
 	files := map[string]string{
-		"modules/loom/Verbs.ts": `import path from 'node:path'; export const here = path.join(import.meta.dirname, '..'); export function run(name: string): string { console.log('clearance'); return name; }`,
+		"modules/tags/Tags.ts": `import path from 'node:path'; export const here = path.join(import.meta.dirname, '..'); export function run(name: string): string { console.log('stencils'); return name; }`,
 	}
 	for file, contents := range scripts {
 		files[file] = contents
 	}
-	result := runTestMaterial(test, files, "modules/loom/Verbs.Test.ts")
+	result := runTestMaterial(test, files, "modules/tags/Tags.Test.ts")
 	expectTestMaterialFindings(test, result,
-		[2]string{"path.join(import.meta.dirname, 'clearance', 'scan.py')", "modules/loom/clearance"})
+		[2]string{"path.join(import.meta.dirname, 'stencils', 'small.py')", "modules/tags/stencils"})
 }
 
 // A product `data/` a product file imports stays silent when a test reads it too.
@@ -456,21 +454,20 @@ export const same = prices === Rates && readFileSync('./data/rates.txt', 'utf8')
 	rule_testing.ExpectClean(test, runTestMaterial(test, aliased, "prices/Prices.Test.ts"))
 }
 
-// A folder named `test` holding a page the product routes to is the product's, as www-connected-app's
-// `tools/port-checker/test/` is, even when a test imports the page too.
+// A folder named `test` holding a page the product routes to is the product's, even when a test imports the page too.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductTestFolderAlone(test *testing.T) {
 	test.Parallel()
 
 	files := map[string]string{
-		"port-checker/Menu.ts":       `import Page from './test/Page'; export const pages = [Page];`,
-		"port-checker/test/Page.tsx": `export default function Page(): null { return null; }`,
-		"port-checker/Menu.Test.ts":  `import Page from './test/Page'; import { pages } from './Menu'; export const has = pages.includes(Page);`,
+		"label-reader/Menu.ts":       `import Page from './test/Page'; export const pages = [Page];`,
+		"label-reader/test/Page.tsx": `export default function Page(): null { return null; }`,
+		"label-reader/Menu.Test.ts":  `import Page from './test/Page'; import { pages } from './Menu'; export const has = pages.includes(Page);`,
 		// A test inside it, away from any subject of its stem, is test material, and the product still holds the
 		// folder.
-		"port-checker/test/Checks.Test.ts": `import Page from './Page'; export const checked = Page();`,
+		"label-reader/test/Checks.Test.ts": `import Page from './Page'; export const checked = Page();`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/test/Checks.Test.ts"))
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/Menu.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "label-reader/test/Checks.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "label-reader/Menu.Test.ts"))
 }
 
 // A folder holding a test's subject is a module, even when only that test reaches it: `cli/Run.ts` is what
@@ -824,8 +821,7 @@ func TestTestMaterialCandidateNamesFindWholeSegments(test *testing.T) {
 	}
 }
 
-// vectorsModule is a module whose two tests import one helper kept beside the product, the shape Loom's stand-ins and
-// secrets' `SecretsUnreachableImport.ts` were found in.
+// vectorsModule is a module whose two tests import one helper kept beside the product.
 func vectorsModule(helper string) map[string]string {
 	importPath := "./" + strings.TrimSuffix(helper, ".ts")
 	return map[string]string{
@@ -923,30 +919,30 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperThatBelongsAlon
 }
 
 // A product file naming a helper in a path runs it, so the helper is the product's, and so is everything only it
-// imports: a command a dispatcher names by its path, `'modules/ai/AiCommandLineInterface.ts'`, which only a test that
-// loads every command imports, as ahra's command lines are run.
+// imports: a command a dispatcher names by its path, `'modules/loans/LoansCommand.ts'`, which only a test that loads
+// every command imports.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNamesAlone(test *testing.T) {
 	test.Parallel()
 
 	commands := map[string]string{
-		"modules/ahra/Dispatch.ts":             `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
-		"modules/ai/AiCommandLineInterface.ts": `import { adapter } from './AiAdapter'; export const run = adapter;`,
-		"modules/ai/AiAdapter.ts":              `export const adapter = 1;`,
+		"modules/main/Dispatch.ts":      `export const commands = { loans: 'modules/loans/LoansCommand.ts' };`,
+		"modules/loans/LoansCommand.ts": `import { adapter } from './LoansAdapter'; export const run = adapter;`,
+		"modules/loans/LoansAdapter.ts": `export const adapter = 1;`,
 		// A file no test reaches holds the folder for the product, so the files are judged alone.
-		"modules/ai/AiArguments.ts": `export const verbs = ['ask'];`,
-		"modules/ai/AiLoad.Test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./AiAdapter')];`,
+		"modules/loans/LoansArguments.ts": `export const verbs = ['lend'];`,
+		"modules/loans/LoansLoad.Test.ts": `export const loaded = [import('./LoansCommand'), import('./LoansAdapter')];`,
 	}
 	for name, spelling := range map[string]string{
-		"by its path":           `'modules/ai/AiCommandLineInterface.ts'`,
-		"by its name alone":     "`AiCommandLineInterface.ts`",
-		"as a module spells it": `'./ai/AiCommandLineInterface.js'`,
-		"in a template's piece": "`${process.cwd()}/modules/ai/AiCommandLineInterface.ts`",
+		"by its path":           `'modules/loans/LoansCommand.ts'`,
+		"by its name alone":     "`LoansCommand.ts`",
+		"as a module spells it": `'./loans/LoansCommand.js'`,
+		"in a template's piece": "`${process.cwd()}/modules/loans/LoansCommand.ts`",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			files := maps.Clone(commands)
-			files["modules/ahra/Dispatch.ts"] = `export const commands = { ai: ` + spelling + ` };`
-			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.Test.ts",
+			files["modules/main/Dispatch.ts"] = `export const commands = { loans: ` + spelling + ` };`
+			reported := testMaterialSupportFilesReportedOf(test, files, "modules/loans/LoansLoad.Test.ts",
 				testMaterialOptionsAtFixture)
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
@@ -958,29 +954,29 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 	// configuration writing it.
 	for name, contents := range map[string]map[string]string{
 		"a longer name": {
-			"modules/ahra/Dispatch.ts": `export const commands = { ai: 'modules/ai/OldAiCommandLineInterface.ts' };`,
+			"modules/main/Dispatch.ts": `export const commands = { loans: 'modules/loans/OldLoansCommand.ts' };`,
 		},
 		"a longer extension": {
-			"modules/ahra/Dispatch.ts": `export const maps = { ai: 'modules/ai/AiCommandLineInterface.ts.map' };`,
+			"modules/main/Dispatch.ts": `export const maps = { loans: 'modules/loans/LoansCommand.ts.map' };`,
 		},
 		"prose": {
-			"modules/ahra/Dispatch.ts": "// Run `AiCommandLineInterface.ts` by hand.\nexport const commands = {};",
+			"modules/main/Dispatch.ts": "// Run `LoansCommand.ts` by hand.\nexport const commands = {};",
 		},
 		"a test": {
-			"modules/ahra/Dispatch.Test.ts": `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
+			"modules/main/Dispatch.Test.ts": `export const commands = { loans: 'modules/loans/LoansCommand.ts' };`,
 		},
 		"a tool": {
-			"vitest.config.ts": `export default { setupFiles: ['modules/ai/AiCommandLineInterface.ts'] };`,
+			"vitest.config.ts": `export default { setupFiles: ['modules/loans/LoansCommand.ts'] };`,
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			files := maps.Clone(commands)
-			delete(files, "modules/ahra/Dispatch.ts")
+			delete(files, "modules/main/Dispatch.ts")
 			maps.Copy(files, contents)
-			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.Test.ts",
+			reported := testMaterialSupportFilesReportedOf(test, files, "modules/loans/LoansLoad.Test.ts",
 				testMaterialOptionsAtFixture)
-			if !slices.Equal(reported, []string{"modules/ai/AiAdapter.ts", "modules/ai/AiCommandLineInterface.ts"}) {
+			if !slices.Equal(reported, []string{"modules/loans/LoansAdapter.ts", "modules/loans/LoansCommand.ts"}) {
 				test.Errorf("reported %v, want the command and its adapter", reported)
 			}
 		})
@@ -991,43 +987,43 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 // `database/` folder, and a load test importing the command and the store, as a command line loads each command.
 func dispatchedCommandFiles() map[string]string {
 	return map[string]string{
-		"modules/main/Dispatch.ts":                `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
-		"modules/ai/AiCommandLineInterface.ts":    `export async function run(): Promise<number> { const { cache } = await import('./AiSessionCache'); return cache; }`,
-		"modules/ai/AiSessionCache.ts":            `import { store } from './database/AiSessionsStore'; import { documents } from './database/AiDocumentsStore'; export const cache = store + documents;`,
-		"modules/ai/database/AiSessionsStore.ts":  `import { connection } from './AiConnection'; export const store = connection;`,
-		"modules/ai/database/AiDocumentsStore.ts": `import { connection } from './AiConnection'; export const documents = connection;`,
-		"modules/ai/database/AiConnection.ts":     `export const connection = 1;`,
+		"modules/main/Dispatch.ts":                  `export const commands = { loans: 'modules/loans/LoansCommand.ts' };`,
+		"modules/loans/LoansCommand.ts":             `export async function run(): Promise<number> { const { cache } = await import('./LoansCache'); return cache; }`,
+		"modules/loans/LoansCache.ts":               `import { store } from './database/MembersStore'; import { books } from './database/BooksStore'; export const cache = store + books;`,
+		"modules/loans/database/MembersStore.ts":    `import { connection } from './LoansConnection'; export const store = connection;`,
+		"modules/loans/database/BooksStore.ts":      `import { connection } from './LoansConnection'; export const books = connection;`,
+		"modules/loans/database/LoansConnection.ts": `export const connection = 1;`,
 		// A file no test reaches holds the module's folder for the product.
-		"modules/ai/AiArguments.ts":         `export const verbs = ['ask'];`,
-		"modules/ai/AiCommandsLoad.Test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./database/AiSessionsStore')];`,
+		"modules/loans/LoansArguments.ts":         `export const verbs = ['lend'];`,
+		"modules/loans/LoansCommandsLoad.Test.ts": `export const loaded = [import('./LoansCommand'), import('./database/MembersStore')];`,
 	}
 }
 
 // A command a dispatcher runs by its path is the product's, and so is all it imports, so a folder only it and its
-// load test reach is the product's too: the `database/` the session cache the command imports reaches. With no
+// load test reach is the product's too: the `database/` the cache the command imports reaches. With no
 // dispatcher naming the command, the same folder is reached by the test alone and is reported, and a folder only the
 // test reaches is reported beside a dispatched command.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesADispatchedCommandsFolderAlone(test *testing.T) {
 	test.Parallel()
 
 	files := dispatchedCommandFiles()
-	if reported := testMaterialReportedOf(test, files, "modules/ai/AiCommandsLoad.Test.ts"); len(reported) != 0 {
+	if reported := testMaterialReportedOf(test, files, "modules/loans/LoansCommandsLoad.Test.ts"); len(reported) != 0 {
 		test.Errorf("reported %v, want none", reported)
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/ai/AiCommandsLoad.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/loans/LoansCommandsLoad.Test.ts"))
 
 	undispatched := dispatchedCommandFiles()
 	delete(undispatched, "modules/main/Dispatch.ts")
-	expectTestMaterialFindings(test, runTestMaterial(test, undispatched, "modules/ai/AiCommandsLoad.Test.ts"),
-		[2]string{"'./database/AiSessionsStore'", "modules/ai/database"})
+	expectTestMaterialFindings(test, runTestMaterial(test, undispatched, "modules/loans/LoansCommandsLoad.Test.ts"),
+		[2]string{"'./database/MembersStore'", "modules/loans/database"})
 
 	withFixtures := dispatchedCommandFiles()
-	withFixtures["modules/ai/fixtures/session.json"] = `{}`
-	withFixtures["modules/ai/AiCommandsLoad.Test.ts"] = `import { readFileSync } from 'node:fs'; ` +
-		withFixtures["modules/ai/AiCommandsLoad.Test.ts"] +
-		` export const session = readFileSync('./fixtures/session.json', 'utf8');`
-	expectTestMaterialFindings(test, runTestMaterial(test, withFixtures, "modules/ai/AiCommandsLoad.Test.ts"),
-		[2]string{"'./fixtures/session.json'", "modules/ai/fixtures"})
+	withFixtures["modules/loans/fixtures/loan.json"] = `{}`
+	withFixtures["modules/loans/LoansCommandsLoad.Test.ts"] = `import { readFileSync } from 'node:fs'; ` +
+		withFixtures["modules/loans/LoansCommandsLoad.Test.ts"] +
+		` export const loan = readFileSync('./fixtures/loan.json', 'utf8');`
+	expectTestMaterialFindings(test, runTestMaterial(test, withFixtures, "modules/loans/LoansCommandsLoad.Test.ts"),
+		[2]string{"'./fixtures/loan.json'", "modules/loans/fixtures"})
 }
 
 // moduleRootFiles is a project whose test in `tests/` alone imports one file, kept at path, with what else is given.
@@ -1042,8 +1038,8 @@ func moduleRootFiles(path string, beside map[string]string) map[string]string {
 }
 
 // A file a framework loads by its name is the product's, though only tests import it: Next.js runs
-// `app/health/route.ts` and `instrumentation.ts` by their names, as loom's are. A helper of another name in the same
-// place, `RouteHelpers.ts` beside a route's product or `ProjectRoot.ts` at the root, is test support.
+// `app/health/route.ts` and `instrumentation.ts` by their names. A helper of another name in the same place,
+// `RouteHelpers.ts` beside a route's product or `ProjectRoot.ts` at the root, is test support.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleRootAlone(test *testing.T) {
 	test.Parallel()
 
@@ -1098,8 +1094,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleRootsFolderAlon
 }
 
 // A helper in another repository kept inside the project, a submodule holding its own `.git`, is a library's, which
-// other programs read too, so the importers here are not all its readers: Nexus's `MonetaryDecimalTransformer.ts` is
-// Base's, though only its test imports it in ahra.
+// other programs read too, so the importers here are not all its readers.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelperAlone(test *testing.T) {
 	test.Parallel()
 
@@ -1132,9 +1127,9 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelp
 	}
 }
 
-// A folder in another repository kept inside the project is that repository's to move, as Nexus's `source/testing`
-// is in loom, so it is never reported: whether a `.git` marks it, or only the project's `.gitmodules` declares it, as
-// in a copied tree whose submodules kept no `.git`.
+// A folder in another repository kept inside the project is that repository's to move, so it is never reported:
+// whether a `.git` marks it, or only the project's `.gitmodules` declares it, as in a copied tree whose submodules kept
+// no `.git`.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFolderAlone(test *testing.T) {
 	test.Parallel()
 
@@ -1168,21 +1163,21 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFold
 		})
 	}
 
-	// Loom's shape on a runner: Nexus is a submodule of Structure, declared in Structure's own `.gitmodules`, and no
-	// `.git` is left in either. The root declaring Structure holds every folder below it, Nexus's among them.
+	// A submodule inside a submodule, declared in the outer one's own `.gitmodules`, with no `.git` left in either. The
+	// root declaring the outer one holds every folder below it, the inner one's among them.
 	nested := map[string]string{
-		".gitmodules":                                                "[submodule \"libraries/structure\"]\n\tpath = libraries/structure\n\turl = ../structure.git\n",
-		"libraries/structure/.gitmodules":                            "[submodule \"libraries/nexus\"]\n\tpath = libraries/nexus\n\turl = ../nexus.git\n",
-		"libraries/structure/libraries/nexus/source/Nexus.ts":        `export const nexus = 1;`,
-		"libraries/structure/libraries/nexus/source/testing/Test.ts": `export function check(value: boolean): boolean { return value; }`,
-		"modules/core/Core.ts":                                       `export const core = 1;`,
-		"modules/core/Core.Test.ts":                                  `import { check } from '../../libraries/structure/libraries/nexus/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
+		".gitmodules":               "[submodule \"libraries/kit\"]\n\tpath = libraries/kit\n\turl = ../kit.git\n",
+		"libraries/kit/.gitmodules": "[submodule \"libraries/tools\"]\n\tpath = libraries/tools\n\turl = ../tools.git\n",
+		"libraries/kit/libraries/tools/source/Tools.ts":        `export const tools = 1;`,
+		"libraries/kit/libraries/tools/source/testing/Test.ts": `export function check(value: boolean): boolean { return value; }`,
+		"modules/core/Core.ts":                                 `export const core = 1;`,
+		"modules/core/Core.Test.ts":                            `import { check } from '../../libraries/kit/libraries/tools/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
 	}
-	undeclaredStructure := maps.Clone(nested)
-	delete(undeclaredStructure, ".gitmodules")
-	reported = testMaterialReportedOf(test, undeclaredStructure, "modules/core/Core.Test.ts")
-	if !slices.Equal(reported, []string{"libraries/structure/libraries/nexus/source/testing"}) {
-		test.Errorf("reported %v with Structure undeclared, want Nexus's testing folder", reported)
+	undeclaredKit := maps.Clone(nested)
+	delete(undeclaredKit, ".gitmodules")
+	reported = testMaterialReportedOf(test, undeclaredKit, "modules/core/Core.Test.ts")
+	if !slices.Equal(reported, []string{"libraries/kit/libraries/tools/source/testing"}) {
+		test.Errorf("reported %v with the kit undeclared, want the tools' testing folder", reported)
 	}
 	if reported := testMaterialReportedOf(test, nested, "modules/core/Core.Test.ts"); len(reported) != 0 {
 		test.Errorf("a nested submodule's folder was reported: %v, want none", reported)

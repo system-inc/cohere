@@ -51,9 +51,9 @@ var hooksWithDependencies = map[string]bool{
 // directly is a plain identifier callee and never matches, so it is invisible to the rule.
 //
 // That is a real narrowing rather than an oversight to correct, and it costs nothing here: measured
-// on the tree, 435 `React.<hook>` call sites and 0 bare ones, because this codebase imports React as
-// a namespace. Widening it would report call sites the gate does not, which is the failure mode this
-// port is judged against.
+// on the tree, hundreds of `React.<hook>` call sites and 0 bare ones, because this codebase imports
+// React as a namespace. Widening it would report call sites the gate does not, which is the failure
+// mode this port is judged against.
 //
 // # The dependency array is the third argument for one hook
 //

@@ -251,8 +251,8 @@ func reportDynamicComponents(ruleContext rule.Context, function *high_level_inte
 // own terms.
 //
 // Without this gate the rule analysed every function-like node in the file, and the difference is
-// not theoretical. A dry run over 3,407 files produced seven findings, and all seven were the same
-// shape: a render callback defined inside a component, of the form
+// not theoretical. A dry run over 3,407 files produced a handful of findings, and all were the same shape: a
+// render callback defined inside a component, of the form
 //
 //	function Widget() {
 //	  const render = function (item) { const Icon = iconFor(item); return <Icon />; };
@@ -260,17 +260,16 @@ func reportDynamicComponents(ruleContext rule.Context, function *high_level_inte
 //	}
 //
 // Upstream reports none of them, measured by bisecting a real file down to that shape. Every one
-// would have been a false positive on Kirk's tree, and the fixture corpus could not have caught a
+// would have been a false positive on one of our own repositories, and the fixture corpus could not have caught a
 // single one, because upstream's six invalid cases all put the creation directly in the component
 // where both implementations agree.
 //
 // # The intuitive reading is the wrong one, so it is recorded here
 //
-// These seven look like true positives, and by the rule's stated purpose they arguably are: a
-// component built inside a callback that runs during render does get a fresh identity. That reading
-// is what makes this divergence dangerous rather than obvious. Fidelity is the authority here, the
-// gate is upstream's, and improving on it silently would make our findings and oxc's disagree on
-// real code while both looked correct.
+// These look like true positives, and by the rule's stated purpose they arguably are: a component built inside a
+// callback that runs during render does get a fresh identity. That reading is what makes this divergence
+// dangerous rather than obvious. Fidelity is the authority here, the gate is upstream's, and improving on it
+// silently would make our findings and oxc's disagree on real code while both looked correct.
 func analyzeCompiledFunction(ruleContext rule.Context, function *high_level_intermediate_representation.Function) {
 	if function == nil {
 		return
@@ -394,8 +393,8 @@ func isCompilationUnit(function *high_level_intermediate_representation.Function
 //	function Widget() { const render = () => <div />; return render; }   not a unit
 //	function Widget() { const render = () => <div />; return <div />; }  a unit
 //
-// and getting it wrong in the permissive direction is what produced seven false positives on the
-// real tree before this gate existed.
+// and getting it wrong in the permissive direction is what produced false positives on real code
+// before this gate existed.
 //
 // # Why the hook half of upstream's test is absent, rather than forgotten
 //

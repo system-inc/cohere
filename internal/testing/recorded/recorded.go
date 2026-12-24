@@ -1,5 +1,5 @@
 // Package recorded reads the upstream answers a test compares against, recorded once beside it, so the test
-// runs no process and reads only this repository (Kirk, Nov 25, #5wj23dd).
+// runs no process and reads only this repository (#5wj23dd).
 //
 // A recorded comparison keeps two files in its package's testdata: the inputs, plain JSON that the test and
 // its recorder both read, and the answers, plain JSON that the recorder prints. Neither is ever compressed:

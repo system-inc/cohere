@@ -214,7 +214,7 @@ func TestStaticComponentsStaysSilent(test *testing.T) {
 	}{
 		{"testerPass", scTesterPass},
 
-		// The gate, and the seven false positives it prevents. A render callback defined inside a
+		// The gate, and the false positives it prevents. A render callback defined inside a
 		// component is not itself a compilation unit, so upstream never analyses it on its own and
 		// reports nothing here. Every finding this rule produced on the real tree before the gate
 		// existed was this exact shape, and reading them they look like true positives, which is

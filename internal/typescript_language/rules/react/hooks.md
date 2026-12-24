@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **Yes**       |
-| Violations in ahra     | **21**        |
 | Plugin                 | `react-hooks` |
 | Auto-fixable           | yes           |
 | Needs type information | no            |
@@ -14,7 +13,7 @@ Validates the rules of hooks
 
 ## Why this recommendation
 
-It validates the rules of hooks, which is a correctness rule and not stylistic, and at 21 sites the cleanup is bounded.
+It validates the rules of hooks, which is a correctness rule and not stylistic, and the cleanup is bounded.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Maybe** to **Yes**. The first pass classified rules by

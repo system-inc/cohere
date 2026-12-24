@@ -567,14 +567,14 @@ struct SecurityNoInterpolatedShellCommandTests {
                         let process = Process()
                         process.executableURL = URL(fileURLWithPath: "/bin/bash")
                         process.arguments = ["-c", """
-                            cat <<EOSQL | pscale shell phi main
+                            cat <<EOSQL | pscale shell app main
                             \(sql)
                             EOSQL
                             """]
                     }
                     """#,
                     [:],
-                    "\"\"\"\n        cat <<EOSQL | pscale shell phi main\n        \\(sql)\n        EOSQL\n        \"\"\"",
+                    "\"\"\"\n        cat <<EOSQL | pscale shell app main\n        \\(sql)\n        EOSQL\n        \"\"\"",
                 ),
                 (
                     "values on a quoted heredoc's opener line",
@@ -787,12 +787,12 @@ struct SecurityNoInterpolatedShellCommandTests {
                 """#,
                 [:],
             ),
-            /* `i18n-conversion.ts:243`'s shape: the SQL is the body of a heredoc whose delimiter is quoted. */
+            /* The SQL is the body of a heredoc whose delimiter is quoted. */
             (
                 "a value in a quoted heredoc's body",
                 #"""
                 func pscaleQuery(sql: String) {
-                    let database = "connected"
+                    let database = "shop"
                     let process = Process()
                     process.executableURL = URL(fileURLWithPath: "/bin/bash")
                     process.arguments = ["-c", "cat <<'EOSQL' | pscale shell \(database) main --replica\n\(sql)\nEOSQL"]
@@ -828,7 +828,7 @@ struct SecurityNoInterpolatedShellCommandTests {
                 func feed(strip: Bool, sql: String) {
                     let process = Process()
                     process.executableURL = URL(fileURLWithPath: "/bin/bash")
-                    process.arguments = ["-c", "pscale shell phi main \(strip ? "<<-'EOSQL'" : "<<'EOSQL'")\n\(sql)\nEOSQL"]
+                    process.arguments = ["-c", "pscale shell app main \(strip ? "<<-'EOSQL'" : "<<'EOSQL'")\n\(sql)\nEOSQL"]
                 }
                 """#,
                 [:],

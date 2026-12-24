@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **No**        |
-| Violations in ahra     | **12**        |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | no            |
 | Needs type information | no            |
@@ -32,16 +31,16 @@ it exists so the compiler reports the error the directive expects, and nothing i
     const reverse: FullInterface = readOnly;
 
 Deleting it deletes the assertion, and the directive, with nothing left to expect, then fails the
-build. By @system_cohere's ruling on #nr5nnna (G8, #gqndkah), from api's
-`OrmReadonlyAssignability.test.ts`. typescript-eslint 8.74 reports it, measured. The directive covers
-the name's line as the compiler reads it, from the line above, past blank lines and `//` comment
-lines. A `@ts-ignore`, which asserts nothing, a function or a parameter under the directive, and a
-second binding a line further down still report. The fixture is
+build. By @system_cohere's ruling on #nr5nnna (G8, #gqndkah), from a test that a read-only view
+can't be assigned to a writable one. typescript-eslint 8.74 reports it, measured. The directive
+covers the name's line as the compiler reads it, from the line above, past blank lines and `//`
+comment lines. A `@ts-ignore`, which asserts nothing, a function or a parameter under the directive,
+and a second binding a line further down still report. The fixture is
 `TestNoUnusedVariablesLeavesAProbeUnderExpectError`.
 
 ## Why this recommendation
 
-The stated reason is wrong (it is a correctness rule, not formatting), but the verdict stands for a different reason: verify already ships no-unused-vars and all 12 sites are already suppressed with `eslint-disable-next-line @typescript-eslint/no-unused-vars`, so the base rule would double-report and its disable comments would not match.
+It is a correctness rule, but `@typescript-eslint/no-unused-vars` is already on, so this one would report every site twice, and a disable comment for the typed rule would not match it.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Strong No** to **No**. The first pass classified rules by
@@ -50,4 +49,4 @@ The stated reason is wrong (it is a correctness rule, not formatting), but the v
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

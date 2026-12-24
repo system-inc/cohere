@@ -21,9 +21,9 @@ var consistencyNoLabelText = policy.MessageOf("nexus/consistency-no-label", "lab
 // where execution goes next. A function that returns says the same thing where it happens, and so does a named
 // boolean the loop tests.
 //
-// Labels are banned in every language, with one finding per label, at the label's declaration (Kirk, 2026-11-06,
-// #4b337jk), which is cohere-go's cohere-go/consistency-no-label judgment, so the two report the same thing in
-// the same place with the same message. ESLint's `no-labels`, which this replaces in the style set, covered the whole
+// Labels are banned in every language, with one finding per label, at the label's declaration (#4b337jk), which is
+// cohere-go's cohere-go/consistency-no-label judgment, so the two report the same thing in the same place with the same
+// message. ESLint's `no-labels`, which this replaces in the style set, covered the whole
 // labeled statement, the loop included, and reported each `break` and `continue` naming the label as well, so one
 // label read as three findings. The jumps are not findings here: removing the label is the one repair, and it
 // removes them with it.

@@ -111,9 +111,9 @@ func TestNoUnusedVariablesFiresOnUpstreamJsxReportingCases(test *testing.T) {
 // TestNoUnusedVariablesJsxDoesNotReopenTheFactoryExemption guards the interaction the JSX work is most
 // likely to break.
 //
-// The first real-tree run of this rule produced 512 findings and roughly 470 were a React import in
-// a file containing markup. Nothing in the 51 JSX corpus cases covers that shape, so a change that
-// re-opened it would pass every case above.
+// The first real-tree run of this rule produced hundreds of findings and about nine in ten were a
+// React import in a file containing markup. Nothing in the 51 JSX corpus cases covers that shape, so a
+// change that re-opened it would pass every case above.
 func TestNoUnusedVariablesJsxDoesNotReopenTheFactoryExemption(test *testing.T) {
 	test.Parallel()
 

@@ -242,7 +242,7 @@ func reportDeprecations(ruleContext rule.Context, literal ClassLiteral) {
 // Upstream reads each piece of a template as a literal of its own and reports each deprecated class
 // at its own range, so `self-start rounded px-2 ${tone}` reports `rounded`. Until this read the runs,
 // the reader handed this rule string literals only, and a template with a hole was invisible to it:
-// ahra's parity found `rounded` at AdhocProposalPanel.tsx:150 reported by ESLint and not by cohere.
+// ESLint reported that `rounded` and cohere did not.
 //
 // A class glued to a hole is reported without a fix, and this is the one place the rule differs from
 // upstream on purpose. Upstream renames it, `rounded${size}` becoming `rounded-sm${size}`, measured on

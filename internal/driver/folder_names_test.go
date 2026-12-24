@@ -66,13 +66,14 @@ func TestTheFolderCheckReportsTheOutermostAbbreviatedFolder(test *testing.T) {
 	}
 }
 
-// A folder is judged only when it holds, at any depth the walk enters, a file the run covers: tracked, or untracked
-// and not ignored (#13fpvdf). Kirk's root read red over a docs/ left holding only Finder's ignored .DS_Store after git
-// removed its tracked files at a rename. So a docs/ holding only an ignored file passes, and so does one whose only
-// content is a folder of ignored files, or a folder with no file at all; the same docs/ with one untracked file that
-// is not ignored, or one tracked file the ignore rules would otherwise match, fails. A docs/ holding a covered file
-// only deeper down, in a docs/ of its own, qualifies by it, and is the one reported, outermost. The index is the claim
-// for the tracked one, so it is recorded as `git add --force tracked/docs/.DS_Store` leaves it, written without git.
+// A folder is judged only when it holds, at any depth the walk enters, a file the run covers: tracked, or untracked and
+// not ignored (#13fpvdf). When git removes a docs/ folder's tracked files at a rename, Finder's ignored .DS_Store can
+// be all that keeps the folder there, with nothing left to rename. So a docs/ holding only an ignored file passes, and
+// so does one whose only content is a folder of ignored files, or a folder with no file at all; the same docs/ with one
+// untracked file that is not ignored, or one tracked file the ignore rules would otherwise match, fails. A docs/
+// holding a covered file only deeper down, in a docs/ of its own, qualifies by it, and is the one reported, outermost.
+// The index is the claim for the tracked one, so it is recorded as `git add --force tracked/docs/.DS_Store` leaves it,
+// written without git.
 func TestTheFolderCheckJudgesOnlyFoldersHoldingAFileTheRunCovers(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -105,7 +106,7 @@ func TestTheFolderCheckJudgesOnlyFoldersHoldingAFileTheRunCovers(test *testing.T
 }
 
 // `vars` is judged in a folder's name, whole, as a prefix and as a segment, as policy/NameWords.json holds it beside
-// the shared vocabulary (#1ykwdb9): Loom's wire/vars/ is the folder Kirk saw. It asks rather than spells out, since it
+// the shared vocabulary (#1ykwdb9). It asks rather than spells out, since it
 // can mean JavaScript's var keyword, and variables/ passes.
 func TestTheFolderCheckReportsTheVariablesAbbreviation(test *testing.T) {
 	test.Parallel()
@@ -143,14 +144,13 @@ func TestTheFolderCheckReportsTheVariablesAbbreviation(test *testing.T) {
 }
 
 // `cert` and `certs` are judged in a folder's name, whole, as a prefix, a suffix and a segment, as
-// policy/NameWords.json holds them beside the shared vocabulary (#k1ngcz8): api's workers/apple/cert/ is the folder the
-// census found. Each spells its one expansion, and certificates/, concert/ and uncertain-results/ pass, since every
-// form needs a word boundary after the word.
+// policy/NameWords.json holds them beside the shared vocabulary (#k1ngcz8). Each spells its one expansion, and
+// certificates/, concert/ and uncertain-results/ pass, since every form needs a word boundary after the word.
 func TestTheFolderCheckReportsTheCertificateAbbreviation(test *testing.T) {
 	test.Parallel()
 	root := newRepository(test, map[string]string{
 		"go.mod":                                "module example.com/root\n",
-		"workers/apple/cert/README.md":          "# Apple\n",
+		"workers/label/cert/README.md":          "# Label\n",
 		"modules/ssl-certs/README.md":           "# Secure\n",
 		"modules/certificates/README.md":        "# Certificates\n",
 		"venues/concert/README.md":              "# Concert\n",
@@ -161,12 +161,12 @@ func TestTheFolderCheckReportsTheCertificateAbbreviation(test *testing.T) {
 	if discoverProjectsError != nil {
 		test.Fatal(discoverProjectsError)
 	}
-	want := []string{"modules/ssl-certs", "workers/apple/cert"}
+	want := []string{"modules/ssl-certs", "workers/label/cert"}
 	if got := folderDirectories(found.Folders); !reflect.DeepEqual(got, want) {
 		test.Fatalf("reported %v, want %v", got, want)
 	}
 	opening := map[string]string{
-		"workers/apple/cert": `Folder name "cert" abbreviates "certificate". `,
+		"workers/label/cert": `Folder name "cert" abbreviates "certificate". `,
 		"modules/ssl-certs":  `Folder name "ssl-certs" abbreviates "certificates" as "certs". `,
 	}
 	for _, finding := range found.Folders {

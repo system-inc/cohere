@@ -45,8 +45,8 @@ func runShoutCases(test *testing.T, cases []shoutCase) {
 	}
 }
 
-// Nexus's tests of its parentheses and quote masks (Nexus 81002da), each with a positive baseline first: the same
-// capitals bare shout, so a mask that passed them is what quieted them.
+// Nexus's tests of its parentheses and quote masks, each with a positive baseline first: the same capitals bare
+// shout, so a mask that passed them is what quieted them.
 func TestShoutingMasksParenthesesAndQuotes(test *testing.T) {
 	test.Parallel()
 	runShoutCases(test, []shoutCase{

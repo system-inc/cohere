@@ -118,7 +118,7 @@ func TestRequireBump(test *testing.T) {
 		{"2.0.0", "1.9.9", Patch, false},
 		{"1.0.0", "1.1", Patch, false},
 		{"1.0.0", "v1.1.0", Patch, false},
-		// Below 1.0.0 the version is Kirk's numbering, 0.2.N by pull request, so any later version is allowed
+		// Below 1.0.0 the version is our own numbering, 0.2.N by pull request, so any later version is allowed
 		// whatever the sets did, and nothing else.
 		{"0.1.0", "0.1.1", Patch, true},
 		{"0.1.0", "0.1.1", Minor, true},

@@ -95,10 +95,10 @@ export default function sitemap() {
 // every contract name, and fails on any fix that touches one.
 //
 // Next.js reads these names off the module with no import anywhere, so a rename, a recasing or a
-// dropped `export` compiles, renders, and silently stops working: five phi web routes exported
-// `generateStaticParameters` for fifteen months and never prerendered. A per-rule fixture can only
-// protect the rules somebody remembered to write one for. This walks the registry instead, so a rule
-// added next year with a rename fixer is held to the same line on its first run.
+// dropped `export` compiles, renders, and silently stops working: real routes exported
+// `generateStaticParameters` for a long time and never prerendered. A per-rule fixture can only
+// protect the rules somebody remembered to write one for. This walks the registry instead, so a
+// rule added next year with a rename fixer is held to the same line on its first run.
 //
 // Two levels of evidence, because a fix is the dangerous half and a finding is how the bad rename
 // got made by hand: any fix whose range touches a contract name fails, and so does any finding a

@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
-// A stored or served instruction, a subscription's `rebillNow` or a job's `notifyUser`, is a thing its caller hands
+// A stored or served instruction, an order's `overnightDelivery` or a job's `notifyUser`, is a thing its caller hands
 // in that says what to do, so it is an option to nexus/consistency-require-boolean-name and is named plainly, though
 // the field that holds it sits beside fields that describe state. Nexus's `Schema.boolean().instruction()` marks it
 // (#7aaykyw), and so does `Schema.literal(true).instruction()` for a field that is only ever true (#e1b3m1e). The

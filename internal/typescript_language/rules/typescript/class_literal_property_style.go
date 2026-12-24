@@ -127,7 +127,7 @@ var ClassLiteralPropertyStyle = rule.Rule[ClassLiteralPropertyStyleOptions]{
 	Name: "@typescript-eslint/class-literal-property-style",
 
 	// For classLiteralConversionBreaksAnOverride alone. The base class is usually in another file
-	// (StringSchema.ts against BaseSchema.ts), so the verdict reads the program as well.
+	// (`Novel` against `Book`), so the verdict reads the program as well.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
@@ -247,14 +247,13 @@ func reportClassLiteralGetterShouldBeField(ruleContext rule.Context, node *ast.N
 //	                               conversion compiles and keeps reporting
 //	neither side private           a private member is not an override
 //	base not from a mapped type    the checker skips those
-//	base not abstract or interface a field may implement an abstract accessor, which is why the
-//	                               seven `typeName` getters over `abstract get typeName()` in
-//	                               ahra's schemas stay true positives
+//	base not abstract or interface a field may implement an abstract accessor, which is why a
+//	                               `kind` getter over `abstract get kind()` stays a true positive
 //	base of the member's own kind  a getter over a base property is ALREADY TS2611, and the
 //	                               conversion repairs it, so that keeps reporting
 //
-// The real site is `nexus/source/validation/schema/StringSchema.ts:37` in ahra, a `typeDefault` getter
-// overriding `BaseSchema`'s concrete getter, where ESLint's suggested field is TS2610.
+// The shape is a `shelf` getter on `Novel` overriding `Book`'s concrete getter, where ESLint's
+// suggested field is TS2610.
 func classLiteralConversionBreaksAnOverride(ruleContext rule.Context, member *ast.Node, becomesProperty bool) bool {
 	if ruleContext.TypeChecker == nil || classLiteralHasModifier(member, ast.KindStaticKeyword) {
 		return false

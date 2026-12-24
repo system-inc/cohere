@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **711**              |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | yes                  |
 | Needs type information | no                   |
@@ -14,7 +13,7 @@ Require consistently using either `T[]` or `Array<T>` for arrays
 
 ## Why this recommendation
 
-Not a conflict with our style: the codebase already writes `readonly T[]` 213 times against only 46 `ReadonlyArray<>`, so the rule's default matches existing practice and is fully autofixable.
+Not a conflict with our style: our code writes `readonly T[]` far more often than `ReadonlyArray<>`, so the rule's default matches existing practice and is fully autofixable.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **No** to **Maybe**. The first pass classified rules by

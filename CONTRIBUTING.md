@@ -99,7 +99,7 @@ processes at once (`--bounded-margin`), counted by a watchdog that stops the gro
 wider account-wide backstop; and its whole process group is stopped after 15 minutes
 (`--bounded-deadline`) and whenever its command ends. A review mutant with a guard removed forked its own
 binary about 7,700 times on 2026-11-10 and filled the machine's process table (#excff9x). A fixed `ulimit -u`
-is the wrong recipe: the kernel counts every process the account owns, about 900 on Kirk's Mac, so a limit
+is the wrong recipe: the kernel counts every process the account owns, about 900 on one Mac, so a limit
 of 512 refuses every fork.
 
 On Linux the watchdog alone falls behind a loaded box (116 sleeps under a margin of 32 on Home), so there a
@@ -167,8 +167,8 @@ No test reads a checkout of another repository (#5wj23dd): the integrate job cop
 TypeScript pin, and nothing beside them. A property such a checkout once proved lives on a fixture committed here,
 or its test is gone.
 
-Every landing measures itself (`performance.go`, #6wnsnq2), and a measurement never holds a landing back (Kirk's
-ruling, agreed on #mqnd074): one that fails is recorded skipped, and the landing lands with no record. Before any
+Every landing measures itself (`performance.go`, #6wnsnq2), and a measurement never holds a landing back
+(#mqnd074): one that fails is recorded skipped, and the landing lands with no record. Before any
 test, the integrate job runs the measurement's script on its own Mac, Shackler or Sun1, which under `~/scratch/system_cohere_tools/performance` copies
 the root at the merge and, once, the reference, the tag `steward/Measure.jsonc` names peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
@@ -206,8 +206,7 @@ no numbers, and its record says
 `measured: false` and why it `skipped`; in the integrate job alone, since only it hands the script the baseline's
 binary, so does one that builds that binary again, `steward measure` always measuring. A baseline that measured
 nothing, was taken on a box that wasn't quiet, or on another box is never compared against, nor its binary trusted.
-The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so
-(Kirk, Nov 21).
+The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so.
 The record lives beside main, never in its tree, so the tree that lands is the gated tree (#6v8r4nn; until then it was
 spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in
 `STEWARD_PREVIOUS_BASELINE`, the record's JSON in base64, and the job prints its own record the same way on its last
@@ -410,6 +409,11 @@ a two-sided key: "3 violations, each carrying a disable comment" proves far more
 because a zero is equally satisfied by a rule that cannot see. Re-measure your own count when it moves;
 a number large enough to feel like evidence stops you asking whether you counted the right thing.
 
+**Keep a private project's contents out of the repository.** cohere is public, and most of the trees we
+measure on are not. A comment, a test, a rule's page or the changelog says what kind of project it was and
+what the measurement taught, never a private project's paths, names, code or number of findings. The
+counts go in the task and the report. `internal/typescript_language/rules/CLAUDE.md` says how.
+
 **Ship a fixture pair and run a mutation sweep.** Both directions, same commit, and every mutant
 confirmed to compile before it is trusted: a mutant that fails to build emits no failure line and reads
 exactly like a passing sweep. A survivor is one of three things and only the first wants a fixture:
@@ -480,7 +484,7 @@ after it is a stat and an exec.
 
 **It builds from the committed tree, never the working tree.** The checkout is shared, and a gate
 that built from disk ran whatever any member had half-written: on 2026-10-02 one member's
-uncommitted rule work turned 22 findings on in ahra before it was classified. So a build extracts
+uncommitted rule work turned new findings on in a project before it was classified. So a build extracts
 HEAD with `git archive`, extracts the compiler at the commit HEAD pins, and builds that. The
 compiler is kept under `.cache/cohere/compiler/`, one per pin, because it is 66,000 files. Before a
 binary is cached, its own `--version` must name the commit, or it is refused.
@@ -628,7 +632,7 @@ darwin/arm64 alone with `GOARM64=v8.4`, which every Apple silicon Mac meets. Tog
 reproduces, and it is never made by hand. `internal/release/tools/train_profile.sh` makes it in four parts from one
 commit of cohere, built with no profile. Adamic's Go, Loom's Go and Loom's TypeScript each train in a Loom job, at the
 commits the script names, and Loom's TypeScript runs are the ones a person waits on, each after a line is added to one
-file. ahra's TypeScript trains cold on Kirk's Mac, where ahra lives and never leaves, read in place. A merge weighs Go
+file. ahra's TypeScript trains cold on the one Mac it lives on and never leaves, read in place. A merge weighs Go
 and TypeScript the same, writes `command/cohere/default.pgo` as the calls Go's compiler reads and nothing else, and prints the digest, and the profile lands in a commit of
 its own that quotes what the script printed. Make it again when packages move, since it names functions by package path.
 It never trains on a tree its gain is read from, since that would write a fitted gain into the record: not cohere's
@@ -660,15 +664,15 @@ builds nothing for the standard library and has nothing of it to verify.
 
 ### Versioning and the changelog
 
-Below 1.0.0, a version is Kirk's numbering, not semver's (#4dhh2hn, 2026-11-30): 0.2.N, where N is the highest
+Below 1.0.0, a version is our own numbering, not semver's (#4dhh2hn): 0.2.N, where N is the highest
 pull request number on main's first-parent history when the release is cut, if that is above the last release.
 The queue merges out of number order, so when it isn't, the release takes the next number above the last
-(#bk1rvy9): every merge that changes a binary publishes, and N only goes up. The minor moves only when Kirk says, and the patch says nothing about a change's
+(#bk1rvy9): every merge that changes a binary publishes, and N only goes up. The minor moves only when a person decides it does, and the patch says nothing about a change's
 size: 0.2.393 may turn on a rule 0.2.375 didn't have. `release.Build` refuses a version below 0.1.0 or not
 semver (a prerelease like `0.2.0-rc.1` is allowed), and the changelog tool refuses only a version that doesn't
 come after the last. A project on `^0.2.0` takes every 0.2.N.
 
-From 1.0.0, what each part means, as Kirk set it:
+From 1.0.0, what each part means:
 
 - **Major** breaks a configuration or a command line that worked: a key, a flag or a set name removed or
   reinterpreted, so an existing `Cohere.ts` or script no longer means what it did.
@@ -704,10 +708,10 @@ contract change needs no version of its own.
 
 ### Releasing
 
-Every merge to main that changes a shipped binary is a release, with no hand on it (#4dhh2hn, Kirk's design of
-2026-11-30), while the repository variable `RELEASE_ON_MERGE` is `true`. Unset, or anything else, a push to main
+Every merge to main that changes a shipped binary is a release, with no hand on it (#4dhh2hn),
+while the repository variable `RELEASE_ON_MERGE` is `true`. Unset, or anything else, a push to main
 ends at the gate, green, saying releases on merge are off, and publishes nothing. Main is the only road to npm
-(#cxm3z2q): a pushed tag starts nothing. The variable is on. It's Kirk's switch, for stopping releases without a
+(#cxm3z2q): a pushed tag starts nothing. The variable is on. It's the switch for stopping releases without a
 change to the workflow: `gh variable set RELEASE_ON_MERGE --body false -R system-inc/cohere` stops them, and
 `--body true` starts them again.
 It needs each package's npm trust set to publish directly (below). `release.yml` runs on every push to main:
@@ -746,7 +750,7 @@ during A's release build D alone. D carries B's and C's changes, since the gate 
 run in progress is never cancelled for a newer one. A download that hangs is cut at five minutes and tried once more,
 and a run that lost a machine, or never got one, is run again by `release-retry.yml` (#1pc6gwf). A dead machine can't
 end its own job, so the `lost-machine` job watches from outside, and the run is ended once a download has stood open for
-eight minutes (#qzzyqpd). There is no button and no rehearsal (#cxm3z2q, Kirk's ruling): a change to `release.yml` is
+eight minutes (#qzzyqpd). There is no button and no rehearsal (#cxm3z2q): a change to `release.yml` is
 proven by the first release after it lands.
 
 When GitHub has no Apple silicon Mac to give, the arm64 package can be built, signed and notarized on an Intel one

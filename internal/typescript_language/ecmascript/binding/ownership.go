@@ -33,13 +33,13 @@ import (
 // The sibling ambiguous-identifier rule exempted it, and that was the one place the two lifted
 // implementations genuinely disagreed rather than merely differing in coverage.
 //
-// **Decided once, by Kirk, rather than left to two files that could not see each other.** The
+// **Decided once, here, rather than left to two files that could not see each other.** The
 // reasoning is about ownership rather than about syntax: `document.cookie` is foreign because nobody
 // here owns `document`, while `this.e` is a name we chose, on an object we own, in a file we
 // control. Renaming it is a rename, not a reach for somebody else's API, so exempting it would mean
-// a naming rule cannot see the names we actually control. The `BackoffTask` receipt is the evidence
-// rather than the argument: a class declared `maximumBackoff` while reading `this.maximumBackoff`,
-// and the rule was blind to it.
+// a naming rule cannot see the names we actually control. The evidence rather than the argument is a
+// class that declared `maximumBackoff` while reading `this.maximumBackoff`, and the rule was blind to
+// it.
 //
 // The consequence is intended rather than tolerated: `consistency-no-ambiguous-identifier` reports
 // `this.e` and its one-letter siblings now, where it did not before.
@@ -52,9 +52,9 @@ import (
 //
 // The ESTree originals never wrote a JSX case, because their parser gives a JSX name its own node
 // type and it never reaches an identifier visitor. In typescript-go a JSX tag and a JSX attribute
-// are plain `KindIdentifier` nodes, so reproducing only the written-down exemptions cost 3,081 false
-// findings on a real tree. That is the general shape of this class of divergence: an exemption the
-// original gets free from its AST has to be written down in ours.
+// are plain `KindIdentifier` nodes, so reproducing only the written-down exemptions cost thousands
+// of false findings on a real tree. That is the general shape of this class of divergence: an
+// exemption the original gets free from its AST has to be written down in ours.
 func IsForeignName(node *ast.Node) bool {
 	if node == nil {
 		return false
@@ -83,8 +83,8 @@ func IsForeignName(node *ast.Node) bool {
 	case ast.KindBindingElement:
 		// The key half of `{ params: parameters }` in a destructuring pattern: the object's spelling,
 		// renamed away on the spot, and the same ESTree `Property` key the originals skip. A
-		// shorthand `{ params }` has no property name and declares a binding, so it is still judged.
-		// Found on api's MappedJoins.Test.ts and FileStorageVideoDerivativeService.ts (#dx1vrfm).
+		// shorthand `{ params }` has no property name and declares a binding, so it is still judged
+		// (#dx1vrfm).
 		element := parent.AsBindingElement()
 		return element != nil && element.PropertyName == node
 

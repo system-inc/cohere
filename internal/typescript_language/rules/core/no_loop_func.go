@@ -115,8 +115,8 @@ var messageNoFunctionInLoop = rule.Message{
 // Measured against the installed eslint 10.8.1 build: all eleven method-like shapes report, and
 // with three listeners cohere reported two. The corpus writes no method, accessor or class in any
 // of its 96 cases, so nothing imported could see it. It was found by a cross-linter comparison on
-// the real tree, where eslint reported three findings cohere missed, all three object shorthand
-// methods inside a `for(;;)` loop capturing reassigned outer bindings.
+// the real tree, where eslint reported findings cohere missed, all of them object shorthand methods
+// inside a `for(;;)` loop capturing reassigned outer bindings.
 //
 // The loop-boundary climb is widened to match. Without that half, a closure written inside a method
 // would climb past the method, find the loop outside it, and be judged as though it ran once per
@@ -146,8 +146,8 @@ var messageNoFunctionInLoop = rule.Message{
 // list tells them which line but not which member. The gate agrees this is not a parity question:
 // `internal/differential/differential.go` keys a finding on file, line and rule, and its comment
 // says column is excluded because the two gates locate findings at different offsets often enough
-// that comparing it would drown the real disagreements. Measured on the real tree, all ten findings
-// match on file and line; three differ in column by exactly the method name.
+// that comparing it would drown the real disagreements. Measured on the real tree, every finding
+// matches on file and line; a few differ in column by exactly the method name.
 //
 // Pinned by TestNoFunctionInLoopMethodSpanIncludesTheName so a later reader does not narrow it to match
 // upstream's node boundaries without knowing this was a choice.
@@ -499,9 +499,8 @@ func functionInLoopBindingKindOf(declaration *ast.Node) functionInLoopBinding {
 //
 // A binding written as `for (const [, channel] of channels)` resolves to a KindBindingElement, not
 // to a KindVariableDeclaration, so a test that requires the latter answers "other" for it and the
-// constant arm never fires. Measured on the ahra tree before this climb existed: four findings on
-// `const` destructured loop bindings that the installed eslint 10.8.1 build does not make, in
-// `DiscordApi.ts` twice, `FramerCommandLineInterface.ts` and `InputTimeRange.tsx`.
+// constant arm never fires. Without this climb, `const` destructured loop bindings in ordinary code
+// are reported, which the installed eslint 10.8.1 build does not do.
 //
 // No corpus case could see it. Upstream reads `declaration.kind` off the VariableDeclaration that
 // ESTree already puts above every declarator including a destructured one, so the shape simply does

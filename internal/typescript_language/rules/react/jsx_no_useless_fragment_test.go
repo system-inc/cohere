@@ -768,11 +768,10 @@ func TestJsxNoUselessFragmentReadsBothFragmentSpellings(test *testing.T) {
 // each shape it covers, as whole literals.
 //
 // The arm reports a fragment with fewer than two children, and its message used to say "wraps one
-// thing" whatever it held. Two ahra findings wrap nothing but a commented-out block of dead JSX,
-// `AddressesPage.tsx` and `NotificationsPage.tsx`, where "wraps one thing" sent the reader looking
-// for a child that is not there, and the honest repair is to delete the comment and return `null`.
-// An empty fragment is the third shape. The finding and its id are unchanged; only the sentence
-// that describes the contents follows them.
+// thing" whatever it held. Some fragments wrap nothing but a commented-out block of dead JSX, where
+// "wraps one thing" sent the reader looking for a child that is not there, and the honest repair is
+// to delete the comment and return `null`. An empty fragment is the third shape. The finding and
+// its id are unchanged; only the sentence that describes the contents follows them.
 func TestJsxNoUselessFragmentNeedsMoreChildrenSaysWhatTheFragmentHolds(test *testing.T) {
 	test.Parallel()
 

@@ -338,8 +338,8 @@ func TestRequireAwaitFindsAsyncPastOtherModifiers(test *testing.T) {
 // This is the arm the imported corpus was blind to. `rule_testing` compares message ids, so all 48
 // rows passed while five of these eleven shapes reported on the wrong column: the span started at
 // the `async` keyword where upstream starts at the property that owns the function. The differential
-// against the installed rule over the ahra tree agreed on every line and disagreed on 490 of 767
-// columns, which is what a line-only comparison reports as perfect agreement.
+// against the installed rule over the ahra tree agreed on every line and disagreed on about two
+// columns in three, which is what a line-only comparison reports as perfect agreement.
 //
 // The branch order is the substance. Upstream tests the parent before the arrow case, so a property
 // holding an arrow reports on the property rather than on the arrow token. Both orderings produce a
@@ -471,11 +471,11 @@ void handler;
 // A generic position's type parameter is inferred from the function being judged, so asking for the
 // contextual type after inference reads the function's own `Promise` back as the position's demand,
 // and every async callback handed to `map`, `useMemo`, `useCallback` or an identity helper exempted
-// itself. Measured on ahra before the fix: `useMetricsExportMenu.tsx:74` and `:92`, an
-// `onSelected: async function() {...}` inside `React.useMemo(() => [...])` that awaits nothing,
-// were silent here and reported by ESLint, and ESLint was right. `[1, 2].map(async (n) => ...)` is
-// the rule's classic true positive and was silent too. Each shape below reported nothing before the
-// contextual type was asked for with inference from the node blocked.
+// itself. Measured on real code before the fix: an `onSelected: async function() {...}` inside
+// `React.useMemo(() => [...])` that awaits nothing was silent here and reported by ESLint, and
+// ESLint was right. `[1, 2].map(async (n) => ...)` is the rule's classic true positive and was
+// silent too. Each shape below reported nothing before the contextual type was asked for with
+// inference from the node blocked.
 func TestRequireAwaitDoesNotLetAGenericInferItsOwnContract(test *testing.T) {
 	test.Parallel()
 
@@ -543,8 +543,8 @@ void items;
 // Blocking inference from the node must not throw away a promise the position genuinely demands. A
 // generic callback parameter typed `(api) => Promise<T>` still demands a promise when `T` cannot be
 // inferred, and a type parameter constrained to a promise-returning function falls back to that
-// constraint. Measured on ahra: `withDiscord<T>(callback: (api) => Promise<T>)` and its callers in
-// `DiscordCommandLineInterface.ts` are the shape, and they must stay silent.
+// constraint. `withClient<T>(callback: (api) => Promise<T>)` and its callers are the shape, and
+// they must stay silent.
 func TestRequireAwaitKeepsAGenericContractThatDemandsAPromise(test *testing.T) {
 	test.Parallel()
 
@@ -598,7 +598,7 @@ void handler;
 // `const items: ItemType[] = useMemo(() => [...])` fixes `T` from the annotation as well as from
 // the factory. When the annotated member returns a promise, removing the keyword breaks the
 // assignment, so the demand is real and the case stays silent. When the annotated type does not
-// declare the member at all, which is the ahra shape (`MenuItemButtonProperties[]` has no
+// declare the member at all (a menu entry with no
 // `onSelected`), nothing demands a promise and the finding stands.
 func TestRequireAwaitReadsAGenericReturnFromItsTypedPosition(test *testing.T) {
 	test.Parallel()

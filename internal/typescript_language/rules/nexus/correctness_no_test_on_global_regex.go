@@ -38,12 +38,12 @@ func correctnessNoTestOnGlobalRegexMessage() rule.Message {
 //
 // # Where it came from
 //
-// A guard in ahra (since rewritten) declared one `g` regex at module scope for a `replace`, and also
-// called `.test(text)` on it from a function that checks text for the same pattern. A true left
-// `lastIndex` past the match, so the next call's check started mid-string. It was patched by hand
-// with `lastIndex = 0` after each true and a comment explaining why. The fixtures model it as a
-// library catalog's shelf-mark checker. Found by the JavaScript-catalog pass of the new-rules sweep
-// (`#tevhg3f`, after sonarjs `stateful-regex`), built as part of `#j03vwm6`.
+// A guard declared one `g` regex at module scope for a `replace`, and also called `.test(text)` on
+// it from a function that checks text for the same pattern. A true left `lastIndex` past the match,
+// so the next call's check started mid-string. Setting `lastIndex = 0` by hand after each true
+// hides it until the next caller. The fixtures model it as a library catalog's shelf-mark checker.
+// Found by the JavaScript-catalog pass of the new-rules sweep (`#tevhg3f`, after sonarjs
+// `stateful-regex`), built as part of `#j03vwm6`.
 //
 // # The shape, exactly
 //

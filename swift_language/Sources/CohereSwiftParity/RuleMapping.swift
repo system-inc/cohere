@@ -5,7 +5,7 @@
  The incumbent ids are the design doc's rule inventory (section 5). A row names a set of cohere rules
  because the tools cut the same ground differently: swift-format's `NeverForceUnwrap` reports `as!` as
  well as `!`, which cohere splits into force-unwrapping and force-cast (measured on Presence, where the
- nine `as!` it reported looked like misses until the two cohere rules were compared together).
+ `as!` it reported looked like misses until the two cohere rules were compared together).
  */
 struct RuleMapping: Sendable {
     enum Incumbent: String, Sendable {

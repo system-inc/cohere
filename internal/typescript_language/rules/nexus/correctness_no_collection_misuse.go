@@ -100,8 +100,8 @@ var correctnessNoCollectionMisuseAnyCollection = map[string]bool{
 // The JavaScript catalog pass of the new-rules sweep (`#tevhg3f`, items 9 and 10, after sonarjs's
 // `no-in-misuse`, `no-collection-size-mischeck` and unicorn's `no-collection-bracket-access`,
 // `no-object-methods-with-collections`, `no-impossible-length-comparison`), built in task
-// `#j03vwm6`. The probes counted zero of each in ahra and Structure, so this is a guard on a class
-// that is cheap to write and silent when it happens: every one of these shapes runs without throwing.
+// `#j03vwm6`. A probe found none of these shapes in our own code, so this is a guard on a class that is
+// cheap to write and silent when it happens: every one of these shapes runs without throwing.
 //
 // # What makes each one exact
 //

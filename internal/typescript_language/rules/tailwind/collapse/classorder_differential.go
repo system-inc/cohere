@@ -185,8 +185,9 @@ type SystemDivergence struct {
 	// indexes the declared property, so two systems declaring the same properties with different
 	// values read alike.
 	DivergentReadings int
-	// UniqueToOneSystem is how many registry classes exist in exactly one system. Measured 3,204 of
-	// 53,239 shared, and this is where the per-repository divergence actually lives.
+	// UniqueToOneSystem is how many registry classes exist in exactly one system. Measured, about
+	// one for every seventeen shared, and this is where the per-repository divergence actually
+	// lives.
 	UniqueToOneSystem int
 }
 

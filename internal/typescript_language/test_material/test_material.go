@@ -14,7 +14,7 @@ import (
 )
 
 // testFileExtensions are the script extensions a test file's `.Test` suffix stands before: every
-// TypeScript and JavaScript one (Kirk, 2026-11-06, #4b337jk). Adamic's `.a` is not listed because
+// TypeScript and JavaScript one (#4b337jk). Adamic's `.a` is not listed because
 // source_name.TreatedAs reads `Dog.Test.a` as `Dog.Test.ts` (#kwt1htp). `cohere:system-inc/base`'s test-file
 // override names the same extensions, so the configuration and this predicate agree on what a test is.
 var testFileExtensions = []string{".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"}
@@ -39,7 +39,7 @@ func IsTestFile(fileName string) bool {
 	return false
 }
 
-// scenesMarkers are a scenes file's role segments, either spelling of the kind (Kirk, Dec 18): a scenes file holds no
+// scenesMarkers are a scenes file's role segments, either spelling of the kind: a scenes file holds no
 // running tests, only what a web browser test shows, `ChatPage.WebBrowser.Scenes.tsx`. Matched exactly, as the test
 // marker is, so `scenes` and `.SCENES` are not it.
 var scenesMarkers = []string{".Scene", ".Scenes"}
@@ -112,7 +112,7 @@ func IsTestsFolder(folderFromRoot string, routes source_name.TestsRoutes) bool {
 		!routes[folderFromRoot]
 }
 
-// IsTestMaterial reports whether a file is test material, and so takes a test's allowances (Kirk, Dec 18): a test
+// IsTestMaterial reports whether a file is test material, and so takes a test's allowances: a test
 // (IsTestFile), a scenes file (IsScenesFile), or any file in a `tests` folder (IsInTestsFolder), fixtures and helpers
 // alike. fileName is the file's name, read for its last segment alone, so a test outside the project root, whose
 // pathFromRoot is empty, is still a test; pathFromRoot is its path from the project root, read for its folders. A

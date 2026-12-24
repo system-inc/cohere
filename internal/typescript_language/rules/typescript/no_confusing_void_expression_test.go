@@ -830,22 +830,20 @@ func TestNoConfusingVoidExpressionStaysSilent(test *testing.T) {
 // "there is no result, do not look", and `undefined` is a value somebody returned on purpose, which
 // a test asserting `toBeUndefined()` reads by design. The rule's name and messages are about void.
 //
-// The silent rows include the two real sites in ahra that ESLint reports:
-// `nexus/source/security/random/Random.Test.ts:6`, `const result = arrayGetRandom([])` where `T`
-// infers to `never` and the call types as `undefined`, and
-// `nexus/source/coordination/TrackedPromise.Test.ts:132`, an `await` of a `Promise<undefined>`.
+// The silent rows include two shapes a test writes and ESLint reports: `const result = pickOne([])`,
+// where `T` infers to `never` and the call types as `undefined`, and an `await` of a
+// `Promise<undefined>`.
 //
 // The reporting rows are the controls that keep this to undefined: the same positions with a real
-// `void`, including `nexus/source/coordination/RandomSleep.Test.ts:250`, an `await` of a
-// `Promise<void>`, which is a true positive and stays one.
+// `void`, including an `await` of a `Promise<void>`, which is a true positive.
 func TestNoConfusingVoidExpressionJudgesVoidNotUndefined(test *testing.T) {
 	test.Parallel()
 
 	const declarations = "declare function returnsUndefined(): undefined;\n" +
 		"declare function returnsVoid(): void;\n" +
-		"declare function arrayGetRandom<T>(array: readonly T[]): T | undefined;\n" +
+		"declare function pickOne<T>(array: readonly T[]): T | undefined;\n" +
 		"declare const undefinedPromise: Promise<undefined>;\n" +
-		"declare function randomSleep(minimum: number, maximum: number): Promise<void>;\n"
+		"declare function wait(milliseconds: number): Promise<void>;\n"
 
 	for _, testCase := range []struct {
 		name       string
@@ -856,9 +854,9 @@ func TestNoConfusingVoidExpressionJudgesVoidNotUndefined(test *testing.T) {
 		{name: "an undefined call assigned", source: "const value = returnsUndefined();"},
 		{name: "an undefined call in an arrow shorthand", source: "const wrapped = () => returnsUndefined();"},
 		{name: "an undefined call returned", source: "function f() { return returnsUndefined(); }"},
-		{name: "Random.Test.ts:6, a generic that infers to undefined", source: "const result = arrayGetRandom([]);"},
+		{name: "a generic that infers to undefined", source: "const result = pickOne([]);"},
 		{
-			name:   "TrackedPromise.Test.ts:132, awaiting Promise<undefined>",
+			name:   "awaiting Promise<undefined>",
 			source: "async function f() { const result = await undefinedPromise; }",
 		},
 		{name: "a void call assigned", source: "const value = returnsVoid();", messageIds: []string{"invalidVoidExpr"}},
@@ -873,8 +871,8 @@ func TestNoConfusingVoidExpressionJudgesVoidNotUndefined(test *testing.T) {
 			messageIds: []string{"invalidVoidExprReturnLast"},
 		},
 		{
-			name:       "RandomSleep.Test.ts:250, awaiting Promise<void>",
-			source:     "async function f() { const result = await randomSleep(100, 200); }",
+			name:       "awaiting Promise<void>",
+			source:     "async function f() { const result = await wait(100); }",
 			messageIds: []string{"invalidVoidExpr"},
 		},
 	} {

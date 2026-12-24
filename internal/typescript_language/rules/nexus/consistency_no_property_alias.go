@@ -44,14 +44,13 @@ var consistencyNoPropertyAliasText = policy.MessageOf("nexus/consistency-no-prop
 //
 // **A binding written again after its declaration is not an alias.** `let label = options.label`
 // followed by `if (compact) label = short` is a default a branch overrides, and the reach could
-// not stand in for it. Nine sites in api had the shape (#nd52037, PostResolver.ts:135 among them).
+// not stand in for it (#nd52037).
 //
-// **A snapshot taken before its source is written is not an alias either.** api's
-// BaseWorkerNodeRunner.ts:109 takes `const httpServer = this.httpServer`, sets
-// `this.httpServer = undefined`, then reads the local. A reach there would read undefined, so the
-// local holds a value the property no longer does. Exempt when a link of the source chain (the
-// property, an object above it, or the root binding) is assigned, updated or deleted after the
-// declaration and before the local's last read (#nd52037).
+// **A snapshot taken before its source is written is not an alias either.** A server's `stop` takes
+// `const httpServer = this.httpServer`, sets `this.httpServer = undefined`, then reads the local. A
+// reach there would read undefined, so the local holds a value the property no longer does. Exempt when
+// a link of the source chain (the property, an object above it, or the root binding) is assigned,
+// updated or deleted after the declaration and before the local's last read (#nd52037).
 //
 // These walks resolve references to the local's binding when a checker is available, as the hook
 // and closure exemptions do. A shadowing binding of the same name does not count.
@@ -62,25 +61,24 @@ var consistencyNoPropertyAliasText = policy.MessageOf("nexus/consistency-no-prop
 //
 // **A cast in the chain is a narrowed binding.** `const cause = (error as RpcError).cause`: a reach
 // would repeat the cast at every read, and whether the cast should exist is
-// no-unsafe-type-assertion's question, not this one's (9 sites).
+// no-unsafe-type-assertion's question, not this one's.
 //
 // **A getter in the chain computes.** `const email = account.email` over `get email()` runs the
 // getter once; a reach runs it at every read and may not get the same value back. A getter anywhere
-// in the chain counts, so `configuration.runtime.mode` over `get runtime()` does too (21 sites).
+// in the chain counts, so `configuration.runtime.mode` over `get runtime()` does too.
 //
 // **A narrowing the local keeps and a closure would lose.** After `if (this.server)`, the local
 // `server` is the narrowed type, and a callback reading `this.server` sees the declared type again,
 // because TypeScript drops a property path's narrowing inside a function. Exempt when the local is
 // read inside a nested function and a property link of the chain has a type at the declaration other
-// than its declared one (5 sites). The narrowing can also come after the declaration, on the local
-// itself: `const mention = response.mention; if (!mention) throw ...;` then a callback reading
-// `mention`. TypeScript keeps a const local's narrowing in the closure and drops the path's, so a
-// closure read whose type there is not the local's declared type is exempt too (#55sfn9q, api's
-// ProductPrivilegedService.ts:280 and SocialResponseGraphQlPrivilegedService.ts:172).
+// than its declared one. The narrowing can also come after the declaration, on the local itself:
+// `const mention = response.mention; if (!mention) throw ...;` then a callback reading `mention`.
+// TypeScript keeps a const local's narrowing in the closure and drops the path's, so a closure read
+// whose type there is not the local's declared type is exempt too (#55sfn9q).
 //
 // **An annotation that does work.** `const value: unknown = event.data` over a DOM `any`, or a
 // `readonly` view of a mutable list, gives the local a type the reach does not have. Exempt when the
-// local's annotated type differs from its initializer's (3 sites).
+// local's annotated type differs from its initializer's.
 var ConsistencyNoPropertyAlias = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-no-property-alias",
 	// Asked whether a link is a getter, what a link's declared and narrowed types are, and what an
@@ -113,9 +111,9 @@ var ConsistencyNoPropertyAlias = rule.Rule[rule.NoOptions]{
 				// PropertyAccessExpression carrying a question-dot token, so without this check the
 				// rule reads every `const x = o?.x` as a plain alias.
 				//
-				// Measured rather than reasoned: without it, cohere reported 71 findings on the
-				// ahra tree where the gate reports zero, and the first ones inspected were all
-				// `node.id?.name` and `options?.entityKey`. Matching the gate is the whole
+				// Measured rather than reasoned: without it, cohere reported dozens of findings on
+				// a large project where the gate reports zero, and the first ones inspected were
+				// all `node.id?.name` and `options?.entityKey`. Matching the gate is the whole
 				// acceptance criterion, so the exemption ports even though a case could be made
 				// that an optional alias is just as much an alias.
 				if chainContainsOptional(initializer) {

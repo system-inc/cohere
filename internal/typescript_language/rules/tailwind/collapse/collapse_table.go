@@ -325,8 +325,7 @@ var CollapseFamilies = []CollapseFamily{
 //
 // internal/rules/tailwind's valueIsColorIn asks the live theme's `--color` namespace, which is what
 // upstream does, with IsColorKeyword beside it for the three keywords that sit in no namespace.
-// Measured before the deletion: 558 of its 561 names answered by the theme and the other 3 by
-// colorKeywords, 0 uncovered, and the table knew nothing of the colours any other repository
+// Between them the two answer every name the table held, and the table knew nothing of the colours any other repository
 // declares, because it was generated from one.
 
 // TailwindVersion is the version these families were enumerated from.

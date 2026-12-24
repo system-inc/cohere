@@ -45,8 +45,8 @@ func TestConsistencyNoAmbiguousIdentifierFires(test *testing.T) {
 		// A label binds no symbol, so TypeScript does not count it as a declaration. The labeled
 		// statement is still where the name is chosen, and `continue` is its read.
 		{"a label", "l: for (const value of values) {\n    continue l;\n}\n", []string{"noSingleLetter"}},
-		// No comparator exemption and no numeric-kernel exemption, in any language (Kirk, 2026-11-06,
-		// #4b337jk, call 3). `a` and `b` in a comparator are reported at their declarations, as any
+		// No comparator exemption and no numeric-kernel exemption, in any language
+		// (#4b337jk, call 3). `a` and `b` in a comparator are reported at their declarations, as any
 		// single letter is, and so are a numeric function's letters (am03, am04, am05).
 		{"sort comparator parameters", "const sorted = items.sort((a, b) => a - b);\n",
 			[]string{"noSingleLetter", "noSingleLetter"}},
@@ -117,8 +117,8 @@ func TestConsistencyNoAmbiguousIdentifierStaysSilent(test *testing.T) {
 		{"an underscore-prefixed name is fine", "const _event = 1;\n"},
 
 		// JSX names. An intrinsic element is named by HTML rather than by us, so `<p>` and `<b>`
-		// are not names anyone chose. Their absence from the fixtures let this rule report 3,081
-		// false findings on the real tree before it was caught.
+		// are not names anyone chose. Their absence from the fixtures let this rule report
+		// thousands of false findings on the real tree before it was caught.
 		{"a jsx intrinsic element", "export const Thing = () => <p>hi</p>;\n"},
 		{"a nested jsx element", "export const Thing = () => <p><b>hi</b></p>;\n"},
 		{"a self-closing jsx element", "export const Thing = () => <img src=\"x\" />;\n"},
