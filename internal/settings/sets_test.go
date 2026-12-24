@@ -102,7 +102,8 @@ func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 // set that asks for no suffix has no use for it: cohere:adamic never names it, and no set but cohere:style does.
 func TestTheInterfacePrefixRuleComesOnlyWithCohereStyle(test *testing.T) {
 	test.Parallel()
-	const prefixRule, suffixRule = "nexus/consistency-no-interface-prefix", "nexus/consistency-require-type-suffix"
+	const prefixRule = "nexus/consistency-no-interface-prefix"
+	const suffixRule = "nexus/consistency-require-type-suffix"
 	names, setNamesError := settings_chain.SetNames()
 	if setNamesError != nil {
 		test.Fatal(setNamesError)

@@ -20,7 +20,8 @@ import (
 func TestAnInstalledPackagesGlobalReachesKeptFindings(test *testing.T) {
 	test.Parallel()
 
-	const importing, alone = "import 'editor';\nexport const other = 1;\n", "export const other = 1;\n"
+	const importing = "import 'editor';\nexport const other = 1;\n"
+	const alone = "export const other = 1;\n"
 	for _, subject := range []struct {
 		entry rule.Entry
 		// global is the name the rule would suggest, which the package gives a global too.

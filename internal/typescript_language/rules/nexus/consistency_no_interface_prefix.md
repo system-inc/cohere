@@ -1,11 +1,11 @@
 # `nexus/consistency-no-interface-prefix`
 
-|                        |                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------- |
+|                        |                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes**, at error in `cohere:style`, beside `nexus/consistency-require-type-suffix` |
-| Plugin                 | cohere-native, `nexus`                                                           |
-| Auto-fixable           | no, deliberately (a rename moves every use, across files the rule doesn't see)   |
-| Needs type information | only to tell a name someone else gave, and a global's                            |
+| Plugin                 | cohere-native, `nexus`                                                              |
+| Auto-fixable           | no, deliberately (a rename moves every use, across files the rule doesn't see)      |
+| Needs type information | only to tell a name someone else gave, and a global's                               |
 
 ## What it checks
 

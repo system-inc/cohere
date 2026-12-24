@@ -14,7 +14,8 @@ const (
 	nameFree nameUse = iota
 	// nameInFile is a name the file has and keeps (useInFile).
 	nameInFile
-	// nameGivenUp is a name the file has, on nothing but a type that is told to take a free name in its place (useInFile).
+	// nameGivenUp is a name the file has, on nothing but a type that is told to take a free name in its place
+	// (useInFile).
 	nameGivenUp
 	// nameOfGlobal is a name a global has (isNameOfGlobal).
 	nameOfGlobal

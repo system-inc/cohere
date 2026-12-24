@@ -74,7 +74,8 @@ func interfaceFindings[Options any](
 	name string,
 ) []rule.Diagnostic {
 	test.Helper()
-	return rule_testing.Run(test, subject, interfacePrefixFile, "export interface "+name+" { id: string }\n").Diagnostics
+	source := "export interface " + name + " { id: string }\n"
+	return rule_testing.Run(test, subject, interfacePrefixFile, source).Diagnostics
 }
 
 // Each name is judged alone in a file of its own, so its letters are all there is to read.
@@ -170,8 +171,13 @@ func runSuffixRule(test *testing.T, files map[string]string) rule_testing.Result
 
 func runInitialismRule(test *testing.T, files map[string]string) rule_testing.Result {
 	test.Helper()
-	return rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyNoUppercaseInitialism, files, interfacePrefixSubject,
-		func(directory string) ProjectRootOptions { return ProjectRootOptions{ProjectRoot: directory} })
+	return rule_testing.RunTypedFilesWithOptionsFor(
+		test,
+		ConsistencyNoUppercaseInitialism,
+		files,
+		interfacePrefixSubject,
+		func(directory string) ProjectRootOptions { return ProjectRootOptions{ProjectRoot: directory} },
+	)
 }
 
 // interfacePrefixFiles is a typed program around one file: a component and a type of other files, and a package.
@@ -179,7 +185,8 @@ func interfacePrefixFiles(source string) map[string]string {
 	return map[string]string{
 		interfacePrefixSubject: source,
 		"source/Other.tsx": "export function IAgreeCheckbox(properties: object) { return properties; }\n" +
-			"export interface IUser { id: string }\nexport class IModel { id = ''; }\nexport interface PTerm { gain: number }\n" +
+			"export interface IUser { id: string }\nexport class IModel { id = ''; }\n" +
+			"export interface PTerm { gain: number }\n" +
 			"export type TUser = { id: string };\nexport abstract class AShape { area = 0; }\n",
 		"source/Json.d.ts": "declare namespace JSX { interface Element { type: unknown } " +
 			"interface IntrinsicElements { [name: string]: unknown } }\n",
@@ -219,7 +226,8 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 		{"a processor's caches and instruction formats",
 			"export interface ICache { lines: number }\nexport interface DCache { lines: number }\n" +
 				"export interface RType { rd: number }\nexport interface IType { rd: number }\n", ""},
-		{"a radio's channels", "export interface IChannel { at: number }\nexport interface QChannel { at: number }\n", ""},
+		{"a radio's channels",
+			"export interface IChannel { at: number }\nexport interface QChannel { at: number }\n", ""},
 		{"steel sections, one of them a T",
 			"export interface IBeam { depth: number }\nexport interface TBeam { depth: number }\n", ""},
 		{"a video's frames", "export interface IFrame { kind: 'I' }\nexport interface PFrame { kind: 'P' }\n", ""},
@@ -259,11 +267,13 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 		{"names that go on from a prefixed one",
 			"export interface IUser { id: string }\nexport interface IUserPlan { id: string }\n", "IUser IUserPlan"},
 		{"a name that goes on from a type the file doesn't have",
-			"export interface HBeam { depth: number }\nexport interface IBeamConnection { bolts: number }\n", "IBeamConnection"},
+			"export interface HBeam { depth: number }\nexport interface IBeamConnection { bolts: number }\n",
+			"IBeamConnection"},
 		{"another name beside a letter of its own",
 			"export interface PTerm { gain: 1 }\nexport interface ITerm { gain: 1 }\nexport interface IGain { of: 1 }\n",
 			"IGain"},
-		{"a constant with another letter", "export const PTerm = 1;\nexport interface ITerm { gain: number }\n", "ITerm"},
+		{"a constant with another letter",
+			"export const PTerm = 1;\nexport interface ITerm { gain: number }\n", "ITerm"},
 		{"a function's type parameters",
 			"export interface Codec<IValue, OValue> { decode(input: IValue): OValue }\nexport interface IValue { id: string }\n",
 			"IValue"},
@@ -272,7 +282,8 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 			"interface IAgreeCheckboxProps { checked: boolean }\nexport function IAgreeCheckbox(props: IAgreeCheckboxProps) { return props; }\n",
 			""},
 		{"a component's properties and options, the component a constant",
-			"export interface ILikeButtonProperties { liked: boolean }\nexport interface ILikeButtonOptions { liked: boolean }\n" +
+			"export interface ILikeButtonProperties { liked: boolean }\n" +
+				"export interface ILikeButtonOptions { liked: boolean }\n" +
 				"export const ILikeButton = (properties: ILikeButtonProperties) => properties.liked;\n", ""},
 		{"a component's props with the suffix on",
 			"export interface IBeamCursorPropsInterface { blinking: boolean }\nexport const IBeamCursor = (props: IBeamCursorPropsInterface) => props;\n",
@@ -286,11 +297,14 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 			"import { IAgreeCheckbox } from './Other';\nexport interface IAgreeCheckboxProps { of: typeof IAgreeCheckbox }\n",
 			""},
 		{"the options of an interface with the prefix",
-			"export interface IUser { id: string }\nexport interface IUserOptions { user: IUser }\n", "IUser IUserOptions"},
+			"export interface IUser { id: string }\n" +
+				"export interface IUserOptions { user: IUser }\n", "IUser IUserOptions"},
 		{"the options of an imported interface with the prefix",
-			"import { IUser } from './Other';\nexport interface IUserOptions extends IUser { user: IUser }\n", "IUserOptions"},
+			"import { IUser } from './Other';\nexport interface IUserOptions extends IUser { user: IUser }\n",
+			"IUserOptions"},
 		{"the options of an imported class with the prefix",
-			"import { IModel } from './Other';\nexport interface IModelOptions { id: string }\nexport const model = new IModel();\n" +
+			"import { IModel } from './Other';\nexport interface IModelOptions { id: string }\n" +
+				"export const model = new IModel();\n" +
 				"export class Model extends IModel {}\n", "IModelOptions"},
 
 		{"an export that renames a type", "interface Account { id: string }\nexport type { Account as IExported };\n",
@@ -306,12 +320,13 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 		{"an export list in another module's declaration",
 			"declare module 'grid' {\n    interface Column { field: string }\n    export type { Column as IColumn };\n}\nexport {};\n",
 			""},
-		{"an import renamed", "import type { Position as IAlias } from 'editor';\nexport const line = (at: IAlias) => at.line;\n",
-			""},
+		{"an import renamed",
+			"import type { Position as IAlias } from 'editor';\nexport const line = (at: IAlias) => at.line;\n", ""},
 
 		{"kinds of declaration",
 			"export default interface IThing { name: string }\nexport class IModel { name = ''; }\n" +
-				"export declare class IRemote { fetch(): void }\nexport namespace IShapes { export const count = 3; }\n" +
+				"export declare class IRemote { fetch(): void }\n" +
+				"export namespace IShapes { export const count = 3; }\n" +
 				"export interface I_Account { id: string }\n", "IThing IModel IRemote"},
 		{"a library's global interface, merged into",
 			"import 'editor';\ndeclare global { interface IGlobalEditor { spelling: boolean } }\n", ""},
@@ -435,16 +450,18 @@ func TestNoGlobalsNameIsSuggestedForAPrefixedOne(test *testing.T) {
 		says   string
 	}{
 		{"a class named as the language's", runPrefixRule, "export class IMap {}\n", isGlobal("Map")},
-		{"a class named as the language's error", runPrefixRule, "export class IError { text = ''; }\n", isGlobal("Error")},
+		{"a class named as the language's error", runPrefixRule,
+			"export class IError { text = ''; }\n", isGlobal("Error")},
 		{"an enum named as the platform's", runPrefixRule, "export enum IEvent { Open }\n", isGlobal("Event")},
 		{"a class named as a type with no value", runPrefixRule, "export class IRecord {}\n", isGlobal("Record")},
 		{"a class named as a value with no type", runPrefixRule, "export class IImage {}\n", isGlobal("Image")},
 		{"a class expression, whose own body would lose it", runPrefixRule,
 			"export const store = class IMap { held = new Map<string, string>(); };\n", isGlobal("Map")},
 		{"a class in a namespace", runPrefixRule, "export namespace Shop { export class IMap {} }\n", isGlobal("Map")},
-		{"an export", runPrefixRule, "interface Place { at: string }\nexport type { Place as IEvent };\n", isGlobal("Event")},
-		{"a class named as an installed package's global", runPrefixRule, "import 'editor';\nexport class IEditorTool {}\n",
-			isGlobal("EditorTool")},
+		{"an export", runPrefixRule,
+			"interface Place { at: string }\nexport type { Place as IEvent };\n", isGlobal("Event")},
+		{"a class named as an installed package's global", runPrefixRule,
+			"import 'editor';\nexport class IEditorTool {}\n", isGlobal("EditorTool")},
 		{"a class beside a type whose new name is the platform's", runPrefixRule,
 			"export type Binary = 1;\nexport class IBinary {}\n", `, and this file already has a "Binary".`},
 		{"an interface whose suffix the platform's name has", runPrefixRule,
@@ -536,7 +553,8 @@ func TestInterfacePrefixSaysWhatTheFileAllows(test *testing.T) {
 				`"ApiResponse": `},
 		{"the initialism rule on a name whose words split at a guess", runInitialismRule,
 			"export interface IOrderABCart { id: string }\n", "No spelling is suggested"},
-		{"the initialism rule", runInitialismRule, "export interface IAPIResponse { status: number }\n", `Use "ApiResponse"`},
+		{"the initialism rule", runInitialismRule,
+			"export interface IAPIResponse { status: number }\n", `Use "ApiResponse"`},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()

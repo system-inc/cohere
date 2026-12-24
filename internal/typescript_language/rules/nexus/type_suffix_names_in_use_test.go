@@ -40,17 +40,16 @@ const platformLibrary = `, "DOM"`
 func TestTheTypeSuffixRuleSuggestsNoNameInUse(test *testing.T) {
 	test.Parallel()
 
-	const (
-		classGlobal = `should not end in "Implementation", and "%" is already the name of a global, which a class of ` +
-			`that name would hide. Give it a name that says which "%" it is.`
-		classTaken = `should not end in "Implementation", and this file already has a "%". Give it a name that says ` +
-			`how the two differ.`
-		classFree   = `Rename it to "%": its interface carries`
-		typeEndings = `should end in "Type", "Properties", "Interface", or "Options"`
-		othersInUse = `, or give it another of those endings where that says better what it is. Already in use, ` +
-			`so not one to take: `
-		orderFunction = "export function Order() { return 1; }\n"
-	)
+	const classGlobal = `should not end in "Implementation", and "%" is already the name of a global, which a class ` +
+		`of that name would hide. Give it a name that says which "%" it is.`
+	const classTaken = `should not end in "Implementation", and this file already has a "%". Give it a name that ` +
+		`says how the two differ.`
+	const classFree = `Rename it to "%": its interface carries`
+	const typeEndings = `should end in "Type", "Properties", "Interface", or "Options"`
+	const othersInUse = `, or give it another of those endings where that says better what it is. Already in use, ` +
+		`so not one to take: `
+	const orderFunction = "export function Order() { return 1; }\n"
+
 	named := func(text string, name string) string { return strings.ReplaceAll(text, "%", name) }
 	for _, testCase := range []struct {
 		name   string
@@ -66,7 +65,8 @@ func TestTheTypeSuffixRuleSuggestsNoNameInUse(test *testing.T) {
 			"noImplementationSuffixGlobal", named(classGlobal, "Map")},
 		{"a class with the interface prefix on too", "export class IMapImplementation {}\n",
 			"noImplementationSuffixGlobal", named(classGlobal, "Map")},
-		{"a class named as an installed package's global", "import 'editor';\nexport class EditorToolImplementation {}\n",
+		{"a class named as an installed package's global",
+			"import 'editor';\nexport class EditorToolImplementation {}\n",
 			"noImplementationSuffixGlobal", named(classGlobal, "EditorTool")},
 		{"a class whose plain name nothing has", "export class OrderImplementation {}\n",
 			"noImplementationSuffix", named(classFree, "Order")},
@@ -85,24 +85,25 @@ func TestTheTypeSuffixRuleSuggestsNoNameInUse(test *testing.T) {
 			"noImplementationSuffixTaken", named(classTaken, "Map")},
 
 		{"a type alias named as the platform's", "export type Response = { status: number };\n",
-			"noTypeAliasSuffixGlobal", `Type alias "Response" ` + typeEndings + `, and "ResponseType" is already the name of ` +
-				`a global, which a type of that name would hide. Give it a name that says which "Response" it is, with one of ` +
-				`those endings.`},
+			"noTypeAliasSuffixGlobal", `Type alias "Response" ` + typeEndings + `, and "ResponseType" is already ` +
+				`the name of a global, which a type of that name would hide. Give it a name that says which ` +
+				`"Response" it is, with one of those endings.`},
 		{"another type alias named as the platform's", "export type Document = { title: string };\n",
 			"noTypeAliasSuffixGlobal", `Give it a name that says which "Document" it is`},
 		{"a type alias one of whose names is the platform's", "export type Notification = { text: string };\n",
 			"noTypeAliasSuffixOthersInUse", typeEndings + `. Rename to "NotificationType"` + othersInUse +
 				`"NotificationOptions".`},
 		{"an interface one of whose names is the platform's", "export interface Notification { text: string }\n",
-			"noInterfaceSuffixOthersInUse", `Rename to "NotificationInterface"` + othersInUse + `"NotificationOptions".`},
+			"noInterfaceSuffixOthersInUse", `Rename to "NotificationInterface"` + othersInUse +
+				`"NotificationOptions".`},
 		{"an interface named as the platform's", "export interface CanvasUser { id: string }\n",
 			"noInterfaceSuffixGlobal", `"CanvasUserInterface" is already the name of a global`},
 		{"a type alias whose names nothing has", "export type Order = { id: string };\n",
 			"noTypeAliasSuffix", `"OrderOptions" if it is an options or config bag`},
 
 		{"a type alias beside its name", "export type OrderType = 1;\nexport type Order = 2;\n",
-			"noTypeAliasSuffixTaken", typeEndings + `, and this file already has a "OrderType". Give it a name that says how ` +
-				`the two differ, with one of those endings.`},
+			"noTypeAliasSuffixTaken", typeEndings + `, and this file already has a "OrderType". Give it a name ` +
+				`that says how the two differ, with one of those endings.`},
 		{"an interface beside its name",
 			"export interface OrderInterface { id: string }\nexport interface Order extends OrderInterface { at: number }\n",
 			"noInterfaceSuffixTaken", `this file already has a "OrderInterface"`},
@@ -176,8 +177,8 @@ func TestANameInUseChangesOnlyWhatTheTypeSuffixRuleSays(test *testing.T) {
 		"export interface Notice { text: string }\nexport class EventImplementation {}\n" +
 		"export const held = class RequestImplementation {};\nexport class Order {}\nexport type OrderType = 1;\n" +
 		"export const Operator = { Add: 'Add' } as const;\nexport type ThingTypeExternal = 1;\n"
-	reported := []string{"Response", "Notification", "Notice", "EventImplementation", "RequestImplementation", "Operator",
-		"ThingTypeExternal"}
+	reported := []string{"Response", "Notification", "Notice", "EventImplementation", "RequestImplementation",
+		"Operator", "ThingTypeExternal"}
 	free := typeSuffixInUseFindings(test, subject, "")
 	if covered := textCovered(free); !slices.Equal(covered, reported) {
 		test.Fatalf("with every name free it reports %v, want %v", covered, reported)
@@ -287,7 +288,8 @@ func TestANameInUseIsReadFromTheFileAlone(test *testing.T) {
 		if len(result.Diagnostics) == 0 {
 			test.Fatalf("%s reports nothing, want the class", name)
 		}
-		if said := result.Diagnostics[len(result.Diagnostics)-1].Message.Description; !strings.Contains(said, side.says) {
+		said := result.Diagnostics[len(result.Diagnostics)-1].Message.Description
+		if !strings.Contains(said, side.says) {
 			test.Errorf("%s says %q, want %q in it", name, said, side.says)
 		}
 	}
