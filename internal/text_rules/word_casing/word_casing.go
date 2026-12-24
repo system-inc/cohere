@@ -93,6 +93,34 @@ func isListedSpellingWritten(run string) bool {
 	return false
 }
 
+// OpensWithListedWord reports whether name, which opens with a capital, opens with initialisms policy/Initialisms.json
+// lists or with a word its spellings list, in capitals or as we spell it: HTTPClient, UiState, OAuthConfig. Capitals
+// are read only where listed initialisms spell the whole run, so nothing is read in UIDValidity's `UID`, nor in
+// OStream, whose S opens Stream.
+func OpensWithListedWord(name string) bool {
+	runes := []rune(name)
+	for _, spelling := range policy.Initialisms.SpellingsLongestFirst() {
+		if holdsWordAt(runes, 0, spelling.Written) || holdsWordAt(runes, 0, spelling.Spelled) {
+			return true
+		}
+	}
+	end := 0
+	for end < len(runes) && unicode.IsUpper(runes[end]) {
+		end++
+	}
+	if end == 1 {
+		for end < len(runes) && unicode.IsLower(runes[end]) {
+			end++
+		}
+		return policy.Initialisms.Has(strings.ToUpper(string(runes[:end])))
+	}
+	if end > 0 && end < len(runes) && unicode.IsLower(runes[end]) && !isPluralEnding(runes, 0, end) &&
+		!opensVersion(runes, 0, end) {
+		end--
+	}
+	return initialismsOf(runes[:end]) != nil
+}
+
 // wordCase is WordCased's walk, and whether every split it made is certain (SuggestedName).
 func wordCase(name string) (string, bool) {
 	// A run of one capital lowers nothing, since the walk lowers from the run's second capital on, so a name whose

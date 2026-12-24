@@ -2,12 +2,36 @@
     "rules": {
         "TypeScript": "nexus/consistency-require-type-suffix"
     },
+    "phrases": {
+        "aliasEnding": "Type alias \"{{name}}\" should end in \"Type\", \"Properties\", \"Interface\", or \"Options\"",
+        "interfaceEnding": "Interface \"{{name}}\" should end in \"Interface\", \"Properties\", or \"Options\"",
+        "implementationEnding": "Class \"{{name}}\" should not end in \"Implementation\"",
+        "otherEndings": "Rename to \"{{suggestedName}}\", or give it another of those endings where that says better what it is. Already in use, so not one to take: {{namesInUse}}."
+    },
     "messages": {
         "noTypeAliasSuffix": {
-            "text": "Type alias \"{{name}}\" should end in \"Type\", \"Properties\", \"Interface\", or \"Options\". Rename to \"{{name}}Type\", \"{{name}}Properties\" if it shapes React component props, \"{{name}}Options\" if it is an options or config bag, or convert it to an interface and use \"{{name}}Interface\"."
+            "text": "<<aliasEnding>>. Rename to \"{{plainName}}Type\", \"{{plainName}}Properties\" if it shapes React component props, \"{{plainName}}Options\" if it is an options or config bag, or convert it to an interface and use \"{{plainName}}Interface\"."
+        },
+        "noTypeAliasSuffixGlobal": {
+            "text": "<<aliasEnding>>, and \"{{suggestedName}}\" is already the name of a global, which a type of that name would hide. Give it a name that says which \"{{plainName}}\" it is, with one of those endings."
+        },
+        "noTypeAliasSuffixTaken": {
+            "text": "<<aliasEnding>>, and this file already has a \"{{suggestedName}}\". Give it a name that says how the two differ, with one of those endings."
+        },
+        "noTypeAliasSuffixOthersInUse": {
+            "text": "<<aliasEnding>>. <<otherEndings>>"
         },
         "noInterfaceSuffix": {
-            "text": "Interface \"{{name}}\" should end in \"Interface\", \"Properties\", or \"Options\". Rename to \"{{name}}Interface\", \"{{name}}Properties\" if it shapes React component props, or \"{{name}}Options\" if it is an options or config bag."
+            "text": "<<interfaceEnding>>. Rename to \"{{plainName}}Interface\", \"{{plainName}}Properties\" if it shapes React component props, or \"{{plainName}}Options\" if it is an options or config bag."
+        },
+        "noInterfaceSuffixGlobal": {
+            "text": "<<interfaceEnding>>, and \"{{suggestedName}}\" is already the name of a global, which a type of that name would hide. Give it a name that says which \"{{plainName}}\" it is, with one of those endings."
+        },
+        "noInterfaceSuffixTaken": {
+            "text": "<<interfaceEnding>>, and this file already has a \"{{suggestedName}}\". Give it a name that says how the two differ, with one of those endings."
+        },
+        "noInterfaceSuffixOthersInUse": {
+            "text": "<<interfaceEnding>>. <<otherEndings>>"
         },
         "noConstEnumSuffix": {
             "text": "Const enum-shaped object \"{{name}}\" should end in \"Kind\", as \"ExternalKind\" when its keys and values are another system's spellings. Rename to \"{{suggestedName}}\" with a paired \"{{suggestedName}}Type\" alias, so the runtime value and the type that indexes it are visibly one thing."
@@ -16,7 +40,13 @@
             "text": "\"{{name}}\" puts External after its role word \"{{roleWord}}\". External goes right before the role word it describes, as ShopifyAddressExternalType, SearchResponseExternalSchema and HttpMethodExternalKind read, so spell it \"{{suggestedName}}\"."
         },
         "noImplementationSuffix": {
-            "text": "Class \"{{name}}\" should not end in \"Implementation\". Rename it to \"{{plainName}}\": its interface carries the \"Interface\" suffix, \"{{plainName}}Interface\", so that the class implementing it can take the plain name."
+            "text": "<<implementationEnding>>. Rename it to \"{{plainName}}\": its interface carries the \"Interface\" suffix, \"{{plainName}}Interface\", so that the class implementing it can take the plain name."
+        },
+        "noImplementationSuffixGlobal": {
+            "text": "<<implementationEnding>>, and \"{{plainName}}\" is already the name of a global, which a class of that name would hide. Give it a name that says which \"{{plainName}}\" it is."
+        },
+        "noImplementationSuffixTaken": {
+            "text": "<<implementationEnding>>, and this file already has a \"{{plainName}}\". Give it a name that says how the two differ."
         }
     }
 }

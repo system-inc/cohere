@@ -14,6 +14,8 @@ import (
 // OrderProperties is a React props interface, OperatorKind is an enum-shaped const. The reader
 // learns what a name is without scrolling to where it was declared, which is the whole return on
 // spending four characters.
+//
+// The first of each list is the suffix a declaration of the form takes unless another says better what it is.
 var (
 	typeAliasSuffixes = []string{"Type", "Properties", "Interface", "Options"}
 	interfaceSuffixes = []string{"Interface", "Properties", "Options"}
@@ -42,14 +44,6 @@ const implementationSuffix = "Implementation"
 // The rule's messages, one handle per id, whose wording lives in
 // `policy/messages/typescript/consistency-require-type-suffix.json`.
 var (
-	consistencyRequireTypeSuffixNoTypeAliasSuffixText = policy.MessageOf(
-		"nexus/consistency-require-type-suffix",
-		"noTypeAliasSuffix",
-	)
-	consistencyRequireTypeSuffixNoInterfaceSuffixText = policy.MessageOf(
-		"nexus/consistency-require-type-suffix",
-		"noInterfaceSuffix",
-	)
 	consistencyRequireTypeSuffixNoConstEnumSuffixText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",
 		"noConstEnumSuffix",
@@ -58,41 +52,116 @@ var (
 		"nexus/consistency-require-type-suffix",
 		"noImplementationSuffix",
 	)
+	// consistencyRequireTypeSuffixNoImplementationSuffixGlobalText is for a class whose plain name is a global's.
+	consistencyRequireTypeSuffixNoImplementationSuffixGlobalText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"noImplementationSuffixGlobal",
+	)
+	// consistencyRequireTypeSuffixNoImplementationSuffixTakenText is for a class whose plain name the file already has.
+	consistencyRequireTypeSuffixNoImplementationSuffixTakenText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"noImplementationSuffixTaken",
+	)
 	consistencyRequireTypeSuffixExternalAfterRoleWordText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",
 		"externalAfterRoleWord",
 	)
 )
 
-func messageNoTypeAliasSuffix(name string) rule.Message {
-	return rule.Message{
-		Id:          "noTypeAliasSuffix",
-		Description: consistencyRequireTypeSuffixNoTypeAliasSuffixText.Render(map[string]string{"name": name}),
-	}
+// typeSuffixTexts are the messages for a type alias or an interface with no suffix of its form.
+type typeSuffixTexts struct {
+	// suffixes are the form's, the one to ask for first.
+	suffixes []string
+	// everyNameFree suggests the name with each suffix.
+	everyNameFree policy.MessageHandle
+	// firstNameGlobal is for when the name with the first suffix is a global's.
+	firstNameGlobal policy.MessageHandle
+	// firstNameTaken is for when the file already has the name with the first suffix.
+	firstNameTaken policy.MessageHandle
+	// otherNamesInUse suggests the name with the first suffix, and says which names with another are in use.
+	otherNamesInUse policy.MessageHandle
 }
 
-func messageNoInterfaceSuffix(name string) rule.Message {
-	return rule.Message{
-		Id:          "noInterfaceSuffix",
-		Description: consistencyRequireTypeSuffixNoInterfaceSuffixText.Render(map[string]string{"name": name}),
+var (
+	typeAliasSuffixTexts = typeSuffixTexts{
+		suffixes:        typeAliasSuffixes,
+		everyNameFree:   policy.MessageOf("nexus/consistency-require-type-suffix", "noTypeAliasSuffix"),
+		firstNameGlobal: policy.MessageOf("nexus/consistency-require-type-suffix", "noTypeAliasSuffixGlobal"),
+		firstNameTaken:  policy.MessageOf("nexus/consistency-require-type-suffix", "noTypeAliasSuffixTaken"),
+		otherNamesInUse: policy.MessageOf("nexus/consistency-require-type-suffix", "noTypeAliasSuffixOthersInUse"),
 	}
+	interfaceSuffixTexts = typeSuffixTexts{
+		suffixes:        interfaceSuffixes,
+		everyNameFree:   policy.MessageOf("nexus/consistency-require-type-suffix", "noInterfaceSuffix"),
+		firstNameGlobal: policy.MessageOf("nexus/consistency-require-type-suffix", "noInterfaceSuffixGlobal"),
+		firstNameTaken:  policy.MessageOf("nexus/consistency-require-type-suffix", "noInterfaceSuffixTaken"),
+		otherNamesInUse: policy.MessageOf("nexus/consistency-require-type-suffix", "noInterfaceSuffixOthersInUse"),
+	}
+)
+
+// messageNoTypeSuffix is the finding for node, a type alias or an interface whose name has no suffix of its form. It
+// suggests no name that is in use already.
+func messageNoTypeSuffix(ruleContext rule.Context, node *ast.Node, texts typeSuffixTexts) rule.Message {
+	name := node.Name().Text()
+	plainName := nameToSuffix(node, name)
+	suggestedName := plainName + texts.suffixes[0]
+	var text policy.MessageHandle
+	values := map[string]string{"name": name}
+	use, _ := useOfName(ruleContext, ruleContext.Program, node, suggestedName)
+	switch use {
+	case nameInFile:
+		text = texts.firstNameTaken
+		values["suggestedName"] = suggestedName
+	case nameOfGlobal:
+		text = texts.firstNameGlobal
+		values["suggestedName"], values["plainName"] = suggestedName, plainName
+	case nameFree, nameGivenUp:
+		var namesInUse []string
+		for _, suffix := range texts.suffixes[1:] {
+			otherName := plainName + suffix
+			otherUse, _ := useOfName(ruleContext, ruleContext.Program, node, otherName)
+			if otherUse == nameInFile || otherUse == nameOfGlobal {
+				namesInUse = append(namesInUse, `"`+otherName+`"`)
+			}
+		}
+		if len(namesInUse) == 0 {
+			text = texts.everyNameFree
+			values["plainName"] = plainName
+			break
+		}
+		text = texts.otherNamesInUse
+		values["suggestedName"], values["namesInUse"] = suggestedName, strings.Join(namesInUse, ", ")
+	}
+	return rule.Message{Id: text.Id, Description: text.Render(values)}
 }
 
-func messageNoConstEnumSuffix(name string) rule.Message {
+func messageNoConstEnumSuffix(name string, plainName string) rule.Message {
 	return rule.Message{
 		Id: "noConstEnumSuffix",
 		Description: consistencyRequireTypeSuffixNoConstEnumSuffixText.Render(
-			map[string]string{"name": name, "suggestedName": name + kindSuffix},
+			map[string]string{"name": name, "suggestedName": plainName + kindSuffix},
 		),
 	}
 }
 
-func messageNoImplementationSuffix(name string, plainName string) rule.Message {
+// messageNoImplementationSuffix is the finding for node, a class whose name ends in implementationSuffix: the plain
+// name to take, or that the file or a global has it already.
+func messageNoImplementationSuffix(ruleContext rule.Context, node *ast.Node) rule.Message {
+	name := node.Name().Text()
+	plainName := nameToSuffix(node, strings.TrimSuffix(name, implementationSuffix))
+	text := consistencyRequireTypeSuffixNoImplementationSuffixText
+	use, _ := useOfName(ruleContext, ruleContext.Program, node, plainName)
+	switch use {
+	case nameInFile:
+		text = consistencyRequireTypeSuffixNoImplementationSuffixTakenText
+	case nameOfGlobal:
+		text = consistencyRequireTypeSuffixNoImplementationSuffixGlobalText
+	case nameFree, nameGivenUp:
+		// The type that gives the name up has this rule's own finding, with the name it is to take.
+	}
 	return rule.Message{
-		Id: "noImplementationSuffix",
-		Description: consistencyRequireTypeSuffixNoImplementationSuffixText.Render(
-			map[string]string{"name": name, "plainName": plainName},
-		),
+		Id:          text.Id,
+		Description: text.Render(map[string]string{"name": name, "plainName": plainName}),
 	}
 }
 
@@ -100,7 +169,11 @@ func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message
 	return rule.Message{
 		Id: "externalAfterRoleWord",
 		Description: consistencyRequireTypeSuffixExternalAfterRoleWordText.Render(
-			map[string]string{"name": name, "roleWord": order.roleWord, "suggestedName": order.suggestedName},
+			map[string]string{
+				"name":          name,
+				"roleWord":      order.roleWord,
+				"suggestedName": order.suggestedName,
+			},
 		),
 	}
 }
@@ -135,6 +208,16 @@ func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message
 // ExternalType is an External type whose thing ends in a role word: `BaseRpcCallKindExternalType = 'request'` is
 // the wire's spelling of a call's kind, and `NetworkInterfaceExternalType` the External type of a network interface.
 //
+// Every name it suggests has the `I` that only says interface taken off (withoutInterfacePrefix), since
+// nexus/consistency-no-interface-prefix refuses that name: `interface IOrder` is told `OrderInterface`, and
+// `const IOperator = { Add: 'Add' } as const` is told `OperatorKind` with its `OperatorKindType`.
+//
+// No name it suggests for a type alias, an interface or a class is in use already. A type that took a global's name
+// would hide the global from the code around it, so `class MapImplementation` and `type Response` hear that `Map` and
+// `ResponseType` are globals' names, and to say which map or response it is. A name the file has is not one to take
+// either, unless what has it is a type this rule tells to give it up (useOfName). It is asked for the message alone, so
+// it changes nothing of what is reported.
+//
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
 //
@@ -168,8 +251,9 @@ func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message
 // merging with a library's declaration of its name carries the library's name too.
 var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-type-suffix",
-	// The checker and the library reads answer one question, whether a name is someone else's: an
-	// interface merging with a library's, or an export of a module the program does not implement.
+	// The checker and the library reads answer two questions, and only of a name that breaks the convention: whether
+	// it is someone else's, an interface merging with a library's or an export of a module the program does not
+	// implement, and whether the name to suggest is a global's.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
@@ -191,6 +275,7 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 				return
 			}
 			if isExternalAfterRole {
+				order.suggestedName = nameToSuffix(name.Parent, order.suggestedName)
 				ruleContext.ReportNode(name, messageExternalAfterRoleWord(name.Text(), order))
 				return
 			}
@@ -205,15 +290,9 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 				name,
 				false,
 				name.Text() == implementationSuffix || !strings.HasSuffix(name.Text(), implementationSuffix),
-				func() bool {
-					return rule.MergesWithLibrary(ruleContext, node) ||
-						rule.IsExportOfModuleImplementedElsewhere(ruleContext, node)
-				},
+				func() bool { return isNamedElsewhere(ruleContext, node) },
 				func() rule.Message {
-					return messageNoImplementationSuffix(
-						name.Text(),
-						strings.TrimSuffix(name.Text(), implementationSuffix),
-					)
+					return messageNoImplementationSuffix(ruleContext, node)
 				},
 			)
 		}
@@ -229,8 +308,10 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 					name,
 					isKindAlias(node.Type()),
 					hasAnySuffix(name.Text(), typeAliasSuffixes),
-					func() bool { return rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) },
-					func() rule.Message { return messageNoTypeAliasSuffix(name.Text()) },
+					func() bool { return isNamedElsewhere(ruleContext, node) },
+					func() rule.Message {
+						return messageNoTypeSuffix(ruleContext, node, typeAliasSuffixTexts)
+					},
 				)
 			},
 
@@ -243,12 +324,10 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 					name,
 					false,
 					hasAnySuffix(name.Text(), interfaceSuffixes),
-					func() bool {
-						return rule.MergesWithLibrary(ruleContext, node) ||
-							rule.RestatesBundledLibraryInterface(node) ||
-							rule.IsExportOfModuleImplementedElsewhere(ruleContext, node)
+					func() bool { return isNamedElsewhere(ruleContext, node) },
+					func() rule.Message {
+						return messageNoTypeSuffix(ruleContext, node, interfaceSuffixTexts)
 					},
-					func() rule.Message { return messageNoInterfaceSuffix(name.Text()) },
 				)
 			},
 
@@ -268,11 +347,62 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 					false,
 					!isConstEnumShape(declaration.Initializer) || strings.HasSuffix(name.Text(), kindSuffix),
 					func() bool { return false },
-					func() rule.Message { return messageNoConstEnumSuffix(name.Text()) },
+					func() rule.Message {
+						return messageNoConstEnumSuffix(name.Text(), nameToSuffix(node, name.Text()))
+					},
 				)
 			},
 		}
 	},
+}
+
+// isNamedElsewhere is whether declaration, an interface, type alias, class or enum, has a name someone else gave: it
+// merges with a library's declaration, restates one of TypeScript's own lib interfaces, or is an export of a module the
+// program does not implement.
+func isNamedElsewhere(ruleContext rule.Context, declaration *ast.Node) bool {
+	return isNamedByAnotherModule(ruleContext, declaration) ||
+		declaration.Kind == ast.KindInterfaceDeclaration && rule.RestatesBundledLibraryInterface(declaration)
+}
+
+// isNamedByAnotherModule is whether declaration merges with a library's, or is an export of a module the program does
+// not implement. A type alias merges with nothing.
+func isNamedByAnotherModule(ruleContext rule.Context, declaration *ast.Node) bool {
+	return declaration.Kind != ast.KindTypeAliasDeclaration && rule.MergesWithLibrary(ruleContext, declaration) ||
+		rule.IsExportOfModuleImplementedElsewhere(ruleContext, declaration)
+}
+
+// nameToSuffix is the name of declaration a suggestion builds on: name with the interface prefix off
+// (withoutInterfacePrefix), or name itself when it has none.
+func nameToSuffix(declaration *ast.Node, name string) string {
+	if plainName, hasPrefix := withoutInterfacePrefix(declaration, name); hasPrefix {
+		return plainName.text
+	}
+	return name
+}
+
+// nameWithTypeSuffix is the name this rule would ask of declaration, an interface, type alias, class or enum, were it
+// named name: name itself when it follows the convention, and otherwise the first name the rule's message gives. It is
+// for nexus/consistency-no-interface-prefix, so the name that rule asks for is one this rule accepts.
+func nameWithTypeSuffix(declaration *ast.Node, name string) string {
+	if declaration.Kind == ast.KindEnumDeclaration {
+		return name
+	}
+	isAlias := declaration.Kind == ast.KindTypeAliasDeclaration
+	if order, isExternalAfterRole := externalAfterRoleWord(
+		name,
+		isAlias && isKindAlias(declaration.Type()),
+	); isExternalAfterRole {
+		return order.suggestedName
+	}
+	switch {
+	case isAlias && !hasAnySuffix(name, typeAliasSuffixes):
+		return name + "Type"
+	case declaration.Kind == ast.KindInterfaceDeclaration && !hasAnySuffix(name, interfaceSuffixes):
+		return name + "Interface"
+	case ast.IsClassLike(declaration) && name != implementationSuffix:
+		return strings.TrimSuffix(name, implementationSuffix)
+	}
+	return name
 }
 
 // externalOrder is what a name that puts External after its role word is told: the role word, and the name with

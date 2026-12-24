@@ -15,14 +15,22 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/Thing.ts",
-        "source": "export const External = 1;\n"
+        "file": "/repository/source/Order.ts",
+        "source": "export class Order {}\n"
     },
     "assertedMessageIds": [
         "externalAfterRoleWord",
         "noConstEnumSuffix",
         "noImplementationSuffix",
+        "noImplementationSuffixGlobal",
+        "noImplementationSuffixTaken",
         "noInterfaceSuffix",
-        "noTypeAliasSuffix"
+        "noInterfaceSuffixGlobal",
+        "noInterfaceSuffixOthersInUse",
+        "noInterfaceSuffixTaken",
+        "noTypeAliasSuffix",
+        "noTypeAliasSuffixGlobal",
+        "noTypeAliasSuffixOthersInUse",
+        "noTypeAliasSuffixTaken"
     ]
 }

@@ -60,7 +60,20 @@ struct BrandVocabularyTests {
         }
     }
 
-    @Test func theCompiledInBrandsHoldIMessage() throws {
-        #expect(try BrandVocabulary.compiledIn().leadingBrand(of: "iMessageThread") == "iMessage")
+    @Test(
+        arguments: [
+            ("iMessageThread", "iMessage"),
+            ("iPhoneModelType", "iPhone"),
+            ("iPadLayoutInterface", "iPad"),
+            ("iCloudAccountInterface", "iCloud"),
+            ("iTunesReceiptType", "iTunes"),
+            ("iCalEventInterface", "iCal"),
+            ("iMacModelType", "iMac"),
+            ("iPodTrackInterface", "iPod"),
+            ("iRobotVacuumInterface", "iRobot"),
+        ]
+    )
+    func theCompiledInBrandsHoldEachBrandWeWrite(name: String, brand: String) throws {
+        #expect(try BrandVocabulary.compiledIn().leadingBrand(of: name) == brand)
     }
 }
