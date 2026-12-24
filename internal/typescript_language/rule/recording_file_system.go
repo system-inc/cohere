@@ -10,21 +10,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 )
 
-// FileRead is one path a reader asked the file system about, and whether it was there.
-//
-// Absence is recorded as carefully as presence: a design system that looked for an entry point and did
-// not find it depends on that file staying absent, since creating it changes the design system.
-//
-// A present path keeps the size and modification time it had when it was first asked about, so a
-// cache hashing it afterwards can re-stat and decline to record a file that moved between the read and
-// the hash, the race the run cache closes the same way for its own inputs.
-type FileRead struct {
-	Path                string
-	Present             bool
-	Size                int64
-	ModifiedNanoseconds int64
-}
-
 // RecordingFileSystem is a file system that notes every path it is asked about and refuses to write.
 //
 // It is how a reader's inputs are observed rather than listed, the discipline the run cache's input
@@ -34,17 +19,17 @@ type FileRead struct {
 type RecordingFileSystem struct {
 	underlying vfs.FS
 	mutex      sync.Mutex
-	reads      map[string]FileRead
+	reads      recordedReads
 }
 
 var _ vfs.FS = (*RecordingFileSystem)(nil)
 
 // NewRecordingFileSystem wraps underlying.
 func NewRecordingFileSystem(underlying vfs.FS) *RecordingFileSystem {
-	return &RecordingFileSystem{underlying: underlying, reads: map[string]FileRead{}}
+	return &RecordingFileSystem{underlying: underlying, reads: recordedReads{}}
 }
 
-// Reads is every path asked about, sorted. A path seen both present and absent keeps present.
+// Reads is every path asked about, sorted, each once.
 func (recording *RecordingFileSystem) Reads() []FileRead {
 	recording.mutex.Lock()
 	defer recording.mutex.Unlock()
@@ -56,20 +41,11 @@ func (recording *RecordingFileSystem) Reads() []FileRead {
 	return reads
 }
 
-func (recording *RecordingFileSystem) note(path string, present bool) {
+// note adds read's answers to those already given about its path.
+func (recording *RecordingFileSystem) note(read FileRead) {
 	recording.mutex.Lock()
 	defer recording.mutex.Unlock()
-	if earlier, seen := recording.reads[path]; seen && (earlier.Present || !present) {
-		return
-	}
-	read := FileRead{Path: path, Present: present}
-	if present {
-		if fileInformation := recording.underlying.Stat(tspath.RootedPath(path)); fileInformation != nil {
-			read.Size = fileInformation.Size()
-			read.ModifiedNanoseconds = fileInformation.ModTime().UnixNano()
-		}
-	}
-	recording.reads[path] = read
+	recording.reads.add(read)
 }
 
 func (recording *RecordingFileSystem) refuse(method string, path string) {
@@ -84,14 +60,22 @@ func (recording *RecordingFileSystem) CaseSensitivity() tspath.CaseSensitivity {
 
 func (recording *RecordingFileSystem) FileExists(path tspath.RootedFilePath) bool {
 	exists := recording.underlying.FileExists(path)
-	recording.note(path.AsString(), exists)
+	kinds := NothingThere | DirectoryThere
+	if exists {
+		kinds = FileThere
+	}
+	recording.note(FileRead{Path: path.AsString(), Kinds: kinds})
 	return exists
 }
 
 func (recording *RecordingFileSystem) ReadFile(path tspath.RootedFilePath) (string, bool) {
-	contents, ok := recording.underlying.ReadFile(path)
-	recording.note(path.AsString(), ok)
-	return contents, ok
+	contents, isRead := recording.underlying.ReadFile(path)
+	read := FileRead{Path: path.AsString(), Kinds: anythingThere, IsRead: true}
+	if isRead {
+		read.Kinds, read.Text = FileThere, HashReadText(contents)
+	}
+	recording.note(read)
+	return contents, isRead
 }
 
 func (recording *RecordingFileSystem) WriteFile(path tspath.RootedFilePath, data string) error {
@@ -120,27 +104,29 @@ func (recording *RecordingFileSystem) Chtimes(
 
 func (recording *RecordingFileSystem) DirectoryExists(path tspath.RootedDirectoryPath) bool {
 	exists := recording.underlying.DirectoryExists(path)
-	recording.note(path.AsString(), exists)
+	kinds := NothingThere | FileThere
+	if exists {
+		kinds = DirectoryThere
+	}
+	recording.note(FileRead{Path: path.AsString(), Kinds: kinds})
 	return exists
 }
 
+// GetAccessibleEntries, Stat and Realpath give answers a FileRead doesn't hold: a directory's listing, a file's size
+// and time, and where a link leads. The design system asks none of them. A path one is asked about is noted with no
+// kind, so a cache keys nothing on it rather than on less than its reader was told.
+
 func (recording *RecordingFileSystem) GetAccessibleEntries(path tspath.RootedDirectoryPath) vfs.Entries {
-	entries := recording.underlying.GetAccessibleEntries(path)
-	recording.note(
-		path.AsString(),
-		len(entries.Files) > 0 || len(entries.Directories) > 0 || recording.underlying.DirectoryExists(path),
-	)
-	return entries
+	recording.note(FileRead{Path: path.AsString()})
+	return recording.underlying.GetAccessibleEntries(path)
 }
 
 func (recording *RecordingFileSystem) Stat(path tspath.RootedPath) vfs.FileInfo {
-	fileInformation := recording.underlying.Stat(path)
-	recording.note(path.AsString(), fileInformation != nil)
-	return fileInformation
+	recording.note(FileRead{Path: path.AsString()})
+	return recording.underlying.Stat(path)
 }
 
 func (recording *RecordingFileSystem) Realpath(path tspath.RootedPath) tspath.RootedPath {
-	recording.note(path.AsString(), recording.underlying.FileExists(tspath.RootedFilePath(path)) ||
-		recording.underlying.DirectoryExists(tspath.RootedDirectoryPath(path)))
-	return tspath.RootedPath(recording.underlying.Realpath(path).AsString())
+	recording.note(FileRead{Path: path.AsString()})
+	return recording.underlying.Realpath(path)
 }

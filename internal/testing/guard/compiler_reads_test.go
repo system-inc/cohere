@@ -453,12 +453,9 @@ var unreadPackages = map[string]unreadPackage{
 	"golang.org/x/text/language":                                       {why: "the name of a language"},
 	"hash":                                                             {why: "a hash of words"},
 	"io":                                                               {why: "words written to a hash"},
-	"io/fs": {
-		why: "a file's size and time, for the design system's key",
-	},
-	"math":      {why: "numbers"},
-	"math/big":  {why: "numbers"},
-	"math/bits": {why: "numbers"},
+	"math":                                                             {why: "numbers"},
+	"math/big":                                                         {why: "numbers"},
+	"math/bits":                                                        {why: "numbers"},
 	"os": {
 		why: "the disk, which isDiskRead refuses at every call",
 	},

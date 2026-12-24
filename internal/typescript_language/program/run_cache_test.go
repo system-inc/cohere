@@ -41,7 +41,12 @@ func newRunCacheTree(test *testing.T) *runCacheTree {
 	tree.files = []string{tree.sourceA, tree.sourceB, tree.configuration}
 	// Absent inputs sit in their own directory, which no recorded file shares, so the absence check is
 	// the only thing that can notice one appearing. See the "absent now exists" case.
-	tree.absent = []string{filepath.Join(root, "unwatched", ".cohererc")}
+	// A path beneath a file is among them, since the disk says of it that its parent is no directory rather than that
+	// it isn't there.
+	tree.absent = []string{
+		filepath.Join(root, "unwatched", ".cohererc"),
+		filepath.Join(tree.sourceA, "beneath.css"),
+	}
 	if createDirectoryError := os.MkdirAll(filepath.Join(root, "unwatched"), 0o755); createDirectoryError != nil {
 		test.Fatalf("mkdir: %v", createDirectoryError)
 	}

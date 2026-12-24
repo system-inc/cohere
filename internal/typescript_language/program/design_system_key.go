@@ -2,14 +2,11 @@ package program
 
 import (
 	"crypto/sha256"
-	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -30,9 +27,9 @@ type DesignSystemKey struct {
 	Fingerprint [sha256.Size]byte
 }
 
-// DesignSystemKeyRead is one path and what was there: nothing, a directory with a listing, or a file with
-// bytes. Hash covers the listing or the bytes, and where a symbolic link led. Path is anchored (PathAnchor), so
-// the fingerprint over it is one for every spelling of the project root (#547dhjz).
+// DesignSystemKeyRead is one path and what was there: nothing, a directory, or a file, with the hash of its text as a
+// reader is given it (rule.HashReadText), zero for one that can't be read. Path is anchored (PathAnchor), so the
+// fingerprint over it is one for every spelling of the project root (#547dhjz).
 type DesignSystemKeyRead struct {
 	Path      string
 	Present   bool
@@ -40,22 +37,14 @@ type DesignSystemKeyRead struct {
 	Hash      [sha256.Size]byte
 }
 
-// designSystemKeyFromReads keys the reads a load made. It declines, returning false, when any present path
-// moved between the load reading it and this hashing it: its bytes now might not be the bytes the rules saw,
-// and a key over the wrong bytes replays a finding against a stylesheet nobody read.
+// designSystemKeyFromReads keys the reads a load made. It declines, returning false, when any path moved between the
+// load asking about it and this hashing it: when what is there now isn't what every answer said, by its kind or by the
+// text its reader was given. A key over anything else replays a finding against a stylesheet nobody read (#nc01k2q).
 func designSystemKeyFromReads(reads []rule.FileRead, anchor PathAnchor) (*DesignSystemKey, bool) {
 	hashed := make([]DesignSystemKeyRead, 0, len(reads))
 	for _, read := range reads {
-		if read.Present {
-			fileInformation, statError := os.Stat(read.Path)
-			if statError != nil ||
-				fileInformation.Size() != read.Size ||
-				fileInformation.ModTime().UnixNano() != read.ModifiedNanoseconds {
-				return nil, false
-			}
-		}
-		current, readDesignSystemPathError := readDesignSystemPath(read.Path, anchor)
-		if readDesignSystemPathError != nil || current.Present != read.Present {
+		current, kind := readDesignSystemPath(read.Path)
+		if read.Kinds&kind == 0 || read.IsRead && read.Text != current.Hash {
 			return nil, false
 		}
 		current.Path = anchor.Stable(read.Path)
@@ -93,80 +82,44 @@ func emptyDesignSystemKey() *DesignSystemKey {
 	return &DesignSystemKey{Fingerprint: designSystemFingerprint(nil)}
 }
 
-// stillHolds reports whether every path is as recorded, each read where anchor spells it. Anything unreadable
-// is a no: a key that cannot be checked is a miss, never a hit.
+// stillHolds reports whether every path is as recorded, each read where anchor spells it.
 func (key *DesignSystemKey) stillHolds(anchor PathAnchor) bool {
 	if key == nil || key.Fingerprint == ([sha256.Size]byte{}) || key.Fingerprint != designSystemFingerprint(key.Reads) {
 		return false
 	}
 	for _, recorded := range key.Reads {
-		current, readDesignSystemPathError := readDesignSystemPath(anchor.Spelled(recorded.Path), anchor)
+		current, _ := readDesignSystemPath(anchor.Spelled(recorded.Path))
 		current.Path = recorded.Path
-		if readDesignSystemPathError != nil || current != recorded {
+		if current != recorded {
 			return false
 		}
 	}
 	return true
 }
 
-// readDesignSystemPath is what is at path now. Absence is anything that is not there at all: a directory
-// where a file was looked for and missed counts as present, and so as a change, which costs a re-run rather
-// than risking a stale replay. Where a link leads is named through anchor, as every path the key holds is, so a
-// copy of the project, whose links into its own node_modules lead into the copy, keys as the original (#cqzwpnc).
-func readDesignSystemPath(path string, anchor PathAnchor) (DesignSystemKeyRead, error) {
-	read := DesignSystemKeyRead{Path: path}
-	fileInformation, statError := os.Lstat(path)
-	if errors.Is(statError, fs.ErrNotExist) {
-		return read, nil
+// readDesignSystemPath is what is at path now, and its kind, asked of the file system the design system's loader asks,
+// so what the loader can't tell from a missing file is missing here too: a link to nothing, or a path that runs through
+// a file. What the loader is never told is left out, so none of it is noticed: what a directory holds and where a link
+// leads. The loader asks about each file by its own path, and that path has a read of its own.
+func readDesignSystemPath(path string) (DesignSystemKeyRead, rule.PathKinds) {
+	disk := osvfs.FS()
+	kind := rule.PathKindOf(disk.Stat(tspath.RootedPath(path)))
+	read := DesignSystemKeyRead{
+		Path:      path,
+		Present:   kind != rule.NothingThere,
+		Directory: kind == rule.DirectoryThere,
 	}
-	if statError != nil {
-		return read, statError
-	}
-	read.Present = true
-	hash := sha256.New()
-	if fileInformation.Mode()&fs.ModeSymlink != 0 {
-		target, resolveSymlinksError := filepath.EvalSymlinks(path)
-		if resolveSymlinksError != nil {
-			return read, resolveSymlinksError
-		}
-		hash.Write([]byte("link\x00" + anchor.Stable(target) + "\x00"))
-		var statError error
-		if fileInformation, statError = os.Stat(path); statError != nil {
-			return read, statError
+	if kind == rule.FileThere {
+		if contents, isRead := disk.ReadFile(tspath.RootedFilePath(path)); isRead {
+			read.Hash = rule.HashReadText(contents)
 		}
 	}
-	if fileInformation.IsDir() {
-		read.Directory = true
-		entries, readDirectoryError := os.ReadDir(path)
-		if readDirectoryError != nil {
-			return read, readDirectoryError
-		}
-		names := make([]string, 0, len(entries))
-		for _, entry := range entries {
-			kind := "f"
-			if entry.IsDir() {
-				kind = "d"
-			}
-			names = append(names, kind+entry.Name())
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			hash.Write([]byte(name + "\x00"))
-		}
-	} else {
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return read, readError
-		}
-		hash.Write(contents)
-	}
-	copy(read.Hash[:], hash.Sum(nil))
-	return read, nil
+	return read, kind
 }
 
 func designSystemFingerprint(reads []DesignSystemKeyRead) [sha256.Size]byte {
 	hash := sha256.New()
-	hash.Write([]byte("design system key 1\x00"))
+	hash.Write([]byte("design system key 3\x00"))
 	for _, read := range reads {
 		hash.Write([]byte(read.Path + "\x00"))
 		flags := byte(0)
