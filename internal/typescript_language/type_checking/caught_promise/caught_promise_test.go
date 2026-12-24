@@ -131,6 +131,7 @@ judge(poll);`,
 func TestSomethingGetsOutOfTheRest(test *testing.T) {
 	test.Parallel()
 	runCaughtPromiseRows(test, "GetsOut", map[string]string{
+		"nothing at all":     `judge(async () => {});`,
 		"nothing catches":    `judge(async () => { await save(text); });`,
 		"a try and no catch": `judge(async () => { try { await save(text); } finally { show(''); } });`,
 
@@ -158,6 +159,7 @@ func TestSomethingGetsOutOfTheRest(test *testing.T) {
 		"a .catch that is async":            `judge(() => save(text).catch(async (error) => { await report(error); }));`,
 		"a .catch with a default":           `judge(() => save(text).catch((error, now = read()) => { show(now); }));`,
 		"a .catch of nothing":               `judge(() => save(text).catch(undefined));`,
+		"a .catch with empty brackets":      `judge(() => save(text).catch());`,
 		"a .catch of whatever":              `judge(() => save(text).catch(loose()));`,
 		"a .finally that fails":             `judge(() => save(text).catch(show).finally(() => report('')));`,
 		"a .finally and no .catch":          `judge(() => save(text).finally(() => show('')));`,
@@ -178,6 +180,7 @@ func TestSomethingGetsOutOfTheRest(test *testing.T) {
 		// As the function takes what it is given.
 		"a default that calls":        `judge(async (now = read()) => { try { await save(now); } catch { show(''); } });`,
 		"a default inside that calls": `judge(async ({ now = read() }: { now?: string }) => { try { await save(now); } catch { show(''); } });`,
+		"a default that is tagged":    "judge(async (now = String.raw`a`) => { try { await save(now); } catch { show(''); } });",
 		"a default that makes":        `judge(async (now = new URL(text)) => { try { await save(now.text); } catch { show(''); } });`,
 
 		// In and after the `try`.

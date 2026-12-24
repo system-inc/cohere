@@ -99,7 +99,7 @@ func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node) bool {
 			return only.Expression() != nil && judgment.isCaught(only.Expression())
 		}
 	}
-	return ast.IsAsyncFunction(function) && judgment.isWorkInOneTry(statements)
+	return judgment.isWorkInOneTry(statements)
 }
 
 // areParametersCalm is whether nothing runs as function takes its arguments that could fail: a default that calls
@@ -108,8 +108,7 @@ func areParametersCalm(function *ast.Node) bool {
 	return !slices.ContainsFunc(function.Parameters(), func(parameter *ast.Node) bool {
 		return findsInOwnCode(parameter, func(node *ast.Node) bool {
 			switch node.Kind {
-			case ast.KindCallExpression, ast.KindNewExpression, ast.KindTaggedTemplateExpression,
-				ast.KindAwaitExpression:
+			case ast.KindCallExpression, ast.KindNewExpression, ast.KindTaggedTemplateExpression:
 				return true
 			}
 			return false
@@ -253,12 +252,12 @@ func (judgment *promiseJudgment) isPlainFunction(value *ast.Node) bool {
 	return len(signatures) > 0
 }
 
-// findsInOwnCode is whether finds holds of code or of anything in it that runs with it: a function or a class written
-// there runs on its own, or not at all.
+// findsInOwnCode is whether finds holds of code or of anything in it that runs with it: a function written there runs
+// on its own, or not at all.
 func findsInOwnCode(code *ast.Node, finds func(node *ast.Node) bool) bool {
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
-		if ast.IsFunctionLike(node) || ast.IsClassLike(node) {
+		if ast.IsFunctionLike(node) {
 			return false
 		}
 		return finds(node) || node.ForEachChild(visit)
