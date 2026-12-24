@@ -16,14 +16,33 @@ func TestAPairIsJudgedAtEveryMeetingAndGoneIntoOnce(test *testing.T) {
 	test.Parallel()
 	const declarations = `interface Ring<N> { readonly next: Ring<N>; readonly held: N }
 interface Twice<N> { readonly one: { readonly kept: Held<N> }; readonly two: Held<N> }
-interface Held<N> { readonly held: N }`
+interface Held<N> { readonly held: N }
+interface Makers { readonly one: () => Held<number>; readonly two: () => Held<number> }
+class Made { readonly held: 1 = 1; }
+const written = (): Held<1> => ({ held: 1 });
+const built = (): Held<1> => new Made();
+const writtenTwice = { one: written, two: written };
+const builtThenWritten = { one: built, two: written };`
 	for name, row := range map[string]struct {
 		source, target string
+		newContainer   bool
 		judged         []string
 	}{
-		"a type that holds itself": {`Ring<1>`, `Ring<number>`, []string{"", ".next", ".held"}},
+		"a type that holds itself": {`Ring<1>`, `Ring<number>`, false, []string{"", ".next", ".held"}},
 		"a type met at two places": {
-			`Twice<1>`, `Twice<number>`, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+			`Twice<1>`, `Twice<number>`, false, []string{"", ".one", ".one.kept", ".one.kept.held", ".two"},
+		},
+		// The new ring's own slots are spared and the held one's aren't, so those alone are judged once more.
+		"a new value of a type that holds itself": {
+			`Ring<1>`, `Ring<number>`, true, []string{"", ".next", ".next.next", ".next.held", ".held"},
+		},
+		"a value written as one literal at two places": {
+			`typeof writtenTwice`, `Makers`, false, []string{"", ".one", ".one()", ".one().held", ".two", ".two()"},
+		},
+		// The literal's own slots are judged, since the first meeting may have been too deep to judge them.
+		"a value built and then written as a literal": {
+			`typeof builtThenWritten`, `Makers`, false,
+			[]string{"", ".one", ".one()", ".one().held", ".two", ".two()", ".two().held"},
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -31,17 +50,48 @@ interface Held<N> { readonly held: N }`
 			withTypes(test, declarations, map[string]string{"source": row.source, "target": row.target},
 				func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
 					var judged []string
-					NewWalker(typeChecker).Walk(Site{Source: named("source"), Target: named("target")},
-						func(pair Pair) (bool, bool) {
-							judged = append(judged, PathText(pair.Path))
-							return false, true
-						})
+					site := Site{Source: named("source"), Target: named("target"), NewContainer: row.newContainer}
+					NewWalker(typeChecker).Walk(site, func(pair Pair) (bool, bool) {
+						judged = append(judged, PathText(pair.Path))
+						return false, true
+					})
 					if !slices.Equal(judged, row.judged) {
 						test.Errorf("the walk judged %q, want %q", judged, row.judged)
 					}
 				})
 		})
 	}
+}
+
+// TestAWalkAfterOneAJudgePanickedInGoesInto: one walker serves every rule on a file, and a rule that panics leaves it
+// for the next. The panic here comes as the walk judges the held ring's own slots a second time, so a walker that kept
+// that state would go into nothing on its next walk, and report nothing.
+func TestAWalkAfterOneAJudgePanickedInGoesInto(test *testing.T) {
+	test.Parallel()
+	withTypes(test, `interface Ring<N> { readonly next: Ring<N>; readonly held: N }`,
+		map[string]string{"source": `Ring<1>`, "target": `Ring<number>`},
+		func(typeChecker *checker.Checker, named func(name string) *checker.Type) {
+			walker := NewWalker(typeChecker)
+			site := Site{Source: named("source"), Target: named("target"), NewContainer: true}
+			// reportsHeld walks with a judge that finds the held ring's own slot wrong, or panics at it.
+			reportsHeld := func(isPanicking bool) (found Pair, isWrong bool, hasPanicked bool) {
+				defer func() { hasPanicked = recover() != nil }()
+				found, isWrong = walker.Walk(site, func(pair Pair) (bool, bool) {
+					isSecondLook := PathText(pair.Path) == ".next.held"
+					if isPanicking && isSecondLook {
+						panic("the judge")
+					}
+					return isSecondLook, true
+				})
+				return found, isWrong, false
+			}
+			if _, _, hasPanicked := reportsHeld(true); !hasPanicked {
+				test.Fatal("the judge didn't panic, so the walk after it shows nothing")
+			}
+			if found, isWrong, _ := reportsHeld(false); !isWrong || PathText(found.Path) != ".next.held" {
+				test.Errorf("the walk after a panic reports %t at %q, want .next.held", isWrong, PathText(found.Path))
+			}
+		})
 }
 
 // TestALeftPairIsRememberedAsOneGoneInto: a walk for indexed accesses alone leaves a late pair that leads to none in

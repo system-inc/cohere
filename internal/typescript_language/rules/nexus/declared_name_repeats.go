@@ -186,6 +186,18 @@ func nonNullableArgument(program rule.Program, typeChecker *checker.Checker, typ
 	return typeArguments[0]
 }
 
+// contextualTypeApartFrom is the type an object literal's surroundings give it, with nothing taken from the literal
+// itself. The first question a rule asks about a literal goes through here.
+//
+// That question alone would resolve a call around the literal with the literal's part of its types unknown, and the
+// checker types a function's parameters only once. Asking the ordinary question first resolves that call whole, so a
+// function in it keeps the types the call really gives, whichever rule reads them later. The checker keeps the answer,
+// so a literal's later keys cost next to nothing.
+func contextualTypeApartFrom(typeChecker *checker.Checker, literal *ast.Node) *checker.Type {
+	typeChecker.GetContextualType(literal, checker.ContextFlagsNone)
+	return typeChecker.GetContextualType(literal, checker.ContextFlagsIgnoreNodeInferences)
+}
+
 // keyFollowsContextualType reports a key, member's name, whose literal's contextual type has a property of that name,
 // so the type fixes the name and the literal only fills it. The ownership judgment already leaves a key a named
 // declaration gives; this reaches a mapped type's keys too, which have none: an entity's columns in a `where`, the

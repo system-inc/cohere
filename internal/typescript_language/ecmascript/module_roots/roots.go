@@ -30,10 +30,8 @@ const (
 	// ReasonNextPagesRoute is the older `pages/` directory convention, loaded the same way.
 	ReasonNextPagesRoute Reason = "Next.js pages/ convention"
 
-	// ReasonNextInstrumentation is a framework hook Next.js calls by name at process start.
-	ReasonNextInstrumentation Reason = "Next.js framework hook"
-
-	// ReasonBuildConfiguration is a config file a build tool loads by name.
+	// ReasonBuildConfiguration is a config file a build tool loads by name, or a file Next.js starts by name from the
+	// project's root, `instrumentation.ts` or `middleware.ts`.
 	ReasonBuildConfiguration Reason = "build configuration, loaded by name"
 
 	// ReasonTest is a test file, which a runner loads by glob rather than by import.
@@ -107,15 +105,12 @@ var buildConfigFiles = map[string]bool{
 	"next-env":                true,
 }
 
-// WithinRouteDirectory reports whether a path, read from the project root, sits under a Next.js `app` directory.
+// withinRouteDirectory reports whether a path, read from the project root, sits under a Next.js `app` directory.
 //
 // It matches any `app` segment rather than only a project-root one, because this tree nests whole
 // Next.js projects under `projects/` and each has its own. A single-rooted check would have covered
 // the top-level app and reported every route in `projects/www-ahra-ai/app/` as dead.
-//
-// It is exported for nexus/correctness-require-environment-entered-first, which tells a root layout by the folders
-// between it and its app directory, each one this answers true for, so the two read an app directory one way.
-func WithinRouteDirectory(fileName string) bool {
+func withinRouteDirectory(fileName string) bool {
 	return hasPathSegment(fileName, "app") || hasPathSegment(fileName, "src")
 }
 

@@ -370,9 +370,10 @@ var Exceptions = []Exception{
 }
 
 // Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and
-// the library's own code does not hold to it yet. A library keeps no settings file, so the debt a consumer says in its
-// own Cohere.ts is said here. The set writes the rule off with Reason under `reasons`, or under `departures` where
-// cohere:typescript writes the rule, so a run over the library reads why beside the off.
+// either the library's own code does not hold to it yet or the library holds nothing it can judge. A library keeps no
+// settings file, so what a consumer says in its own Cohere.ts is said here. The set writes the rule off with Reason
+// under `reasons`, or under `departures` where cohere:typescript writes the rule, so a run over the library reads why
+// beside the off.
 type Off struct {
 	Rule string
 	// Libraries are the library sets, by `extends` name, that turn the rule off.
@@ -383,14 +384,6 @@ type Off struct {
 // librariesWithoutSettingsFile is every library set by `extends` name whose library keeps no settings file of its own,
 // for an Off every such library holds. A library that keeps one says the same debt in it (Library.OwnSettingsFile).
 var librariesWithoutSettingsFile = librarySetNamesWithoutSettingsFile(Libraries)
-
-// sharedLibrarySets are the sets of the libraries every product's projects share, Nexus, Base and Structure, by
-// `extends` name: every library set but Phi's own nexus-project.
-var sharedLibrarySets = []string{
-	"cohere:system-inc/nexus",
-	"cohere:system-inc/base-library",
-	"cohere:system-inc/structure-library",
-}
 
 // librarySetNamesWithoutSettingsFile are the sets, by `extends` name and in order, of the libraries that keep no
 // settings file of their own.
@@ -404,15 +397,48 @@ func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
 	return names
 }
 
+// nexusLibrarySets are the sets of the two libraries that draw nothing, Nexus and nexus-project, by `extends`
+// name.
+var nexusLibrarySets = []string{"cohere:system-inc/nexus", "cohere:system-inc/nexus-project"}
+
+// noStylesheetReason is why a Tailwind rule that reads the project's stylesheet is off in nexusLibrarySets.
+const noStylesheetReason = "Nexus draws nothing, and neither does nexus-project, so this rule has no " +
+	"stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
+
 // Offs are the rules the library sets turn off over the union, each with why, in order.
 var Offs = []Off{
 	{
+		Rule:      "better-tailwindcss/enforce-canonical-classes",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/enforce-consistent-class-order",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/enforce-consistent-variant-order",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/no-conflicting-classes",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/no-unknown-classes",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
 		Rule:      "nexus/consistency-require-boolean-name",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until phi's boolean waves (#pwsp8vy) take each library's state " +
-			"booleans to questions with is, has or can, its options to plain names, and its should, did and was to " +
-			"0. #pwsp8vy turns it on here once the library reads 0. Not every copy of the library keeps a settings " +
-			"file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and consumers have it on and " +
+		Reason: "Off in Nexus's and Structure's sets until the boolean waves (#pwsp8vy) take each library's state " +
+			"booleans to questions, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it " +
+			"on here once the library reads 0. Not every copy of the library keeps a settings " +
+			"file, so the debt is said here; nexus-project reads 0 and has it on, and consumers have it on and " +
 			"say their own debt in their Cohere.ts.",
 	},
 	{
@@ -432,6 +458,17 @@ var Offs = []Off{
 			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
 			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
 	},
+	{
+		Rule:      "structure/boundary-no-project-theme-value",
+		Libraries: nexusLibrarySets,
+		Reason: "The rule judges only files inside Structure, so in Nexus and in nexus-project it has " +
+			"nothing to judge (#jtg95bh).",
+	},
+	{
+		Rule:      "structure/tailwind-no-physical-direction",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
 }
 
 // On is a rule some library sets turn on at error over the union, declared here because it holds the library's own
@@ -446,15 +483,6 @@ type On struct {
 
 // Ons are the rules the library sets turn on over the union, each with why, in order.
 var Ons = []On{
-	{
-		Rule:      "nexus/boundary-no-product-name",
-		Libraries: sharedLibrarySets,
-		Reason: "Nexus, Base and Structure are shared by the projects of Phi, Connected, ahra and Loom, so none " +
-			"names a product: an example takes a neutral name and what a product owns lives in its own project " +
-			"(Kirk, #1ddjmw7; #4de1x11). It holds the libraries' own code, and no consumer set carries it, so a " +
-			"product's own project names it freely. nexus-project is Phi's own library, shared between Phi's api " +
-			"and www, so its set leaves the rule out.",
-	},
 	{
 		Rule: "nexus/correctness-no-load-time-work",
 		Libraries: []string{

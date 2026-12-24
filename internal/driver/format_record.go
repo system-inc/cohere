@@ -75,8 +75,8 @@ type formatRecord struct {
 	mutex   sync.Mutex
 	entries map[string]program.FormatEntry
 
-	// changed says an entry was added, replaced or given a signature since the record was read, so a
-	// caller that writes only what moved (see saveChanged) knows whether there is anything to write.
+	// changed says the record holds something the table doesn't: an entry added, replaced or given a signature
+	// since it was read, or nothing on record under this key when it was. save writes only then.
 	changed bool
 }
 
@@ -110,6 +110,7 @@ func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
 	case section.Entries != nil:
 		record.entries = section.Entries
 	}
+	record.changed = record.absent != ""
 	return record
 }
 
@@ -280,7 +281,11 @@ func (record *formatRecord) observe(
 	}
 }
 
-// save writes the record into the root's cache table, leaving the table's other sections as they are.
+// save writes the record into the root's cache table, leaving the table's other sections as they are, when it says
+// something the table doesn't: an entry moved since it was read, universe drops one, or nothing was on record under
+// this formatter's key. A run that learned nothing writes nothing, since the write takes the cache's lock ahead of the
+// run's answer, and on a large project it is about a megabyte (#krx0yrx).
+//
 // universe, when not nil, is every file a default-scope run could have formatted, and entries for
 // anything outside it are dropped so the record does not keep files that were deleted or are now
 // ignored. A run with a narrower scope passes nil and drops nothing.
@@ -303,8 +308,12 @@ func (record *formatRecord) save(universe []string) error {
 		}
 		entries = kept
 	}
+	isMoved := record.changed || len(entries) != len(record.entries)
 	section := &program.FormatSection{Key: record.key, Entries: entries}
 	record.mutex.Unlock()
+	if !isMoved {
+		return nil
+	}
 	return writeFormatSection(record.invocation, record.root, section)
 }
 
@@ -314,34 +323,6 @@ func saveFormatRecord(invocation *cohereInvocation, record *formatRecord, univer
 	if saveError := record.save(universe); saveError != nil {
 		sayOfThisRun(invocation, "the format record could not be written: "+firstLine(saveError.Error()))
 	}
-}
-
-// saveChanged is save for a reader that should leave the table alone when it learned nothing: it writes
-// only when an entry moved or the universe drops one. The nested drift check reads repositories it never
-// writes, so on an unchanged library it should not rewrite the library's table every run either.
-func (record *formatRecord) saveChanged(universe []string) error {
-	if record == nil || record.key == "" {
-		return nil
-	}
-	record.mutex.Lock()
-	moved := record.changed
-	if !moved && universe != nil {
-		inUniverse := make(map[string]struct{}, len(universe))
-		for _, fileName := range universe {
-			inUniverse[fileName] = struct{}{}
-		}
-		for fileName := range record.entries {
-			if _, present := inUniverse[fileName]; !present {
-				moved = true
-				break
-			}
-		}
-	}
-	record.mutex.Unlock()
-	if !moved {
-		return nil
-	}
-	return record.save(universe)
 }
 
 func formatRecordSum(contents []byte) string {

@@ -15,7 +15,7 @@
         "typeScriptRules": "internal/documentation_data/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 854,
+    "count": 853,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -8650,22 +8650,6 @@
             }
         },
         {
-            "name": "nexus/boundary-no-product-name",
-            "language": "TypeScript",
-            "namespace": "nexus",
-            "origin": "own",
-            "category": "boundary",
-            "typeAware": true,
-            "options": {
-                "elements": "one",
-                "anchorsPaths": true
-            },
-            "messageIds": ["productNameInFileName", "productNameInName"],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
             "name": "nexus/boundary-no-project-import",
             "language": "TypeScript",
             "namespace": "nexus",
@@ -10657,7 +10641,7 @@
             "origin": "own",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": ["dateHeld", "dateType", "dateValue", "toDateKept"],
+            "messageIds": ["dateHeld", "dateType", "dateValue", "nativeDateImport", "toDateKept"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
@@ -11450,7 +11434,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["nextEntry", "workerMain"],
+            "messageIds": ["workerMain"],
             "fixKind": "fix",
             "sets": [
                 {

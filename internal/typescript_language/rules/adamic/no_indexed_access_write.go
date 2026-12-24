@@ -9,14 +9,23 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-var indexedAccessWriteText = policy.MessageOf("adamic/no-indexed-access-write", "indexedAccessWrite")
+// indexedAccessWriteText is the rule's message, whose wording lives in
+// `policy/messages/typescript/no-indexed-access-write.json`, and the rest its three ways of saying whether the settings
+// of noIndexedAccessWriteGuard are why the site is reported: nothing, that it's off, or that it only warns.
+var (
+	indexedAccessWriteText    = policy.MessageOf("adamic/no-indexed-access-write", "indexedAccessWrite")
+	indexedAccessWriteOwn     = indexedAccessWriteText.Option("trust", "held")
+	indexedAccessWriteOff     = indexedAccessWriteText.Option("trust", "withdrawn")
+	indexedAccessWriteWarning = indexedAccessWriteText.Option("trust", "warned")
+)
 
-// noIndexedAccessWriteName is the rule's name for what its own value can't name: its Run, which asks whether
-// noIndexedAccessWriteBoundGuard is as severe as this rule. The registry reads the Name field as written, so it stays
-// a literal, and every guarded fixture panics if the two differ.
+// noIndexedAccessWriteName is the rule's name for what its own value can't name: its Run, which asks whether its
+// guards are as severe as this rule. The registry reads the Name field as written, so it stays a literal, and every
+// guarded fixture panics if the two differ.
 const noIndexedAccessWriteName = "adamic/no-indexed-access-write"
 
-// noIndexedAccessWriteGuard is the rule whose findings cover a site outOfTypeParameterScope passes by.
+// noIndexedAccessWriteGuard is the rule this one stays quiet beside outside generic code, since it reports most of what
+// tsc lets through there (outOfTypeParameterScope says which, and what it leaves).
 const noIndexedAccessWriteGuard = "@typescript-eslint/no-unsafe-return"
 
 // noIndexedAccessWriteBoundGuard is the rule that reports a generic function's bound where this one leaves it.
@@ -36,15 +45,15 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
-	// A site outside every type parameter's scope is passed by only while no-unsafe-return is on for every linted file
-	// (outOfTypeParameterScope), so `--verbose` names it where a file turns it off. A site where the wider type loosens
-	// a generic function's bound is left to invariant-mutable while that rule is on for the file and at least as severe
-	// as this one there, since a warning mustn't stand in for this rule's error. It's left whole, whatever this rule
-	// finds there (loosensAClosedBound), and once the bound is mended the rest is reported. Anywhere else what this
-	// rule's walk finds is reported. A comment that disables that rule on a line silences this one at the same site
-	// too: whoever wrote it said the widening there is meant. That rule reports a bound inside a class instance only
-	// where it takes the pair over from nominal-class, so this rule asks about that guard as that rule does
-	// (invariantMutableSitesOf).
+	// A site outside every type parameter's scope is passed by (outOfTypeParameterScope) only while no-unsafe-return is
+	// on for every linted file and at least as severe in this one as this rule, since a warning mustn't stand in for
+	// this rule's error. A finding there says which failed, and `--verbose` names the rule where a file turns it
+	// off. A site where the wider type loosens a generic function's bound is left to invariant-mutable while that rule
+	// is on for the file and as severe there, for the same reason. It's left whole, whatever this rule finds there
+	// (loosensAClosedBound), and once the bound is mended the rest is reported. Anywhere else what this rule's walk
+	// finds is reported. A comment that disables that rule on a line silences this one at the same site too: whoever
+	// wrote it said the widening there is meant. That rule reports a bound inside a class instance only where it takes
+	// the pair over from nominal-class, so this rule asks about that guard as that rule does (invariantMutableSitesOf).
 	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -52,8 +61,10 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		}
 		walker := flow.WalkerFor(ruleContext)
 		// Outside any type parameter's scope, the walk can meet one only as a generic signature's own (#r6vr7em),
-		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
-		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
+		// so a site there is passed by beside no-unsafe-return (outOfTypeParameterScope).
+		guardOff, guardIsOff := ruleContext.RuleOffSomewhere(noIndexedAccessWriteGuard)
+		passesOutOfScope := !guardIsOff &&
+			ruleContext.RuleAsSevereFor(noIndexedAccessWriteGuard, noIndexedAccessWriteName)
 		boundsAreReported := ruleContext.RuleAsSevereFor(noIndexedAccessWriteBoundGuard, noIndexedAccessWriteName)
 		boundSites := invariantMutableSitesOf(ruleContext, walker)
 		var sourceRoot *checker.Type
@@ -101,13 +112,21 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			if constraint != nil {
 				constraintText = type_checking.StableTypeText(ruleContext.TypeChecker, constraint)
 			}
+			values := map[string]string{
+				"slot":       type_checking.StableTypeText(ruleContext.TypeChecker, found.Target),
+				"source":     type_checking.StableTypeText(ruleContext.TypeChecker, found.Source),
+				"constraint": constraintText,
+			}
+			trust := indexedAccessWriteOwn
+			if !passesOutOfScope && outOfTypeParameterScope(ruleContext.TypeChecker, site.Node) {
+				values["guard"], trust = noIndexedAccessWriteGuard, indexedAccessWriteWarning
+				if guardIsOff {
+					values["where"], trust = guardOff.Where(), indexedAccessWriteOff
+				}
+			}
 			ruleContext.ReportNode(site.Node, rule.Message{
-				Id: "indexedAccessWrite",
-				Description: indexedAccessWriteText.Render(map[string]string{
-					"slot":       type_checking.StableTypeText(ruleContext.TypeChecker, found.Target),
-					"source":     type_checking.StableTypeText(ruleContext.TypeChecker, found.Source),
-					"constraint": constraintText,
-				}),
+				Id:          "indexedAccessWrite",
+				Description: indexedAccessWriteText.Render(values, trust),
 			})
 		})
 	},
@@ -129,8 +148,14 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  * Such a site's types hold no free type parameter, so the only indexed access into one the walk can meet is a generic
  * signature's own, `get<T>(o: T, k: keyof T): T[keyof T]` met through an interface (#r6vr7em, ruled by Adamic and
  * system_cohere_lint). tsc admits only three sources there: `T[keyof T]` itself, which the walk passes too; `never`,
- * which writes nothing; and `any`, which @typescript-eslint/no-unsafe-return reports. So the site is passed by only
- * while that rule is on for every linted file (RuleOnEverywhere), and walked as before anywhere else.
+ * which writes nothing; and `any`. @typescript-eslint/no-unsafe-return reports an `any` or an `any[]` a function's own
+ * body returns, unless its return type is written `any`, so the site is passed by only while that rule is on for every
+ * linted file (RuleOffSomewhere) and as severe in this one as this rule (RuleAsSevereFor), and walked anywhere else.
+ *
+ * An `any` that arrives another way it doesn't report: a function given by name (`JSON.parse`, `Reflect.get`), a
+ * generator's `yield`, a `Promise<any>` returned as it is, or an `any` inside what is returned. Some of those get
+ * another rule's finding, and the rest pass by here with nobody's (#c9dp0bk). Where the site is walked, each is
+ * reported.
  *
  * Measured on ahra, the walk judged 788,324 pairs at 248,134 sites to find 4 such slots, nearly all of its cost
  * relating two instantiations of a generic class method by method. Passed by, the rule's CPU there about halved.

@@ -266,7 +266,6 @@ var Rows = slices.Concat(
 	inPackage(rulesPath+"nexus", []rule.Stub{
 		{Name: "nexus/boundary-no-internal-import"},
 		{Name: "nexus/boundary-no-nexus-outside-import"},
-		{Name: "nexus/boundary-no-product-name", Arity: rule.OptionArityAt},
 		{Name: "nexus/boundary-no-project-import", Arity: rule.OptionArityOne},
 		{Name: "nexus/boundary-no-worker-translations-import", Arity: rule.OptionArityAt},
 		{Name: "nexus/concurrency-no-check-then-write"},

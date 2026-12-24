@@ -525,8 +525,8 @@ func definitions(ruleNames []string) (map[string]*schemaNode, error) {
 		},
 		"rules": {
 			Type: "object",
-			Description: "Every rule cohere implements is listed for completion. A name it does not implement " +
-				"is accepted and counted as a decision about that rule, so it is not an error here either.",
+			Description: "Every rule cohere implements is listed for completion. A name that reaches none of them is " +
+				"no error here: the load refuses it, or reports it where cohere has retired the rule.",
 			Properties:           ruleProperties,
 			AdditionalProperties: &additionalProperties{schema: &schemaNode{Reference: "#/$defs/ruleSetting"}},
 		},

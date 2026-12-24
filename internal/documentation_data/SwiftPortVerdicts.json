@@ -96,12 +96,6 @@
         "reason": "A SwiftPM target can import only the targets it declares and the package graph refuses cycles, so an upward import fails the build."
     },
     {
-        "typeScriptRule": "nexus/boundary-no-product-name",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "It holds the shared libraries, Nexus, Base and Structure, which are TypeScript and judged by the library sets alone; no Swift library carries a library set, so a Swift twin waits for one."
-    },
-    {
         "typeScriptRule": "nexus/boundary-no-project-import",
         "verdict": "Compiler",
         "swiftRule": null,
@@ -573,7 +567,7 @@
         "typeScriptRule": "nexus/correctness-require-environment-entered-first",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "The entries it judges are the files Next.js and workerd start on their own, which import nexus's Enter modules, and a Swift program has neither: its one entry is its main, which calls what it needs."
+        "reason": "The files it judges are the mains workerd starts on its own, which import nexus's Enter module, and a Swift program has none: its one entry is its main, which calls what it needs."
     },
     {
         "typeScriptRule": "nexus/correctness-require-environment-variable",

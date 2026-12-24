@@ -242,7 +242,8 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //   - An override's `rulesFrom` narrows its files' lint to the rules the named sets configure, each set
 //     loaded on its own, and its own `rules` apply after (narrowingOf, Configuration.resolveMatch).
 //   - Under LoadFor, a rule key in any file of the chain, at top level or in an override, that reaches no
-//     registered rule is refused, so a ruling cannot load and apply to nothing (refuseKeysReachingNoRule).
+//     registered rule is refused, so a ruling cannot load and apply to nothing (refuseKeysReachingNoRule). One that
+//     names a rule cohere has retired is read as if it weren't there, and the run reports it (RetiredRule).
 //
 // Load matches inherited rulings by exact key. LoadFor, which the command uses, also knows which rules
 // are registered, and that is what lets it tell a respelling from a twin; see sameRuling.
@@ -342,7 +343,10 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 	// Which layer last wrote each top-level rule, so a rule two unrelated sets both configure is caught.
 	writtenBy := map[string]string{}
 
-	for index, layer := range layers {
+	for index, written := range layers {
+		// A rule cohere has retired is read as if the file didn't name it, before anything asks about its keys.
+		layer, retired := withoutRetiredRules(written, reach)
+		loaded.Retired = append(loaded.Retired, retired...)
 		isBase := index < len(layers)-1
 		if isBase && layer.Present["cohere"] {
 			return nil, fmt.Errorf("lint config %s pins \"cohere\", and it is extended by %s: only the project's "+

@@ -98,10 +98,6 @@ func TestDeclaredNameOwnershipLeavesACallsTypesToTheRulesAfterIt(test *testing.T
 			"a replaced word", ownershipBeforeBooleans(ConsistencyNoReplacedWord),
 			"pipe({ hasFetched: true }, (held) => ({ ready: held.hasFetched }));", []string{"hasFetched", "ready"},
 		},
-		{
-			"a product's name", ownershipBeforeBooleans(BoundaryNoProductName),
-			"pipe({ isPhi: true }, (held) => ({ ready: held.isPhi }));", []string{"isPhi", "ready"},
-		},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()

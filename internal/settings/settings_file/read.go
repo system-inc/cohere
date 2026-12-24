@@ -7,6 +7,10 @@ import (
 	"github.com/system-inc/cohere/settings_file_reader"
 )
 
+// jsonOpening is what stands before the object in a Cohere.ts. JSON with comments is the object one would export, so it
+// is read as one, and the opening is taken off the columns of its first line.
+const jsonOpening = "export default "
+
 // Read is a settings file's settings as JSON, read by the file's extension through settings_file_reader, the public
 // reader another program checks a project's settings with, so cohere and that program read one way (#9hmtr5n). A
 // Cohere.ts is TypeScript whose default export is one object literal, read as data and never run (#znqn563); any other
@@ -27,14 +31,26 @@ func EntryPosition(path string, text string, key string, name string) (int, int,
 	if settings_file_reader.ReadsAsTypeScript(path) {
 		return typescript_literal.EntryPosition(text, key, name)
 	}
-	// JSON with comments is the object a Cohere.ts would export, so it is read as one, and what stands before it there
-	// is taken off its first line.
-	const opening = "export default "
-	line, column, isWritten := typescript_literal.EntryPosition(opening+text, key, name)
+	line, column, isWritten := typescript_literal.EntryPosition(jsonOpening+text, key, name)
 	if isWritten && line == 1 {
-		column -= len(opening)
+		column -= len(jsonOpening)
 	}
 	return line, column, isWritten
+}
+
+// RuleKeyPositions is each place text, what the settings file at path holds, names the rule name
+// (typescript_literal.RuleKeyPositions), read as EntryPosition reads it.
+func RuleKeyPositions(path string, text string, name string) []typescript_literal.Position {
+	if settings_file_reader.ReadsAsTypeScript(path) {
+		return typescript_literal.RuleKeyPositions(text, name)
+	}
+	positions := typescript_literal.RuleKeyPositions(jsonOpening+text, name)
+	for index := range positions {
+		if positions[index].Line == 1 {
+			positions[index].Column -= len(jsonOpening)
+		}
+	}
+	return positions
 }
 
 // keyPosition is the line and column a top-level key sits at in the settings file at path, when that file is a

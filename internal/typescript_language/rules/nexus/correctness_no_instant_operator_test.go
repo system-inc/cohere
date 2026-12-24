@@ -138,7 +138,7 @@ func TestCorrectnessNoInstantOperatorFindsItsHomeByModuleName(test *testing.T) {
 
 // timeClassNames are nexus's six time classes, by the names code writes.
 var timeClassNames = []string{
-	"Instant", "Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "CalendarTimeOfDay",
+	"Instant", "Duration", "CalendarDate", "CalendarMonth", "CalendarDateTime", "TimeOfDay",
 }
 
 // timeOperators are the operators the rule reports between two values of one class, each by its message.
@@ -214,14 +214,14 @@ func TestCorrectnessNoInstantOperatorLeavesTwoClassesToTypeScript(test *testing.
 	statements := []string{}
 	for operator := range timeOperators {
 		for _, pair := range [][2]string{{"instant", "duration"}, {"calendarDate", "calendarDateTime"},
-			{"calendarDate", "calendarMonth"}, {"calendarTimeOfDay", "calendarDateTime"}, {"date", "instant"}} {
+			{"calendarDate", "calendarMonth"}, {"timeOfDay", "calendarDateTime"}, {"date", "instant"}} {
 			statements = append(statements, "export const answer = "+pair[0]+" "+operator+" "+pair[1])
 		}
 	}
 	header := timeClassImports + "declare const instant: Instant;\ndeclare const duration: Duration;\n" +
 		"declare const calendarDate: CalendarDate;\ndeclare const calendarDateTime: CalendarDateTime;\n" +
 		"declare const calendarMonth: CalendarMonth;\ndeclare const date: Date;\n" +
-		"declare const calendarTimeOfDay: CalendarTimeOfDay;\n"
+		"declare const timeOfDay: TimeOfDay;\n"
 	refused := refusedStatements(test, shape, header, statements)
 	for _, statement := range statements {
 		if !refused[statement] {
@@ -261,8 +261,8 @@ func TestCorrectnessNoInstantOperatorNamesTheClassesMembers(test *testing.T) {
 				[]string{"Use `left.compare(right) === 0` from '" + durationModule + "'",
 					"whether they are as long as each other", "or `left.equals(right)` to ask whether every field"},
 				[]string{"whether they are the same."}},
-			{"CalendarTimesOfDay ordered", "CalendarTimeOfDay", "left < right", nil,
-				append([]string{"`CalendarTimeOfDay` values", "@nexus/source/time/CalendarTimeOfDay"}, order...), nil},
+			{"TimesOfDay ordered", "TimeOfDay", "left < right", nil,
+				append([]string{"`TimeOfDay` values", "@nexus/source/time/TimeOfDay"}, order...), nil},
 			{"Durations with no equals", "Duration", "left === right",
 				map[string]string{durationClassFile: withoutMember(durationClassFixture, "equals")},
 				[]string{"`left.compare(right) === 0`"}, []string{"equals"}},

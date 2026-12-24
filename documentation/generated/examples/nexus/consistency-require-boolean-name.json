@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 31,
                 "messageId": "stateQuestion",
-                "message": "Boolean \"verbose\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do. If it says what to do, it may be a command and what it acts on, as `enableSorting` is: allow, avoid, disable, distribute, enable, fill, hide, keep or show, with another word after it."
+                "message": "Boolean \"verbose\" describes state, so it reads as a question: start it with is, has or can, as `isOpen`, `hasItems` and `canEdit` do, or with allows, owns or requires, as `allowsVotes` does. If it says what to do, it may open with a verb and what it acts on, as `enableSorting` and `notifyUser` do."
             }
         ]
     },
