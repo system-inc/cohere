@@ -1,0 +1,59 @@
+<%- $module := .%>
+// Component - <%.Name%>Card
+export interface <%.Name%>CardProperties {
+    className?: string;
+    <%.Variable%>: <%.Name%>Interface;
+    labels: LabelsInterface;
+    onAdvance?: (identifier: string) => void;
+}
+export function <%.Name%>Card(properties: <%.Name%>CardProperties) {
+    const [isExpanded, setIsExpanded] = React.useState(<%if .Every 3 0%>true<%else%>false<%end%>);
+    const detailsIdentifier = React.useId();
+    const nextStatus = next<%.Name%>Status(properties.<%.Variable%>.status);
+
+    return (
+        <article className={mergeClassNames('<%.CardClassName%>', properties.className)}>
+            <header className="flex items-center justify-between gap-<%.Gap%>">
+                <h3 className="text-<%.TextSize%> font-medium">{properties.<%.Variable%>.title}</h3>
+                <span className="rounded-full px-2 text-xs">{properties.<%.Variable%>.status}</span>
+            </header>
+            <button
+                type="button"
+                className="mt-<%.Gap%> text-sm underline"
+                aria-expanded={isExpanded}
+                onClick={function() {
+                    setIsExpanded(!isExpanded);
+                }}
+            >
+                {isExpanded ? properties.labels.showLess : properties.labels.showMore}
+            </button>
+            {isExpanded && (
+                <dl id={detailsIdentifier} className="mt-<%.Gap%> grid grid-cols-2 gap-1 text-sm">
+<%- range .Numbers%>
+                    <dt>{properties.labels.<%.Name%>}</dt>
+                    <dd className="text-right">{roundNumber(properties.<%$module.Variable%>.<%.Name%>, <%$module.Places%>)}</dd>
+<%- end%>
+<%- range .Texts%>
+                    <dt>{properties.labels.<%.Name%>}</dt>
+                    <dd className="truncate">{properties.<%$module.Variable%>.<%.Name%>}</dd>
+<%- end%>
+                </dl>
+            )}
+<%- range .Flags%>
+            {properties.<%$module.Variable%>.<%.Name%> && <p className="text-xs italic">{properties.labels.<%.Name%>}</p>}
+<%- end%>
+            {nextStatus !== null && properties.onAdvance !== undefined && (
+                <button
+                    type="button"
+                    className="mt-<%.Gap%> rounded-sm border px-3 py-1"
+                    aria-describedby={detailsIdentifier}
+                    onClick={function() {
+                        properties.onAdvance?.(properties.<%.Variable%>.identifier);
+                    }}
+                >
+                    {properties.labels.advance} {nextStatus}
+                </button>
+            )}
+        </article>
+    );
+}

@@ -1,0 +1,96 @@
+// The types and functions nearly every module of the project is built on.
+
+// What every kept thing has, whatever else it holds
+export interface EntityInterface {
+    readonly identifier: string;
+    readonly title: string;
+    readonly revision: number;
+}
+
+// A piece of work that ended as it was meant to
+export interface SuccessInterface<Value> {
+    readonly outcome: 'Success';
+    readonly value: Value;
+}
+
+// A piece of work that was refused, with a reason a program reads and a message a person does
+export interface FailureInterface<Reason extends string> {
+    readonly outcome: 'Failure';
+    readonly reason: Reason;
+    readonly message: string;
+}
+
+export type OutcomeType<Value, Reason extends string> = SuccessInterface<Value> | FailureInterface<Reason>;
+
+export type SortDirectionType = 'Ascending' | 'Descending';
+
+export type ComparisonType<Item> = (left: Item, right: Item) => number;
+
+export function succeedWith<Value>(value: Value): SuccessInterface<Value> {
+    return { outcome: 'Success', value };
+}
+
+export function failWith<Reason extends string>(reason: Reason, message: string): FailureInterface<Reason> {
+    return { outcome: 'Failure', reason, message };
+}
+
+export function clampNumber(value: number, minimum: number, maximum: number): number {
+    return Math.min(Math.max(value, minimum), maximum);
+}
+
+export function roundNumber(value: number, places: number): number {
+    const scale = 10 ** places;
+    return Math.round(value * scale) / scale;
+}
+
+export function sumOf<Item>(items: readonly Item[], amountOf: (item: Item) => number): number {
+    let sum = 0;
+    for(const item of items) {
+        sum += amountOf(item);
+    }
+    return sum;
+}
+
+export function averageOf<Item>(items: readonly Item[], amountOf: (item: Item) => number): number {
+    return items.length === 0 ? 0 : sumOf(items, amountOf) / items.length;
+}
+
+export function groupItems<Item, Key extends string>(
+    items: readonly Item[],
+    keyOf: (item: Item) => Key,
+): ReadonlyMap<Key, readonly Item[]> {
+    const groups = new Map<Key, Item[]>();
+    for(const item of items) {
+        const key = keyOf(item);
+        const group = groups.get(key);
+        if(group === undefined) {
+            groups.set(key, [item]);
+        }
+        else {
+            group.push(item);
+        }
+    }
+    return groups;
+}
+
+export function compareTexts(left: string, right: string): number {
+    if(left === right) {
+        return 0;
+    }
+    return left < right ? -1 : 1;
+}
+
+export function sortItems<Item>(
+    items: readonly Item[],
+    compare: ComparisonType<Item>,
+    direction: SortDirectionType,
+): readonly Item[] {
+    const sign = direction === 'Ascending' ? 1 : -1;
+    return [...items].sort(function(left, right) {
+        return sign * compare(left, right);
+    });
+}
+
+export function describeCount(count: number, singular: string): string {
+    return count === 1 ? `1 ${singular}` : `${count} ${singular}s`;
+}

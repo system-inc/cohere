@@ -1,0 +1,99 @@
+<%- $module := .%>
+interface <%.Name%>DraftInterface {
+    readonly title: string;
+<%- range .Numbers%>
+    readonly <%.Name%>: number;
+<%- end%>
+}
+
+type <%.Name%>DraftActionType =
+    | { readonly kind: 'TitleTyped'; readonly title: string }
+<%- range .Numbers%>
+    | { readonly kind: '<%.Title%>Typed'; readonly <%.Name%>: number }
+<%- end%>
+    | { readonly kind: 'Cleared' };
+
+const empty<%.Name%>Draft: <%.Name%>DraftInterface = {
+    title: '',
+<%- range .Numbers%>
+    <%.Name%>: <%.Initial%>,
+<%- end%>
+};
+
+function reduce<%.Name%>Draft(
+    draft: <%.Name%>DraftInterface,
+    action: <%.Name%>DraftActionType,
+): <%.Name%>DraftInterface {
+    switch(action.kind) {
+        case 'TitleTyped':
+            return { ...draft, title: action.title };
+<%- range .Numbers%>
+        case '<%.Title%>Typed':
+            return { ...draft, <%.Name%>: clampNumber(action.<%.Name%>, <%.Minimum%>, <%.Maximum%>) };
+<%- end%>
+        case 'Cleared':
+            return empty<%.Name%>Draft;
+    }
+}
+
+// Component - <%.Name%>Form
+export interface <%.Name%>FormProperties {
+    className?: string;
+    labels: LabelsInterface;
+    onCreate: (<%.Variable%>: <%.Name%>Interface) => void;
+}
+export function <%.Name%>Form(properties: <%.Name%>FormProperties) {
+    const [draft, dispatchDraft] = React.useReducer(reduce<%.Name%>Draft, empty<%.Name%>Draft);
+    const [problem, setProblem] = React.useState<string | null>(null);
+    const formIdentifier = React.useId();
+
+    return (
+        <form
+            className={mergeClassNames('flex flex-col gap-<%.Gap%>', properties.className)}
+            onSubmit={function(event) {
+                event.preventDefault();
+                const validated = validate<%.Name%>({
+                    ...create<%.Name%>(`${formIdentifier}-${draft.title}`, draft.title),
+<%- range .Numbers%>
+                    <%.Name%>: draft.<%.Name%>,
+<%- end%>
+                });
+                if(validated.outcome === 'Failure') {
+                    setProblem(validated.message);
+                    return;
+                }
+                properties.onCreate(validated.value);
+                setProblem(null);
+                dispatchDraft({ kind: 'Cleared' });
+            }}
+        >
+            <label htmlFor={`${formIdentifier}-title`}>{properties.labels.title}</label>
+            <input
+                id={`${formIdentifier}-title`}
+                className="rounded-sm border px-2 py-1"
+                value={draft.title}
+                onChange={function(event) {
+                    dispatchDraft({ kind: 'TitleTyped', title: event.currentTarget.value });
+                }}
+            />
+<%- range .Numbers%>
+            <label htmlFor={`${formIdentifier}-<%.Name%>`}>{properties.labels.<%.Name%>}</label>
+            <input
+                id={`${formIdentifier}-<%.Name%>`}
+                type="number"
+                className="rounded-sm border px-2 py-1 text-right"
+                min={<%.Minimum%>}
+                max={<%.Maximum%>}
+                value={draft.<%.Name%>}
+                onChange={function(event) {
+                    dispatchDraft({ kind: '<%.Title%>Typed', <%.Name%>: Number(event.currentTarget.value) });
+                }}
+            />
+<%- end%>
+            {problem !== null && <p role="alert">{problem}</p>}
+            <button type="submit" className="self-start rounded-sm border px-3 py-1">
+                {properties.labels.create}
+            </button>
+        </form>
+    );
+}

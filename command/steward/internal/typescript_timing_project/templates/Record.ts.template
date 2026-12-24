@@ -1,0 +1,115 @@
+// Where <%.Article%> <%.Phrase%> stands
+export type <%.Name%>StatusType =<%range $position, $status := .Statuses%><%if $position%> |<%end%> '<%$status%>'<%end%>;
+
+// Why <%.Article%> <%.Phrase%> is refused: it has no title, or the field named is out of its range
+export type <%.Name%>ProblemType = 'Untitled'<%range .Numbers%> | '<%.Title%>'<%end%>;
+
+// <%.ArticleTitle%> <%.Phrase%> as the project keeps it
+export interface <%.Name%>Interface extends EntityInterface {
+    readonly status: <%.Name%>StatusType;
+<%- range .Numbers%>
+    readonly <%.Name%>: number;
+<%- end%>
+<%- range .Texts%>
+    readonly <%.Name%>: string;
+<%- end%>
+<%- range .Flags%>
+    readonly <%.Name%>: boolean;
+<%- end%>
+<%- range .Parents%>
+    readonly <%.Variable%>: <%.Name%>Interface | null;
+<%- end%>
+}
+
+export type <%.Name%>OutcomeType = OutcomeType<<%.Name%>Interface, <%.Name%>ProblemType>;
+
+// One change to <%.Article%> <%.Phrase%>
+export type <%.Name%>ChangeType =
+    | { readonly kind: 'Renamed'; readonly title: string }
+    | { readonly kind: 'Moved'; readonly status: <%.Name%>StatusType }
+<%- range .Numbers%>
+    | { readonly kind: '<%.Title%>Set'; readonly <%.Name%>: number }
+<%- end%>
+<%- range .Flags%>
+    | { readonly kind: '<%.Title%>Set'; readonly <%.Name%>: boolean }
+<%- end%>;
+
+// Every status <%.Article%> <%.Phrase%> can have, in the order it goes through them
+export const <%.Name%>Statuses: readonly <%.Name%>StatusType[] = [
+<%- range $position, $status := .Statuses%><%if $position%>, <%end%>'<%$status%>'<%end%>];
+
+export function create<%.Name%>(identifier: string, title: string): <%.Name%>Interface {
+    return {
+        identifier,
+        title,
+        revision: 1,
+        status: '<%index .Statuses 0%>',
+<%- range .Numbers%>
+        <%.Name%>: <%.Initial%>,
+<%- end%>
+<%- range .Texts%>
+        <%.Name%>: '<%.Initial%>',
+<%- end%>
+<%- range .Flags%>
+        <%.Name%>: <%.Initial%>,
+<%- end%>
+<%- range .Parents%>
+        <%.Variable%>: null,
+<%- end%>
+    };
+}
+
+export function apply<%.Name%>Change(
+    <%.Variable%>: <%.Name%>Interface,
+    change: <%.Name%>ChangeType,
+): <%.Name%>Interface {
+    const revision = <%.Variable%>.revision + 1;
+    switch(change.kind) {
+        case 'Renamed':
+            return { ...<%.Variable%>, title: change.title.trim(), revision };
+        case 'Moved':
+            return { ...<%.Variable%>, status: change.status, revision };
+<%- $module := .%>
+<%- range .Numbers%>
+        case '<%.Title%>Set':
+            return { ...<%$module.Variable%>, <%.Name%>: change.<%.Name%>, revision };
+<%- end%>
+<%- range .Flags%>
+        case '<%.Title%>Set':
+            return { ...<%$module.Variable%>, <%.Name%>: change.<%.Name%>, revision };
+<%- end%>
+    }
+}
+
+export function validate<%.Name%>(<%.Variable%>: <%.Name%>Interface): <%.Name%>OutcomeType {
+    if(<%.Variable%>.title === '') {
+        return failWith('Untitled', '<%.ArticleTitle%> <%.Phrase%> needs a title.');
+    }
+<%- range .Numbers%>
+    if(<%$module.Variable%>.<%.Name%> < <%.Minimum%> || <%$module.Variable%>.<%.Name%> > <%.Maximum%>) {
+        return failWith('<%.Title%>', 'The <%.Name%> goes from <%.Minimum%> to <%.Maximum%>.');
+    }
+<%- end%>
+    return succeedWith(<%.Variable%>);
+}
+
+// The status after this one, or null at the last
+export function next<%.Name%>Status(status: <%.Name%>StatusType): <%.Name%>StatusType | null {
+<%- if .Every 2 0%>
+    const position = <%.Name%>Statuses.indexOf(status);
+    return <%.Name%>Statuses[position + 1] ?? null;
+<%- else%>
+    switch(status) {
+<%- range .Transitions%>
+        case '<%.From%>':
+            return <%if .To%>'<%.To%>'<%else%>null<%end%>;
+<%- end%>
+    }
+<%- end%>
+}
+<%- if .Every 3 1%>
+
+export function is<%.Name%>Settled(<%.Variable%>: <%.Name%>Interface): boolean {
+    return next<%.Name%>Status(<%.Variable%>.status) === null<%range .Flags%> && !<%$module.Variable%>.<%.Name%><%end%>;
+}
+<%- end%>

@@ -1,0 +1,134 @@
+<%- $module := .%>
+// What the <%.Phrase%>s come to together
+export interface <%.Name%>SummaryInterface {
+    readonly count: number;
+    readonly measure: number;
+<%- range .Numbers%>
+    readonly <%.Name%>Average: number;
+<%- end%>
+    readonly statusCounts: ReadonlyMap<<%.Name%>StatusType, number>;
+}
+
+export type <%.Name%>SortType = 'Title'<%range .Numbers%> | '<%.Title%>'<%end%>;
+
+// One number for a whole <%.Phrase%>, what it holds included
+export function measure<%.Name%>(<%.Variable%>: <%.Name%>Interface): number {
+    let measure = 0;
+<%- range .Numbers%>
+    measure += <%$module.Variable%>.<%.Name%> * <%.Weight%>;
+<%- end%>
+<%- range .Parents%>
+    if(<%$module.Variable%>.<%.Variable%> !== null) {
+        measure += measure<%.Name%>(<%$module.Variable%>.<%.Variable%>) / 2;
+    }
+<%- end%>
+    return roundNumber(measure, <%.Places%>);
+}
+
+export function summarize<%.Name%>s(<%.Variable%>s: readonly <%.Name%>Interface[]): <%.Name%>SummaryInterface {
+    const statusCounts = new Map<<%.Name%>StatusType, number>();
+    for(const [status, group] of groupItems(<%.Variable%>s, (<%.Variable%>) => <%.Variable%>.status)) {
+        statusCounts.set(status, group.length);
+    }
+    return {
+        count: <%.Variable%>s.length,
+        measure: sumOf(<%.Variable%>s, measure<%.Name%>),
+<%- range .Numbers%>
+        <%.Name%>Average: averageOf(<%$module.Variable%>s, (<%$module.Variable%>) => <%$module.Variable%>.<%.Name%>),
+<%- end%>
+        statusCounts,
+    };
+}
+
+function comparisonOf(sort: <%.Name%>SortType): ComparisonType<<%.Name%>Interface> {
+    switch(sort) {
+        case 'Title':
+            return (left, right) => compareTexts(left.title, right.title);
+<%- range .Numbers%>
+        case '<%.Title%>':
+            return (left, right) => left.<%.Name%> - right.<%.Name%>;
+<%- end%>
+    }
+}
+
+export function sort<%.Name%>s(
+    <%.Variable%>s: readonly <%.Name%>Interface[],
+    sort: <%.Name%>SortType,
+    direction: SortDirectionType,
+): readonly <%.Name%>Interface[] {
+    return sortItems(<%.Variable%>s, comparisonOf(sort), direction);
+}
+
+export function describe<%.Name%>Summary(summary: <%.Name%>SummaryInterface): string {
+    const parts = [describeCount(summary.count, '<%.Phrase%>')];
+    for(const [status, count] of summary.statusCounts) {
+        parts.push(`${count} ${status.toLowerCase()}`);
+    }
+    return parts.join(', ');
+}
+<%- if .Every 2 0%>
+
+// The <%.Phrase%>s whose title or text holds every word of the search
+export function search<%.Name%>s(
+    <%.Variable%>s: readonly <%.Name%>Interface[],
+    search: string,
+): readonly <%.Name%>Interface[] {
+    const words = search
+        .toLowerCase()
+        .split(/\s+/u)
+        .filter((word) => word !== '');
+    return <%.Variable%>s.filter(function(<%.Variable%>) {
+        const texts = [<%.Variable%>.title<%range .Texts%>, <%$module.Variable%>.<%.Name%><%end%>];
+        const text = texts.join(' ').toLowerCase();
+        return words.every((word) => text.includes(word));
+    });
+}
+<%- end%>
+<%- if .Every 3 0%>
+
+// Splits the <%.Phrase%>s into shelves, none measuring more than the limit unless one alone does
+export function shelve<%.Name%>s(
+    <%.Variable%>s: readonly <%.Name%>Interface[],
+    limit: number,
+): readonly (readonly <%.Name%>Interface[])[] {
+    const shelves: <%.Name%>Interface[][] = [];
+    let shelf: <%.Name%>Interface[] = [];
+    let shelfMeasure = 0;
+    for(const <%.Variable%> of <%.Variable%>s) {
+        const measure = measure<%.Name%>(<%.Variable%>);
+        if(shelf.length > 0 && shelfMeasure + measure > limit) {
+            shelves.push(shelf);
+            shelf = [];
+            shelfMeasure = 0;
+        }
+        shelf.push(<%.Variable%>);
+        shelfMeasure += measure;
+    }
+    if(shelf.length > 0) {
+        shelves.push(shelf);
+    }
+    return shelves;
+}
+<%- end%>
+<%- if .Every 5 3%>
+
+export function pair<%.Name%>s<Other>(
+    <%.Variable%>s: readonly <%.Name%>Interface[],
+    others: ReadonlyMap<string, Other>,
+): readonly (readonly [<%.Name%>Interface, Other])[] {
+    return <%.Variable%>s.flatMap(function(<%.Variable%>) {
+        const other = others.get(<%.Variable%>.identifier);
+        return other === undefined ? [] : [[<%.Variable%>, other] as const];
+    });
+}
+<%- end%>
+<%- if .Planted%>
+
+// Spreads the difference between two measures over a number of steps
+export function step<%.Name%>Measure(measure: number, target: number, steps: number): number {
+    if(steps <= 0) {
+        measure = target;
+    }
+    return roundNumber(measure + (target - measure) / Math.max(steps, 1), <%.Places%>);
+}
+<%- end%>

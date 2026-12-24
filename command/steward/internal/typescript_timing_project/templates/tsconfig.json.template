@@ -1,0 +1,25 @@
+{
+    "compilerOptions": {
+        "noEmit": true,
+        "target": "es2025",
+        "lib": ["es2025", "dom", "dom.iterable"],
+        "types": [],
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "isolatedModules": true,
+        "verbatimModuleSyntax": true,
+        "esModuleInterop": true,
+        "jsx": "react-jsx",
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "allowUnreachableCode": false,
+        "skipLibCheck": true,
+        "paths": {
+            "@project/*": ["./*"]
+        }
+    },
+    "include": ["source/**/*.ts", "source/**/*.tsx"]
+}

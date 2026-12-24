@@ -1,0 +1,12 @@
+// The words the pages show, handed to each component by the page that holds it
+export interface LabelsInterface {
+    readonly advance: string;
+    readonly create: string;
+    readonly heading: string;
+    readonly showLess: string;
+    readonly showMore: string;
+    readonly title: string;
+<%- range .Fields%>
+    readonly <%.%>: string;
+<%- end%>
+}

@@ -25,33 +25,28 @@ import (
 // still vouches for its binary (baselineBinary), and has no counts to compare by.
 const performanceBaselineOnlySchema = 4
 
-// The change in a row's instructions, in percent, under which it reads level. performanceColdLevelPercent is the cold
-// rows', about three times the 0.3% that instructions spread over 48 runs of one tree on Shackler.
+// The change in a row's instructions, in percent, under which it reads level. Both come from the 50 landings of Dec 23
+// after the compiler's profile was trained, 27 on one Mac and 23 on the other. Each was another cohere, so a spread
+// here holds what those changes did as well as what the Mac did. Left out are the cold rows of a Mac short of memory,
+// which are never compared, and one warm row whose store hadn't settled (performanceStoreSettleLine).
 //
-// performanceWarmLevelPercent is the warm row's, a run of a tenth of their work. It comes from 12 timed warm runs on
-// one busy Mac, four sessions of three, of one binary over the reference, each session filling stores of its own: their
-// medians were 33.0, 33.2, 33.5 and 34.1 billion, 3.4% apart. It is a limit on what we can see, not on what we'll
-// accept: a warm run slowed by less is slower, and this can't tell it from the spread. The first landings on each Mac
-// should tighten it.
+// performanceColdLevelPercent is the cold rows'. At the reference, whose tree never changes, they lay at most 0.7%
+// apart over the day.
+//
+// performanceWarmLevelPercent is the warm row's, a run of a tenth of their work. It lay 0.8% apart on one Mac and 1.0%
+// on the other. It is a limit on what we can see, not on what we'll accept: a warm run slowed by less is slower, and
+// this can't tell it from the spread.
 const (
 	performanceColdLevelPercent = 1.0
-	performanceWarmLevelPercent = 5.0
+	performanceWarmLevelPercent = 1.5
 )
 
-// The change in a row's cycles, in percent, past which they can decide it (performanceRowJudged): the same instructions
-// taking more cycles each, as a worse use of memory does, or more of them finishing in fewer. The first landings on
-// each Mac should tighten both.
-//
-// performanceColdCyclesPercent is the cold rows'. How far their medians spread is unmeasured: all there is are four
-// single cold runs at the reference on one busy Mac, 3.8% apart.
-//
-// performanceWarmCyclesPercent is the warm row's. The four sessions on one busy Mac that set its level had medians of
-// 13.6, 14.4, 14.9 and 15.0 billion cycles, 9.8% apart and their ranges often clear of each other, so a bound of 5%
-// called one binary slower or faster than itself.
-const (
-	performanceColdCyclesPercent = 5.0
-	performanceWarmCyclesPercent = 15.0
-)
+// performanceCyclesPercent is the change in a row's cycles, in percent, past which they can decide it
+// (performanceRowJudged): the same instructions taking more cycles each, as a worse use of memory does, or more of them
+// finishing in fewer. They move with the Mac far more than instructions do: over those same landings the cold row at
+// the reference lay 6.9% apart on one Mac, and the warm row 4.8%, with their instructions level. A bound of 5% called
+// one landing faster and none was.
+const performanceCyclesPercent = 10.0
 
 // performanceDoubtPercent is the rise in user plus system time, in percent, past which a row that doesn't read slower
 // is doubted. It is above what a warm Mac does to CPU time, and not measured finely.
@@ -122,22 +117,13 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 	levels, doubted, uncompared := map[string]float64{}, map[string]float64{}, map[string]performanceUncompared{}
 	for _, row := range performanceRows {
 		now, before := row.row(current.Checks), row.row(previous.Checks)
+		// The log says why this landing timed no TypeScript, and with none in main's record either there is no change.
+		if !performanceRowTimed(now) && !performanceRowTimed(before) {
+			continue
+		}
 		name := row.mode + " " + performanceTreeNamed(row.tree, referenceTagOf(current))
-		seconds := fmt.Sprintf("%.2f s, was %.2f s", float64(now.Wall.Median)/1000, float64(before.Wall.Median)/1000)
-		problem := performanceRowUnlike(row.tree, now, before)
-		// Another reference is another tree under the rows timed there alone: the root's ends before any of them runs.
-		if row.tree == performanceReferenceTree && referenceNamed(current) != referenceNamed(previous) {
-			problem = performanceUncompared{Reason: performanceOtherReference,
-				Said: "ran at " + referenceNamed(current) + ", and main's at " + referenceNamed(previous)}
-		}
-		// First among what stops a comparison, so no other reason keeps it from being said.
-		if unjudged := performanceRowUnjudged(before, performanceLastSide); unjudged.Reason != "" {
-			problem = unjudged
-		}
-		if unjudged := performanceRowUnjudged(now, performanceThisSide); unjudged.Reason != "" {
-			problem = unjudged
-		}
-		if problem.Reason != "" {
+		seconds := performanceSecondsSaid(now, before)
+		if problem := performanceRowProblem(row.tree, now, before, current, previous); problem.Reason != "" {
 			uncompared[row.name] = problem
 			rows = append(rows, name+" "+problem.Said+", so not compared, "+seconds)
 			continue
@@ -167,6 +153,75 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 		read.Uncompared = uncompared
 	}
 	return read
+}
+
+// performanceRowProblem is why the row timed at tree, now in current and before in previous, isn't compared, empty when
+// it may be. That a row's own counts can't be judged comes first among what stops a comparison, so no other reason
+// keeps it from being said.
+func performanceRowProblem(
+	tree string,
+	now performanceRow,
+	before performanceRow,
+	current performanceFile,
+	previous performanceFile,
+) performanceUncompared {
+	if unjudged := performanceRowUnjudged(now, performanceThisSide); unjudged.Reason != "" {
+		return unjudged
+	}
+	if unjudged := performanceRowUnjudged(before, performanceLastSide); unjudged.Reason != "" {
+		return unjudged
+	}
+	// Another tree under the rows timed there alone: the root's ends before any of them runs.
+	if other := performanceOtherTree(tree, current, previous); other != "" {
+		return performanceUncompared{Reason: performanceOtherReference, Said: other}
+	}
+	return performanceRowUnlike(tree, now, before)
+}
+
+// performanceRowTimed is whether row was timed at all: the TypeScript project's rows aren't in a record from before
+// them, nor in one whose project couldn't be timed.
+func performanceRowTimed(row performanceRow) bool {
+	return row.Wall.Median > 0
+}
+
+// performanceSecondsSaid is what the note says of a row's seconds, now and in main's record, leaving out a side that
+// didn't time it.
+func performanceSecondsSaid(now performanceRow, before performanceRow) string {
+	took, was := fmt.Sprintf("%.2f s", float64(now.Wall.Median)/1000),
+		fmt.Sprintf("was %.2f s", float64(before.Wall.Median)/1000)
+	switch {
+	case !performanceRowTimed(before):
+		return took
+	case !performanceRowTimed(now):
+		return was
+	}
+	return took + ", " + was
+}
+
+// performanceOtherTree is how the tree a row ran at differs between two records, as the note says it, empty when it is
+// one tree: the reference at another commit, or the TypeScript project of another digest, or timed in other rounds.
+// The root is each landing's own and is held to its files instead (performanceRowUnlike).
+func performanceOtherTree(tree string, current performanceFile, previous performanceFile) string {
+	switch tree {
+	case performanceReferenceTree:
+		if now, before := referenceNamed(current), referenceNamed(previous); now != before {
+			return "ran at " + now + ", and main's at " + before
+		}
+	case performanceTypeScriptTree:
+		now, before := current.Checks.TypeScript, previous.Checks.TypeScript
+		if now == nil || before == nil {
+			return ""
+		}
+		if now.Tree != before.Tree {
+			return fmt.Sprintf("ran over the project %s, and main's over %s", shortCommit(now.Tree.Digest),
+				shortCommit(before.Tree.Digest))
+		}
+		if now.Rounds != before.Rounds {
+			return fmt.Sprintf("took rounds of %d/%d/%d, and main's of %d/%d/%d", now.Rounds.Cold, now.Rounds.Edit,
+				now.Rounds.TypeEdit, before.Rounds.Cold, before.Rounds.Edit, before.Rounds.TypeEdit)
+		}
+	}
+	return ""
 }
 
 // performanceBaselineUnusable is why no row of current is compared with baseline, as the note says it, empty when each
@@ -226,19 +281,27 @@ func performanceBaselineUnusable(current performanceFile, baseline performanceBa
 // says both counts (performanceCheckedMoved), but each must have found the same. The reference's tree never changes, so
 // what is found there moves only with cohere's own rules, and a landing that changes a rule is one whose speed we most
 // want to see: its rows are compared all the same, and the note says both counts. A run there that finds nothing where
-// main's found something is no such landing, but one whose rules look not to have run, so it isn't compared.
+// main's found something is no such landing, but one whose rules look not to have run, so it isn't compared. So it is
+// at the TypeScript project, whose findings are planted.
+//
+// A row there that judged another number of files than main's took other answers from its cache, so it did other work:
+// it isn't compared, and the note says both counts, since an edit that judges more is a change people feel whatever the
+// rest of the run took.
 func performanceRowUnlike(tree string, now performanceRow, before performanceRow) performanceUncompared {
 	uncounted, uncountedWhere := performanceSideLacking(now.Instructions != nil && now.Cycles != nil,
 		before.Instructions != nil && before.Cycles != nil)
 	_, isKnown := performanceRowTightest(now)
 	_, isLastKnown := performanceRowTightest(before)
 	unsaid, unsaidWhere := performanceSideLacking(isKnown, isLastKnown)
+	untimed, untimedWhere := performanceSideLacking(performanceRowTimed(now), performanceRowTimed(before))
 	switch {
+	case untimed != "":
+		return performanceUncompared{Reason: performanceNotCounted, Side: untimed, Said: "wasn't timed " + untimedWhere}
 	case now.Checked == nil || before.Checked == nil:
 		return performanceUncompared{Reason: performanceNoCheckedSaid,
 			Said: "doesn't say in both records what it checked"}
 	case performanceFilesMoved(tree, now.Checked.Files, before.Checked.Files),
-		tree != performanceReferenceTree && now.Checked.Findings != before.Checked.Findings:
+		tree == "root" && now.Checked.Findings != before.Checked.Findings:
 		return performanceUncompared{Reason: performanceOtherChecked, This: now.Checked, Last: before.Checked,
 			Said: fmt.Sprintf("checked %d files and %d findings, and main's %d and %d", now.Checked.Files,
 				now.Checked.Findings, before.Checked.Files, before.Checked.Findings)}
@@ -246,6 +309,10 @@ func performanceRowUnlike(tree string, now performanceRow, before performanceRow
 		return performanceUncompared{Reason: performanceFoundNothing, Last: before.Checked,
 			Said: fmt.Sprintf("finds nothing where main's found %d, which looks like rules that didn't run",
 				before.Checked.Findings)}
+	case now.Checked.Judged != nil && before.Checked.Judged != nil && *now.Checked.Judged != *before.Checked.Judged:
+		return performanceUncompared{Reason: performanceOtherJudged, This: now.Checked, Last: before.Checked,
+			Said: fmt.Sprintf("judged %d files afresh where main's judged %d, so its cache answered otherwise",
+				*now.Checked.Judged, *before.Checked.Judged)}
 	case uncounted != "":
 		return performanceUncompared{Reason: performanceNotCounted, Side: uncounted,
 			Said: "counted no instructions " + uncountedWhere}
@@ -260,9 +327,10 @@ func performanceRowUnlike(tree string, now performanceRow, before performanceRow
 }
 
 // performanceFilesMoved is whether a row's count of files at tree moved too far to compare, from before to now: at all
-// at the reference, whose tree never changes, and by performanceFilesMovedPercent or more at the root.
+// at a tree that never changes, the reference and the TypeScript project, and by performanceFilesMovedPercent or more
+// at the root.
 func performanceFilesMoved(tree string, now int, before int) bool {
-	if tree == performanceReferenceTree || before <= 0 {
+	if tree != "root" || before <= 0 {
 		return now != before
 	}
 	return 100*math.Abs(float64(now-before))/float64(before) >= performanceFilesMovedPercent
@@ -284,6 +352,9 @@ func performanceRowRate(row performanceRow) (float64, bool) {
 func performanceRatesSaid(record performanceFile) string {
 	said := make([]string, 0, len(performanceRows))
 	for _, row := range performanceRows {
+		if !performanceRowTimed(row.row(record.Checks)) {
+			continue
+		}
 		rate := "unknown"
 		if perSecond, known := performanceRowRate(row.row(record.Checks)); known {
 			rate = fmt.Sprintf("%.2f", perSecond/1e9)

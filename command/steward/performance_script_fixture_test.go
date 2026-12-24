@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/typescript_timing_project"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
@@ -23,9 +24,10 @@ type performanceScriptFixture struct {
 	directory                   string
 	environment                 []string
 	commit, reference, pin, tag string
-	builds, modules, runs       string
-	binaryScript, script        string
-	home, scratch               string
+	// settles holds a line for each wait for the warm row's store, how many runs came before it.
+	builds, modules, runs, settles string
+	binaryScript, script           string
+	home, scratch                  string
 }
 
 // standInMemory is what standInCohere's types record says of its memory: a limit of 16 GB, half of the 32 GB free.
@@ -41,10 +43,38 @@ const standInMemory = `"memory":{"limitBytes":17179869184,"source":"Available","
 // PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a run whose types
 // bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and nothing on stderr
 // (J-2gcpc6k).
+//
+// Asked for --json, as a run of the TypeScript project is, it prints one finding, one file a formatter would change and
+// a summary: 3 files, those it judged, every one with no store, none over a store that saw the same hub and 1 over one
+// that didn't, and the memory it had, its limit raised to 24 GB for the hub's type edit. With PERFORMANCE_TYPESCRIPT
+// set to TypeErrors that edit leaves 2 type errors. The record of such a run ends with the hub it found: written,
+// comment or member.
+//
+// It reads its whole input first, as a program may, so a run handed the script's own input takes the rest of the
+// script.
 const standInCohere = `#!/bin/sh
+cat > /dev/null
 directory="${COHERE_CACHE_DIRECTORY:-$PWD/.cache/cohere}"
 store=none; [ ! -e "$directory/store" ] || store=kept
-echo "store=$store directory=$directory $PWD $COHERE_SYSTEM_CACHE $COHERE_GO_CHILD $*" >> 'RUNS'
+file=source/foundation/Foundation.ts; hub=''
+[ ! -e "$file" ] || { hub=' hub=written'; ! grep -q '^// An edit$' "$file" || hub=' hub=comment'
+  ! grep -q '^    readonly note?: string;$' "$file" || hub=' hub=member'; }
+echo "store=$store directory=$directory $PWD $COHERE_SYSTEM_CACHE $COHERE_GO_CHILD $*$hub" >> 'RUNS'
+case " $* " in *' --json '*)
+  judged=3; raised=''; errors=0
+  case " $* " in *' --no-cache '*) ;; *)
+    [ "$store" = none ] || { judged=1; [ "$(cat "$directory/store")" != "$hub" ] || judged=0; }
+    mkdir -p "$directory"; echo "$hub" > "$directory/store" ;;
+  esac
+  [ "$hub" != ' hub=member' ] || { raised=',"raisedToBytes":25769803776'
+    [ "$PERFORMANCE_TYPESCRIPT" != TypeErrors ] || errors=2; }
+  echo '{"kind":"finding","file":"/a.ts","line":1,"rule":"no-param-reassign","message":"planted"}'
+  echo '{"kind":"finding","file":"/b.ts","line":1,"rule":"fix","message":"--fix would rewrite this file: format"}'
+  echo '{"kind":"summary","phases":[{"name":"fix","outcome":"checked"}],"typeErrors":'"$errors"',"findings":1,` +
+	`"wouldChange":1,"filesInScope":3,"checked":'"$judged"',"memory":{"limitBytes":17179869184,` +
+	`"availableBytes":34359738368'"$raised"'}}'
+  exit 1 ;;
+esac
 root=''; timeline=''; cached=1
 while [ "$#" -gt 0 ]; do
   case "$1" in --root) root="$2"; shift ;; --timeline) timeline=1 ;; --no-cache) cached='' ;; esac; shift
@@ -78,6 +108,9 @@ echo '{"kind":"summary","findings":0,"complete":true,"exitCode":0}'
 
 // standInGo is the fixture's toolchain's go: it answers what the script asks, records each go mod with the tree it ran
 // in, its module cache, its proxy and its checksum database, records each build, and builds `BINARY`, standInCohere.
+// Asked to run the TypeScript project's program, it writes a project of a hub alone and says its digest, with
+// PERFORMANCE_TYPESCRIPT set, and otherwise has no answer, so a test of the Go rows runs them without it. That program
+// too reads its whole input first.
 const standInGo = `#!/bin/sh
 case "$1" in
 mod)
@@ -88,6 +121,14 @@ build)
   echo "GOCACHE=$GOCACHE CGO_ENABLED=$CGO_ENABLED $*" >> 'BUILDS'
   while [ "$#" -gt 0 ]; do [ "$1" != -o ] || output="$2"; shift; done
   cp 'BINARY' "$output"; chmod +x "$output"; exit 0 ;;
+run)
+  cat > /dev/null
+  [ -z "$PERFORMANCE_TYPESCRIPT" ] || {
+    for project; do :; done
+    mkdir -p "$project/source/foundation"
+    printf 'export interface SuccessInterface<Value> {\n    readonly value: Value;\n}\n' \
+      > "$project/source/foundation/Foundation.ts"
+    echo "digest DIGEST"; echo "files 1"; exit 0; } ;;
 esac
 echo "the stand-in go has no answer for: $*" >&2; exit 2
 `
@@ -105,6 +146,7 @@ func newPerformanceScriptFixture(test *testing.T) *performanceScriptFixture {
 		builds:       filepath.Join(directory, "builds"),
 		modules:      filepath.Join(directory, "modules"),
 		runs:         filepath.Join(directory, "runs"),
+		settles:      filepath.Join(directory, "settles"),
 		binaryScript: strings.Replace(standInCohere, "RUNS", filepath.Join(directory, "runs"), 1),
 		home:         filepath.Join(directory, "home"),
 		scratch:      filepath.Join(directory, "home", "scratch", "system_cohere_tools", "performance"),
@@ -145,8 +187,8 @@ func newPerformanceScriptFixture(test *testing.T) *performanceScriptFixture {
 	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	goScript := strings.NewReplacer("MODULES", fixture.modules, "BUILDS", fixture.builds, "BINARY", binary).
-		Replace(standInGo)
+	goScript := strings.NewReplacer("MODULES", fixture.modules, "BUILDS", fixture.builds, "BINARY", binary, "DIGEST",
+		typescript_timing_project.PinnedDigest).Replace(standInGo)
 	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(goScript),
 		0o755); writeError != nil {
 		test.Fatal(writeError)
@@ -160,10 +202,14 @@ func newPerformanceScriptFixture(test *testing.T) *performanceScriptFixture {
 	// a second, so the samples are read whatever this box is doing.
 	script = strings.Replace(script, performanceCpuSampleLine, `cpuSample() { sleep 0.1; echo "3 7 90 1.0 1.0 1.0"; }`,
 		1)
+	// Her store settles at once, saying how many runs came before it.
+	script = strings.Replace(script, performanceStoreSettleLine, `settleStore() { grep -c . '`+fixture.runs+`' >> '`+
+		fixture.settles+`'; }`, 1)
 	if strings.Count(script, mirrors) != 1 ||
+		!strings.Contains(script, fixture.settles) ||
 		strings.Count(script, goroot) != 1 ||
 		strings.Contains(script, "iostat -n") {
-		test.Fatal("the script's mirror line, toolchain or cpu sample was not found to replace")
+		test.Fatal("the script's mirror line, toolchain, cpu sample or store's wait was not found to replace")
 	}
 	fixture.script = script
 	return fixture

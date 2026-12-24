@@ -21,7 +21,8 @@ import (
 
 // performanceMemory is one round's memory in bytes: by its types record, the limit cohere started under and the memory
 // it read as free then; by its lint record, what the limit had been raised to; and the peak footprint /usr/bin/time
-// said. A number not said is 0, and RaisedToBytes is 0 for a limit never raised.
+// said. A run of the TypeScript project says the first three in its summary. A number not said is 0, and RaisedToBytes
+// is 0 for a limit never raised.
 type performanceMemory struct {
 	LimitBytes     int64 `json:"limitBytes"`
 	AvailableBytes int64 `json:"availableBytes"`
@@ -109,6 +110,9 @@ func performanceRowShort(row performanceRow, side performanceSide) performanceUn
 func performanceMemorySaid(record performanceFile) string {
 	said := make([]string, 0, len(performanceRows))
 	for _, row := range performanceRows {
+		if !performanceRowTimed(row.row(record.Checks)) {
+			continue
+		}
 		used := "unknown"
 		if tightest, known := performanceRowTightest(row.row(record.Checks)); known {
 			used = fmt.Sprintf("%.0f%% with %s free", performanceLimitUsed(tightest),
@@ -134,7 +138,7 @@ func performanceMemoryGrown(record performanceFile, baseline performanceBaseline
 	}
 	said := []string{}
 	for _, row := range performanceRows {
-		if row.tree == performanceReferenceTree && referenceNamed(record) != referenceNamed(last) {
+		if performanceOtherTree(row.tree, record, last) != "" {
 			continue
 		}
 		peak, before := performanceRowPeak(row.row(record.Checks)), performanceRowPeak(row.row(last.Checks))

@@ -49,12 +49,13 @@ var verifyInputs = []string{
 	swiftEngineSharedVariable,
 	swiftEngineLayerVariable,
 	"TMPDIR",
+	performanceOldestVariable,
 	runnerSharedCacheBytesBeforeVariable,
 	runnerSharedCacheBytesVariable,
 	runnerSharedCacheRemovedVariable,
 }
 
-// verifyMetrics are what the measure step's record holds of each row (performanceChecks), each a median in
+// verifyMetrics are what the measure step's record holds of each Go row (performanceChecks), each a median in
 // milliseconds, named by its place in the record.
 var verifyMetrics = []report.DeclaredMetric{
 	{Name: "cold.root.wall", Unit: "ms", Better: report.BetterLower},

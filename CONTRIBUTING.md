@@ -173,8 +173,12 @@ test, the integrate job runs the measurement's script on its own Mac, Shackler o
 the root at the merge and, once, the reference, the tag `steward/Measure.jsonc` names peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills
-and 3 rounds, the reference's, 2 and 2, a warm row at the reference, 2 and 3, and one `--timeline` run at the root. What
-it measured is a JSON record: each time a `median` with its `minimum` and `maximum` in milliseconds, every key spelled
+and 3 rounds, the reference's, 2 and 2, a warm row at the reference, 2 and 3, and one `--timeline` run at the root. Then
+it runs `cohere --json` over a TypeScript project a small program writes for it
+(`command/steward/internal/typescript_timing_project`, #tsspeed), so no repository is copied there: cold, 2 fills and 3
+rounds, after a comment is added to the file most others import, and after an optional member is added to an interface
+there, 4 rounds each, every second one taking the edit back, 2 edits untimed before the first. Swift isn't measured.
+What it measured is a JSON record: each time a `median` with its `minimum` and `maximum` in milliseconds, every key spelled
 whole and the measurement under `checks` and the reference's tag and commit (schema 6), the `instructions` and `cycles` each row took, what each row `checked` by cohere-go's own records (its lint
 record's files walked and its findings, which every round of the row must agree on, or the landing refuses), her cpu,
 cores and load before and after, that she was held quiet, the build, the timeline's wall areas, the commit measured
@@ -192,7 +196,12 @@ so. The landing's log says every row's rate. Time spent waiting is in no count a
 reference's row at another commit, a row that wasn't counted, one that checked other files than main's, or a root's
 that found otherwise, is never compared and says why: a run that checks less reads faster. The reference's tree never
 changes, so its findings move only with cohere's own rules: a row there that finds more or fewer is compared, the note
-saying both counts, unless it finds nothing where main's found something. A measurement whose box wasn't quiet takes
+saying both counts, unless it finds nothing where main's found something. The TypeScript rows, `typescript.cold`,
+`typescript.edit` and `typescript.typeEdit`, are compared the same way, under 1% reading level and cycles deciding past
+10%, and only over the same project, by its digest. A change to the project changes the digest,
+which its test pins, and starts its times over. An edit row that judged more or fewer files afresh than main's is
+compared with nothing and says both counts. A project that can't be written or run costs the record its `typescript`
+alone, and the log says why. A measurement whose box wasn't quiet takes
 no numbers, and its record says
 `measured: false` and why it `skipped`; in the integrate job alone, since only it hands the script the baseline's
 binary, so does one that builds that binary again, `steward measure` always measuring. A baseline that measured
