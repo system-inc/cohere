@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -14,6 +15,9 @@ import (
 	"testing"
 	"time"
 )
+
+// longestWait is how long a test waits for something that comes in well under a second unless it is broken.
+const longestWait = time.Minute
 
 // signalsThatEndARun is each signal a run is stopped with: ctrl-C, a program's request to end, and the terminal
 // closing.
@@ -63,12 +67,31 @@ func dispatched(cohere string, program string, arguments ...string) *exec.Cmd {
 // waitFor waits until a file is at path, which a stand-in writes once it runs.
 func waitFor(test *testing.T, path string) {
 	test.Helper()
-	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(longestWait); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		if _, statError := os.Stat(path); statError == nil {
 			return
 		}
 	}
-	test.Fatalf("nothing wrote %s in 30 s, so the program never ran", path)
+	test.Fatalf("nothing wrote %s in %v, so the program never ran", path, longestWait)
+}
+
+// endOf waits for command, which has started, and hands over how it ended.
+func endOf(command *exec.Cmd) <-chan error {
+	ended := make(chan error, 1)
+	go func() { ended <- command.Wait() }()
+	return ended
+}
+
+// endWithin is how a program ended, and fails when it hasn't in longestWait, saying it is what that was waited for.
+func endWithin(test *testing.T, ended <-chan error, what string) error {
+	test.Helper()
+	select {
+	case waitError := <-ended:
+		return waitError
+	case <-time.After(longestWait):
+		test.Fatalf("%s hasn't ended in %v", what, longestWait)
+		return nil
+	}
 }
 
 // requireDiedOf fails unless the process that ended with waitError died of want.
@@ -95,7 +118,11 @@ func TestTheDispatcherDiesOfTheSignalThatStopsTheRun(test *testing.T) {
 			test.Parallel()
 			// The stand-in ends itself: $$ is a shell's own pid.
 			cohere := standIn(test, "kill -s "+name+" $$\nsleep 5")
-			requireDiedOf(test, dispatched(cohere, dispatcher).Run(), ends)
+			command := dispatched(cohere, dispatcher)
+			if startError := command.Start(); startError != nil {
+				test.Fatal(startError)
+			}
+			requireDiedOf(test, endWithin(test, endOf(command), "the dispatcher, its cohere dead"), ends)
 		})
 		test.Run("the dispatcher is sent "+name, func(test *testing.T) {
 			test.Parallel()
@@ -109,63 +136,74 @@ func TestTheDispatcherDiesOfTheSignalThatStopsTheRun(test *testing.T) {
 			if startError := command.Start(); startError != nil {
 				test.Fatal(startError)
 			}
+			ended := endOf(command)
 			waitFor(test, started)
 			if signalError := command.Process.Signal(ends); signalError != nil {
 				test.Fatal(signalError)
 			}
-			requireDiedOf(test, command.Wait(), ends)
+			requireDiedOf(test, endWithin(test, ended, "the dispatcher, sent a signal"), ends)
 		})
 	}
 }
 
-// cohere stops when the dispatcher is stopped alone, though no signal reaches it. The table's lock holds the run open
-// throughout, and the test's own wait for the cohere it started (earlyReturnCommand) fails if that one is still there.
+// cohere stops when the dispatcher is stopped alone, though no signal reaches it. The run is held where it writes more
+// than a pipe holds, right after it has listed the project, and its first byte says it is there. Nothing but the test
+// ends that wait, so the test's own wait for the cohere it started (earlyReturnCommand) fails if one is left.
 func TestCohereStopsWhenTheDispatcherIsStoppedAlone(test *testing.T) {
 	test.Parallel()
+	takeSignalsAgain(test)
 	dispatcher, cohere := buildDispatcherAndCohere(test)
-	root := writeEarlyReturnProject(
-		test,
-		map[string]string{"Clean.ts": "export const clean = 1;\n", ".gitignore": ".cache/\n"},
-	)
-	first := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix")
-	if output, runError := first.CombinedOutput(); runError != nil {
-		test.Fatalf("the first run failed: %v\n%s", runError, output)
+	root := writeEarlyReturnProject(test, map[string]string{"Clean.ts": "export const clean = 1;\n"})
+	path := filepath.Join(test.TempDir(), "hold")
+	if makeError := syscall.Mkfifo(path, 0o600); makeError != nil {
+		test.Fatal(makeError)
 	}
-	lock, openError := os.OpenFile(filepath.Join(root, ".cache", "cohere", "table.lock"), os.O_RDWR, 0)
+	// Opened to read and write, so neither this open nor cohere's waits for the other.
+	hold, openError := os.OpenFile(path, os.O_RDWR, 0)
 	if openError != nil {
 		test.Fatal(openError)
 	}
 	// Registered before the held run's own cleanup, so it lets go only once that has seen cohere end.
-	test.Cleanup(func() { _ = lock.Close() }) // Ignored: a lock file only locked, never written.
-	if lockError := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); lockError != nil {
-		test.Fatal(lockError)
-	}
+	test.Cleanup(func() { _ = hold.Close() }) // Ignored: a pipe of the test's own.
 	held := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix")
+	held.Env = append(held.Env, "COHERE_TEST_CREATE_AFTER_DISCOVERY="+path,
+		"COHERE_TEST_CREATE_AFTER_DISCOVERY_TEXT="+strings.Repeat("held\n", 20000))
 	if startError := held.Start(); startError != nil {
 		test.Fatal(startError)
 	}
-	ended := make(chan error, 1)
-	go func() { ended <- held.Wait() }()
+	ended := endOf(held)
+	arrived := make(chan error, 1)
+	go func() {
+		_, readError := io.ReadFull(hold, make([]byte, 1))
+		arrived <- readError
+	}()
 	select {
+	case readError := <-arrived:
+		if readError != nil {
+			test.Fatal(readError)
+		}
 	case waitError := <-ended:
-		test.Fatalf("the run ended with the table's lock held (%v), so nothing was there to stop", waitError)
-	case <-time.After(1500 * time.Millisecond):
+		test.Fatalf("the run ended before it reached its hold (%v), so nothing was there to stop", waitError)
+	case <-time.After(longestWait):
+		test.Fatalf("the run hasn't reached its hold in %v", longestWait)
 	}
 	if signalError := held.Process.Signal(syscall.SIGTERM); signalError != nil {
 		test.Fatal(signalError)
 	}
-	requireDiedOf(test, <-ended, syscall.SIGTERM)
+	requireDiedOf(test, endWithin(test, ended, "the dispatcher, sent a signal"), syscall.SIGTERM)
 }
 
 // Ctrl-C at a terminal stops a script that is running the dispatcher: the line after it never runs. The key is typed at
 // a terminal of the test's own, and the terminal does the rest, as it does for a person. The shell is bash, which goes
 // on after a program that took the interrupt and exited by itself, where a simpler shell stops either way.
+//
+// It skips where the machine refuses a terminal, or a program started in one, as a sandbox may.
 func TestCtrlCStopsTheScriptAroundTheDispatcher(test *testing.T) {
 	test.Parallel()
 	takeSignalsAgain(test)
 	terminal, line, openError := openTerminal()
 	if openError != nil {
-		test.Skipf("no terminal can be opened here, as in a sandbox that refuses one: %v", openError)
+		test.Skipf("this machine opens no terminal for a test: %v", openError)
 	}
 	defer terminal.Close() // Ignored: the test's own end, read to the script's end below.
 	started := filepath.Join(test.TempDir(), "started")
@@ -175,9 +213,13 @@ func TestCtrlCStopsTheScriptAroundTheDispatcher(test *testing.T) {
 	script.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	startError := script.Start()
 	_ = line.Close() // Ignored: the script has its own copy, and this one would keep the terminal open past it.
+	if errors.Is(startError, fs.ErrPermission) {
+		test.Skipf("this machine starts no program in a terminal of a test's own: %v", startError)
+	}
 	if startError != nil {
 		test.Fatal(startError)
 	}
+	ended := endOf(script)
 	said := make(chan string, 1)
 	go func() {
 		// Ignored: a terminal whose last program has gone reads as an error on Linux and as its end on macOS.
@@ -188,9 +230,14 @@ func TestCtrlCStopsTheScriptAroundTheDispatcher(test *testing.T) {
 	if _, writeError := terminal.Write([]byte{3}); writeError != nil {
 		test.Fatal(writeError)
 	}
-	waitError := script.Wait()
-	if output := <-said; strings.Contains(output, "the script went on") {
-		test.Errorf("the script went on after ctrl-C (%v):\n%s", waitError, output)
+	waitError := endWithin(test, ended, "the script, ctrl-C typed at it")
+	select {
+	case output := <-said:
+		if strings.Contains(output, "the script went on") {
+			test.Errorf("the script went on after ctrl-C (%v):\n%s", waitError, output)
+		}
+	case <-time.After(longestWait):
+		test.Fatalf("something still holds the terminal %v after the script ended", longestWait)
 	}
 	requireDiedOf(test, waitError, syscall.SIGINT)
 }

@@ -371,15 +371,28 @@ func TestARunWaitsForAWriterStillHoldingTheTable(test *testing.T) {
 	second := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix")
 	var output bytes.Buffer
 	second.Stdout, second.Stderr = &output, &output
+	// The run gives up on the lock after two seconds and answers without it, so one that ended isn't one that didn't
+	// wait: how long it took says which, by a clock read as it ended, whenever this test comes to look.
+	const held = 1500 * time.Millisecond
+	started := time.Now()
 	if startError := second.Start(); startError != nil {
 		test.Fatal(startError)
 	}
+	var took time.Duration
 	finished := make(chan error, 1)
-	go func() { finished <- second.Wait() }()
+	go func() {
+		waitError := second.Wait()
+		took = time.Since(started)
+		finished <- waitError
+	}()
 	select {
 	case waitError := <-finished:
-		test.Fatalf("the second run finished while the table's lock was held (%v):\n%s", waitError, output.String())
-	case <-time.After(1500 * time.Millisecond):
+		if took < held {
+			test.Fatalf("the second run finished in %v with the table's lock held (%v):\n%s", took, waitError,
+				output.String())
+		}
+		finished <- waitError
+	case <-time.After(held):
 	}
 	if unlockError := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); unlockError != nil {
 		test.Fatalf("releasing the table's lock: %v", unlockError)
