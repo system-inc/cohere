@@ -19,6 +19,10 @@ company keeps out of its own libraries is that company's to decide. If your `Coh
 before you update, since cohere won't run on a settings file that names a rule it doesn't have. A disable comment that
 names it is reported until you remove it.
 
+A finding on a disable comment that names a rule cohere doesn't have now says what to do about it (#tvfb09r): correct
+the name, or take it out, and the whole comment with it if it names nothing else, since a disable comment with no name
+in it silences every rule.
+
 A `tsconfig.json` saved while cohere is starting no longer hides errors from the runs after it (#fnxg0d6). cohere read
 the file once to check your code and again to name what it kept of the answers, so a save between the two left the old
 options' answers under the new ones: turning `strict` on just as a run began could leave every cached run saying there

@@ -95,3 +95,68 @@ func TestWalkReportsADirectiveNamingAnUnknownRule(test *testing.T) {
 		}
 	}
 }
+
+// An unknown name's finding says how to mend the comment. A name alone takes the whole comment with it, since a comment
+// left with no name silences every rule on its line, as the bare one here does, and a name beside a live rule comes out
+// alone, since the live rule still needs the comment.
+func TestAnUnknownNameSaysHowToMendItsComment(test *testing.T) {
+	test.Parallel()
+	const said = "Definition for rule 'no-such-rule' was not found. A suppression naming it silences nothing, so " +
+		"whatever it was written to allow is reported anyway or was never reported at all. Correct the name, or take " +
+		"it out, and the whole comment with it if it names nothing else."
+	reportsVariables := func(name string) rule.Rule[rule.NoOptions] {
+		return rule.Rule[rule.NoOptions]{
+			Name: name,
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				return rule.Listeners{ast.KindVariableStatement: func(node *ast.Node) {
+					ruleContext.ReportNode(node, rule.Message{Id: "found", Description: "found"})
+				}}
+			},
+		}
+	}
+	rules := rule_testing.EntriesOf(test, reportsVariables("no-alert"), reportsVariables("no-console"))
+	for _, row := range []struct {
+		name, comment string
+		want          []string
+	}{
+		{
+			"the name alone", "// eslint-disable-next-line no-such-rule -- why",
+			[]string{"no-such-rule " + said, "no-alert found", "no-console found"},
+		},
+		{
+			"the name beside a live rule", "// eslint-disable-next-line no-console, no-such-rule -- why",
+			[]string{"no-such-rule " + said, "no-alert found"},
+		},
+		{
+			"the live rule once the name is out", "// eslint-disable-next-line no-console -- why",
+			[]string{"no-alert found"},
+		},
+		{"no name left", "// eslint-disable-next-line -- why", []string{}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			directory := writeProject(test, map[string]string{
+				"tsconfig.json": minimalConfiguration,
+				"main.ts":       row.comment + "\nexport const a = 1;\n",
+			})
+			graph, buildError := program.Build(
+				program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+			)
+			if buildError != nil {
+				test.Fatalf("building: %v", buildError)
+			}
+			graph.RegisteredRuleNames = []string{"no-alert", "no-console"}
+			result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules)
+			if walkError != nil {
+				test.Fatalf("walking: %v", walkError)
+			}
+			got := []string{}
+			for _, diagnostic := range result.Diagnostics {
+				got = append(got, diagnostic.RuleName+" "+diagnostic.Message.Description)
+			}
+			if !slices.Equal(got, row.want) {
+				test.Errorf("reported\n got: %q\nwant: %q", got, row.want)
+			}
+		})
+	}
+}
