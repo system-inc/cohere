@@ -19,7 +19,6 @@ const (
 	nexusMarkerPath         = "source/capabilities/Capability.ts"
 	baseMarkerPath          = "source/foundation/module/BaseModule.ts"
 	baseMarker              = "export class BaseModule {}\n"
-	baseApiPath             = "source/api/Api.ts"
 	baseModulesPath         = "source/modules/Modules.ts"
 	structureMarkerPath     = "source/services/network/NetworkService.ts"
 	structureComponentsPath = "source/components/Button.tsx"
@@ -54,12 +53,11 @@ func detectionAt(test *testing.T, root string, nested string) (*settings_file.De
 	return detection, layers
 }
 
-// baseTree is Base's repository at its root: BaseModule and a file in each of its other two layers, which makes each
-// directory, with whatever else the case adds.
+// baseTree is Base's repository at its root: BaseModule and a file in its modules layer, which makes that directory,
+// with whatever else the case adds.
 func baseTree(extra map[string]string) map[string]string {
 	files := map[string]string{
 		baseMarkerPath:  baseMarker,
-		baseApiPath:     "export const api = 1;\n",
 		baseModulesPath: "export const modules = 1;\n",
 	}
 	for name, contents := range extra {
@@ -143,9 +141,9 @@ func TestALookAlikeCapabilityIsNotNexussRepository(test *testing.T) {
 	}
 }
 
-// Base's own repository is recognized by BaseModule at the root of its foundation layer with its api and modules
-// layers beside it, and takes Base's own set. The account names the marker and the directories.
-func TestBasesOwnRepositoryIsRecognizedByItsMarkerAndDirectories(test *testing.T) {
+// Base's own repository is recognized by BaseModule at the root of its foundation layer with its modules layer beside
+// it, and takes Base's own set. The account names the marker and the directory.
+func TestBasesOwnRepositoryIsRecognizedByItsMarkerAndDirectory(test *testing.T) {
 	test.Parallel()
 	root := written_project.Files(test, baseTree(map[string]string{settings_file.FileName: typeScriptSettings("{}")}))
 	detection, layers := ownDetection(test, root)
@@ -155,16 +153,16 @@ func TestBasesOwnRepositoryIsRecognizedByItsMarkerAndDirectories(test *testing.T
 	if extended := layers[len(layers)-1].Extended; !slices.Equal(extended, []string{"cohere:system-inc/base-library"}) {
 		test.Errorf("the repository extends %v, want cohere:system-inc/base-library", extended)
 	}
-	want := "extends cohere:system-inc/base-library, since " + baseMarkerPath + " exports BaseModule and source/api " +
-		"and source/modules are directories, and Cohere.ts names none"
+	want := "extends cohere:system-inc/base-library, since " + baseMarkerPath + " exports BaseModule and " +
+		"source/modules is a directory, and Cohere.ts names none"
 	if account := detection.Account(); account != want {
 		test.Errorf("the account reads %q, want %q", account, want)
 	}
 }
 
-// A tree with Base's api and modules layers beside a source/foundation that is not Base's is not Base's repository:
-// one holding no BaseModule.ts, and one whose BaseModule.ts declares BaseModule as a function, as a value holding a
-// class, or as an interface.
+// A tree with Base's modules layer beside a source/foundation that is not Base's is not Base's repository, as a project
+// on Base may have: one holding no BaseModule.ts, and one whose BaseModule.ts declares BaseModule as a function, as a
+// value holding a class, or as an interface.
 func TestALookAlikeFoundationIsNotBasesRepository(test *testing.T) {
 	test.Parallel()
 	for name, files := range map[string]map[string]string{
@@ -308,18 +306,16 @@ func TestTheEnclosingTsconfigChainIsATreeInputOfTheNestedRepository(test *testin
 
 // A tree with BaseModule where Base keeps it, and source/modules missing, or a file where the directory would be, is
 // not Base's repository.
-func TestABaseModuleWithoutBasesDirectoriesIsNotBasesRepository(test *testing.T) {
+func TestABaseModuleWithoutBasesModulesIsNotBasesRepository(test *testing.T) {
 	test.Parallel()
 	for name, files := range map[string]map[string]string{
 		"source/modules missing": {
 			settings_file.FileName: typeScriptSettings("{}"),
 			baseMarkerPath:         baseMarker,
-			baseApiPath:            "export const api = 1;\n",
 		},
 		"source/modules a file": {
 			settings_file.FileName: typeScriptSettings("{}"),
 			baseMarkerPath:         baseMarker,
-			baseApiPath:            "export const api = 1;\n",
 			"source/modules":       "not a directory\n",
 		},
 	} {
@@ -568,8 +564,8 @@ func TestAWrittenSetIsNeverOverriddenByTheLibrarysOwnRow(test *testing.T) {
 func TestBasesOverridesOnlyCohereTsReadsOverItsSet(test *testing.T) {
 	test.Parallel()
 	root := written_project.Files(test, baseTree(map[string]string{
-		settings_file.FileName: typeScriptSettings("{ overrides: [{ files: ['source/api/**'], reason: 'The api " +
-			"layer is stepped through with the debugger.', rules: { 'no-debugger': 'off' } }] }"),
+		settings_file.FileName: typeScriptSettings("{ overrides: [{ files: ['source/modules/**'], reason: 'The " +
+			"modules layer is stepped through with the debugger.', rules: { 'no-debugger': 'off' } }] }"),
 	}))
 	detection, layers := ownDetection(test, root)
 	if detection.Found == nil || detection.Found.Recognition.Library != "Base" {
@@ -581,13 +577,13 @@ func TestBasesOverridesOnlyCohereTsReadsOverItsSet(test *testing.T) {
 		test.Fatalf("the chain reads %v, own layer extending %v, want Base's Cohere.ts last over its set",
 			layerPaths(layers), own.Extended)
 	}
-	if len(own.Raw.Overrides) != 1 || own.Raw.Overrides[0].Files[0] != "source/api/**" {
+	if len(own.Raw.Overrides) != 1 || own.Raw.Overrides[0].Files[0] != "source/modules/**" {
 		test.Errorf("the file's overrides were not kept on the layer over the set: %+v", own.Raw.Overrides)
 	}
 }
 
-// Every marker and directory a Marker row looked for is a tree input, present or absent, Base's and Structure's
-// directories among them, up to the row that matched, and none is a source: a source is read as a settings file is,
+// Every marker and directory a Marker row looked for is a tree input, present or absent, Base's directory and
+// Structure's among them, up to the row that matched, and none is a source: a source is read as a settings file is,
 // and a library's code is never keyed by its bytes.
 func TestTheMarkersAndDirectoriesAreTreeInputsAndNoneIsASource(test *testing.T) {
 	test.Parallel()
@@ -606,7 +602,6 @@ func TestTheMarkersAndDirectoriesAreTreeInputsAndNoneIsASource(test *testing.T) 
 		if name != "nexus" {
 			want = append(want,
 				filepath.Join(root, filepath.FromSlash(baseMarkerPath)),
-				filepath.Join(root, "source", "api"),
 				filepath.Join(root, "source", "modules"),
 			)
 		}

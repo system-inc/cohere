@@ -225,7 +225,11 @@ func (detection *Detection) Account() string {
 	case recognition.Marker != "":
 		since = relativeTo(root, detection.Found.Module) + " exports " + recognition.Export
 		if len(recognition.Directories) > 0 {
-			since += " and " + strings.Join(recognition.Directories, " and ") + " are directories"
+			areDirectories := " are directories"
+			if len(recognition.Directories) == 1 {
+				areDirectories = " is a directory"
+			}
+			since += " and " + strings.Join(recognition.Directories, " and ") + areDirectories
 		}
 		since += ","
 	case recognition.AliasRoot != "":
