@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -28,11 +29,13 @@ type callerDataMutationHelpers struct {
 	reported map[*ast.Node]bool
 }
 
-// callerDataMutationChange is a change a quiet helper makes: to the parameter at a position, depth elements down in it.
+// callerDataMutationChange is a change a quiet helper makes: to the parameter at a position, depth elements down in it
+// and by way of property where one is the first step, as callerDataMutationReached has them.
 type callerDataMutationChange struct {
 	helper   *ast.Node
 	position int
 	depth    int
+	property string
 }
 
 // callerDataMutationHelpersOf is the file's helpers, made on the first change that asks.
@@ -96,30 +99,36 @@ func (helpers *callerDataMutationHelpers) quietChange(
 	if parameter == nil || parameter.Parent == nil || !helpers.isQuiet(ruleContext, markers, parameter.Parent) {
 		return callerDataMutationChange{}, false
 	}
-	depth := reached.depth
+	depth, property := reached.depth, reached.property
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, reached.parameter) {
-		_, patterns := callerDataMutationPatternHolder(declaration)
-		depth += patterns
+		_, depth, property = callerDataMutationPatternHolder(declaration, depth, property)
 	}
 	return callerDataMutationChange{
 		helper:   parameter.Parent,
 		position: slices.Index(parameter.Parent.Parameters(), parameter),
 		depth:    min(depth, callerDataMutationDeepest),
+		property: property,
 	}, true
 }
 
-// callerDataMutationPatternHolder is the parameter or the variable whose pattern a name is declared in, and how many
-// array patterns lie between them, each of which takes an element. A name declared by itself is its own holder.
-func callerDataMutationPatternHolder(declaration *ast.Node) (*ast.Node, int) {
-	holder, arrays := declaration, 0
-	for holder.Kind == ast.KindBindingElement || holder.Kind == ast.KindObjectBindingPattern ||
-		holder.Kind == ast.KindArrayBindingPattern {
-		if holder.Kind == ast.KindArrayBindingPattern {
-			arrays++
+// callerDataMutationPatternHolder is the parameter or the variable whose pattern a name is declared in, and where in
+// what that holds a change lies which is depth down in the name by way of property. Each array pattern on the way takes
+// an element, and each name an object pattern takes is a property. A name declared by itself is its own holder.
+func callerDataMutationPatternHolder(declaration *ast.Node, depth int, property string) (*ast.Node, int, string) {
+	holder := declaration
+	for ; holder.Kind == ast.KindBindingElement; holder = holder.Parent.Parent {
+		switch taken := holder.PropertyNameOrName(); {
+		case holder.Parent.Kind == ast.KindArrayBindingPattern:
+			depth, property = depth+1, ""
+		case holder.AsBindingElement().DotDotDotToken != nil:
+			// `...rest` holds the properties that are left, under their own names.
+		case ast.IsPropertyNameLiteral(taken):
+			property = taken.Text()
+		default:
+			property = ""
 		}
-		holder = holder.Parent
 	}
-	return holder, arrays
+	return holder, depth, property
 }
 
 // isQuiet says whether a function is a helper whose changes its callers answer for. The file has to show who they are:
@@ -204,6 +213,7 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 				ruleContext,
 				handed.expression,
 				handed.depth,
+				handed.property,
 				true,
 				map[*ast.Node]bool{},
 			)
@@ -235,45 +245,93 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 	}
 }
 
-// callerDataMutationHanded is an expression a changed value comes from, and how deep in it the change lies.
+// callerDataMutationHanded is an expression a changed value comes from, and where in it the change lies, as
+// callerDataMutationReached has it.
 type callerDataMutationHanded struct {
 	expression *ast.Node
 	depth      int
+	property   string
 }
 
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
 // the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a name
-// taken from a pattern, a cast, a choice between two, and what a Map or `Object.values` gives back. The write in the
-// helper would be reported if nothing were quiet, so a way left out here is a change nobody hears of. Empty for an
-// expression that is none of these.
+// taken from a pattern, a cast, a choice between two, what a Map or `Object.values` gives back, and what an object
+// literal holds or spreads. The write in the helper would be reported if nothing were quiet, so a way left out here is
+// a change nobody hears of. Empty for an expression that is none of these.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
+	property string,
 ) []callerDataMutationHanded {
 	switch expression.Kind {
 	case ast.KindAsExpression, ast.KindSatisfiesExpression, ast.KindTypeAssertionExpression:
-		return []callerDataMutationHanded{{expression: expression.Expression(), depth: depth}}
+		return []callerDataMutationHanded{{expression.Expression(), depth, property}}
 	case ast.KindConditionalExpression:
 		conditional := expression.AsConditionalExpression()
 		return []callerDataMutationHanded{
-			{expression: conditional.WhenTrue, depth: depth},
-			{expression: conditional.WhenFalse, depth: depth},
+			{conditional.WhenTrue, depth, property},
+			{conditional.WhenFalse, depth, property},
 		}
 	case ast.KindBinaryExpression:
 		binary := expression.AsBinaryExpression()
 		if ast.IsLogicalOrCoalescingBinaryOperator(binary.OperatorToken.Kind) {
-			return []callerDataMutationHanded{
-				{expression: binary.Left, depth: depth},
-				{expression: binary.Right, depth: depth},
-			}
+			return []callerDataMutationHanded{{binary.Left, depth, property}, {binary.Right, depth, property}}
 		}
 	case ast.KindCallExpression:
 		return callerDataMutationHeldBy(ruleContext, expression, depth)
+	case ast.KindObjectLiteralExpression:
+		return callerDataMutationPutUnder(expression, depth, property)
 	case ast.KindIdentifier:
-		return callerDataMutationTakenFrom(ruleContext, expression, depth)
+		return callerDataMutationTakenFrom(ruleContext, expression, depth, property)
 	}
 	return nil
+}
+
+// callerDataMutationPutUnder is what an object literal may hold under property: what it's written with there, or what
+// it spreads, whose own objects a copy shares, `{ ...member }`. A later member wins over an earlier one, so nothing
+// before the property's own is read. None where the change is to the literal itself, which is new.
+func callerDataMutationPutUnder(literal *ast.Node, depth int, property string) []callerDataMutationHanded {
+	var held []callerDataMutationHanded
+	if property == "" {
+		return held
+	}
+	for _, member := range slices.Backward(literal.Properties()) {
+		if member.Kind == ast.KindSpreadAssignment {
+			held = append(held, callerDataMutationHanded{member.Expression(), depth, property})
+		} else if ast.IsPropertyNameLiteral(member.Name()) && member.Name().Text() == property {
+			switch member.Kind {
+			case ast.KindPropertyAssignment:
+				return append(held, callerDataMutationHanded{expression: member.Initializer(), depth: depth})
+			case ast.KindShorthandPropertyAssignment:
+				return append(held, callerDataMutationHanded{expression: member.Name(), depth: depth})
+			}
+			return held
+		}
+	}
+	return held
+}
+
+// callerDataMutationIsPropertyWritten says whether a function puts something of its own under a variable's property,
+// `copy.address = { ...copy.address }`, after which a copy no longer shares it.
+func callerDataMutationIsPropertyWritten(
+	ruleContext rule.Context,
+	function *ast.Node,
+	variable *ast.Symbol,
+	property string,
+) bool {
+	written := false
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindPropertyAccessExpression && node.Name().Text() == property &&
+			type_checking.IsWriteTarget(node) {
+			holder := ast.SkipParentheses(node.Expression())
+			written = holder.Kind == ast.KindIdentifier &&
+				ruleContext.TypeChecker.GetSymbolAtLocation(holder) == variable
+		}
+		return written || node.ForEachChild(visit)
+	}
+	return property != "" && function.ForEachChild(visit)
 }
 
 // callerDataMutationHeldBy is the collection a call of the language's takes a value out of: `members.get(id)`, or
@@ -313,12 +371,21 @@ var callerDataMutationElementCallbacks = map[string][]int{
 
 // callerDataMutationTakenFrom is what a name takes its value from, for a callback's parameter and for a variable a
 // pattern declares. An element of an array pattern lies one deeper in what is taken apart. A name that is written
-// again, `row = { ...row }`, may hold a copy by then, so it's followed no further, as a write through it isn't.
-func callerDataMutationTakenFrom(ruleContext rule.Context, name *ast.Node, depth int) []callerDataMutationHanded {
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+// again, `row = { ...row }`, may hold a copy by then, so it's followed no further, as a write through it isn't. What
+// `...rest` takes is new, and only what lies inside it is shared.
+func callerDataMutationTakenFrom(
+	ruleContext rule.Context,
+	name *ast.Node,
+	depth int,
+	property string,
+) []callerDataMutationHanded {
+	symbol := reference.ReadSymbol(ruleContext.TypeChecker, name)
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-		holder, arrays := callerDataMutationPatternHolder(declaration)
-		taken := depth + arrays
+		if declaration.Kind == ast.KindBindingElement && declaration.AsBindingElement().DotDotDotToken != nil &&
+			depth == 0 && property == "" {
+			continue
+		}
+		holder, taken, by := callerDataMutationPatternHolder(declaration, depth, property)
 		function := ast.FindAncestor(holder, ast.IsFunctionLike)
 		if function == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
 			continue
@@ -333,7 +400,7 @@ func callerDataMutationTakenFrom(ruleContext rule.Context, name *ast.Node, depth
 			continue
 		}
 		if holder.Initializer() != nil {
-			return []callerDataMutationHanded{{expression: holder.Initializer(), depth: taken}}
+			return []callerDataMutationHanded{{holder.Initializer(), taken, by}}
 		}
 		if loop := holder.Parent.Parent; loop != nil && loop.Kind == ast.KindForOfStatement {
 			return []callerDataMutationHanded{{expression: loop.AsForInOrOfStatement().Expression, depth: taken + 1}}
@@ -397,7 +464,7 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 				depth:      depth + 1,
 			})
 		} else if index == place || isRest && index > place || isPlaceHidden {
-			handed = append(handed, callerDataMutationHanded{expression: argument, depth: depth})
+			handed = append(handed, callerDataMutationHanded{argument, depth, change.property})
 		}
 	}
 	return handed

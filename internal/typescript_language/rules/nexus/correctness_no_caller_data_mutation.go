@@ -56,7 +56,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); console.log(path); }
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
 //	invalid: function sign(request: { headers: Record<string, string> }) { request.headers['host'] = host; return request; }
-//	valid:  function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
+//	valid:   function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
 //	valid:   function addItem(cart: CartInterface, item: ItemInterface): void { cart.items.push(item); }
@@ -408,10 +408,13 @@ func correctnessNoCallerDataMutationExemption(
 }
 
 // callerDataMutationReached is the parameter a value is reached from, and how many arrays or keyed objects deep in
-// it: 0 for the parameter's own value or a property of it, 1 for an element of either, and so on.
+// it: 0 for the parameter's own value or a property of it, 1 for an element of either, and so on. property is the first
+// step on the way there where that is a property, `address` for `member.address`, and empty for the parameter's own
+// value and for an element.
 type callerDataMutationReached struct {
 	parameter *ast.Symbol
 	depth     int
+	property  string
 }
 
 // correctnessNoCallerDataMutationReach follows value identity, keeping the array container separate from its elements,
@@ -422,11 +425,12 @@ func correctnessNoCallerDataMutationReach(
 	expression *ast.Node,
 	depth int,
 ) *callerDataMutationReached {
-	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, false, map[*ast.Node]bool{})
+	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", false, map[*ast.Node]bool{})
 }
 
-// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, or nil. Asked
-// of an argument handed to a helper, it also follows the ways callerDataMutationHandedSource knows.
+// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, by way of
+// property where that is named, or nil. Asked of an argument handed to a helper, it also follows the ways
+// callerDataMutationHandedSource knows.
 //
 // Mutates: seen the recursion marks each expression on the way down and unmarks it on the way back, so one set
 // bounds a whole walk's cycles
@@ -434,6 +438,7 @@ func correctnessNoCallerDataMutationOrigin(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
+	property string,
 	isHandedOver bool,
 	seen map[*ast.Node]bool,
 ) *callerDataMutationReached {
@@ -442,13 +447,27 @@ func correctnessNoCallerDataMutationOrigin(
 	}
 	seen[expression] = true
 	defer delete(seen, expression)
-	next := func(node *ast.Node, depth int) *callerDataMutationReached {
-		return correctnessNoCallerDataMutationOrigin(ruleContext, node, depth, isHandedOver, seen)
+	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
+		return correctnessNoCallerDataMutationOrigin(
+			ruleContext,
+			from.expression,
+			from.depth,
+			from.property,
+			isHandedOver,
+			seen,
+		)
+	}
+	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
+	next := func(node *ast.Node, nodeDepth int) *callerDataMutationReached {
+		if nodeDepth == depth {
+			return follow(callerDataMutationHanded{expression: node, depth: depth, property: property})
+		}
+		return follow(callerDataMutationHanded{expression: node, depth: nodeDepth})
 	}
 	unwrapped := ast.SkipParentheses(expression)
 	if isHandedOver {
-		for _, source := range callerDataMutationHandedSource(ruleContext, unwrapped, depth) {
-			if origin := next(source.expression, source.depth); origin != nil {
+		for _, source := range callerDataMutationHandedSource(ruleContext, unwrapped, depth, property) {
+			if origin := follow(source); origin != nil {
 				return origin
 			}
 		}
@@ -460,7 +479,8 @@ func correctnessNoCallerDataMutationOrigin(
 		// Do not let an alias turn a host-owned property (such as element.dataset) into
 		// project data merely because its new receiver is an identifier.
 		if correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
-			return next(unwrapped.AsPropertyAccessExpression().Expression, depth)
+			access := unwrapped.AsPropertyAccessExpression()
+			return follow(callerDataMutationHanded{access.Expression, depth, access.Name().Text()})
 		}
 	case ast.KindElementAccessExpression:
 		access := unwrapped.AsElementAccessExpression()
@@ -545,12 +565,12 @@ func correctnessNoCallerDataMutationOrigin(
 			}
 		}
 	case ast.KindIdentifier:
-		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
+		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			function := parameter.Parent
 			if function != nil && !correctnessNoCallerDataMutationIsCallback(function) &&
 				!correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
-				return &callerDataMutationReached{parameter: symbol, depth: depth}
+				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
 			return nil
 		}
@@ -576,6 +596,9 @@ func correctnessNoCallerDataMutationOrigin(
 				)
 			}
 			if initializer := declaration.Initializer(); initializer != nil {
+				if isHandedOver && callerDataMutationIsPropertyWritten(ruleContext, function, symbol, property) {
+					return nil
+				}
 				return next(initializer, depth)
 			}
 			list := declaration.Parent
