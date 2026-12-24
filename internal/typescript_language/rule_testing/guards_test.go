@@ -17,8 +17,8 @@ const guardProbeName = "probe-guard"
 const guardProbeRuleName = "probe-asks-about-a-guard"
 
 // guardProbe reports at the top of its file what it was told about the guard: `OnFor` or `OffFor`, then `AsSevere` or
-// `LessSevere`, then `OnEverywhere` or `OffSomewhere`. It reads the checker when it has one, so a typed run proves the
-// harness handed the guards to a rule that has a program too.
+// `LessSevere`, then `AsSevereEverywhere` or what the settings do and where. It reads the checker when it has one, so a
+// typed run proves the harness handed the guards to a rule that has a program too.
 var guardProbe = rule.Rule[rule.NoOptions]{
 	Name:       guardProbeRuleName,
 	NoListener: rule.NoListenerAnswersInRun,
@@ -37,20 +37,24 @@ var guardProbe = rule.Rule[rule.NoOptions]{
 		} else {
 			report("LessSevere")
 		}
-		if where, off := ruleContext.RuleOffSomewhere(guardProbeName); off {
-			report("OffSomewhere " + where.Where())
+		weakened, isLess := ruleContext.RuleLessSevereSomewhere(guardProbeName)
+		if ruleContext.RuleAsSevereEverywhere(guardProbeName) == isLess {
+			report("the two questions about every file disagree")
+		}
+		if isLess {
+			report(weakened.Said("it"))
 		} else {
-			report("OnEverywhere")
+			report("AsSevereEverywhere")
 		}
 		return nil
 	},
 }
 
-// A fixture's guards reach the rule under test through both harnesses, each way: a guard on everywhere answers on
-// to both questions, one on here and off elsewhere answers on for the file and off somewhere, naming the other file,
-// one that warns here is on to both and less severe than the rule under test, and one off here answers off to both,
-// naming the fixture's own. Without guards the rule is told every rule is off,
-// with no settings loaded to say where, as a Context built by hand reads.
+// A fixture's guards reach the rule under test through both harnesses, each way: a guard on everywhere is as severe
+// here and everywhere, one off or warning elsewhere is as severe here alone and names the other file, one that warns
+// here is less severe to both questions and names the fixture's own, as one off here does. A rule under test that only
+// warns itself trusts a guard that warns, and never one that is off. Without guards the rule is told every rule is
+// off, with no settings loaded to say where, as a Context built by hand reads.
 func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 	test.Parallel()
 	source := "export const value = 1;\n"
@@ -62,29 +66,52 @@ func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 		{
 			name:    "on everywhere",
 			guards:  Guards{guardProbeName: GuardOnEverywhere},
-			wantIds: []string{"OnFor", "AsSevere", "OnEverywhere"},
+			wantIds: []string{"OnFor", "AsSevere", "AsSevereEverywhere"},
 		},
 		{
-			name:    "warns here",
-			guards:  Guards{guardProbeName: GuardWarnsHere},
-			wantIds: []string{"OnFor", "LessSevere", "OnEverywhere"},
+			name:   "warns here",
+			guards: Guards{guardProbeName: GuardWarnsHere},
+			wantIds: []string{"OnFor", "LessSevere", "only warn with it for `value.ts` by the override for " +
+				"`value.ts` in `Cohere.ts`"},
+		},
+		{
+			name:    "warns here, as the rule does",
+			guards:  Guards{guardProbeName: GuardWarnsHere, guardProbeRuleName: GuardWarnsHere},
+			wantIds: []string{"OnFor", "AsSevere", "AsSevereEverywhere"},
 		},
 		{
 			name:   "on here, off elsewhere",
 			guards: Guards{guardProbeName: GuardOnHereOffElsewhere},
-			wantIds: []string{"OnFor", "AsSevere", "OffSomewhere `elsewhere/Elsewhere.ts` by the override for " +
+			wantIds: []string{"OnFor", "AsSevere", "turn it off for `elsewhere/Elsewhere.ts` by the override for " +
 				"`elsewhere/Elsewhere.ts` in `Cohere.ts`"},
+		},
+		{
+			name:   "on here, off elsewhere, and the rule only warns",
+			guards: Guards{guardProbeName: GuardOnHereOffElsewhere, guardProbeRuleName: GuardWarnsHere},
+			wantIds: []string{"OnFor", "AsSevere", "turn it off for `elsewhere/Elsewhere.ts` by the override for " +
+				"`elsewhere/Elsewhere.ts` in `Cohere.ts`"},
+		},
+		{
+			name:   "on here, warns elsewhere",
+			guards: Guards{guardProbeName: GuardOnHereWarnsElsewhere},
+			wantIds: []string{"OnFor", "AsSevere", "only warn with it for `elsewhere/Elsewhere.ts` by the override " +
+				"for `elsewhere/Elsewhere.ts` in `Cohere.ts`"},
+		},
+		{
+			name:    "on here, warns elsewhere, and the rule only warns",
+			guards:  Guards{guardProbeName: GuardOnHereWarnsElsewhere, guardProbeRuleName: GuardWarnsHere},
+			wantIds: []string{"OnFor", "AsSevere", "AsSevereEverywhere"},
 		},
 		{
 			name:   "off here",
 			guards: Guards{guardProbeName: GuardOffHere},
-			wantIds: []string{"OffFor", "LessSevere", "OffSomewhere `value.ts` by the override for `value.ts` in " +
+			wantIds: []string{"OffFor", "LessSevere", "turn it off for `value.ts` by the override for `value.ts` in " +
 				"`Cohere.ts`"},
 		},
 		{
 			name:   "no guards",
 			guards: nil,
-			wantIds: []string{"OffFor", "LessSevere", "OffSomewhere every file, since no settings were loaded to " +
+			wantIds: []string{"OffFor", "LessSevere", "turn it off for every file, since no settings were loaded to " +
 				"turn it on"},
 		},
 	} {
@@ -167,25 +194,50 @@ func TestAGuardTheFixtureDidNotSetPanics(test *testing.T) {
 	)
 }
 
-// A guard the rule doesn't declare among its Guards panics, naming the rule and the guard, so the list `--verbose`
-// reads can't fall behind what the rule asks.
+// Each question about a guard the rule doesn't declare among its Guards panics, naming the rule and the guard, in a
+// fixture that sets the guard and in one that sets none, so the list the findings key and `--verbose` read can't fall
+// behind what any rule with a fixture asks (#pkjhz78).
 func TestAGuardTheRuleDoesNotDeclarePanics(test *testing.T) {
 	test.Parallel()
-	undeclared := guardProbe
-	undeclared.Guards = nil
-	defer func() {
-		recovered := fmt.Sprint(recover())
-		if !strings.Contains(recovered, guardProbeName) || !strings.Contains(recovered, guardProbe.Name) {
-			test.Errorf("asking about an undeclared guard recovered %v, want a panic naming %q and %q", recovered,
-				guardProbe.Name, guardProbeName)
+	for name, asks := range map[string]func(asking rule.Context){
+		"RuleOnFor":       func(asking rule.Context) { asking.RuleOnFor(guardProbeName) },
+		"RuleAsSevereFor": func(asking rule.Context) { asking.RuleAsSevereFor(guardProbeName, guardProbeRuleName) },
+		"RuleAsSevereFor's second rule": func(asking rule.Context) {
+			asking.RuleAsSevereFor("probe-declared-guard", guardProbeName)
+		},
+		"RuleAsSevereEverywhere":  func(asking rule.Context) { asking.RuleAsSevereEverywhere(guardProbeName) },
+		"RuleLessSevereSomewhere": func(asking rule.Context) { asking.RuleLessSevereSomewhere(guardProbeName) },
+	} {
+		undeclared := rule.Rule[rule.NoOptions]{
+			Name:       guardProbeRuleName,
+			NoListener: rule.NoListenerAnswersInRun,
+			Guards:     []string{"probe-declared-guard"},
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				asks(ruleContext)
+				return nil
+			},
 		}
-	}()
-	RunGuarded(
-		test,
-		undeclared,
-		"value.ts",
-		"export const value = 1;\n",
-		rule.Given[rule.NoOptions]{},
-		Guards{guardProbeName: GuardOnEverywhere},
-	)
+		requirePanic := func(test *testing.T, run func()) {
+			test.Helper()
+			defer func() {
+				recovered := fmt.Sprint(recover())
+				if !strings.Contains(recovered, guardProbeName) || !strings.Contains(recovered, guardProbeRuleName) {
+					test.Errorf("asking about an undeclared guard recovered %v, want a panic naming %q and %q",
+						recovered, guardProbeRuleName, guardProbeName)
+				}
+			}()
+			run()
+		}
+		test.Run(name+", guards set", func(test *testing.T) {
+			test.Parallel()
+			requirePanic(test, func() {
+				RunGuarded(test, undeclared, "value.ts", "export const value = 1;\n", rule.Given[rule.NoOptions]{},
+					Guards{guardProbeName: GuardOnEverywhere, "probe-declared-guard": GuardOnEverywhere})
+			})
+		})
+		test.Run(name+", no guards", func(test *testing.T) {
+			test.Parallel()
+			requirePanic(test, func() { Run(test, undeclared, "value.ts", "export const value = 1;\n") })
+		})
+	}
 }

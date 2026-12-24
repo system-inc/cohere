@@ -1554,15 +1554,16 @@ func readTypesSlot(
 //
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the parse.
 //
-// A rule may ask whether another rule is on (rule.Context.RuleOnFor, RuleOnEverywhere and RuleOffSomewhere), and
-// its verdict and its words then depend on that rule's settings, which no entry's own rule list holds. RuleOnFor
-// asks of the file's own resolution, which its own settings fingerprint fixes. RuleOnEverywhere and RuleOffSomewhere
-// ask of every linted file's, in every repository of the program, so their whole answer is in the key: each rule
-// another may ask about that some linted file has off, the first file it is off for, and the override or nested
-// settings file that turns it off there, which a withdrawn trust's finding names (Graph.RulesOffSomewhere, #pcdwwnr).
-// A guard turned off in any repository, or a file added or removed that changes the first one it is off for, moves it,
-// and every rule runs again on every file. A rule nobody asks about has no such answer to hold, so a file added ahead
-// of every other moves nothing for it (#p607bhs).
+// A rule may ask whether another rule is on, and how severe beside it (rule.Context.RuleOnFor, RuleAsSevereFor and
+// RuleLessSevereSomewhere), and its verdict and its words then depend on that rule's settings, which no entry's own
+// rule list holds. The first two ask of the file's own resolution, which its own settings fingerprint fixes.
+// RuleLessSevereSomewhere compares the asking rule's severity there with the other's weakest over every linted file, in
+// every repository of the program, so that is in the key: each rule another may ask about that some linted file has off
+// or only warns with, with the first such file and the override or nested settings file that says so, which a
+// withdrawn trust's finding names (Graph.RulesWeakenedSomewhere, #pcdwwnr, #pkjhz78). A guard turned off or down to a
+// warning in any repository, or a file added or removed that changes the first one it is so for, moves it, and every
+// rule runs again on every file. A rule nobody asks about has no such answer to hold, so a file added ahead of every
+// other moves nothing for it (#p607bhs).
 //
 // The directive catalog every file's directives are read against is the union of every configuration's rule keys,
 // and it is not in the key: a file with a directive is dispatched on every run, replay or not, and its directives
@@ -1583,7 +1584,7 @@ func findingsCacheKey(
 	if compilerOptionsFactsError != nil {
 		return program.RunCacheKeyParts{}, compilerOptionsFactsError
 	}
-	facts = append(facts, "rules-off-somewhere="+strings.Join(graph.RulesOffSomewhere(), "\x00"))
+	facts = append(facts, "rules-weakened-somewhere="+strings.Join(graph.RulesWeakenedSomewhere(), "\x00"))
 	// The `tests` folders Next serves as routes, which the rules read through rule.TestsRoutesOf, the same function.
 	facts = append(facts, rule.TestsRoutesOf(graph.Program).KeyFact())
 	names := make([]string, 0, len(registry.All()))
@@ -1734,10 +1735,10 @@ func runtimeKeyFacts(runtime projectRuntime) []string {
 
 // attachRuntimeFindingsCache gives a runtime's program, graph, the findings section of its own slot, as
 // attachFindingsCache gives the base program the run cache's: only for a run the run cache records, so it is exactly
-// as narrow as the base's, and only once graph is configured for lint and answers RuleOffSomewhere from the base's
-// files (lintRuntime), which its key holds. Its key is the base's with the runtime's own tsconfig chain and facts
-// (runtimeKeyFacts), so no runtime's findings serve another's, whatever directory holds them. Nothing with no slot:
-// the runtime then walks every file.
+// as narrow as the base's, and only once graph is configured for lint and answers RuleLessSevereSomewhere from the
+// base's files (lintRuntime), which its key holds. Its key is the base's with the runtime's own tsconfig chain and
+// facts (runtimeKeyFacts), so no runtime's findings serve another's, whatever directory holds them. Nothing with no
+// slot: the runtime then walks every file.
 //
 // Mutates: graph its findings cache is its slot's, which its walk consults and records
 //

@@ -57,6 +57,29 @@ func TestVerboseNamesEachWithdrawnTrust(test *testing.T) {
 	}
 }
 
+// `--verbose` says as plainly where a guard only warns (#pkjhz78): adamic/single-spread is an error, and an override
+// turns adamic/no-optional-widening down to a warning for source/nested/. adamic/no-type-predicate only warns itself,
+// so it loses nothing to that and its trust isn't listed.
+func TestVerboseNamesATrustAWarningWithdraws(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(`{"extends": ["cohere:typescript"], `+
+		`"rules": {"adamic/single-spread": "error", "adamic/no-type-predicate": "warn", `+
+		`"adamic/no-optional-widening": "error", "adamic/no-hidden-key-write": "error"}, "overrides": [`+
+		`{"files": ["source/nested/**"], "rules": {"adamic/no-optional-widening": "warn"}}]}`))
+	fixture.commit()
+	output, _ := fixture.run(false, "--no-fix")
+	want := "  trust withdrawn: adamic/single-spread trusts adamic/no-optional-widening to be as severe as itself " +
+		"for every linted file, and the settings only warn with it for `source/nested/b.ts` by the override for " +
+		"`source/nested/**` in `Cohere.ts`\n"
+	if strings.Count(output, want) != 1 {
+		test.Errorf("--verbose doesn't name single-spread's withdrawn trust once (%q):\n%s", want, output)
+	}
+	if strings.Contains(output, "adamic/no-type-predicate trusts adamic/no-optional-widening") {
+		test.Errorf("--verbose names a trust no file's no-type-predicate lost:\n%s", output)
+	}
+}
+
 // Toggling one rule's override for one file moves the key, so every rule runs again on every file: a rule that asked
 // RuleOnFor about it there is never replayed under the old answer. no-var is the guard here, turned off for a.ts and
 // then on again; nothing else in the settings changes.
@@ -79,8 +102,8 @@ func TestTogglingOneRulesOverrideForOneFileMovesTheFindingsCacheKey(test *testin
 // A guard's severity alone moves a cached verdict: adamic/no-indexed-access-write leaves a loosened bound to
 // adamic/invariant-mutable only where that rule is as severe (rule.Context.RuleAsSevereFor). With it at a warning the
 // site is an error of this rule's again, so a gate that was red stays red. Each run is warm over the one before, and
-// says what a cold one does. No rule turns off between an error and a warning, so only the file's own settings
-// fingerprint (program.LintCacheEntry.Settings) carries that change.
+// says what a cold one does. The file's own settings fingerprint (program.LintCacheEntry.Settings) carries that change,
+// and so does the key, which holds a guard's warning (Graph.RulesWeakenedSomewhere).
 func TestAGuardsSeverityMovesTheVerdictOnAWarmRun(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
@@ -133,9 +156,9 @@ export class Store {
 	}
 }
 
-// A file added where an override turns a rule off moves the key with no settings file changing, since RuleOnEverywhere
-// answers from every linted file. no-var is off under source/ and on again for a.ts and b.ts, so it is on for every
-// linted file until c.ts is added, and then off for one.
+// A file added where an override turns a rule off moves the key with no settings file changing, since a rule's weakest
+// severity is read from every linted file (rule.Context.RuleLessSevereSomewhere). no-var is off under source/ and on
+// again for a.ts and b.ts, so it is on for every linted file until c.ts is added, and then off for one.
 func TestAFileAddedWhereARuleIsOffMovesTheFindingsCacheKey(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)

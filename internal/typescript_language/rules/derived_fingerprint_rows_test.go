@@ -64,7 +64,7 @@ type fingerprintRow struct {
 	// option is the rule's one option element as JSON, empty for a bare severity.
 	option string
 	// alsoOn names the rules the settings turn on beside the row's, which a rule can ask after
-	// (rule.Context.RuleOnEverywhere). None of them runs.
+	// (rule.Context.RuleAsSevereEverywhere). None of them runs.
 	alsoOn []string
 	// heldByText is the files, or folders ending in a slash, whose whole text the rule's fingerprint holds, so a
 	// comment there moves its key.

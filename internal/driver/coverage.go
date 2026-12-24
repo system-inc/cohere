@@ -636,7 +636,7 @@ type lintReport struct {
 	WalkCost string
 	// Details is `--coverage`: name every rule once rather than only counting them.
 	Details bool
-	// TrustsWithdrawn is every rule in the run whose trust a guard turned off somewhere withdraws
+	// TrustsWithdrawn is every rule in the run whose trust a guard off or warning somewhere withdraws
 	// (Graph.WithdrawnTrusts).
 	TrustsWithdrawn []program.WithdrawnTrust
 	// NestedOffs is what each nested repository's own settings turn off for its files (nestedOffsOf).
@@ -1044,12 +1044,17 @@ func writeOverrideReasonsOf(
 }
 
 // writeWithdrawnTrusts names each trust a guard withdraws, once, with the first linted file the settings turn the
-// guard off for and the override that does it (#pcdwwnr). One override for one file withdraws a trust in every file,
-// so a count that grew after it would otherwise read as the settings failing to merge.
+// guard off for, or only warn with it for, and the override that does it (#pcdwwnr, #pkjhz78). One override for one
+// file withdraws a trust in every file, so a count that grew after it would otherwise read as the settings failing to
+// merge.
 func writeWithdrawnTrusts(out *bufio.Writer, withdrawn []program.WithdrawnTrust) {
 	for _, trust := range withdrawn {
-		fmt.Fprintf(out, "  trust withdrawn: %s trusts %s to be on for every linted file, and the settings turn it "+
-			"off for %s\n", trust.Rule, trust.Guard, trust.Off.Where())
+		wanted := "on"
+		if trust.Weakened.Warns {
+			wanted = "as severe as itself"
+		}
+		fmt.Fprintf(out, "  trust withdrawn: %s trusts %s to be %s for every linted file, and the settings %s\n",
+			trust.Rule, trust.Guard, wanted, trust.Weakened.Said("it"))
 	}
 }
 

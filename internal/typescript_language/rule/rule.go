@@ -323,13 +323,15 @@ type Rule[Options any] struct {
 	// makes this field cheaper to get wrong than the two above it.
 	ResolvesReactValueTypes bool
 
-	// Guards are the rules whose being on for every file the program lints this rule's verdict trusts
-	// (Context.RuleOnEverywhere and RuleOffSomewhere): single-spread trusts an exact const only while the two rules
-	// that keep one exact are (#m9vy9pw). A repository that turns a guard off for one file withdraws the trust
-	// everywhere, so `--verbose` names each guard of each rule in the run that some linted file turns off, and where
-	// (#pcdwwnr). A rule fixtured with rule_testing.Guards that asks about a rule it doesn't name here panics, so the
-	// list can't fall behind what the rule asks. The findings cache's key holds where each rule named here is off, and
-	// not where any other rule is, so an answer about one left out could replay stale (Graph.RulesOffSomewhere).
+	// Guards are the rules this rule asks the settings about, whose findings its verdict trusts to stand in for its
+	// own. Most must be as severe as this rule in every file the program lints (Context.RuleAsSevereEverywhere):
+	// single-spread trusts an exact const only while the rules that keep one exact are (#m9vy9pw). A repository that
+	// turns a guard off for one file, or down to a warning, withdraws the trust everywhere, so `--verbose` names each
+	// guard of each rule in the run that some linted file weakens so, and where (#pcdwwnr).
+	//
+	// The findings cache's key holds each guard's weakest severity, and no other rule's, so a rule may ask only about
+	// the ones named here. One that asks about another panics under a test binary, in its own fixtures and in any walk
+	// (Context.asksAbout), so the list can't fall behind what the rule asks.
 	Guards []string
 }
 
