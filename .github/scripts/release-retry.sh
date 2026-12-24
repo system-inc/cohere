@@ -17,8 +17,9 @@
 #   - 10 minutes past the job's time limit, as "exceeded the maximum execution time", with the step it had reached
 #     still open (51262728981). A job that ran out its limit on a live runner has every step closed, and is a job to
 #     read, not to run again.
-# Both hold every release behind it for as long, so release.yml's own `lost-machine` job ends the run sooner when a step
-# that only moves files never closes, and says so on itself (#qzzyqpd). Every job then going ends as cancelled with it.
+# Both hold every release behind it for as long, so when a step that only moves files never closes, release.yml ends the
+# run itself, sooner (#qzzyqpd). GitHub then writes on every job still going that the run "was canceled forcefully by
+# @github-actions[bot]", where a person's own name stands when a person did it.
 #
 # It also runs every fifteen minutes with `newest`, which reads the newest release run on main, because GitHub can
 # drop the event that ends a run: 47896459204 failed on Dec 7 with a job no runner took, and no run of release-retry
@@ -28,9 +29,9 @@
 #   - the run failed, or was ended by a job's time limit, before its sixth attempt. A newer merge's release asks for a
 #     Mac as well, so it is the evening's last one that needs them all: from Dec 15 to 22, 49 asks of 286 got no Mac,
 #     and two of those needed more than three asks after it (#rgqvfkz)
-#   - every failed or cancelled job of its latest attempt ran no step, lost its runner, or was cancelled in a run that
-#     `lost-machine` ended, and at least one carries GitHub's own word or that job's, so a job that ran and failed is
-#     never retried as if the machine were to blame, nor is a run a person stopped
+#   - every failed or cancelled job of its latest attempt ran no step, lost its runner, or was going when the release
+#     ended itself for a lost one, and at least one carries GitHub's own word for any of these, so a job that ran and
+#     failed is never retried as if the machine were to blame, nor is a run a person stopped
 #   - no newer release run exists on main, since the newer one releases this one's changes too, and a re-run of an
 #     older commit entering the release group would hold the newer one back
 # `gh run rerun --failed` runs the failed jobs again and every job after them, and keeps the jobs that succeeded,
@@ -43,9 +44,9 @@ repository=${GITHUB_REPOSITORY:-system-inc/cohere}
 no_runner="was not acquired by Runner"
 runner_lost="lost communication with the server"
 out_of_time="exceeded the maximum execution time"
-# The job that ends a run whose machine died, and its own words for it (lost-machine.sh).
+ended_itself="canceled forcefully by @github-actions[bot]"
+# The job that watches for a dead machine. It fails on purpose when a release needs another attempt (lost-machine.sh).
 watcher=lost-machine
-machine_died="A machine died under this release"
 
 # newest_run prints the newest release run on main. Replaced in check.
 newest_run() {
@@ -61,11 +62,11 @@ facts_of() {
 }
 
 # failed_jobs prints the failed and cancelled jobs of a run's latest attempt: each one's id, how many steps it has, how
-# many of those never closed, how it ended, and its name. Replaced in check.
+# many of those never closed, and its name. Replaced in check.
 failed_jobs() {
     gh api --paginate "repos/$repository/actions/runs/$1/jobs?filter=latest&per_page=100" \
         --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
-            | [.id, (.steps | length), ([.steps[] | select(.status != "completed")] | length), .conclusion, .name] | @tsv'
+            | [.id, (.steps | length), ([.steps[] | select(.status != "completed")] | length), .name] | @tsv'
 }
 
 # notices_on prints what GitHub wrote on a job. Replaced in check.
@@ -85,7 +86,7 @@ run_again() {
 }
 
 retry() {
-    local run=$1 dry_run=${2:-} status attempt created branch event conclusion failed job steps open outcome name notices
+    local run=$1 dry_run=${2:-} status attempt created branch event conclusion failed job steps open name notices
     if [ "$run" = newest ]; then
         run=$(newest_run)
         if [ -z "$run" ]; then
@@ -125,18 +126,8 @@ retry() {
         return 0
     fi
 
-    local blamed=0 ended_for_a_machine=no
-    while IFS=$'\t' read -r job steps open outcome name; do
-        [ "$name" = "$watcher" ] || continue
-        notices=$(notices_on "$job")
-        if [[ "$notices" == *"$machine_died"* ]]; then
-            echo "$watcher ended the run: ${notices#*"$machine_died"}"
-            ended_for_a_machine=yes
-            blamed=1
-        fi
-    done <<< "$failed"
-    while IFS=$'\t' read -r job steps open outcome name; do
-        # What that job watched for is read above, and it fails on purpose when the run needs another attempt.
+    local blamed=0
+    while IFS=$'\t' read -r job steps open name; do
         [ "$name" != "$watcher" ] || continue
         # An answer GitHub didn't give stops here, by this command's failure, rather than reading as no notice.
         notices=$(notices_on "$job")
@@ -153,8 +144,9 @@ retry() {
         elif [[ "$notices" == *"$out_of_time"* ]] && [ "$open" -gt 0 ]; then
             echo "$name lost its runner: it $out_of_time with $open of its $steps steps never closed"
             blamed=$((blamed + 1))
-        elif [ "$ended_for_a_machine" = yes ] && [ "$outcome" = cancelled ]; then
-            echo "$name was still going when the run was ended for a machine that died"
+        elif [[ "$notices" == *"$ended_itself"* ]]; then
+            echo "$name was going when the release ended itself for a machine that died"
+            blamed=$((blamed + 1))
         else
             echo "$name ran and ended in its own work, or was stopped by hand, so run $run is not run again"
             return 0
@@ -180,7 +172,8 @@ retry() {
 check() {
     local failed=0
     # expect <case> <run again, yes or no> <status> <attempt> <conclusion> <newer runs> <failed jobs> [<branch>]
-    # A job's id is the notice it carries: 1 no runner, 2 runner lost, 3 out of time, 4 none, 5 a machine died.
+    # A job's id is the notice it carries: 1 no runner, 2 runner lost, 3 out of time, 4 none, 5 the release
+    # ended itself, 6 a person ended it.
     expect() {
         local got status=0 log
         log=$(mktemp)
@@ -194,7 +187,8 @@ check() {
                     2) echo "The hosted runner $runner_lost." ;;
                     3) echo "The job has $out_of_time of 45m0s" ;;
                     4) echo "Process completed with exit code 1." ;;
-                    5) echo "$machine_died: build-mac, at \"Run actions/checkout@v4\"" ;;
+                    5) echo "The run was $ended_itself." ;;
+                    6) echo "The run was canceled forcefully by @kirkouimet." ;;
                 esac
             }
             newer_than() { echo "$newer"; }
@@ -210,25 +204,24 @@ check() {
             failed=1
         fi
     }
-    local waited='1\t0\t0\tcancelled\tbuild-mac\n' stopped='4\t0\t0\tcancelled\tbuild-other\n'
-    local broke='4\t9\t0\tfailure\tassemble\n' lost='2\t9\t8\tfailure\tbuild-mac\n'
-    local silent='3\t22\t13\tcancelled\tdarwin-x64\n' slow='3\t22\t0\tcancelled\tdarwin-x64\n'
-    local died='5\t4\t1\tcancelled\tlost-machine\n' again='4\t4\t0\tfailure\tlost-machine\n'
-    local dead='4\t30\t22\tcancelled\tbuild-mac\n' beside='4\t9\t0\tcancelled\tbuild-other\n'
+    local waited='1\t0\t0\tbuild-mac\n' stopped='4\t0\t0\tbuild-other\n' broke='4\t9\t0\tassemble\n'
+    local lost='2\t9\t8\tbuild-mac\n' silent='3\t22\t13\tdarwin-x64\n' slow='3\t22\t0\tdarwin-x64\n'
+    local dead='5\t30\t22\tbuild-mac\n5\t9\t2\tbuild-other\n' by_hand='6\t30\t22\tbuild-mac\n6\t4\t1\tlost-machine\n'
+    local watched='4\t4\t0\tlost-machine\n'
     expect "a job that got no runner" yes completed 1 failure 0 "$waited"
     expect "a job that got no runner, and one cancelled beside it" yes completed 1 failure 0 "$waited$stopped"
-    expect "a job that got no runner, and one stopped partway beside it" no completed 1 failure 0 "$waited$beside"
+    expect "a job that got no runner, and one that failed in its own work" no completed 1 failure 0 "$waited$broke"
     expect "a job whose runner GitHub says was lost" yes completed 1 failure 0 "$lost"
     expect "a job past its limit with steps still open" yes completed 1 cancelled 0 "$silent"
     expect "a job past its limit on a live runner" no completed 1 cancelled 0 "$slow"
     expect "a job that failed in its own work" no completed 1 failure 0 "$broke"
     expect "a lost runner beside a job that failed in its own work" no completed 1 failure 0 "$lost$broke"
-    expect "a run ended for a machine that died" yes completed 1 cancelled 0 "$dead$beside$died"
-    expect "a run ended for a machine that died, and a job that failed in its own work" no completed 1 failure 0 "$dead$broke$died"
-    expect "a run ended for a machine that died, with a newer release" no completed 1 cancelled 1 "$dead$died"
-    expect "a run stopped by hand while a machine was silent" no completed 1 cancelled 0 "$dead$beside"
-    expect "a job that got no runner, and the watcher asking to run again" yes completed 1 failure 0 "$waited$again"
-    expect "the watcher alone asking to run again" no completed 1 failure 0 "$again"
+    expect "a release that ended itself for a machine that died" yes completed 1 cancelled 0 "$dead$watched"
+    expect "one that ended itself, with a job that failed in its own work" no completed 1 cancelled 0 "$dead$broke$watched"
+    expect "one that ended itself, with a newer release run" no completed 1 cancelled 1 "$dead$watched"
+    expect "a run a person ended while a machine was silent" no completed 1 cancelled 0 "$by_hand"
+    expect "a job that got no runner, and the watcher asking to run again" yes completed 1 failure 0 "$waited$watched"
+    expect "the watcher alone asking to run again" no completed 1 failure 0 "$watched"
     expect "a run stopped by hand before its jobs started" no completed 1 cancelled 0 "$stopped"
     expect "a run a newer push replaced before it started" no completed 1 cancelled 1 ""
     expect "a newer release run" no completed 1 cancelled 1 "$silent"

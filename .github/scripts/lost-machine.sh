@@ -1,9 +1,8 @@
 #!/bin/bash
-# Ends a release whose machine died, so the release after it doesn't wait out the dead job's limit (#qzzyqpd).
+# Tells when a machine died under a release, so the release after it doesn't wait out the dead job's limit (#qzzyqpd).
 #
-#     lost-machine.sh watch [<run id>] [--dry-run]    reads a run's jobs until its Mac work ends, or until one is lost
-#     lost-machine.sh end [<run id>]                  ends a run whose machine can't answer
-#     lost-machine.sh check                           its cases, each over a run's jobs as GitHub lists them
+#     lost-machine.sh watch [<run id>]    reads a run's jobs until its Mac work ends, or until a machine is lost
+#     lost-machine.sh check               its cases, each over a run's jobs as GitHub lists them
 #
 # A step's own time limit is kept by the machine it runs on, so it means nothing once that machine is gone. GitHub ends
 # such a job from outside, 10 minutes past the job's limit: 90 minutes for a Mac build. Two Intel Macs died that way on
@@ -14,11 +13,13 @@
 # such steps took longer than five minutes. A build is never judged, since a cold one takes most of an hour, and neither
 # is a proof. Two readings in a row must name the same step, in case GitHub's list was behind the job.
 #
-# release.yml's `lost-machine` job runs this beside the builds, on Ubuntu. What it finds goes on that job as an error,
-# and the run is ended by `force-cancel`, since an ordinary cancel asks the machine, which isn't there. GitHub then takes
-# 6 or 7 minutes to end it. release-retry.sh knows the error by the words in `machine_died`, and runs the release again
-# unless a newer one is waiting. It never ends a run that is publishing: publish needs every job this watches, so while
-# one of them stands open, nothing has been published.
+# release.yml's `lost-machine` job runs this beside the builds, on Ubuntu, and hands `died` to `end-lost-release`, which
+# ends the run. They are two jobs because GitHub drops what a job said and its log when the run is ended under it, and
+# this one's words are the reason. A run is never ended while it publishes: publish needs every job watched here, so
+# while one of them stands open, nothing has been published.
+#
+# It exits 0 only when there is nothing left to watch for, and 1 when the release needs another attempt, so GitHub runs
+# it again with the jobs that failed. The job may fail without changing the release's own answer.
 set -euo pipefail
 
 repository=${GITHUB_REPOSITORY:-system-inc/cohere}
@@ -30,16 +31,10 @@ pause=${LOST_MACHINE_PAUSE_SECONDS:-45}
 # The last job a Mac runs before the publish. Whatever way the builds before it end, GitHub lists it as ended too.
 last_job=${LOST_MACHINE_LAST_JOB:-darwin-x64}
 moves_files='^(Set up job|Set up Node|Run actions/(cache|checkout|download-artifact|setup-go|setup-node|upload-artifact)|Check out|Download|Restore|Upload)'
-machine_died="A machine died under this release"
 
 # jobs_of prints a run's jobs as GitHub lists them. Replaced in check.
 jobs_of() {
     gh api "repos/$repository/actions/runs/$1/jobs?filter=latest&per_page=100"
-}
-
-# end_run ends a run whose machine can't answer. Replaced in check.
-end_run() {
-    gh api --method POST "repos/$repository/actions/runs/$1/force-cancel" > /dev/null
 }
 
 # rest waits between two readings. Replaced in check.
@@ -62,7 +57,7 @@ ending_of() {
 }
 
 watch() {
-    local run=$1 dry_run=${2:-} jobs ending found named="" started=$SECONDS
+    local run=$1 jobs ending found named="" started=$SECONDS
     while [ $((SECONDS - started)) -lt "$longest" ]; do
         # GitHub's list fails under load now and then, so a failed reading is no reading, and the next one asks again.
         if ! jobs=$(jobs_of "$run") || ! found=$(open_too_long <<< "$jobs") || ! ending=$(ending_of <<< "$jobs"); then
@@ -75,21 +70,14 @@ watch() {
             return 0
         fi
         if [ -n "$ending" ]; then
-            # Failing here has GitHub run this again with the jobs that failed, so the next attempt is watched as well.
-            # The job is allowed to fail, so the release's own answer isn't changed.
             echo "$last_job ended $ending, so this release needs another attempt, and that one needs watching too"
             return 1
         fi
         if [ -n "$found" ] && [ "$found" = "$named" ]; then
-            echo "::error title=$machine_died::$machine_died: $found. This run is ended here, and release-retry.yml runs it again unless a newer release is waiting."
-            if [ "$dry_run" = --dry-run ]; then
-                echo "would end run $run"
-                return 0
-            fi
-            if [ -n "${GITHUB_OUTPUT:-}" ]; then
-                echo "died=true" >> "$GITHUB_OUTPUT"
-            fi
-            return 0
+            echo "::error title=A machine died::A machine died under this release: $found. The run is ended, and" \
+                "release-retry.yml runs it again unless a newer release is waiting."
+            echo "died=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+            return 1
         fi
         named=$found
         rest
@@ -128,11 +116,12 @@ check() {
                 step=$((step + 1))
                 [ "$step" -lt 6 ] || longest=0
             }
-            watch 7 --dry-run
+            watch 7
         ) || status=$?
         if [ "$status" -ne "$code" ] || ! grep -Fq "$want" <<< "$said"; then
             echo "lost-machine: $name exited $status, wanted $code and \"$want\", and said:" >&2
-            echo "$said" >&2
+            # Without the marks that would make GitHub read a case's error as this job's own.
+            sed 's/^::/    /' <<< "$said" >&2
             failed=1
         fi
     }
@@ -146,41 +135,29 @@ check() {
     passed=$(job darwin-x64 completed '"success"' "Set up job" completed "$old")
     skipped=$(job darwin-x64 completed '"skipped"' "Set up job" completed "$old")
     broke=$(job darwin-x64 completed '"failure"' "Set up job" completed "$old")
-    expect "a checkout open for ten minutes" "$machine_died: build-mac (darwin-x64), at \"Run actions/checkout@v4\"" 0 "[$gone]"
-    expect "a checkout open for ten minutes beside a build" "would end run 7" 0 "[$building,$gone]"
+    expect "a checkout open for ten minutes" "died under this release: build-mac (darwin-x64), at \"Run actions/checkout@v4\"" 1 "[$gone]"
+    expect "a checkout open for ten minutes beside a build" "A machine died" 1 "[$building,$gone]"
     expect "a checkout open for one minute" "still going" 0 "[$slow]"
     expect "a build open for ten minutes" "still going" 0 "[$building]"
     expect "a wait for our own Mac open for ten minutes" "still going" 0 "[$proof]"
     expect "a checkout that ended" "still going" 0 "[$brief]"
     expect "a step seen once and then gone" "still going" 0 "[$gone]"$'\n'"[$building]"
     expect "two steps, each seen once" "still going" 0 "[$gone]"$'\n'"[$other]"$'\n'"[$building]"
-    expect "a reading that failed" "$machine_died" 0 "unreadable"$'\n'"[$gone]"
+    expect "a reading that failed" "A machine died" 1 "unreadable"$'\n'"[$gone]"
     expect "a run whose last Mac job passed" "ended well" 0 "[$passed]"
     expect "a run whose Mac build failed" "ended skipped" 1 "[$skipped]"
     expect "a run whose last Mac job failed" "ended failure" 1 "[$broke]"
-    # The retry tells a run this ended from one a person stopped by these words alone.
-    if ! grep -Fxq "machine_died=\"$machine_died\"" "$(dirname "$0")/release-retry.sh"; then
-        echo "lost-machine: release-retry.sh doesn't look for \"$machine_died\", so it would leave such a run ended" >&2
-        failed=1
-    fi
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
-    echo "lost-machine: a run is ended only for a step that moves files and never closed"
+    echo "lost-machine: a machine is called dead only for a step that moves files and never closed"
 }
 
 case ${1:-} in
-    watch)
-        shift
-        case ${1:-} in
-            "" | --dry-run) watch "${GITHUB_RUN_ID:?lost-machine.sh needs a run id, or GITHUB_RUN_ID}" "${1:-}" ;;
-            *) watch "$1" "${2:-}" ;;
-        esac
-        ;;
-    end) end_run "${2:-${GITHUB_RUN_ID:?lost-machine.sh needs a run id, or GITHUB_RUN_ID}}" ;;
+    watch) watch "${2:-${GITHUB_RUN_ID:?lost-machine.sh needs a run id, or GITHUB_RUN_ID}}" ;;
     check) check ;;
     *)
-        echo "usage: lost-machine.sh watch [<run id>] [--dry-run] | end [<run id>] | check" >&2
+        echo "usage: lost-machine.sh watch [<run id>] | check" >&2
         exit 2
         ;;
 esac
