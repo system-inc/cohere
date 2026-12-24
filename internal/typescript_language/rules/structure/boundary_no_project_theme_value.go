@@ -39,14 +39,6 @@ func messageForbiddenThemeValue(component string, propertyName string, value str
 	}
 }
 
-// noThemeNamesReason and noThemeFileReason are why the rule judges nothing in a program that holds the library: its
-// theme files give no names, or it has none. Each is one sentence for every file, naming none, since a run counts the
-// files a rule skipped by reason, and says a rule skipped every file only where one reason covers them all.
-const (
-	noThemeNamesReason = "Structure's theme files give no names this rule can read"
-	noThemeFileReason  = "no theme file found in the library"
-)
-
 // themePropertySuffixes maps a JSX property name to the ending of the export that lists its values: a `variant`
 // property is checked against `ButtonVariants`, or an older library's `ButtonVariantsInterface`.
 var themePropertySuffixes = map[string]string{
@@ -108,8 +100,11 @@ const interfaceNameSuffix = "Interface"
 //     library's, since no file can be judged. The run's last line then counts the rule among those that skipped
 //     every file.
 //   - A library with no theme file: the library's files are skipped, which the coverage says.
-//   - One set of names that can't be read whole: the theme file that holds it is skipped, naming it, and that set
-//     is judged nowhere.
+//   - One set of names that can't be read whole: the theme file that holds it is skipped, a note names the set, and
+//     the set is judged nowhere.
+//
+// Each reason is one sentence for every file, since a run counts the files a rule skipped by reason, and says a rule
+// skipped every file only where one reason covers them all.
 //
 // A program without the library is one the rule isn't about, and it says nothing there.
 //
@@ -146,15 +141,17 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 		switch {
 		case !themes.holdsThemeFile:
 			if themes.holdsLibrary && isLibrarySource(fromRoot) {
-				ruleContext.Skip(noThemeFileReason)
+				ruleContext.Skip("no theme file found in the library")
 			}
 			return nil
 		case !themes.holdsNames:
-			ruleContext.Skip(noThemeNamesReason)
+			ruleContext.Skip("Structure's theme files give no names this rule can read")
 			return nil
 		case len(themes.unread[fileName]) > 0:
-			ruleContext.Skip("no plain list of names in " + strings.Join(themes.unread[fileName], ", ") +
-				", so those values go unjudged")
+			ruleContext.Skip("a set of names here isn't a plain list, so its values go unjudged")
+			for _, set := range themes.unread[fileName] {
+				ruleContext.Note("names not read: " + set)
+			}
 			return nil
 		case !FileContextFor(fileName, fromRoot).IsInLibrariesStructure:
 			return nil

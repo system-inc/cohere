@@ -24,12 +24,21 @@ const (
 	useLamp = "export const right = <Lamp variant=\"Amber\" />;\nexport const wrong = <Lamp variant=\"Neon\" />;\n"
 )
 
-// themeSkips are the reasons result's file was skipped for, sorted.
+// The reasons the rule skips a file for, as a run prints them.
+const (
+	noThemeNamesReason = "Structure's theme files give no names this rule can read"
+	noThemeFileReason  = "no theme file found in the library"
+	unreadThemeReason  = "a set of names here isn't a plain list, so its values go unjudged"
+)
+
+// themeSkips are the reasons result's file was skipped for, sorted, with the sets the rule names as not read.
 func themeSkips(result rule_testing.Result) []string {
 	reasons := []string{}
 	for note := range result.Notes {
 		if reason, isSkip := strings.CutPrefix(note, rule.SkippedNotePrefix); isSkip {
 			reasons = append(reasons, reason)
+		} else {
+			reasons = append(reasons, note)
 		}
 	}
 	slices.Sort(reasons)
@@ -123,7 +132,7 @@ func TestAThemeSetReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 			}
 			expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{},
-				[]string{"no plain list of names in LampVariants, so those values go unjudged"})
+				[]string{unreadThemeReason, "names not read: LampVariants"})
 			expectThemeJudgment(test, files, shelfThemePath, []string{}, []string{})
 		})
 	}
@@ -145,7 +154,7 @@ func TestAThemeInterfaceReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 			files := map[string]string{lampThemePath: theme, shelfThemePath: shelfTheme, lampLibraryPath: useLamp}
 			expectThemeJudgment(test, files, lampLibraryPath, []string{}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{},
-				[]string{"no plain list of names in LampVariantsInterface, so those values go unjudged"})
+				[]string{unreadThemeReason, "names not read: LampVariantsInterface"})
 		})
 	}
 }
@@ -157,7 +166,7 @@ func TestAThemeSetInTwoPlacesAllowsEitherAndNeedsBoth(test *testing.T) {
 	amber, dim := "export const LampVariants = ['Amber'] as const;\n", "export const LampVariants = ['Dim'] as const;\n"
 	useBoth := useLamp + "export const other = <Lamp variant=\"Dim\" />;\n"
 	unread := "export const LampVariants = Object.keys({ Dim: 1 });\n"
-	inUnread := []string{"no plain list of names in LampVariants, so those values go unjudged"}
+	inUnread := []string{unreadThemeReason, "names not read: LampVariants"}
 	expectThemeJudgment(test, map[string]string{
 		lampThemePath: amber, otherLampThemePath: dim, lampLibraryPath: useBoth,
 	}, lampLibraryPath, []string{"Neon"}, []string{})
