@@ -116,6 +116,11 @@ type Coverage struct {
 	// still missing, which is why it is named rather than counted.
 	RulesCrashed []RuleCrash
 
+	// FingerprintsCrashed names each rule whose program fingerprint panicked, with the panic, in no order and once for
+	// each value of its options that did. No verdict is missing: the rule ran on every file it applies to. It is told
+	// apart from RulesCrashed so that the same code passes with the findings cache and without it.
+	FingerprintsCrashed []FingerprintCrash
+
 	// FilesIgnored is how many files an ignorePattern excluded from linting entirely.
 	//
 	// A file skipped by configuration and a file with no findings produce identical output

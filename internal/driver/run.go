@@ -1643,6 +1643,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 					reusableWalk.Coverage.RulesOffered,
 				)
 				declineRunCacheOnPatternTimeouts(invocation, patternTimeoutsIn(reusableWalk.Notes))
+				nameCacheCrashes(invocation, invocation.streams.output, reusableWalk.Coverage)
 			}
 			if invocation.adamicReadinessRequested {
 				invocation.summary.Adamic = notMeasured("types bailed")

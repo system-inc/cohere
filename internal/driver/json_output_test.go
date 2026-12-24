@@ -142,6 +142,10 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			*summary.Properties["gaps"].Properties["rulesStopped"].Items,
 			stoppedRule{},
 		},
+		"summary.gaps.cacheCrashes": {
+			*summary.Properties["gaps"].Properties["cacheCrashes"].Items,
+			cacheCrash{},
+		},
 		"summary.gaps.patternTimeouts": {
 			*summary.Properties["gaps"].Properties["patternTimeouts"].Items,
 			patternTimeout{},

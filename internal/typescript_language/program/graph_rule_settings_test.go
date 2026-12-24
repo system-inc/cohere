@@ -327,6 +327,54 @@ func TestAskingAboutAnUnregisteredRuleCrashesTheAskingRule(test *testing.T) {
 	}
 }
 
+// A crash while the settings of the program's files are read is named as the asking rule's, and the next rule to ask
+// is told of every file, rather than of the ones read before it or of none, which would read as a guard on everywhere
+// (#hx41vaa). The crash comes from resolving held.ts, whose nested repository has no configuration, so it is met first
+// by the goroutines that resolve every file ahead of the read and must be met again by the read itself: one dropped
+// there and answered from something kept would leave the rule unnamed. The walk is of open.ts alone, since resolving a
+// walked file's own settings is the walk's crash and no rule's.
+func TestACrashReadingTheLintedFilesIsTheAskingRulesAndTheNextAskReadsThemAll(test *testing.T) {
+	test.Parallel()
+	root := ruleSettingsProject(test)
+	rules := ruleSettingsRules(test, settingsGuardName)
+	graph := ruleSettingsGraph(test, root, ruleSettingsConfiguration(root, false))
+	held := settings.NestedRepository{Directory: filepath.Join(root, "held")}
+	graph.LintConfiguration.AttachNested([]settings.NestedRepository{held})
+	walked := graph.ProjectFiles()[:0:0]
+	for _, sourceFile := range graph.ProjectFiles() {
+		if filepath.Base(sourceFile.FileName().AsString()) == "open.ts" {
+			walked = append(walked, sourceFile)
+		}
+	}
+	crashing, walkError := graph.Walk(context.Background(), walked, rules)
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	crashed := []string{}
+	for _, crash := range crashing.Coverage.RulesCrashed {
+		crashed = append(crashed, filepath.Base(crash.FileName)+" "+crash.RuleName)
+	}
+	if want := []string{"open.ts " + settingsSweeperName}; !slices.Equal(crashed, want) {
+		test.Fatalf("the rules named as crashed are %v, want %v, the one that asked about every file", crashed, want)
+	}
+
+	held.Configuration = ruleSettingsConfiguration(held.Directory, false)
+	held.Configuration.Rules[settingsGuardName] = settings.RuleSetting{Severity: settings.SeverityOff}
+	graph.LintConfiguration.AttachNested([]settings.NestedRepository{held})
+	repaired, walkError := graph.Walk(context.Background(), walked, rules)
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	want := []string{
+		"open.ts " + settingsSweeperName + "=" + settingsGuardOffId,
+		"open.ts " + settingsAskerName + "=" + settingsGuardOnId,
+	}
+	if got := answersByFile(repaired); !reflect.DeepEqual(got, want) {
+		test.Errorf("after a read that crashed, the asking rules were told\n%s\nwant\n%s", strings.Join(got, "\n"),
+			strings.Join(want, "\n"))
+	}
+}
+
 // The findings cache's key is what carries another rule's settings into a cached verdict. The guard is on everywhere
 // in the recorded run, and an override then turns it off for held.ts. The guard is type-aware and the asking rule is
 // not, so held.ts's entry lists the asking rule unchanged and a lookup under the recorded key replays its stale
