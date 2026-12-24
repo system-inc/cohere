@@ -226,8 +226,11 @@ func (state *strictVoidReturnState) allowedReturnFlags() checker.TypeFlags {
 // isNonVoidFunctionValue answers whether the value is a function with a return this rule does not
 // accept, from the value's own type alone. It is the first step of reportIfNonVoidFunction, which
 // is silent whenever this is false, so a position whose expected type is costly to resolve asks it
-// before asking the position (#hekjpw3).
+// before asking the position (#hekjpw3). With no checker it has no type to answer from, and is false.
 func (state *strictVoidReturnState) isNonVoidFunctionValue(node *ast.Node) bool {
+	if state.ruleContext.TypeChecker == nil {
+		return false
+	}
 	allowed := state.allowedReturnFlags()
 
 	actual := checker.CheckerGetApparentType(
