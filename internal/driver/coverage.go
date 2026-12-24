@@ -264,7 +264,7 @@ func classifyTypeScriptCoverage(
 	for _, crash := range coverage.FilesCrashed {
 		summary.Crashes = append(summary.Crashes, runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause)})
 	}
-	for _, crash := range coverage.RulesCrashed {
+	for _, crash := range rulesThatCrashed(coverage) {
 		summary.RuleCrashes = append(
 			summary.RuleCrashes,
 			coverageRuleCrash{Rule: crash.RuleName, File: crash.FileName, Cause: fmt.Sprint(crash.Cause)},
@@ -760,9 +760,11 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 		invocation.summary.Gaps.Held.countInScope(invocation.summary.FilesInScope)
 		invocation.summary.Nodes = counts.nodes
 	}
+	nameStoppedRules(invocation, account, report.Result.Coverage)
 	invocation.summary.Gaps.PatternTimeouts = patternTimeoutsIn(report.Result.Notes)
 	writePatternTimeouts(account, invocation.summary.Gaps.PatternTimeouts)
 	declineRunCacheOnPatternTimeouts(invocation, invocation.summary.Gaps.PatternTimeouts)
+	declineRunCacheOnTypesThatRanOut(invocation, report.Result.Coverage)
 	invocation.summary.Gaps.CompilationUndecided = compilationUndecidedIn(report.Result.Notes)
 	writeCompilationUndecided(account, invocation.summary.Gaps.CompilationUndecided)
 }

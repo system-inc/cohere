@@ -64,6 +64,8 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 	var findings *program.LintCache
 	if caches.findings != nil {
 		findings = caches.findings.Recorded()
+	}
+	if findings != nil {
 		findings.KeyParts = caches.findingsKeyParts
 	}
 	var types *program.TypesSection

@@ -198,7 +198,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	}
 	if invocation.open != nil {
 		invocation.open.Checked = summary.Gaps.CrashedFiles == 0 && summary.Gaps.RuleCrashes == 0 &&
-			!summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
+			len(summary.Gaps.RulesStopped) == 0 && !summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
 	}
 	recordRunSummary(invocation, summary)
 	// After the record, since it is what this invocation's discovery found and not part of the run: discovery's

@@ -113,6 +113,16 @@ func (check *FusedCheck) wants(sourceFile *ast.SourceFile) bool {
 	return planned
 }
 
+// replays reports whether this run takes sourceFile's type errors from the last, which gave up on no type in it, or it
+// would have kept none. No check replays nothing.
+func (check *FusedCheck) replays(sourceFile *ast.SourceFile) bool {
+	if check == nil || check.plan == nil {
+		return false
+	}
+	_, isReplayed := check.plan.replayedFiles[sourceFile.FileName().AsString()]
+	return isReplayed
+}
+
 // checkFile checks one file, unless it was already checked, on the checker that owns checkerFile: the file
 // itself, or under WalkOnForeignCheckers, a file of the worker's own group. The checker's lock is taken and released
 // inside the call, so it must not be held: the walk calls this in each worker's first pass, before any rule runs.

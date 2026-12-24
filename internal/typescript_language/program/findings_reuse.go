@@ -63,6 +63,20 @@ type FindingsReuse struct {
 	loadParts    func() *KeptPartsSection
 	parts        *walkKeptParts
 	walkedGraphs int
+
+	// isRefused is whether this run keeps nothing. See refuse.
+	isRefused bool
+}
+
+// refuse has this run leave nothing for the next, neither findings nor parts, since a checker it judged files on gave
+// up on a question (Graph.GaveUp). The run says so where it was first asked, but the next one may not judge that file,
+// and what the made-up answer hid from another would replay there as clean, or stand in a part as a type that is `any`.
+// What was judged before the checker gave up can't be told from what was judged after, in any order of files, so all of
+// it goes. What the last run left stays as it is, each entry under keys of its own.
+//
+// Walks run one after another, and what they leave is read once they are done, so nothing guards it.
+func (reuse *FindingsReuse) refuse() {
+	reuse.isRefused = true
 }
 
 // KeepParts has rules that keep parts (rule.Rule.AnswerKept) keep them through this run, with load reading what the
@@ -122,7 +136,7 @@ func (reuse *FindingsReuse) previousParts(name string, key [sha256.Size]byte) Ke
 // A rule that didn't run this time has what it kept carried over, each part under its own key still, and so has one
 // value of a rule's options when another's parts changed.
 func (reuse *FindingsReuse) RecordedParts() *KeptPartsSection {
-	if reuse == nil || reuse.parts == nil {
+	if reuse == nil || reuse.parts == nil || reuse.isRefused {
 		return nil
 	}
 	recorded := &KeptPartsSection{}
@@ -271,7 +285,8 @@ func (reuse *FindingsReuse) Replayed() int {
 }
 
 // Recorded is what this run leaves for the next: every file it served or walked eligibly, under
-// this run's key. Files this run did not reach are dropped, so the cache never outgrows the tree.
+// this run's key. Files this run did not reach are dropped, so the cache never outgrows the tree. Nil when the run
+// keeps nothing (refuse), and then what is on disk stays.
 //
 // The design system is settled here, once the walks are done. Entries whose design-system rules ran this run
 // carry a zero fingerprint until now; they take this run's, and so does an entry replayed under the previous one, which
@@ -279,6 +294,9 @@ func (reuse *FindingsReuse) Replayed() int {
 // design-system findings are dropped from replay, since which design system they saw can no longer be told
 // (untoldDesignSystem).
 func (reuse *FindingsReuse) Recorded() *LintCache {
+	if reuse.isRefused {
+		return nil
+	}
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
 	design, keepReplayed := reuse.settleDesignSystem()

@@ -4,6 +4,20 @@ package ast
 
 import "github.com/microsoft/TypeScript/tsc/internal/ast"
 
+type JsxSpreadAttributeNode = ast.JsxSpreadAttributeNode
+type JsxTagNameExpression = ast.JsxTagNameExpression
+type JsxText = ast.JsxText
+type JsxTextNode = ast.JsxTextNode
+type JsxTokenSyntaxKind = ast.JsxTokenSyntaxKind
+type KeywordExpression = ast.KeywordExpression
+type KeywordExpressionNode = ast.KeywordExpressionNode
+type KeywordExpressionSyntaxKind = ast.KeywordExpressionSyntaxKind
+type KeywordSyntaxKind = ast.KeywordSyntaxKind
+type KeywordTypeNode = ast.KeywordTypeNode
+type KeywordTypeNodeNode = ast.KeywordTypeNodeNode
+type KeywordTypeSyntaxKind = ast.KeywordTypeSyntaxKind
+type Kind = ast.Kind
+
 const KindAbstractKeyword = ast.KindAbstractKeyword
 const KindAccessorKeyword = ast.KindAccessorKeyword
 const KindAmpersandAmpersandEqualsToken = ast.KindAmpersandAmpersandEqualsToken

@@ -245,6 +245,13 @@ func applyProposedFixes(
 		}
 		runtimeHold = hold
 	}
+	// Where TypeScript's checker gave up on a type, it hands the answer it made up to every rule after with no word, so
+	// a repair that may rest on types is held, or it would be on disk before anyone read that a type ran out.
+	var madeUp fixHeld
+	if len(projectFiles) > 0 {
+		madeUp = repairsOnMadeUpTypes(callerContext, graph)
+	}
+	var onMadeUpTypes []heldRepair
 	// The repairs the round before held for a type error, which this one leaves held.
 	var carried []heldRepair
 	// The repairs the runtimes are asked about, which land only if every one that judges them lets them.
@@ -282,6 +289,11 @@ func applyProposedFixes(
 			proposedBy[fileName] = append(proposedBy[fileName], diagnostic)
 			continue
 		}
+		if madeUp != (fixHeld{}) && restsOnTypes(diagnostic.RuleName, typed) {
+			onMadeUpTypes = append(onMadeUpTypes, heldRepairOf(
+				repairCandidate{fileName: fileName, diagnostic: diagnostic}, madeUp))
+			continue
+		}
 		if heldForRuntimes(fileName, diagnostic.RuleName) {
 			askable = append(askable, repairCandidate{fileName: fileName, diagnostic: diagnostic})
 			continue
@@ -317,7 +329,7 @@ func applyProposedFixes(
 		failures:          map[string]error{},
 		walk:              result,
 		lineEndings:       lineEndings,
-		held:              slices.Concat(held, carried),
+		held:              slices.Concat(held, carried, onMadeUpTypes),
 		withheld:          withheld,
 		outsideRepository: outsideRepository,
 	}
@@ -414,10 +426,11 @@ func applyProposedFixes(
 			}
 			proposals, relintError := relint(fileName, text)
 			warnOnly := !write && unusedDisableSeverity(graph.LintConfiguration, fileName) == settings.SeverityWarn
-			if runtimeHold.held[fileName] || warnOnly {
+			if runtimeHold.held[fileName] || warnOnly || madeUp != (fixHeld{}) {
 				kept := proposals[:0]
 				for _, proposal := range proposals {
-					held := heldForRuntimes(fileName, proposal.RuleName)
+					held := heldForRuntimes(fileName, proposal.RuleName) ||
+						madeUp != (fixHeld{}) && restsOnTypes(proposal.RuleName, typed)
 					if !held && !(warnOnly && proposal.RuleName == settings.UnusedDisable) {
 						kept = append(kept, proposal)
 					}
@@ -511,7 +524,7 @@ func applyProposedFixes(
 		carried = slices.DeleteFunc(carried, func(repair heldRepair) bool {
 			return holdNaming(holds[repair.fileName], repair.ruleName) != nil
 		})
-		outcome.held = slices.Concat(held, carried, guard.heldRepairs(holds, proposedBy, aliases))
+		outcome.held = slices.Concat(held, carried, onMadeUpTypes, guard.heldRepairs(holds, proposedBy, aliases))
 		if write {
 			for fileName, attempt := range writeInParallel(judged.files, func(settled edit.SettledFile) (
 				edit.FileResult, error) {

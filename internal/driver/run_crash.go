@@ -8,7 +8,8 @@ import (
 
 // runCrash is a rule that could not finish a file, or a file nothing could check, because cohere crashed.
 //
-// A crash is cohere's bug, never the user's, and a verdict it leaves missing fails the run (#v1ah2qq).
+// A crash is cohere's bug, never the user's, and a verdict it leaves missing fails the run (#v1ah2qq). A rule the walk
+// stopped when its types ran out is neither's bug, and is no crash (stoppedRule).
 // It used to be named only under --verbose while the run ended green: TanStack/query's six react-hooks
 // crashes printed a footer marker and nothing else, so a missing verdict read like a clean one. The README
 // already promised that a run which could not check a file never exits 0.

@@ -12,13 +12,14 @@ import (
 // place, and the two change together.
 const reportBugsAt = "https://github.com/system-inc/cohere/issues"
 
-// crashesFrom is a walk's crashes, whole files first, each group in the order the coverage names them.
+// crashesFrom is a walk's crashes, whole files first, each group in the order the coverage names them. A rule stopped
+// when its types ran out is no crash (stoppedRulesIn).
 func crashesFrom(coverage program.Coverage) []runCrash {
 	crashes := make([]runCrash, 0, len(coverage.FilesCrashed)+len(coverage.RulesCrashed))
 	for _, crash := range coverage.FilesCrashed {
 		crashes = append(crashes, runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause)})
 	}
-	for _, crash := range coverage.RulesCrashed {
+	for _, crash := range rulesThatCrashed(coverage) {
 		crashes = append(crashes, runCrash{Path: crash.FileName, Rule: crash.RuleName, Cause: fmt.Sprint(crash.Cause)})
 	}
 	return crashes

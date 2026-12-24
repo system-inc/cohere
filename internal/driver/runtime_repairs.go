@@ -388,6 +388,8 @@ func askRuntime(
 	if walkError != nil {
 		return fmt.Errorf("running rules under the %s runtime to ask about a repair: %w", label, walkError)
 	}
+	madeUp := repairsOnMadeUpTypes(callerContext, built)
+	typed := typedRules(rules)
 	reported := map[findingPlace][]rule.Fix{}
 	for _, diagnostic := range walked.Diagnostics {
 		if diagnostic.SourceFile != nil {
@@ -398,6 +400,9 @@ func askRuntime(
 	for _, index := range askedIndexes {
 		fixes, found := reported[findingPlaceOf(candidates[index].diagnostic)]
 		switch {
+		case madeUp != (fixHeld{}) && restsOnTypes(candidates[index].diagnostic.RuleName, typed):
+			// Its checker agrees, or finds nothing, by an answer it made up.
+			refuse(refusals, index, label, "under "+label+" "+madeUp.Reason)
 		case !found:
 			refuse(refusals, index, label, label+" does not report it")
 		case !slices.Equal(fixes, candidates[index].diagnostic.Fixes):

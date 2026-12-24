@@ -83,8 +83,7 @@ func TestAGenericMethodsBoundNeverReachesTheTypeVerdict(test *testing.T) {
 			if _, walkError := graph.Walk(backgroundContext, graph.ProjectFiles(), rules); walkError != nil {
 				test.Fatalf("walk: %v", walkError)
 			}
-			raised := containsCode(graph.Program.GetGlobalDiagnostics(backgroundContext), 2589)
-			if raised != row.raises {
+			if raised := graph.GaveUp(backgroundContext); raised != row.raises {
 				test.Errorf("control: the question raised TS2589 in the checker: %t, want %t", raised, row.raises)
 			}
 			if parts := graph.FusedCheck.DiagnosticParts(backgroundContext, graph); len(parts.All()) != 0 {

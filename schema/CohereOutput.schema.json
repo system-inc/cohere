@@ -770,6 +770,10 @@
                         "findingsMissReason": {
                             "type": "string",
                             "description": "Why files' findings were not replayed: none on record, a key and which of its parts moved, or how many files had no entry, changed bytes or rules, or were taken without measuring readiness. Absent when every file looked up was replayed."
+                        },
+                        "notKeptReason": {
+                            "type": "string",
+                            "description": "Why this run leaves nothing of its files for the next, neither type errors nor findings: TypeScript's checker gave up on a type, and names the file. It hands the answer it made up to every later question with no word, so none can be kept. A project it always gives up in is checked whole every time. Absent otherwise."
                         }
                     }
                 },
@@ -1576,6 +1580,24 @@
                                 }
                             },
                             "description": "Each regular expression a rule was handed, by its options or by the source under lint, that ran past its time bound in a file, sorted by file, rule and pattern. The rule acted on a stand-in for the pattern's answer there: an allow pattern's overrun allowed, a restricting pattern's reported nothing, so a finding may be missing. The run is incomplete. Absent when there are none."
+                        },
+                        "rulesStopped": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["rule", "path"],
+                                "properties": {
+                                    "rule": { "type": "string", "description": "The rule that was stopped." },
+                                    "path": { "type": "string", "description": "The file it was stopped on." }
+                                }
+                            },
+                            "description": "Each rule stopped on a file since a question of its own asked more of TypeScript's checker than it works out, sorted by file and rule. Its verdict on the file is missing, and the file's other rules ran. The run is incomplete, and doesn't fail for it. Absent when there are none."
+                        },
+                        "typesRanOut": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Each file, by its path from the root, that holds a type TypeScript's checker gave up on in a run that linted, one the project expects with `@ts-expect-error` among them. The checker answers `any` for it from then on, so a rule that read it may have missed something. The run is incomplete. Absent when there are none."
                         },
                         "compilationUndecided": {
                             "type": "array",

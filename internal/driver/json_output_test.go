@@ -134,6 +134,10 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			summary.Properties["swift"].Properties["sdkIndexSeed"],
 			sdkIndexSeedUse{},
 		},
+		"summary.gaps.rulesStopped": {
+			*summary.Properties["gaps"].Properties["rulesStopped"].Items,
+			stoppedRule{},
+		},
 		"summary.gaps.patternTimeouts": {
 			*summary.Properties["gaps"].Properties["patternTimeouts"].Items,
 			patternTimeout{},

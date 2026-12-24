@@ -162,12 +162,20 @@ type Graph struct {
 	// leaves every such file for last. See walkRounds.
 	askedLast func(sourceFile *ast.SourceFile) bool
 
+	// typesRanOut is each rule a walk of the graph ended on a file when its types ran out. See rememberTypesThatRanOut.
+	typesRanOut []RuleCrash
+
 	// retired is set when the graph describes bytes the run has replaced, by Retire. See there.
 	retired atomic.Bool
 
 	// walked is set when Walk begins, from when a rule may have asked any checker of this graph anything. See
 	// requireUnaskedCheckers.
 	walked atomic.Bool
+
+	// expected is the files that expect an error, nil before a walk that reads types.
+	expected *expectedErrors
+	// unheard is the files whose type errors the project asks not to hear, nil before a walk that reads types.
+	unheard *unheardFiles
 }
 
 // Retire marks a graph out of date: the fix phase rewrote files, so a new graph is built from the new bytes.
@@ -647,11 +655,15 @@ func (graph *Graph) finishTypesReuse(
 	//
 	// The replayed files too: a retired check finishing after its successor would otherwise leave the old
 	// graph's count on the types line.
+	//
+	// Nothing is recorded where a checker gave up, for the reason GaveUp gives: a file's clean list may rest on the
+	// error another was told of.
+	gaveUp := graph.GaveUp(callerContext)
 	reuse.mutex.Lock()
 	if !graph.Retired() {
 		reuse.replayed, reuse.replayedFiles = len(replayedFiles), replayedFiles
 	}
-	if callerContext.Err() == nil && !graph.Retired() {
+	if callerContext.Err() == nil && !graph.Retired() && !gaveUp {
 		reuse.recorded = &TypesSection{Version: typesSectionVersion, Key: reuse.key, Entries: entries}
 	}
 	reuse.mutex.Unlock()
@@ -662,7 +674,7 @@ func (graph *Graph) finishTypesReuse(
 //
 // Mutates: reuse records the section to save for the next run, unless the graph was retired
 func (graph *Graph) RecordFull(callerContext context.Context, reuse *TypeDiagnosticsReuse, parts TypeDiagnosticParts) {
-	if len(parts.Syntactic) > 0 || graph.Shapes == nil || callerContext.Err() != nil {
+	if len(parts.Syntactic) > 0 || graph.Shapes == nil || callerContext.Err() != nil || graph.GaveUp(callerContext) {
 		return
 	}
 	fingerprints := graph.OwnShapeFingerprints()
@@ -821,6 +833,21 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	}
 	// The reads of every file rules ask for while they walk, shared out to the workers whose checkers own the files.
 	reading := newFileReading(callerContext, graph, workers, queues, homeFiles, needsCheckers)
+	var expected *expectedErrors
+	var unheard *unheardFiles
+	var unheardWithin []int
+	if needsCheckers {
+		expected = expectedErrorsOf(graph)
+		if firstPasses == nil {
+			firstPasses = expected.passes(reading, homeFiles)
+		}
+		unheard = unheardFilesOf(graph)
+		within, reachError := unheard.within(files)
+		if reachError != nil {
+			return Result{}, fmt.Errorf("finding the files the walk reaches: %w", reachError)
+		}
+		unheardWithin = within
+	}
 	rounds := graph.walkRounds(files, queues)
 	// The process's CPU when the walk began, so the timing table can say what the rest of the process
 	// spent while the workers walked. Read only under --timing.
@@ -1198,13 +1225,28 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 
 			// The type check before any rule of this worker's runs, so no rule's question can reach what the check
 			// reports: every file this worker's checkers will report is checked and captured first. See FusedCheck.
+			// A walk with no check of its own still checks the files that expect an error, and reports nothing of them.
 			if firstPasses != nil {
 				for _, pass := range firstPasses[worker] {
-					graph.FusedCheck.checkFile(callerContext, graph, pass.sourceFile, pass.checkerFile)
+					expected.during(callerContext, pass, func() {
+						if graph.FusedCheck != nil {
+							graph.FusedCheck.checkFile(callerContext, graph, pass.sourceFile, pass.checkerFile)
+						} else {
+							semanticDiagnosticsOn(callerContext, graph.Program, pass.sourceFile, pass.checkerFile)
+						}
+					})
 				}
-				if homeFiles[worker] != nil {
+				if graph.FusedCheck != nil && homeFiles[worker] != nil {
 					graph.FusedCheck.captureGlobals(callerContext, graph, homeFiles[worker])
 				}
+			}
+
+			// And before any rule asks this worker's checker anything, it is told what the project answers for.
+			if expected != nil && homeFiles[worker] != nil {
+				homeChecker, release := graph.CheckerForFile(callerContext, homeFiles[worker])
+				expected.tell(callerContext, homeChecker)
+				unheard.tell(callerContext, homeChecker, unheardWithin)
+				release()
 			}
 
 			// This worker's own group first, then files from the end of whichever group has the most left, walked
@@ -1295,6 +1337,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	}
 	waitGroup.Wait()
 	graph.keptParts.settle()
+	if graph.FindingsReuse != nil && needsCheckers && graph.GaveUp(callerContext) {
+		graph.FindingsReuse.refuse()
+	}
 	timings.closeAccount(processStart, processKnown)
 
 	// What the design system read, if any rule loaded it, so the cache can key this walk's design-system
@@ -1344,7 +1389,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			UnrunSuppressions:               suppressed.unrun,
 
 			FilesCrashed:      fileCrashes,
-			RulesCrashed:      ruleCrashesAll,
+			RulesCrashed:      graph.rememberTypesThatRanOut(ruleCrashesAll),
 			FilesIgnored:      filesIgnored,
 			FilesTypesOnly:    filesTypesOnly,
 			FilesNarrowed:     filesNarrowed,

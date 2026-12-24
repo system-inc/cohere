@@ -34,9 +34,15 @@ type cacheUse struct {
 	// (#547dhjz).
 	MissReason         string `json:"missReason,omitempty"`
 	FindingsMissReason string `json:"findingsMissReason,omitempty"`
+
+	// NotKeptReason is why this run leaves nothing of its files for the next, neither type errors nor findings: the
+	// checker gave up on a question, and what it answered every later one by can't be kept (program.Graph.GaveUp). A
+	// project it always gives up in is checked whole every time, which only this says. Absent from every other run.
+	NotKeptReason string `json:"notKeptReason,omitempty"`
 }
 
-// missLine is the --verbose line that says why the cache did not answer, empty when there is nothing to say.
+// missLine is the --verbose line that says why the cache did not answer, or won't the next run, empty when there is
+// nothing to say.
 func (cache cacheUse) missLine() string {
 	var parts []string
 	if cache.MissReason != "" {
@@ -44,6 +50,9 @@ func (cache cacheUse) missLine() string {
 	}
 	if cache.FindingsMissReason != "" {
 		parts = append(parts, "findings: "+cache.FindingsMissReason)
+	}
+	if cache.NotKeptReason != "" {
+		parts = append(parts, "nothing of this run's files is kept: "+cache.NotKeptReason)
 	}
 	if len(parts) == 0 {
 		return ""
