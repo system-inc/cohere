@@ -14,6 +14,12 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+`adamic/no-indexed-access-write` is an error again where `@typescript-eslint/no-unsafe-return` only warns (#pkjhz78).
+Outside generic code it stays quiet beside that rule, and it asked only whether that rule was on, so a project with that
+rule at `warn` got a warning, or nothing, for an `any` that fills a generic slot, and its gate went green. The finding
+is now reported in each file where that rule is less severe than this one, and says why. Nothing changes where both are
+at `error`, as they are in cohere's own sets.
+
 `adamic/no-optional-widening` names the right fault when a value is wrong as every type of a union (#tdx1vhq): it named
 the first type and gave the fault of the last. The same places are reported, each now with the fault, and the message
 id, of the type it names.
