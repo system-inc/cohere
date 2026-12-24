@@ -41,7 +41,8 @@ func madeFindings(
 		}
 		if restored := gathering[packageIndex].restored; restored != nil {
 			countRestored := account.Made
-			if session.takenFromHost(analyzedPackage) {
+			// One the build's walk leaves untouched is never among analyzed: the host alone prints its findings.
+			if session.fromHost(analyzedPackage) != nil {
 				countRestored = account.Taken
 			}
 			for analyzer, counts := range restored.counts {

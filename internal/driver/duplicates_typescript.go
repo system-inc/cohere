@@ -101,6 +101,7 @@ func writeTypeScriptDuplicates(
 			graph,
 			location,
 			loaded,
+			invocation.listing(),
 		); attachNestedConfigurationsError != nil {
 			writeDuplicatesReport(
 				invocation,

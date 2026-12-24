@@ -26,6 +26,15 @@ func Skips(name string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata"
 }
 
+// SkipsTop reports whether go matches nothing from the pattern `tree/...`, tree a slash-separated directory, for the
+// name tree ends in: its walk of a directory pattern leaves out the top as it does any other (Skips), but for `.` and
+// `..` (go1.27.4's cmd/go/internal/search/search.go:372). A module's path is walked from the module's root whatever its
+// directory is named.
+func SkipsTop(tree string) bool {
+	name := path.Base(path.Clean(filepath.ToSlash(tree)))
+	return name != "." && name != ".." && Skips(name)
+}
+
 // Directories is every directory below root that go would look in for a package matching root's `/...`: it leaves
 // out what go leaves out, a directory whose name starts with a dot or an underscore, testdata, and one that holds a
 // module of its own, and, as go does, it never follows a symbolic link below root, which its directory's entries name,

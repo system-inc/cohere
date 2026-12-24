@@ -39,7 +39,7 @@ func TestFilesThatResolveAlikeShareOneSelectionAndStillCountPerFile(test *testin
 		}
 		rules = append(rules, entry)
 	}
-	selections := map[*settings.ResolutionIdentity]*ruleSelection{}
+	selections := newWorkerSelections(newWalkSelections())
 	scopedOff, unconfigured := map[string]int{}, map[string]int{}
 
 	first, _ := graph.rulesFor("source/a.ts", rules, selections, scopedOff, unconfigured)
@@ -63,8 +63,8 @@ func TestFilesThatResolveAlikeShareOneSelectionAndStillCountPerFile(test *testin
 		test.Fatalf("counts are scoped off %v and unconfigured %v, want off 3, runs 1 and nobody-configured 3",
 			scopedOff, unconfigured)
 	}
-	if len(selections) != 2 {
-		test.Fatalf("three files in two resolutions made %d selections", len(selections))
+	if made := len(selections.walk.byResolution); made != 2 {
+		test.Fatalf("three files in two resolutions made %d selections", made)
 	}
 }
 
@@ -128,7 +128,7 @@ func TestSelectionsFingerprintADerivedRuleOncePerOptionsForTheWholeWalk(test *te
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			selections := map[*settings.ResolutionIdentity]*ruleSelection{}
+			selections := newWorkerSelections(newWalkSelections())
 			scopedOff, unconfigured := map[string]int{}, map[string]int{}
 			for file, want := range map[string]string{
 				"source/a.ts":  "red",
@@ -140,7 +140,7 @@ func TestSelectionsFingerprintADerivedRuleOncePerOptionsForTheWholeWalk(test *te
 					failures.Store(worker, file+" was not fingerprinted under "+want)
 				}
 			}
-			if len(selections) != 3 {
+			if len(selections.byResolution) != 3 {
 				failures.Store(worker, "three files in three resolutions did not make three selections")
 			}
 		}()

@@ -46,7 +46,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -114,10 +113,6 @@ func RepositoryThrough(reads *disk_reads.Reads, start string) string {
 		directory = parent
 	}
 }
-
-// Listing is a directory's entries as os.ReadDir returned them, and whether the directory was listed, for an
-// absolute path. A directory not listed is not empty: it is read from the disk.
-type Listing func(directory string) ([]os.DirEntry, bool)
 
 // New reads a repository's root `.gitignore`, its info/exclude, and its index, when it holds a `.git` of either kind:
 // a worktree's info/exclude is the one it shares with its main checkout (ExcludeFileOf). An index it cannot read is a

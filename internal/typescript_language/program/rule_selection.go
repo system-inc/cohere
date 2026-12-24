@@ -9,8 +9,9 @@ import (
 // ruleSelection is what one resolution decides about the rule set: the rules that apply, each bound to its
 // decoded options, and the rules left out and why.
 //
-// Shared by every file that resolved the same way, on one worker, so nothing may write into it after it
-// is made, its options included: a rule reads its options and never writes them.
+// Shared by every file that resolved the same way, on every worker at once, so nothing may write into it after it
+// is made, its options included: a rule reads its options and never writes them. What a worker adds as it goes, its
+// slots and its fingerprints, it keeps in a copy (see workerSelections).
 type ruleSelection struct {
 	applicable []rule.Entry
 	options    map[string]rule.Bound

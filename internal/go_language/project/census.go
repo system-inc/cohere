@@ -315,6 +315,30 @@ func ReadIgnoreDirectives(moduleDirectory string) ([]string, error) {
 
 // readIgnoreDirectives is ReadIgnoreDirectives, asking the disk through reads.
 func readIgnoreDirectives(reads *disk_reads.Reads, moduleDirectory string) ([]string, error) {
+	lines, linesError := readIgnoreLines(reads, moduleDirectory)
+	if lines == nil || linesError != nil {
+		return nil, linesError
+	}
+	directives := make([]string, 0, len(lines))
+	for _, line := range lines {
+		directives = append(directives, line.Path)
+	}
+	return directives, nil
+}
+
+// IgnoreLine is one path a go.mod's `ignore` directive names, and the line it's written on, counted from 1.
+type IgnoreLine struct {
+	Path string
+	Line int
+}
+
+// ReadIgnoreLines is ReadIgnoreDirectives with the line each path is written on.
+func ReadIgnoreLines(moduleDirectory string) ([]IgnoreLine, error) {
+	return readIgnoreLines(nil, moduleDirectory)
+}
+
+// readIgnoreLines is ReadIgnoreLines, asking the disk through reads.
+func readIgnoreLines(reads *disk_reads.Reads, moduleDirectory string) ([]IgnoreLine, error) {
 	goModPath := filepath.Join(moduleDirectory, "go.mod")
 	contents, readError := reads.ReadFile(goModPath)
 	if errors.Is(readError, fs.ErrNotExist) {
@@ -327,11 +351,11 @@ func readIgnoreDirectives(reads *disk_reads.Reads, moduleDirectory string) ([]st
 	if parseError != nil {
 		return nil, fmt.Errorf("parsing %s: %w", goModPath, parseError)
 	}
-	directives := make([]string, 0, len(goMod.Ignore))
+	lines := make([]IgnoreLine, 0, len(goMod.Ignore))
 	for _, ignore := range goMod.Ignore {
-		directives = append(directives, ignore.Path)
+		lines = append(lines, IgnoreLine{Path: ignore.Path, Line: ignore.Syntax.Start.Line})
 	}
-	return directives, nil
+	return lines, nil
 }
 
 // nameIndex names the index of the repository at repositoryRoot as read for a walk of directory, which is all a census

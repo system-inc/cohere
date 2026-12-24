@@ -211,9 +211,10 @@ func checkDiscoveredProjects(
 		return 0, false, refuseError
 	}
 	// Said by the one project's run at its end, or here before several projects' sections: see ignore_account.go.
-	invocation.discoveredIgnores = append(
+	invocation.discoveredIgnores = slices.Concat(
 		ignoreAccountsOf(ignoreEntries, found.IgnoreMatched, found.Root),
-		defaultIgnoreAccounts(found.DefaultMatched)...,
+		defaultIgnoreAccounts(found.DefaultMatched),
+		found.goIgnoreLineAccounts(),
 	)
 	invocation.discoveredGoModulesIgnored = found.IgnoredGoModules
 	// Every human view names each, here, before any project's run: `--json` carries them on the summary instead.

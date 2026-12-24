@@ -750,15 +750,6 @@ func (session *CacheSession) fromHost(restoring *packages.Package) *hostRestore 
 	return session.host.restoring[restoring]
 }
 
-// takenFromHost is whether the run restores a package from the host's run rather than from a findings cache, decided by
-// a verdict (fromHost) or left untouched by the build's walk, and false for a run without a session.
-func (session *CacheSession) takenFromHost(restoring *packages.Package) bool {
-	if session == nil || session.host == nil || !session.restored(restoring) {
-		return false
-	}
-	return session.host.restoring[restoring] != nil || session.host.untouched[restoring] != nil
-}
-
 // decideHostRestores settles every package restored from the host's run once the analysis of graphs is over, with no
 // pass running: one whose fact reads, deprecation lookups included, do not read the same in what the build's packages
 // exported (buildFacts), whose answers read of other packages could not all be named, or one of which no longer holds

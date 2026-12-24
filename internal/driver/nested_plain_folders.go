@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // submoduleScanVariable marks the one project's run, of a root of several, that scans the repository's submodules for
@@ -27,7 +29,10 @@ const submoduleScanVariable = "COHERE_SCANS_SUBMODULES"
 // (submoduleScanVariable, submoduleScanner), so a root of several projects scans its submodules once, whichever
 // projects it holds and whatever the run leaves out, rather than once for each project or not at all.
 //
-// Mutates: invocation the scan's listings, ignore files and index are inputs of its run cache
+// The folders it lists join the run's listings, since the build's tsconfig enumeration lists the same submodules next.
+//
+// Mutates: invocation the scan's listings, ignore files and index are inputs of its run cache, and its listings are
+// the run's
 func checkNestedPlainFolderSettings(invocation *cohereInvocation, location projectLocation) error {
 	repository := gitignore.RepositoryOf(location.Root)
 	if repository == "" {
@@ -36,7 +41,10 @@ func checkNestedPlainFolderSettings(invocation *cohereInvocation, location proje
 	if invocation.environmentValue(runDepthVariable) != "" && invocation.environmentValue(submoduleScanVariable) == "" {
 		return nil
 	}
-	walks, refusal := refuseNestedPlainFolderSettings(repository)
+	if invocation.discoveredListings == nil {
+		invocation.discoveredListings = program.NewDirectoryListings()
+	}
+	walks, refusal := refuseNestedPlainFolderSettings(repository, invocation.discoveredListings)
 	for _, walk := range walks {
 		declareNestedPlainFolderScan(invocation, walk)
 	}
@@ -75,20 +83,40 @@ func submoduleScanner(launches []projectLaunch) int {
 // nothing reads it. A submodule whose walk can't be read is left to the nested pass, which names that gap on a run
 // that formats, rather than ending a run that doesn't (#71njcj8). Nil outside every repository, where a folder
 // holding a settings file is a boundary of its own.
-func refuseNestedPlainFolderSettings(root string) ([]format_files.Enumeration, error) {
+//
+// The submodules are walked side by side, each a tree no other's walk enters, and the walks and refusals keep the
+// order they are declared in. Each directory is read from listings, or from the disk into them.
+//
+// Mutates: listings holds every directory the walks read
+func refuseNestedPlainFolderSettings(
+	root string,
+	listings *program.DirectoryListings,
+) ([]format_files.Enumeration, error) {
 	repositories, _, declaredNestedRepositoriesError := declaredNestedRepositories(root)
 	if declaredNestedRepositoriesError != nil {
 		return nil, nil
 	}
+	walked := make([]format_files.Enumeration, len(repositories))
+	walkErrors := make([]error, len(repositories))
+	listing := readDirectoryListing(listings)
+	var walking sync.WaitGroup
+	for position, relative := range repositories {
+		walking.Go(func() {
+			walked[position], walkErrors[position] = format_files.SettingsFilesGovernedBy(
+				filepath.Join(root, relative),
+				root,
+				listing,
+			)
+		})
+	}
+	walking.Wait()
 	var walks []format_files.Enumeration
 	var refusals []error
-	listing := readDirectoryListing()
-	for _, relative := range repositories {
-		repositoryRoot := filepath.Join(root, relative)
-		walk, walkError := format_files.SettingsFilesGovernedBy(repositoryRoot, root, listing)
-		if walkError != nil {
+	for position, relative := range repositories {
+		if walkErrors[position] != nil {
 			continue
 		}
+		repositoryRoot, walk := filepath.Join(root, relative), walked[position]
 		walks = append(walks, walk)
 		var plainFolders []string
 		for _, file := range walk.Files {
@@ -119,22 +147,23 @@ func declareNestedPlainFolderScan(invocation *cohereInvocation, walk format_file
 		trackedIgnoredIndex{index: walk.Index, root: walk.IndexRoot, scope: walk.IndexScope})
 }
 
-// readDirectoryListing is a listing that reads each directory once, with os.ReadDir, when first asked of it. A walk
-// handed it takes each entry's type from its directory's entries, where filepath.Walk lstats every entry, and asks
-// the listing, not the disk, whether a directory holds a `.gitignore` or a `.git`.
-func readDirectoryListing() gitignore.Listing {
-	read := map[string][]os.DirEntry{}
+// readDirectoryListing is a listing that reads a directory listings doesn't hold with os.ReadDir and keeps it there. A
+// walk handed it takes each entry's type from its directory's entries, where filepath.Walk lstats every entry, and
+// asks the listing, not the disk, whether a directory holds a `.gitignore` or a `.git`. Safe for concurrent use, as
+// listings are.
+//
+// Mutates: listings holds each directory read
+func readDirectoryListing(listings *program.DirectoryListings) gitignore.Listing {
 	return func(directory string) ([]os.DirEntry, bool) {
-		if entries, known := read[directory]; known {
-			return entries, entries != nil
+		if entries, listed := listings.Listing(directory); listed {
+			return entries, true
 		}
 		entries, readDirectoryError := os.ReadDir(directory)
 		if readDirectoryError != nil {
 			// Not listed, so the walk reads the directory from the disk and meets the error itself.
-			read[directory] = nil
 			return nil, false
 		}
-		read[directory] = entries
+		listings.Add(directory, entries)
 		return entries, true
 	}
 }

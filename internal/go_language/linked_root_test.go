@@ -171,6 +171,41 @@ func TestAModuleAGoWorkUsesThroughALinkIsCounted(test *testing.T) {
 	}
 }
 
+// A dependency whose module path is below a workspace module's, replaced into the tree beside it, is loaded as the
+// dependency it is (#b4a5h7b): the run judges the workspace's own modules, reads complete, and names no finding in the
+// replaced one. Adamic's shims of TypeScript's packages have this shape. Were the compiler asked for by its module
+// path, go would match the shim's packages too, and the run would read incomplete for files its census never walked.
+func TestAReplacedModuleWhosePathIsBelowAWorkspaceModulesIsNoneOfIts(test *testing.T) {
+	test.Parallel()
+
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatalf("resolving the temporary directory: %v", resolveError)
+	}
+	writeTreeAt(test, root, map[string]string{
+		"go.work": "go 1.27\n\nuse (\n\t./program\n\t./compiler\n)\n",
+		"program/go.mod": "module example.com/program\n\ngo 1.27\n\nrequire example.com/compiler/shim v0.0.0\n\n" +
+			"replace example.com/compiler/shim => ../replaced/shim\n",
+		"program/program.go": "// Package program is one.\npackage program\n\n" +
+			"import \"example.com/compiler/shim\"\n\n// One is the shim's.\nconst One = shim.SHIM_ONE\n",
+		"compiler/go.mod": "module example.com/compiler\n\ngo 1.27\n",
+		"compiler/compiler.go": "// Package compiler is two.\npackage compiler\n\n// COMPILER_TWO shouts.\n" +
+			"const COMPILER_TWO = 2\n",
+		"replaced/shim/go.mod":  "module example.com/compiler/shim\n\ngo 1.27\n",
+		"replaced/shim/shim.go": "// Package shim is one.\npackage shim\n\n// SHIM_ONE shouts.\nconst SHIM_ONE = 1\n",
+	})
+	pipeline, stream := runOverRaw(test, root, exitFindings, "--no-cache", "--no-fix")
+	if len(pipeline.censusMissed) != 0 || !strings.Contains(stream, `"complete":true`) {
+		test.Errorf("want no file missed and the run complete, got %v:\n%s", pipeline.censusMissed, stream)
+	}
+	if !strings.Contains(stream, `"file":"`+filepath.Join(root, "compiler", "compiler.go")+`"`) {
+		test.Errorf("want the finding in the workspace's own compiler:\n%s", stream)
+	}
+	if strings.Contains(stream, `"file":"`+filepath.Join(root, "replaced", "shim", "shim.go")+`"`) {
+		test.Errorf("want no finding in the replaced shim, a dependency:\n%s", stream)
+	}
+}
+
 // writeTreeAt writes files under base, each name slash separated, making their directories, and makes each of
 // repositories a git repository of its own, so a fixture holds the repositories its ignore files and nested clones
 // need. It writes each without running git (written_repository.Write), so none reads the machine's git configuration.

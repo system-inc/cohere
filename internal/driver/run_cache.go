@@ -938,7 +938,7 @@ func declareListedWalk(
 		listed[filepath.Clean(directory)] = true
 	}
 	for _, ignoreFile := range ignoreFiles {
-		if _, statError := os.Stat(ignoreFile); statError == nil {
+		if isOnDisk(invocation, ignoreFile) {
 			session.extraFiles = append(session.extraFiles, ignoreFile)
 		} else if !listed[filepath.Dir(ignoreFile)] {
 			session.extraAbsent = append(session.extraAbsent, ignoreFile)
@@ -948,6 +948,17 @@ func declareListedWalk(
 		session.extraFiles = append(session.extraFiles, index.index)
 		session.trackedIgnored = append(session.trackedIgnored, index)
 	}
+}
+
+// isOnDisk is whether something is at path, asked of the run's listings before the disk: a folder they hold that names
+// no such entry has none, and a walk asks after a `.gitignore` in every folder it enters, where few hold one. A name
+// they do hold is still asked of the disk, since a symbolic link may point at nothing.
+func isOnDisk(invocation *cohereInvocation, path string) bool {
+	if invocation.listing().Lacks(filepath.Dir(path), filepath.Base(path)) {
+		return false
+	}
+	_, statError := os.Stat(path)
+	return statError == nil
 }
 
 // noteFormatWalkGaps says, in the run's gaps, what a format walk the run used could not decide: a repository's index
@@ -983,7 +994,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		return
 	}
 	for _, ignoreFile := range enumeration.IgnoreFiles {
-		if _, statError := os.Stat(ignoreFile); statError == nil {
+		if isOnDisk(invocation, ignoreFile) {
 			session.extraFiles = append(session.extraFiles, ignoreFile)
 		} else {
 			session.extraAbsent = append(session.extraAbsent, ignoreFile)
@@ -1016,7 +1027,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		}
 	}
 	for _, path := range read {
-		if _, statError := os.Stat(path); statError != nil {
+		if !isOnDisk(invocation, path) {
 			continue
 		}
 		if settings_file.IsFileName(filepath.Base(path)) {
