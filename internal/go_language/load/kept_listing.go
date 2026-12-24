@@ -106,7 +106,8 @@ func cachedList(
 
 // storedList is cachedList once the run remembers no listing for key, listingKey's of goEnvironment and patterns: list,
 // answered from listings when nothing go list reads has moved since it last answered, and kept there for the next run,
-// unless the go flags name an overlay (keepsListings). It reports whether the answer was kept.
+// unless the go flags name an overlay (keepsListings) or go list read other bytes than held's. It reports whether the
+// answer was kept.
 func storedList(
 	goEnvironment *GoEnvironment,
 	key [sha256.Size]byte,
@@ -137,6 +138,15 @@ func storedList(
 		return nil, false, listError
 	}
 	kept, keepable := keepListing(goEnvironment, listed, held, fingerprints)
+	if keepable && !listed.inProcess {
+		// go list read the disk and none of held's bytes, so its answer is kept only where the two agree (#xx48xca).
+		// An editor's save holds a buffer the disk doesn't have yet, and an answer kept under the buffer's bytes would
+		// be read as current once the buffer is saved, without the import it added. One kept under the disk's would be
+		// too, where a file was saved after go list read it.
+		disks, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, nil,
+			fingerprints.onDisk())
+		keepable = certain && disks == kept.Fingerprint
+	}
 	var encoded bytes.Buffer
 	if keepable && gob.NewEncoder(&encoded).Encode(kept) == nil {
 		// Ignored: a listing that cannot be kept is asked of go list again next run, which is all its keeping saves.
@@ -378,7 +388,7 @@ func rewritableByGo(file string) bool {
 // steadyFingerprint is listingFingerprint of every input it names but the module files a go command of the run can
 // rewrite, which moduleFiles never holds: each module file's digest, each root's walk and each directory's own
 // fingerprint is read through fingerprints, which a nil one reads again (Fingerprints). A file held holds is read from
-// its held bytes, which are the disk's.
+// its held bytes, which are the disk's but for the buffer an editor's save holds.
 func steadyFingerprint(
 	roots []string,
 	directories []string,

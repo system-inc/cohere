@@ -255,3 +255,67 @@ func TestAFileAddedAfterTheEarlyListingIsListedByTheLoad(test *testing.T) {
 		test.Errorf("the next run holds %q of the root package, want added.go among them", files)
 	}
 }
+
+// A file saved once go list has read it, while the run still holds the bytes it read before, leaves go list's answer
+// unkept (#xx48xca): the answer is of the older bytes, and kept as the newer ones' it would be every later run's. The
+// early listing makes the order certain, go list first, then the save, then the load.
+func TestAFileSavedAfterGoListReadItKeepsNoListing(test *testing.T) {
+	test.Parallel()
+	root := vendoredWorkspace(test)
+	patterns := []string{"./..."}
+	store := newMemoryStore()
+	goEnvironment := listedEarlyIn(test, root, nil, patterns)
+	saved := filepath.Join(root, "inner", "inner.go")
+	held := func(file string) ([]byte, bool) {
+		return []byte(vendoredListingFiles["inner/inner.go"]), file == saved
+	}
+	writeListingFiles(test, root, map[string]string{
+		"inner/inner.go": "package inner\n\nimport \"strings\"\n\n// Inner is one.\n" +
+			"var Inner = strings.Count(\"a\", \"a\")\n",
+	})
+	importsOfInner := func(goEnvironment *GoEnvironment, held Held) []string {
+		listed, _, listError := cachedList(goEnvironment, patterns, store, held, nil, NewFingerprints(), nil, nil)
+		if listError != nil {
+			test.Fatal(listError)
+		}
+		return listed.byPath["example.com/vendored/inner"].Imports
+	}
+	if imports := importsOfInner(goEnvironment, held); len(imports) != 0 {
+		test.Fatalf("the load listed inner importing %q, so it never took what go list read before the save", imports)
+	}
+	later, environmentError := ReadGoEnvironment(root, vendorMode, nil, nil)
+	if environmentError != nil {
+		test.Fatal(environmentError)
+	}
+	if imports := importsOfInner(later, nil); !slices.Equal(imports, []string{"strings"}) {
+		test.Errorf("a later run lists inner importing %q, want the strings its saved file imports", imports)
+	}
+}
+
+// Two builds that keep what go list answered them read the disk's fingerprints once between them (#xx48xca), each
+// directory once, beside the run's fingerprints of the bytes it holds.
+func TestBuildsThatAskGoListShareTheDisksFingerprints(test *testing.T) {
+	test.Parallel()
+	root := vendoredWorkspace(test)
+	store := newMemoryStore()
+	fingerprints := NewFingerprints()
+	for _, system := range []string{"linux", "windows"} {
+		goEnvironment, environmentError := ReadGoEnvironment(root, append([]string{"GOOS=" + system}, vendorMode...),
+			nil, nil)
+		if environmentError != nil {
+			test.Fatal(environmentError)
+		}
+		listed, _, listError := cachedList(goEnvironment, []string{"./..."}, store, nil, nil, fingerprints, nil, nil)
+		if listError != nil {
+			test.Fatal(listError)
+		}
+		if _, stored := store.KeptListing(listingKey(goEnvironment, []string{"./..."})); listed.inProcess || !stored {
+			test.Fatalf("%s's build listed in process (%t) or kept no listing (%t)", system, listed.inProcess, !stored)
+		}
+	}
+	directories, computed := fingerprints.onDisk().DirectoriesFingerprinted()
+	if directories == 0 || computed != int64(directories) {
+		test.Errorf("two builds fingerprinted the disk's %d directories %d times, want each once", directories,
+			computed)
+	}
+}

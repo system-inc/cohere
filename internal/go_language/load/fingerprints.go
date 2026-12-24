@@ -69,6 +69,11 @@ type Fingerprints struct {
 	roots              map[string]*walkedRoot
 	moduleFiles        map[string]*readModuleFile
 	rememberedListings map[[sha256.Size]byte]*rememberedListing
+
+	// ofDisk are the run's fingerprints of the disk's bytes, whatever the run holds in their place, made when first
+	// asked for (onDisk).
+	ofDiskOnce sync.Once
+	ofDisk     *Fingerprints
 }
 
 // fingerprintedDirectory is one directory's fingerprint, read once.
@@ -110,6 +115,18 @@ func NewFingerprints() *Fingerprints {
 		moduleFiles:        map[string]*readModuleFile{},
 		rememberedListings: map[[sha256.Size]byte]*rememberedListing{},
 	}
+}
+
+// onDisk are what the run's builds share of the disk's fingerprints, read with nothing held: every build that keeps
+// what go list answered asks whether the disk agrees with the bytes the run holds (storedList), and at cohere's root
+// each reading the whole tree for itself cost nine builds 5 CPU-s (#xx48xca). Nil for a nil fingerprints, which shares
+// nothing.
+func (fingerprints *Fingerprints) onDisk() *Fingerprints {
+	if fingerprints == nil {
+		return nil
+	}
+	fingerprints.ofDiskOnce.Do(func() { fingerprints.ofDisk = NewFingerprints() })
+	return fingerprints.ofDisk
 }
 
 // DirectoriesFingerprinted is how many directories fingerprints holds and how many times one was fingerprinted, which

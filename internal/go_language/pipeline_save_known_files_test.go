@@ -12,10 +12,17 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
+// savedRun is what a save did: the text it answered with, what it said on stderr, and whether it loaded any package.
+type savedRun struct {
+	text   string
+	said   string
+	loaded bool
+}
+
 // saveRun runs an editor's save of file, under root, whose buffer is buffer, in this process, as Main runs one, but
 // without format.RefuseWrites: that is process-wide, so it would refuse the writes of this package's parallel tests,
 // and a save asks no write anyway. It fails the test unless the save answers with text at exit 0.
-func saveRun(test *testing.T, root string, file string, buffer []byte) {
+func saveRun(test *testing.T, root string, file string, buffer []byte) savedRun {
 	test.Helper()
 	request, parseError := parseInvocation([]string{"--contract", fmt.Sprint(contract.Version), "--root", root,
 		"--fix", "--stdin-filepath", file})
@@ -45,6 +52,7 @@ func saveRun(test *testing.T, root string, file string, buffer []byte) {
 		test.Fatalf("the save of %s exited %d with %d bytes of text, want exit 0 and text:\n%s", file, exitCode,
 			output.Len(), standardError.String())
 	}
+	return savedRun{text: output.String(), said: standardError.String(), loaded: pipeline.hostLoading.Load() > 0}
 }
 
 // A save looks up one file's gofmt verdict, so it must leave every other file's in the record a plain run reads

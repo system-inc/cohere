@@ -18,10 +18,12 @@ import (
 // whole, with nothing written to disk. A save loads its file's package and what it imports, never the rest
 // (stdinPackage), so where another package holds a type error, a run holds the long-line wrap and the save makes it:
 // the save is ahead of the gate there, never against it. It is the fix phase of run over a scope of that one file,
-// whose bytes are the buffer everywhere the run reads them (invocation.read), and no other phase, so no record is
-// written:
+// whose bytes are the buffer everywhere the run itself reads them (invocation.read), and no other phase, so no record
+// is written. The go command reads the disk: go list, where the run asks it, and cgo's translation of a file that
+// imports "C". So a save that adds an import there, or mends such a file, can hold the wrap for type errors the buffer
+// doesn't have, and the next save, with this one on disk, makes it.
 //
-//   - gofmt, in memory (format.Options.KeepOutput).
+//   - gofmt, in memory (format.Options.KeepOutput), all a save does to a file the host's build leaves out.
 //   - the long-line wrap, in memory, over a load of the formatted buffer, and held as run holds it when the load
 //     failed or found type errors, with the same notes on stderr.
 //   - the renames the naming rules ask, never made, since a rename spans files: each one in this file is named on
@@ -30,16 +32,17 @@ import (
 // The outcomes are TypeScript's stdin's (internal/driver/stdin.go), for the save hook to act on:
 //
 //   - The file's text on output, exit 0, whether or not anything changed.
-//   - The buffer unchanged on output, exit 0, for a file the run declines: one the census leaves out, git's ignore
-//     files or the build constraints, with the reason on stderr in the words the run's footer uses; one no package of
-//     the root holds; and a buffer that does not parse. A save is not the place to report a typo; the gate reports it.
+//   - The buffer unchanged on output, exit 0, for a file the run declines: one the census leaves out, as git's ignore
+//     files do, with the reason on stderr in the words the run's footer uses; one no package of the root holds; and a
+//     buffer that does not parse. A save is not the place to report a typo; the gate reports it.
 //   - Nothing on output, exit 1, for a formatter that broke, with why on stderr. The hook shows it and saves the buffer
 //     as typed.
 func (pipeline *pipeline) runStdin(output io.Writer) int {
 	// The go commands the description started end before the save returns, so none outlives it.
 	defer pipeline.joinChildren()
 	path := pipeline.request.stdinPath
-	if _, held := pipeline.described.contents[path]; !held || !pipeline.described.inScopeSet[path] {
+	if _, held := pipeline.described.contents[path]; !held ||
+		!slices.Contains(pipeline.described.formatCandidates(), path) {
 		pipeline.note("%s was left as typed: %s", path, pipeline.stdinDeclined(path))
 		return writeStdin(output, pipeline.request.buffer, pipeline.standardError)
 	}
@@ -49,7 +52,10 @@ func (pipeline *pipeline) runStdin(output io.Writer) int {
 		return writeStdin(output, pipeline.request.buffer, pipeline.standardError)
 	}
 
-	wraps := pipeline.wrapsLongLines()
+	// A file only another platform's build or a placed package's compiles is in no load of the host's, so a save
+	// formats it and loads nothing, as a run wraps no file but the host build's (runFix).
+	isHosts := pipeline.described.inScopeSet[path]
+	wraps := isHosts && pipeline.wrapsLongLines()
 	pipeline.session = pipeline.cacheSession(pipeline.described.workspace.Environment(),
 		pipeline.described.goEnvironment, cache.FileDigests{}, pipeline.standardError)
 	pipeline.runFix(wraps)
@@ -57,7 +63,7 @@ func (pipeline *pipeline) runStdin(output io.Writer) int {
 		// The buffer parses, so gofmt not formatting it is a formatter that broke, which runFix has said on stderr.
 		return exitFindings
 	}
-	names := pipeline.renamesNames()
+	names := isHosts && pipeline.renamesNames()
 	var loaded *load.Loaded
 	var loadError error
 	if wraps || names {
@@ -67,9 +73,11 @@ func (pipeline *pipeline) runStdin(output io.Writer) int {
 	// When the wrap changed the buffer and the renames are named, this is a load of the wrapped buffer, so a name is
 	// spelled from the bytes its finding's position is in.
 	loaded, loadError = pipeline.wrapAfterLoad(loaded, loadError, names)
-	// Ignored: a save's rename only names what it leaves, and the error it returns is the load's, which the load
-	// said on stderr already; the save answers with its buffer either way.
-	pipeline.runRename(loaded, loadError)
+	if isHosts {
+		// Ignored: a save's rename only names what it leaves, and the error it returns is the load's, which the load
+		// said on stderr already; the save answers with its buffer either way.
+		pipeline.runRename(loaded, loadError)
+	}
 	if pipeline.fix.known != nil {
 		// A save looks up one file's verdict, and the record keeps only what a run read or learned, so kept as it is it
 		// would drop every other file's and the next plain run would format them all again (#h6dvf3j). So a save keeps
