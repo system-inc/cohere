@@ -93,7 +93,7 @@ const noUnsafeReturnName = "@typescript-eslint/no-unsafe-return"
 // a single kind test on the parent, so the checker is asked only where there is a value to judge. What
 // is promised is asked only of a `Promise<any>`, and the callbacks only where a type is.
 var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
-	Name: noUnsafeReturnName,
+	Name: "@typescript-eslint/no-unsafe-return",
 
 	// Every judgment compares the returned value's type against the function's declared one.
 	NeedsTypeChecker: true,
