@@ -190,6 +190,9 @@ func reportUnknownRuleReferences(sourceFile *ast.SourceFile, directives *suppres
 		if registered, found := catalog.registeredByBareName[bareRuleName(reference.Name)]; found {
 			description += fmt.Sprintf(" cohere registers this rule as '%s'.", registered)
 		}
+		// Taking the only name out of a comment would leave a bare disable, which silences every rule, so the words
+		// send the whole comment with it.
+		description += " Correct the name, or take it out, and the whole comment with it if it names nothing else."
 		report(rule.Diagnostic{
 			RuleName:   reference.Name,
 			Range:      core.NewTextRange(reference.Position, reference.End),

@@ -47,7 +47,8 @@ func TestADirectiveNamesARuleOnlyByASpellingTheRuleOrConfigGives(test *testing.T
 			configuration: `{"rules": {"require-await": "error"}}`,
 			unknown: "Definition for rule 'structure/require-await' was not found. A suppression naming it " +
 				"silences nothing, so whatever it was written to allow is reported anyway or was never " +
-				"reported at all. cohere registers this rule as 'require-await'.",
+				"reported at all. cohere registers this rule as 'require-await'. Correct the name, or take it " +
+				"out, and the whole comment with it if it names nothing else.",
 		},
 		{
 			name:          "the twin the rule declares",
