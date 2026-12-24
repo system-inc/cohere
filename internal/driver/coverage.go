@@ -762,7 +762,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 		invocation.summary.Gaps.Held.countInScope(invocation.summary.FilesInScope)
 		invocation.summary.Nodes = counts.nodes
 	}
-	nameStoppedRules(invocation, account, report.Result.Coverage)
+	nameStoppedRules(invocation, out, report.Result.Coverage)
 	invocation.summary.Gaps.PatternTimeouts = patternTimeoutsIn(report.Result.Notes)
 	writePatternTimeouts(account, invocation.summary.Gaps.PatternTimeouts)
 	declineRunCacheOnPatternTimeouts(invocation, invocation.summary.Gaps.PatternTimeouts)

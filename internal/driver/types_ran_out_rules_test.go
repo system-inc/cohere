@@ -15,6 +15,28 @@ import (
 const deepType = "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
 	"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n"
 
+// growType is a type that nests as deep as it is told, which the checker works out to sixty deep only once it has
+// worked out thirty, and growHolder a file that has it do so.
+const (
+	growType = "type LessType<Size extends number, Held extends 0[] = []> =\n" +
+		"    [...Held, 0]['length'] extends Size ? Held['length'] : LessType<Size, [...Held, 0]>;\n" +
+		"export type NestType<Size extends number> = Size extends 1 ? { end: 1 } :\n" +
+		"    { next: NestType<LessType<Size>> }['next'] & { size: Size };\n"
+	growHolder = "import type { NestType } from './Grow';\n\nexport type HalfType = NestType<30>;\n" +
+		"export interface HolderInterface {\n    readonly plain: number;\n" +
+		"    readonly held: { readonly size: number } & NestType<60>;\n}\n"
+)
+
+// addGrowUsers adds to files, in folder beside growHolder's, twelve that have a rule work growHolder's type out.
+//
+// Mutates: files the twelve are added
+func addGrowUsers(files map[string]string, folder string) {
+	for index := range 12 {
+		files[fmt.Sprintf("%s/Uses%02d.ts", folder, index)] = "import type { HolderInterface } from './Holder';\n\n" +
+			"export function uses(holder: HolderInterface): number {\n    return structuredClone(holder).plain;\n}\n"
+	}
+}
+
 // templateSettings turns on a rule that repairs syntax alone, one whose repair asks the checker, and one that asks for
 // the type of what a template holds.
 func templateSettings() string {
@@ -63,9 +85,27 @@ func TestASaveWhoseTypesRanOutHoldsWhatAskedTheChecker(test *testing.T) {
 	}
 }
 
-// A rule that was stopped is named, by a run that lints and by one that only fixes, and neither fails for it: the exit
-// is what it would be with the types worked out (#yrws4jw).
-func TestAStoppedRuleIsNamedAndFailsNoRun(test *testing.T) {
+// A save doesn't have the project checked in order for a rule that was stopped, as a run does, since the editor waits
+// for it. It holds the fix that asked the checker and says so (#yrws4jw).
+func TestASaveWaitsForNoCheckOfTheProjectInOrder(test *testing.T) {
+	test.Parallel()
+	saved := "import type { HolderInterface } from './Holder';\n\nexport function first(holder: HolderInterface): " +
+		"string {\n    let kept = 'kept';\n    return `${kept} ${holder.held}`;\n}\n"
+	root := writeOneTypeScriptProject(test)
+	writeTree(test, root, map[string]string{
+		"Cohere.ts": templateSettings(), "source/Grow.ts": growType, "source/Holder.ts": growHolder,
+		"source/First.ts": saved,
+	})
+	answered, stderr, exitCode := runCohereWithStdin(test, inProcessRun{}, root, saved,
+		"--fix", "--no-format", "--stdin-filepath", "source/First.ts")
+	if exitCode != 0 || !strings.Contains(answered, "let kept") || !strings.Contains(stderr, "1 fix was not made: ") {
+		test.Errorf("the save ended %d and answered:\n%s\n%s", exitCode, answered, stderr)
+	}
+}
+
+// A rule that was stopped is named and fails the run, one that lints and one that only fixes, since a type this deep is
+// past the checker on any machine. With the types worked out neither fails (#yrws4jw).
+func TestAStoppedRuleIsNamedAndFailsTheRun(test *testing.T) {
 	test.Parallel()
 	for depth, isStopped := range map[string]bool{"5000": true, "50": false} {
 		for _, arguments := range [][]string{{"--fix", "--no-format"}, {"--lint", "--no-fix", "--no-format"}} {
@@ -79,7 +119,8 @@ func TestAStoppedRuleIsNamedAndFailsNoRun(test *testing.T) {
 			output, exitCode := runCohereInProcess(test, root, arguments...)
 			isNamed := strings.Contains(output, "source/First.ts: adamic/no-value-class-key, since ")
 			isCounted := strings.Contains(output, "⚠ 1 rule stopped on a file")
-			if exitCode != 0 || isNamed != isStopped || isCounted != isStopped ||
+			if (exitCode == 1) != isStopped || strings.Contains(output, "✗") != isStopped ||
+				isNamed != isStopped || isCounted != isStopped ||
 				strings.Contains(output, "crash left") {
 				test.Errorf("at a depth of %s, %v ended %d, named the rule: %t, and counted it: %t\n%s",
 					depth, arguments, exitCode, isNamed, isCounted, output)
@@ -89,42 +130,76 @@ func TestAStoppedRuleIsNamedAndFailsNoRun(test *testing.T) {
 }
 
 // A type its own file works out only since it worked out half of it first is too deep for a rule that asks for it from
-// another file, on a checker that never saw the half. The project is one tsc passes, so the run passes too, however
-// many checkers it has, and says it if the rule was stopped (#yrws4jw).
-func TestATypeOnlyItsOwnFileWorksOutFailsNoRun(test *testing.T) {
+// another file, on a checker that never saw the half. The project is one tsc passes, so the rule is asked again on a
+// checker that checked the project in order, and no run stops it, however many checkers it has. The runs that asked
+// twice say so (#yrws4jw).
+func TestATypeOnlyItsOwnFileWorksOutStopsNoRule(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
 		"Cohere.ts": settings_fixture.CohereTypeScript(
 			`{ "rules": { "adamic/no-private-state-clone": "error" } }`),
-		"source/Grow.ts": "type LessType<Size extends number, Held extends 0[] = []> =\n" +
-			"    [...Held, 0]['length'] extends Size ? Held['length'] : LessType<Size, [...Held, 0]>;\n" +
-			"export type NestType<Size extends number> = Size extends 1 ? { end: 1 } :\n" +
-			"    { next: NestType<LessType<Size>> }['next'] & { size: Size };\n",
-		"source/Holder.ts": "import type { NestType } from './Grow';\n\nexport type HalfType = NestType<30>;\n" +
-			"export interface HolderInterface {\n    readonly plain: number;\n" +
-			"    readonly held: { readonly size: number } & NestType<60>;\n}\n",
+		"source/Grow.ts": growType, "source/Holder.ts": growHolder,
 	}
-	for index := range 12 {
-		files[fmt.Sprintf("source/Uses%02d.ts", index)] = "import type { HolderInterface } from './Holder';\n\n" +
-			"export function uses(holder: HolderInterface): number {\n    return structuredClone(holder).plain;\n}\n"
-	}
+	addGrowUsers(files, "source")
 	for index := range 60 {
 		files[fmt.Sprintf("source/Plain%02d.ts", index)] = fmt.Sprintf("export const plain%d = %d;\n", index, index)
 	}
 	root := writeOneTypeScriptProject(test)
 	writeTree(test, root, files)
-	for checkers, isStopped := range map[string]bool{"1": false, "12": true} {
-		output, exitCode := runInProcess(test, root, []string{testCheckersVariable + "=" + checkers},
-			"--json", "--no-fix", "--no-format", "--no-cache")
+	for checkers, isAskedAgain := range map[string]bool{"1": false, "12": true} {
+		environment := []string{testCheckersVariable + "=" + checkers}
+		output, exitCode := runInProcess(test, root, environment, "--json", "--no-fix", "--no-format", "--no-cache")
 		summary := summaryOfRun(test, output)
-		stopped := summary.Gaps.RulesStopped
-		if exitCode != 0 || summary.TypeErrors != 0 || summary.Gaps.RuleCrashes != 0 {
+		if gaps := summary.Gaps; exitCode != 0 || summary.TypeErrors != 0 || gaps.RuleCrashes != 0 ||
+			len(gaps.RulesStopped) != 0 || len(gaps.TypesRanOut) != 0 {
 			test.Errorf("on %s checkers the run ended %d with %d type errors:\n%s", checkers, exitCode,
 				summary.TypeErrors, output)
 		}
-		if (len(stopped) > 0) != isStopped || isStopped && len(summary.Gaps.TypesRanOut) == 0 {
-			test.Errorf("on %s checkers the run stopped %v and says the types of %v ran out", checkers, stopped,
-				summary.Gaps.TypesRanOut)
+		said, _ := runInProcess(test, root, environment, "--verbose", "--no-fix", "--no-format", "--no-cache")
+		if strings.Contains(said, "  judged in order: ") != isAskedAgain {
+			test.Errorf("on %s checkers the run asked again: %t, want %t:\n%s", checkers, !isAskedAgain, isAskedAgain,
+				said)
+		}
+	}
+	// The checker that judged gave up on nothing, so a fix that rests on types is made, not held for those that did.
+	writeTree(test, root, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{ "rules": { "adamic/no-private-state-clone": "error", "prefer-const": "error" } }`),
+		"source/Kept.ts": "export function kept(): string {\n    let text = 'kept';\n    return text;\n}\n",
+	})
+	output, exitCode := runInProcess(test, root, []string{testCheckersVariable + "=12"}, "--fix", "--lint",
+		"--types", "--verbose", "--no-format", "--no-cache")
+	if exitCode != 0 || !strings.Contains(output, "  judged in order: ") ||
+		!strings.Contains(readForTest(test, root+"/source/Kept.ts"), "const text") {
+		test.Errorf("the run that fixes ended %d and made no fix, or asked nothing again:\n%s", exitCode, output)
+	}
+}
+
+// A type TypeScript gives up on in a file the settings ignore is an error nobody hears of. A run on one checker has it
+// in its own check, so no rule is the first to ask. A run on many stops one, asks it again in order, and says the same:
+// no rule stopped, no failure, and the file named. A run that checks no types says so too (#yrws4jw).
+func TestATypeInAFileTheRunIgnoresStopsNoRuleOnAnyNumberOfCheckers(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{ "ignorePatterns": ["source/Holder.ts"], "rules": { "adamic/no-private-state-clone": "error" } }`),
+		"source/DeepType.ts": strings.ReplaceAll(deepType, "Deep", "DeepType"),
+		"source/Holder.ts": "import type { DeepType } from './DeepType';\n\nexport interface HolderInterface {\n" +
+			"    readonly plain: number;\n    readonly held: DeepType<5000>;\n}\n",
+	}
+	addGrowUsers(files, "source")
+	root := writeOneTypeScriptProject(test)
+	writeTree(test, root, files)
+	for _, checkers := range []string{"1", "12"} {
+		for _, phases := range [][]string{{"--types", "--lint"}, {"--lint"}} {
+			output, exitCode := runInProcess(test, root, []string{testCheckersVariable + "=" + checkers},
+				append([]string{"--json", "--no-fix", "--no-format", "--no-cache"}, phases...)...)
+			gaps := summaryOfRun(test, output).Gaps
+			if exitCode != 0 || len(gaps.RulesStopped) != 0 ||
+				!slices.Equal(gaps.TypesRanOut, []string{"source/Holder.ts"}) {
+				test.Errorf("on %s checkers %v ended %d, stopped %v and says the types of %v ran out:\n%s", checkers,
+					phases, exitCode, gaps.RulesStopped, gaps.TypesRanOut, output)
+			}
 		}
 	}
 }
@@ -363,5 +438,39 @@ func TestARuntimeThatGaveUpLetsNoRepairLand(test *testing.T) {
 		if !strings.Contains(readForTest(test, root+"/source/shared/Shown.ts"), "eslint-disable") {
 			test.Errorf("at a depth of %s the comment the web needs is gone:\n%s", depth, output)
 		}
+	}
+}
+
+// A rule a runtime's own program stopped is asked again in that program, on one checker that checked it in order, and
+// the run says so and names no file whose types ran out (#yrws4jw).
+func TestARuleStoppedInARuntimeIsAskedAgainThere(test *testing.T) {
+	test.Parallel()
+	page := "'use client';\n"
+	for index := range 12 {
+		page += fmt.Sprintf("export { uses as uses%d } from './Uses%02d';\n", index, index)
+	}
+	files := map[string]string{
+		"tsconfig.json":          runtimesTsconfig(`"lib":["ES2022","DOM"],"types":[]`),
+		"tsconfig.node.json":     runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+		"tsconfig.web.json":      runtimesTsconfig(`"lib":["ES2022","DOM"],"types":[]`),
+		"source/web/Grow.ts":     growType,
+		"source/web/Holder.ts":   growHolder,
+		"source/web/Page.ts":     page,
+		"source/tools/Script.ts": "export const script = 1;\n",
+	}
+	addGrowUsers(files, "source/web")
+	root := writeRuntimesProject(test, `{"rules":{"adamic/no-private-state-clone":"error"},`+twoRuntimes+`}`, files)
+	environment := []string{testCheckersVariable + "=12"}
+	output, exitCode := runInProcess(test, root, environment, "--json", "--lint", "--types", "--no-fix", "--no-format",
+		"--no-cache")
+	gaps := summaryOfRun(test, output).Gaps
+	if exitCode != 0 || len(gaps.RulesStopped) != 0 || len(gaps.TypesRanOut) != 0 {
+		test.Errorf("the run ended %d, stopped %v and says the types of %v ran out:\n%s", exitCode, gaps.RulesStopped,
+			gaps.TypesRanOut, output)
+	}
+	said, _ := runInProcess(test, root, environment, "--verbose", "--lint", "--types", "--no-fix", "--no-format",
+		"--no-cache")
+	if !strings.Contains(said, "  judged in order: ") {
+		test.Errorf("the runtime asked nothing again, so this shows nothing:\n%s", said)
 	}
 }

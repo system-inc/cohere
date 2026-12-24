@@ -21,7 +21,8 @@ import (
 const allowanceTypes = 5
 
 // allowanceProject is two files of costly types on one checker, which a check with no rules finds clean. No type names
-// a literal, since working one out has the checker start its count again.
+// a literal, since working one out has the checker start its count again. A rule is judged once there, since a check of
+// the files works the costly types out a statement at a time, and a rule asked after it is never stopped.
 func allowanceProject(test *testing.T) *program.Graph {
 	test.Helper()
 	files := map[string]string{
@@ -55,6 +56,7 @@ func allowanceProject(test *testing.T) *program.Graph {
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
+	graph.JudgesOnce = true
 	return graph
 }
 

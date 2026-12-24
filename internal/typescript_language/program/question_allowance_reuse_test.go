@@ -214,7 +214,8 @@ func TestAPartReadOnSpentTypesIsNotKept(test *testing.T) {
 }
 
 // The part for the files outside the project is made of what a checker had already given up on when another walk of the
-// run asked it, and it says nothing the second time. So the part isn't kept, and the next run is told.
+// run asked it, and it says nothing the second time. So the part isn't kept, and the next run is told. Each graph
+// judges once, since a judgment in order keeps nothing whatever the first walk made of the part.
 func TestAnOutsidePartOfATypeAlreadyGivenUpIsNotKept(test *testing.T) {
 	test.Parallel()
 	project := newKeptProject(test, map[string]string{
@@ -227,6 +228,7 @@ func TestAnOutsidePartOfATypeAlreadyGivenUpIsNotKept(test *testing.T) {
 	})
 	project.isSingle = true
 	project.before = func(graph *program.Graph) {
+		graph.JudgesOnce = true
 		result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test,
 			rule.Rule[rule.NoOptions]{
 				Name:             "test/asks-for-the-color",
@@ -247,7 +249,7 @@ func TestAnOutsidePartOfATypeAlreadyGivenUpIsNotKept(test *testing.T) {
 	if crashes := first.Coverage.RulesCrashed; len(crashes) != 1 || crashes[0].RuleName != "test/asks-for-the-color" {
 		test.Fatalf("the read was told: %v, so this shows nothing", crashes)
 	}
-	project.before = nil
+	project.before = func(graph *program.Graph) { graph.JudgesOnce = true }
 	if next, _ := project.walk(&exportsRun{panics: "no file"}, true); len(next.Coverage.RulesCrashed) != 1 {
 		test.Errorf("the next run was answered from a part made of a type nobody worked out: %v",
 			diagnosticKeys(next.Diagnostics))

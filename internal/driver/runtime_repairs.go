@@ -357,7 +357,7 @@ func askRuntime(
 	letGoOfBuilt := func() { letGoOf(hold.invocation, built, label+" runtime's") }
 	defer letGoOfBuilt()
 	configureLintFrom(built, hold.configuration, hold.location.Root, hold.invocation)
-	built.RuleSettingsFrom = hold.graph
+	built.RuleSettingsFrom, built.ReportsTypes = hold.graph, hold.graph.ReportsTypes
 	ownFiles := map[tspath.PathKey]*ast.SourceFile{}
 	for _, sourceFile := range built.ProjectFiles() {
 		ownFiles[sourceFile.PathKey()] = sourceFile

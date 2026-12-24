@@ -199,10 +199,8 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	}
 	if invocation.open != nil {
 		invocation.open.Checked = summary.Gaps.CrashedFiles == 0 && summary.Gaps.RuleCrashes == 0 &&
-			len(summary.Gaps.NotJudged) == 0 && !summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
-	}
-	if invocation.open != nil && len(summary.Gaps.RulesStopped) > 0 {
-		invocation.open.Checked = false
+			len(summary.Gaps.NotJudged) == 0 && len(summary.Gaps.RulesStopped) == 0 &&
+			!summary.Gaps.NothingToCheck && summary.Gaps.Unread == ""
 	}
 	recordRunSummary(invocation, summary)
 	// After the record, since it is what this invocation's discovery found and not part of the run: discovery's

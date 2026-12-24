@@ -180,6 +180,8 @@ func stdinProposals(
 		return nil, nil, configureLintError
 	}
 	rules := registry.All()
+	// A save can't wait for the whole project to be checked again, so it goes without the fixes that rest on types.
+	graph.JudgesOnce = true
 	walk, walkError := graph.Walk(callerContext, []*ast.SourceFile{sourceFile}, rules)
 	if walkError != nil {
 		return nil, nil, fmt.Errorf("collecting proposals: %w", walkError)

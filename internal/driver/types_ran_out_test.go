@@ -179,8 +179,9 @@ func TestARepairThatRestsOnMadeUpTypesIsHeld(test *testing.T) {
 	}
 }
 
-// A rule that was stopped is named on the account with what to do, once however often the run says it, sorted, and is
-// among the summary's gaps. It is no crash, and one that crashed beside it still is.
+// A rule that was stopped is named with what to do, once however often the run says it, sorted, and is among the
+// summary's gaps: on a line of its own under --verbose, and with the rest in the human view, which counts those past
+// the fifth. It is no crash, and one that crashed beside it still is.
 func TestAStoppedRuleIsNamedAndIsNoCrash(test *testing.T) {
 	test.Parallel()
 	coverage := program.Coverage{RulesCrashed: []program.RuleCrash{
@@ -189,6 +190,7 @@ func TestAStoppedRuleIsNamedAndIsNoCrash(test *testing.T) {
 		{RuleName: "test/first", FileName: "a.ts", Cause: rule.ErrorTypesRanOut},
 	}}
 	invocation := &cohereInvocation{summary: runSummary{}}
+	invocation.output.Mode = outputVerbose
 	var said strings.Builder
 	account := bufio.NewWriter(&said)
 	nameStoppedRules(invocation, account, coverage)
@@ -208,6 +210,32 @@ func TestAStoppedRuleIsNamedAndIsNoCrash(test *testing.T) {
 	}
 	if !strings.Contains(said.String(), "give a step of it a type of its own") {
 		test.Errorf("the account doesn't say what to do:\n%s", said.String())
+	}
+	for _, name := range []string{"c", "d", "e", "f", "g"} {
+		coverage.RulesCrashed = append(coverage.RulesCrashed,
+			program.RuleCrash{RuleName: "test/more", FileName: name + ".ts", Cause: rule.ErrorTypesRanOut})
+	}
+	for mode, wants := range map[outputMode][]string{
+		outputHuman: {"  7 rules stopped on a file, since ", "\n    a.ts: test/first\n    b.ts: test/second\n",
+			"\n    and 2 more; cohere --verbose names them all\n", "give a step of it a type of its own"},
+		outputJson: nil,
+	} {
+		other := &cohereInvocation{summary: runSummary{}}
+		other.output.Mode = mode
+		var shown strings.Builder
+		out := bufio.NewWriter(&shown)
+		nameStoppedRules(other, out, coverage)
+		if flushError := out.Flush(); flushError != nil {
+			test.Fatal(flushError)
+		}
+		for _, words := range wants {
+			if strings.Count(shown.String(), words) != 1 {
+				test.Errorf("a run doesn't say %q once:\n%s", words, shown.String())
+			}
+		}
+		if wants == nil && shown.Len() != 0 || len(other.summary.Gaps.RulesStopped) != 7 {
+			test.Errorf("under --json a run names %v and prints %q", other.summary.Gaps.RulesStopped, shown.String())
+		}
 	}
 	if crashes := crashesFrom(coverage); len(crashes) != 1 || crashes[0].Rule != "test/broken" {
 		test.Errorf("the run's crashes are %v, want test/broken alone", crashes)

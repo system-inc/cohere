@@ -177,6 +177,22 @@ type Graph struct {
 	// leaves every such file for last. See walkRounds.
 	askedLast func(sourceFile *ast.SourceFile) bool
 
+	// ReportsTypes is whether the run also checks the program's types and says what it finds, so a type of the
+	// project's own that the checker gives up on is the type check's to say and not a rule's. See checkInOrder.
+	ReportsTypes bool
+
+	// JudgesOnce has a rule stopped when its types ran out stay stopped, with no judgment in order (checkInOrder): an
+	// editor's save, whose answer can't wait for a check of the whole project.
+	JudgesOnce bool
+
+	// inOrder is the graph every walk is judged on once one of this graph's stopped a rule, nil before then and where
+	// a judgment in order would clear none, which isTriedInOrder tells apart. orderedFor is what it cost.
+	inOrder        *Graph
+	isTriedInOrder bool
+	orderedFor     time.Duration
+	// isInOrder is whether this is such a graph, whose program has one checker.
+	isInOrder bool
+
 	// typesRanOut is each rule a walk of the graph ended on a file when its types ran out. See rememberTypesThatRanOut.
 	typesRanOut []RuleCrash
 
@@ -233,6 +249,10 @@ func (graph *Graph) LetGo() {
 	}
 	rule.LetGoOf(graph.Program)
 	graph.Program, graph.FusedCheck = nil, nil
+	if graph.inOrder != nil {
+		graph.inOrder.LetGo()
+		graph.inOrder = nil
+	}
 	// What its walks learned of each checker and file holds the program as surely as it does.
 	graph.raised, graph.expected, graph.unheard = nil, nil, nil
 }
@@ -567,7 +587,7 @@ func (graph *Graph) ConfigurationDiagnostics() []*ast.Diagnostic {
 // would hand files to a worker whose checker does not own them, and types from two checkers cannot
 // be mixed.
 func (graph *Graph) Workers() int {
-	if graph.Program.SingleThreaded() {
+	if graph.isInOrder || graph.Program.SingleThreaded() {
 		return 1
 	}
 
@@ -807,7 +827,7 @@ func (graph *Graph) semanticDiagnosticsOf(callerContext context.Context, files [
 	return results
 }
 
-// Walk visits every file in the given set once, dispatching every rule's listeners as it goes.
+// walkOnce visits every file in the given set once, dispatching every rule's listeners as it goes.
 //
 // One traversal serves every rule. This is the arrangement the whole tool exists to make possible:
 // a rule that wanted its own pass would multiply the only unavoidable cost in the system by the
@@ -817,7 +837,11 @@ func (graph *Graph) semanticDiagnosticsOf(callerContext context.Context, files [
 //
 // Files are walked in parallel, one goroutine per checker, because a file must be visited by the
 // checker that owns it and there is no use in more workers than there are checkers.
-func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile, rules []rule.Entry) (Result, error) {
+func (graph *Graph) walkOnce(
+	callerContext context.Context,
+	files []*ast.SourceFile,
+	rules []rule.Entry,
+) (Result, error) {
 	if len(files) == 0 {
 		return Result{}, fmt.Errorf(
 			"nothing to walk: the file set is empty (the program holds %d files)",

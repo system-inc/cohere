@@ -447,8 +447,10 @@ func TestAnImporterOfAnUnheardFileStopsNoRule(test *testing.T) {
 					asked.Add(askForProperties(ruleContext.TypeChecker, parameter.Name()))
 				}
 			})
-			if (stopped > 0) != row.isStopped || asked.Load() != 12 {
-				test.Errorf("%d of 12 files asked, and the rule was stopped on %d: %v", asked.Load(), stopped,
+			// Where the rule was stopped, every file is asked about again on the checker that judges in order.
+			wants := map[bool]int64{false: 12, true: 24}[row.isStopped]
+			if (stopped > 0) != row.isStopped || asked.Load() != wants {
+				test.Errorf("%d files asked, and the rule was stopped on %d: %v", asked.Load(), stopped,
 					result.Coverage.RulesCrashed)
 			}
 			named := graph.GaveUpIn(context.Background())

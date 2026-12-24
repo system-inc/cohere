@@ -1049,7 +1049,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if configureLintError != nil {
 			return runEnd{}, configureLintError
 		}
-		lintConfiguration = loaded
+		lintConfiguration, graph.ReportsTypes = loaded, runTypes
 		found, restatedSettingsError := restatedSettingsOf(lintConfiguration, yield, writeScope, lintScope,
 			repositoryRoot)
 		if restatedSettingsError != nil {
@@ -1371,7 +1371,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		heldRepairs, lineEndings := outcome.held, outcome.lineEndings
 		invocation.fixCrashes = outcome.crashes
 		// Lint names its own, which are these where it reuses this walk. A run that only fixes has no other to name.
-		nameStoppedRules(invocation, accountOutput(invocation, invocation.streams.output), outcome.walk.Coverage)
+		nameStoppedRules(invocation, invocation.streams.output, outcome.walk.Coverage)
 		fixDuration := time.Since(fixStart)
 		repairsHeld = heldRepairsOf(heldRepairs)
 		// What the fix phase held; the lint phase, when it runs, counts the findings it says it beside instead.
@@ -1840,10 +1840,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// only appeared on failure would reintroduce exactly that ambiguity for the successful case.
 	writeRunEnd(invocation, report, invocation.streams.output)
 
-	// A crash fails the run as a finding does, though it is not one: see runCrash. So does a generated file
-	// the program asks for that does not exist, even with no type error after it, since what it declares
-	// was never checked (#wxsqavy), and so does a run that kept every file it had out of its checks (#08cv2mp).
+	// A crash fails the run as a finding does, though it is not one: see runCrash. So does a rule stopped when its
+	// types ran out, whose verdict is as missing (#yrws4jw), a generated file the program asks for that does not
+	// exist, even with no type error after it, since what it declares was never checked (#wxsqavy), and a run that
+	// kept every file it had out of its checks (#08cv2mp).
 	if findings > 0 || invocation.summary.Gaps.CrashedFiles > 0 || invocation.summary.Gaps.RuleCrashes > 0 ||
+		len(invocation.summary.Gaps.RulesStopped) > 0 ||
 		len(invocation.summary.Gaps.MissingGenerated) > 0 || invocation.summary.Gaps.nothingChecked() {
 		return runEnd{exitCode: 1}, nil
 	}

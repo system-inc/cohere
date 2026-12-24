@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -31,8 +32,13 @@ func rulesThatCrashed(coverage program.Coverage) []program.RuleCrash {
 	return slices.DeleteFunc(slices.Clone(coverage.RulesCrashed), isStopped)
 }
 
-// nameStoppedRules names on out, the account, each rule the walk coverage describes stopped when its types ran out,
-// with what to do. A later call says it of a later walk, in place of what an earlier one said.
+// stoppedAdvice is what a reader can do about a rule that was stopped.
+const stoppedAdvice = "A type that multiplies out is the usual cause, such as a long chain of calls on a schema: " +
+	"give a step of it a type of its own. A very long function can be too: split it"
+
+// nameStoppedRules names on out each rule the walk coverage describes stopped when its types ran out, with what to do,
+// since each fails the run: one a line under `--verbose`, together in the human view, and under `--json` in the
+// summary's gaps alone. A later call says it of a later walk, in place of what an earlier one said.
 //
 // Mutates: invocation the rules are its summary's, for the footer and `--json`
 func nameStoppedRules(invocation *cohereInvocation, out *bufio.Writer, coverage program.Coverage) {
@@ -47,14 +53,25 @@ func nameStoppedRules(invocation *cohereInvocation, out *bufio.Writer, coverage 
 	})
 	isNew := !slices.Equal(stopped, invocation.summary.Gaps.RulesStopped)
 	invocation.summary.Gaps.RulesStopped = stopped
-	if !isNew {
+	if !isNew || len(stopped) == 0 || invocation.output.Mode == outputJson {
 		return
 	}
-	for _, each := range stopped {
-		fmt.Fprintf(out, "  rule stopped: %s: %s, since %s, and what it answers past that can't be trusted. The "+
-			"rule's verdict on this file is missing, and the file's other rules ran. A type that multiplies out is "+
-			"the usual cause, such as a long chain of calls on a schema: give a step of it a type of its own. A very "+
-			"long function can be too: split it\n", each.Path, each.Rule, rule.ErrorTypesRanOut)
+	if invocation.output.Mode == outputVerbose {
+		for _, each := range stopped {
+			fmt.Fprintf(out, "  rule stopped: %s: %s, since %s, and what it answers past that can't be trusted. The "+
+				"rule's verdict on this file is missing, and the file's other rules ran. %s\n",
+				each.Path, each.Rule, rule.ErrorTypesRanOut, stoppedAdvice)
+		}
+		return
+	}
+	fmt.Fprintf(out, "  %s, since %s. The verdict is missing there. %s\n",
+		counted(len(stopped), "rule stopped on a file", "rules stopped on a file"), rule.ErrorTypesRanOut,
+		stoppedAdvice)
+	for _, each := range stopped[:min(len(stopped), crashedNamedLimit)] {
+		fmt.Fprintf(out, "    %s: %s\n", each.Path, each.Rule)
+	}
+	if rest := len(stopped) - crashedNamedLimit; rest > 0 {
+		fmt.Fprintf(out, "    and %d more; cohere --verbose names them all\n", rest)
 	}
 }
 
@@ -109,7 +126,7 @@ func whyTypesAreUntrusted(callerContext context.Context, graph *program.Graph, r
 // zero value where it gave up on none. A repair of syntax alone goes on, or a project that expects such an error would
 // never be fixed.
 func repairsOnMadeUpTypes(callerContext context.Context, graph *program.Graph) fixHeld {
-	why := whyTypesAreUntrusted(callerContext, graph, graph.Anchor.Root())
+	why := whyTypesAreUntrusted(callerContext, graph.Judge(), graph.Anchor.Root())
 	if why == "" {
 		return fixHeld{}
 	}
@@ -158,10 +175,15 @@ func nameTypesThatRanOut(
 ) {
 	var files []string
 	if graph != nil && !graph.IsLetGo() {
-		files = graph.GaveUpIn(callerContext)
+		files = graph.Judge().GaveUpIn(callerContext)
+	}
+	var judgedInOrderFor time.Duration
+	if graph != nil {
+		judgedInOrderFor = graph.JudgedInOrderFor()
 	}
 	for _, walked := range lints {
 		files = append(files, walked.typesRanOut...)
+		judgedInOrderFor += walked.judgedInOrderFor
 	}
 	for index := range files {
 		files[index] = namedFrom(root, files[index])
@@ -169,6 +191,10 @@ func nameTypesThatRanOut(
 	slices.Sort(files)
 	files = slices.Compact(files)
 	account := accountOutput(invocation, invocation.streams.output)
+	if judgedInOrderFor > 0 {
+		fmt.Fprintf(account, "  judged in order: types ran out for a rule on one of several checkers, so the project "+
+			"was checked again on one, in order, for the rules to ask, in %s\n", round(judgedInOrderFor))
+	}
 	for _, file := range files {
 		fmt.Fprintf(account, "  types ran out: %s holds a type TypeScript's checker gave up on and answers with "+
 			"`any`, so a rule that read it may have missed something\n", file)

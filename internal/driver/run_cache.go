@@ -1515,6 +1515,7 @@ const movedConfiguration = "a tsconfig this run began with changed while it ran,
 // Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records, and its types section is
 // let go when the rebuilt graph's options are others
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
+	rebuilt.ReportsTypes = replaced.ReportsTypes
 	if caches != nil && !caches.isKeyOf(rebuilt) {
 		caches.types = nil
 		// Said, since a config something rewrites before each run and cohere formats back costs the cache every time.
