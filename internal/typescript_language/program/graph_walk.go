@@ -51,7 +51,14 @@ func (graph *Graph) Judge() *Graph {
 	return graph
 }
 
-// JudgedInOrderFor is how long the walks of the graph spent on judgments in order, zero where none was needed.
+// GoOnFrom hands a graph built again after a fix what the run's report says of the one it replaces: whether the run
+// checks types, and what its judgments in order took.
+func (graph *Graph) GoOnFrom(replaced *Graph) {
+	graph.ReportsTypes, graph.orderedFor = replaced.ReportsTypes, replaced.orderedFor
+}
+
+// JudgedInOrderFor is how long the walks of the graph, and of those it was built in place of, spent on judgments in
+// order, zero where none was needed.
 func (graph *Graph) JudgedInOrderFor() time.Duration {
 	return graph.orderedFor
 }

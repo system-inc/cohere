@@ -235,6 +235,7 @@ func lintRuntime(
 	if len(files) > 0 && len(request.rules) > 0 {
 		configureLintFrom(runtimeGraph, configuration, location.Root, invocation)
 		runtimeGraph.RuleSettingsFrom, runtimeGraph.ReportsTypes = graph, graph.ReportsTypes
+		runtimeGraph.WalkOnForeignCheckers = invocation.environmentValue(testForeignCheckersVariable) != ""
 		// This walk leaves out the rules that read other files, so in a file the project's own program walks with them
 		// (lintBaseShare) it judges a directive's names for the rules it ran and no more, and that walk judges the
 		// rest. In a file that walk never dispatches, no rule of its applying, this walk judges every verdict.

@@ -28,7 +28,9 @@ var ownToAGraphInOrder = map[string]string{
 	"inOrder":      "it is one", "isTriedInOrder": "it is one", "orderedFor": "it is one",
 	"typesRanOut": "its own walks'", "retired": "the graph it judges for is asked", "walked": "its own walks'",
 	"raisedMutex": "of its own checker", "raised": "of its own checker", "expected": "of its own checker",
-	"unheard": "of its own checker",
+	"unheard":      "of its own checker",
+	"checkedMutex": "only the findings cache asks what was checked", "isAllChecked": "as checkedMutex",
+	"checkedFiles": "as checkedMutex",
 }
 
 // orderedGraph is a small project's graph, and the one that judges it in order.

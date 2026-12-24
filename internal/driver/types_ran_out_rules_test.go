@@ -27,14 +27,31 @@ const (
 		"    readonly held: { readonly size: number } & NestType<60>;\n}\n"
 )
 
-// addGrowUsers adds to files, in folder beside growHolder's, twelve that have a rule work growHolder's type out.
+// addGrowUsers adds to files, in folder beside growHolder's, twelve that have a rule work growHolder's type out. Each
+// imports eight of its own, which the compiler gives to one checker with it, so the twelve are never all one checker's.
 //
-// Mutates: files the twelve are added
+// Mutates: files the twelve and what they import are added
 func addGrowUsers(files map[string]string, folder string) {
 	for index := range 12 {
-		files[fmt.Sprintf("%s/Uses%02d.ts", folder, index)] = "import type { HolderInterface } from './Holder';\n\n" +
-			"export function uses(holder: HolderInterface): number {\n    return structuredClone(holder).plain;\n}\n"
+		var imports strings.Builder
+		var uses strings.Builder
+		for each := range 8 {
+			name := fmt.Sprintf("own%d_%d", index, each)
+			fmt.Fprintf(&imports, "import { %s } from './%s';\n", name, name)
+			fmt.Fprintf(&uses, " + %s", name)
+			files[folder+"/"+name+".ts"] = "export const " + name + " = 1;\n"
+		}
+		files[fmt.Sprintf("%s/Uses%02d.ts", folder, index)] = "import type { HolderInterface } from './Holder';\n" +
+			imports.String() + "\nexport function uses(holder: HolderInterface): number {\n" +
+			"    return structuredClone(holder).plain" + uses.String() + ";\n}\n"
 	}
+}
+
+// growCheckers is the environment of a run whose rule is stopped on growHolder's type, every time: twelve checkers,
+// each asked about files that aren't its own. Without that, one worker that starts early has worked the type out and
+// may take all twelve files before another begins, and no rule is stopped.
+func growCheckers() []string {
+	return []string{testCheckersVariable + "=12", testForeignCheckersVariable + "=1"}
 }
 
 // templateSettings turns on a rule that repairs syntax alone, one whose repair asks the checker, and one that asks for
@@ -141,13 +158,13 @@ func TestATypeOnlyItsOwnFileWorksOutStopsNoRule(test *testing.T) {
 		"source/Grow.ts": growType, "source/Holder.ts": growHolder,
 	}
 	addGrowUsers(files, "source")
-	for index := range 60 {
-		files[fmt.Sprintf("source/Plain%02d.ts", index)] = fmt.Sprintf("export const plain%d = %d;\n", index, index)
-	}
 	root := writeOneTypeScriptProject(test)
 	writeTree(test, root, files)
 	for checkers, isAskedAgain := range map[string]bool{"1": false, "12": true} {
 		environment := []string{testCheckersVariable + "=" + checkers}
+		if isAskedAgain {
+			environment = growCheckers()
+		}
 		output, exitCode := runInProcess(test, root, environment, "--json", "--no-fix", "--no-format", "--no-cache")
 		summary := summaryOfRun(test, output)
 		if gaps := summary.Gaps; exitCode != 0 || summary.TypeErrors != 0 || gaps.RuleCrashes != 0 ||
@@ -167,7 +184,7 @@ func TestATypeOnlyItsOwnFileWorksOutStopsNoRule(test *testing.T) {
 			`{ "rules": { "adamic/no-private-state-clone": "error", "prefer-const": "error" } }`),
 		"source/Kept.ts": "export function kept(): string {\n    let text = 'kept';\n    return text;\n}\n",
 	})
-	output, exitCode := runInProcess(test, root, []string{testCheckersVariable + "=12"}, "--fix", "--lint",
+	output, exitCode := runInProcess(test, root, growCheckers(), "--fix", "--lint",
 		"--types", "--verbose", "--no-format", "--no-cache")
 	if exitCode != 0 || !strings.Contains(output, "  judged in order: ") ||
 		!strings.Contains(readForTest(test, root+"/source/Kept.ts"), "const text") {
@@ -190,9 +207,11 @@ func TestATypeInAFileTheRunIgnoresStopsNoRuleOnAnyNumberOfCheckers(test *testing
 	addGrowUsers(files, "source")
 	root := writeOneTypeScriptProject(test)
 	writeTree(test, root, files)
-	for _, checkers := range []string{"1", "12"} {
+	for checkers, environment := range map[string][]string{
+		"1": {testCheckersVariable + "=1"}, "12": growCheckers(),
+	} {
 		for _, phases := range [][]string{{"--types", "--lint"}, {"--lint"}} {
-			output, exitCode := runInProcess(test, root, []string{testCheckersVariable + "=" + checkers},
+			output, exitCode := runInProcess(test, root, environment,
 				append([]string{"--json", "--no-fix", "--no-format", "--no-cache"}, phases...)...)
 			gaps := summaryOfRun(test, output).Gaps
 			if exitCode != 0 || len(gaps.RulesStopped) != 0 ||
@@ -460,7 +479,7 @@ func TestARuleStoppedInARuntimeIsAskedAgainThere(test *testing.T) {
 	}
 	addGrowUsers(files, "source/web")
 	root := writeRuntimesProject(test, `{"rules":{"adamic/no-private-state-clone":"error"},`+twoRuntimes+`}`, files)
-	environment := []string{testCheckersVariable + "=12"}
+	environment := growCheckers()
 	output, exitCode := runInProcess(test, root, environment, "--json", "--lint", "--types", "--no-fix", "--no-format",
 		"--no-cache")
 	gaps := summaryOfRun(test, output).Gaps
