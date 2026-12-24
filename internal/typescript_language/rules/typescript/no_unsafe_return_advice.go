@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -10,22 +11,40 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
+// unsafeReturnAnyInText is the type `any` in a type's text, `any[]` or `Record<string, any>`, and not a property or a
+// word of that name.
+var unsafeReturnAnyInText = regexp.MustCompile(`(^|[^\w$."'])any($|[^\w$"'?:(])`)
+
 /*
- * unsafeReturnPromiseAdvice is what the finding of a `Promise<any>` returned at returnNode goes on to say, where
- * promised is what whoever awaits it is told they get (#yc7pnyb).
+ * unsafeReturnPromiseAdvice is what the finding of a returned `Promise<any>` goes on to say, where chain is read for
+ * it from its start and promised is what whoever awaits it is told they get (#yc7pnyb).
  *
- * It says to take the data as `unknown`, since a check of the `any` itself is reported at each member it reads. A
- * function that returns whatever type its caller asks for has nothing to check against, so it's told to take the check
- * as an argument, and one that returns what its class was made for, to take it in the constructor. Where the check is
- * there already and the data is returned past it, the first words are the right ones.
+ * It claims only what the types show, since the data may have been checked by code that says `any` of it, and says how
+ * to get the type back:
+ *
+ *   - by taking the data as `unknown`, since a check of the `any` itself is reported at each member it reads;
+ *   - returned as `unknown[]` where `any[]` is what's promised, which a check gives and the rule reports;
+ *   - at the rejection handler, where it alone turned a typed promise into `any`;
+ *   - from the caller, where whatever type they ask for is promised and there is nothing to check against: as an
+ *     argument, or in the constructor where the type is the class's. Where the check is there already and the data is
+ *     returned past it, the first way is the right one.
  */
-func unsafeReturnPromiseAdvice(ruleContext rule.Context, returnNode *ast.Node, promised *checker.Type) string {
-	const unchecked = " Nothing has checked what it resolves to, and "
+func unsafeReturnPromiseAdvice(ruleContext rule.Context, chain *unsafeReturnChain, promised *checker.Type) string {
+	const unchecked = " TypeScript can't say what it resolves to, and "
 	text := unsafeReturnPromisedText(ruleContext, promised)
+	told := unchecked + "whoever awaits it is told it's `" + text + "`."
+	if handler, givenTo := chain.handlerThatLosesTheType(chain.readFor); handler != nil {
+		named := "the handler given to `" + givenTo + "`"
+		if name := unsafeReturnNameOf(handler); name != "" {
+			named = "`" + name + "`"
+		}
+		return told + " The `any` comes from " + named +
+			". Declare what that returns, or `Promise<never>` if it always throws or rejects."
+	}
 	parameter := unsafeReturnTypeParameterIn(ruleContext, promised, 0)
 	if parameter != nil {
 		name := parameter.Symbol().Name()
-		owner, hasCheck := unsafeReturnTypeParameterOwner(ruleContext, returnNode, parameter)
+		owner, hasCheck := unsafeReturnTypeParameterOwner(ruleContext, chain.readFor, parameter)
 		check := "`decode: (value: unknown) => " + text + "`, or promise `unknown`."
 		switch {
 		case hasCheck:
@@ -34,15 +53,32 @@ func unsafeReturnPromiseAdvice(ruleContext rule.Context, returnNode *ast.Node, p
 			if className := owner.Name(); className != nil {
 				made = "a `" + className.Text() + "`"
 			}
-			return unchecked + "this code can't, since whoever makes " + made + " chooses `" + name +
+			return unchecked + "this code can't check it, since whoever makes " + made + " chooses `" + name +
 				"`. Take the check in the constructor, " + check
 		default:
-			return unchecked + "this code can't, since whoever calls it chooses `" + name +
+			return unchecked + "this code can't check it, since whoever calls it chooses `" + name +
 				"`. Take the check as an argument, " + check
 		}
 	}
-	return unchecked + "whoever awaits it is told it's `" + text +
-		"`. Take the data as `unknown` and check it before you return it."
+	if closed := unsafeReturnAnyInText.ReplaceAllString(text, "${1}unknown${2}"); closed != text {
+		return told + " Take the data as `unknown`, check it, and return it as `" + closed + "`."
+	}
+	return told + " Take the data as `unknown` and check it before you return it."
+}
+
+// unsafeReturnNameOf is a name as its author wrote it, `handleError` or `this.handleError`, and "" for anything else.
+func unsafeReturnNameOf(node *ast.Node) string {
+	switch node.Kind {
+	case ast.KindIdentifier:
+		return node.Text()
+	case ast.KindThisKeyword:
+		return "this"
+	case ast.KindPropertyAccessExpression:
+		if owner := unsafeReturnNameOf(node.Expression()); owner != "" {
+			return owner + "." + node.Name().Text()
+		}
+	}
+	return ""
 }
 
 // unsafeReturnPromisedText is promised as its author wrote it. The checker awaits a type parameter into a type of its

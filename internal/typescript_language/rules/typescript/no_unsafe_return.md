@@ -33,7 +33,17 @@ function load(reply: Response): Promise<Person> {
 }
 ```
 
-Or promise `unknown`, and let the caller check.
+Or promise `unknown`, and let the caller check. Where `any[]` is what's promised, as a library may ask for, return the
+checked list as `unknown[]`.
+
+**A handler that loses the type.** The data may be checked, and lost again by a handler that returns `any`:
+
+```ts
+return get(url).then(toPeople).catch(this.handleError); // handleError(error: any): Promise<any>
+```
+
+The finding then names the handler. Declare what it returns, or `Promise<never>` if it always throws or rejects, and
+the promise keeps its type.
 
 **A function that loads whatever type it's asked for,** `get<Body>(path: string): Promise<Body>`, has nothing to check
 against, whatever `Body` is by default, and its message says so. Have it take the check:
@@ -49,6 +59,22 @@ function get<Body>(path: string, decode: (value: unknown) => Body): Promise<Body
 Where the type is the class's, `class Resource<Item> { load(): Promise<Item> }`, the constructor is the place to take
 it. A guard, `(value: unknown) => value is Body`, or a schema with a `parse` is a check too. A function that has one and
 returns the data past it is told to check the data, as any other is.
+
+**Running requests shared by key,** in one `Map<string, Promise<any>>` for everything: two callers who use one key for
+different types get each other's answer. Make a map for each kind of result, where its type is known:
+
+```ts
+function onceFor<Result>() {
+    const running = new Map<string, Promise<Result>>();
+    return function (key: string, load: () => Promise<Result>): Promise<Result> {
+        const known = running.get(key);
+        if (known) return known;
+        const loading = load().finally(() => running.delete(key));
+        running.set(key, loading);
+        return loading;
+    };
+}
+```
 
 Adding `async` or taking it away changes nothing.
 
@@ -68,6 +94,10 @@ Adding `async` or taking it away changes nothing.
   `return JSON.parse(text)` in the same function is reported (#c9dp0bk).
 - A function given by name isn't read as a function that returns `any`: `{ read: JSON.parse }` passes where `read` is
   to return a `Person`, and `{ read: (text) => JSON.parse(text) }` is reported (#99wss7f).
+- A type written on a callback's parameter is believed: `reply.json().then((person: Person) => person)` passes, though
+  nobody has checked that it is one (#99wss7f).
+- Overloads are read together. Where one of them promises `unknown`, an `any` returned for the others passes, and a
+  body that promises `unknown` is not held to what its overloads promise.
 - A chain kept in a `let` that is written again is not followed back to its callback, so where the callback is reported
   for the data, the return of the variable is reported for it too.
 

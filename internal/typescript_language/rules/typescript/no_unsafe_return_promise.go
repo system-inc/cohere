@@ -1,11 +1,8 @@
 package typescript
 
 import (
-	"slices"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -87,72 +84,5 @@ func unsafeReturnWantedType(ruleContext rule.Context, functionNode *ast.Node) *c
 func unsafeReturnIsNothing(awaited *checker.Type) bool {
 	return !type_checking.TypeRecurser(awaited, func(part *checker.Type) bool {
 		return !type_checking.IsTypeFlagSet(part, checker.TypeFlagsVoidLike)
-	})
-}
-
-/*
- * unsafeReturnIsSaidInCallback is whether the `any` a returned chain resolves to is already reported at the callback
- * it comes from, so one loss is one finding:
- *
- *	return fetch(url).then((response) => response.json()).then((data) => data.person);
- *	                                                                     ^ reported here
- *
- * The callback of the last `then` or `catch` gives the chain its value, and a `finally` passes on what came before it.
- * A chain kept in a constant of this file first is the same chain. A callback that returns `response.json()` itself is
- * not reported, since nothing is promised there, and neither is a function given by name, so for those the return
- * speaks.
- */
-func unsafeReturnIsSaidInCallback(ruleContext rule.Context, returnNode *ast.Node) bool {
-	var followed []*ast.Symbol
-	for chain := ast.SkipParentheses(returnNode); ; chain = ast.SkipParentheses(chain) {
-		if chain.Kind == ast.KindIdentifier {
-			initializer, symbol := reference.ConstantInitializer(ruleContext, chain)
-			if initializer == nil || slices.Contains(followed, symbol) {
-				return false
-			}
-			chain, followed = initializer, append(followed, symbol)
-			continue
-		}
-		if !ast.IsCallExpression(chain) || !ast.IsPropertyAccessExpression(chain.Expression()) {
-			return false
-		}
-		link := chain.Expression()
-		switch link.Name().Text() {
-		case "then":
-			return unsafeReturnReportsACallback(ruleContext, chain)
-		case "catch":
-			if unsafeReturnReportsACallback(ruleContext, chain) {
-				return true
-			}
-		case "finally":
-		default:
-			return false
-		}
-		chain = link.Expression()
-	}
-}
-
-// unsafeReturnReportsACallback is whether the rule reports a return of a function written among call's arguments.
-func unsafeReturnReportsACallback(ruleContext rule.Context, call *ast.Node) bool {
-	isReported := func(returned *ast.Node) bool {
-		_, isUnsafe := judgeUnsafeReturn(ruleContext, returned)
-		return isUnsafe
-	}
-	return slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool {
-		callback := ast.SkipParentheses(argument)
-		if callback.Kind != ast.KindArrowFunction && callback.Kind != ast.KindFunctionExpression {
-			return false
-		}
-		body := callback.Body()
-		if body == nil {
-			return false
-		}
-		if body.Kind != ast.KindBlock {
-			return isReported(body)
-		}
-		return ast.ForEachReturnStatement(body, func(statement *ast.Node) bool {
-			returned := statement.AsReturnStatement().Expression
-			return returned != nil && isReported(returned)
-		})
 	})
 }

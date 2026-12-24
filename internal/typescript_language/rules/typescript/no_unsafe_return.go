@@ -65,7 +65,7 @@ import (
 // handed to (unsafeReturnPromisedType). The words go further than upstream's for both, since the mend is
 // to check the data, or to be given the check (unsafeReturnPromiseAdvice), and dropping `async` or adding
 // it changes nothing. Where a callback inside the
-// returned chain is reported for the same `any`, the return is quiet (unsafeReturnIsSaidInCallback).
+// returned chain is reported for the same `any`, the return is quiet (unsafeReturnChain).
 //
 // # The `this` branch, and why no fixture in this package can produce its id
 //
@@ -124,13 +124,21 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 	if ruleContext.TypeChecker == nil {
 		return
 	}
-	if message, isUnsafe := judgeUnsafeReturn(ruleContext, returnNode); isUnsafe {
+	chain := &unsafeReturnChain{ruleContext: ruleContext, program: ruleContext.Program, readFor: returnNode}
+	if message, isUnsafe := judgeUnsafeReturn(ruleContext, returnNode, chain); isUnsafe {
 		ruleContext.ReportNode(reportingNode, message)
 	}
 }
 
-// judgeUnsafeReturn is what the rule says of returning returnNode, and whether it says anything.
-func judgeUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node) (rule.Message, bool) {
+// judgeUnsafeReturn is what the rule says of returning returnNode, and whether it says anything. chain reads where a
+// returned promise came from, and is the one the return around it is read by where returnNode is a callback's.
+//
+// Mutates: chain follows the constants returnNode is made of
+func judgeUnsafeReturn(
+	ruleContext rule.Context,
+	returnNode *ast.Node,
+	chain *unsafeReturnChain,
+) (rule.Message, bool) {
 	functionNode := type_checking.GetParentFunctionNode(returnNode)
 	if functionNode == nil {
 		// Upstream marks this unreachable with an istanbul directive. Kept as a guard rather than
@@ -223,7 +231,7 @@ func judgeUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node) (rule.Mes
 		var promisedType *checker.Type
 		if anyType == type_checking.DiscriminatedAnyTypePromiseAny {
 			promisedType = unsafeReturnPromisedType(ruleContext, functionNode, callSignatures)
-			if !isAsync && (promisedType == nil || unsafeReturnIsSaidInCallback(ruleContext, returnNode)) {
+			if !isAsync && (promisedType == nil || chain.isSaidInCallback(returnNode)) {
 				return rule.Message{}, false
 			}
 		}
@@ -244,7 +252,10 @@ func judgeUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node) (rule.Mes
 
 		message := unsafeReturnMessageFor(messageId, unsafeReturnTypeText(anyType, constrainedReturnNodeType))
 		if promisedType != nil {
-			message.Description += unsafeReturnPromiseAdvice(ruleContext, returnNode, promisedType)
+			fromTheStart := &unsafeReturnChain{
+				ruleContext: ruleContext, program: ruleContext.Program, readFor: returnNode,
+			}
+			message.Description += unsafeReturnPromiseAdvice(ruleContext, fromTheStart, promisedType)
 		}
 		return message, true
 	}

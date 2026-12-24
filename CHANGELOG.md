@@ -623,8 +623,9 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   (#yc7pnyb). `return response.json()` where a `Promise<Person>` is promised was reported only in an `async` function,
   though whoever awaits it is told they have a `Person` either way, so the first wrong reply failed somewhere else. The
   promise is the function's own return type, or the type wanted where the function is handed over. The message now says
-  that nobody has checked the data and to check it first, in an `async` function as well. A promise of `any`, `unknown`
-  or nothing stays quiet, and so does a function that promises no type.
+  what to do, in an `async` function as well: check the data, take a check from the caller where they choose the type, or
+  mend the handler that lost it. A promise of `any`, `unknown` or nothing stays quiet, and so does a function that
+  promises no type.
 - The footer's checked count is the files a phase examined, never the files in scope. A Swift project whose
   files had no compiler record, with lint not run, read
   `1 type error (13 checked) • ⚠ 13 files nothing checked`, and now reads no checked count beside the gap, which

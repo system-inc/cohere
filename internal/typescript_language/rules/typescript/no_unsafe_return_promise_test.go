@@ -36,10 +36,9 @@ func runUnsafeReturnPromiseRows(test *testing.T, rows map[string]unsafeReturnPro
 			for _, diagnostic := range result.Diagnostics {
 				reported = append(reported, text[diagnostic.Range.Pos():diagnostic.Range.End()])
 				said := diagnostic.Message.Description
-				saysToCheck := strings.HasSuffix(said, " as `unknown` and check it before you return it.") ||
-					strings.HasSuffix(said, ", `decode: (value: unknown) => Data`, or promise `unknown`.")
-				if saysToCheck != strings.Contains(said, "`Promise<any>`") {
-					test.Errorf("a promise's finding says to check the data, and no other: %s", said)
+				saysWhatToDo := strings.Contains(said, "TypeScript can't say what it resolves to")
+				if saysWhatToDo != strings.Contains(said, "`Promise<any>`") {
+					test.Errorf("a promise's finding says what to do about it, and no other: %s", said)
 				}
 				if strings.Contains(said, "async") {
 					test.Errorf("the finding names async, which only moves the loss: %s", said)
@@ -133,6 +132,22 @@ register((): Promise<Person> => reply.json());`, nil},
 	constructor(private readonly decode: (value: unknown) => Body) {}
 	load(): Promise<Body> { return reply.json().then((value) => this.decode(value)); }
 }`, nil},
+		"requests shared by their key, in a map for each kind of result": {`function onceFor<Result>() {
+	const running = new Map<string, Promise<Result>>();
+	return function(key: string, load: () => Promise<Result>): Promise<Result> {
+		const known = running.get(key);
+		if (known) return known;
+		const loading = load().finally(() => running.delete(key));
+		running.set(key, loading);
+		return loading;
+	};
+}`, nil},
+		"requests shared by their key, in one map for all": {`const running = new Map<string, Promise<any>>();
+function once<Result>(key: string, load: () => Promise<Result>): Promise<Result> {
+	const known = running.get(key);
+	if (known) return known;
+	return load();
+}`, []string{"return known;"}},
 		"a typed client's own promise": {`declare const client: { get<Data>(url: string): Promise<Data> };
 function load(): Promise<Person> { return client.get<Person>('/person'); }`, nil},
 		"a cast the author wrote": {
@@ -147,8 +162,8 @@ function load(): Promise<Person> { return client.get<Person>('/person'); }`, nil
 // past it is told to check it, and beside each check is a row with something like it that checks nothing.
 func TestNoUnsafeReturnSaysWhoCanCheck(test *testing.T) {
 	test.Parallel()
-	const cannot = "Unsafe return of a value of type `Promise<any>`. Nothing has checked what it resolves to, " +
-		"and this code can't, since "
+	const cannot = "Unsafe return of a value of type `Promise<any>`. TypeScript can't say what it resolves to, " +
+		"and this code can't check it, since "
 	ordinary := unsafeReturnOfPromise("Body")
 	// chosen is what a function is told whose caller chooses Body, and promised what it's to return.
 	chosen := func(promised string) string {
@@ -323,10 +338,30 @@ func TestNoUnsafeReturnSaysOneLossOnce(test *testing.T) {
 			[]string{"data.person"},
 		},
 
-		// tsc refuses it, and the rule still has to come back from it.
+		"a callback's own chain says it": loads(
+			"get(url).then((r) => r.json().then((data) => data.person))", "data.person"),
+		"a callback's own chain says it from a block": loads(
+			"get(url).then((r) => { return r.json().then((data) => { return data.person; }); })",
+			"return data.person;"),
+		"a chain inside a callback's own chain says it": loads(
+			"get(url).then((r) => r.text().then((next) => get(next).then((s) => s.json().then((data) => data.person))))",
+			"data.person"),
+		"a callback's own chain hands it on": loads("get(url).then((r) => r.text().then((next) => reply.json()))"),
+
+		// tsc refuses the first, and the rule still has to come back from each.
 		"a constant that reads itself": {
 			"function load(): Promise<Person> { const own: Promise<any> = own.finally(() => 1); return own; }",
 			[]string{"return own;"},
+		},
+		"a constant that waits for itself": {
+			"function load(): Promise<Person> { const own: Promise<any> = reply.text().then(() => own); return own; }",
+			[]string{"return own;"},
+		},
+		"a constant that waits for itself, promised a type": {
+			`function load(): Promise<Person> {
+	const own: Promise<any> = reply.json().then((_: unknown): Promise<Person> => own);
+	return own;
+}`, []string{"own"},
 		},
 		"a catch after the promise is handed on": loads(handsOn + ".catch(() => parse(1))"),
 		"a finally whose own any goes nowhere": loads(handsOn+".finally(() => JSON.parse(url))",

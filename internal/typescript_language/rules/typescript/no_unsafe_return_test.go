@@ -106,7 +106,7 @@ type noUnsafeReturnFinding struct {
 
 // unsafeReturnOfPromise is the message for a `Promise<any>` returned where promised is what it's to resolve to.
 func unsafeReturnOfPromise(promised string) string {
-	return "Unsafe return of a value of type `Promise<any>`. Nothing has checked what it resolves to, and whoever " +
+	return "Unsafe return of a value of type `Promise<any>`. TypeScript can't say what it resolves to, and whoever " +
 		"awaits it is told it's `" + promised + "`. Take the data as `unknown` and check it before you return it."
 }
 
