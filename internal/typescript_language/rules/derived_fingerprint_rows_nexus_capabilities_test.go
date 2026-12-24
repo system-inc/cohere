@@ -372,6 +372,35 @@ var nexusCapabilityFingerprintRows = slices.Concat(fingerprintRowsOfCapabilities
 			"import './Canonical';\nexport const between = 1;\n"),
 	},
 	{
+		// The judged file imports the home by a path beside an alias, which is right only while Json loads it.
+		rule: "nexus/correctness-no-raw-json",
+		data: "whether a file Json loads starts to load the judged one, which imports the home",
+		files: map[string]string{
+			fingerprintRowJson: "import './Between';\nexport declare const Json: object;\n",
+			"libraries/nexus/source/serialization/Between.ts": "export const between = 1;\n",
+			fingerprintRowNativeJson:                          fingerprintRowExportsNativeJson,
+			"libraries/nexus/source/time/Clock.ts":            "export const Clock = 1;\n",
+		},
+		judged: "libraries/nexus/source/serialization/Canonical.ts",
+		source: "import '@nexus/source/time/Clock';\nimport './NativeJson';\n",
+		edit: writing("libraries/nexus/source/serialization/Between.ts",
+			"import './Canonical';\nexport const between = 1;\n"),
+	},
+	{
+		// The judged file imports the home by a path beside an alias, which is right only while Json loads it.
+		rule: "nexus/correctness-no-raw-json",
+		data: "whether a file Json loads stops loading the judged one, which imports the home",
+		files: map[string]string{
+			fingerprintRowJson: "import './Between';\nexport declare const Json: object;\n",
+			"libraries/nexus/source/serialization/Between.ts": "import './Canonical';\nexport const between = 1;\n",
+			fingerprintRowNativeJson:                          fingerprintRowExportsNativeJson,
+			"libraries/nexus/source/time/Clock.ts":            "export const Clock = 1;\n",
+		},
+		judged: "libraries/nexus/source/serialization/Canonical.ts",
+		source: "import '@nexus/source/time/Clock';\nimport './NativeJson';\n",
+		edit:   writing("libraries/nexus/source/serialization/Between.ts", "export const between = 1;\n"),
+	},
+	{
 		// An import of the home resolves only once it's there, and then the file could have imported Json.
 		rule:   "nexus/correctness-no-raw-json",
 		data:   "raw JSON's home, imported by the judged file",
