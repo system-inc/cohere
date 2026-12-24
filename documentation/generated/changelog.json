@@ -819,6 +819,7 @@
             "removal, `not fixed: the project's own program alone judges the rules of this directive that read other files`, as it",
             "holds one naming both kinds of rule, since no runtime can say whether the rules it did not run use it; in any other",
             "file the runtime judges the directive whole, and removes it as a run with no runtimes would.",
+            "",
             "- A finding names a module of Nexus only to a project that can import it (#hfz1cvf). `cohere:typescript` and the sets",
             "  over it told everybody to import `@nexus/source/...`, which most projects don't have. Where the project's `paths` lead",
             "  to the module, imported yet or not, no word changes. Everywhere else:",

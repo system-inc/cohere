@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "9b3fb34055f9b6c21d16f4db65799f280a8bd7a996f551867fdc0c8d35af900c"
+    static let sourceDigest = "ec1e33af26659a5d58ce18f03a6541fc9f57d377755b1d1f2de916b5365eafa6"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -276,9 +276,9 @@ enum RuleMessages {
             let rendererText =
                 switch renderer {
                     case .dateFormatter:
-                        #"ISO8601DateFormatter is UTC unless its timeZone is set, so this is the UTC day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone: set the formatter's timeZone to .current when the local day is meant, or to .gmt when the UTC day is."#
+                        #"ISO8601DateFormatter is UTC unless its timeZone is set, so this is the UTC day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say the zone: set the formatter's timeZone to .current when the local day is meant, or to .gmt when the UTC day is."#
                     case .formatStyle:
-                        #"Date.ISO8601FormatStyle is UTC unless it is given one, so this is the UTC day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone: Date.ISO8601FormatStyle(timeZone: .current) when the local day is meant, or timeZone: .gmt when the UTC day is."#
+                        #"Date.ISO8601FormatStyle is UTC unless it is given one, so this is the UTC day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say the zone: Date.ISO8601FormatStyle(timeZone: .current) when the local day is meant, or timeZone: .gmt when the UTC day is."#
                 }
             return Message(
                 id: "isoDateWithoutTimeZone",
@@ -300,7 +300,7 @@ enum RuleMessages {
             return Message(
                 id: "isoStringCutToDate",
                 text:
-                    #"This cuts an ISO 8601 timestamp down to its date part. ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. \#(repairText)"#,
+                    #"This cuts an ISO 8601 timestamp down to its date part. ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. \#(repairText)"#,
             )
         }
     }

@@ -5,8 +5,8 @@
     },
     "phrases": {
         "renderer": {
-            "formatStyle": "Date.ISO8601FormatStyle is UTC unless it is given one, so this is the UTC day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone: Date.ISO8601FormatStyle(timeZone: .current) when the local day is meant, or timeZone: .gmt when the UTC day is.",
-            "dateFormatter": "ISO8601DateFormatter is UTC unless its timeZone is set, so this is the UTC day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone: set the formatter's timeZone to .current when the local day is meant, or to .gmt when the UTC day is."
+            "formatStyle": "Date.ISO8601FormatStyle is UTC unless it is given one, so this is the UTC day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say the zone: Date.ISO8601FormatStyle(timeZone: .current) when the local day is meant, or timeZone: .gmt when the UTC day is.",
+            "dateFormatter": "ISO8601DateFormatter is UTC unless its timeZone is set, so this is the UTC day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say the zone: set the formatter's timeZone to .current when the local day is meant, or to .gmt when the UTC day is."
         },
         "repair": {
             "library": {
@@ -29,8 +29,8 @@
                     "Swift": "an ISO 8601 timestamp"
                 },
                 "why": {
-                    "TypeScript": "`toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow.",
-                    "Swift": "ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow."
+                    "TypeScript": "`toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow.",
+                    "Swift": "ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow."
                 }
             }
         },

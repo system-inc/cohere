@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 77,
                 "messageId": "isoStringCutToDate",
-                "message": "This cuts a `toISOString()` string down to its date part. `toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say which zone's day you mean: `Intl.DateTimeFormat` takes a `timeZone`, and its `formatToParts` gives the year, the month and the day by name, to put together yourself. Don't cut or compare what its `format` writes, since how a locale writes a date can change with an update. If the UTC day is the one you mean, say so where you cut it: `// cohere-disable-next-line nexus/consistency-no-iso-string-date-cut -- <why it is the UTC day>`."
+                "message": "This cuts a `toISOString()` string down to its date part. `toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say which zone's day you mean: `Intl.DateTimeFormat` takes a `timeZone`, and its `formatToParts` gives the year, the month and the day by name, to put together yourself. Don't cut or compare what its `format` writes, since how a locale writes a date can change with an update. If the UTC day is the one you mean, say so where you cut it: `// cohere-disable-next-line nexus/consistency-no-iso-string-date-cut -- <why it is the UTC day>`."
             }
         ]
     },
