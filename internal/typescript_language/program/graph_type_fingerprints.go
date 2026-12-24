@@ -24,7 +24,7 @@ import (
 //     does, since types pass through it the same way (#ypr5dgf);
 //   - a global component folded into every fingerprint: every file in the program that is not a
 //     project file (installed declarations), and every project file that can change other files' types
-//     without being imported (program_facts.ReachesBeyondItsImports). Each with where its own imports
+//     without being imported (program_facts.DeclaresBeyondItsImports). Each with where its own imports
 //     resolved, and with whether the compiler found it searching node_modules, which rule.Program answers under
 //     ReadsModuleResolution;
 //   - in that component too, everything reached through imports from a file that changes other files' types
@@ -229,7 +229,7 @@ func (graph *Graph) typeFactsInParallel(files []*ast.SourceFile) []typeFacts {
 			defer waitGroup.Done()
 			for index := worker; index < len(files); index += workers {
 				facts[index].contents = sha256.Sum256([]byte(files[index].Text()))
-				facts[index].beyond = program_facts.ReachesBeyondItsImports(files[index])
+				facts[index].beyond = program_facts.DeclaresBeyondItsImports(files[index])
 				facts[index].resolutions, facts[index].toward = program_facts.FileResolutions(
 					graph.Program, files[index].PathKey(), graph.Anchor.Stable)
 			}

@@ -448,6 +448,9 @@ func isDiskRead(object types.Object) bool {
 //   - rule.ImportBindingOf reads how a name is bound in its own file, the lowering's global loads;
 //   - rule.FileNamesIdentifierHolding answers whether a file's code spells a name that holds a word. Its text only
 //     rules out a file no token of which could, which its test holds.
+//   - program_facts.DeclaresBeyondItsImports answers whether a file declares something for everyone. Its text only
+//     rules out a file with no such declaration below its top level, or one whose word has an escape, an error in
+//     itself, which its tests hold.
 //   - rule.TokenSpelling hands back a node's tokens with no comment and no spacing between them, which its test holds;
 //   - rule.TestsRoutesOf looks at the names of the program's files for the `tests` folders Next serves, and every key
 //     holds its answer (source_name.TestsRoutes.KeyFact);
@@ -455,12 +458,14 @@ func isDiskRead(object types.Object) bool {
 //     of it takes its binding. The scan also requires ctx.SourceFile as its home argument. Wrong-file and
 //     cache-invalidation tests hold both.
 var shapeReaders = map[string]bool{
-	"rule.IsReactPragmaBinding":       true,
-	"rule.ExportNameIn":               true,
-	"rule.FileNamesIdentifierHolding": true,
-	"rule.TokenSpelling":              true,
-	"rule.ImportBindingOf":            true,
-	"rule.TestsRoutesOf":              true,
+	"rule.IsReactPragmaBinding":              true,
+	"rule.ExportNameIn":                      true,
+	"rule.FileNamesIdentifierHolding":        true,
+	"program_facts.DeclaresBeyondItsImports": true,
+	"program_facts.nestsAnAmbientModule":     true,
+	"rule.TokenSpelling":                     true,
+	"rule.ImportBindingOf":                   true,
+	"rule.TestsRoutesOf":                     true,
 }
 
 // valueCopiers copy a value by reflection, which the scan can't follow, and read nothing of what they carry:
@@ -477,20 +482,32 @@ var valueCopiers = map[string]bool{
 func TestShapeReadersHandBackNoSyntax(test *testing.T) {
 	test.Parallel()
 
-	var rulePackage *go_types.Package
+	// The packages that hold them, by the name each is listed under.
+	scopes := map[string]*types.Scope{"rule": nil, "program_facts": nil}
 	for _, lintPackage := range lintPackages(test, rulesTree, guardOverlay(test)) {
-		if strings.HasSuffix(lintPackage.ImportPath, "/internal/typescript_language/rule") {
-			rulePackage = lintPackage
+		if lintPackage.Types == nil {
+			continue
 		}
+		name := lintPackage.Types.Name()
+		if _, isHolding := scopes[name]; !isHolding ||
+			!strings.Contains(lintPackage.ImportPath, "/internal/typescript_language/") {
+			continue
+		}
+		if len(lintPackage.Errors) > 0 {
+			test.Fatalf("loading %s: %v", lintPackage.ImportPath, lintPackage.Errors)
+		}
+		scopes[name] = lintPackage.Types.Scope()
 	}
-	if rulePackage == nil || rulePackage.Types == nil || len(rulePackage.Errors) > 0 {
-		test.Fatalf("loading the rule package: %v", rulePackage)
-	}
-	scope := rulePackage.Types.Scope()
 	for name := range shapeReaders {
-		function, ok := scope.Lookup(strings.TrimPrefix(name, "rule.")).(*types.Func)
+		packageName, functionName, _ := strings.Cut(name, ".")
+		scope := scopes[packageName]
+		if scope == nil {
+			test.Errorf("shapeReaders names %s, and no package of that name was loaded", name)
+			continue
+		}
+		function, ok := scope.Lookup(functionName).(*types.Func)
 		if !ok {
-			test.Errorf("shapeReaders names %s, which is not a function in the rule package", name)
+			test.Errorf("shapeReaders names %s, which is not a function in the %s package", name, packageName)
 			continue
 		}
 		results := function.Signature().Results()

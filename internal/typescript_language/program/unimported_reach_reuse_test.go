@@ -97,6 +97,27 @@ func reachRows() map[string]reachRow {
 		maps.Copy(row.files, files)
 		return row
 	}
+	// wildcardIn has wildcard.ts declare every .svg inside a block, for a consumer.ts that imports one.
+	wildcardIn := func(opening string, closing string) reachRow {
+		return reachRow{edited: "wildcard.ts", files: map[string]string{
+			"wildcard.ts": opening + "  declare module \"*.svg\" {\n    const picture: TYPE;\n" +
+				"    export default picture;\n  }\n" + closing,
+			"consumer.ts": "import picture from \"./picture.svg\";\n" +
+				"export function use(): number {\n  void -picture;\n  return picture;\n}\n",
+		}}
+	}
+	// wildcardInside has wildcard.ts add to a module nobody else looks at, and declare every .svg inside that. The
+	// picture has a name, since a module with a default is one that may hand on another's.
+	wildcardInside := func(opening string, closing string) reachRow {
+		return reachRow{edited: "keys.ts", files: map[string]string{
+			"keys.ts": keysModule,
+			"lib.ts":  "export interface Box {\n  kind: string;\n}\n",
+			"wildcard.ts": "import type { Kind } from \"./keys\";\ndeclare module \"./lib\" {\n" + opening +
+				"  module \"*.svg\" {\n    export const picture: Kind;\n  }\n" + closing + "}\n",
+			"consumer.ts": "import { picture } from \"./picture.svg\";\n" +
+				"export function use(): number {\n  void -picture;\n  return picture;\n}\n",
+		}}
+	}
 	spelledGlobal := func(declaration string) reachRow {
 		return reachRow{edited: "global.ts", files: map[string]string{
 			"global.ts":   "export {};\n" + declaration + "\n  type GlobalKind = TYPE;\n}\n",
@@ -306,6 +327,27 @@ func reachRows() map[string]reachRow {
 		}},
 		"a global names its own file, which hands on every export of another": globalNaming(
 			"export * from \"./keys\";\n", "import(\"./global\").Kind"),
+
+		"a wildcard's module declared in a function":  wildcardIn("export function held(): void {\n", "}\n"),
+		"a wildcard's module declared in a namespace": wildcardIn("export namespace Held {\n", "}\n"),
+		"a wildcard's module declared in a block":     wildcardIn("export {};\n{\n", "}\n"),
+		"a wildcard's module declared in a function, with a comment in its words": func() reachRow {
+			row := wildcardIn("export function held(): void {\n", "}\n")
+			row.files["wildcard.ts"] = strings.Replace(
+				row.files["wildcard.ts"], "declare module", "declare /* */ module", 1)
+			return row
+		}(),
+		"a wildcard's module names an import, inside an augmentation": wildcardInside("", ""),
+		"a wildcard's module names an import, in a namespace inside an augmentation": wildcardInside(
+			"  namespace Held {\n", "  }\n"),
+		"a wildcard's module names an import, beside an augmentation": func() reachRow {
+			row := wildcardIn("import type { Kind } from \"./keys\";\ndeclare module \"./lib\" {\n"+
+				"  interface Box { size: number }\n}\nexport function held(): void {\n", "}\n")
+			row.files["wildcard.ts"] = strings.Replace(row.files["wildcard.ts"], "picture: TYPE", "picture: Kind", 1)
+			row.files["lib.ts"] = "export interface Box {\n  kind: string;\n}\n"
+			row.files["keys.ts"], row.edited = keysModule, "keys.ts"
+			return row
+		}(),
 
 		// What an augmentation declares is seen through the module it adds to, and wherever a type that module hands on
 		// is declared, since it lands there. A module that hands one on leaves the file in every key
@@ -636,7 +678,9 @@ func TestAnEditBehindAnAugmentationReplaysTheFilesThatNeverSeeIt(test *testing.T
 	row := reachRow{edited: "deep.ts", files: map[string]string{
 		"deep.ts": "export type Deep = TYPE;\n",
 		"keys.ts": "import type { Deep } from \"./deep\";\nexport type Held = Deep;\n",
-		"lib.ts":  "export interface Box {\n  kind: string;\n}\n",
+		// The comment has the words of an augmentation, as one that tells a project how to add to a module does.
+		"lib.ts": "/**\n * Add to it with\n *   declare module \"./lib\" {}\n * or\n *   declare global {}\n */\n" +
+			"export interface Box {\n  kind: string;\n}\n",
 		"augment.ts": "import type { Held } from \"./keys\";\n" +
 			"declare module \"./lib\" {\n  interface Box { value: Held }\n}\n",
 		"consumer.ts": boxConsumer,

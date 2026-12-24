@@ -17,6 +17,7 @@ import (
 // A file it leaves out may show everyone something, so what it imports is in every key:
 //   - one that declares a global, or a module that resolves to no file of the program.
 //   - a declaration file, which can be a global namespace too.
+//   - one that declares either below its top level, where a wildcard's module is for everyone.
 //   - one whose block has the name of a module that a script or a global declaration file makes, as @types/node makes
 //     "events". The compiler adds to that one, even where the name also leads to a file of the project. A script with
 //     such a block is always among these, since it makes the module itself, and it does so without a `declare` too,
@@ -68,7 +69,8 @@ func AugmentedModules(
 				}
 			}
 		}
-		if !showsOthers && len(modules) > 0 {
+		// Asked last, and so of the few files that add to a module: it can walk a whole file.
+		if !showsOthers && len(modules) > 0 && !nestsAnAmbientModule(file) {
 			slices.Sort(modules)
 			augmented[file] = slices.Compact(modules)
 		}

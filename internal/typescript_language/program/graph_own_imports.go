@@ -15,7 +15,7 @@ func (graph *Graph) OwnImports() *OwnImports {
 		if !graph.isOwn(sourceFile) {
 			continue
 		}
-		if program_facts.ReachesBeyondItsImports(sourceFile) {
+		if program_facts.DeclaresBeyondItsImports(sourceFile) {
 			imports.Everywhere = append(imports.Everywhere, sourceFile.PathKey())
 		}
 		for _, specifier := range sourceFile.Imports() {

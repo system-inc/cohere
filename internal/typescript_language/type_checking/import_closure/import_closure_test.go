@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -268,5 +269,35 @@ func TestTheFingerprintHoldsWhatAugmentsTheClosure(test *testing.T) {
 	}
 	if _, after := closureProbe(test, files("string"), "Root.ts"); after == before {
 		test.Error("the fingerprint held still while a type an augmentation adds to its closure changed")
+	}
+}
+
+// A file every file sees the types of has a place in the load order the fingerprint holds, whichever depth its
+// declaration is at: the compiler takes a wildcard's module from inside a function as it does from the top level.
+func TestTheFingerprintHoldsWhereAFileEveryoneSeesIsLoaded(test *testing.T) {
+	test.Parallel()
+	fingerprintWith := func(added string) [sha256.Size]byte {
+		files := map[string]string{"Root.ts": "export type Root = 1;\n"}
+		if added != "" {
+			files["Added.ts"] = added
+		}
+		_, fingerprint := closureProbe(test, files, "Root.ts")
+		return fingerprint
+	}
+	const wildcard = "declare module '*.svg' { const picture: string; export default picture; }\n"
+	without := fingerprintWith("")
+	for name, row := range map[string]struct {
+		text   string
+		isSeen bool
+	}{
+		"at the top level":   {"export {};\n" + wildcard, true},
+		"in a function":      {"export function held(): void {\n" + wildcard + "}\n", true},
+		"in a namespace":     {"export namespace Held {\n" + wildcard + "}\n", true},
+		"in a block":         {"export {};\n{\n" + wildcard + "}\n", true},
+		"in a comment alone": {"/* " + strings.TrimSpace(wildcard) + " */\nexport {};\n", false},
+	} {
+		if isMoved := fingerprintWith(row.text) != without; isMoved != row.isSeen {
+			test.Errorf("a wildcard's module %s moves the fingerprint: %t, want %t", name, isMoved, row.isSeen)
+		}
 	}
 }
