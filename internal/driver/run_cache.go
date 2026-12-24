@@ -813,19 +813,19 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
-// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read,
-// its library recognized by its own directory's tsconfig. An embedded set is named as `cohere:<name>`, which no file
-// is; a caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
+// lintConfigSources is the lint config and every source it extends, its library recognized by its own directory's
+// tsconfig, and whether the chain could be read. An embedded set is named as `cohere:<name>`, which no file is; a
+// caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
 //
-// The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
-// so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
-// which name inputs, from naming none.
-func lintConfigSources(path string) []string {
+// It reads a chain the run has read already, so one it can't read moved since, a base deleted say, or never could be
+// read. The config is then given alone, and a caller that names inputs can't name the rest, so it lets no such run be
+// recorded.
+func lintConfigSources(path string) (sources []string, isRead bool) {
 	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil || len(sources) == 0 {
-		return []string{path}
+		return []string{path}, false
 	}
-	return sources
+	return sources, true
 }
 
 // declareSettingsInputs adds what configuration was read from to this run's inputs, each source present or absent as
@@ -956,7 +956,7 @@ func declareListedWalk(
 		if isOnDisk(invocation, ignoreFile) {
 			session.extraFiles = append(session.extraFiles, ignoreFile)
 		} else if !listed[filepath.Dir(ignoreFile)] {
-			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+			session.declareAbsentIgnoreFile(ignoreFile)
 		}
 	}
 	if index.index != "" {
@@ -987,6 +987,9 @@ func noteFormatWalkGaps(invocation *cohereInvocation, enumeration format_files.E
 	}
 }
 
+// settingsMovedReason is why a run is not recorded whose format walk read settings that can't be read by its end.
+const settingsMovedReason = "a settings file the format walk read can't be read any more"
+
 // declareFormatWalk adds what one format walk depends on to this run's inputs, so a run that checks
 // formatting can be replayed (#13a63n3).
 //
@@ -1012,7 +1015,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		if isOnDisk(invocation, ignoreFile) {
 			session.extraFiles = append(session.extraFiles, ignoreFile)
 		} else {
-			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+			session.declareAbsentIgnoreFile(ignoreFile)
 		}
 	}
 	if enumeration.Index != "" {
@@ -1028,9 +1031,11 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 	}
 	// The settings the root itself resolves to can sit above it, in a directory the walk never listed, and so
 	// can the directories between: a settings file created in one of those would take over the options.
-	if resolution, resolveError := format_options.Resolve(
-		enumeration.Root,
-	); resolveError == nil && resolution.Source != "" {
+	resolution, resolveError := format_options.Resolve(enumeration.Root)
+	if resolveError != nil {
+		declineRunCache(invocation, settingsMovedReason)
+	}
+	if resolveError == nil && resolution.Source != "" {
 		read = append(read, resolution.Source)
 		for directory := filepath.Clean(
 			enumeration.Root,
@@ -1046,10 +1051,11 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 			continue
 		}
 		if settings_file.IsFileName(filepath.Base(path)) {
-			session.extraFiles = append(
-				session.extraFiles,
-				settings_file.SourcesOnDisk(lintConfigSources(path))...,
-			)
+			sources, isRead := lintConfigSources(path)
+			if !isRead {
+				declineRunCache(invocation, settingsMovedReason)
+			}
+			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(sources)...)
 			continue
 		}
 		session.extraFiles = append(session.extraFiles, path)
