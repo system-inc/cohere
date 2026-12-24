@@ -244,6 +244,7 @@ func TestAMacOutOfTimeJudgesNothing(test *testing.T) {
 	const passed = `{"Action":"pass","Package":"quick"}` + "\n"
 	const failed = `{"Action":"fail","Package":"other","Test":"TestPlanted"}` + "\n" +
 		`{"Action":"fail","Package":"other"}` + "\n"
+	const failedFirst = `{"Action":"fail","Package":"slow","Test":"TestPlanted"}` + "\n"
 	const unbuilt = `{"Action":"fail","Package":"unbuilt"}` + "\n"
 	const stopped = "go's limit of 12m stopped slow while TestA (11m58s), TestB/deep (3.5s), TestC (1s) and 1 more ran"
 	for name, row := range map[string]struct {
@@ -254,6 +255,7 @@ func TestAMacOutOfTimeJudgesNothing(test *testing.T) {
 		"the limit alone":                  {[]string{passed + slow}, submitBoxNoVerdict, stopped},
 		"the limit in one run of two":      {[]string{passed, slow}, submitBoxNoVerdict, stopped},
 		"a test that failed beside it":     {[]string{slow + failed}, 1, "other TestPlanted"},
+		"a test that failed before it":     {[]string{failedFirst + slow}, 1, "slow TestPlanted"},
 		"a test that failed in another":    {[]string{slow, failed}, 1, "other TestPlanted"},
 		"a package that failed beside it":  {[]string{slow + unbuilt}, 1, "with no test named"},
 		"a package that failed in another": {[]string{unbuilt, slow}, 1, "with no test named"},
