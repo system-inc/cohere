@@ -204,6 +204,21 @@ func (guard *typeGuard) judge(
 		guard.graph.Retire()
 		letGoOf(guard.invocation, guard.graph, "walked")
 	}
+	textsOf := func(made func(file *guardedFile) edit.SettledFile) map[string]string {
+		tried := slices.Clone(results)
+		for _, file := range files {
+			tried[file.index] = made(file).Result
+		}
+		return guard.textsWith(tried, aliases)
+	}
+	// Only a run that writes nothing takes an earlier one's word: one that writes builds the fixed program anyway, for
+	// the phases after this, and no fix lands on an answer from a cache.
+	if !write && guard.knowsThey(textsOf(asMade)) {
+		printInvocation(guard.invocation, accountOutput(guard.invocation, guard.invocation.streams.output),
+			"fix: an earlier run checked the types of %s, and nothing they rest on has changed, in %s\n",
+			counted(len(files), "fixed file", "fixed files"), time.Since(started).Round(time.Millisecond))
+		return nil, nil
+	}
 	trials := &fixTrials{
 		guard:   guard,
 		files:   files,
@@ -212,18 +227,15 @@ func (guard *typeGuard) judge(
 
 		forgiven: map[errorInFile]int{},
 		limit:    fixTrialsAllowed(guard.invocation),
-		textsOf: func(made func(file *guardedFile) edit.SettledFile) map[string]string {
-			tried := slices.Clone(results)
-			for _, file := range files {
-				tried[file.index] = made(file).Result
-			}
-			return guard.textsWith(tried, aliases)
-		},
+		textsOf:  textsOf,
 	}
 	defer trials.letGo()
 	rounds, judgeError := guard.judgeInRounds(trials)
 	if judgeError != nil {
 		return nil, judgeError
+	}
+	if !write && guard.checked != nil {
+		guard.keepAnswer(textsOf(asMade))
 	}
 	holds := map[string][]*typeHold{}
 	for _, file := range files {
@@ -244,15 +256,46 @@ func (guard *typeGuard) judge(
 	return holds, nil
 }
 
+// asMade is a judged file as this run would leave it: its fixes, but for those held so far.
+func asMade(file *guardedFile) edit.SettledFile {
+	return file.made
+}
+
+// knowsThey is whether an earlier run checked the project with texts in it and found no error, with nothing that rests
+// on changed since (program.Graph.FixesKey).
+func (guard *typeGuard) knowsThey(texts map[string]string) bool {
+	caches := guard.invocation.baseCaches()
+	if caches == nil || caches.types == nil {
+		return false
+	}
+	key, hasKey := guard.graph.FixesKey(texts)
+	return hasKey && caches.types.FixesChecked(key)
+}
+
+// keepAnswer keeps for later runs that guard.checked, the project with texts in it, has no error in any file. With one,
+// whose it is was decided by other programs, the one before the fixes or one of some of them, and the key says nothing
+// of what those read. Nor is it kept when:
+//
+//   - the program read other compiler options than the run's caches are keyed on, which leaves its check no trial;
+//   - the check kept nothing of its own, as one the checker gave up in doesn't;
+//   - the program differs from the one before the fixes by more than texts.
+func (guard *typeGuard) keepAnswer(texts map[string]string) {
+	if anyInAFile(guard.errorsOf(guard.checked)) || guard.checked.trial == nil ||
+		guard.checked.trial.Recorded() == nil || !guard.graph.DiffersByTextsAlone(guard.checked.graph) {
+		return
+	}
+	if key, hasKey := guard.graph.FixesKey(texts); hasKey {
+		guard.invocation.baseCaches().types.KeepFixesChecked(key)
+	}
+}
+
 // judgeInRounds checks the program over what trials' files are made of and holds what leaves a new error, until none is
 // left or every fix is held, and returns how many times it checked.
 //
 // Mutates: trials its files are made without the fixes held, and it is told how they import one another
 func (guard *typeGuard) judgeInRounds(trials *fixTrials) (int, error) {
 	for round := 1; ; round++ {
-		checked, checkError := guard.check(trials.textsOf(func(file *guardedFile) edit.SettledFile {
-			return file.made
-		}))
+		checked, checkError := guard.check(trials.textsOf(asMade))
 		if checkError != nil {
 			return round, checkError
 		}
@@ -356,7 +399,7 @@ func (guard *typeGuard) errorsOf(checked *guardedProgram) []*ast.Diagnostic {
 // file left out. Nothing is asked of that program when checked has no error at all.
 func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) {
 	errors := guard.errorsOf(checked)
-	if !slices.ContainsFunc(errors, func(diagnostic *ast.Diagnostic) bool { return diagnostic.File() != nil }) {
+	if !anyInAFile(errors) {
 		return nil, nil
 	}
 	if guard.before == nil {
@@ -371,6 +414,11 @@ func (guard *typeGuard) brokenBy(checked *guardedProgram) ([]brokenFile, error) 
 		return broken, askError
 	}
 	return guard.newErrors(errors, nil), nil
+}
+
+// anyInAFile is whether one of errors is in a file.
+func anyInAFile(errors []*ast.Diagnostic) bool {
+	return slices.ContainsFunc(errors, func(diagnostic *ast.Diagnostic) bool { return diagnostic.File() != nil })
 }
 
 // askBefore asks the program before the fixes about each file of broken outside the project, once a run, and says

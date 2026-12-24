@@ -2,6 +2,7 @@ package program
 
 import (
 	"crypto/sha256"
+	"slices"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -58,6 +59,9 @@ type TypesSection struct {
 	// Entries is each project file's semantic diagnostics, by file name, under the shape fingerprint they
 	// were computed against. A file with none has an entry with none.
 	Entries map[string]TypesEntry
+
+	// FixesChecked is the FixesKey of fixes a run checked and found to leave no error, newest first.
+	FixesChecked [][sha256.Size]byte
 }
 
 // TypesEntry is one file's semantic diagnostics and the fingerprint they hold under.
@@ -79,6 +83,8 @@ type TypeDiagnosticsReuse struct {
 	mutex    sync.Mutex
 	recorded *TypesSection
 	replayed int
+	// fixesChecked is the FixesKey of each set of fixes this run found to leave no error (KeepFixesChecked).
+	fixesChecked [][sha256.Size]byte
 
 	// replayedFiles is the files whose semantic diagnostics this run took from the section, by file name, so
 	// a run scoped to some of the program can say how many of those it replayed (ReplayedAmong).
@@ -113,6 +119,9 @@ func (reuse *TypeDiagnosticsReuse) Keep(trial *TypeDiagnosticsReuse) {
 func (reuse *TypeDiagnosticsReuse) Unchanged() bool {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
+	if len(reuse.fixesChecked) > 0 {
+		return false
+	}
 	if reuse.recorded == nil || reuse.stored == nil {
 		return reuse.recorded == nil
 	}
@@ -151,11 +160,12 @@ func (reuse *TypeDiagnosticsReuse) ReplayedAmong(files []*ast.SourceFile) int {
 	return count
 }
 
-// Recorded is the section this run leaves for the next, nil when it recorded nothing.
+// Recorded is the section this run leaves for the next as it stands, nil when it recorded nothing. Asked once the check
+// is over, and FinishGlobals told.
 func (reuse *TypeDiagnosticsReuse) Recorded() *TypesSection {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
-	return reuse.recorded
+	return reuse.withFixesChecked()
 }
 
 // FinishGlobals says whether this run saw any global diagnostic. Until it is told none, what it recorded
@@ -166,6 +176,53 @@ func (reuse *TypeDiagnosticsReuse) FinishGlobals(clean bool) {
 	if reuse.recorded != nil {
 		reuse.recorded.GlobalsClean = clean
 	}
+}
+
+// FixesChecked is whether an earlier run, under the same compiler options, checked the fixes of key and found that they
+// leave no error.
+func (reuse *TypeDiagnosticsReuse) FixesChecked(key [sha256.Size]byte) bool {
+	return slices.Contains(reuse.storedFixesChecked(), key)
+}
+
+// KeepFixesChecked keeps for later runs that this one checked the fixes of key and found that they leave no error. One
+// the section holds already is no news, so a run that checks the same again has nothing to write.
+func (reuse *TypeDiagnosticsReuse) KeepFixesChecked(key [sha256.Size]byte) {
+	if reuse.FixesChecked(key) {
+		return
+	}
+	reuse.mutex.Lock()
+	defer reuse.mutex.Unlock()
+	reuse.fixesChecked = append(reuse.fixesChecked, key)
+}
+
+// storedFixesChecked is the section's, none when it was recorded under other compiler options.
+func (reuse *TypeDiagnosticsReuse) storedFixesChecked() [][sha256.Size]byte {
+	if reuse.stored == nil || reuse.stored.Version != typesSectionVersion || reuse.stored.Key != reuse.key {
+		return nil
+	}
+	return reuse.stored.FixesChecked
+}
+
+// withFixesChecked is the section this run recorded with the fixes it checked, ahead of those the last one knew. A run
+// that checked some and recorded no diagnostics, one that was asked for no type check, leaves the stored section's
+// beside them. The caller holds the mutex.
+func (reuse *TypeDiagnosticsReuse) withFixesChecked() *TypesSection {
+	stored := reuse.storedFixesChecked()
+	source := reuse.recorded
+	if source == nil && len(reuse.fixesChecked) > 0 && reuse.stored != nil && reuse.stored.Key == reuse.key {
+		source = reuse.stored
+	}
+	if source == nil {
+		return nil
+	}
+	joined := *source
+	joined.FixesChecked = nil
+	for _, key := range slices.Concat(reuse.fixesChecked, stored) {
+		if len(joined.FixesChecked) < fixesCheckedKept && !slices.Contains(joined.FixesChecked, key) {
+			joined.FixesChecked = append(joined.FixesChecked, key)
+		}
+	}
+	return &joined
 }
 
 // suggestsAFileCodes are the diagnostics of an import that must write its extension. The checker looks on disk for the

@@ -144,6 +144,13 @@ file that has one is asked its rules again once the fix is in, and cohere did th
 rule's options from the settings again each time. It now reads them once and works on as many files at once as the
 machine has cores. The findings and the fixed files are the same.
 
+A project with fixes nobody has applied is quicker to check again (#ska25tj). To say whether `--fix` would make each,
+cohere type-checks your whole project with the fixes in, and it did so on every run, `--no-fix` included, for as long as
+one finding with a fix was left. A run that writes nothing now remembers that the fixes left no type error, and checks
+them again only once you edit something they touch. On an app of 5,800 files with three such fixes, a run after one edit
+does two fifths of the work it did. A project that already has type errors checks them every time, and so does a run
+that writes, as before.
+
 When cohere can't read something in a Swift project, it now says which and why, in six places where it had gone on as if
 there were nothing there (#zbdbxpm). The one that could hide an error: a C or Objective-C file's error went missing, and
 the run came out clean, when the record of the last check was damaged and an edit elsewhere left that file alone. The
