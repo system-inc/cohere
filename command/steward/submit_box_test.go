@@ -20,15 +20,19 @@ import (
 // run again, so nothing waits here, and no pull request opens on anything but that job's green.
 
 // submitBoxFixture is a submit fixture whose worktree holds a change and whose Loom is a stand-in ahra: it writes down
-// each ask, and answers a read from the job and log a test planted.
+// each ask, a box's apart from a Mac's, and answers a read from the job and log a test planted for either. A Mac's job
+// is in line until a test says otherwise.
 type submitBoxFixture struct {
 	*submitFixture
 	checkout string
 	head     string
 }
 
-// submitBoxJob is the job the stand-in Loom gives every ask.
-const submitBoxJob = "J-ab12cd3"
+// submitBoxJob is the job the stand-in Loom gives every ask of a box, and submitMacJob every ask of a Mac.
+const (
+	submitBoxJob = "J-ab12cd3"
+	submitMacJob = "J-mc45ef6"
+)
 
 func newSubmitBoxFixture(test *testing.T) *submitBoxFixture {
 	test.Helper()
@@ -37,9 +41,15 @@ func newSubmitBoxFixture(test *testing.T) *submitBoxFixture {
 	if makeError := os.MkdirAll(bin, 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	// Run in its checkout, as submit runs it. An ask is refused where a test planted `refused`, its words.
+	// Run in its checkout, as submit runs it. An ask is refused where a test planted `refused`, its words, and a Mac's
+	// alone where it planted `mac-refused`.
 	if writeError := executable_testing.WriteFile(filepath.Join(bin, "ahra"), []byte("#!/bin/sh\n"+
 		"case \" $* \" in\n"+
+		"*\" "+submitMacJob+" --json \"*) cat mac.json; exit 0 ;;\n"+
+		"*\" "+submitMacJob+" --log \"*) cat mac.log; exit 0 ;;\n"+
+		"*\" --kind mac-proof \"*)\n"+
+		"  [ ! -e mac-refused ] || { cat mac-refused >&2; exit 210; }\n"+
+		"  printf '%s\\n' \"$*\" >> mac-asked; echo '"+submitMacJob+" queued, 1st in line'; exit 0 ;;\n"+
 		"*\" --json \"*) cat job.json; exit 0 ;;\n"+
 		"*\" --log \"*) cat job.log; exit 0 ;;\n"+
 		"*\" verdicts \"*) exit 208 ;;\n"+
@@ -49,6 +59,7 @@ func newSubmitBoxFixture(test *testing.T) *submitBoxFixture {
 		"echo 'hop 1: pushed'\necho '"+submitBoxJob+" queued, 2nd in line, 1 ahead'\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
+	fixture.plant("mac.json", `{"state":"Queued","outcome":null,"exit":null}`)
 	worktree := fixture.worktree("a")
 	fixture.commitOn(worktree, map[string]string{"alpha/third.go": "package alpha\n"}, fixtureSubject("a third file"))
 	fixture.head = fixture.git(worktree, "rev-parse", "HEAD")
@@ -70,10 +81,21 @@ func (fixture *submitBoxFixture) plant(name string, contents string) {
 	}
 }
 
-// asked is each ask the stand-in Loom took.
+// asked is each ask of a box the stand-in Loom took, and macAsked each of a Mac.
 func (fixture *submitBoxFixture) asked() []string {
 	fixture.test.Helper()
-	asked := strings.TrimSpace(string(readMaybeMissing(fixture.test, filepath.Join(fixture.checkout, "asked"))))
+	return fixture.asks("asked")
+}
+
+func (fixture *submitBoxFixture) macAsked() []string {
+	fixture.test.Helper()
+	return fixture.asks("mac-asked")
+}
+
+// asks is each line of the file the stand-in Loom writes its asks down in.
+func (fixture *submitBoxFixture) asks(name string) []string {
+	fixture.test.Helper()
+	asked := strings.TrimSpace(string(readMaybeMissing(fixture.test, filepath.Join(fixture.checkout, name))))
 	if asked == "" {
 		return nil
 	}
@@ -291,7 +313,8 @@ func TestSubmitOpensTheGatesForARuleOrAPackage(test *testing.T) {
 	}
 }
 
-// A change's Swift files and the tests of it that compile on a Mac alone are named, and nothing else of it is.
+// A change's Swift files and the tests of it that compile on a Mac alone are named, and nothing else of it is. The
+// tests aren't once a Mac has run them.
 func TestSubmitNamesWhatNoLinuxBoxChecks(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -305,12 +328,17 @@ func TestSubmitNamesWhatNoLinuxBoxChecks(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	left, leftError := submitLeftToTheJob(root, []string{"a_darwin_test.go", "tagged_test.go", "both_test.go",
-		"a_darwin.go", "deleted_test.go", "swift/Rule.swift"})
-	want := []string{"its Swift files: swift/Rule.swift",
-		"its test files that compile in no run on Linux: a_darwin_test.go, tagged_test.go"}
-	if leftError != nil || !slices.Equal(left, want) {
-		test.Errorf("%q (%v), want %q", left, leftError, want)
+	changed := []string{"a_darwin_test.go", "tagged_test.go", "both_test.go", "a_darwin.go", "deleted_test.go",
+		"swift/Rule.swift"}
+	for isMacGreen, want := range map[bool][]string{
+		false: {"its Swift files: swift/Rule.swift",
+			"its test files that compile in no run on Linux: a_darwin_test.go, tagged_test.go"},
+		true: {"its Swift files: swift/Rule.swift"},
+	} {
+		left, leftError := submitLeftToTheJob(root, changed, isMacGreen)
+		if leftError != nil || !slices.Equal(left, want) {
+			test.Errorf("with a Mac's green %t: %q (%v), want %q", isMacGreen, left, leftError, want)
+		}
 	}
 }
 

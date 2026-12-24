@@ -28,6 +28,9 @@ type submitBoxTests struct {
 	rows      []tagged_tests.Row
 	started   time.Time
 	openGates bool
+	// environment is go test's, and common what every run of it is given.
+	environment []string
+	common      []string
 }
 
 // startSubmitBoxTests starts go test of every package of covered in tree and of each of rows, each gated tree test's
@@ -39,35 +42,40 @@ func startSubmitBoxTests(
 	openGates bool,
 	rows []tagged_tests.Row,
 ) *submitBoxTests {
-	testing := &submitBoxTests{tree: tree, openGates: openGates, rows: rows, started: time.Now()}
-	opened := slices.Clone(environment)
+	testing := &submitBoxTests{tree: tree, openGates: openGates, rows: rows, started: time.Now(),
+		environment: slices.Clone(environment), common: []string{"-work", "-timeout", submitBoxTestsMost}}
 	if openGates {
 		for _, reader := range whole_tree_readers.Readers {
 			if reader.Gate != "" {
-				opened = append(opened, reader.Gate+"=1")
+				testing.environment = append(testing.environment, reader.Gate+"=1")
 			}
 		}
 	}
+	testing.start(covered.Patterns())
+	return testing
+}
+
+// start starts go test of the packages patterns name, and of each row's tests.
+func (testing *submitBoxTests) start(patterns []string) {
 	start := func(run *submitBoxTestRun, arguments ...string) {
 		testing.runs = append(testing.runs, run)
 		if run.startError != nil {
 			return
 		}
-		run.command = exec.Command("go", slices.Concat([]string{"test", "-json", "-work", "-timeout",
-			submitBoxTestsMost}, arguments)...)
-		run.command.Dir, run.command.Env = tree, opened
+		run.command = exec.Command("go", slices.Concat([]string{"test", "-json"}, testing.common, arguments)...)
+		run.command.Dir, run.command.Env = testing.tree, testing.environment
 		run.command.Stdout, run.command.Stderr = &run.output, &run.output
 		run.startError = run.command.Start()
 	}
-	start(&submitBoxTestRun{}, covered.Patterns()...)
-	for _, row := range rows {
+	start(&submitBoxTestRun{}, patterns...)
+	for _, row := range testing.rows {
 		run := &submitBoxTestRun{tagged: &row}
-		selection, selectionError := tagged_tests.Run(tree, row, false)
-		names, namesError := tagged_tests.Names(filepath.Join(tree, filepath.FromSlash(row.Directory)), row.Tag, false)
+		selection, selectionError := tagged_tests.Run(testing.tree, row, false)
+		names, namesError := tagged_tests.Names(filepath.Join(testing.tree, filepath.FromSlash(row.Directory)),
+			row.Tag, false)
 		run.selected, run.startError = names, errors.Join(selectionError, namesError)
 		start(run, "-tags", row.Tag, "-run", selection, "./"+row.Directory)
 	}
-	return testing
 }
 
 // end waits for the tests and returns their exit code and note, each test file no run compiled named in it. It writes

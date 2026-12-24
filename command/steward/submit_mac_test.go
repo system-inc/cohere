@@ -1,0 +1,271 @@
+//go:build unix
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
+)
+
+// steward submit's Mac (submit_mac.go, #b5kq158): asked beside the box for the packages a change touches, refusing on
+// its red, and holding nothing when it never came.
+
+// A Mac's red refuses, naming the test, while the box still runs and after the box is green, and stands until the head
+// is asked for again, of both. The pull request a later green opens names it.
+func TestSubmitRefusesOnAMacsRed(test *testing.T) {
+	test.Parallel()
+	const running = `{"state":"Running","outcome":null,"exit":null}`
+	const green = `{"state":"Ended","outcome":"Exit","exit":0}`
+	fixture := newSubmitBoxFixture(test)
+	first := fixture.submit()
+	merge := fixture.merge()
+	// The fixture's change touches both packages.
+	want := submitOnMacFlag + " " + merge + " alpha internal/driver --kind mac-proof --task " + fixtureTask + " "
+	if asked := fixture.macAsked(); len(asked) != 1 || !strings.Contains(asked[0], want) ||
+		!strings.HasSuffix(asked[0], " --ceiling 20m") {
+		test.Fatalf("a Mac wasn't asked for the change's tests at the box's merge: %q", asked)
+	}
+	if !strings.Contains(first.output, submitMacJob+" runs the tests of alpha, internal/driver on a Mac") {
+		test.Errorf("the first submit doesn't name the Mac's job:\n%s", first.output)
+	}
+	fixture.plant("mac.json", `{"state":"Ended","outcome":"Exit","exit":1}`)
+	fixture.plant("mac.log", "FAIL example.com/fixture/alpha TestOnlyAMacShows\nno such processor\n")
+	fixture.plant("job.log", submitBoxPassed(merge)+"\n")
+	for _, row := range []struct {
+		name string
+		job  string
+		more []string
+		exit int
+		asks int
+	}{
+		{"the box still running", running, nil, 1, 1},
+		{"the box green", green, nil, 1, 1},
+		{"the box lost with its machine", `{"state":"Ended","outcome":"Infrastructure","exit":null}`, nil, 1, 1},
+		{"--again", green, []string{submitAgainFlag}, submitNotYet, 2},
+	} {
+		fixture.plant("job.json", row.job)
+		ran := fixture.submit(row.more...)
+		if ran.exit != row.exit || len(fixture.asked()) != row.asks || len(fixture.macAsked()) != row.asks {
+			test.Fatalf("%s: exit %d after %d and %d asks, want %d after %d of each:\n%s\n%s", row.name, ran.exit,
+				len(fixture.asked()), len(fixture.macAsked()), row.exit, row.asks, ran.output, ran.errors)
+		}
+		if row.exit == 1 && (!strings.Contains(ran.errors, "TestOnlyAMacShows") ||
+			!strings.Contains(ran.errors, submitMacJob+" failed on a Mac") ||
+			strings.Contains(ran.errors, submitBoxJob+" failed")) {
+			test.Errorf("%s: the red isn't the Mac's alone, naming its test:\n%s", row.name, ran.errors)
+		}
+	}
+	if fixture.ghCalled() != nil {
+		test.Fatal("a pull request opened on a Mac's red")
+	}
+	merge = fixture.merge()
+	fixture.green(merge)
+	fixture.plant("mac.json", green)
+	fixture.plant("mac.log", submitBoxMarker+"the tests of alpha: passed, 1 test binaries\n"+submitBoxPassed(merge)+
+		"\n")
+	ran := fixture.submit()
+	called := fixture.ghCalled()
+	if ran.exit != 0 || len(called) == 0 {
+		test.Fatalf("both green, and submit exited %d:\n%s\n%s", ran.exit, ran.output, ran.errors)
+	}
+	for _, want := range []string{"This head was red before, on " + submitMacJob + ".",
+		"- on a Mac, by " + submitMacJob + ", the tests of alpha: passed, 1 test binaries\n"} {
+		if !strings.Contains(called[len(called)-1], want) {
+			test.Errorf("the body doesn't say %q:\n%s", want, called[len(called)-1])
+		}
+	}
+}
+
+// With the box green, a Mac that hasn't started, gave no verdict or was never asked holds nothing: the pull request
+// opens and says that no Mac ran the tests, and why. One that has started is waited for, and one that ended well
+// without saying so of this merge is a red.
+func TestSubmitNeverWaitsForAMacThatDoesNotCome(test *testing.T) {
+	test.Parallel()
+	const missing = "**no Mac ran the tests of alpha, internal/driver**"
+	for name, row := range map[string]struct {
+		job, log string
+		refused  string
+		exit     int
+		says     []string
+	}{
+		"still in line": {`{"state":"Queued"}`, "", "", 0, []string{missing, submitMacJob + " is still in line"}},
+		"stopped at its ceiling": {`{"state":"Ended","outcome":"Exit","exit":143,"outcomeWhy":"its ceiling came"}`, "",
+			"", 0, []string{missing, submitMacJob + " ended with no verdict: its ceiling came"}},
+		"lost with its machine": {`{"state":"Ended","outcome":"Infrastructure","exit":null}`, "", "", 0,
+			[]string{missing, submitMacJob + " ended with no verdict"}},
+		"a Mac that lacks the tools": {`{"state":"Ended","outcome":"Exit","exit":3}`, "noise\nplanted lack\n", "", 0,
+			[]string{missing, "planted lack"}},
+		"refused by Loom": {"", "", "planted refusal\n", 0, []string{missing, "planted refusal"}},
+		"running":         {`{"state":"Running"}`, "", "", submitNotYet, []string{submitMacJob + " is still running"}},
+		"placed":          {`{"state":"Placed"}`, "", "", submitNotYet, []string{submitMacJob + " is still running"}},
+		"a green over another merge": {`{"state":"Ended","outcome":"Exit","exit":0}`,
+			submitBoxPassed("0000") + "\n", "", 1, []string{"never said every check passed"}},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newSubmitBoxFixture(test)
+			if row.refused != "" {
+				fixture.plant("mac-refused", row.refused)
+			}
+			if first := fixture.submit(); first.exit != submitNotYet {
+				test.Fatalf("the first submit exited %d:\n%s\n%s", first.exit, first.output, first.errors)
+			}
+			fixture.green(fixture.merge())
+			fixture.plant("mac.json", row.job)
+			fixture.plant("mac.log", row.log)
+			ran := fixture.submit()
+			said := ran.output + ran.errors
+			called := fixture.ghCalled()
+			if ran.exit != row.exit || (called != nil) != (row.exit == 0) {
+				test.Fatalf("submit exited %d, want %d, and ran gh %q:\n%s", ran.exit, row.exit, called, said)
+			}
+			for _, want := range row.says {
+				if !strings.Contains(said, want) || called != nil && !strings.Contains(called[len(called)-1], want) {
+					test.Errorf("%q isn't said, or isn't in the body:\n%s\n%q", want, said, called)
+				}
+			}
+			if len(fixture.asked()) != 1 {
+				test.Errorf("%d boxes were asked", len(fixture.asked()))
+			}
+		})
+	}
+}
+
+// A record from before a Mac was asked reads as one no Mac was asked for.
+func TestARecordWithNoMacHoldsNothing(test *testing.T) {
+	test.Parallel()
+	answer, readError := submitMacRead(submitLoom{checkout: test.TempDir()}, submitBoxRecord{Job: submitBoxJob})
+	if readError != nil || answer.state != submitBoxUnavailable || !slices.Equal(submitMacLines(answer),
+		[]string{"no Mac ran a test of this: none was asked for this head"}) {
+		test.Errorf("%+v (%v), saying %q", answer, readError, submitMacLines(answer))
+	}
+}
+
+// The packages a Mac tests are those whose own files the change touches: a Go file's folder, and the nearest one above
+// any other file, but never the root's for a file that isn't Go. A folder with no test a Mac compiles, one in no module
+// of ours and one the change deleted are none.
+func TestSubmitMacPackages(test *testing.T) {
+	test.Parallel()
+	tree := test.TempDir()
+	const tests = "package a\n"
+	for file, contents := range map[string]string{
+		"go.mod":                       "module example.com/fixture\n\ngo 1.27\n",
+		"root_test.go":                 tests,
+		"CHANGELOG.md":                 "# Changes\n",
+		"testdata/a.go":                tests,
+		"one/one_test.go":              tests,
+		"one/testdata/deep/a.go":       tests,
+		"one/data/page.json":           "{}\n",
+		"one/two/two.go":               tests,
+		"linux/a_linux_test.go":        tests,
+		"mac/a_darwin_test.go":         tests,
+		"apart/go.mod":                 "module example.com/apart\n\ngo 1.27\n",
+		"apart/apart_test.go":          tests,
+		"documentation/generated/a.md": "# A\n",
+	} {
+		place := filepath.Join(tree, file)
+		if writeError := errors.Join(os.MkdirAll(filepath.Dir(place), 0o755),
+			os.WriteFile(place, []byte(contents), 0o644)); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	commitTree(test, tree)
+	for name, row := range map[string]struct{ changed, want []string }{
+		"Go files, once each": {[]string{"one/one.go", "one/one_test.go", "mac/a.go"}, []string{"mac", "one"}},
+		"the root's own":      {[]string{"root.go"}, []string{"."}},
+		"a fixture":           {[]string{"one/testdata/deep/a.go"}, []string{"one"}},
+		"what one embeds":     {[]string{"one/data/page.json"}, []string{"one"}},
+		"nothing of Go's":     {[]string{"CHANGELOG.md", "documentation/generated/a.md", "testdata/a.go"}, []string{}},
+		"no test, a deleted folder, no test on a Mac, another module": {[]string{"one/two/two.go", "gone/gone.go",
+			"linux/a.go", "apart/apart.go"}, []string{}},
+	} {
+		packages, packagesError := submitMacPackages(tree, row.changed)
+		if packagesError != nil || !slices.Equal(packages, row.want) {
+			test.Errorf("%s: %q (%v), want %q", name, packages, packagesError, row.want)
+		}
+	}
+}
+
+// commitTree makes tree a repository of one commit holding all of it.
+func commitTree(test *testing.T, tree string) {
+	test.Helper()
+	for _, arguments := range [][]string{{"init", "--quiet"}, {"add", "."}, {"-c", "user.name=test", "-c",
+		"user.email=test@test.invalid", "commit", "--quiet", "--message", "planted"}} {
+		if _, gitError := gitOutput(tree, arguments...); gitError != nil {
+			test.Fatal(gitError)
+		}
+	}
+}
+
+// A Mac's run says each test that skipped itself with its reason, those a build tag holds among them, and names what
+// failed. One whose tests take long skips them under -short.
+func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
+	test.Parallel()
+	const skips = "package probe\n\nimport \"testing\"\n\n" +
+		"func TestLong(test *testing.T) {\n\tif testing.Short() {\n\t\ttest.Skip(\"builds for minutes\")\n\t}\n" +
+		"\ttest.Fatal(\"it ran whole\")\n}\n\n" +
+		"func TestSilent(test *testing.T) { test.SkipNow() }\n"
+	const tagged = "//go:build mytag\n\npackage probe\n\nimport \"testing\"\n\n" +
+		"func TestTagged(test *testing.T) { %s }\n"
+	for name, row := range map[string]struct {
+		body string
+		code int
+		note string
+		said string
+	}{
+		"a green": {`test.Log("first"); test.Skip("no terminal here")`, 0, "2 test binaries on ", ""},
+		"a red":   {`test.Fatal("planted")`, 1, "example.com/fixture/probe TestTagged", "planted"},
+	} {
+		tree := test.TempDir()
+		for file, contents := range map[string]string{
+			"go.mod":               "module example.com/fixture\n\ngo 1.27\n",
+			"probe/skips_test.go":  skips,
+			"probe/tagged_test.go": fmt.Sprintf(tagged, row.body),
+		} {
+			place := filepath.Join(tree, file)
+			if writeError := errors.Join(os.MkdirAll(filepath.Dir(place), 0o755),
+				os.WriteFile(place, []byte(contents), 0o644)); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+		testing := &submitBoxTests{tree: tree, rows: []tagged_tests.Row{{Directory: "probe", Tag: "mytag"}},
+			environment: os.Environ(), common: []string{"-short"}}
+		testing.start([]string{"./probe"})
+		var said strings.Builder
+		code, note, skipped := submitMacEnd(testing, &said)
+		if code != row.code || !strings.Contains(note, row.note) || !strings.Contains(said.String(), row.said) {
+			test.Errorf("%s: exit %d noting %q, want %d noting %q:\n%s", name, code, note, row.code, row.note,
+				said.String())
+		}
+		want := []string{
+			"not run there, skipped by the test itself, TestLong (example.com/fixture/probe): builds for minutes",
+			"not run there, skipped by the test itself, TestSilent (example.com/fixture/probe): it says no reason",
+		}
+		if row.code == 0 {
+			want = append(want, "not run there, skipped by the test itself, TestTagged (example.com/fixture/probe): "+
+				"no terminal here")
+		}
+		if !slices.Equal(skipped, want) {
+			test.Errorf("%s: the skips are\n%s\nwant\n%s", name, strings.Join(skipped, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
+// A Mac whose tree isn't the merge asked about judges nothing, and neither does one told of no package.
+func TestAMacJudgesOnlyTheMergeItWasAsked(test *testing.T) {
+	test.Parallel()
+	fixture := newSubmitFixture(test)
+	for _, arguments := range [][]string{{strings.Repeat("0", 40), "alpha"}, {strings.Repeat("0", 40)}} {
+		ran := fixture.submit(nil, append([]string{submitOnMacFlag}, arguments...)...)
+		if ran.exit != submitBoxNoVerdict || !strings.HasPrefix(ran.output, submitBoxMarker+"no verdict: ") {
+			test.Errorf("%q: exit %d saying %q, want %d and why", arguments, ran.exit, ran.output, submitBoxNoVerdict)
+		}
+	}
+}

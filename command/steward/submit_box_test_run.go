@@ -31,8 +31,9 @@ func (run *submitBoxTestRun) end(said *strings.Builder) (boxVerdict, bool) {
 		runError = run.command.Wait()
 	}
 	verdict := readTestJson(run.output.Bytes())
+	reasons := skipReasons(verdict)
 	for _, skipped := range testsNamed(verdict.skipped) {
-		fmt.Fprintf(said, "skipped itself: %s\n", skipped)
+		fmt.Fprintf(said, "skipped itself: %s: %s\n", skipped, reasons[skipped])
 	}
 	isPassed := submitBoxTestsPassed(verdict, runError)
 	if isPassed {

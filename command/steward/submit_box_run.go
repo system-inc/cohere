@@ -54,13 +54,9 @@ func submitOnBox(arguments []string) int {
 		return submitBoxRefused("submit " + submitOnBoxFlag + " takes the merge and " + submitOpenGatesFlag)
 	}
 	merge := arguments[0]
-	tree, directoryError := os.Getwd()
-	if directoryError != nil {
-		return submitBoxRefused(directoryError.Error())
-	}
-	held, headError := gitOutput(tree, "rev-parse", "HEAD")
-	if headError != nil || held != merge {
-		return submitBoxRefused(fmt.Sprintf("the tree is of %s and not of the merge %s (%v)", held, merge, headError))
+	tree, treeError := submitBoxTree(merge)
+	if treeError != nil {
+		return submitBoxRefused(treeError.Error())
 	}
 	covered, coveredError := submitBoxWorkspace(tree)
 	if coveredError != nil {
@@ -106,6 +102,22 @@ func submitOnBox(arguments []string) int {
 	}
 	fmt.Fprintln(streams.Output, submitBoxPassed(merge))
 	return 0
+}
+
+// submitBoxTree is the working directory, or an error when it isn't a tree of merge.
+func submitBoxTree(merge string) (string, error) {
+	tree, directoryError := os.Getwd()
+	if directoryError != nil {
+		return "", directoryError
+	}
+	held, headError := gitOutput(tree, "rev-parse", "HEAD")
+	if headError != nil {
+		return "", fmt.Errorf("reading which commit the tree is of: %w", headError)
+	}
+	if held != merge {
+		return "", fmt.Errorf("the tree is of %s and not of the merge %s", held, merge)
+	}
+	return tree, nil
 }
 
 // submitBoxRefused says why nothing was judged.
