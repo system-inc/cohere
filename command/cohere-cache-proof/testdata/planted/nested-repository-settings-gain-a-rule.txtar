@@ -20,7 +20,20 @@ export default {
 -- before/library/Parses.ts --
 export const parsed = parseInt('1', 10);
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force"},"include":["**/*.ts"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
 -- after/library/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 

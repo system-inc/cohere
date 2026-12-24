@@ -54,7 +54,21 @@ import { fragment, join } from 'sqlish';
 
 join(fragment);
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve"},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- after/node_modules/host/node_modules/sqlish/package.json --
 {"name":"sqlish","version":"1.0.0","types":"index.d.ts"}
 -- after/node_modules/sqlish/package.json --

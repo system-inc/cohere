@@ -22,7 +22,22 @@ export default {
 -- before/source/Orders.ts --
 export const home = () => process.env.HOME;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force","jsx":"preserve","paths":{"@nexus/*":["./libraries/nexus/*"]}},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve",
+        "paths": { "@nexus/*": ["./libraries/nexus/*"] }
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
 -- before/types/globals.d.ts --
 declare const process: { env: Record<string, string | undefined> };
 -- after/libraries/nexus/source/environment/EnvironmentVariables.ts --

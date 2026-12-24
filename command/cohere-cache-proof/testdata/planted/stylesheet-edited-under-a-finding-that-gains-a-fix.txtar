@@ -58,7 +58,20 @@ export const theme = cn('shopfront flex');
 @import 'tailwindcss';
 @import '../node_modules/brand/brand.css';
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","lib":["ES2022"],"types":[],"strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","moduleDetection":"force"},"include":["**/*.ts"],"exclude":["node_modules"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["node_modules"]
+}
 -- earlier-1/other/Other.ts --
 declare function cn(...classes: string[]): string;
 

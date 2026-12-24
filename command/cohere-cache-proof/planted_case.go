@@ -215,9 +215,20 @@ export default {
 } satisfies CohereConfigurationInterface;
 `
 
-// plantedConfiguration is the tsconfig.json of a case that names none.
-const plantedConfiguration = `{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"allowJs":true,` +
-	`"checkJs":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts","*.js"]}
+// plantedConfiguration is the tsconfig.json of a case that names none. Every config of a case is laid as cohere formats
+// it: a run that writes would format it otherwise, and what it had kept would be of options no longer there.
+const plantedConfiguration = `{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "allowJs": true,
+        "checkJs": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts", "*.js"]
+}
 `
 
 // layBefore writes the case's project into root as it is before the edit.
