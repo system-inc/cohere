@@ -151,6 +151,12 @@ type Graph struct {
 	textComponentsOnce sync.Once
 	textComponents     ComponentFingerprints
 
+	// programFingerprintMemo is programFingerprintsMade's answer.
+	programFingerprintsOnce sync.Once
+	programFingerprintMemo  *programFingerprintMemo
+	// fingerprintsBegun is the goroutines making some of them, which LetGo waits for.
+	fingerprintsBegun sync.WaitGroup
+
 	// WalkOnForeignCheckers walks every file on a checker other than its own: a test instrument, for holding a
 	// stolen file's findings and type diagnostics to its home checker's. See walkQueue.
 	WalkOnForeignCheckers bool
@@ -247,6 +253,9 @@ func (graph *Graph) LetGo() {
 	if graph.Program == nil {
 		return
 	}
+	// Program fingerprints begun on goroutines of their own read the program and the type graph, and nobody may have
+	// waited for some of those begun ahead of the walk (BeginProgramFingerprints).
+	graph.fingerprintsBegun.Wait()
 	// A type graph begun ahead (StartTypeGraph) reads the program on a goroutine of its own, where a panic ends the
 	// process: one being made is waited for, and one that hasn't started never will.
 	graph.typeGraphOnce.Do(func() {
@@ -876,8 +885,9 @@ func (graph *Graph) walkOnce(
 	// fingerprint instead, which can only re-run them more often.
 	//
 	// The derived rules' program fingerprints depend on each rule's options, so they are made on first ask, once
-	// per rule and options for the whole walk, and every worker shares them. See programFingerprintMemo.
-	programFingerprints := newProgramFingerprintMemo(graph.Workers() > 1)
+	// per rule and options for the graph, and every worker shares them. A run that began them ahead of the walk
+	// (BeginProgramFingerprints) has them under way. See programFingerprintMemo.
+	programFingerprints := graph.programFingerprintsMade()
 	selections := newWalkSelections()
 	var fingerprints map[tspath.PathKey][sha256.Size]byte
 	var shapeFingerprints map[tspath.PathKey][sha256.Size]byte
@@ -946,8 +956,7 @@ func (graph *Graph) walkOnce(
 	// The reads of every file rules ask for while they walk, shared out to the workers whose checkers own the files.
 	reading := newFileReading(callerContext, graph, workers, queues, homeFiles, needsCheckers)
 	var expected *expectedErrors
-	var unheard *unheardFiles
-	var unheardWithin []int
+	unheard := &unheardSearch{}
 	if needsCheckers {
 		found, expectedError := expectedErrorsOf(graph)
 		if expectedError != nil {
@@ -957,12 +966,12 @@ func (graph *Graph) walkOnce(
 		if firstPasses == nil {
 			firstPasses = expected.passes(reading, homeFiles)
 		}
-		unheard = unheardFilesOf(graph)
-		within, reachError := unheard.within(files)
-		if reachError != nil {
-			return Result{}, fmt.Errorf("finding the files the walk reaches: %w", reachError)
+		// Beside the program fingerprints, which every worker waits for too: made first, it held them all up on one
+		// core for as long as replaying a project's files takes (#t6fjv4v).
+		unheard = unheardFilesOf(graph).searchFor(files)
+		if workers > 1 {
+			go unheard.find()
 		}
-		unheardWithin = within
 	}
 	rounds := graph.walkRounds(files, queues)
 	// The process's CPU when the walk began, so the timing table can say what the rest of the process
@@ -1374,7 +1383,8 @@ func (graph *Graph) walkOnce(
 			if expected != nil && homeFiles[worker] != nil {
 				homeChecker, release := graph.CheckerForFile(callerContext, homeFiles[worker])
 				expected.tell(callerContext, homeChecker)
-				unheard.tell(callerContext, homeChecker, unheardWithin)
+				unheard.find()
+				unheard.files.tell(callerContext, homeChecker, unheard.within)
 				release()
 			}
 
@@ -1467,8 +1477,12 @@ func (graph *Graph) walkOnce(
 		}()
 	}
 	waitGroup.Wait()
+	unheard.find()
+	if unheard.reachError != nil {
+		return Result{}, fmt.Errorf("finding the files the walk reaches: %w", unheard.reachError)
+	}
 	graph.keptParts.settle()
-	fileCrashes = append(fileCrashes, unheard.crashed()...)
+	fileCrashes = append(fileCrashes, unheard.files.crashed()...)
 	if graph.FindingsReuse != nil && needsCheckers && graph.keepsNothing(callerContext) {
 		graph.FindingsReuse.refuse()
 	}
@@ -1741,16 +1755,7 @@ func (graph *Graph) programFingerprints(
 	}
 	derived := selection.classNames().derivedRules
 	fingerprints := make(map[string][sha256.Size]byte, len(derived))
-	if memo.isSideBySide {
-		for _, subject := range derived {
-			memo.begin(
-				graph,
-				boundIn(selection.options, subject),
-				selection.optionsKeys[subject.Name],
-				selection.optionsRegistry,
-			)
-		}
-	}
+	graph.beginProgramFingerprints(selection, memo)
 	for _, subject := range derived {
 		if fingerprint, usable := memo.fingerprint(
 			graph,

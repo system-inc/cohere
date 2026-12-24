@@ -30,7 +30,9 @@ var ownToAGraphInOrder = map[string]string{
 	"raisedMutex": "of its own checker", "raised": "of its own checker", "expected": "of its own checker",
 	"unheard":      "of its own checker",
 	"checkedMutex": "only the findings cache asks what was checked", "isAllChecked": "as checkedMutex",
-	"checkedFiles": "as checkedMutex",
+	"checkedFiles":            "as checkedMutex",
+	"programFingerprintsOnce": "only the findings cache asks for a program fingerprint",
+	"programFingerprintMemo":  "as programFingerprintsOnce", "fingerprintsBegun": "as programFingerprintsOnce",
 }
 
 // orderedGraph is a small project's graph, and the one that judges it in order.

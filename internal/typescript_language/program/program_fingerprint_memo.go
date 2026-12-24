@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// programFingerprintMemo is one walk's program fingerprints, one for each rule and its options, shared by every
+// programFingerprintMemo is one graph's program fingerprints, one for each rule and its options, shared by every
 // worker. A fingerprint depends on the rule and its options, never on the worker or the selection asking, and
 // computing one per selection on each worker was 330 computations on an ahra edit run instead of 6, about
 // 1.85 GB and most of its 24M mallocs (#f96cnry's profile).
@@ -28,7 +28,7 @@ type programFingerprintMemo struct {
 	isSideBySide bool
 }
 
-// newProgramFingerprintMemo is a walk's memo with nothing computed.
+// newProgramFingerprintMemo is a graph's memo with nothing computed.
 func newProgramFingerprintMemo(isSideBySide bool) *programFingerprintMemo {
 	return &programFingerprintMemo{
 		entries:       map[programFingerprintKey]*programFingerprintEntry{},
@@ -47,7 +47,7 @@ func (memo *programFingerprintMemo) begin(
 	optionsRegistry string,
 ) {
 	if entry, isNew := memo.entryFor(subject, optionsKey, optionsRegistry); isNew {
-		go entry.compute(graph)
+		graph.fingerprintsBegun.Go(func() { entry.compute(graph) })
 	}
 }
 
