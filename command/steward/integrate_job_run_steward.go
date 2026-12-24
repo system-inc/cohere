@@ -49,6 +49,7 @@ var verifyInputs = []string{
 	swiftEngineSharedVariable,
 	swiftEngineLayerVariable,
 	"TMPDIR",
+	performanceOldestVariable,
 	runnerSharedCacheBytesBeforeVariable,
 	runnerSharedCacheBytesVariable,
 	runnerSharedCacheRemovedVariable,

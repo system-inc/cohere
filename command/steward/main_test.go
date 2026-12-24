@@ -413,6 +413,7 @@ func outsideThePool(environment []string) []string {
 			!strings.HasPrefix(variable, gateCohereVariable+"=") &&
 			!strings.HasPrefix(variable, performanceWaitVariable+"=") &&
 			!strings.HasPrefix(variable, lineLookVariable+"=") &&
+			!strings.HasPrefix(variable, performanceOldestVariable+"=") &&
 			!strings.HasPrefix(variable, steward.VariablePreviousBaseline+"=") &&
 			!strings.HasPrefix(variable, loomStandInVariable+"=") {
 			kept = append(kept, variable)

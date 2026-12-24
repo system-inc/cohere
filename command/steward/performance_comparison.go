@@ -128,19 +128,7 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 		}
 		name := row.mode + " " + performanceTreeNamed(row.tree, referenceTagOf(current))
 		seconds := performanceSecondsSaid(now, before)
-		problem := performanceRowUnlike(row.tree, now, before)
-		// Another tree under the rows timed there alone: the root's ends before any of them runs.
-		if other := performanceOtherTree(row.tree, current, previous); other != "" {
-			problem = performanceUncompared{Reason: performanceOtherReference, Said: other}
-		}
-		// First among what stops a comparison, so no other reason keeps it from being said.
-		if unjudged := performanceRowUnjudged(before, performanceLastSide); unjudged.Reason != "" {
-			problem = unjudged
-		}
-		if unjudged := performanceRowUnjudged(now, performanceThisSide); unjudged.Reason != "" {
-			problem = unjudged
-		}
-		if problem.Reason != "" {
+		if problem := performanceRowProblem(row.tree, now, before, current, previous); problem.Reason != "" {
 			uncompared[row.name] = problem
 			rows = append(rows, name+" "+problem.Said+", so not compared, "+seconds)
 			continue
@@ -170,6 +158,29 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 		read.Uncompared = uncompared
 	}
 	return read
+}
+
+// performanceRowProblem is why the row timed at tree, now in current and before in previous, isn't compared, empty when
+// it may be. That a row's own counts can't be judged comes first among what stops a comparison, so no other reason
+// keeps it from being said.
+func performanceRowProblem(
+	tree string,
+	now performanceRow,
+	before performanceRow,
+	current performanceFile,
+	previous performanceFile,
+) performanceUncompared {
+	if unjudged := performanceRowUnjudged(now, performanceThisSide); unjudged.Reason != "" {
+		return unjudged
+	}
+	if unjudged := performanceRowUnjudged(before, performanceLastSide); unjudged.Reason != "" {
+		return unjudged
+	}
+	// Another tree under the rows timed there alone: the root's ends before any of them runs.
+	if other := performanceOtherTree(tree, current, previous); other != "" {
+		return performanceUncompared{Reason: performanceOtherReference, Said: other}
+	}
+	return performanceRowUnlike(tree, now, before)
 }
 
 // performanceRowTimed is whether row was timed at all: the TypeScript project's rows aren't in a record from before

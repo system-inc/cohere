@@ -631,7 +631,7 @@ func TestARecordIsComparedOnlyWithNumbers(test *testing.T) {
 		var code int
 		said := capturedErrors(func() {
 			record, _, code = landMeasurement(performanceBox, performanceFixtureCommit, performanceFixtureParent,
-				baseline, performanceTaken{output: []byte(row.said), started: time.Now(),
+				baseline, performanceBaseline{}, performanceTaken{output: []byte(row.said), started: time.Now(),
 					reference: measuredReference(test)})
 		})
 		contents, renderError := renderPerformance(record)
