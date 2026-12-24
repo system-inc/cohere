@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 )
 
@@ -204,14 +205,18 @@ func commitTree(test *testing.T, tree string) {
 	}
 }
 
-// A Mac's run says each test that skipped itself with its reason, those a build tag holds among them, and names what
-// failed. One whose tests take long skips them under -short.
+// A Mac's run says each test that skipped itself with its reason, those a build tag holds and those no gate runs among
+// them, and names what failed. It runs under -short, so a test that builds for minutes skips, and it runs nothing of a
+// package or a row it wasn't asked about.
 func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 	test.Parallel()
 	const skips = "package probe\n\nimport \"testing\"\n\n" +
 		"func TestLong(test *testing.T) {\n\tif testing.Short() {\n\t\ttest.Skip(\"builds for minutes\")\n\t}\n" +
 		"\ttest.Fatal(\"it ran whole\")\n}\n\n" +
-		"func TestSilent(test *testing.T) { test.SkipNow() }\n"
+		"func TestSilent(test *testing.T) { test.SkipNow() }\n\n" +
+		"func TestAsked(test *testing.T) { test.Skip(\"" + needs.OptInPhrase + "PLANTED set: it measures\") }\n"
+	const apart = "package apart\n\nimport \"testing\"\n\n" +
+		"func TestApart(test *testing.T) { test.Fatal(\"it wasn't asked for\") }\n"
 	const tagged = "//go:build mytag\n\npackage probe\n\nimport \"testing\"\n\n" +
 		"func TestTagged(test *testing.T) { %s }\n"
 	for name, row := range map[string]struct {
@@ -228,6 +233,9 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 			"go.mod":               "module example.com/fixture\n\ngo 1.27\n",
 			"probe/skips_test.go":  skips,
 			"probe/tagged_test.go": fmt.Sprintf(tagged, row.body),
+			"apart/apart_test.go":  apart,
+			"apart/tagged_test.go": strings.Replace(fmt.Sprintf(tagged, `test.Fatal("nor was it")`), "probe", "apart",
+				1),
 		} {
 			place := filepath.Join(tree, file)
 			if writeError := errors.Join(os.MkdirAll(filepath.Dir(place), 0o755),
@@ -235,9 +243,8 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 				test.Fatal(writeError)
 			}
 		}
-		testing := &submitBoxTests{tree: tree, rows: []tagged_tests.Row{{Directory: "probe", Tag: "mytag"}},
-			environment: os.Environ(), common: []string{"-short"}}
-		testing.start([]string{"./probe"})
+		testing := startSubmitMacTests(tree, []string{"probe"}, os.Environ(),
+			[]tagged_tests.Row{{Directory: "probe", Tag: "mytag"}, {Directory: "apart", Tag: "mytag"}})
 		var said strings.Builder
 		code, note, skipped := submitMacEnd(testing, &said)
 		if code != row.code || !strings.Contains(note, row.note) || !strings.Contains(said.String(), row.said) {
@@ -247,10 +254,13 @@ func TestAMacsRunSaysWhatSkippedAndWhy(test *testing.T) {
 		want := []string{
 			"not run there, skipped by the test itself, TestLong (example.com/fixture/probe): builds for minutes",
 			"not run there, skipped by the test itself, TestSilent (example.com/fixture/probe): it says no reason",
+			"not run there, skipped by the test itself, TestAsked (example.com/fixture/probe): " + needs.OptInPhrase +
+				"PLANTED set: it measures",
 		}
 		if row.code == 0 {
-			want = append(want, "not run there, skipped by the test itself, TestTagged (example.com/fixture/probe): "+
-				"no terminal here")
+			// By reason, in order.
+			want = slices.Insert(want, 2, "not run there, skipped by the test itself, TestTagged "+
+				"(example.com/fixture/probe): no terminal here")
 		}
 		if !slices.Equal(skipped, want) {
 			test.Errorf("%s: the skips are\n%s\nwant\n%s", name, strings.Join(skipped, "\n"), strings.Join(want, "\n"))

@@ -27,9 +27,6 @@ const submitMacTestsMost = "12m"
 
 // submitOnMac tests the packages arguments names after the merge, and returns 0 when all pass, 1 when one fails and
 // submitBoxNoVerdict when the tree isn't that merge.
-//
-// The tests run under -short. What that leaves out takes minutes to build, cohere-swift and the binaries of other
-// platforms, and each such test says so as it skips, which is said with the verdict. The integrate job runs them.
 func submitOnMac(arguments []string) int {
 	if len(arguments) < 2 {
 		return submitBoxRefused("submit " + submitOnMacFlag + " takes the merge and the packages to test")
@@ -39,17 +36,7 @@ func submitOnMac(arguments []string) int {
 	if treeError != nil {
 		return submitBoxRefused(treeError.Error())
 	}
-	rows := slices.DeleteFunc(slices.Clone(tagged_tests.Rows), func(row tagged_tests.Row) bool {
-		return !slices.Contains(packages, row.Directory)
-	})
-	testing := &submitBoxTests{tree: tree, rows: rows, started: time.Now(),
-		environment: preflightOnlyGoEnvironment(os.Environ()),
-		common:      []string{"-short", "-timeout", submitMacTestsMost}}
-	patterns := []string{}
-	for _, folder := range packages {
-		patterns = append(patterns, "./"+folder)
-	}
-	testing.start(patterns)
+	testing := startSubmitMacTests(tree, packages, preflightOnlyGoEnvironment(os.Environ()), tagged_tests.Rows)
 	var said strings.Builder
 	code, note, skips := submitMacEnd(testing, &said)
 	fmt.Fprint(streams.Output, said.String())
@@ -66,6 +53,27 @@ func submitOnMac(arguments []string) int {
 		fmt.Fprintln(streams.Output, submitBoxPassed(merge))
 	}
 	return code
+}
+
+// startSubmitMacTests starts go test of packages, folders of tree, and of the tests that each of rows in one of them
+// holds behind its tag.
+//
+// They run under -short. What that leaves out takes minutes to build, cohere-swift and the binaries of other platforms,
+// and each such test says so as it skips, which is said with the verdict. The integrate job runs them.
+func startSubmitMacTests(tree string, packages []string, environment []string,
+	rows []tagged_tests.Row,
+) *submitBoxTests {
+	testing := &submitBoxTests{tree: tree, started: time.Now(), environment: environment,
+		common: []string{"-short", "-timeout", submitMacTestsMost},
+		rows: slices.DeleteFunc(slices.Clone(rows), func(row tagged_tests.Row) bool {
+			return !slices.Contains(packages, row.Directory)
+		})}
+	patterns := []string{}
+	for _, folder := range packages {
+		patterns = append(patterns, "./"+folder)
+	}
+	testing.start(patterns)
+	return testing
 }
 
 // submitMacEnd waits for testing's tests and returns their exit code, their note, and what skipped itself with each
