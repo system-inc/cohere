@@ -146,11 +146,12 @@ func withoutTypeSuffix(name string) string {
 
 // continuesLetterOfItsOwn is whether name goes on from a type the file has whose I is a letter of its own, as
 // `IBeamConnection` goes on from `IBeam` beside `HBeam`. The type's name has to end at the end of a word, so `IBeamish`
-// does not go on from it.
+// does not go on from it. name's own suffix is no word of it, so `IBeamInterface` goes on from nothing.
 func continuesLetterOfItsOwn(node *ast.Node, name string) bool {
-	for index := range name {
-		opening := name[:index]
-		if !endsWord(name[index:]) || !hasType(node, opening, 0) {
+	root := withoutTypeSuffix(name)
+	for index := range root {
+		opening := root[:index]
+		if len(opening) <= len(interfacePrefix) || !endsWord(root[index:]) || !hasType(node, opening, 0) {
 			continue
 		}
 		if plainOpening, hasPrefix := cutInterfacePrefix(opening); hasPrefix &&
@@ -161,26 +162,31 @@ func continuesLetterOfItsOwn(node *ast.Node, name string) bool {
 	return false
 }
 
-// hasSibling is whether a type named opening and then root stands where node does. A letter that says only what kind of
-// type it opens, `TUser` for a type alias, `EStatus` for an enum, `CUser` for a class or `AUser` for an abstract one,
-// is the same habit as the I and shows nothing. An import's kind is another file's to say, so an imported name opening
-// with one of those letters shows nothing either.
-func hasSibling(node *ast.Node, opening string, root string) bool {
-	kindSaid := map[string]ast.SymbolFlags{
-		"T": ast.SymbolFlagsTypeAlias | ast.SymbolFlagsAlias,
-		"E": ast.SymbolFlagsEnum | ast.SymbolFlagsAlias,
-		"C": ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
-		"A": ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
-	}[opening]
-	return hasType(node, opening+root, kindSaid)
+// kindSaidByLetter is the kind of type a letter in front only says: `TUser` for a type alias, `EStatus` for an enum,
+// `CUser` for a class and `AUser` for an abstract one. An import's kind is another file's to say, so an import is of
+// every one of these kinds.
+var kindSaidByLetter = map[string]ast.SymbolFlags{
+	"T": ast.SymbolFlagsTypeAlias | ast.SymbolFlagsAlias,
+	"E": ast.SymbolFlagsEnum | ast.SymbolFlagsAlias,
+	"C": ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
+	"A": ast.SymbolFlagsClass | ast.SymbolFlagsAlias,
 }
+
+// hasSibling is whether a type named opening and then root stands where node does. One whose opening letter only says
+// its kind (kindSaidByLetter) is the same habit as the I and shows nothing.
+func hasSibling(node *ast.Node, opening string, root string) bool {
+	return hasType(node, opening+root, kindSaidByLetter[opening])
+}
+
+// everyTypeEnding is each suffix a type's name may have, and none.
+var everyTypeEnding = append([]string{""}, typeAliasSuffixes...)
 
 // hasType is whether a type named root, with a type's suffix or without one, stands where node does, declared by the
 // file or imported, and is of no kind in except.
 func hasType(node *ast.Node, root string, except ast.SymbolFlags) bool {
 	const typeKinds = ast.SymbolFlagsClass | ast.SymbolFlagsInterface | ast.SymbolFlagsTypeAlias |
 		ast.SymbolFlagsEnum | ast.SymbolFlagsAlias
-	for _, suffix := range append([]string{""}, typeAliasSuffixes...) {
+	for _, suffix := range everyTypeEnding {
 		symbol := symbolInFile(node, root+suffix)
 		if symbol != nil && symbol.Flags()&typeKinds != 0 && symbol.Flags()&except == 0 {
 			return true
@@ -218,9 +224,9 @@ func hasPlainValue(node *ast.Node, name string) bool {
 }
 
 // symbolInFile is what name means where node stands, declared or imported by node's own file, or nil when the file has
-// no such name there. An exported name's local symbol says no more than that it is exported, so its export symbol, which
-// says what it is, is given for it. Locals reads a table without making one, which another worker's checker may be
-// resolving names through.
+// no such name there. An exported name's local symbol says no more than that it is exported, so its export symbol,
+// which says what it is, is given for it. Locals reads a table without making one, which another worker's checker may
+// be resolving names through.
 func symbolInFile(node *ast.Node, name string) *ast.Symbol {
 	scope := node
 	if scope.Kind != ast.KindSourceFile {

@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -21,12 +22,13 @@ const (
 //
 // It is the one answer for nexus's rules on a type's name, nexus/consistency-no-interface-prefix,
 // nexus/consistency-require-type-suffix and nexus/consistency-no-uppercase-initialism, so what one of them suggests
-// another never calls taken. It is asked only of a name being reported, for its message.
-func useOfName(ruleContext rule.Context, node *ast.Node, name string) nameUse {
+// another never calls taken. It is asked only of a name being reported, for its message. program is ruleContext's,
+// handed on by name so each rule that asks is held to declare what is read of it.
+func useOfName(ruleContext rule.Context, program rule.Program, node *ast.Node, name string) nameUse {
 	switch {
 	case isNameKeptInFile(ruleContext, node, name):
 		return nameInFile
-	case isNameOfGlobal(ruleContext, name):
+	case isNameOfGlobal(ruleContext.TypeChecker, program, name):
 		return nameOfGlobal
 	}
 	return nameFree
@@ -70,10 +72,7 @@ func isNameKeptInFile(ruleContext rule.Context, node *ast.Node, name string) boo
 // isNameOfGlobal is whether name is a global's that a default library or an installed package declares: the language's
 // `Map`, the platform's `Event`, a type or a value. A type that took the name would hide the global from the code
 // around it, a class expression's from its own body. A global the program declares itself is not asked about.
-func isNameOfGlobal(ruleContext rule.Context, name string) bool {
-	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
-		return false
-	}
-	return rule.IsDeclaredByLibrary(ruleContext.Program,
-		ruleContext.TypeChecker.GetGlobalSymbol(name, ast.SymbolFlagsAll, nil))
+func isNameOfGlobal(typeChecker *checker.Checker, program rule.Program, name string) bool {
+	return typeChecker != nil && program != nil &&
+		rule.IsDeclaredByLibrary(program, typeChecker.GetGlobalSymbol(name, ast.SymbolFlagsAll, nil))
 }

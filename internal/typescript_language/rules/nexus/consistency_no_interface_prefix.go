@@ -131,7 +131,7 @@ func messageInterfacePrefix(
 	}
 	suggestedName := nameWithTypeSuffix(node, plainName.text)
 	text := interfacePrefixText
-	switch useOfName(ruleContext, node, suggestedName) {
+	switch useOfName(ruleContext, ruleContext.Program, node, suggestedName) {
 	case nameInFile:
 		text = interfacePrefixTakenText
 	case nameOfGlobal:

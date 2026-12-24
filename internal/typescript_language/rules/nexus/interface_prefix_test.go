@@ -466,7 +466,7 @@ func TestInterfacePrefixSaysWhatTheFileAllows(test *testing.T) {
 		{"a class expression in a constant of the plain name", runPrefixRule, "export const Order = class IOrder {};\n",
 			`Name it "Order".`},
 		{"an export that could keep the type's name", runPrefixRule,
-			"interface Account { id: string }\nexport type { Account as IAccount };\n", `Name it "Account".`},
+			"class Account {}\nexport type { Account as IAccount };\n", `Name it "Account".`},
 		{"an export of a type exported already", runPrefixRule,
 			"export interface Account { id: string }\nexport type { Account as IAccount };\n", taken + `Account".`},
 		{"a name whose words split at a guess", runPrefixRule, "export interface IOrderABCart { id: string }\n",

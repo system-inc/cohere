@@ -365,7 +365,7 @@ func judgeUppercaseInitialismPrefixedType(ruleContext rule.Context, node *ast.No
 	}
 	text, suggestion := uppercaseInitialismText, plainName.text
 	if plainName.isCertain {
-		switch useOfName(ruleContext, node, plainName.text) {
+		switch useOfName(ruleContext, ruleContext.Program, node, plainName.text) {
 		case nameInFile:
 			text = uppercaseInitialismTakenText
 		case nameOfGlobal:

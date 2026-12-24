@@ -107,7 +107,7 @@ func messageNoTypeSuffix(ruleContext rule.Context, node *ast.Node, texts typeSuf
 	suggestedName := plainName + texts.suffixes[0]
 	var text policy.MessageHandle
 	values := map[string]string{"name": name}
-	switch useOfName(ruleContext, node, suggestedName) {
+	switch useOfName(ruleContext, ruleContext.Program, node, suggestedName) {
 	case nameInFile:
 		text = texts.firstNameTaken
 		values["suggestedName"] = suggestedName
@@ -117,7 +117,7 @@ func messageNoTypeSuffix(ruleContext rule.Context, node *ast.Node, texts typeSuf
 	case nameFree:
 		var namesInUse []string
 		for _, suffix := range texts.suffixes[1:] {
-			if otherName := plainName + suffix; useOfName(ruleContext, node, otherName) != nameFree {
+			if otherName := plainName + suffix; useOfName(ruleContext, ruleContext.Program, node, otherName) != nameFree {
 				namesInUse = append(namesInUse, `"`+otherName+`"`)
 			}
 		}
@@ -147,7 +147,7 @@ func messageNoImplementationSuffix(ruleContext rule.Context, node *ast.Node) rul
 	name := node.Name().Text()
 	plainName := nameToSuffix(node, strings.TrimSuffix(name, implementationSuffix))
 	text := consistencyRequireTypeSuffixNoImplementationSuffixText
-	switch useOfName(ruleContext, node, plainName) {
+	switch useOfName(ruleContext, ruleContext.Program, node, plainName) {
 	case nameInFile:
 		text = consistencyRequireTypeSuffixNoImplementationSuffixTakenText
 	case nameOfGlobal:
