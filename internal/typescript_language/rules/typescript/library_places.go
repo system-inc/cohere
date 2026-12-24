@@ -108,6 +108,10 @@ func (places libraryPlaces) isWrittenByLibrary(
 		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsInstantiable) {
 			return false
 		}
+		if symbol := checker.SymbolOfType(part); symbol != nil && symbol.Name() == "Function" && isLibraryType(part) {
+			// The DOM takes a timer's as `string | Function`, which says that it's called and not with what.
+			isWritten = true
+		}
 		for _, signature := range type_checking.GetCallSignatures(places.typeChecker, part) {
 			if places.isHandedIn(places.typeChecker.GetReturnTypeOfSignature(signature)) {
 				return false

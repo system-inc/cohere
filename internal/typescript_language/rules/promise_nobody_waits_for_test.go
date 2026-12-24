@@ -45,9 +45,28 @@ export declare class Door { get onopen(): (() => void) | null; set onopen(open: 
 export interface Options { onDone?: () => void; hooks?: { onOpen(): void } }
 export declare function configure(options: Options): void;
 export declare function Field<Value = string>(given: { onPick?: () => void; value?: Value }): JSX.Element;
+export interface Box<Value> { value: Value; maybe?: Value | undefined; onEmpty(): void }
+export declare function fill<Value>(box: Box<Value>): void;
+export interface Context<T> { Provider(given: { value: T; children?: unknown }): JSX.Element }
+export declare function createContext<T>(initial: T): Context<T>;
 declare global {
 	var onsignal: (() => void) | null;
 	function setInterval(run: () => void, wait?: number): number;
+	// A window's own members and the global ones of the same names, as the DOM and Node declare them between them.
+	interface Signal { kind: string }
+	interface SignalListener { (signal: Signal): void }
+	interface Window {
+		onsignal: (() => void) | null;
+		listen<Kind extends 'open' | 'shut'>(kind: Kind, listener: (this: Window, signal: Signal) => any): void;
+		listen(kind: string, listener: SignalListener | { handle(signal: Signal): void }): void;
+		wait(run: string | Function, time?: number): number;
+	}
+	function listen<Kind extends 'open' | 'shut'>(kind: Kind, listener: (this: Window, signal: Signal) => any): void;
+	function listen(kind: string, listener: SignalListener | { handle(signal: Signal): void }): void;
+	function wait(run: string | Function, time?: number): number;
+	function wait(run: () => void, time?: number): Signal;
+	var window: Window & typeof globalThis;
+	var self: Window & typeof globalThis;
 	namespace JSX {
 		interface Element {}
 		interface IntrinsicElements { button: { onClick?: (event: string) => void } }
