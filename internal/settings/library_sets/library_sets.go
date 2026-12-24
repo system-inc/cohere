@@ -370,9 +370,10 @@ var Exceptions = []Exception{
 }
 
 // Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and
-// the library's own code does not hold to it yet. A library keeps no settings file, so the debt a consumer says in its
-// own Cohere.ts is said here. The set writes the rule off with Reason under `reasons`, or under `departures` where
-// cohere:typescript writes the rule, so a run over the library reads why beside the off.
+// either the library's own code does not hold to it yet or the library holds nothing it can judge. A library keeps no
+// settings file, so what a consumer says in its own Cohere.ts is said here. The set writes the rule off with Reason
+// under `reasons`, or under `departures` where cohere:typescript writes the rule, so a run over the library reads why
+// beside the off.
 type Off struct {
 	Rule string
 	// Libraries are the library sets, by `extends` name, that turn the rule off.
@@ -404,8 +405,41 @@ func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
 	return names
 }
 
+// nexusLibrarySets are the sets of the two libraries that draw nothing, Nexus and nexus-project, by `extends`
+// name.
+var nexusLibrarySets = []string{"cohere:system-inc/nexus", "cohere:system-inc/nexus-project"}
+
+// noStylesheetReason is why a Tailwind rule that reads the project's stylesheet is off in nexusLibrarySets.
+const noStylesheetReason = "Nexus draws nothing, and neither does nexus-project, so this rule has no " +
+	"stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
+
 // Offs are the rules the library sets turn off over the union, each with why, in order.
 var Offs = []Off{
+	{
+		Rule:      "better-tailwindcss/enforce-canonical-classes",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/enforce-consistent-class-order",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/enforce-consistent-variant-order",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/no-conflicting-classes",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
+	{
+		Rule:      "better-tailwindcss/no-unknown-classes",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
+	},
 	{
 		Rule:      "nexus/consistency-require-boolean-name",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
@@ -431,6 +465,17 @@ var Offs = []Off{
 			"in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the " +
 			"library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project " +
 			"reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
+	},
+	{
+		Rule:      "structure/boundary-no-project-theme-value",
+		Libraries: nexusLibrarySets,
+		Reason: "The rule judges only files inside Structure, so in Nexus and in nexus-project it has " +
+			"nothing to judge (#jtg95bh).",
+	},
+	{
+		Rule:      "structure/tailwind-no-physical-direction",
+		Libraries: nexusLibrarySets,
+		Reason:    noStylesheetReason,
 	},
 }
 

@@ -60,17 +60,17 @@
                 ]
             }
         ],
-        "better-tailwindcss/enforce-canonical-classes": "error",
-        "better-tailwindcss/enforce-consistent-class-order": "error",
+        "better-tailwindcss/enforce-canonical-classes": "off",
+        "better-tailwindcss/enforce-consistent-class-order": "off",
         "better-tailwindcss/enforce-consistent-important-position": "error",
         "better-tailwindcss/enforce-consistent-variable-syntax": "error",
-        "better-tailwindcss/enforce-consistent-variant-order": "error",
+        "better-tailwindcss/enforce-consistent-variant-order": "off",
         "better-tailwindcss/enforce-shorthand-classes": "error",
         "better-tailwindcss/no-concatenated-classes": "error",
-        "better-tailwindcss/no-conflicting-classes": "error",
+        "better-tailwindcss/no-conflicting-classes": "off",
         "better-tailwindcss/no-deprecated-classes": "error",
         "better-tailwindcss/no-duplicate-classes": "error",
-        "better-tailwindcss/no-unknown-classes": "error",
+        "better-tailwindcss/no-unknown-classes": "off",
         "better-tailwindcss/no-unnecessary-whitespace": "error",
         "nexus/boundary-no-nexus-outside-import": "error",
         "nexus/boundary-no-project-import": "error",
@@ -271,7 +271,7 @@
         "react/static-property-placement": "error",
         "react/style-prop-object": "error",
         "react/void-dom-elements-no-children": "error",
-        "structure/boundary-no-project-theme-value": "error",
+        "structure/boundary-no-project-theme-value": "off",
         "structure/consistency-require-matching-file-name": "error",
         "structure/consistency-require-organized-imports": "error",
         "structure/import-require-react-namespace": "error",
@@ -308,10 +308,17 @@
         "structure/react-hook-require-effect-comment": "error",
         "structure/react-hook-require-result-naming": "error",
         "structure/storage-no-direct-local-storage": "error",
-        "structure/tailwind-no-physical-direction": "error"
+        "structure/tailwind-no-physical-direction": "off"
     },
     "reasons": {
-        "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts."
+        "better-tailwindcss/enforce-canonical-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-consistent-class-order": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-consistent-variant-order": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/no-conflicting-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/no-unknown-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+        "structure/boundary-no-project-theme-value": "The rule judges only files inside Structure, so in Nexus, and in Phi's nexus-project, it has nothing to judge (#jtg95bh).",
+        "structure/tailwind-no-physical-direction": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
     },
     "overrides": [
         {
