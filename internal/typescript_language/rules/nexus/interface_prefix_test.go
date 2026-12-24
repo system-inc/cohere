@@ -317,8 +317,9 @@ func TestAScreamingSnakeCaseNameKeepsItsI(test *testing.T) {
 		} {
 			rule_testing.ExpectClean(test,
 				rule_testing.Run(test, ConsistencyNoInterfacePrefix, interfacePrefixFile, source))
-			rule_testing.ExpectClean(test,
-				rule_testing.Run(test, ConsistencyNoUppercaseInitialism, interfacePrefixFile, source))
+			if covered := uppercaseInitialismFindings(test, "subject.ts", source); len(covered) != 0 {
+				test.Errorf("the initialism rule reports %v in %q, want nothing", covered, source)
+			}
 		}
 		for _, suffix := range []string{"Type", "Interface"} {
 			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoInterfacePrefix, interfacePrefixFile,
