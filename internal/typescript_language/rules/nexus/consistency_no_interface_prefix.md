@@ -29,7 +29,8 @@ same where that name is a global's, from TypeScript's own libraries or an instal
 
 A name held only by a type `nexus/consistency-require-type-suffix` tells to take another is suggested in two steps.
 Beside `interface Order`, `class IOrder` is told to rename that to `OrderInterface` first, then to take `Order`. The
-order matters: a class and an interface of one name merge into one type, and nothing reports it.
+order matters: a class and an interface of one name merge into one type, and nothing reports it. Where `OrderInterface`
+is in use too, there is no first step to give, so the message asks for a name that says how the two differ.
 
 ## When the I belongs to the word
 
