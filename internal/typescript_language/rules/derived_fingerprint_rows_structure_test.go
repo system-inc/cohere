@@ -3,7 +3,12 @@ package rules
 // The files Structure's rows share: a theme with two variants, the module the settings name NetworkService's, and
 // nexus's SchemaInterface module, which exports the schema output type through a barrel.
 const (
-	fingerprintRowButtonTheme      = "export interface ButtonVariantsInterface {\n    Ghost: string;\n    Outline: string;\n}\n"
+	fingerprintRowTagTheme         = "libraries/structure/source/components/tags/TagTheme.ts"
+	fingerprintRowTag              = "libraries/structure/source/components/tags/Tag.tsx"
+	fingerprintRowTagNames         = "export const TagVariants = ['Solid'] as const;\n"
+	fingerprintRowTagImports       = "import type * as Theme from './TagTheme';\n"
+	fingerprintRowTagDeclared      = "export function Tag(properties: { variant: string }): void {}\n"
+	fingerprintRowTagUsed          = "export const a = <Tag variant=\"Brand\" />;\n"
 	fingerprintRowNetwork          = "libraries/structure/source/services/network/NetworkService.ts"
 	fingerprintRowNetworkExports   = "libraries/structure/source/services/network/NetworkExports.ts"
 	fingerprintRowSchemaInterface  = "libraries/nexus/source/schema/SchemaInterface.ts"
@@ -53,38 +58,182 @@ var structureFingerprintRows = []fingerprintRow{
 		edit:   writing("libraries/nexus/source/protocols/Http.ts", "export {};\n"),
 		option: `{"networkServiceModule": "@structure/source/services/network/NetworkService"}`,
 	},
+	// What the program's themes say and which components are tied to them, where nothing the judged file imports moves.
 	{
 		rule: "structure/boundary-no-project-theme-value",
-		data: "a value of a theme interface",
+		data: "a value of another theme file with the same set",
 		files: map[string]string{
-			"libraries/structure/source/components/buttons/ButtonTheme.ts": fingerprintRowButtonTheme,
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+			"libraries/structure/source/components/porch/TagTheme.ts": "export const TagVariants = ['Brand'] as const;\n",
 		},
-		judged: "libraries/structure/source/components/buttons/UseButton.tsx",
-		source: "export const a = <Button variant=\"Ghost\" />;\n",
-		edit: writing("libraries/structure/source/components/buttons/ButtonTheme.ts",
-			"export interface ButtonVariantsInterface {\n    Outline: string;\n}\n"),
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		source: "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit: writing("libraries/structure/source/components/porch/TagTheme.ts",
+			"export const TagVariants = ['Soft'] as const;\n"),
 	},
 	{
 		rule: "structure/boundary-no-project-theme-value",
-		data: "a theme file",
+		data: "a theme file added",
 		files: map[string]string{
-			"libraries/structure/source/components/buttons/ButtonTheme.ts": fingerprintRowButtonTheme,
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
 		},
-		judged: "libraries/structure/source/components/cards/UseCard.tsx",
-		source: "export const a = <Card variant=\"Ghost\" />;\n",
-		edit: writing("libraries/structure/source/components/cards/CardTheme.ts",
-			"export interface CardVariantsInterface {\n    Plain: string;\n}\n"),
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		source: "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit: writing("libraries/structure/source/components/porch/TagTheme.ts",
+			"export const TagVariants = ['Brand'] as const;\n"),
 	},
 	{
 		rule: "structure/boundary-no-project-theme-value",
-		data: "a list that can no longer be read",
+		data: "another theme file whose list can no longer be read",
 		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+			"libraries/structure/source/components/porch/TagTheme.ts": "export const TagVariants = ['Soft'] as const;\n",
+		},
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		source: "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit: writing("libraries/structure/source/components/porch/TagTheme.ts",
+			"export const TagVariants = ['Soft'];\n"),
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a theme of its own for a component that took another's names",
+		files: map[string]string{
+			"libraries/structure/source/components/popovers/PopoverTheme.ts": "export const PopoverVariants = " +
+				"['Plain'] as const;\n",
+			"libraries/structure/source/components/tips/Tip.tsx": "import type * as Theme from " +
+				"'../popovers/PopoverTheme';\nexport function Tip(properties: { variant: string }): void {}\n",
+		},
+		judged: "libraries/structure/source/components/days/UseTip.tsx",
+		source: "import { Tip } from '../tips/Tip';\nexport const a = <Tip variant=\"Brand\" />;\n",
+		edit: writing("libraries/structure/source/components/tips/TipTheme.ts",
+			"export const TipVariants = ['Bright'] as const;\n"),
+	},
+	// The themes say of themselves whether a component takes their names, and import none of them.
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "the last component to import a theme, on the theme's own file",
+		files: map[string]string{
+			fingerprintRowTag: fingerprintRowTagImports + fingerprintRowTagDeclared,
+		},
+		judged: fingerprintRowTagTheme,
+		source: fingerprintRowTagNames,
+		edit:   writing(fingerprintRowTag, fingerprintRowTagDeclared),
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "one of two components that import their themes, on the theme's own file",
+		files: map[string]string{
+			fingerprintRowTag: fingerprintRowTagImports + fingerprintRowTagDeclared,
 			"libraries/structure/source/components/lamps/LampTheme.ts": "export const LampVariants = ['Amber'] as const;\n",
+			"libraries/structure/source/components/lamps/Lamp.tsx": "import type * as Theme from './LampTheme';\n" +
+				"export function Lamp(properties: { variant: string }): void {}\n",
 		},
-		judged: "libraries/structure/source/components/lamps/UseLamp.tsx",
-		source: "export const a = <Lamp variant=\"Neon\" />;\n",
-		edit: writing("libraries/structure/source/components/lamps/LampTheme.ts",
-			"export const LampVariants = ['Amber'];\n"),
+		judged: fingerprintRowTagTheme,
+		source: fingerprintRowTagNames,
+		edit:   writing(fingerprintRowTag, fingerprintRowTagDeclared),
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "the first component under a theme's name, tied to none, on a file that uses none",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+		},
+		judged: "source/Case.ts",
+		source: "export const kept = 1;\n",
+		edit:   writing(fingerprintRowTag, fingerprintRowTagDeclared),
+	},
+	// What the judged file's tag leads to, which its imports hold.
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a value of the theme its tag leads to",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+		},
+		judged:     "libraries/structure/source/components/days/UseTag.tsx",
+		source:     "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit:       writing(fingerprintRowTagTheme, "export const TagVariants = ['Solid', 'Brand'] as const;\n"),
+		movesTypes: true,
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a value of an interface its tag leads to",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+		},
+		judged:     "libraries/structure/source/components/days/UseTag.tsx",
+		source:     "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit:       writing(fingerprintRowTagTheme, "export interface TagVariantsInterface {\n    Brand: string;\n}\n"),
+		movesTypes: true,
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "whether its component imports the theme",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+		},
+		judged:     "libraries/structure/source/components/days/UseTag.tsx",
+		source:     "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit:       writing(fingerprintRowTag, fingerprintRowTagDeclared),
+		movesTypes: true,
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "that its component imports the theme again",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagDeclared,
+		},
+		judged:     "libraries/structure/source/components/days/UseTag.tsx",
+		source:     "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit:       writing(fingerprintRowTag, fingerprintRowTagImports+fingerprintRowTagDeclared),
+		movesTypes: true,
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "the component a barrel gives",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+			"libraries/structure/source/components/days/Kit.ts":  "export { Tag } from '../tags/Tag';\n",
+			"libraries/structure/source/components/days/Day.tsx": "export function Day(): void {}\n",
+		},
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		source: "import { Tag } from './Kit';\n" + fingerprintRowTagUsed,
+		edit: writing("libraries/structure/source/components/days/Kit.ts",
+			"export { Day as Tag } from './Day';\n"),
+		movesTypes: true,
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "the name its component is declared under",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+		},
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		source: "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit: writing(fingerprintRowTag,
+			fingerprintRowTagImports+"function Day(): void {}\nexport { Day as Tag };\n"),
+		movesTypes: true,
+	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a second component at the path it imports",
+		files: map[string]string{
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag:      fingerprintRowTagImports + fingerprintRowTagDeclared,
+		},
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		source: "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit: writing("libraries/structure/source/components/tags/Tag.ts",
+			"export function Tag(properties: { variant: string }): void {}\n"),
+		movesTypes: true,
 	},
 	{
 		rule: "structure/network-no-direct-fetch",

@@ -3,6 +3,24 @@ package rules
 // structureShapesClaimRows are the structure plugin's rows, each in a project that reaches Nexus and Structure by their
 // aliases.
 var structureShapesClaimRows = []shapesClaimRow{
+	// A tag is the theme's by the name its component is declared under, which only the component's own file says: the
+	// one here is exported as Tag before the edit and after it.
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		files: map[string]string{
+			"tsconfig.json":        fingerprintRowConfiguration,
+			fingerprintRowTagTheme: "export const shop = 'corner';\n// How a tag may look.\n" + fingerprintRowTagNames,
+			fingerprintRowTag: fingerprintRowTagImports + "// A word on a card.\n" +
+				"function Tag(properties: { variant: string }): void {}\nexport { Tag };\n",
+			"libraries/structure/source/components/days/UseTag.tsx": "import { Tag } from '../tags/Tag';\n" +
+				fingerprintRowTagUsed,
+		},
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		edited: map[string]string{
+			fingerprintRowTag: fingerprintRowTagImports + "// A word on a card.\n" +
+				"function Day(properties: { variant: string }): void {}\nexport { Day as Tag };\n",
+		},
+	},
 	// A call shows a notification when the member it names is the one Structure's provider declares.
 	{
 		rule: "structure/localization-no-literal-text",

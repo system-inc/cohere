@@ -13,6 +13,7 @@ import (
 const (
 	lampThemePath      = "/repository/libraries/structure/source/components/lamps/LampTheme.ts"
 	otherLampThemePath = "/repository/libraries/structure/source/components/porch/LampTheme.ts"
+	lampComponentPath  = "/repository/libraries/structure/source/components/lamps/Lamp.tsx"
 	lampLibraryPath    = "/repository/libraries/structure/source/components/lamps/UseLamp.tsx"
 	lampProjectPath    = "/repository/app/UseLamp.tsx"
 
@@ -20,9 +21,28 @@ const (
 	shelfThemePath = "/repository/libraries/structure/source/components/shelves/ShelfTheme.ts"
 	shelfTheme     = "export const ShelfSizes = ['Narrow', 'Wide'] as const;\n"
 
+	// importLamps brings withLamps' two components into the file at lampLibraryPath.
+	importLamps = "import { Lamp } from './Lamp';\nimport { Shelf } from '../shelves/Shelf';\n"
+
 	// useLamp holds one value the lamp's themes below give and one they don't.
-	useLamp = "export const right = <Lamp variant=\"Amber\" />;\nexport const wrong = <Lamp variant=\"Neon\" />;\n"
+	useLamp = importLamps + "export const right = <Lamp variant=\"Amber\" />;\n" +
+		"export const wrong = <Lamp variant=\"Neon\" />;\n"
+
+	// useLampInProject is the same from the file at lampProjectPath.
+	useLampInProject = "import { Lamp } from '../libraries/structure/source/components/lamps/Lamp';\n" +
+		"export const right = <Lamp variant=\"Amber\" />;\nexport const wrong = <Lamp variant=\"Neon\" />;\n"
 )
+
+// withLamps is files with the lamp and the shelf beside their themes, each importing its own.
+func withLamps(files map[string]string) map[string]string {
+	library := map[string]string{
+		lampComponentPath: componentImporting("Lamp", "./LampTheme"),
+		"/repository/libraries/structure/source/components/shelves/Shelf.tsx": componentImporting(
+			"Shelf", "./ShelfTheme"),
+	}
+	maps.Copy(library, files)
+	return library
+}
 
 // The reasons the rule skips a file for, as a run prints them.
 const (
@@ -92,7 +112,7 @@ func TestAThemeSetWrittenWholeIsJudged(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{lampThemePath: theme, lampLibraryPath: useLamp}
+			files := withLamps(map[string]string{lampThemePath: theme, lampLibraryPath: useLamp})
 			expectThemeJudgment(test, files, lampLibraryPath, []string{"Neon"}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{}, []string{})
 		})
@@ -123,13 +143,13 @@ func TestAThemeSetReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{
+			files := withLamps(map[string]string{
 				lampThemePath:   theme,
 				shelfThemePath:  shelfTheme,
 				lampLibraryPath: useLamp + "export const shelf = <Shelf size=\"Giant\" />;\n",
 				"/repository/libraries/structure/source/components/lamps/Names.ts": "export const LampVariants = " +
 					"['Dim'] as const;\n",
-			}
+			})
 			expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{},
 				[]string{unreadThemeReason, "names not read: LampVariants"})
@@ -143,7 +163,8 @@ func TestAThemeSetReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 // exported.
 func TestAThemeSetTheFileKeepsToItselfDecidesNothing(test *testing.T) {
 	test.Parallel()
-	useDim := "export const right = <Lamp variant=\"Amber\" />;\nexport const wrong = <Lamp variant=\"Dim\" />;\n"
+	useDim := importLamps + "export const right = <Lamp variant=\"Amber\" />;\n" +
+		"export const wrong = <Lamp variant=\"Dim\" />;\n"
 	for name, row := range map[string]struct {
 		theme    string
 		reported []string
@@ -171,7 +192,9 @@ func TestAThemeSetTheFileKeepsToItselfDecidesNothing(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{lampThemePath: row.theme, shelfThemePath: shelfTheme, lampLibraryPath: useDim}
+			files := withLamps(map[string]string{
+				lampThemePath: row.theme, shelfThemePath: shelfTheme, lampLibraryPath: useDim,
+			})
 			expectThemeJudgment(test, files, lampLibraryPath, row.reported, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{}, []string{})
 		})
@@ -192,8 +215,9 @@ func TestAValueBesideTheListsTypeIsReported(test *testing.T) {
 			test.Parallel()
 			expectThemeJudgment(test, map[string]string{
 				lampThemePath: theme,
-				lampLibraryPath: "import type { LampVariantType } from './LampTheme';\n" +
-					"declare function Lamp(properties: { variant?: LampVariantType | 'Custom' }): unknown;\n" +
+				lampComponentPath: "import type { LampVariantType } from './LampTheme';\n" +
+					"export declare function Lamp(properties: { variant?: LampVariantType | 'Custom' }): unknown;\n",
+				lampLibraryPath: "import { Lamp } from './Lamp';\n" +
 					"export const listed = <Lamp variant=\"Amber\" />;\nexport const custom = <Lamp variant=\"Custom\" />;\n",
 			}, lampLibraryPath, []string{"Custom"}, []string{})
 		})
@@ -213,8 +237,11 @@ func TestAThemeInterfaceReadByHalfIsLeftUnjudgedAndNamed(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{lampThemePath: theme, shelfThemePath: shelfTheme, lampLibraryPath: useLamp}
-			expectThemeJudgment(test, files, lampLibraryPath, []string{}, []string{})
+			files := withLamps(map[string]string{
+				lampThemePath: theme, shelfThemePath: shelfTheme,
+				lampLibraryPath: useLamp + "export const shelf = <Shelf size=\"Giant\" />;\n",
+			})
+			expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
 			expectThemeJudgment(test, files, lampThemePath, []string{},
 				[]string{unreadThemeReason, "names not read: LampVariantsInterface"})
 		})
@@ -229,24 +256,25 @@ func TestAThemeSetInTwoPlacesAllowsEitherAndNeedsBoth(test *testing.T) {
 	useBoth := useLamp + "export const other = <Lamp variant=\"Dim\" />;\n"
 	unread := "export const LampVariants = Object.keys({ Dim: 1 });\n"
 	inUnread := []string{unreadThemeReason, "names not read: LampVariants"}
-	expectThemeJudgment(test, map[string]string{
+	expectThemeJudgment(test, withLamps(map[string]string{
 		lampThemePath: amber, otherLampThemePath: dim, lampLibraryPath: useBoth,
-	}, lampLibraryPath, []string{"Neon"}, []string{})
-	expectThemeJudgment(test, map[string]string{
+	}), lampLibraryPath, []string{"Neon"}, []string{})
+	expectThemeJudgment(test, withLamps(map[string]string{
 		lampThemePath: dim, otherLampThemePath: amber, lampLibraryPath: useBoth,
-	}, lampLibraryPath, []string{"Neon"}, []string{})
+	}), lampLibraryPath, []string{"Neon"}, []string{})
 	for _, paths := range [][2]string{{lampThemePath, otherLampThemePath}, {otherLampThemePath, lampThemePath}} {
-		files := map[string]string{
-			paths[0]: amber, paths[1]: unread, shelfThemePath: shelfTheme, lampLibraryPath: useBoth,
-		}
-		expectThemeJudgment(test, files, lampLibraryPath, []string{}, []string{})
+		files := withLamps(map[string]string{
+			paths[0]: amber, paths[1]: unread, shelfThemePath: shelfTheme,
+			lampLibraryPath: useBoth + "export const shelf = <Shelf size=\"Giant\" />;\n",
+		})
+		expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
 		expectThemeJudgment(test, files, paths[1], []string{}, inUnread)
 		expectThemeJudgment(test, files, paths[0], []string{}, []string{})
 	}
-	expectThemeJudgment(test, map[string]string{
+	expectThemeJudgment(test, withLamps(map[string]string{
 		lampThemePath:  unread + "export interface LampVariantsInterface {\n    Amber: 'Amber';\n}\n",
-		shelfThemePath: shelfTheme, lampLibraryPath: useBoth,
-	}, lampLibraryPath, []string{}, []string{})
+		shelfThemePath: shelfTheme, lampLibraryPath: useBoth + "export const shelf = <Shelf size=\"Giant\" />;\n",
+	}), lampLibraryPath, []string{"Giant"}, []string{})
 }
 
 // A component with a theme of its own that can't be read isn't judged by the component it's an alias of. The last case
@@ -255,26 +283,31 @@ func TestAnUnreadThemeIsNotJudgedByItsAlias(test *testing.T) {
 	test.Parallel()
 	popover := "/repository/libraries/structure/source/components/popovers/PopoverTheme.ts"
 	tip := "/repository/libraries/structure/source/components/tips/TipTheme.ts"
-	files := map[string]string{
-		popover:         "export const PopoverVariants = ['Plain'] as const;\n",
-		tip:             "declare const names: readonly ['Bright'];\nexport const TipVariants = names;\n",
-		lampLibraryPath: "export const tip = <Tip variant=\"Bright\" />;\n",
-	}
-	expectThemeJudgment(test, files, lampLibraryPath, []string{}, []string{})
+	files := withLamps(map[string]string{
+		popover: "export const PopoverVariants = ['Plain'] as const;\n",
+		tip:     "declare const names: readonly ['Bright'];\nexport const TipVariants = names;\n",
+		"/repository/libraries/structure/source/components/tips/Tip.tsx": "import type * as Theme from " +
+			"'./TipTheme';\nimport type { PopoverVariants } from '../popovers/PopoverTheme';\n" +
+			"export declare function Tip(properties: { variant?: string }): unknown;\n",
+		shelfThemePath: shelfTheme,
+		lampLibraryPath: importLamps + "import { Tip } from '../tips/Tip';\n" +
+			"export const tip = <Tip variant=\"Bright\" />;\nexport const shelf = <Shelf size=\"Giant\" />;\n",
+	})
+	expectThemeJudgment(test, files, lampLibraryPath, []string{"Giant"}, []string{})
 	delete(files, tip)
-	expectThemeJudgment(test, files, lampLibraryPath, []string{"Bright"}, []string{})
+	expectThemeJudgment(test, files, lampLibraryPath, []string{"Bright", "Giant"}, []string{})
 }
 
 // A project's own name is for the project's files: quiet there, reported inside the library. A theme file of the
 // project's gives the library no names, though its name is a theme's.
 func TestAProjectsOwnThemeNamesStayInTheProject(test *testing.T) {
 	test.Parallel()
-	files := map[string]string{
+	files := withLamps(map[string]string{
 		lampThemePath:                  "export const LampVariants = ['Amber'] as const;\n",
 		"/repository/app/LampTheme.ts": "export const LampVariants = ['Neon'] as const;\n",
 		lampLibraryPath:                useLamp,
-		lampProjectPath:                useLamp,
-	}
+		lampProjectPath:                useLampInProject,
+	})
 	expectThemeJudgment(test, files, lampProjectPath, []string{}, []string{})
 	expectThemeJudgment(test, files, lampLibraryPath, []string{"Neon"}, []string{})
 }
@@ -286,7 +319,7 @@ func TestARuleWithNoThemeNamesSaysWhy(test *testing.T) {
 	// Tokens a theme file shares, which name no set.
 	tokens := "export const LampCommonClassNames = 'rounded';\n"
 	lampList := "export const LampVariants = ['Amber'] as const;\n"
-	judged := map[string]string{lampLibraryPath: useLamp, lampProjectPath: useLamp}
+	judged := withLamps(map[string]string{lampLibraryPath: useLamp, lampProjectPath: useLampInProject})
 	for _, row := range []struct {
 		name       string
 		themes     map[string]string

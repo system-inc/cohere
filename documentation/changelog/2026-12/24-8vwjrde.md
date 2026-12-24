@@ -12,3 +12,9 @@ theme file. A project without Structure hears nothing.
 Two changes only take findings away. Where two theme files, or a list and an interface, hold the same set, a name in
 either is allowed; the last file read used to win. And a set that can't be read whole is no longer judged by the part
 that can, an interface that extends another among them.
+
+A tag is judged for the component it leads to, and no longer for how it's spelled. A `<Button>` that is the file's own,
+a package's, handed in as a property or `Day as Button` was reported for a value that was right; it's left alone now.
+And `Button as BaseButton` and `<Buttons.Button>` are held to Button's names. A component is a theme's when it has the
+theme's name and its file imports the theme. If no component does, the run says so on every file, and `--coverage` names
+a theme whose names no component takes.

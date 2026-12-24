@@ -10,17 +10,21 @@ import (
 )
 
 const (
-	themeRowTheme   = "libraries/structure/source/components/lamps/LampTheme.ts"
-	themeRowLibrary = "libraries/structure/source/components/lamps/UseLamp.tsx"
-	themeRowProject = "source/Porch.tsx"
+	themeRowTheme     = "libraries/structure/source/components/lamps/LampTheme.ts"
+	themeRowComponent = "libraries/structure/source/components/lamps/Lamp.tsx"
+	themeRowLibrary   = "libraries/structure/source/components/lamps/UseLamp.tsx"
+	themeRowProject   = "source/Porch.tsx"
 
 	themeRowNames   = "export const LampVariants = ['Amber', 'Dim'] as const;\n"
 	themeRowNoNames = "export const LampVariants = Object.freeze(['Amber', 'Dim']);\n"
+	themeRowImports = "import { LampVariants } from './LampTheme';\n\n" +
+		"export const lampCount = LampVariants.length;\n\n"
+	themeRowDeclares = "export declare function Lamp(properties: { variant: string }): JSX.Element;\n"
 
 	themeRowRule       = "structure/boundary-no-project-theme-value"
 	themeRowEverySkip  = "⚠ 1 rule skipped every file"
 	themeRowNoNamesSay = themeRowRule +
-		": skipped on 4 files, Structure's theme files give no names this rule can read"
+		": skipped on 5 files, Structure's theme files give no names this rule can read"
 
 	// themeRowRules turn off the rules the fixture's declared component meets, so its exit is the theme rule's.
 	themeRowRules = `{"rules":{"` + themeRowRule + `":"error","adamic/no-ambient-declarations":"off",` +
@@ -39,7 +43,6 @@ func newThemeRowFixture(test *testing.T, usesProjectName bool) *runCacheFixture 
 	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(themeRowRules))
 	fixture.remove("source/a.ts")
 	fixture.remove("source/nested")
-	declared := "declare function Lamp(properties: { variant: string }): JSX.Element;\n\n"
 	inLibrary := "Amber"
 	if usesProjectName {
 		inLibrary = "Neon"
@@ -47,8 +50,11 @@ func newThemeRowFixture(test *testing.T, usesProjectName bool) *runCacheFixture 
 	fixture.write("source/Jsx.d.ts", "declare namespace JSX {\n    interface Element {\n        key: string;\n"+
 		"    }\n}\n")
 	fixture.write(themeRowTheme, themeRowNames)
-	fixture.write(themeRowLibrary, declared+"export const Lit = <Lamp variant=\""+inLibrary+"\" />;\n")
-	fixture.write(themeRowProject, declared+"export const Porch = <Lamp variant=\"Neon\" />;\n")
+	fixture.write(themeRowComponent, themeRowImports+themeRowDeclares)
+	fixture.write(themeRowLibrary, "import { Lamp } from './Lamp';\n\n"+
+		"export const Lit = <Lamp variant=\""+inLibrary+"\" />;\n")
+	fixture.write(themeRowProject, "import { Lamp } from "+
+		"'../libraries/structure/source/components/lamps/Lamp';\n\nexport const Porch = <Lamp variant=\"Neon\" />;\n")
 	fixture.commit()
 	return fixture
 }
@@ -122,7 +128,7 @@ func TestARunSaysAtOnceThatTheLastThemeListWentUnread(test *testing.T) {
 	if !strings.Contains(output, "files replayed from cache") {
 		test.Fatalf("no file replayed, so nothing below is about the cache:\n%s", output)
 	}
-	want = strings.Replace(want, "4 files", "5 files", 1)
+	want = strings.Replace(want, "5 files", "6 files", 1)
 	expect("a replaying run without names", output, true)
 	cold, _ := fixture.run(false, "--no-fix")
 	expect("a run with no cache", cold, true)
@@ -180,7 +186,9 @@ func TestTheSmallerThemeLossesAreSaidByVerboseAlone(test *testing.T) {
 		{"no theme file", func(fixture *runCacheFixture) {
 			fixture.remove(themeRowTheme)
 			fixture.write("libraries/structure/source/components/lamps/LampLooks.ts", themeRowNames)
-		}, "skipped on 2 files, no theme file found in the library", false},
+			fixture.write(themeRowComponent, strings.Replace(themeRowImports, "LampTheme", "LampLooks", 1)+
+				themeRowDeclares)
+		}, "skipped on 3 files, no theme file found in the library", false},
 		{"no library", func(fixture *runCacheFixture) { fixture.remove("libraries") }, "", false},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -201,5 +209,42 @@ func TestTheSmallerThemeLossesAreSaidByVerboseAlone(test *testing.T) {
 				test.Errorf("--coverage names the unread set %t, want %t:\n%s", isNamed, row.isNamed, detailed)
 			}
 		})
+	}
+}
+
+// A component that stops importing its theme leaves the rule nothing to judge, and the next run says so on every file
+// though all but one of them replay from the cache, the theme's own among them. A component that comes loose beside one
+// that holds is noted by --coverage, on its theme's file.
+func TestARunSaysAtOnceThatNoComponentImportsItsTheme(test *testing.T) {
+	test.Parallel()
+	fixture := newThemeRowFixture(test, true)
+	output, _ := fixture.run(true, "--no-fix")
+	if !strings.Contains(output, "<Lamp variant=\"Neon\">") || len(themeRowLines(output)) != 0 {
+		test.Fatalf("the library's Neon wasn't reported before the edit:\n%s", output)
+	}
+	fixture.write(themeRowComponent, themeRowDeclares)
+	want := "skipped: " + themeRowRule + ": skipped on 5 files, no component in the library imports the theme file " +
+		"its names are in\n" + themeRowEverySkip
+	for _, cached := range []bool{true, true, false} {
+		output, _ := fixture.run(cached, "--no-fix")
+		if lines := strings.Join(themeRowLines(output), "\n"); lines != want ||
+			strings.Contains(output, "<Lamp variant=\"Neon\">") {
+			test.Fatalf("a run with its cache %t says %q, want %q and no finding:\n%s", cached, lines, want, output)
+		}
+	}
+
+	fixture.write("libraries/structure/source/components/shelves/ShelfTheme.ts",
+		"export const ShelfSizes = ['Narrow'] as const;\n")
+	fixture.write("libraries/structure/source/components/shelves/Shelf.tsx", "import { ShelfSizes } from "+
+		"'./ShelfTheme';\n\nexport const shelfCount = ShelfSizes.length;\n\n"+
+		"export declare function Shelf(properties: { size: string }): JSX.Element;\n")
+	for _, cached := range []bool{true, false} {
+		output, _ := fixture.run(cached, "--no-fix", "--coverage")
+		if lines := themeRowLines(output); len(lines) != 0 ||
+			!strings.Contains(output, "names no component takes: Lamp") ||
+			strings.Contains(output, "names no component takes: Shelf") {
+			test.Fatalf("a run with its cache %t says %q, want a note on the lamp's theme alone:\n%s", cached, lines,
+				output)
+		}
 	}
 }
