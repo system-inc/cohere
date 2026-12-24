@@ -6,4 +6,4 @@ of promises, `any` and `unknown`. A comment that turns `no-misused-promises` off
 
 The finding says that nothing waits for the function when it runs. Where the type is a library's it says to catch a
 failure inside the function, where it is your own it prints the type to change, and for `forEach` it names
-`for ... of` and `Promise.all`.
+`for ... of` and `Promise.all`. The rule also no longer crashes on an attribute whose braces are empty, `onClose={}`.
