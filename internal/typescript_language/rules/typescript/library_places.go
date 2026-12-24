@@ -9,11 +9,16 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
+// libraryPlaces tells which of the places voidPlaces finds are a library's.
+type libraryPlaces struct {
+	voidPlaces
+}
+
 // isLibrarysPlace is whether value, a function isReported may be asked about, stands where only a library calls it: a
 // timer, a server, a listener, a DOM or a React handler. Nobody there could have waited for a promise, however it was
 // written. A place of the project's own could, and that its type says `() => void` may be the very mistake, so it is
 // never one: a function, a component or a variable of ours, whoever's type it has.
-func (places voidPlaces) isLibrarysPlace(value *ast.Node) bool {
+func (places libraryPlaces) isLibrarysPlace(value *ast.Node) bool {
 	place := value.Parent
 	switch place.Kind {
 	case ast.KindCallExpression, ast.KindNewExpression:
@@ -41,7 +46,7 @@ func (places voidPlaces) isLibrarysPlace(value *ast.Node) bool {
 //
 // `forEach` starts it and goes on at once, so what comes after runs too early. And a parameter that takes whatever a
 // type parameter stands for, as `handlers.push(save)` does, only holds the function for whoever reads the list.
-func (places voidPlaces) isTakenByLibrary(call *ast.Node, index int) bool {
+func (places libraryPlaces) isTakenByLibrary(call *ast.Node, index int) bool {
 	if writtenName(lastNameOf(call.Expression())) == "forEach" ||
 		!isLibraryType(places.typeChecker.GetTypeAtLocation(call.Expression())) {
 		return false
@@ -63,7 +68,7 @@ func (places voidPlaces) isTakenByLibrary(call *ast.Node, index int) bool {
 
 // isLibrarysProperty is whether name is a library's property in the type wanted of holder, an object literal or a JSX
 // element's attributes.
-func (places voidPlaces) isLibrarysProperty(holder *ast.Node, name *ast.Node) bool {
+func (places libraryPlaces) isLibrarysProperty(holder *ast.Node, name *ast.Node) bool {
 	wanted := checker.CheckerGetContextualType(places.typeChecker, holder, checker.ContextFlagsNone)
 	isLibrarys := false
 	for part := range type_checking.UnionTypePartsSequence(wanted) {
@@ -84,7 +89,7 @@ func (places voidPlaces) isLibrarysProperty(holder *ast.Node, name *ast.Node) bo
 
 // isLibrarysMember is whether every type member's class extends or implements that has a member of its name is a
 // library's.
-func (places voidPlaces) isLibrarysMember(member *ast.Node) bool {
+func (places libraryPlaces) isLibrarysMember(member *ast.Node) bool {
 	isLibrarys := false
 	for _, heritageType := range places.heritageTypesOf(member.Parent) {
 		inherited := places.memberIfExists(heritageType, member.Name().Text())
