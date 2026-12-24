@@ -172,6 +172,16 @@ func TestConsistencyRequireBooleanNameReportsStateThatIsNoQuestion(test *testing
 			want:   []string{"stateQuestion isolated", "stateQuestion hashed", "stateQuestion cancel"},
 		},
 		{
+			name: "allows, owns and requires only as whole words with another after them",
+			source: `export interface PostStateInterface {
+    allows: boolean; owned: boolean; required: boolean; ownership: boolean }
+export class Attachment { requires = false; }`,
+			want: []string{
+				"stateQuestion allows", "stateQuestion owned", "stateQuestion required", "stateQuestion ownership",
+				"stateQuestion requires",
+			},
+		},
+		{
 			name:     "a test's untyped payload",
 			fileName: "Verifier.test.ts",
 			source:   `export const cases = [{ input: 'a', valid: true }];`,
@@ -204,6 +214,14 @@ func TestConsistencyRequireBooleanNameLeavesQuestionsAndOtherNames(test *testing
 			name:   "is, has and can",
 			source: `export class Panel { isOpen = true; } export interface ListInterface { hasItems: boolean; canEdit?: boolean; is_shown: boolean }`,
 			want:   []string{},
+		},
+		{
+			name: "allows, owns and requires, with what they are said of",
+			source: `export interface PostInterface {
+    allowsVotes: boolean; requiresMembership?: boolean; allows_replies: boolean }
+export class Attachment { ownsFile = true; get requiresReview(): boolean { return this.ownsFile; } }
+export const model = { requiresMembership: true };`,
+			want: []string{},
 		},
 		{
 			name: "a boolean variable may be plain, local or at the top, bound or assigned later",
@@ -267,6 +285,13 @@ func TestConsistencyRequireBooleanNameReportsOptionsAskedAsQuestions(test *testi
 			name:   "a member of a Settings type and a Settings class",
 			source: `export type PoolSettingsType = { canRetry?: boolean }; export class CacheSettings { hasCache = true; }`,
 			want:   []string{"optionPlain canRetry", "optionPlain hasCache"},
+		},
+		{
+			name: "an option that says what it allows, owns or requires rather than naming the behavior",
+			source: `export interface FieldOptionsInterface {
+    allowsEmpty: boolean; requiresReview: boolean; allowZero: boolean; requires: boolean }
+export class PoolSettings { ownsSocket = true; }`,
+			want: []string{"optionPlain allowsEmpty", "optionPlain requiresReview", "optionPlain ownsSocket"},
 		},
 		{
 			name:   "a member of a parameter's inline type",
@@ -573,22 +598,67 @@ func TestConsistencyRequireBooleanNameLeavesACommandAndWhatItActsOn(test *testin
 			want:   []string{},
 		},
 		{
-			// A fill that is pending is a state. The rule doesn't read what follows the verb, so it misses this one.
-			name:   "a noun that is one of the verbs, which is missed",
-			source: `export interface PrescriptionInterface { name: string; fillPending: boolean }`,
-			want:   []string{},
+			// A fill that is pending is a state, and so may be a skip that was requested. Either verb acts on what its
+			// next word picks out as often, `skipFailed`, so the rule trusts them and misses these two.
+			name: "a noun that is one of the verbs, which is missed",
+			source: `export interface PrescriptionInterface {
+    name: string; fillPending: boolean; skipRequested: boolean }`,
+			want: []string{},
 		},
 	})
 }
 
+// Every verb the rule knows opens an order, whatever it acts on, and one that is a noun too still does where the word
+// after it isn't how the thing went, or isn't the last (#s2d1p37).
+func TestConsistencyRequireBooleanNameTrustsEachVerb(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{
+		"activateInstructions", "agreeToTerms", "allowVotes", "avoidCollisions", "createAccount", "deleteFiles",
+		"disableCache", "distributeEvenly", "enableSorting", "excludeDrafts", "fillWidth", "forceRefresh",
+		"giveAccess", "hideHeader", "holdOrder", "includeDrafts", "keepFiles", "loadSession", "makeDefault",
+		"matchCase", "notifyUser", "pauseSubscription", "rebillNow", "regenerateSummary", "returnBearerToken",
+		"reuseExistingTask", "runDetached", "saveCard", "scheduleDelivery", "setDefault", "showHeader",
+		"skipValidation", "startManually", "summarizePerspectives",
+		"useCache", "stopOnError", "logErrors", "syncOnLoad", "cancelAtPeriodEnd", "updateProfile", "retryFailed",
+		"deleteFailed", "skipCompleted", "includePending", "startPaused", "loadFailedOrders", "returnRequestedItems",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectBooleanNameReports(test, "subject.ts",
+				"export interface JobInterface { readonly title: string; readonly "+name+"?: boolean }", []string{})
+		})
+	}
+}
+
+// A noun and how it went is state, though the noun is one of the verbs. A verb by itself says nothing of what it acts
+// on, and a word that as often names a thing, says how one is, or says what is true of it opens no order.
+func TestConsistencyRequireBooleanNameReportsANounAndHowItWent(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{
+		"holdExpired", "loadFailed", "matchFound", "pauseRequested", "returnRequested", "runFinished",
+		"saveSucceeded", "scheduleEnded", "startPending", "loadCompleted", "runDone", "loadReady",
+		"cancelRequested", "syncEnabled", "updateAvailable", "resetPending", "sendFailed",
+		"pause", "activate", "notify", "loads", "loadsSession",
+		"emailVerified", "accountLocked", "voteCounted", "blockHeld", "trackMuted", "readOnly", "needReview",
+		"supportThreads", "containErrors", "correctAnswer", "duplicateRow",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectBooleanNameReports(test, "subject.ts",
+				"export interface JobInterface { readonly title: string; readonly "+name+"?: boolean }",
+				[]string{"stateQuestion " + name})
+		})
+	}
+}
+
 // A name that only looks like a command is state, and is asked for a question: another form of the verb, the verb by
-// itself, a verb that names a state or a noun as well, and any name that says should, did or was.
+// itself, a verb that names a state as well, and any name that says should, did or was.
 func TestConsistencyRequireBooleanNameReportsWhatIsNoCommand(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
 		"showsWritten", "enabled", "enabledSorting", "allowed", "hidden", "show", "enable", "hide",
 		"open", "openPanel", "close", "closePanel", "clear", "clearFilters", "clean", "cleanOutput",
-		"empty", "emptyRows", "complete", "completeRows", "resetPending", "skipRequested",
+		"empty", "emptyRows", "complete", "completeRows", "resetPending",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -797,8 +867,8 @@ export const flags: Record<string, boolean> = { verbose, 'dryRun': false, Market
 		{
 			name: "GraphQL variables typed as a Record of unknown, a nested input still judged",
 			source: `export function mutate(document: string, variables: Readonly<Record<string, unknown>>): void { void document; void variables; }
-mutate('mutation', { orderIdentifier: 'o', notifyUser: false, input: { rebillNow: true } });`,
-			want: []string{"stateQuestion rebillNow"},
+mutate('mutation', { orderIdentifier: 'o', bearerSession: false, input: { singleton: true } });`,
+			want: []string{"stateQuestion singleton"},
 		},
 		{
 			name: "a test-case table typed by an index signature",
@@ -1131,7 +1201,7 @@ export const relations: RelationsType<object> = { role: true };`,
 func TestConsistencyRequireBooleanNameFollowsAMemberTakenByReference(test *testing.T) {
 	test.Parallel()
 	variant := `interface VariantInterface { isVirtual: boolean; isListed: boolean; archived: boolean }
-interface JobOptionsInterface { notifyUser: boolean; recursive: boolean }
+interface JobOptionsInterface { bearerSession: boolean; recursive: boolean }
 `
 	runBooleanNameCases(test, []booleanNameCase{
 		{
@@ -1151,9 +1221,11 @@ interface JobOptionsInterface { notifyUser: boolean; recursive: boolean }
 		{
 			name: "a class's field, getter and parameter property",
 			source: variant + `export class OrderRun {
-    #notifyUser: JobOptionsInterface['notifyUser'];
-    constructor(job: JobOptionsInterface, private readonly recursive: JobOptionsInterface['recursive']) { this.#notifyUser = job.notifyUser; }
-    get notifyUser(): JobOptionsInterface['notifyUser'] { return this.#notifyUser || this.recursive; }
+    #bearerSession: JobOptionsInterface['bearerSession'];
+    constructor(job: JobOptionsInterface, private readonly recursive: JobOptionsInterface['recursive']) {
+        this.#bearerSession = job.bearerSession;
+    }
+    get bearerSession(): JobOptionsInterface['bearerSession'] { return this.#bearerSession || this.recursive; }
 }`,
 			want: []string{"stateQuestion archived"},
 		},
@@ -1163,7 +1235,7 @@ interface JobOptionsInterface { notifyUser: boolean; recursive: boolean }
     void input;
 }
 export interface CopyStateInterface { readonly isRecursive: JobOptionsInterface['recursive'] }
-export class Mailer { constructor(private readonly hasNotice: JobOptionsInterface['notifyUser']) {} }`,
+export class Mailer { constructor(private readonly hasNotice: JobOptionsInterface['bearerSession']) {} }`,
 			want: []string{
 				"stateQuestion archived",
 				"stateQuestion virtual",
@@ -1178,7 +1250,7 @@ export class Mailer { constructor(private readonly hasNotice: JobOptionsInterfac
     readonly isListed: (NonNullable<(VariantInterface['isListed']) | null>);
 }): void { void input; }
 export class OrderRun {
-    constructor(readonly notifyUser: NonNullable<NonNullable<JobOptionsInterface['notifyUser']> | undefined>) {}
+    constructor(readonly bearerSession: NonNullable<NonNullable<JobOptionsInterface['bearerSession']> | undefined>) {}
 }`,
 			want: []string{"stateQuestion archived"},
 		},
@@ -1201,10 +1273,10 @@ export interface CopyStateInterface {
 		{
 			name: "a NonNullable of our own, and another of the library's types, are not followed",
 			source: variant + `type NonNullable<Value> = Value;
-export interface JobStateInterface { readonly notifyUser: NonNullable<JobOptionsInterface['notifyUser']> }
+export interface JobStateInterface { readonly bearerSession: NonNullable<JobOptionsInterface['bearerSession']> }
 export interface CopyStateInterface { readonly isRecursive: NonNullable<JobOptionsInterface['recursive']> }
-export interface SyncStateInterface { readonly notifyUser: Awaited<JobOptionsInterface['notifyUser']> }`,
-			want: []string{"stateQuestion archived", "stateQuestion notifyUser", "stateQuestion notifyUser"},
+export interface SyncStateInterface { readonly bearerSession: Awaited<JobOptionsInterface['bearerSession']> }`,
+			want: []string{"stateQuestion archived", "stateQuestion bearerSession", "stateQuestion bearerSession"},
 		},
 		{
 			name: "a source the checker couldn't resolve",
@@ -1260,11 +1332,11 @@ export class Panel { ['open'] = 'yes'; ['close'](): boolean { return true; } ['i
 		},
 		{
 			name: "typed by reference to another's member, under its name and under one of its own",
-			source: `interface JobOptionsInterface { notifyUser: boolean }
+			source: `interface JobOptionsInterface { bearerSession: boolean }
 export interface JobInterface {
-    ['notifyUser']: JobOptionsInterface['notifyUser'];
-    ['tellUser']: JobOptionsInterface['notifyUser'];
-    ['isTold']: JobOptionsInterface['notifyUser'];
+    ['bearerSession']: JobOptionsInterface['bearerSession'];
+    ['tellUser']: JobOptionsInterface['bearerSession'];
+    ['isTold']: JobOptionsInterface['bearerSession'];
 }`,
 			want: []string{"optionPlain 'isTold'"},
 		},
@@ -1282,4 +1354,44 @@ export class Panel implements PanelInterface { ['isOpen'] = true; ['open'] = tru
 			want: []string{"stateQuestion open"},
 		},
 	})
+}
+
+// A message about an option that opens with a verb of state names the plain verb to write in its place, and one about a
+// question names only what to leave out.
+func TestConsistencyRequireBooleanNameNamesTheVerbAnOptionOpensWith(test *testing.T) {
+	test.Parallel()
+	source := `export interface FieldOptionsInterface { allowsEmpty: boolean; isOpen: boolean }`
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyRequireBooleanName,
+		booleanNameFixture("subject.ts", source),
+		"subject.ts",
+	)
+	rule_testing.ExpectFindings(test, result, "optionPlain", "optionPlain")
+	for index, want := range []string{`plainly, with "allow" and not "allows", as`, `plainly, without "is", as`} {
+		if description := result.Diagnostics[index].Message.Description; !strings.Contains(description, want) {
+			test.Errorf("the message of option %d says %q, want it to say %q", index, description, want)
+		}
+	}
+}
+
+// An order's verb is never a word that opens a state, and each noun among the verbs is one the rule knows.
+func TestBooleanCommandVerbsOpenNoState(test *testing.T) {
+	test.Parallel()
+	if count := len(booleanCommandVerbs); count < 300 {
+		test.Errorf("the rule knows %d verbs, want a few hundred", count)
+	}
+	for word := range booleanCommandVerbs {
+		if booleanQuestionWords[word] || booleanStateVerbs[word] || booleanRefusedWords[word] {
+			test.Errorf("%q opens an order and a state", word)
+		}
+		if word != strings.ToLower(word) {
+			test.Errorf("%q isn't in lower case, so no name's word matches it", word)
+		}
+	}
+	for noun := range booleanNounVerbs {
+		if !booleanCommandVerbs[noun] {
+			test.Errorf("%q is among the nouns and is no verb the rule knows", noun)
+		}
+	}
 }
