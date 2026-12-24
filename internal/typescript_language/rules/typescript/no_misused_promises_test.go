@@ -835,11 +835,11 @@ const element = <Component onEvent />;
 // TestNoMisusedPromisesNamesTheHeritageTypeInTheMessage asserts the one message on this rule that
 // interpolates, on the rendered text rather than on the id.
 //
-// `voidReturnInheritedMethod` is built with Sprintf and carries the name of the extended or
-// implemented type that declared the void-returning member. An id assertion cannot see anything a
-// format string does, so a mutant replacing the interpolated type name with a constant survived all
-// two hundred and twelve imported fixtures and every span assertion. The finding count was right,
-// the id was right, the anchor was right, and the sentence a user reads named the wrong type.
+// `voidReturnInheritedMethod` carries the name of the extended or implemented type that declared the
+// void-returning member. An id assertion cannot see anything the words say, so a mutant replacing the
+// interpolated type name with a constant survived all two hundred and twelve imported fixtures and
+// every span assertion. The finding count was right, the id was right, the anchor was right, and the
+// sentence a user reads named the wrong type.
 //
 // Asserted as equality against a literal typed here rather than against the rule's own message
 // builder, because a comparison against the builder moves with the builder and asserts nothing.
@@ -865,7 +865,9 @@ class Derived implements Base {
   async method() {}
 }
 `,
-			wantMessage: "Promise-returning method provided where a void return was expected by extended/implemented type 'Base'.",
+			wantMessage: "Whatever calls `method` starts this function and doesn't wait for it, since its type in " +
+				"`Base` gives nothing back (`() => void`). If it should wait, let that type give back `Promise<void>` " +
+				"and `await` it there. If not, catch any failure inside the function, because nothing else does.",
 		},
 		{
 			name: "an extends clause names the extended interface",
@@ -877,7 +879,9 @@ interface Child extends Parent {
   method(): Promise<void>;
 }
 `,
-			wantMessage: "Promise-returning method provided where a void return was expected by extended/implemented type 'Parent'.",
+			wantMessage: "Whatever calls `method` starts this function and doesn't wait for it, since its type in " +
+				"`Parent` gives nothing back (`() => void`). If it should wait, let that type give back `Promise<void>` " +
+				"and `await` it there. If not, catch any failure inside the function, because nothing else does.",
 		},
 	}
 

@@ -18,6 +18,36 @@ type voidPlaces struct {
 	typeChecker *checker.Checker
 }
 
+// isReported is whether no-misused-promises, looking at the kinds of place in checked, reports value: a function where
+// it is given, or the method that is one. value stands right in its place, so a function in brackets, or one of two to
+// choose from, is asked about as the whole expression. In JSX only an attribute's value is asked about, since a child
+// is something to show and no place for a function.
+func (places voidPlaces) isReported(value *ast.Node, checked checkedVoidPlaces) bool {
+	place := value.Parent
+	switch place.Kind {
+	case ast.KindCallExpression, ast.KindNewExpression:
+		return checked.arguments && places.ofArguments(place)[slices.Index(place.Arguments(), value)] != nil
+	case ast.KindJsxExpression:
+		return checked.attributes && places.ofAttribute(place.Parent.AsJsxAttribute()) != nil
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
+		return checked.properties && places.ofProperty(place) != nil
+	case ast.KindObjectLiteralExpression:
+		return checked.properties && places.ofProperty(value) != nil
+	case ast.KindClassDeclaration, ast.KindClassExpression:
+		return checked.inheritedMethods && len(places.ofInheritedMember(value, places.heritageTypesOf(place))) > 0
+	case ast.KindPropertyDeclaration:
+		return checked.inheritedMethods &&
+			len(places.ofInheritedMember(place, places.heritageTypesOf(place.Parent))) > 0
+	case ast.KindReturnStatement:
+		return checked.returns && places.ofReturn(place.AsReturnStatement()) != nil
+	case ast.KindVariableDeclaration:
+		return checked.variables && places.ofVariable(place.AsVariableDeclaration()) != nil
+	case ast.KindBinaryExpression:
+		return checked.variables && places.ofAssignment(place.AsBinaryExpression()) != nil
+	}
+	return false
+}
+
 func (places voidPlaces) anySignatureIsThenableType(node *ast.Node, subjectType *checker.Type) bool {
 	return type_checking.Some(type_checking.GetCallSignatures(
 		places.typeChecker,

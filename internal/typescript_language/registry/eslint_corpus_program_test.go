@@ -43,13 +43,37 @@ func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCo
 		}
 		return rule_testing.RunTypedVerbatimBound(test, bound, filename, row.Code)
 	}
+	files, subject := program.rowFiles(row)
+	return rule_testing.RunTypedVerbatimFilesBound(test, bound, files, subject)
+}
+
+// runGuarded is run for a rule that asks about other rules, told what guards and options say of each, in a corpus with
+// a fixture project.
+func (program corpusProgram) runGuarded(
+	test *testing.T,
+	bound rule.Bound,
+	row eslintCorpusRow,
+	guards rule_testing.Guards,
+	options rule_testing.GuardOptions,
+) rule_testing.Result {
+	test.Helper()
+	files, subject := program.rowFiles(row)
+	return rule_testing.RunTypedVerbatimFilesGuarded(test, bound, files, subject, guards, options)
+}
+
+// rowFiles is the fixture project with the row's code as the file it names, and which file that is.
+func (program corpusProgram) rowFiles(row eslintCorpusRow) (map[string]string, string) {
+	filename := program.defaultFilename
+	if row.Filename != "" {
+		filename = row.Filename
+	}
 	tsconfig := "tsconfig.json"
 	if row.Tsconfig != "" {
 		tsconfig = row.Tsconfig
 	}
 	files, subject := program.projectFiles(tsconfig, filename, row.Code)
 	files["tsconfig.json"] = withJsxParserOptions(files["tsconfig.json"], row.ParserOptions)
-	return rule_testing.RunTypedVerbatimFilesBound(test, bound, files, subject)
+	return files, subject
 }
 
 // browserTsConfiguration is the project a row alone runs in, with the DOM library beside the language's own. A

@@ -42,13 +42,30 @@ var stableTypeLimits = []struct{ members, depth int }{{8, 5}, {4, 4}, {3, 3}, {2
  *
  * This is not TypeScript's single-threaded order, which no type can recover (the cache's first entry is a fact
  * about the whole program's check order). So it is for messages that answer to nobody else's text: the adamic
- * rules. A ported rule's message is held to ESLint's, which prints the checker's own order.
+ * rules, and a ported rule where the words are ours. Any other message of a ported rule is held to ESLint's, which
+ * prints the checker's own order.
  */
 func StableTypeText(typeChecker *checker.Checker, subjectType *checker.Type) string {
+	return stableTextWithinBudget(typeChecker, func(printer *stableTypePrinter) string {
+		return printer.print(subjectType, 0)
+	})
+}
+
+// StableSignatureText prints a call signature as the type of a function that has it alone, `(id: string) => void`, by
+// StableTypeText's rules. It says what a function type with a name stands for, where StableTypeText prints the name.
+func StableSignatureText(typeChecker *checker.Checker, signature *checker.Signature) string {
+	return stableTextWithinBudget(typeChecker, func(printer *stableTypePrinter) string {
+		return printer.signature(signature, " => ", 0)
+	})
+}
+
+// stableTextWithinBudget is what textFrom makes with the widest of stableTypeLimits that keeps it within
+// stableTypeTextBudget, or with the narrowest.
+func stableTextWithinBudget(typeChecker *checker.Checker, textFrom func(printer *stableTypePrinter) string) string {
 	var text string
 	for _, limit := range stableTypeLimits {
 		printer := stableTypePrinter{typeChecker: typeChecker, maximumMembers: limit.members, maximumDepth: limit.depth}
-		if text = printer.print(subjectType, 0); len(text) <= stableTypeTextBudget {
+		if text = textFrom(&printer); len(text) <= stableTypeTextBudget {
 			break
 		}
 	}
