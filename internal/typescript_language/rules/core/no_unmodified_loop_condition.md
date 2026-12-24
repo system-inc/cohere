@@ -56,6 +56,10 @@ another name, `const next = day;`, or puts it in an object that goes elsewhere, 
 
 **Loops it misses:**
 
+- A condition that reads a field or calls something isn't judged at all, as in ESLint, whatever the loop does:
+  `while(cursor.line < lines.length)`, `while(day.getTime() <= last.getTime())`, `while(!deck.isEmpty())`. This is the
+  largest limit. Beside `&&` or `||`, only the part that does so is left out. If bare names say the same, write those:
+  the rule can see `while(day <= last)`.
 - `day.add(1, 'day');` is taken as a step, since Moment's `add` changes the day. Day.js, Luxon and date-fns leave it alone
   and give back a new one, so there the loop never ends and nothing is reported. If your library does that, look for a
   call whose result is dropped, and write `day = day.add(1, 'day');`.
