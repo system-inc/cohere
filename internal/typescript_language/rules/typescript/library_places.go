@@ -5,7 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -108,7 +107,7 @@ func (places libraryPlaces) isWrittenByLibrary(
 		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsInstantiable) {
 			return false
 		}
-		if symbol := checker.SymbolOfType(part); symbol != nil && symbol.Name() == "Function" && isLibraryType(part) {
+		if symbol := checker.SymbolOfType(part); symbol != nil && symbol.Name() == "Function" {
 			// The DOM takes a timer's as `string | Function`, which says that it's called and not with what.
 			isWritten = true
 		}
@@ -157,11 +156,8 @@ func (places libraryPlaces) isPropertyWrittenByLibrary(property *ast.Symbol) boo
 // or a component of the project's, inside another or not. That one may call what holder holds, whoever's type it has.
 func (places libraryPlaces) isHeldByOurs(holder *ast.Node) bool {
 	if ast.IsJsxAttributes(holder) {
-		tag := holder.Parent.TagName()
-		if ast.IsIdentifier(tag) && scanner.IsIntrinsicJsxName(tag.Text()) {
-			return false
-		}
-		component := places.typeChecker.GetSymbolAtLocation(tag)
+		// An element's own tag, `button`, is declared where the library lists its elements.
+		component := places.typeChecker.GetSymbolAtLocation(holder.Parent.TagName())
 		return component == nil ||
 			!rule.IsDeclaredOnlyInDeclarationFiles(checker.SkipAlias(component, places.typeChecker))
 	}

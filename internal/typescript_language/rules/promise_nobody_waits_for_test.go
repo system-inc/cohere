@@ -35,12 +35,12 @@ export interface Bus<Events> { on<E extends keyof Events>(event: E, listener: (g
 type Listener<Events, E> = E extends keyof Events
 	? (Events[E] extends unknown[] ? (...given: Events[E]) => void : never) : (...given: any[]) => void;
 export declare class EventEmitter<Events> {
-	on<E>(event: E, listener: Listener<Events, E>): this;
+	on<E extends string>(event: E, listener: Listener<Events, E>): this;
 	onAll(...listeners: (() => void)[]): this;
 }
 export interface Hooks<Events> { on<E extends keyof Events>(event: E, listener: Events[E]): void }
 type Chosen<Events, E> = E extends keyof Events ? Events[E] : never;
-export interface Choices<Events> { on<E>(event: E, listener: Chosen<Events, E>): void }
+export interface Choices<Events> { on<E extends string>(event: E, listener: Chosen<Events, E>): void }
 export declare class Door { get onopen(): (() => void) | null; set onopen(open: (() => void) | null) }
 export interface Options { onDone?: () => void; hooks?: { onOpen(): void } }
 export declare function configure(options: Options): void;
