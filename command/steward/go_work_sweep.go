@@ -138,8 +138,7 @@ func goWorkTemporaryFolders() ([]string, error) {
 
 // insideLoomJob reports whether Loom's runner started this process's job, by any of the variables it sets in one.
 func insideLoomJob() bool {
-	for _, variable := range []string{integrateJobCommitVariable, integrateJobBoxVariable, integrateJobHistoryVariable,
-		jobStartedVariable} {
+	for _, variable := range []string{integrateJobCommitVariable, integrateJobBoxVariable, jobStartedVariable} {
 		if os.Getenv(variable) != "" {
 			return true
 		}

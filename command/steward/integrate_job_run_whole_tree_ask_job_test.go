@@ -79,7 +79,7 @@ func wholeTreeAskFixture(test *testing.T, answer string, exit int) (*integrateJo
 // wholeTreeAskProof runs fixture's job as a proof of merge in environment, at the merge, as a pool Mac runs one.
 func wholeTreeAskProof(fixture *integrateJobFixture, merge string, environment []string) integrateJobRan {
 	fixture.test.Helper()
-	return fixture.runJob([]string{"--task", fixtureTask}, append(
+	return fixture.runJob(nil, append(
 		fixture.judging(report.RunReasonPreview, merge),
 		append(environment, integrateJobCommitVariable+"="+merge)...,
 	)...)

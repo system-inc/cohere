@@ -15,13 +15,10 @@ import (
 // The steward contract names the variables a runner hands every steward (nexus's contract/Commands.md, Inputs), and
 // verify reads them as its run's facts: STEWARD_RUN_REASON says which run it is, STEWARD_CHANGE_COMMIT the change it
 // judges, STEWARD_BASE_COMMIT the base it is judged against, STEWARD_GIT_REPOSITORY the history holding both, and
-// STEWARD_TASK the task it finishes. Loom's runner hands verify those and its own older names for two of the facts
-// beside them (#2eac2mg): LOOM_JOB_HISTORY beside STEWARD_GIT_REPOSITORY, and COHERE_PERFORMANCE_BASELINE beside
-// STEWARD_PREVIOUS_BASELINE. Each such fact is one value read from either name: one given alone is that value, both
-// given and equal is that value, and both given and different is refused (exit 2) naming both, never a silent pick,
-// since whichever verify picked, it would judge what the other never said. A name that isn't set is none, never empty.
-// The names the standard retired, STEWARD_EVENT, STEWARD_CANDIDATE and the rest, are the library's to refuse, and it
-// does, exit 2, before any step (steward.Run).
+// STEWARD_TASK the task it finishes, and STEWARD_PREVIOUS_BASELINE the last landing's record. Each fact is read from
+// that one name alone (#zw1p37e), so what a runner sets beside them, such as the LOOM_JOB_HISTORY it hands every job,
+// is never read. A name that isn't set is none, never empty. The names the standard retired, STEWARD_EVENT,
+// STEWARD_CANDIDATE and the rest, are the library's to refuse, and it does, exit 2, before any step (steward.Run).
 //
 // STEWARD_CACHE_DIRECTORY is no such fact (system_cohere's ruling (1) on #zw1p37e): it names the runner's shared Go
 // cache, which verify's tests read from `GOCACHE` and the runner's own variables, so verify holds it to that folder and
@@ -175,34 +172,6 @@ func stewardBaseline(variables map[string]string) (*string, error) {
 	return &value, nil
 }
 
-// oneValue is the one value verify reads of a fact the runner's variable stewardName may hold, stewardValue, nil when
-// it isn't set, and verify's own older name olderName may hold, older, empty when it holds none: either alone, or
-// both when they are equal. Both given and different is refused, naming both and what each holds.
-func oneValue(stewardName string, stewardValue *string, olderName string, older string) (string, error) {
-	switch {
-	case stewardValue == nil:
-		return older, nil
-	case older == "" || older == *stewardValue:
-		return *stewardValue, nil
-	}
-	return "", fmt.Errorf("%s is %q and %s is %q: they name one fact and say different things, so verify refuses "+
-		"rather than pick one", stewardName, *stewardValue, olderName, older)
-}
-
-// onePath is oneValue for a directory, each name's path compared cleaned, so a trailing slash or a `./` is no
-// difference.
-func onePath(stewardName string, stewardValue *string, olderName string, older string) (string, error) {
-	olderCleaned := ""
-	if older != "" {
-		olderCleaned = filepath.Clean(older)
-	}
-	var stewardCleaned *string
-	if stewardValue != nil {
-		stewardCleaned = new(filepath.Clean(*stewardValue))
-	}
-	return oneValue(stewardName, stewardCleaned, olderName, olderCleaned)
-}
-
 // stewardCacheRefusal is nil when cache, the folder STEWARD_CACHE_DIRECTORY names as stewardInputs read it, is the
 // shared Go cache folder the runner's verdict-cache program serves (runnerVerdictCacheFolder), which the tests read,
 // and else the refusal naming both (system_cohere's ruling (1) on #zw1p37e). A STEWARD_CACHE_DIRECTORY verify followed
@@ -227,23 +196,23 @@ func stewardCacheRefusal(cache string) error {
 	return nil
 }
 
-// performanceBaselineSetting is the baseline a measurement reads, as base64 of its JSON, empty for none: stewardValue,
-// STEWARD_PREVIOUS_BASELINE as stewardBaseline read it, or performanceBaselineVariable, one value of the two
-// (oneValue). Both hold base64 of main's last landed record, the same shape, so either is read as
-// readPerformanceBaseline reads it.
-func performanceBaselineSetting(stewardValue *string) (string, error) {
-	return oneValue(steward.VariablePreviousBaseline, stewardValue, performanceBaselineVariable,
-		strings.TrimSpace(os.Getenv(performanceBaselineVariable)))
+// performanceBaselineSetting is the baseline a measurement reads, main's last landed record as base64 of its JSON,
+// from stewardValue, STEWARD_PREVIOUS_BASELINE as stewardBaseline read it, and empty for none.
+func performanceBaselineSetting(stewardValue *string) string {
+	if stewardValue == nil {
+		return ""
+	}
+	return *stewardValue
 }
 
 // takeStewardInputs is options, verify's options as its command line gave them, with what the runner's variables say
-// verify judges read in: the run reason, the change it judges and the base, and STEWARD_TASK as --task, one value of
-// the two. An Integrate judges the merge Loom built, STEWARD_CHANGE_COMMIT, before it integrates; a Preview judges a
-// test merge and integrates nothing; a Warm judges the base itself, STEWARD_BASE_COMMIT with no change, to warm what is
-// kept; and a Local run, a person's, judges the checkout's own commit as a Warm does and keeps nothing a runner reads.
-// The library holds a change's first parent to STEWARD_BASE_COMMIT (its FirstParent step). It refuses what verify can't
-// run: an Integrated or ReleaseCandidate run, a STEWARD_REPLAY of None, a change on a run that judges none, and an
-// Integrate or Preview with none.
+// verify judges read in: the run reason, the change it judges and the base, and the task it finishes. An Integrate
+// judges the merge Loom built, STEWARD_CHANGE_COMMIT, before it integrates; a Preview judges a test merge and
+// integrates nothing; a Warm judges the base itself, STEWARD_BASE_COMMIT with no change, to warm what is kept; and a
+// Local run, a person's, judges the checkout's own commit as a Warm does and keeps nothing a runner reads. The library
+// holds a change's first parent to STEWARD_BASE_COMMIT (its FirstParent step). It refuses what verify can't run: an
+// Integrated or ReleaseCandidate run, a STEWARD_REPLAY of None, a change on a run that judges none, and an Integrate or
+// Preview with none.
 func takeStewardInputs(options integrateJobOptions, inputs stewardInputs) (integrateJobOptions, error) {
 	taken := options
 	// A cold run reads nothing kept, and verify keeps verdicts in more places than it can turn off today: its replay
@@ -290,12 +259,8 @@ func takeStewardInputs(options integrateJobOptions, inputs stewardInputs) (integ
 		taken.Base = *inputs.base
 	}
 	if inputs.task != nil {
-		// Read as --task is, so `#abc` and `abc` name one task.
-		task := strings.TrimPrefix(strings.TrimSpace(*inputs.task), "#")
-		var taskError error
-		if taken.Task, taskError = oneValue(steward.VariableTask, &task, "--task", options.Task); taskError != nil {
-			return integrateJobOptions{}, taskError
-		}
+		// Read as --preflight-only reads its --task, so `#abc` and `abc` name one task.
+		taken.Task = strings.TrimPrefix(strings.TrimSpace(*inputs.task), "#")
 	}
 	return taken, nil
 }

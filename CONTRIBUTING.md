@@ -127,11 +127,10 @@ which go builds from go.mod's tool line in the tree it judges, so a change is ju
 integration, `Warm` for main's tip filling the cache, and `Local` when none is set; `STEWARD_CHANGE_COMMIT` is the
 merge or pull request it judges, `STEWARD_BASE_COMMIT` the base it is judged against, `STEWARD_GIT_REPOSITORY` the
 history holding both, `STEWARD_TASK` the task it finishes, and `STEWARD_PREVIOUS_BASELINE` the last landing's record.
-`LOOM_JOB_HISTORY`'s `cohere.git` and `COHERE_PERFORMANCE_BASELINE` are read beside the two they mirror: one alone,
-or both equal, is that value, and both given and different is refused. The names the contract retired,
-`STEWARD_EVENT` and the rest, are refused by the steward library before any step. The tests run on the runner's
-shared Go cache, `GOCACHE` with `LOOM_CACHE_GO_SHARED` naming the same folder, and what a job keeps for the next is
-kept in `LOOM_CACHE_STEWARD_SHARED`. `STEWARD_CACHE_DIRECTORY` names that shared cache, so verify refuses one that
+Each is read from that one name alone, so `LOOM_JOB_HISTORY`, which the runner still sets, is never read. The names
+the contract retired, `STEWARD_EVENT` and the rest, are refused by the steward library before any step. The tests
+run on the runner's shared Go cache, `GOCACHE` with `LOOM_CACHE_GO_SHARED` naming the same folder, and what a job
+keeps for the next is kept in `LOOM_CACHE_STEWARD_SHARED`. `STEWARD_CACHE_DIRECTORY` names that shared cache, so verify refuses one that
 isn't the folder the runner's verdict-cache program serves, and refuses `COHERE_INTEGRATE_CACHE`, a cache of its
 own, when set at all. An `Integrate` or a `Preview` the runner names no base for is refused, exit 2, since the
 library's own FirstParent step, which refuses a change whose first parent isn't the base, runs only when a base is
@@ -201,14 +200,14 @@ nothing, was taken on a box that wasn't quiet, or on another box is never compar
 The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so
 (Kirk, Nov 21).
 The record lives beside main, never in its tree, so the tree that lands is the gated tree (#6v8r4nn; until then it was
-spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `STEWARD_PREVIOUS_BASELINE` or
-`COHERE_PERFORMANCE_BASELINE`, the record's JSON in base64, and the job prints its own record the same way on its last
+spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in
+`STEWARD_PREVIOUS_BASELINE`, the record's JSON in base64, and the job prints its own record the same way on its last
 lines once its checks pass, `integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by
 main's commit. There is no kept file, and a job that refuses, or a fill, prints no record. A tree with no
 `command/cohere` has nothing to measure, and the job's report says so. Each step's seconds are in that report.
 `steward measure [<commit>]` runs the measurement alone, from any worktree: it pushes the commit to Loom's feed, runs
-the script in Shackler's gap, and prints its record, landing nothing. With no baseline in `STEWARD_PREVIOUS_BASELINE` or
-`COHERE_PERFORMANCE_BASELINE` its note says none was handed and compares with nothing. While another holds Shackler,
+the script in Shackler's gap, and prints its record, landing nothing. With no baseline in
+`STEWARD_PREVIOUS_BASELINE` its note says none was handed and compares with nothing. While another holds Shackler,
 it waits, saying whose claim and since when, and after `COHERE_DEV_PERFORMANCE_WAIT` (2h unless it says) refuses,
 naming the holder; a measurement that fails is refused in her words.
 

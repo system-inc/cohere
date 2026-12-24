@@ -450,8 +450,7 @@ func TestTheGoWorkSweepHoldsOff(test *testing.T) {
 // Any variable Loom's runner sets in a job says the process is inside one, and none of them set says it isn't.
 // Not parallel: it sets the process's own environment.
 func TestALoomJobIsKnownByItsRunnersVariables(test *testing.T) {
-	variables := []string{integrateJobCommitVariable, integrateJobBoxVariable, integrateJobHistoryVariable,
-		jobStartedVariable}
+	variables := []string{integrateJobCommitVariable, integrateJobBoxVariable, jobStartedVariable}
 	for _, variable := range variables {
 		test.Setenv(variable, "")
 	}
