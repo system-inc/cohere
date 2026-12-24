@@ -37,9 +37,9 @@ import (
 // reasoning is about ownership rather than about syntax: `document.cookie` is foreign because nobody
 // here owns `document`, while `this.e` is a name we chose, on an object we own, in a file we
 // control. Renaming it is a rename, not a reach for somebody else's API, so exempting it would mean
-// a naming rule cannot see the names we actually control. The `BackoffTask` receipt is the evidence
-// rather than the argument: a class declared `maximumBackoff` while reading `this.maximumBackoff`,
-// and the rule was blind to it.
+// a naming rule cannot see the names we actually control. The evidence rather than the argument is a
+// class that declared `maximumBackoff` while reading `this.maximumBackoff`, and the rule was blind to
+// it.
 //
 // The consequence is intended rather than tolerated: `consistency-no-ambiguous-identifier` reports
 // `this.e` and its one-letter siblings now, where it did not before.

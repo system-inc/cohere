@@ -373,7 +373,7 @@ func TestFindAsksWhichSynchronizationWordIsMeant(test *testing.T) {
 	}
 	for _, name := range []string{
 		"synchronize", "Synchronize", "synchronous", "isSynchronous", "synchronization", "SynchronizationState",
-		"isSynchronized", "synchronizeHealthData", "async", "Async", "isAsync", "AsyncLocalStorage", "asynchronous",
+		"isSynchronized", "synchronizeCalendar", "async", "Async", "isAsync", "AsyncLocalStorage", "asynchronous",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])

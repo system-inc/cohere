@@ -581,7 +581,7 @@ export interface RunInterface { ['tellUser']: JobType['notifyUser']; ['isPaused'
 		{
 			name: "a field named by a command and what it acts on, unmarked and marked",
 			source: `export const SettingsFields = {
-    enablePaymentEmail: Schema.boolean(),
+    enableReceiptEmail: Schema.boolean(),
     allowZero: Schema.boolean().optional(),
     hidePromotions: Schema.boolean().instruction(),
 };`,
