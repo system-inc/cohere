@@ -186,8 +186,9 @@ func nonNullableArgument(program rule.Program, typeChecker *checker.Checker, typ
 	return typeArguments[0]
 }
 
-// contextualTypeApartFrom is the type an object literal's surroundings give it, with nothing taken from the literal
-// itself. The first question a rule asks about a literal goes through here.
+// contextualTypeApartFrom is the type the surroundings of a literal, an object's or an array's, give it, with nothing
+// taken from the literal itself. Every rule that asks this asks it here, which a guard holds
+// (internal/testing/guard/contextual_type_questions_test.go).
 //
 // That question alone would resolve a call around the literal with the literal's part of its types unknown, and the
 // checker types a function's parameters only once. Asking the ordinary question first resolves that call whole, so a
@@ -208,7 +209,7 @@ func contextualTypeApartFrom(typeChecker *checker.Checker, literal *ast.Node) *c
 // no repeat either: which declaration it repeats is the question, so it fails closed and is judged here
 // (abbreviatedContextOwnersDisagree).
 func keyFollowsContextualType(ruleContext rule.Context, member *ast.Node, name *ast.Node) bool {
-	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
+	contextual := contextualTypeApartFrom(ruleContext.TypeChecker, member.Parent)
 	return contextHasProperty(ruleContext, contextual, declaredNameText(name)) &&
 		!abbreviatedContextOwnersDisagree(ruleContext, contextual, declaredNameText(name), member.Parent)
 }
@@ -226,7 +227,7 @@ func namesRecordEntry(ruleContext rule.Context, node *ast.Node) bool {
 	if member.Kind != ast.KindPropertyAssignment && member.Kind != ast.KindShorthandPropertyAssignment {
 		return false
 	}
-	contextual := ruleContext.TypeChecker.GetContextualType(member.Parent, checker.ContextFlagsIgnoreNodeInferences)
+	contextual := contextualTypeApartFrom(ruleContext.TypeChecker, member.Parent)
 	return !contextHasProperty(ruleContext, contextual, declaredNameText(node)) &&
 		contextIndexGives(ruleContext, contextual, declaredNameText(node))
 }
