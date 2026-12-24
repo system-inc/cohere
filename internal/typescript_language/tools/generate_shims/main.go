@@ -493,14 +493,22 @@ func main() {
 						log.Fatalf("expected %v to be struct", name)
 					}
 
-					mirrorStandsIn := emitExtraStruct(name, strct, extraShim.ExtraFields[name])
+					// A field named with a `&` before it is read by its address, for a caller that sets it.
+					var fieldNames []string
+					isSet := map[string]bool{}
+					for _, written := range extraShim.ExtraFields[name] {
+						field, isAddressed := strings.CutPrefix(written, "&")
+						fieldNames = append(fieldNames, field)
+						isSet[field] = isAddressed
+					}
+					mirrorStandsIn := emitExtraStruct(name, strct, fieldNames)
 
 					mappedFieldTypes := make(map[string]*types.Var, strct.NumFields())
 					for field := range strct.Fields() {
 						mappedFieldTypes[field.Name()] = field
 					}
 
-					for _, field := range extraShim.ExtraFields[name] {
+					for _, field := range fieldNames {
 						declaredNames.declare(readerName(name, field), "the reader of "+name+"."+field)
 						writeComment(&shimBuilder, readerReason(name, field, mirrorStructName, mirrorStandsIn))
 						shimBuilder.WriteString("func ")
@@ -515,9 +523,15 @@ func main() {
 						if !ok {
 							log.Fatalf("expected struct %q to contain field %q", name, field)
 						}
+						// A struct is read by its address, since a copy of one can copy a lock it holds.
+						byAddress := ""
+						if _, isStruct := fieldVariable.Type().Underlying().(*types.Struct); isStruct || isSet[field] {
+							shimBuilder.WriteByte('*')
+							byAddress = "&"
+						}
 						shimBuilder.WriteString(types.TypeString(fieldVariable.Type(), qualifierOnlyPackageName))
 						shimBuilder.WriteString(" {\n")
-						shimBuilder.WriteString("  return ((*")
+						shimBuilder.WriteString("  return " + byAddress + "((*")
 						shimBuilder.WriteString(mirrorStructName)
 						shimBuilder.WriteString(")(unsafe.Pointer(receiver))).")
 						shimBuilder.WriteString(field)

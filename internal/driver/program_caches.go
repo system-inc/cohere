@@ -76,14 +76,14 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 }
 
 // recordsFindings is whether this program's findings, and the parts rules kept beside them, are written for the next
-// run.
+// run. None of a run in which the checker gave up on a type are (program.FindingsReuse.IsRefused).
 func (caches *programCaches) recordsFindings() bool {
-	return caches.findings != nil && !caches.findingsReadOnly
+	return caches.findings != nil && !caches.findingsReadOnly && !caches.findings.IsRefused()
 }
 
 // hasUnsaved is whether write would write anything: types that moved, a shape computed, or findings to record, which a
 // runtime's slot holds on a recorded run and which move with every walk, as the session's always written findings do. A
-// run with nothing to save has no lock to wait for, and neither has one that only read its findings.
+// run with nothing to save has no lock to wait for, and neither has one that only read its findings or that keeps none.
 func (caches *programCaches) hasUnsaved() bool {
 	return caches.types != nil && !caches.types.Unchanged() || caches.computedShapes > 0 || caches.recordsFindings()
 }

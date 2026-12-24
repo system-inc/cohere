@@ -181,6 +181,8 @@ type runtimeLint struct {
 	options       *core.CompilerOptions
 	elapsed       time.Duration
 	unreadImports []program.UnresolvedDynamicImport
+	// typesRanOut is the files whose types its program's checkers gave up on (program.Graph.GaveUpIn).
+	typesRanOut []string
 }
 
 // lintRuntime walks the files runtime loads at run time in runtimeGraph, its program, with lint's rules, configured as
@@ -255,6 +257,7 @@ func lintRuntime(
 			return runtimeLint{}, fmt.Errorf("running rules under the %s runtime: %w", runtime.label(), walkError)
 		}
 		walked.result = result
+		walked.typesRanOut = runtimeGraph.GaveUpIn(callerContext)
 	}
 	walked.elapsed = time.Since(walkStart)
 	return walked, nil
@@ -360,8 +363,14 @@ func mergeLint(base program.Result, baseShare *runtimeLint, lints []runtimeLint)
 	if baseShare != nil {
 		merged.result.Coverage.FilesCrashed = append(merged.result.Coverage.FilesCrashed,
 			baseShare.result.Coverage.FilesCrashed...)
-		merged.result.Coverage.RulesCrashed = append(merged.result.Coverage.RulesCrashed,
-			baseShare.result.Coverage.RulesCrashed...)
+		// Two walks of one program, so the second names again each rule the first ended when its types ran out.
+		for _, crash := range baseShare.result.Coverage.RulesCrashed {
+			if !slices.ContainsFunc(base.Coverage.RulesCrashed, func(named program.RuleCrash) bool {
+				return named.RuleName == crash.RuleName && named.FileName == crash.FileName
+			}) {
+				merged.result.Coverage.RulesCrashed = append(merged.result.Coverage.RulesCrashed, crash)
+			}
+		}
 		merged.result.DerivedRules = merged.result.DerivedRules.Plus(baseShare.result.DerivedRules)
 	}
 	// Copies, filled below, so the base walk's own maps are never written. Adamic stays nil when no walk measured

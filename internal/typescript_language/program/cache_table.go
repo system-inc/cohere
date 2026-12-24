@@ -117,6 +117,8 @@ type FormatEntry struct {
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
 //
+// 24: a types entry says whether a checker worked out the types of its file, one the compiler skips (#yt7tswg).
+//
 // 23: the table holds what rules keep of each file, and a findings entry the digest of what each of them was answered
 // (#bhn8acw).
 //
@@ -166,7 +168,7 @@ type FormatEntry struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 23
+const cacheTableVersion = 24
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"
