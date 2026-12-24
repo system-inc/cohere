@@ -59,6 +59,13 @@ is an error at its line, `settings/restated-rule`. `cohere --fix` takes it out w
 how a file is judged, and the file without them loads in the release before too. A row with no departure is your own
 word and stays as it is, whatever the set comes to say. A departure for a rule the file doesn't set is still refused.
 
+A project whose settings name a rule cohere has retired still loads (#6j3ybeq). cohere refused the whole settings file,
+as it does for a mistyped name, so an update that took a rule out stopped every check of a project that had named it. It
+now loads without the rule, and each line that names one is an error, `settings/retired-rule`, which says why the rule
+went. `cohere --fix` takes the line out, with its reason, its departure and any override that said nothing else. A rule
+that goes by another name now is named with the new one and left for you to write. A name cohere never had is still
+refused. This covers every TypeScript rule retired since 0.2.1000.
+
 A rule that crashes while fixes are applied no longer ends the run (#wpgcwea). After a pass of fixes cohere asks the
 rules about the text they leave, and a rule that crashed on that text ended the process with exit 2 and a stack trace,
 so nothing was fixed, formatted or reported. The run now names the rule and the file, as it does for a rule that crashes

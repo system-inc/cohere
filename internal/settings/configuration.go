@@ -89,6 +89,10 @@ type Configuration struct {
 	// nothing about what a file is judged by, and the run reports each.
 	Restated []RestatedRule
 
+	// Retired are the rules cohere no longer has that a project's own files still name, by file and name. Nothing in
+	// this configuration holds them, and the run reports each.
+	Retired []RetiredRule
+
 	// OffReasons are why each rule the chain turns off at top level is off, keyed by rule name: the
 	// sentence a file gave under `reasons`, or its departure's reason when the off departs from an
 	// inherited ruling. Coverage prints each beside the rule. An off with no entry here is an allowance.
