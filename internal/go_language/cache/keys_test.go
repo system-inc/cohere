@@ -563,7 +563,37 @@ func TestTheImportMapChangesItsPackageAndItsImporters(test *testing.T) {
 		byId[middleId].Imports["example.com/chain/alias"] = byId[bottomId]
 	})
 	expectChanged(test, "an import path added", keys, aliased, middleId, topId, topExternalId)
+}
 
+// A package whose import of a path another build resolves to another test variant has another portable digest there,
+// though its files and the paths it imports are the same: a build that took it for the host's would hand it findings
+// made against the other variant (check's untouchedOf).
+func TestAnImportOfAnotherVariantChangesThePortableDigest(test *testing.T) {
+	test.Parallel()
+
+	loaded, _ := loadedFixture(test)
+	portableOf := func(change func(map[string]*packages.Package)) map[string]Key {
+		roots, byId := cloneGraph(loaded.Packages)
+		change(byId)
+		keyed, keysError := Keys(roots, fixtureContext, nil, FileDigests{}, nil, nil)
+		if keysError != nil {
+			test.Fatal(keysError)
+		}
+		return keysById(keyed.Portable)
+	}
+	const variantId = bottomId + " [" + bottomId + ".test]"
+	resolved := portableOf(func(byId map[string]*packages.Package) {
+		variant := *byId[bottomId]
+		variant.ID = variantId
+		byId[middleId].Imports[variant.PkgPath] = &variant
+	})
+	before := portableOf(unchanged)
+	if before[middleId] == resolved[middleId] {
+		test.Errorf("%s's portable digest is the same importing %s as importing %s", middleId, bottomId, variantId)
+	}
+	if before[topId] != resolved[topId] {
+		test.Errorf("%s's portable digest moved with an import of %s's, which its own never holds", topId, middleId)
+	}
 }
 
 // Each part of a package's module changes the key of its package and its importers.

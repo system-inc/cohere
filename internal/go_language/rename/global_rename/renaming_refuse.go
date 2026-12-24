@@ -25,7 +25,6 @@ func (renaming *renaming) refuseUpfront() {
 	literals := renaming.scanStringLiterals()
 	bodyless := renaming.bodylessParameters()
 	unkeyed := renaming.scanUnkeyedReferences()
-	renaming.encoded = renaming.analyzeEncoding()
 	renaming.sourceReadingTests = renaming.scanSourceReadingTests()
 
 	for _, key := range renaming.sortedCandidateKeys() {
@@ -158,7 +157,6 @@ func (renaming *renaming) refuseUpfront() {
 		}
 	}
 	renaming.refuseForeignInterfaces()
-	renaming.refuseEncoded()
 	renaming.refuseUnproven()
 }
 
@@ -412,17 +410,11 @@ type literalSite struct {
 }
 
 // nameReadingSites is the literal sites that could name candidate. A string reaches a Go identifier only through
-// something that reads Go names while the program runs, or through a test that reads Go source. Reflect reads a
-// field's, a method's and a type's name (StructField.Name, MethodByName, Type.Name), a template selects a field or
-// a method by name, an encoder without a tag reads a field's, and gob and xml a type's. The encoding guard follows
-// every value handed to one of those and refuses the field or type it reaches (refuseEncoded), whichever package
-// spells the string. What the literal guard adds is a second net for what that analysis cannot follow, cast where
-// a reader is:
+// something that reads Go names while the program runs, or through a test that reads Go source. A value handed to such
+// a reader goes through an interface, so refuseUnproven keeps the names it holds, whichever package spells the string.
+// What the literal guard adds is a second net, cast where a reader is:
 //   - in a package variant that reads Go names through reflect (readsNamesThroughReflect) or runs a template and
-//     sees the declaration's package, for a field, a method or a type, the names those read: a value of a type
-//     reaches a package that cannot name it only as an argument the encoding analysis follows;
-//   - anywhere, for a method whose receiver the encoding analysis finds reaching reflect or a template, since the
-//     encoding guard judges no method;
+//     sees the declaration's package, for a field, a method or a type, the names those read;
 //   - anywhere, for a dotted literal that also spells the declaration's package name ("program.Graph",
 //     "program.(*Graph).Run"), the shape fmt's %T, reflect's Type.String and a runtime function name print;
 //   - in a test file that reads Go source (scanSourceReadingTests), for any declaration.
@@ -436,12 +428,7 @@ func (renaming *renaming) nameReadingSites(candidate *candidate, sites []literal
 	}
 	readByReflection := false
 	switch candidate.Kind {
-	case KindField, KindEmbeddedField, KindType:
-		readByReflection = true
-	case KindMethod:
-		if renaming.receiverReachesNameReader(candidate) {
-			return sites
-		}
+	case KindField, KindEmbeddedField, KindType, KindMethod:
 		readByReflection = true
 	}
 	packageName := strings.TrimSuffix(candidate.object.Pkg().Name(), "_test")
@@ -457,21 +444,6 @@ func (renaming *renaming) nameReadingSites(candidate *candidate, sites []literal
 		kept = append(kept, site)
 	}
 	return kept
-}
-
-// receiverReachesNameReader reports whether a value of a method's receiver type reaches reflect, in a package
-// reading names through it, or a template: either may call the method by name.
-func (renaming *renaming) receiverReachesNameReader(candidate *candidate) bool {
-	function, isFunction := candidate.object.(*types.Func)
-	if !isFunction || function.Signature().Recv() == nil {
-		return false
-	}
-	receiverType, _ := dereference(function.Signature().Recv().Type())
-	named, isNamed := types.Unalias(receiverType).(*types.Named)
-	if !isNamed {
-		return false
-	}
-	return renaming.encoded.types[renaming.keyer.key(named.Origin().Obj())]&(encoderReflect|encoderTemplate) != 0
 }
 
 // spellsQualified reports whether a dotted literal spells the site's name together with the package name before
@@ -495,7 +467,7 @@ func spellsQualified(site literalSite, packageName string) bool {
 // template, and is or imports, directly or not, the package at path.
 func (renaming *renaming) readsNames(filename string, path string) bool {
 	for _, variant := range renaming.variantsOfFile[filename] {
-		if !renaming.encoded.readsNamesThroughReflect(variant) && !renaming.runsTemplates(variant) {
+		if !renaming.readsNamesThroughReflect(variant) && !renaming.runsTemplates(variant) {
 			continue
 		}
 		if renaming.importedPaths[variant] == nil {
@@ -509,25 +481,6 @@ func (renaming *renaming) readsNames(filename string, path string) bool {
 		}
 	}
 	return false
-}
-
-// runsTemplates reports whether a package variant uses text/template or html/template, which select a field or
-// call a method by the name a template's text spells.
-func (renaming *renaming) runsTemplates(goPackage *packages.Package) bool {
-	if runs, known := renaming.templateRunners[goPackage]; known {
-		return runs
-	}
-	runs := false
-	for _, object := range goPackage.TypesInfo.Uses {
-		if object != nil &&
-			object.Pkg() != nil &&
-			(object.Pkg().Path() == "text/template" || object.Pkg().Path() == "html/template") {
-			runs = true
-			break
-		}
-	}
-	renaming.templateRunners[goPackage] = runs
-	return runs
 }
 
 // sourceParsers are the functions that read Go source from disk by themselves, by package path and name.

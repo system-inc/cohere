@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 	"weak"
 
 	"golang.org/x/tools/go/analysis"
@@ -45,9 +46,12 @@ func heavyAnalyzer(name string) *analysis.Analyzer {
 	}
 }
 
-// collected reports whether the heavy Result of the analyzer named name is let go.
-func collected(name string) bool {
-	return collected_memory.IsLetGo(func() bool {
+// heldWithin is how long a Result a test wants held is collected for before it is read as held.
+const heldWithin = 100 * time.Millisecond
+
+// collected reports whether the heavy Result of the analyzer named name is let go within limit.
+func collected(name string, limit time.Duration) bool {
+	return collected_memory.IsLetGoWithin(limit, func() bool {
 		heavyResults.mutex.Lock()
 		defer heavyResults.mutex.Unlock()
 		return heavyResults.pointers[name].Value() == nil
@@ -81,7 +85,7 @@ var observerAnalyzer = &analysis.Analyzer{
 	Requires:   []*analysis.Analyzer{readerAnalyzer},
 	ResultType: reflect.TypeFor[bool](),
 	Run: func(pass *analysis.Pass) (any, error) {
-		return collected("requiredHeavy"), nil
+		return collected("requiredHeavy", time.Minute), nil
 	},
 }
 
@@ -121,7 +125,7 @@ func TestAResultIsReleasedWhenItsLastReaderFinishesAndARootsIsKept(test *testing
 			test.Errorf("want requiredHeavy's result collected once reader finished, got %v", root.Result)
 		}
 	}
-	if collected("rootHeavy") {
+	if collected("rootHeavy", heldWithin) {
 		test.Errorf("want the root's result still held while the graph is, and it was collected")
 	}
 	runtime.KeepAlive(graph)

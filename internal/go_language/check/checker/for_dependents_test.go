@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -102,7 +103,11 @@ func TestAnEdgeForDependentsIsKeptOnlyWhereADependentRequiresItToo(test *testing
 			Requires:   []*analysis.Analyzer{served},
 			ResultType: reflect.TypeFor[bool](),
 			Run: func(pass *analysis.Pass) (any, error) {
-				return collected("for_dependents_walked"), nil
+				if !set {
+					// Other readers are in the graph then, so the result can be held, and is not waited for.
+					return collected("for_dependents_walked", heldWithin), nil
+				}
+				return collected("for_dependents_walked", time.Minute), nil
 			},
 		}
 		options := &Options{}

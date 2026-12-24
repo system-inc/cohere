@@ -242,12 +242,6 @@ type Options struct {
 	// analyzedGraphs, nil outside tests, is handed every graph the run analyzed once the last has finished, so a test
 	// can read which actions the run made.
 	analyzedGraphs func(graphs []*checker.Graph)
-
-	// KeptDependence and DependenceJoining, nil outside tests, are told of each package the host kept, with what its
-	// set is computed from, as the host's pass asks its dependence set (HostRun.computeDependence), and of a reader
-	// starting to wait for that pass (HostRun.DependenceComputed), so a test can hold a set and see who waits for it.
-	KeptDependence    func(owner *packages.Package, restoring Restoring)
-	DependenceJoining func()
 }
 
 // ErrorAbandoned is Run's error when Options.Abandon closed before every rule had run, so the result would be partial.
@@ -871,11 +865,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		result.FromHost = session.hostCounts()
 		if options.KeepForBuilds && options.Reads != nil {
 			result.Host = session.keepForBuilds(graphs, analyzed, options.Reads, options.Withheld, files,
-				gatheredFindingsOf(analyzers, analyzed, gathering, rootsOf, found), walks,
-				options.KeptDependence)
-			if result.Host != nil {
-				result.Host.joining = options.DependenceJoining
-			}
+				gatheredFindingsOf(analyzers, analyzed, gathering, rootsOf, found))
 		}
 	}
 	if options.ExportFacts {

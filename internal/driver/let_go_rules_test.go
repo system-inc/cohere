@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"weak"
 
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -41,18 +42,19 @@ func walkedMixedTree(test *testing.T, directory string, rules []rule.Entry) (*pr
 	return graph, result
 }
 
-// heldAfterLettingGo walks the mixed tree with rules, lets go, and says what a collection then leaves in memory of the
-// program and its checkers. The graph and what the walk found are kept throughout, as a run keeps them.
-func heldAfterLettingGo(test *testing.T, directory string, rules []rule.Entry) []string {
+// heldAfterLettingGo walks the mixed tree with rules, lets go, and says what is then still in memory of the program and
+// its checkers once each was collected for within limit. The graph and what the walk found are kept throughout, as a
+// run keeps them.
+func heldAfterLettingGo(test *testing.T, directory string, rules []rule.Entry, limit time.Duration) []string {
 	test.Helper()
 	graph, result := walkedMixedTree(test, directory, rules)
 	walked, checkers := weakProgram(graph)
 	graph.LetGo()
 	held := []string{}
-	if !collected_memory.IsLetGo(func() bool { return walked.Value() == nil }) {
+	if !collected_memory.IsLetGoWithin(limit, func() bool { return walked.Value() == nil }) {
 		held = append(held, "the program")
 	}
-	if !collected_memory.IsLetGo(func() bool {
+	if !collected_memory.IsLetGoWithin(limit, func() bool {
 		return !slices.ContainsFunc(checkers, func(each weak.Pointer[checker.Checker]) bool {
 			return each.Value() != nil
 		})
@@ -78,10 +80,12 @@ func weakProgram(graph *program.Graph) (weak.Pointer[compiler.Program], []weak.P
 }
 
 // rulesHolding is the names of the rules that keep the program or a checker once it is let go, found by halving rules
-// until each half that holds is one rule. Two halves that hold nothing apart are named together.
-func rulesHolding(test *testing.T, directory string, rules []rule.Entry) []string {
+// until each half that holds is one rule. Two halves that hold nothing apart are named together. The rules together
+// have limit to let go. Each half has five seconds, since a rule that holds is waited for at every halving, and at a
+// minute each the search would outlast go's limit for a test and name nothing.
+func rulesHolding(test *testing.T, directory string, rules []rule.Entry, limit time.Duration) []string {
 	test.Helper()
-	held := heldAfterLettingGo(test, directory, rules)
+	held := heldAfterLettingGo(test, directory, rules, limit)
 	if len(held) == 0 {
 		return nil
 	}
@@ -90,8 +94,8 @@ func rulesHolding(test *testing.T, directory string, rules []rule.Entry) []strin
 	}
 	half := len(rules) / 2
 	holding := slices.Concat(
-		rulesHolding(test, directory, rules[:half]),
-		rulesHolding(test, directory, rules[half:]),
+		rulesHolding(test, directory, rules[:half], 5*time.Second),
+		rulesHolding(test, directory, rules[half:], 5*time.Second),
 	)
 	if len(holding) == 0 {
 		return []string{"some of the " + rules[0].Name + " to " + rules[len(rules)-1].Name + " rules, only together"}
@@ -117,7 +121,7 @@ func TestNoRuleKeepsAProgramTheRunLetGo(test *testing.T) {
 			"grow the mixed tree until a rule asks it, and add a new memo to the list", names, want)
 	}
 
-	for _, holding := range rulesHolding(test, directory, rules) {
+	for _, holding := range rulesHolding(test, directory, rules, time.Minute) {
 		test.Errorf("after the run let go, %s", holding)
 	}
 }

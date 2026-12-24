@@ -235,7 +235,7 @@ func RewrittenFilesOver(
 	result *Result, current map[string][]byte,
 ) (files map[string][]byte, fromDisk map[string][]byte, rewriteError error) {
 	all := append(
-		append(append(append([]local_rename.Edit(nil), result.Edits...), result.TagEdits...), result.CommentEdits...),
+		append(append([]local_rename.Edit(nil), result.Edits...), result.CommentEdits...),
 		result.TwinEdits...,
 	)
 	edits, disagreements := local_rename.Deduplicate(all)

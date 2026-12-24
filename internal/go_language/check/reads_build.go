@@ -83,22 +83,10 @@ type ReadsBuild struct {
 	// embeddedReads are what a type that embeds others reads of each, an embeddedRead by *types.TypeName.
 	embeddedReads sync.Map
 
-	// useReaches are what each use but a whole one adds to a dependence set, a useReach by useKey, worked out once for
-	// every package that makes the use (dependenceReach.use).
-	useReaches sync.Map
-
-	// dependences are each package's dependence set, a DependenceSet by the package's *build_reads.Reads, asked of
-	// the host's memo alone, which every build shares (Dependence), and reaches the packages each type name's closure
-	// reaches, which the sets are gathered from (typeReach).
-	dependences sync.Map
-	reaches     typeReach
-
-	// walking, indexing and computing, nil outside tests, are told of each root as its closure is walked, of each
-	// package as it is indexed, and of each package whose dependence set is computed (dependenceOf), so a test can
-	// count them.
-	walking   func(*types.Package)
-	indexing  func(*types.Package)
-	computing func(Restoring)
+	// walking and indexing, nil outside tests, are told of each root as its closure is walked, and of each package as
+	// it is indexed, so a test can count them.
+	walking  func(*types.Package)
+	indexing func(*types.Package)
 }
 
 // packageMethods are the type names of owner with a method of one name, as indexPackage indexes them: ruleTypeNames
@@ -431,6 +419,15 @@ func aliasesOfNode(node *typeNode) []*types.TypeName {
 	return aliasesAmong(withObserved(slices.Clone(node.edges), node.observedTypes))
 }
 
+// withObserved is pending with the type names every one of observed names, each read whole.
+func withObserved(pending []*types.TypeName, observed []types.Type) []*types.TypeName {
+	grown := pending
+	for _, observedType := range observed {
+		grown = append(grown, closureWalkStep([]types.Type{observedType}, nil, false).typeNames...)
+	}
+	return grown
+}
+
 // aliasLines are the lines of the aliases a line that writes each of written names (aliasesWritten), each saying what
 // the alias stands for.
 func aliasLines(written []types.Type) []string {
@@ -725,11 +722,6 @@ type Restoring struct {
 	// Imports are the paths of the packages it imports, the roots of its import closure in the other build, the same
 	// as the host's while its own inputs are.
 	Imports []string
-
-	// Name is the package's name, which a PackageName lookup of an importer reads, the same in every build its own
-	// inputs are the host's, and which tells the walk whether a package that changed in a build changed its closure's
-	// names (untouchedOf).
-	Name string
 
 	// Reads are its reads on the host's run, for a package the host checked this run. A package with none is declined
 	// (noReads).

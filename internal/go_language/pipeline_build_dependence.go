@@ -104,36 +104,6 @@ func holdsLineDirectiveOnce(scanned *sync.Map, file string, read func(file strin
 	return holds
 }
 
-// standardLibraryDependence is the standard library's own graph (#ss4t5g6): the host restores the standard library
-// from the system cache's table, with no syntax, so its graph holds none of it, and each build's standard library is
-// judged on a graph of its own, loaded from source beside the host's lint, whose judgment answers for the objects the
-// host's units read of it (build_dependence.Counterparts). done is closed once the side load and the graph have ended;
-// graph is then nil when the load failed, which problem says, files are each side-loaded package's files as written, by
-// package ID, which each build's are compared with, and fileSet is the side load's, where its objects' positions are,
-// by which the facts census keys the host's facts of a restored package (indexHostFacts). Its packages are counted
-// among the dependencies.
-//
-// fromRecords counts the packages its graph took from the records the findings store keeps of them (#6a3kjvz), which
-// the side load skipped, and sideLoaded those it loaded, by ID in loaded, whose records the host's session writes once
-// it has ended (awaitStandardLibrary), writeFailed counting the writes that failed and firstWriteFailure the first's
-// reason.
-type standardLibraryDependence struct {
-	done         chan struct{}
-	graph        *build_dependence.Graph
-	files        map[string][]string
-	fileSet      *token.FileSet
-	packages     int
-	problem      error
-	loadElapsed  time.Duration
-	graphElapsed time.Duration
-	fromRecords  int
-	sideLoaded   int
-	loaded       map[string]bool
-
-	writeFailed       int
-	firstWriteFailure error
-}
-
 // buildDependenceGraph builds the host's graph from loaded, every package it checked from source, on the run's pool,
 // while their syntax and type information are whole: the rules let go of each package's as they finish with it, so
 // this runs between the load's end and the first rules' start, the rename's pass's or the lint phase's, which a run
@@ -146,9 +116,10 @@ type standardLibraryDependence struct {
 // checks with none from its syntax, its record then written beside its entry
 // (check.CacheSession.DependenceRecordsFrom). A package the host restored from export data with no record has no type
 // information and is absent from the graph; the standard library's among them are loaded from source onto a graph of
-// their own, beside the host's lint (standardLibraryGraph), once a run, since a rename never changes them. A record
-// that does not decode is the session's to say, and its package checked from source, so it has none here
-// (CacheSession.readDependenceRecords).
+// their own, beside the host's lint (standardLibraryGraph). A rename never changes the standard library, so the graph
+// made for the load before it serves the load after it too, unless it lacks a package this load restored
+// (standardLibraryDependence.holds). A record that does not decode is the session's to say, and its package checked
+// from source, so it has none here (CacheSession.readDependenceRecords).
 func (pipeline *pipeline) buildDependenceGraph(loaded *load.Loaded, loadError error) {
 	if !pipeline.request.judgesDependence() ||
 		!pipeline.keepsForBuilds() ||
@@ -225,7 +196,8 @@ func (pipeline *pipeline) buildDependenceGraph(loaded *load.Loaded, loadError er
 	}
 	host.elapsed = time.Since(started)
 	switch {
-	case pipeline.dependence != nil && pipeline.dependence.standardLibrary != nil:
+	case pipeline.dependence != nil &&
+		pipeline.dependence.standardLibrary.holds(restoredStandardLibrary, recordedStandardLibrary):
 		host.standardLibrary = pipeline.dependence.standardLibrary
 	case len(restoredStandardLibrary) > 0 || len(recordedStandardLibrary) > 0:
 		host.standardLibrary = pipeline.standardLibraryGraph(restoredStandardLibrary, recordedStandardLibrary,

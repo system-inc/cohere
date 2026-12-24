@@ -59,9 +59,9 @@ type Restored struct {
 	// the run's own, never the restored ones.
 	Declined func()
 	// Untouched, set with no Holds, is a package an extra build's walk restores from the host's run unjudged, since
-	// nothing it read changed in the build (#qbvtkfm): the load leaves it out of the packages to analyze, so no rule
-	// runs on it and the build has no say on its files, and reads its types, as any restored package's, only when a
-	// package the load checks or decides late imports it.
+	// nothing it imports, at any depth, changed in the build (#qbvtkfm): the load leaves it out of the packages to
+	// analyze, so no rule runs on it and the build has no say on its files, and reads its types, as any restored
+	// package's, only when a package the load checks or decides late imports it.
 	Untouched bool
 }
 

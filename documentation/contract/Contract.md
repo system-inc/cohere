@@ -1384,8 +1384,8 @@ compared by what an importer can observe of it, never by bytes. Its findings and
 merge is the one checking it would give. Each count below is written only when it is not 0: the host's
 `"entriesKept":349` counts the packages it kept an entry of for the other builds, and an extra build's
 `"untouched":280` the packages the host kept that its walk left untouched, restored unjudged and never analyzed,
-since nothing they read changed in the build, their findings the host's and their files the host's checked files,
-never a gap, `"takenFromHost":210` those of them that are packages of ours, which `analyzedPackages` counts too,
+since nothing they import, at any depth, changed in the build, their findings the host's and their files the host's
+checked files, never a gap, `"takenFromHost":210` those of them that are packages of ours, which `analyzedPackages` counts too,
 `"visited":21` those its walk visited, each judged,
 `"restoredFromHost":301` the packages it restored, `"declinedAtLoad":12` those its load checked after all, since
 what they read of types did not hold, and `"declinedAtCheck":3` those its check declined, since a fact or answer they

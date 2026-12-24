@@ -259,12 +259,12 @@ func reasonWord(reason string) string {
 
 // restoreFromHost makes a hit of each package among reachable the session holds nothing of, with no list error and no
 // reload pending, whose own inputs, by the portable digest, are those of the package of the same ID the host's run
-// kept, decoded from the host's entry. Of those, the walk (untouchedOf) leaves untouched each whose dependence set
-// misses what changed: a hit with no late decision and no say, handed the host's findings. Each other is visited, and
-// one whose reads can hold is decided late by the load (load.Restored.Holds) and dropped from the hits when it
-// declines. keyed is the build's keys, its store's or the portable digests' Restore keyed (hostPortableKeys), and nil
-// when those failed, which keys reachable here again and says why. sizes are the load's: a build measured by other
-// sizes than the host's restores nothing from it (hostSizesDiffer).
+// kept, decoded from the host's entry. Of those, the walk (untouchedOf) leaves untouched each whose import closure
+// holds nothing that changed: a hit with no late decision and no say, handed the host's findings. Each other is
+// visited, and one whose reads can hold is decided late by the load (load.Restored.Holds) and dropped from the hits
+// when it declines. keyed is the build's keys, its store's or the portable digests' Restore keyed (hostPortableKeys),
+// and nil when those failed, which keys reachable here again and says why. sizes are the load's: a build measured by
+// other sizes than the host's restores nothing from it (hostSizesDiffer).
 func (session *CacheSession) restoreFromHost(
 	loader string,
 	sizes types.Sizes,
@@ -317,61 +317,50 @@ func (session *CacheSession) restoreFromHost(
 		}
 		portable = ownKeys.Portable
 	}
-	// changes are D, by path, and those of it whose own files, or imports or name, may differ from the host's
-	// (walkChanges), listed every path of the listing, and ownHits the packages outside D the build's own findings
-	// cache holds, which the walk takes by their whole import closure.
-	changes := walkChanges{changed: map[string]bool{}, rewritten: map[string]bool{}, reshaped: map[string]bool{}}
-	listed := make(map[string]bool, len(reachable))
-	var ownHits []*packages.Package
+	// changed is D, what the walk takes as changed (untouchedOf).
+	changed := map[*packages.Package]bool{}
 	var reading []*packages.Package
 	var readingKept []*hostEntry
 	for _, candidate := range reachable {
-		listed[candidate.PkgPath] = true
 		_, hit := session.hits[candidate]
 		kept := state.host.entries[candidate.ID]
 		switch {
+		// A package go list reports an error in is never restored, whatever the host kept of it: the load says the
+		// error.
 		case len(candidate.Errors) > 0:
-			changes.changed[candidate.PkgPath], changes.rewritten[candidate.PkgPath] = true, true
-			changes.reshaped[candidate.PkgPath] = true
+			changed[candidate] = true
 			continue
-		// A package with a reload pending, or that an earlier load's check declined, has the host's own inputs, so its
-		// files, imports and name.
+		// A package with a reload pending, or that an earlier load's check declined, is checked from source.
 		case session.reloading(candidate) || state.excluded[candidate.ID]:
-			changes.changed[candidate.PkgPath] = true
+			changed[candidate] = true
 			continue
-		// A standard-library package the build holds in its own system store, which the host restored from its own
-		// and so kept no entry of, is no change when its own inputs are the host's, by the portable digest: it joins
-		// the walk as any package the build's own store holds does (ownHits), taken by its whole import closure, so
-		// it is visited, and what reads it with it, the moment anything below it is in D. One whose inputs differ is
-		// in D, as a package the host kept with other inputs is below.
+		// A standard-library package the build holds in its own system store, which the host restored from its own and
+		// so kept no entry of, is no change when its own inputs are the host's, by the portable digest. One whose
+		// inputs differ is in D, as a package the host kept with other inputs is below.
 		case kept == nil && hit && session.KeptBySystemCache(candidate) &&
 			state.host.portables[candidate.ID] == portable[candidate] && portable[candidate] != (cache.Key{}):
-			ownHits = append(ownHits, candidate)
 			continue
 		case kept == nil:
-			changes.changed[candidate.PkgPath], changes.rewritten[candidate.PkgPath] = true, true
-			changes.reshaped[candidate.PkgPath] = true
+			changed[candidate] = true
 			if !hit {
 				state.loadDeclines[declineKeys["noEntry"]]++
 			}
 			continue
 		case kept.portable != portable[candidate]:
-			changes.changed[candidate.PkgPath], changes.rewritten[candidate.PkgPath] = true, true
-			changes.reshaped[candidate.PkgPath] = kept.restoring.Name != candidate.Name ||
-				!slices.Equal(kept.restoring.Imports, importPaths(candidate))
+			changed[candidate] = true
 			if !hit {
 				state.loadDeclines[declineKeys["inputs"]]++
 			}
 			continue
+		// A package the build's own findings cache holds is restored by its own key, whatever the walk says of it.
 		case hit:
-			ownHits = append(ownHits, candidate)
 			continue
 		// asmdecl and framepointer judge assembly by the build's platform, which no read records, so what they found on
 		// the host's says nothing of another. A package no rule runs on, as the standard library's, has nothing of
 		// theirs to restore.
 		case session.given[candidate] && kept.restoring.Assembly &&
 			state.host.platform != session.caching.Platform:
-			changes.changed[candidate.PkgPath] = true
+			changed[candidate] = true
 			state.loadDeclines[declineKeys["assembly"]]++
 			continue
 		}
@@ -380,9 +369,9 @@ func (session *CacheSession) restoreFromHost(
 	}
 	// The entries are read, and decoded, on every core at once, as readHits reads the store's, and made hits in
 	// reachable's order after. Their export data is written only when the load reads it, in the package's own turn
-	// (lazyExportData). Each is decoded before the walk, which reads the answers it holds: once a run, shared by every
-	// build whose analyzers decode alike (hostEntry.decoded), each build given a package and types of its own, the
-	// only part of it a build writes; a build whose analyzers differ decodes the entry itself.
+	// (lazyExportData). Each is decoded before the walk, which takes one that doesn't decode as changed: once a run,
+	// shared by every build whose analyzers decode alike (hostEntry.decoded), each build given a package and types of
+	// its own, the only part of it a build writes; a build whose analyzers differ decodes the entry itself.
 	read := make([]*restoredPackage, len(reading))
 	readErrors := make([]error, len(reading))
 	sharesDecode := decodesAlike(session.known, state.host.known)
@@ -402,24 +391,20 @@ func (session *CacheSession) restoreFromHost(
 		}
 		readErrors[index] = readError
 	})
-	candidates := make([]walkCandidate, 0, len(reading)+len(ownHits))
-	for _, ownHit := range ownHits {
-		candidates = append(candidates, walkCandidate{candidate: ownHit, dependence: DependenceSet{WholeClosure: true}})
-	}
+	candidates := make([]*packages.Package, 0, len(reading))
 	for index, candidate := range reading {
 		if readErrors[index] != nil {
 			session.problem(fmt.Sprintf("restoring %s from the host: %v", candidate.ID, readErrors[index]))
 			state.loadDeclines[declineKeys["noEntry"]]++
-			changes.changed[candidate.PkgPath] = true
+			// Its own inputs are the host's, so this only costs its importers a visit.
+			changed[candidate] = true
 			continue
 		}
-		candidates = append(candidates, walkCandidate{candidate: candidate, dependence: unitedDependence(
-			state.host.renderings.Dependence(readingKept[index].restoring),
-			answersDependence(read[index], session.byIdentifier))})
+		candidates = append(candidates, candidate)
 	}
 	untouched := map[*packages.Package]bool{}
 	if !state.visitsEvery {
-		untouched = untouchedOf(candidates, changes, listed)
+		untouched = untouchedOf(candidates, changed)
 	}
 	for index, candidate := range reading {
 		if readErrors[index] != nil {
@@ -761,14 +746,14 @@ func (session *CacheSession) fromHost(restoring *packages.Package) *hostRestore 
 //
 // The packages above a decline are not excluded (#axbw09w). This load judged them against the declined package's
 // restored types and analyzed them over its restored facts and answers, but the reload judges and analyzes everything
-// again, so nothing of this load's judgment survives into it. In the reload, one whose dependence set meets the
-// declined package is visited, and decided late again by TypesHold, FactsHold and readsHold against the declined
-// package as the reload checks it from source, and restored only if every read holds there; the rest stay untouched.
-// So a package re-judged above the decline holds only against the declined package's rendering from source, its facts
-// and its answers as the reload computes them, by the walk's induction (untouchedOf): every package its set reaches is
-// either untouched, rendering as on the host, or judged in the reload, or checked from source there, and it is held
-// only where each read of it reads alike against that. A second load's worth of declines turns the restore from the
-// host off, so the build loads again at most twice for it.
+// again, so nothing of this load's judgment survives into it. In the reload, each is visited, since its import closure
+// holds the declined package, and decided late again by TypesHold, FactsHold and readsHold against the declined package
+// as the reload checks it from source, and restored only if every read holds there; the rest stay untouched. So a
+// package re-judged above the decline holds only against the declined package's rendering from source, its facts and
+// its answers as the reload computes them, by the walk's induction (untouchedOf): every package it imports is either
+// untouched, rendering as on the host, or judged in the reload, or checked from source there, and it is held only where
+// each read of it reads alike against that. A second load's worth of declines turns the restore from the host off, so
+// the build loads again at most twice for it.
 func (session *CacheSession) decideHostRestores(graphs []*checker.Graph) []string {
 	state := session.host
 	if state == nil || len(state.restoring) == 0 {
@@ -908,12 +893,12 @@ func (session *CacheSession) unsettledBelow() map[*packages.Package]bool {
 // again: the second key, or a check from source, decides it then, as for any entry the build wrote itself.
 //
 // A package the walk left untouched (untouchedOf) is written through too, and its entry is sound otherwise: no verdict
-// judged its reads, so it persists the walk's induction instead, that every package its dependence set reaches was
-// outside what changed and so renders, declares and answers as on the host. Under the build's key that stands for
-// every later run that hits it for the same reason a judged entry does: the key covers the package's own inputs and
-// every dependency's key, so a later run in which anything the induction rested on moved has another key, and decides
-// the package again. A build that wrote it nowhere would check it from source on its next run, once the host, hitting
-// its own store, keeps nothing to restore it from.
+// judged its reads, so it persists the walk's induction instead, that every package its import closure holds was
+// outside what changed and so renders, declares and answers as on the host. Under the build's key that stands for every
+// later run that hits it for the same reason a judged entry does: the key covers the package's own inputs and every
+// dependency's key, so a later run in which anything the induction rested on moved has another key, and decides the
+// package again. A build that wrote it nowhere would check it from source on its next run, once the host, hitting its
+// own store, keeps nothing to restore it from.
 func (session *CacheSession) writeThrough(
 	actionsOf map[*packages.Package][]*checker.Action,
 	unsettled map[*packages.Package]bool,
@@ -1256,8 +1241,6 @@ func (session *CacheSession) keepForBuilds(
 	withheld map[*packages.Package]load.PackageWithheld,
 	files map[*packages.Package][]storedFile,
 	gathered func(action *checker.Action) ([]Finding, bool),
-	walks *build_reads.Walks,
-	asking func(owner *packages.Package, restoring Restoring),
 ) *HostRun {
 	keyed := session.keptKeys
 	if session.known == nil || keyed == nil {
@@ -1373,15 +1356,10 @@ func (session *CacheSession) keepForBuilds(
 			return body, record, readExportData, nil
 		}
 	}
-	// Each entry knows the files the host compiled into it, which the builds' inheritance indexes (holdersOf), and
-	// its package, whose walk its dependence set waits for (computeDependence).
-	var owners []*packages.Package
-	var ownersKept []*hostEntry
+	// Each entry knows the files the host compiled into it, which the builds' inheritance indexes (holdersOf).
 	for keptPackage := range keyed.Portable {
 		if kept := host.entries[keptPackage.ID]; kept != nil {
 			kept.compiledFiles = keptPackage.CompiledGoFiles
-			owners = append(owners, keptPackage)
-			ownersKept = append(ownersKept, kept)
 		}
 	}
 	// Each entry is decoded the first time a build considers it, and never again by another (hostEntry.decoded).
@@ -1399,9 +1377,6 @@ func (session *CacheSession) keepForBuilds(
 	session.answering.lock.Lock()
 	session.answering.byTypes = nil
 	session.answering.lock.Unlock()
-	// Every kept package's dependence set, computed once by the host as its walk ends, rather than by the builds
-	// racing to ask it; the keep does not wait for them.
-	host.computeDependence(walks, session.caching.Pool, owners, ownersKept, asking)
 	session.kept.Store(true)
 	session.keeping += time.Since(started)
 	host.keeping = session.keeping
