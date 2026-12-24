@@ -763,6 +763,10 @@
                             "minLength": 1,
                             "description": "Why the run takes `--no-cache` whether or not it was given: the binary doing its work could not be found, and every cache is keyed on it. Absent when the run could name that binary."
                         },
+                        "notKeptReason": {
+                            "type": "string",
+                            "description": "Why this run leaves nothing of its files for the next, neither type errors nor findings: TypeScript's checker gave up on a type, and names the file. It hands the answer it made up to every later question with no word, so none can be kept. A project it always gives up in is checked whole every time. Absent otherwise."
+                        },
                         "missReason": {
                             "type": "string",
                             "description": "Why a run the cache could have answered whole was not: no run on record for these arguments, a key and which of its parts moved (the cohere binary, the project root, the arguments, the configuration), or the input that changed. Absent when it was answered whole or reads no cache."
@@ -770,10 +774,6 @@
                         "findingsMissReason": {
                             "type": "string",
                             "description": "Why files' findings were not replayed: none on record, a key and which of its parts moved, or how many files had no entry, changed bytes or rules, or were taken without measuring readiness. Absent when every file looked up was replayed."
-                        },
-                        "notKeptReason": {
-                            "type": "string",
-                            "description": "Why this run leaves nothing of its files for the next, neither type errors nor findings: TypeScript's checker gave up on a type, and names the file. It hands the answer it made up to every later question with no word, so none can be kept. A project it always gives up in is checked whole every time. Absent otherwise."
                         }
                     }
                 },
