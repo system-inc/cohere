@@ -1465,34 +1465,33 @@ func reuseFindings(
 	return true
 }
 
-// keptNoneForAMovedConfiguration is why a run whose configs changed under it leaves no findings and no types, its own
-// formatting of one among the changes (carryCaches).
-const keptNoneForAMovedConfiguration = "a tsconfig this run began with changed while it ran, or the run formatted " +
-	"one, so it kept no findings and no types for the next"
+// movedConfiguration is why the run after one whose configs changed under it, its own formatting among the changes,
+// checks every file again and may judge it again: the types are kept under no key (carryCaches), and each finding is
+// kept with the settings it was judged under, which were read when the run began.
+const movedConfiguration = "a tsconfig this run began with changed while it ran, or the run formatted one, so the " +
+	"next run checks every file's types again and may judge each again"
 
-// carryCaches gives the graph rebuilt after a fix rewrite what the graph it replaces was given: the findings
-// cache, and the shapes, recomputed only for the files whose bytes the fixer changed (#891h54d).
+// carryCaches gives the graph rebuilt after a fix rewrite the shapes of the graph it replaces, recomputed only for the
+// files whose bytes the fixer changed (#891h54d).
 //
-// The rebuild used to leave both off. With no shapes the types section cannot replay, so a run whose fixer
-// rewrote one file full-checked the whole program, 380 to 1,270ms on ahra against 42 to 72ms replayed; with
-// no findings cache, lint walked every rule over every file. Shapes are keyed per file on its bytes
-// (Graph.FileShapes), so starting from the replaced graph's recomputes exactly the rewritten files, and the
-// findings cache is per file on bytes and fingerprints, so the one cache serves both graphs.
-//
-// Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
+// With no shapes the types section cannot replay, so a run whose fixer rewrote one file would check the whole program
+// again. Shapes are keyed per file on its bytes (Graph.FileShapes), so starting from the replaced graph's recomputes
+// exactly the rewritten files.
 //
 // A program built again reads its configs again, and one saved since the first build gives it other options than the
-// ones the caches are keyed on. Its answers are kept under no key then, and it replays none (#fnxg0d6). A config this
-// run formatted is such a one too, so the run after it starts colder, once.
+// ones the types are keyed on. They are kept under no key then, and it replays none (#fnxg0d6). A config this run
+// formatted is such a one too, so the run after it starts colder, once. The findings' key is worked out again instead
+// (handOnFindings).
 //
-// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records, and its findings and types
-// sections are let go when the rebuilt graph's options are others
+// Mutates: rebuilt the graph the caller lints after the fix is handed the shapes the replaced graph had
+//
+// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records, and its types section is
+// let go when the rebuilt graph's options are others
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
-	rebuilt.FindingsReuse = replaced.FindingsReuse
 	if caches != nil && !caches.isKeyOf(rebuilt) {
-		caches.findings, caches.types, rebuilt.FindingsReuse = nil, nil, nil
+		caches.types = nil
 		// Said, since a config something rewrites before each run and cohere formats back costs the cache every time.
-		caches.findingsMissed = keptNoneForAMovedConfiguration
+		caches.findingsMissed = movedConfiguration
 	}
 	// A graph the type guard checked has its shapes, and the slot has them too (keepWhenLanded).
 	if replaced.Shapes == nil || rebuilt.Shapes != nil {

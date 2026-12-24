@@ -1,0 +1,236 @@
+//go:build cohere_rules
+
+package driver
+
+import (
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+)
+
+// A `tests` folder holding a page of the program is a route Next serves, so its files are judged as product. Without a
+// page it is a tests folder, where a component may live in a file of another name. A page the tsconfig doesn't name is
+// in the program only while something imports it. So a fix that drops its last import changes the verdict on the files
+// beside it, though their own bytes stay as they were, and the findings an earlier run saved of them no longer hold.
+// The run that makes the fix says what it says with no cache.
+//
+// The rule asked is one kept under its file's bytes alone. Such a page is part of every file's type and shape
+// fingerprints, so a rule that needs types runs again whether or not the findings' key is worked out again, and would
+// show nothing here.
+func TestAFixThatTakesAPageOutOfTheProgramLeavesNoVerdictThatRestedOnIt(test *testing.T) {
+	test.Parallel()
+	const otherName = "structure/consistency-require-matching-file-name"
+	importing := map[string]string{
+		"Entry.ts": "import { page } from './app/tests/page';\n\nexport const entry = 1;\n",
+	}
+	root := writeGuardedProject(test, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
+			`"moduleResolution":"bundler","lib":["ES2021"],"types":[],"jsx":"preserve"},` +
+			`"include":["*.ts","app/tests/Cards.tsx"],"exclude":["Cohere.ts"]}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"` + otherName + `":"error",` +
+			`"@typescript-eslint/no-unused-vars":["error",{"enableAutofixRemoval":{"imports":true}}]}}`),
+		"Entry.ts": importing["Entry.ts"],
+		"Elements.d.ts": "declare namespace JSX {\n    interface Element {\n        kind: string;\n    }\n" +
+			"    interface IntrinsicElements {\n        div: object;\n    }\n}\n",
+		"app/tests/page.ts":   "export function page(): number {\n    return 1;\n}\n",
+		"app/tests/Cards.tsx": "export function Board(): JSX.Element {\n    return <div />;\n}\n",
+	})
+	// The first run formats the settings and the tsconfig, whose bytes findings are recorded under too, so nothing but
+	// the import moves after it.
+	runInProcess(test, root, nil)
+	writeTree(test, root, importing)
+	settled := treeForTest(test, root)
+
+	served, _ := runInProcess(test, root, nil, "--no-fix", "--json")
+	if !strings.Contains(ruleSettingsCacheFindings(served), otherName) {
+		test.Fatalf("beside a page the component is no finding, so no verdict can go stale:\n%s", served)
+	}
+	if findingsOnRecord(test, root)["findings.gob"] == "" {
+		test.Fatal("the cache holds no findings, so nothing is replayed")
+	}
+
+	cached, cachedExit := runInProcess(test, root, nil, "--json")
+	cachedTree := treeForTest(test, root)
+	writeTree(test, root, settled)
+	cold, coldExit := runInProcess(test, root, nil, "--json", "--no-cache")
+
+	changed := changedBetween(settled, cachedTree)
+	if len(changed) != 1 || changed["Entry.ts"] == "" || strings.Contains(changed["Entry.ts"], "import") {
+		test.Fatalf("the run changed %v, want Entry.ts alone, without its import", changed)
+	}
+	if strings.Contains(ruleSettingsCacheFindings(cold), otherName) {
+		test.Fatalf("with the page gone the component is still a finding, so this proves nothing:\n%s", cold)
+	}
+	if !strings.Contains(cached, "a fix moved what findings are kept under: ") {
+		test.Errorf("the run doesn't say why it kept nothing it had judged:\n%s", cached)
+	}
+	if ruleSettingsCacheFindings(cached) != ruleSettingsCacheFindings(cold) || cachedExit != coldExit {
+		test.Errorf("the run exits %d and finds\n%s\nwith no cache it exits %d and finds\n%s", cachedExit,
+			ruleSettingsCacheFindings(cached), coldExit, ruleSettingsCacheFindings(cold))
+	}
+}
+
+// keptAfterFixes is how many files a verbose run says it kept as it had judged them before its fixes, none when it
+// says nothing of them.
+func keptAfterFixes(test *testing.T, output string) int {
+	test.Helper()
+	counted := regexp.MustCompile(`(\d+) of \d+ files kept as this run judged them before its fixes`)
+	said := counted.FindStringSubmatch(output)
+	if said == nil {
+		return 0
+	}
+	count, countError := strconv.Atoi(said[1])
+	if countError != nil {
+		test.Fatal(countError)
+	}
+	return count
+}
+
+// A run with nothing saved that fixes a file doesn't judge again the files the fix can't change, and says and leaves
+// what it does with no cache: the same words, a held fix's reason among them, the same exit and the same bytes. The
+// check after it finds what one with no cache finds.
+//
+// It judges them all again where it can't tell that what the first round found still holds. `--fix` alone asks that
+// round's rules before any type is checked and the next one's after, and a run that formats the tsconfig moves what
+// findings are kept under. Counter.ts is kept even then: the second round, over the files the first one fixed, judges
+// it as the last one would.
+func TestAFirstRunKeepsWhatItJudgedBeforeItsFixes(test *testing.T) {
+	test.Parallel()
+	const others = 8
+	for _, row := range []struct {
+		name      string
+		arguments []string
+		// formatsSettings is whether the run finds a tsconfig the formatter rewrites.
+		formatsSettings bool
+		kept            int
+	}{
+		{name: "cohere", kept: others + 1},
+		{name: "cohere --fix --types", arguments: []string{"--fix", "--types"}, kept: others + 1},
+		{name: "cohere --fix", arguments: []string{"--fix"}, kept: 1},
+		{name: "cohere over a tsconfig it formats", formatsSettings: true, kept: 1},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				"Owns.ts": guardedOwns, "Counter.ts": guardedCounter, "Warn.ts": uncoveredReturn,
+			}
+			for index := range others {
+				files["Other"+strconv.Itoa(index)+".ts"] = "export const other = " + strconv.Itoa(index) + ";\n"
+			}
+			project := func() string {
+				root := heldRoundsProject(test, files)
+				if !row.formatsSettings {
+					runInProcess(test, root, nil, "--no-cache", "--format-only")
+					writeTree(test, root, files)
+				}
+				return root
+			}
+			root := project()
+			found := treeForTest(test, root)
+			cold, coldExit := runInProcess(test, root, nil, slices.Concat(row.arguments, []string{"--no-cache"})...)
+			coldTree := treeForTest(test, root)
+			writeTree(test, root, found)
+			if recorded := findingsOnRecord(test, root); len(recorded) != 0 {
+				test.Fatalf("a run with no cache left %v", slices.Sorted(maps.Keys(recorded)))
+			}
+
+			first, firstExit := runInProcess(test, root, nil, row.arguments...)
+			firstTree := treeForTest(test, root)
+			if timeless(first) != timeless(cold) || firstExit != coldExit {
+				test.Errorf("the run exits %d and says\n%s\nwith no cache it exits %d and says\n%s", firstExit, first,
+					coldExit, cold)
+			}
+			if !strings.Contains(first, "· not fixed: ") {
+				test.Error("no finding says why it wasn't fixed, so a held fix after a round is untested here")
+			}
+			if !maps.Equal(firstTree, coldTree) || maps.Equal(firstTree, found) {
+				test.Errorf("the run left %v\nand with no cache %v", changedBetween(found, firstTree),
+					changedBetween(found, coldTree))
+			}
+
+			next, _ := runInProcess(test, root, nil, "--no-fix", "--json")
+			plain, _ := runInProcess(test, root, nil, "--no-fix", "--json", "--no-cache")
+			if ruleSettingsCacheFindings(next) != ruleSettingsCacheFindings(plain) {
+				test.Errorf("the check after it finds\n%s\nand with no cache\n%s", next, plain)
+			}
+
+			verbose, _ := runInProcess(test, project(), nil, slices.Concat(row.arguments, []string{"--verbose"})...)
+			if kept := keptAfterFixes(test, verbose); kept != row.kept {
+				test.Errorf("the run kept %d files as it had judged them, want %d:\n%s", kept, row.kept, verbose)
+			}
+			if saysMoved := strings.Contains(verbose, movedConfiguration); saysMoved != row.formatsSettings {
+				test.Errorf("the run says its tsconfig moved: %t, want %t\n%s", saysMoved, row.formatsSettings, verbose)
+			}
+		})
+	}
+}
+
+// A run that formats its own tsconfig leaves the next run what a cold one finds, its type errors and its findings, when
+// the options in that tsconfig are new to the cache: they were saved on one line since the last run. Each way round,
+// one kind of answer comes and the other goes.
+//
+// Where the run also fixes a file, its program is made again and reads the tsconfig it formatted, so what this run was
+// keyed on isn't what the next one is.
+func TestARunThatFormatsItsTsconfigLeavesWhatAColdRunFinds(test *testing.T) {
+	test.Parallel()
+	const compares = "@typescript-eslint/no-unnecessary-boolean-literal-compare"
+	tsconfig := func(isStrict bool) string {
+		return `{"compilerOptions":{"strict":` + strconv.FormatBool(isStrict) + `,"noEmit":true,"target":"es2022",` +
+			`"module":"esnext","moduleResolution":"bundler","lib":["ES2022"],"types":[]},"include":["*.ts"],` +
+			`"exclude":["Cohere.ts"]}`
+	}
+	for _, row := range []struct {
+		name       string
+		isStrict   bool
+		fixesAFile bool
+	}{
+		{name: "type errors come", isStrict: true},
+		{name: "type errors come, and a file is fixed", isStrict: true, fixesAFile: true},
+		{name: "type errors go"},
+		{name: "type errors go, and a file is fixed", fixesAFile: true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeGuardedProject(test, map[string]string{
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"` + compares + `":"error",` +
+					`"prefer-const":"error"}}`),
+				"tsconfig.json": tsconfig(!row.isStrict),
+				"Untyped.ts":    "export function untyped(value) {\n    return value;\n}\n",
+				"Settled.ts":    settledText,
+			})
+			runInProcess(test, root, nil)
+			runInProcess(test, root, nil, "--no-fix")
+
+			saved := map[string]string{"tsconfig.json": tsconfig(row.isStrict)}
+			if row.fixesAFile {
+				saved["Settled.ts"] = "let settled = 1;\nexport const doubled = settled * 2;\n"
+			}
+			writeTree(test, root, saved)
+			runInProcess(test, root, nil)
+			left := treeForTest(test, root)
+			for name, text := range saved {
+				if left[name] == text {
+					test.Fatalf("the run left %s as it was saved, so it wrote nothing there", name)
+				}
+			}
+
+			next, nextExit := runInProcess(test, root, nil, "--no-fix", "--json")
+			cold, coldExit := runInProcess(test, root, nil, "--no-fix", "--json", "--no-cache")
+			if found := len(typeErrorsIn(test, root, cold)); found > 0 != row.isStrict {
+				test.Fatalf("a cold run finds %d type errors, so the fixture proves nothing", found)
+			}
+			if strings.Contains(ruleSettingsCacheFindings(cold), compares) == row.isStrict {
+				test.Fatalf("a cold run's findings don't turn on the options, so this proves nothing:\n%s", cold)
+			}
+			if ruleSettingsCacheFindings(next) != ruleSettingsCacheFindings(cold) || nextExit != coldExit {
+				test.Errorf("the next run exits %d and finds\n%s\nwith no cache it exits %d and finds\n%s", nextExit,
+					next, coldExit, cold)
+			}
+		})
+	}
+}

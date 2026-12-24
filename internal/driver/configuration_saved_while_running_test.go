@@ -141,8 +141,8 @@ func TestAConfigurationSavedWhileARunIsGoingLeavesNoOldAnswers(test *testing.T) 
 }
 
 // A run that writes builds its program again over what it wrote. A config saved before that build and saved back after
-// it gives the second program other options than the first's, whose key the run's caches have, so nothing of the second
-// is kept: the next cached run, under the first's options again, finds what a cold one does.
+// it gives the second program other options than the first's, so nothing of the second is kept under the first's key:
+// the next cached run, under the first's options again, finds what a cold one does.
 func TestAConfigurationSavedAndSavedBackAroundARebuildLeavesNoAnswers(test *testing.T) {
 	test.Parallel()
 	saved := savedConfigurations()["the tsconfig"]
