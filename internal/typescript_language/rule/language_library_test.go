@@ -94,6 +94,7 @@ func TestIsLanguageLibraryComputationTellsTheLanguagesNamesFromTheRest(test *tes
 		{"other Function", "new Function('a');"},
 		{"other Proxy", "new Proxy(rows, {});"},
 		{"other Atomics.store", "Atomics.store(shared, 0, 1);"},
+		{"other pulled.toArray", "pulled.toArray();"},
 		{"other stack.dispose", "stack.dispose();"},
 		{"other property.get", "property.get?.();"},
 	}
@@ -113,6 +114,7 @@ func TestIsLanguageLibraryComputationTellsTheLanguagesNamesFromTheRest(test *tes
 		"declare const steps: Iterator<number>;",
 		"declare const later: PromiseLike<number>;",
 		"declare const shared: Int32Array;",
+		"declare const pulled: IteratorObject<number>;",
 		"declare const stack: DisposableStack;",
 		"declare const property: PropertyDescriptor;",
 	}
