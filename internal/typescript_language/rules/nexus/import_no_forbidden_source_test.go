@@ -12,9 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-const forbiddenSourceFile = "/repository/source/Thing.tsx"
-
-// forbiddenSourceSubject is the same file, in a program built from the project's root.
+// forbiddenSourceSubject is the file a row judges, from the project's root.
 const forbiddenSourceSubject = "source/Thing.tsx"
 
 // forbiddenSourceSubjectFor is the file a row's source is judged in: a JavaScript one for a `require`, which gets no
@@ -80,7 +78,7 @@ var forbiddenSourceReplacements = []struct {
 
 // Every replacement is written only where the import still works with it, whatever form the import has. With the
 // replacement's module absent, or present without the name the import takes, the import is reported all the same, with
-// what to do first, a note that says why there is no fix, and no fix.
+// what to do first, a note that says why there is no fix, and no fix. One of Structure's, absent, is reported nowhere.
 func TestImportNoForbiddenSourceFixesOnlyWhatStillWorks(test *testing.T) {
 	test.Parallel()
 	forms := []struct {
@@ -134,10 +132,15 @@ func TestImportNoForbiddenSourceFixesOnlyWhatStillWorks(test *testing.T) {
 				files[rewrite.module] = "export declare const other: string;\n"
 				expectWithheld(run(files), " doesn't export "+form.taken, "It doesn't export "+form.taken+", which")
 
-				expectWithheld(run(forbiddenSourceWithout(
-					forbiddenSourceFiles(subject, source), rewrite.folder,
-				)), " doesn't resolve from the file", "TypeScript finds no types for it from this file",
-					"add "+rewrite.provider)
+				absent := forbiddenSourceWithout(forbiddenSourceFiles(subject, source), rewrite.folder)
+				if rewrite.provider == "the Structure library" {
+					// A project without Structure can't add it, so what it imports from Next is the way there.
+					rule_testing.ExpectClean(test,
+						rule_testing.RunTypedFiles(test, ImportNoForbiddenSource, absent, subject))
+					return
+				}
+				expectWithheld(run(absent), " doesn't resolve from the file",
+					"TypeScript finds no types for it from this file", "add "+rewrite.provider)
 			})
 		}
 	}
@@ -523,15 +526,15 @@ func TestImportNoForbiddenSourceExemptsOnlyTheSanctionedWrapper(test *testing.T)
 		fileName   string
 		sourceText string
 	}{
-		{"the Image wrapper", "/repository/libraries/structure/source/components/images/Image.tsx",
+		{"the Image wrapper", "libraries/structure/source/components/images/Image.tsx",
 			"import NextImage from 'next/image';\n"},
-		{"the Link wrapper", "/repository/libraries/structure/source/components/navigation/Link.tsx",
+		{"the Link wrapper", "libraries/structure/source/components/navigation/Link.tsx",
 			"import NextLink from 'next/link';\n"},
-		{"the Navigation module", "/repository/libraries/structure/source/router/Navigation.ts",
+		{"the Navigation module", "libraries/structure/source/router/Navigation.ts",
 			"import { usePathname } from 'next/navigation';\n"},
-		{"Navigation's router hook", "/repository/libraries/structure/source/router/hooks/useRouter.ts",
+		{"Navigation's router hook", "libraries/structure/source/router/hooks/useRouter.ts",
 			"import { useRouter as useNextRouter } from 'next/navigation';\n"},
-		{"the Image wrapper, through a dynamic import", "/repository/source/components/images/Image.tsx",
+		{"the Image wrapper, through a dynamic import", "source/components/images/Image.tsx",
 			"const NextImage = import('next/image');\n"},
 	}
 	for _, wrapper := range wrappers {
@@ -539,7 +542,8 @@ func TestImportNoForbiddenSourceExemptsOnlyTheSanctionedWrapper(test *testing.T)
 			test.Parallel()
 			rule_testing.ExpectClean(
 				test,
-				rule_testing.Run(test, ImportNoForbiddenSource, wrapper.fileName, wrapper.sourceText),
+				rule_testing.RunTypedFiles(test, ImportNoForbiddenSource,
+					forbiddenSourceFiles(wrapper.fileName, wrapper.sourceText), wrapper.fileName),
 			)
 		})
 	}
@@ -553,27 +557,26 @@ func TestImportNoForbiddenSourceExemptsOnlyTheSanctionedWrapper(test *testing.T)
 	}{
 		{
 			"a dialog beside the Image wrapper",
-			"/repository/libraries/structure/source/components/images/dialogs/ImageDialog.tsx",
+			"libraries/structure/source/components/images/dialogs/ImageDialog.tsx",
 			"import Image from 'next/image';\n",
 			"forbiddenImageImport",
 			"'@structure/source/components/images/Image'",
 		},
 		{
 			"a component beside the Link wrapper",
-			"/repository/libraries/structure/source/components/navigation/NavigationMenu.tsx",
+			"libraries/structure/source/components/navigation/NavigationMenu.tsx",
 			"import Link from 'next/link';\n",
 			"forbiddenLinkImport",
 			"'@structure/source/components/navigation/Link'",
 		},
-		{"framer-motion has no wrapper to exempt", "/repository/libraries/structure/source/router/hooks/useRouter.ts",
+		{"framer-motion has no wrapper to exempt", "libraries/structure/source/router/hooks/useRouter.ts",
 			"import { motion } from 'framer-motion';\n", "forbiddenMotionImport", "'motion/react'"},
 	}
 	for _, neighbour := range neighbours {
 		test.Run(neighbour.name, func(test *testing.T) {
 			test.Parallel()
-			fileName := strings.TrimPrefix(neighbour.fileName, "/repository/")
 			result := rule_testing.RunTypedFiles(test, ImportNoForbiddenSource,
-				forbiddenSourceFiles(fileName, neighbour.sourceText), fileName)
+				forbiddenSourceFiles(neighbour.fileName, neighbour.sourceText), neighbour.fileName)
 			rule_testing.ExpectFindings(test, result, neighbour.wantId)
 			rule_testing.ExpectFixedSource(test, result,
 				strings.Replace(neighbour.sourceText, quotedSourceOf(neighbour.sourceText), neighbour.wantFix, 1))
@@ -596,10 +599,9 @@ func TestImportNoForbiddenSourceReportsAtTheSpecifier(test *testing.T) {
 		"// eslint-disable-next-line nexus/import-no-forbidden-source\n" +
 		"import NextImage from 'next/image';\n"
 
-	result := rule_testing.Run(test, ImportNoForbiddenSource, forbiddenSourceFile, sourceText)
+	result := rule_testing.RunTypedFiles(test, ImportNoForbiddenSource,
+		forbiddenSourceFiles(forbiddenSourceSubject, sourceText), forbiddenSourceSubject)
 	rule_testing.ExpectFindings(test, result, "forbiddenImageImport")
-	// This run has no program to ask where the replacement resolves, so the import is reported with no fix.
-	rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 
 	line, _ := scanner.GetECMALineAndByteOffsetOfPosition(result.SourceFile, result.Diagnostics[0].Range.Pos())
 	const importLine = 3 // zero-based, so the fourth line
@@ -629,8 +631,32 @@ func TestImportNoForbiddenSourceStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, ImportNoForbiddenSource, forbiddenSourceFile, testCase.sourceText)
+			result := rule_testing.RunTypedFiles(test, ImportNoForbiddenSource,
+				forbiddenSourceFiles(forbiddenSourceSubject, testCase.sourceText), forbiddenSourceSubject)
 			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// What a project imports from Next is the way to do it where the project has no Structure, so those three imports are
+// reported only where it does, whether or not anything imports Structure yet. `motion` is a package anybody can add.
+func TestImportNoForbiddenSourceAsksForStructure(test *testing.T) {
+	test.Parallel()
+	for _, replacement := range forbiddenSourceReplacements {
+		test.Run(replacement.specifier, func(test *testing.T) {
+			test.Parallel()
+			source := "import * as Taken from '" + replacement.specifier + "';\nexport const taken = Taken;\n"
+			run := func(prefixes ...string) rule_testing.Result {
+				return rule_testing.RunTypedFiles(test, ImportNoForbiddenSource, forbiddenSourceWithout(
+					forbiddenSourceFiles(forbiddenSourceSubject, source), prefixes...), forbiddenSourceSubject)
+			}
+			rule_testing.ExpectFindings(test, run(), replacement.id)
+			if replacement.specifier == "framer-motion" {
+				rule_testing.ExpectFindings(test, run("libraries/structure/", "node_modules/motion/"), replacement.id)
+				return
+			}
+			rule_testing.ExpectClean(test, run("libraries/structure/"))
+			rule_testing.ExpectClean(test, run(replacement.module))
 		})
 	}
 }

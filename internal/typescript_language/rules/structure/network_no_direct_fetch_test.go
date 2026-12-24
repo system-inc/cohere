@@ -286,6 +286,37 @@ func networkFingerprintGiven(
 	return fingerprint
 }
 
+// The message names NetworkService where the file's settings say it is, and nexus's Http only where the project can
+// import it.
+func TestNetworkNoDirectFetchNamesHttpOnlyWhereItIs(test *testing.T) {
+	test.Parallel()
+	both := strings.Replace(networkTsconfig, `"paths": { `, `"paths": { "@nexus/*": ["./libraries/nexus/*"], `, 1)
+	const http = "libraries/nexus/source/protocols/Http.ts"
+	const plain = "cache invalidation live. A direct call gets none of that"
+	for name, row := range map[string]struct {
+		edits map[string]string
+		says  string
+		never string
+	}{
+		"with nexus": {map[string]string{"tsconfig.json": both, http: "export {};\n"},
+			"any other code uses nexus's Http (`@nexus/source/protocols/Http`), which asks", plain},
+		"with a nexus of no Http": {map[string]string{"tsconfig.json": both,
+			"libraries/nexus/source/time/Clock.ts": "export {};\n"}, plain, "nexus"},
+		"without nexus": {nil, plain, "nexus"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runNetwork(test, networkFile, loadThroughFetch, row.edits)
+			rule_testing.ExpectFindings(test, result, "noDirectFetch")
+			said := result.Diagnostics[0].Message.Description
+			if !strings.Contains(said, row.says) || strings.Contains(said, row.never) ||
+				!strings.Contains(said, "(`"+structureNetworkServiceModule+"`)") {
+				test.Errorf("said %q, want it to say %q and never %q", said, row.says, row.never)
+			}
+		})
+	}
+}
+
 // What Structure's NetworkService module exports turns a file the rule passed into one it reports,
 // with the file unchanged, so the module's file is the cache's input: the fingerprint moves with it,
 // and holds across an edit that can't change what the rule reads of the program.
