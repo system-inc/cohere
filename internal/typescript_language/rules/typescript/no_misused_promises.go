@@ -109,10 +109,10 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // our shim.
 //
 // tsgolint is not re-synced, so this file is now the only copy of the algorithm rather than a
-// translation layer over a vendored one. The checker logic below is byte-identical to upstream's;
-// what changed is the interface it speaks, plus the nil-checker guard described below. No predicate,
-// no flag set, no defaulting block and no traversal was touched, and both options structs came across
-// field for field rather than being re-declared.
+// translation layer over a vendored one. The checker logic is upstream's, question for question. What
+// differs is the interface it speaks, the nil-checker guard described below, and where the void-return
+// half lives: in voidPlaces, which reports nothing, so another rule can ask it too. Both options structs
+// came across field for field rather than being re-declared.
 //
 // oxc declares this rule as a tsgolint delegate and carries no algorithm and no corpus, so the
 // behavior oxlint exhibits is tsgolint's: the release binary shells out to a `tsgolint` executable
@@ -199,7 +199,7 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // tsgolint ships neither for this rule, and neither does the corpus assert any. There is nothing for
 // `rule_testing` to apply and nothing needing a hand-rolled suggestion applier. Upstream carries two
 // `TODO(port)` markers at report sites where `@typescript-eslint` narrows the reported range to a
-// function's head (`getFunctionHeadLoc`), and one at `getMemberIfExists` where it would escape leading
+// function's head (`getFunctionHeadLoc`), and one at voidPlaces.memberIfExists where it would escape leading
 // underscores. All three gaps are carried across and stated at their sites, so a member named
 // `__proto__` resolves through the un-escaped path exactly as it does upstream.
 //
@@ -294,31 +294,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			settings.ChecksVoidReturnOpts.Variables = type_checking.Reference(true)
 		}
 
-		anySignatureIsThenableType := func(
-			node *ast.Node,
-			subjectType *checker.Type,
-		) bool {
-			return type_checking.Some(type_checking.GetCallSignatures(
-				ruleContext.TypeChecker,
-				subjectType,
-			), func(sig *checker.Signature) bool {
-				return type_checking.IsThenableType(
-					ruleContext.TypeChecker,
-					node,
-					checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, sig),
-				)
-			})
-		}
-
-		returnsThenable := func(node *ast.Node) bool {
-			subjectType := checker.CheckerGetApparentType(
-				ruleContext.TypeChecker,
-				ruleContext.TypeChecker.GetTypeAtLocation(node),
-			)
-			return type_checking.Some(type_checking.UnionTypeParts(subjectType), func(part *checker.Type) bool {
-				return anySignatureIsThenableType(node, part)
-			})
-		}
+		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
 
 		checkArrayPredicates := func(node *ast.Node) {
 			parent := node.Parent
@@ -336,7 +312,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			callback := arguments[0]
 
 			if type_checking.IsArrayMethodCallWithPredicate(ruleContext.TypeChecker, expression) &&
-				returnsThenable(callback) {
+				places.returnsThenable(callback) {
 				ruleContext.ReportNode(callback, buildPredicateMessage())
 			}
 		}
@@ -460,92 +436,8 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			}
 		}
 
-		getMemberIfExists := func(
-			subjectType *checker.Type,
-			memberName string,
-		) *ast.Symbol {
-			// Upstream escapes the name first, with `ts.escapeLeadingUnderscores`. This port does not, a gap
-			// carried from the Go port it came from (see the doc above).
-			symbol := checker.SymbolOfType(subjectType)
-			if symbol != nil {
-				symbol = symbol.Members().Get(memberName)
-			}
-			if symbol != nil {
-				return symbol
-			}
-
-			return checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, subjectType, memberName)
-		}
-
-		isVoidReturningFunctionType := func(
-			node *ast.Node,
-			subjectType *checker.Type,
-		) bool {
-			hadVoidReturn := false
-			for part := range type_checking.UnionTypePartsSequence(subjectType) {
-				for _, sig := range type_checking.GetCallSignatures(ruleContext.TypeChecker, part) {
-					returnType := checker.CheckerGetReturnTypeOfSignature(ruleContext.TypeChecker, sig)
-					// If a certain positional argument accepts both thenable and void returns,
-					// a promise-returning function is valid
-					if type_checking.IsThenableType(ruleContext.TypeChecker, node, returnType) {
-						return false
-					}
-
-					hadVoidReturn = hadVoidReturn || type_checking.IsTypeFlagSet(returnType, checker.TypeFlagsVoid)
-				}
-			}
-			return hadVoidReturn
-		}
-
-		/**
-		 * Checks `heritageType` for a member named `memberName` that returns void; reports the
-		 * 'voidReturnInheritedMethod' message if found.
-		 * @param nodeMember Node member that returns a Promise
-		 * @param heritageType Heritage type to check against
-		 * @param memberName Name of the member to check for
-		 */
-		checkHeritageTypeForMemberReturningVoid := func(
-			nodeMember *ast.Node,
-			heritageType *checker.Type,
-			memberName string,
-		) {
-			heritageMember := getMemberIfExists(heritageType, memberName)
-			if heritageMember == nil {
-				return
-			}
-			memberType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(
-				heritageMember,
-				nodeMember,
-			)
-			if !isVoidReturningFunctionType(nodeMember, memberType) {
-				return
-			}
-			ruleContext.ReportNode(
-				nodeMember,
-				buildVoidReturnInheritedMethodMessage(ruleContext.TypeChecker.TypeToString(heritageType)),
-			)
-		}
-
 		checkJsxAttribute := func(node *ast.JsxAttribute) {
-			if node.Initializer == nil || node.Initializer.Kind != ast.KindJsxExpression {
-				return
-			}
-			expressionContainer := node.Initializer.AsJsxExpression()
-			expression := expressionContainer.Expression
-			// Upstream asks for the contextual type first and the expression's type last. The three
-			// questions are a conjunction with no side effects, so the cheap one goes first: the
-			// attribute's contextual type resolves the element's props for every attribute, and was
-			// 1.2s of this rule's 2.5s of CPU on ahra, while the expression's own type was 0.2s and
-			// is a function returning a thenable for almost no attribute (#hekjpw3).
-			if !returnsThenable(expression) {
-				return
-			}
-			contextualType := checker.CheckerGetContextualType(
-				ruleContext.TypeChecker,
-				node.Initializer,
-				checker.ContextFlagsNone,
-			)
-			if contextualType != nil && isVoidReturningFunctionType(node.Initializer, contextualType) {
+			if places.ofAttribute(node) != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage())
 			}
 		}
@@ -556,449 +448,65 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			}
 		}
 
-		isThenableReturningFunctionType := func(
-			node *ast.Node,
-			subjectType *checker.Type,
-		) bool {
-			return type_checking.Some(type_checking.UnionTypeParts(subjectType), func(part *checker.Type) bool {
-				return anySignatureIsThenableType(node, part)
-			})
-		}
-
-		var checkThenableOrVoidArgument func(
-			node *ast.Expression,
-			subjectType *checker.Type,
-			index int,
-			thenableReturnIndices *[]int,
-			voidReturnIndices *[]int,
-		)
-		checkThenableOrVoidArgument = func(
-			node *ast.Expression,
-			subjectType *checker.Type,
-			index int,
-			thenableReturnIndices *[]int,
-			voidReturnIndices *[]int,
-		) {
-			if isThenableReturningFunctionType(node.Expression(), subjectType) {
-				(*thenableReturnIndices) = append(*thenableReturnIndices, index)
-			} else if isVoidReturningFunctionType(node.Expression(), subjectType) &&
-				// If a certain argument accepts both thenable and void returns,
-				// a promise-returning function is valid
-				!slices.Contains(*thenableReturnIndices, index) {
-
-				(*voidReturnIndices) = append(*voidReturnIndices, index)
-			}
-			contextualType := checker.CheckerGetContextualTypeForArgumentAtIndex(ruleContext.TypeChecker, node, index)
-
-			if contextualType != subjectType {
-				checkThenableOrVoidArgument(
-					node,
-					contextualType,
-					index,
-					thenableReturnIndices,
-					voidReturnIndices,
-				)
-			}
-		}
-
-		// Get the positions of arguments which are void functions (and not also
-		// thenable functions). These are the candidates for the void-return check at
-		// the current call site.
-		// If the function parameters end with a 'rest' parameter, then we consider
-		// the array type parameter (e.g. '...args:Array<SomeType>') when determining
-		// if trailing arguments are candidates.
-		voidFunctionArguments := func(
-			node *ast.Expression,
-		) []int {
-			// 'new' can be used without any arguments, as in 'let b = new Object;'
-			// In this case, there are no argument positions to check, so return early.
-			if node.Arguments() == nil {
-				return []int{}
-			}
-			thenableReturnIndices := []int{}
-			voidReturnIndices := []int{}
-			subjectType := ruleContext.TypeChecker.GetTypeAtLocation(node.Expression())
-
-			// We can't use checker.getResolvedSignature because it prefers an early '() => void' over a later '() =>
-			// Promise<void>' See https://github.com/microsoft/TypeScript/issues/48077
-
-			for subType := range type_checking.UnionTypePartsSequence(subjectType) {
-				// Standard function calls and `new` have two different types of signatures
-				var signatures []*checker.Signature
-				if ast.IsCallExpression(node) {
-					signatures = type_checking.GetCallSignatures(ruleContext.TypeChecker, subType)
-				} else {
-					signatures = type_checking.GetConstructSignatures(ruleContext.TypeChecker, subType)
-				}
-				for _, signature := range signatures {
-					for index, parameter := range checker.ParametersOfSignature(signature) {
-						decl := parameter.ValueDeclaration()
-						subjectType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(parameter, node.Expression())
-
-						// If this is a array 'rest' parameter, check all of the argument indices
-						// from the current argument to the end.
-						if decl != nil && type_checking.IsRestParameterDeclaration(decl) {
-							if checker.CheckerIsArrayType(ruleContext.TypeChecker, subjectType) {
-								// Unwrap 'Array<MaybeVoidFunction>' to 'MaybeVoidFunction',
-								// so that we'll handle it in the same way as a non-rest
-								// 'param: MaybeVoidFunction'
-								subjectType = checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subjectType)[0]
-								for argumentIndex := index; argumentIndex < len(node.Arguments()); argumentIndex++ {
-									checkThenableOrVoidArgument(
-										node,
-										subjectType,
-										argumentIndex,
-										&thenableReturnIndices,
-										&voidReturnIndices,
-									)
-								}
-							} else if checker.IsTupleType(subjectType) {
-								// Check each type in the tuple - for example, [boolean, () => void] would
-								// add the index of the second tuple parameter to 'voidReturnIndices'
-								typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, subjectType)
-								for argumentIndex := index; argumentIndex < len(node.Arguments()) &&
-									argumentIndex-index < len(typeArguments); argumentIndex++ {
-									checkThenableOrVoidArgument(
-										node,
-										typeArguments[argumentIndex-index],
-										argumentIndex,
-										&thenableReturnIndices,
-										&voidReturnIndices,
-									)
-								}
-							}
-						} else {
-							checkThenableOrVoidArgument(
-								node,
-								subjectType,
-								index,
-								&thenableReturnIndices,
-								&voidReturnIndices,
-							)
-						}
-					}
-				}
-			}
-
-			for _, index := range thenableReturnIndices {
-				at := slices.Index(voidReturnIndices, index)
-				if at >= 0 {
-					voidReturnIndices = slices.Delete(voidReturnIndices, at, at+1)
-				}
-			}
-
-			return voidReturnIndices
-		}
-
-		// An argument is reported when its position takes a void-returning function and the argument
-		// returns a thenable. Upstream resolves the positions first, which walks every parameter of
-		// every signature and asks each its contextual type, for every call in the file, including
-		// calls with no arguments at all. Asking each argument first is the same conjunction in the
-		// other order: almost no argument returns a thenable, so almost no call resolves its
-		// positions (#hekjpw3).
-		checkArguments := func(
-			node *ast.Expression,
-		) {
-			thenableArguments := []int{}
+		checkArguments := func(node *ast.Expression) {
+			misused := places.ofArguments(node)
 			for index, argument := range node.Arguments() {
-				if returnsThenable(argument) {
-					thenableArguments = append(thenableArguments, index)
-				}
-			}
-			if len(thenableArguments) == 0 {
-				return
-			}
-
-			voidArguments := voidFunctionArguments(node)
-			if len(voidArguments) == 0 {
-				return
-			}
-
-			for _, index := range thenableArguments {
-				if slices.Contains(voidArguments, index) {
-					ruleContext.ReportNode(node.Arguments()[index], buildVoidReturnArgumentMessage())
+				if misused[index] != nil {
+					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage())
 				}
 			}
 		}
 
-		checkClassLikeOrInterfaceNode := func(
-			node *ast.Node,
-		) {
-			heritageClauses := type_checking.GetHeritageClauses(node)
-			if heritageClauses == nil || len(heritageClauses.Nodes) == 0 {
+		checkClassLikeOrInterfaceNode := func(node *ast.Node) {
+			heritageTypes := places.heritageTypesOf(node)
+			if len(heritageTypes) == 0 {
 				return
 			}
-
-			heritageTypes := type_checking.Flatten(
-				type_checking.Map(heritageClauses.Nodes, func(heritageClause *ast.Node) []*checker.Type {
-					return type_checking.Map(heritageClause.AsHeritageClause().Types.Nodes, func(
-						node *ast.Node,
-					) *checker.Type {
-						return ruleContext.TypeChecker.GetTypeAtLocation(node)
-					})
-				}),
-			)
-
 			for _, nodeMember := range node.Members() {
-				if nodeMember.Name() == nil {
-					// Call/construct/index signatures don't have names. TS allows call signatures to mismatch,
-					// and construct signatures can't be async.
-					// An index signature is not checked against its compatible index signatures in
-					// `heritageTypes`, because that needs `checker.isTypeAssignableTo`, which
-					// `@typescript-eslint` notes it cannot use before its v8.
-					continue
-				}
-				if !(ast.IsIdentifier(nodeMember.Name()) ||
-					ast.IsPrivateIdentifier(nodeMember.Name()) ||
-					ast.IsStringLiteral(nodeMember.Name()) ||
-					ast.IsNumericLiteral(nodeMember.Name()) ||
-					ast.IsBigIntLiteral(nodeMember.Name())) {
-					continue
-				}
-				memberName := nodeMember.Name().Text()
-				if ast.IsStatic(nodeMember) {
-					continue
-				}
-				if !returnsThenable(nodeMember) {
-					continue
-				}
-				for _, heritageType := range heritageTypes {
-					checkHeritageTypeForMemberReturningVoid(
+				for _, inherited := range places.ofInheritedMember(nodeMember, heritageTypes) {
+					ruleContext.ReportNode(
 						nodeMember,
-						heritageType,
-						memberName,
+						buildVoidReturnInheritedMethodMessage(
+							ruleContext.TypeChecker.TypeToString(inherited.heritageType),
+						),
 					)
 				}
 			}
 		}
 
 		checkProperty := func(node *ast.Node) {
-			if ast.IsPropertyAssignment(node) {
-				property := node.AsPropertyAssignment()
-				contextualType := checker.CheckerGetContextualType(
-					ruleContext.TypeChecker,
-					property.Initializer,
-					checker.ContextFlagsNone,
-				)
-
-				if contextualType != nil && isVoidReturningFunctionType(
-					property.Initializer,
-					contextualType,
-				) && returnsThenable(property.Initializer) {
-					if ast.IsFunctionLike(property.Initializer) {
-						returnType := property.Initializer.Type()
-						if returnType != nil {
-							ruleContext.ReportNode(returnType, buildVoidReturnPropertyMessage())
-						} else {
-							ruleContext.ReportNode(
-								// Upstream narrows this to the function's head with `getFunctionHeadLoc`;
-								// this port reports the whole initializer, the same finding over a wider range.
-								property.Initializer,
-								buildVoidReturnPropertyMessage(),
-							)
-						}
-					} else {
-						ruleContext.ReportNode(property.Initializer, buildVoidReturnPropertyMessage())
-					}
-				}
-			} else if ast.IsShorthandPropertyAssignment(node) {
-				contextualType := checker.CheckerGetContextualType(
-					ruleContext.TypeChecker,
-					node.Name(),
-					checker.ContextFlagsNone,
-				)
-				if contextualType != nil &&
-					isVoidReturningFunctionType(node.Name(), contextualType) &&
-					returnsThenable(node.Name()) {
-					ruleContext.ReportNode(node.Name(), buildVoidReturnPropertyMessage())
-				}
-			} else if ast.IsMethodDeclaration(node) {
-				if ast.IsComputedPropertyName(node.Name()) {
-					return
-				}
-				object := node.Parent
-
-				// Below condition isn't satisfied unless something goes wrong,
-				// but is needed for type checking.
-				// 'node' does not include class method declaration so 'obj' is
-				// always an object literal expression, but after converting 'node'
-				// to TypeScript AST, its type includes MethodDeclaration which
-				// does include the case of class method declaration.
-				if !ast.IsObjectLiteralExpression(object) {
-					return
-				}
-
-				if !returnsThenable(node) {
-					return
-				}
-				objectType := checker.CheckerGetContextualType(
-					ruleContext.TypeChecker,
-					object,
-					checker.ContextFlagsNone,
-				)
-				if objectType == nil {
-					return
-				}
-				propertySymbol := checker.CheckerGetPropertyOfType(
-					ruleContext.TypeChecker,
-					objectType,
-					node.Name().Text(),
-				)
-				if propertySymbol == nil {
-					return
-				}
-
-				contextualType := ruleContext.TypeChecker.GetTypeOfSymbolAtLocation(
-					propertySymbol,
-					node.Name(),
-				)
-
-				if isVoidReturningFunctionType(node.Name(), contextualType) {
-					if ast.IsMethodDeclaration(node) {
-					}
-
-					if node.Type() != nil {
-						ruleContext.ReportNode(node.Type(), buildVoidReturnPropertyMessage())
-					} else {
-						ruleContext.ReportNode(
-							// Upstream narrows this to the function's head with `getFunctionHeadLoc`;
-							// this port reports the whole node, the same finding over a wider range.
-							node,
-							buildVoidReturnPropertyMessage(),
-						)
-					}
-				}
+			if places.ofProperty(node) == nil {
+				return
 			}
-		}
-
-		/**
-		 * A syntactic check to see if an annotated type is maybe a function type.
-		 * This is a perf optimization to help avoid requesting types where possible
-		 */
-		isPossiblyFunctionType := func(node *ast.Node) bool {
-			switch node.Kind {
-			case ast.KindConditionalType,
-				ast.KindConstructorType,
-				ast.KindFunctionType,
-				ast.KindImportType,
-				ast.KindIndexedAccessType,
-				ast.KindInferType,
-				ast.KindIntersectionType,
-				ast.KindQualifiedName,
-				ast.KindThisType,
-				ast.KindTypeOperator,
-				ast.KindTypeQuery,
-				ast.KindTypeReference,
-				ast.KindUnionType:
-				return true
-
-			case ast.KindTypeLiteral:
-				return type_checking.Some(node.AsTypeLiteralNode().Members.Nodes, func(member *ast.Node) bool {
-					return member.Kind == ast.KindCallSignature || member.Kind == ast.KindConstructSignature
-				})
-
-			case ast.KindAbstractKeyword,
-				ast.KindAnyKeyword,
-				ast.KindArrayType,
-				ast.KindAsyncKeyword,
-				ast.KindBigIntKeyword,
-				ast.KindBooleanKeyword,
-				ast.KindDeclareKeyword,
-				ast.KindExportKeyword,
-				ast.KindIntrinsicKeyword,
-				ast.KindLiteralType,
-				ast.KindMappedType,
-				ast.KindNamedTupleMember,
-				ast.KindNeverKeyword,
-				ast.KindNullKeyword,
-				ast.KindNumberKeyword,
-				ast.KindObjectKeyword,
-				ast.KindOptionalType,
-				ast.KindPrivateKeyword,
-				ast.KindProtectedKeyword,
-				ast.KindPublicKeyword,
-				ast.KindReadonlyKeyword,
-				ast.KindRestType,
-				ast.KindStaticKeyword,
-				ast.KindStringKeyword,
-				ast.KindSymbolKeyword,
-				ast.KindTemplateLiteralType,
-				ast.KindTupleType,
-				ast.KindTypePredicate,
-				ast.KindUndefinedKeyword,
-				ast.KindUnknownKeyword,
-				ast.KindVoidKeyword:
-				return false
+			// A function's own return type is pointed at where it's written. Otherwise the whole function is, over a
+			// wider range than upstream's, which narrows it to the function's head with `getFunctionHeadLoc`.
+			value := node
+			switch {
+			case ast.IsPropertyAssignment(node):
+				value = node.AsPropertyAssignment().Initializer
+			case ast.IsShorthandPropertyAssignment(node):
+				value = node.Name()
 			}
-			return false
+			if ast.IsFunctionLike(value) && value.Type() != nil {
+				value = value.Type()
+			}
+			ruleContext.ReportNode(value, buildVoidReturnPropertyMessage())
 		}
 
 		checkReturnStatement := func(node *ast.ReturnStatement) {
-			if node.Expression == nil {
-				return
-			}
-
-			// syntactically ignore some known-good cases to avoid touching type info
-			functionNode := (func() *ast.Node {
-				current := node.Parent
-				for current != nil && !ast.IsFunctionLike(current) {
-					current = current.Parent
-				}
-				return current
-			})()
-			// A `return` outside any function parses, and only the checker rejects it. Upstream throws
-			// on the missing parent; passing over it keeps one file the compiler refuses from stopping
-			// the whole run.
-			if functionNode == nil {
-				return
-			}
-
-			if functionNode.Type() != nil && !isPossiblyFunctionType(functionNode.Type()) {
-				return
-			}
-
-			contextualType := checker.CheckerGetContextualType(
-				ruleContext.TypeChecker,
-				node.Expression,
-				checker.ContextFlagsNone,
-			)
-			if contextualType != nil &&
-				isVoidReturningFunctionType(
-					node.Expression,
-					contextualType,
-				) && returnsThenable(node.Expression) {
+			if places.ofReturn(node) != nil {
 				ruleContext.ReportNode(node.Expression, buildVoidReturnReturnValueMessage())
 			}
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
-			varType := ruleContext.TypeChecker.GetTypeAtLocation(node.Left)
-			if !isVoidReturningFunctionType(node.Left, varType) {
-				return
-			}
-
-			if returnsThenable(node.Right) {
+			if places.ofAssignment(node) != nil {
 				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage())
 			}
 		}
 
 		checkVariableDeclaration := func(node *ast.VariableDeclaration) {
-			if node.Initializer == nil ||
-				node.Type == nil {
-				return
-			}
-
-			// syntactically ignore some known-good cases to avoid touching type info
-			if !isPossiblyFunctionType(node.Type) {
-				return
-			}
-
-			varType := ruleContext.TypeChecker.GetTypeAtLocation(node.Name())
-			if !isVoidReturningFunctionType(node.Initializer, varType) {
-				return
-			}
-
-			if returnsThenable(node.Initializer) {
+			if places.ofVariable(node) != nil {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnVariableMessage())
 			}
 		}
