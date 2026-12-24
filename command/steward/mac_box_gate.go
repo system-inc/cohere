@@ -63,6 +63,16 @@ const macBoxTestWorkLine = `testWork=""`
 // integrate job no variable of its environment moves the choice, and nothing the tests' environment holds says it.
 const macBoxBesideLine = `besideAsked=""`
 
+// macBoxPartsLine is macBoxScript's line for how many test parts run at a time where the forecast doesn't ask them all
+// at once: empty on a gate box, which runs them one after another, and in an integrate job boxPartsAtOnce
+// (macBoxPartsSetting), which the job alone replaces it with.
+const macBoxPartsLine = `partsAtOnce=""`
+
+// macBoxPartsSetting is the line the integrate job replaces macBoxPartsLine with.
+func macBoxPartsSetting() string {
+	return fmt.Sprintf("partsAtOnce=%d", boxPartsAtOnce)
+}
+
 // macBoxTaggedLine is macBoxScript's line for the tagged jobs (taggedTests): empty on a gate box, which runs none, and
 // in an integrate job a row a line, a package's directory, its tag and the -run of its plain job and of its -race
 // job (tagged_tests.Run, in taggedJobsLine), which the job alone replaces it with.
@@ -202,6 +212,7 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxCopiedTreeLine + `
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
+` + macBoxPartsLine + `
 ` + macBoxTaggedLine + `
 ` + macBoxCoresLine + `
 ` + macBoxBuildOnlyLine + `

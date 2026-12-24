@@ -26,7 +26,7 @@ func TestAnIntegrateJobRunsItsTestPartsAsItsForecastSays(test *testing.T) {
 		says    string
 		setting string
 	}{
-		{"the first job", integrateJobAccount + "test parts in series: no record of the last job's tree at ",
+		{"the first job", integrateJobAccount + "test parts not all at once: no record of the last job's tree at ",
 			"besideAsked=off"},
 		{"the second job", integrateJobAccount + "test parts beside: 0 of 3 test packages and 0 of 1 -race runs are " +
 			"forecast to rerun, from 0 paths changed", "besideAsked=on"},
