@@ -167,11 +167,10 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 }
 
 // An integrate job reads each fact from the runner's STEWARD_ variable alone (#zw1p37e): the history, the baseline and
-// the task. Loom's older names beside them, the LOOM_JOB_HISTORY its runner still hands every job and
-// COHERE_PERFORMANCE_BASELINE, are never read, so one that names nothing and one that holds no record change nothing.
-// It integrates the merge, its record read against the baseline, and its landing naming the task. The library runs its
-// own FirstParent before verify's preflight, holding the merge's first parent to STEWARD_BASE_COMMIT, and every step
-// passes.
+// the task. The older LOOM_JOB_HISTORY, which Loom's runner still hands every job, is never read, so one that names
+// nothing changes nothing. It integrates the merge, its record read against the baseline, and its landing naming the
+// task. The library runs its own FirstParent before verify's preflight, holding the merge's first parent to
+// STEWARD_BASE_COMMIT, and every step passes.
 func TestAnIntegrateJobReadsTheRunnersVariablesAlone(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -181,8 +180,7 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAlone(test *testing.T) {
 		performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
 	ran := fixture.runJob([]string{"--message", "a module measured and gated"},
 		append(fixture.judging(report.RunReasonIntegrate, merge), steward.VariableTask+"=#"+fixtureTask,
-			baselineSetting(test, baseline), "LOOM_JOB_HISTORY="+filepath.Join(test.TempDir(), "missing"),
-			"COHERE_PERFORMANCE_BASELINE=no record")...)
+			baselineSetting(test, baseline), "LOOM_JOB_HISTORY="+filepath.Join(test.TempDir(), "missing"))...)
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
