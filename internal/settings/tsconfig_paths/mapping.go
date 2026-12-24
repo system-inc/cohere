@@ -164,18 +164,7 @@ func Read(path string) (*Mapping, error) {
 		}
 	}
 
-	mapping.Digests = make(map[string][sha256.Size]byte, len(mapping.Files))
-	mapping.Absent = map[string]bool{}
-	for _, file := range mapping.Files {
-		text, isRead := read.texts[file]
-		switch {
-		case read.moved[file]:
-		case isRead:
-			mapping.Digests[file] = sha256.Sum256([]byte(text))
-		default:
-			mapping.Absent[file] = true
-		}
-	}
+	mapping.Digests, mapping.Absent = read.answersFor(mapping.Files)
 	// A file with no digest changed under the parse or wasn't there: the next ask parses again rather than trusting
 	// this.
 	if len(mapping.Digests) == len(mapping.Files) {

@@ -47,3 +47,21 @@ func TestAFileThatChangesUnderTheParseIsMarked(test *testing.T) {
 		}
 	}
 }
+
+// A file is absent only when the parse asked for it by that path and found nothing. One read under another spelling is
+// there, so it is known by neither a digest nor its absence, and no key is taken from it.
+func TestAFileIsAbsentOnlyWhereTheParseLooked(test *testing.T) {
+	test.Parallel()
+	read := &unlistedFileSystem{FS: &changingFile{texts: []string{"{}", missing}}, texts: map[string]string{},
+		absent: map[string]bool{}, moved: map[string]bool{}}
+	read.ReadFile("/project/linked/base.json")
+	read.ReadFile("/project/generated.json")
+	digests, absent := read.answersFor([]string{"/project/linked/base.json", "/project/generated.json",
+		"/project/real/base.json"})
+	if _, isKnown := digests["/project/linked/base.json"]; !isKnown || len(digests) != 1 {
+		test.Errorf("the digests are %v, want the one file read", digests)
+	}
+	if !absent["/project/generated.json"] || len(absent) != 1 {
+		test.Errorf("absent are %v, want the one file asked for and not there", absent)
+	}
+}

@@ -1,6 +1,7 @@
 package tsconfig_paths
 
 import (
+	"crypto/sha256"
 	"path/filepath"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
@@ -38,4 +39,22 @@ func (fileSystem *unlistedFileSystem) ReadFile(path tspath.RootedFilePath) (stri
 		fileSystem.absent[cleaned] = true
 	}
 	return text, isRead
+}
+
+// answersFor is the digest of the text the parse read of each of files, and which of them it asked for and found
+// nothing at. A file that answered it two ways is in neither, and so is one it never asked for by that path: it may be
+// there under another spelling, and taking it for absent would leave a key no edit to it moves.
+func (fileSystem *unlistedFileSystem) answersFor(files []string) (map[string][sha256.Size]byte, map[string]bool) {
+	digests, absent := make(map[string][sha256.Size]byte, len(files)), map[string]bool{}
+	for _, file := range files {
+		text, isRead := fileSystem.texts[file]
+		switch {
+		case fileSystem.moved[file]:
+		case isRead:
+			digests[file] = sha256.Sum256([]byte(text))
+		case fileSystem.absent[file]:
+			absent[file] = true
+		}
+	}
+	return digests, absent
 }
