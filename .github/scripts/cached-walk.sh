@@ -76,8 +76,9 @@ walk() {
         checked_nothing "the generated project couldn't be written"
         return 0
     fi
-    # Its own limit, under the job's: a job GitHub ends says nothing of why.
-    timeout "${WALK_SECONDS:-900}" "$proof" --repository "$folder/project" --commits "$commits" --bare \
+    # Its own limit, under the job's: a job GitHub ends says nothing of why. The first walk on GitHub took 804 seconds,
+    # and a slower runner's has to end too, or it checked nothing.
+    timeout "${WALK_SECONDS:-1500}" "$proof" --repository "$folder/project" --commits "$commits" --bare \
         --cohere "$cohere" --binary "$cohere" --work "$folder/walk" || code=$?
     if [ "$code" -ne 0 ] && [ "$code" -ne 1 ] && found_difference "$folder/walk"; then
         echo "the walk ended with $code, after it had found a difference"

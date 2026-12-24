@@ -13,13 +13,12 @@
 // With --planted it does the same over small projects it carries, one edit each (plantedCases), since real commits
 // rarely touch the odd shapes a cache gets wrong.
 //
-// What a clean run of the planted cases doesn't say, which is what proves each release:
+// A case has about ten files and one kind of edit, so each release is walked too, over a generated project of 3,000
+// files with several unrelated edits in a commit (.github/scripts/cached-walk.sh).
 //
-//   - Anything about size. A case has about ten files. They go through the content pack and a checker for each core as
-//     a large project's do, but each checker has a file or two, no file is imported by hundreds, and no table holds
-//     thousands of entries.
+// What a clean run of both doesn't say:
+//
 //   - A root of several languages in one run. A case is of one, and no case is Swift.
-//   - Several unrelated edits at once, since each case makes one kind.
 //   - A whole project's settings, packages and rules together. A stale answer that needs them is first met by a person.
 //
 // A difference a cold run makes too isn't the cache's, and is said apart, never hidden (explain).
