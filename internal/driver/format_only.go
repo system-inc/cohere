@@ -25,7 +25,13 @@ import (
 type uncheckedFile struct {
 	FileName string
 	Reason   string
+	// Line and Column are where in the file its parser stopped, both counted from 1, or zero where nothing says.
+	Line   int
+	Column int
 }
+
+// notProcessedReason is why nothing is known of the formatting of a file the fix phase could not process at all.
+const notProcessedReason = "the file could not be processed, so the formatter never read it"
 
 // reportFormatOnly prints the files a format-only run could not check, each a finding, and sets its summary's counts
 // from its format scope, returning how many findings it added.
@@ -37,8 +43,14 @@ func reportFormatOnly(
 	fixSummary edit.Summary,
 	scope formatScope,
 	recordUniverse []string,
+	formatter fileFormatter,
 ) int {
 	unchecked := formatOnlyUnchecked(fixSummary, scope)
+	for index, file := range unchecked {
+		if file.Reason == unparseableSkipReason || file.Reason == notProcessedReason {
+			unchecked[index] = unparsedFile(formatter, file.FileName, file.Reason)
+		}
+	}
 	printUnchecked(invocation, out, unchecked)
 	invocation.summary.Findings += len(unchecked)
 	invocation.summary.FilesInScope, invocation.summary.FilesChecked, invocation.summary.FilesCached =
@@ -79,7 +91,7 @@ func formatOnlyUnchecked(summary edit.Summary, scope formatScope) []uncheckedFil
 	for _, fileName := range summary.FilesFailed {
 		unchecked = append(unchecked, uncheckedFile{
 			FileName: fileName,
-			Reason:   "the file could not be processed, so the formatter never read it",
+			Reason:   notProcessedReason,
 		})
 	}
 	for _, refused := range summary.FilesRefused {
@@ -114,19 +126,22 @@ func printUnchecked(invocation *cohereInvocation, out *bufio.Writer, unchecked [
 				fmt.Sprintf("cohere: the formatter could not check this run: %s [format/unchecked]\n", file.Reason))
 			continue
 		}
+		line, column := max(file.Line, 1), max(file.Column, 1)
 		printFinding(invocation, out,
 			runFinding{
 				Path:      file.FileName,
-				Line:      1,
-				Column:    1,
+				Line:      line,
+				Column:    column,
 				Severity:  "error",
 				Rule:      "format",
 				MessageId: "unchecked",
 				Message:   "the formatter could not check this file: " + file.Reason,
 			},
 			fmt.Sprintf(
-				"%s:1:1 - the formatter could not check this file: %s [format/unchecked]\n",
+				"%s:%d:%d - the formatter could not check this file: %s [format/unchecked]\n",
 				file.FileName,
+				line,
+				column,
 				file.Reason,
 			))
 	}

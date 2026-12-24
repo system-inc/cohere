@@ -14,14 +14,15 @@ import (
 )
 
 // binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
-// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, the rest on Ubuntu, the Intel
-// Mac's steward, then the assembly.
+// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, its signing, the rest on Ubuntu,
+// the Intel Mac's steward, then the assembly.
 const binariesFixtureReleaseJob = "    changed:\n        runs-on: ubuntu-latest\n" +
 	"    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
 	"            SIGNING: yes\n" +
+	"    sign-mac:\n        needs: [plan, build-mac]\n        runs-on: ubuntu-latest\n" +
 	"    build-other:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
 	"    steward-darwin-x64:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
-	"    assemble:\n        needs: [plan, build-mac, build-other]\n        runs-on: ubuntu-latest\n"
+	"    assemble:\n        needs: [plan, sign-mac, build-other]\n        runs-on: ubuntu-latest\n"
 
 // binariesFixtureFiles are a repository shaped as cohere's is for what its binaries are built from: command/cohere
 // reaching internal/rules, which embeds its policy, beside cohere's profile; internal/release/packaging, the driver
@@ -50,6 +51,8 @@ var binariesFixtureFiles = map[string]string{
 	"swift_language/Package.swift":          "// swift-tools-version: 6.2\n",
 	".gitmodules":                           "[submodule \"TypeScript\"]\n\turl = https://example.com/TypeScript\n",
 	".github/scripts/release-go-version.sh": "#!/bin/bash\n",
+	releaseMacSigner:                        "#!/bin/bash\nsha256=a\n",
+	releaseMacStaging:                       "#!/bin/bash\n",
 	"CHANGELOG.md": "# Changelog\n\n## 0.2\n\nBuilt with go1.27.4. A note.\n\n" +
 		"## 0.1.1 (2026-11-03)\n\nBuilt with go1.27.1.\n",
 	".github/workflows/release.yml": "jobs:\n    plan:\n        runs-on: ubuntu-latest\n" + binariesFixtureReleaseJob +
@@ -91,8 +94,9 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 // change to a test or to what nothing shipped is built from names none (#5dzpmgm): a package cohere reaches, the
 // policy it embeds, its profile, TypeScript's gitlink, `.gitmodules`, the changelog's Go and the script that reads it;
 // the module files, the release driver's packages and steward's release verb, which build both; any line of
-// release.yml's build jobs, its environment as well as its runner; and swift_language for cohere-swift. Another section
-// of the changelog, another job of release.yml, the launcher no release ships and steward's other verbs are none of it.
+// release.yml's build jobs, its environment as well as its runner, and the scripts one signs with; and swift_language
+// for cohere-swift. Another section of the changelog, another job of release.yml, the launcher no release ships and
+// steward's other verbs are none of it.
 func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	test.Parallel()
 	both := []string{"cohere", "cohere-swift"}
@@ -108,6 +112,9 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "the submodules' file", file: ".gitmodules", want: []string{"cohere"}},
 		{name: "the Go", file: "CHANGELOG.md", from: "go1.27.4", to: "go1.27.5", want: []string{"cohere"}},
 		{name: "the script reading the Go", file: ".github/scripts/release-go-version.sh", want: []string{"cohere"}},
+		{name: "the signer of a Mac package made on Linux", file: releaseMacSigner, from: "sha256=a", to: "sha256=b",
+			want: both},
+		{name: "the script staging one there", file: releaseMacStaging, want: both},
 		{name: "the module files", file: "go.mod", want: both},
 		{name: "the release driver's packages", file: "internal/release/packaging/packaging.go", want: both},
 		{name: "steward's release verb", file: "command/steward/release.go", want: both},
@@ -195,12 +202,12 @@ func TestThePinsAreReadFromTheirOwnPlaces(test *testing.T) {
 	}
 	if job := releaseJob(binariesFixtureFiles[".github/workflows/release.yml"]); job !=
 		strings.TrimRight(binariesFixtureReleaseJob, "\n") {
-		test.Errorf("release.yml's build jobs read %q, want the three jobs alone", job)
+		test.Errorf("release.yml's build jobs read %q, want the build jobs alone", job)
 	}
 	if job := releaseJob("jobs:\n    publish:\n        runs-on: macos-26\n"); job != "" {
 		test.Errorf("a release.yml with no build jobs reads %q, want none", job)
 	}
-	// One of the three missing is none at all, so a build job renamed or folded away refuses the answer.
+	// One of them missing is none at all, so a build job renamed or folded away refuses the answer.
 	if job := releaseJob("jobs:\n    build-mac:\n        runs-on: macos-26\n    assemble:\n" +
 		"        runs-on: ubuntu-latest\n"); job != "" {
 		test.Errorf("a release.yml missing build-other reads %q, want none", job)

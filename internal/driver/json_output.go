@@ -122,6 +122,9 @@ type summaryJson struct {
 	// formatter ran.
 	FormattingSeconds float64  `json:"formattingSeconds,omitempty"`
 	Cache             cacheUse `json:"cache"`
+	// Memory is what memory the run had, for a run of this process alone: a Go or Swift run's is its child's, which its
+	// own records carry. Absent where cohere's memory policy set nothing (processMemory).
+	Memory *memoryUse `json:"memory,omitempty"`
 
 	// PackageCache is what cohere-go's per-package findings cache did, absent for every other run.
 	PackageCache *packageCacheUse `json:"packageCache,omitempty"`
@@ -306,11 +309,16 @@ func summaryAsJson(summary runSummary) summaryJson {
 	}
 }
 
-// summaryJsonLine is the summary as the last line, newline included, and notes that the run printed it.
+// summaryJsonLine is the summary as the last line, newline included, and notes that the run printed it. Only a run of
+// this process prints through here, a replay and a failed one included, so a run that did its work here says what
+// memory it had.
 //
 // Mutates: invocation the run notes it printed its summary, so a failure after prints no second one
 func summaryJsonLine(invocation *cohereInvocation, summary summaryJson) string {
 	invocation.summaryWritten = true
+	if summary.Language == typeScriptSummaryLanguage || summary.Language == formatSummaryLanguage {
+		summary.Memory = processMemory()
+	}
 	return jsonLine(invocation, summary)
 }
 

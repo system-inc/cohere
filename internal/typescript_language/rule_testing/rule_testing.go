@@ -141,6 +141,7 @@ func runParsed(
 		},
 		RecordNote:   func(key string) { notes[key]++ },
 		RuleSettings: ruleSettings,
+		Asking:       &subject.Traits,
 	}
 
 	listeners := subject.Run(context)

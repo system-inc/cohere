@@ -176,20 +176,49 @@ func buildSwiftBinary(
 	if readError != nil {
 		return fmt.Errorf("swift build reported success but left no binary at %s: %w", product, readError)
 	}
+	return stageSwiftBinary(contents, target, architecture, destination)
+}
+
+// takeSwiftBinary stages at destination the cohere-swift another machine built for target, from the directory that
+// machine's BuildSwift staged it in, held to what one built here is held to. Whether it is of this version and commit
+// only running it can say, which the Swift contract check does.
+func takeSwiftBinary(swiftDirectory string, target Target, destination string) error {
+	architecture, swiftArchitectureError := swiftArchitecture(target.GoArchitecture)
+	if swiftArchitectureError != nil {
+		return swiftArchitectureError
+	}
+	contents, readError := os.ReadFile(swiftBinaryPathIn(swiftDirectory, target))
+	if readError != nil {
+		return fmt.Errorf("taking the cohere-swift built for %s elsewhere: %w", target, readError)
+	}
+	return stageSwiftBinary(contents, target, architecture, destination)
+}
+
+// swiftBinaryPathIn is where a directory of staged packages holds target's cohere-swift.
+func swiftBinaryPathIn(directory string, target Target) string {
+	return filepath.Join(directory, target.DirectoryName(), "bin", SwiftBinaryFileName)
+}
+
+// stageSwiftBinary writes a cohere-swift to destination, and refuses one that is not an executable for target or that
+// needs a newer macOS than a release promises.
+func stageSwiftBinary(contents []byte, target Target, architecture string, destination string) error {
 	if writeError := os.WriteFile(destination, contents, 0o755); writeError != nil {
 		return fmt.Errorf("staging cohere-swift: %w", writeError)
 	}
-
 	if requireExecutableFormatError := requireExecutableFormat(
 		destination,
 		target,
 	); requireExecutableFormatError != nil {
 		return requireExecutableFormatError
 	}
-	if requireArchitectureError := requireArchitecture(destination, architecture); requireArchitectureError != nil {
-		return requireArchitectureError
+	headers, readMachOHeadersError := readMachOHeaders(destination)
+	if readMachOHeadersError != nil {
+		return readMachOHeadersError
 	}
-	return requireMinimumMacOs(destination, MinimumSwiftBinaryMacOs)
+	if judgeArchitectureError := judgeArchitecture(headers, destination, architecture); judgeArchitectureError != nil {
+		return judgeArchitectureError
+	}
+	return judgeMinimumMacOs(headers, destination, MinimumSwiftBinaryMacOs)
 }
 
 // swiftLocation is where and how each SwiftPM call of a release build reads cohere-swift's package, its resolve, its
@@ -502,50 +531,22 @@ func readReleaseCommit(moduleDirectory string) (string, error) {
 	return commit, nil
 }
 
-// requireArchitecture refuses a binary that is not built for exactly architecture.
+// judgeArchitecture refuses the binary at path, whose headers were read, unless it is built for exactly architecture.
 //
-// The Go binary gets its architecture from `GOARCH` and cannot be wrong without failing to build.
-// cohere-swift gets its from a separate `--arch` flag, so a package could carry a binary for the other
-// Mac, and on Apple silicon Rosetta would hide it.
-func requireArchitecture(path string, architecture string) error {
-	output, outputError := exec.Command("lipo", "-archs", path).Output()
-	if outputError != nil {
-		return fmt.Errorf("reading the architectures of %s: %w", path, outputError)
-	}
-	return judgeArchitecture(string(output), path, architecture)
-}
-
-// judgeArchitecture refuses the binary at path unless lipoOutput, what `lipo -archs` printed for it, names
-// exactly architecture. A universal binary names two and is refused too.
-func judgeArchitecture(lipoOutput string, path string, architecture string) error {
-	if found := strings.TrimSpace(lipoOutput); found != architecture {
-		return fmt.Errorf("%s is built for %q, and its package is for %s", path, found, architecture)
+// The Go binary gets its architecture from `GOARCH` and cannot be wrong without failing to build. cohere-swift gets
+// its from a separate `--arch` flag, so a package could carry a binary for the other Mac, and on Apple silicon Rosetta
+// would hide it.
+func judgeArchitecture(headers machOHeaders, path string, architecture string) error {
+	if headers.architecture != architecture {
+		return fmt.Errorf("%s is built for %q, and its package is for %s", path, headers.architecture, architecture)
 	}
 	return nil
 }
 
-// requireMinimumMacOs refuses a binary whose minimum macOS, as recorded in the binary, is newer than
-// allowed.
-//
-// It reads `minos` from the load commands with vtool, which is what the loader enforces, rather than
-// trusting Package.swift to say what it built.
-func requireMinimumMacOs(path string, allowed string) error {
-	output, outputError := exec.Command("vtool", "-show-build", path).Output()
-	if outputError != nil {
-		return fmt.Errorf("reading the minimum macOS of %s: %w", path, outputError)
-	}
-	return judgeMinimumMacOs(string(output), path, allowed)
-}
-
-// judgeMinimumMacOs refuses the binary at path when vtoolOutput, what `vtool -show-build` printed for it, records
-// a minimum macOS newer than allowed, or records none.
-func judgeMinimumMacOs(vtoolOutput string, path string, allowed string) error {
-	minimum := ""
-	for _, line := range strings.Split(vtoolOutput, "\n") {
-		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "minos" {
-			minimum = fields[1]
-		}
-	}
+// judgeMinimumMacOs refuses the binary at path, whose headers were read, when the oldest macOS they record is newer
+// than allowed, or when they record none. The headers are what the loader enforces, whatever Package.swift says.
+func judgeMinimumMacOs(headers machOHeaders, path string, allowed string) error {
+	minimum := headers.minimumMacOs
 	if minimum == "" {
 		return fmt.Errorf(
 			"%s records no minimum macOS, so whether it launches on macOS %s cannot be known",

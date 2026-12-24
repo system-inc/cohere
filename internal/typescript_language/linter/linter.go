@@ -56,6 +56,7 @@ func LintFile(
 			Program:     rule.ViewProgram(program, sourceFile, currentRule.Traits),
 			TypeChecker: typeChecker,
 			FileCache:   fileCache,
+			Asking:      &currentRule.Traits,
 			Report: func(diagnostic rule.Diagnostic) {
 				diagnostic.RuleName = currentRule.Name
 				if diagnostic.SourceFile == nil {

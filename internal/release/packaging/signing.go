@@ -58,11 +58,14 @@ type Signing struct {
 	// notarytool takes a keychain by path, never by name: `--keychain build.keychain` is refused as a
 	// file that doesn't exist. Empty means the user's own keychains.
 	NotaryKeychain string
+
+	// Files signs and notarizes from files, on a machine with no keychain, in place of the three above.
+	Files SigningFiles
 }
 
 // IsConfigured reports whether signing can run.
 func (signing Signing) IsConfigured() bool {
-	return signing.Identity != ""
+	return signing.Identity != "" || signing.Files.Signer != ""
 }
 
 // CanNotarize reports whether notarization can run.
@@ -73,7 +76,7 @@ func (signing Signing) IsConfigured() bool {
 // unsigned. Treating them as one step would mean losing the signature when only the notary
 // credentials are missing.
 func (signing Signing) CanNotarize() bool {
-	return signing.IsConfigured() && signing.KeychainProfile != ""
+	return signing.IsConfigured() && (signing.KeychainProfile != "" || signing.Files.NotaryKey != "")
 }
 
 // Sign codesigns a macOS binary in place.
@@ -84,6 +87,9 @@ func (signing Signing) CanNotarize() bool {
 func Sign(binaryPath string, signing Signing) error {
 	if !signing.IsConfigured() {
 		return fmt.Errorf("no signing identity configured")
+	}
+	if signing.Files.Signer != "" {
+		return signWithFiles(binaryPath, signing.Files)
 	}
 
 	command := exec.Command(
@@ -165,7 +171,7 @@ func verifySignatureWith(codesign func(arguments ...string) ([]byte, error), bin
 // service; a nil progress announces nothing, and an announcement that cannot be written stops the release.
 func Notarize(binaryPath string, signing Signing, progress io.Writer) error {
 	if !signing.CanNotarize() {
-		return fmt.Errorf("no notarytool keychain profile configured")
+		return fmt.Errorf("no notarytool keychain profile and no notary key configured")
 	}
 	// Said before anything is made or started, so a release whose progress can't be written stops before the
 	// archive, and before any process runs.
@@ -181,6 +187,9 @@ func Notarize(binaryPath string, signing Signing, progress io.Writer) error {
 	// signed binary that nothing reads again.
 	defer os.RemoveAll(directory)
 	zipPath := filepath.Join(directory, filepath.Base(binaryPath)+".zip")
+	if signing.Files.Signer != "" {
+		return notarizeWithFiles(binaryPath, zipPath, signing.Files, progress)
+	}
 	// ditto rather than zip, as Apple's notarization guide uses: it keeps the signature's extended
 	// attributes, which zip can drop.
 	if output, outputError := exec.Command(

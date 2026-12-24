@@ -2,7 +2,10 @@ package rule
 
 import (
 	"crypto/sha256"
+	"fmt"
+	"slices"
 	"strconv"
+	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -50,10 +53,14 @@ type Context struct {
 	RecordNote func(key string)
 
 	// RuleSettings answers what this rule may ask of the configuration about other rules. Rules call RuleOnFor,
-	// RuleOnEverywhere and RuleOffSomewhere, which read nil as every rule off, so a harness that builds a Context by
-	// hand needs none, and a rule whose trust hangs on a guard being on falls back to reporting there. Good only
-	// during Run and the listeners Run returns, as Report is: it answers for this file.
+	// RuleAsSevereFor, RuleOnEverywhere and RuleOffSomewhere, never this itself, which read nil as every rule off, so a
+	// harness that builds a Context by hand needs none, and a rule whose trust hangs on a guard being on falls back to
+	// reporting there. Good only during Run and the listeners Run returns, as Report is: it answers for this file.
 	RuleSettings RuleSettings
+
+	// Asking is what the rule handed this Context declares of itself, its name and its Guards, the only rules it may
+	// ask about (asksAbout). Nil in a Context built by hand, where no rule is held to its Guards.
+	Asking *Traits
 
 	// ReadFiles has the walk's workers read files, each on the checker that owns it. Rules call ReadEachFile, which
 	// reads them all through TypeChecker when this is nil, so a harness that builds a Context by hand needs none. The
@@ -110,7 +117,7 @@ type RuleSettings interface {
 // RuleSettings reads every rule as off. A rule run only to measure Adamic readiness is off here, since that is what
 // the configuration says of it.
 func (ruleContext Context) RuleOnFor(ruleName string) bool {
-	if ruleContext.RuleSettings == nil {
+	if !ruleContext.asksAbout(ruleName) || ruleContext.RuleSettings == nil {
 		return false
 	}
 	return ruleContext.RuleSettings.RuleOnFor(ruleName)
@@ -122,7 +129,9 @@ func (ruleContext Context) RuleOnFor(ruleName string) bool {
 // to a second rule may name that one instead, to ask what it leaves to a third in turn. It fails closed as RuleOnFor
 // does.
 func (ruleContext Context) RuleAsSevereFor(ruleName string, thanRuleName string) bool {
-	if ruleContext.RuleSettings == nil {
+	ownName := ruleContext.Asking != nil && thanRuleName == ruleContext.Asking.Name
+	if !ruleContext.asksAbout(ruleName) || !ownName && !ruleContext.asksAbout(thanRuleName) ||
+		ruleContext.RuleSettings == nil {
 		return false
 	}
 	return ruleContext.RuleSettings.RuleAsSevereFor(ruleName, thanRuleName)
@@ -140,10 +149,27 @@ func (ruleContext Context) RuleOnEverywhere(ruleName string) bool {
 // path order, and false when RuleOnEverywhere holds. It fails closed as RuleOnFor does: a context with no
 // RuleSettings reads every rule as off, and says no settings were loaded.
 func (ruleContext Context) RuleOffSomewhere(ruleName string) (RuleOff, bool) {
-	if ruleContext.RuleSettings == nil {
+	if !ruleContext.asksAbout(ruleName) || ruleContext.RuleSettings == nil {
 		return RuleOff{}, true
 	}
 	return ruleContext.RuleSettings.RuleOffSomewhere(ruleName)
+}
+
+// asksAbout is whether the asking rule may ask about ruleName: it names it among its Guards. The findings cache's key
+// holds where a guard is off and not where every other rule is (program.Graph.RulesOffSomewhere), so an answer about
+// any other could replay stale (#pkjhz78). Such a name reads as off, and panics under a test binary, so it fails the
+// rule's own fixtures, guarded or not.
+func (ruleContext Context) asksAbout(ruleName string) bool {
+	if ruleContext.Asking == nil || slices.Contains(ruleContext.Asking.Guards, ruleName) {
+		return true
+	}
+	if testing.Testing() {
+		// Invariant: a rule declares every rule it asks about, so the findings key holds each answer and `--verbose`
+		// names each trust it withdraws, and the panic fails the fixture of a rule that asks about one it left out.
+		panic(fmt.Sprintf("%s asked about %q, which it doesn't declare among its Guards", ruleContext.Asking.Name,
+			ruleName))
+	}
+	return false
 }
 
 // ReportNode is the common case: this node is wrong, here is why.

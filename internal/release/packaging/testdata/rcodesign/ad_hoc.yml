@@ -1,0 +1,45 @@
+- path: adhoc
+  file_size: 1183808
+  file_sha256: f84e366c42b9cdb7b367d2b2af675032dd9a9c61cdb66408f2db6b7b0e3d5ba7
+  entity:
+    mach_o:
+      macho_linkedit_start_offset: 1146880 / 0x118000
+      macho_signature_start_offset: 1169472 / 0x11d840
+      macho_signature_end_offset: 1178839 / 0x11fcd7
+      macho_linkedit_end_offset: 1183808 / 0x121040
+      macho_end_offset: 1183808 / 0x121040
+      linkedit_signature_start_offset: 22592 / 0x5840
+      linkedit_signature_end_offset: 31959 / 0x7cd7
+      linkedit_bytes_after_signature: 4969 / 0x1369
+      signature:
+        superblob_length: 9367 / 0x2497
+        blob_count: 3
+        blobs:
+        - slot: CodeDirectory (0)
+          magic: fade0c02
+          length: 9311
+          sha1: 44910deaab2b4326b33df03bc522419aaec02bd4
+          sha256: cee63fe192521bb41adacdc35f258c7d1d9c88eef4425281f624c84638732dbd
+        - slot: RequirementSet (2)
+          magic: fade0c01
+          length: 12
+          sha1: 3a75f6db058529148e14dd7ea1b4729cc09ec973
+          sha256: 987920904eab650e75788c054aa0b0524e6a80bfc71aa32df8d237a61743f986
+        - slot: CMS Signature (65536)
+          magic: fade0b01
+          length: 8
+          sha1: 2a7254313aa41796079bb0e9d0f044345f69f98b
+          sha256: e6c83bc98a10348492c7d4d2378a54572ef29e1a5692ccd02b5e29f4b762d6a0
+        code_directory:
+          version: '0x20400'
+          flags: CodeSignatureFlags(ADHOC)
+          identifier: cohere
+          digest_type: sha256
+          platform: 0
+          signed_entity_size: 1169472
+          executable_segment_flags: ExecutableSegmentFlags(MAIN_BINARY)
+          code_digests_count: 286
+          slot_digests:
+          - 'Info (1): 0000000000000000000000000000000000000000000000000000000000000000'
+          - 'RequirementSet (2): 987920904eab650e75788c054aa0b0524e6a80bfc71aa32df8d237a61743f986'
+        cms: null

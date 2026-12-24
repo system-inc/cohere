@@ -107,7 +107,7 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 	broken := filepath.Join(root, "broken.json")
 	writeTree(test, root, map[string]string{"broken.json": "{ \"a\": \n"})
 	gate("a file the formatter cannot read in the repository", 1,
-		broken+":1:1 - the formatter could not check this file: "+unparseableSkipReason+" [format/unchecked]")
+		broken+":2:1 - the formatter could not check this file: it doesn't parse: ")
 	removeForTest(test, broken)
 
 	nestedBroken := filepath.Join(root, "library", "broken.json")

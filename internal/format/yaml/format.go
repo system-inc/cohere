@@ -113,7 +113,14 @@ func parseKeepingComments(text string, nodes *arena.Arena[unist.Node]) (*unist.N
 	if parseError != nil {
 		var syntaxError *unist.SyntaxError
 		var thrown *unist.ThrownError
-		if errors.As(parseError, &syntaxError) || errors.As(parseError, &thrown) {
+		if errors.As(parseError, &syntaxError) {
+			return nil, printing.SyntaxAt(parseError, printing.SyntaxFailure{
+				Reason: syntaxError.Message,
+				Line:   syntaxError.Position.Start.Line,
+				Column: syntaxError.Position.Start.Column,
+			})
+		}
+		if errors.As(parseError, &thrown) {
 			return nil, printing.Syntax(parseError)
 		}
 		return nil, parseError

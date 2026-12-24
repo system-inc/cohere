@@ -142,10 +142,10 @@ func (converter *Converter) checkSyntaxError(node *ast.Node) {
 		!isValidAssignmentTarget(operand) {
 		// Marked as a parse failure, which it is to Prettier, so the format phase skips the file as one that
 		// does not parse rather than counting a broken formatter.
-		converter.invalid = printing.Syntax(fmt.Errorf(
-			"parse error at %d: Invalid left-hand side expression in unary operation",
-			converter.getStart(operand),
-		))
+		const reason = "Invalid left-hand side expression in unary operation"
+		start := converter.getStart(operand)
+		converter.invalid = printing.SyntaxAtOffset(
+			fmt.Errorf("parse error at %d: %s", start, reason), reason, converter.text, start)
 	}
 }
 

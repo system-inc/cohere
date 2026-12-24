@@ -70,9 +70,9 @@ type treeFormatter interface {
 	FormatParsed(fileName string, text string, parsed *ast.SourceFile) (string, error)
 }
 
-// unparseableSkipReason is the skip a file that does not parse gets. A run whose verdict is formatting
-// alone counts it as a file it could not check (see formatOnlyUnchecked), where every other skip is a file
-// the formatter was never asked about.
+// unparseableSkipReason is the skip a file that does not parse gets. Every run that formats counts it as a file it
+// could not check (see formatOnlyUnchecked and reportUnparsed), where every other skip is a file the formatter was
+// never asked about.
 const unparseableSkipReason = "the file does not parse, so there is nothing to format"
 
 // formatPassLimit bounds how many times one file is formatted while its text keeps changing. Every
@@ -138,10 +138,10 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 				// swallowed.
 				//
 				// The exception is a file that does not parse, which the child may report as an error
-				// and which is genuinely a skip: the fix pass already refuses to fix a file in that
-				// state, and the types phase reports it in a form a reader can act on. A second
-				// complaint from the formatter adds noise rather than information. Only on the first
-				// pass, though: the formatter's own output failing to parse is the formatter breaking.
+				// and which is genuinely a skip: nothing of the formatter's broke. The run says such a
+				// file once the types phase has said which it reports (reportUnparsed), since a second
+				// complaint about one adds noise rather than information. Only on the first pass,
+				// though: the formatter's own output failing to parse is the formatter breaking.
 				if pass == 1 && isUnparseable(formatError) {
 					return "", fmt.Errorf("%w: %s", edit.ErrorSkipped, unparseableSkipReason)
 				}

@@ -327,9 +327,12 @@ type Rule[Options any] struct {
 	// (Context.RuleOnEverywhere and RuleOffSomewhere): single-spread trusts an exact const only while the two rules
 	// that keep one exact are (#m9vy9pw). A repository that turns a guard off for one file withdraws the trust
 	// everywhere, so `--verbose` names each guard of each rule in the run that some linted file turns off, and where
-	// (#pcdwwnr). A rule fixtured with rule_testing.Guards that asks about a rule it doesn't name here panics, so the
-	// list can't fall behind what the rule asks. The findings cache's key holds where each rule named here is off, and
-	// not where any other rule is, so an answer about one left out could replay stale (Graph.RulesOffSomewhere).
+	// (#pcdwwnr).
+	//
+	// The findings cache's key holds where each rule named here is off, and not where every other rule is
+	// (Graph.RulesOffSomewhere), so a rule may ask the settings only about the ones it names. One that asks about
+	// another panics under a test binary, in its own fixtures and in any walk (Context.asksAbout), so the list can't
+	// fall behind what the rule asks.
 	Guards []string
 }
 
