@@ -317,6 +317,11 @@ there, until some other file's imports or name changed. What a list depends on i
 after, and the list is kept only where the two agree, so a `git stash` put back later leaves no wrong list either. A
 package list kept by an earlier release is made again once.
 
+A go.mod made in a folder of a replaced module, above a package a project imports, is seen by the next run (#dkj0aby).
+go takes the package for another module's from then on, and every later run still said the project was clean, since
+nothing it had read had moved. The same held of a package below `testdata`. A plain file named `vendor` beside a go.mod
+no longer has every run list the packages again.
+
 Each file is judged by the Cohere.ts at the root of its own repository, a clone's or a submodule's, at a root run as
 at a run started inside it (#r1wsj43). A file outside the run's repository, one a tsconfig's `include` or a path alias
 reaches in a sibling tree, is the exception: it takes the run's settings, since nobody ran cohere in the repository it

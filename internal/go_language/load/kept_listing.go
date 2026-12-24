@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
@@ -28,9 +29,10 @@ import (
 // moves whenever a listing must name more than one kept before it did, as well as when its shape does: one that names
 // less would answer for as long as the little it names stands still. 2 is 1's shape under the package's name,
 // go-language where 1 said go-engine (#9gjmwgs), 3 is 2's naming every file go chooses versions by (readModuleGraph,
-// #hpz25fs), and 5 is 3's under a fingerprint read ahead of it and again behind it (listingAhead, #ybe1md5), so a
-// listing an earlier cohere kept without a file is asked again. 4 was kept under less, by no release.
-const listingFormatVersion = "go-language-listing-5"
+// #hpz25fs), 5 is 3's under a fingerprint read ahead of it and again behind it (listingAhead, #ybe1md5), and 6 is 5's
+// naming the folders between a package and its module's root (#dkj0aby), so a listing an earlier cohere kept without a
+// file is asked again. 4 was kept under less, by no release.
+const listingFormatVersion = "go-language-listing-6"
 
 // ListingStore is where the load keeps go list's answer between runs, by a sha256 key: the findings cache's store for
 // a listing, and the system cache's for a build context (KeepContext).
@@ -289,6 +291,11 @@ func listingReads(goEnvironment *GoEnvironment, listed *listing) keptListing {
 		}
 		directories[listedPackage.Directory] = true
 		if module != nil && module.Dir != "" {
+			// Each folder between the package and its module's root too: a go.mod made in one takes the package out of
+			// the module, and no root's walk enters a replaced module's folders or testdata's (#dkj0aby).
+			for each := filepath.Dir(listedPackage.Directory); inside(module.Dir, each); each = filepath.Dir(each) {
+				directories[each] = true
+			}
 			for _, name := range moduleFileNames {
 				moduleFiles[filepath.Join(module.Dir, filepath.FromSlash(name))] = true
 			}
@@ -471,10 +478,11 @@ func readDirectories(
 }
 
 // moduleFileDigest is the sha256 of one module file's bytes, read from disk. It reports whether the file is absent,
-// and whether it could be read: a file that is absent was read as absent.
+// and whether it could be read: a file that is absent was read as absent, one below a plain file too, as
+// vendor/modules.txt is beside a script named vendor (#dkj0aby).
 func moduleFileDigest(file string) ([sha256.Size]byte, bool, bool) {
 	contents, readError := os.ReadFile(file)
-	if errors.Is(readError, fs.ErrNotExist) {
+	if errors.Is(readError, fs.ErrNotExist) || errors.Is(readError, syscall.ENOTDIR) {
 		return [sha256.Size]byte{}, true, true
 	}
 	if readError != nil {
