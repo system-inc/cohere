@@ -77,6 +77,38 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 			"Shop.ts": "export const shop = 'corner';\nexport declare function isOpen(hour?: number): number;\n",
 		},
 	},
+	// An `any` nobody reads is left to strict-void-return where that rule reports it, which it does only while the place
+	// is declared to want nothing back. Both types here are ones no-unsafe-return reports by itself.
+	{
+		rule:           "@typescript-eslint/no-unsafe-return",
+		isBesideGuards: true,
+		files: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n// Runs once the shop is closed.\n" +
+				"export declare function afterClosing(/* what to do */ run: () => void): void;\n",
+			"Caller.ts": "import { afterClosing } from './Shop';\ndeclare const order: any;\n" +
+				"afterClosing(() => order.price);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n" +
+				"export declare function afterClosing(run: () => void | boolean): void;\n",
+		},
+	},
+	// An `any` that is assigned is left alone where the place wants nothing back, whichever rules are on.
+	{
+		rule: "@typescript-eslint/no-unsafe-return",
+		files: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n// Runs once the shop is closed.\n" +
+				"export declare function afterClosing(/* what to do */ run: () => void): void;\n",
+			"Caller.ts": "import { afterClosing } from './Shop';\ndeclare const order: any;\nlet last: string;\n" +
+				"afterClosing(() => (last = order.price));\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\n" +
+				"export declare function afterClosing(run: () => void | boolean): void;\n",
+		},
+	},
 	// A name shadows a global the library declares, and any file can bring in more of the library.
 	{
 		rule: "@typescript-eslint/no-shadow",
