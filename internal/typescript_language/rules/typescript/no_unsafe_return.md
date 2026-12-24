@@ -43,7 +43,8 @@ return get(url).then(toPeople).catch(this.handleError); // handleError(error: an
 ```
 
 The finding then names the handler. Declare what it returns, or `Promise<never>` if it always throws or rejects, and
-the promise keeps its type.
+the promise keeps its type. A handler called inside an arrow, `.catch((error) => this.handleError(error))`, isn't named,
+and the same declaration mends it.
 
 **A function that loads whatever type it's asked for,** `get<Body>(path: string): Promise<Body>`, has nothing to check
 against, whatever `Body` is by default, and its message says so. Have it take the check:
@@ -60,16 +61,40 @@ Where the type is the class's, the constructor is the place to take it:
 
 ```ts
 class Resource<Item> {
-    constructor(
-        private readonly path: string,
-        private readonly decode: (value: unknown) => Item,
-    ) {}
+    private readonly path: string;
+    private readonly decode: (value: unknown) => Item;
+    constructor(path: string, decode: (value: unknown) => Item) {
+        this.path = path;
+        this.decode = decode;
+    }
     load(): Promise<Item> {
         return fetch(this.path)
             .then((reply) => reply.json())
             .then(this.decode);
     }
 }
+```
+
+Where `Body` is only part of what's promised, `{ data: Body; next?: string }`, check the rest here and take a `decode`
+for `Body` alone:
+
+```ts
+function getPage<Body>(path: string, decode: (value: unknown) => Body): Promise<{ data: Body; next?: string }> {
+    return fetch(path)
+        .then((reply) => reply.json())
+        .then((answer: unknown) => {
+            if (typeof answer !== 'object' || answer === null || !('data' in answer)) throw new Error('not a page');
+            const next = 'next' in answer && typeof answer.next === 'string' ? answer.next : undefined;
+            return { data: decode(answer.data), next };
+        });
+}
+```
+
+A shorter version checks `data` and believes the rest, so a `next` that is a number gets through.
+`@typescript-eslint/no-unsafe-assignment` reports it at `answer`:
+
+```ts
+.then((answer: { data: unknown; next?: string }) => ({ data: decode(answer.data), next: answer.next }))
 ```
 
 A guard, `(value: unknown) => value is Body`, or a schema with a `parse` is a check too.
@@ -101,6 +126,8 @@ Adding `async` or taking it away changes nothing.
   Nobody reads what it resolves to. An `async` function that returns one there is still reported, as upstream has it.
 - A callback in the returned chain is already reported for the same data, as `data.person` is in
   `return get(url).then((reply) => reply.json()).then((data) => data.person)`.
+- The type is written on that callback's parameter: `return reply.json().then((person: Person) => person)`. Nobody has
+  checked that it is one, and `@typescript-eslint/no-unsafe-assignment` reports it there.
 
 ## Known limits
 
@@ -108,8 +135,6 @@ Adding `async` or taking it away changes nothing.
   `return JSON.parse(text)` in the same function is reported (#c9dp0bk).
 - A function given by name isn't read as a function that returns `any`: `{ read: JSON.parse }` passes where `read` is
   to return a `Person`, and `{ read: (text) => JSON.parse(text) }` is reported (#99wss7f).
-- A type written on a callback's parameter is believed: `reply.json().then((person: Person) => person)` passes, though
-  nobody has checked that it is one (#99wss7f).
 - Overloads are read together. Where one of them promises `unknown`, an `any` returned for the others passes, and a
   body that promises `unknown` is not held to what its overloads promise.
 - A chain kept in a `let` that is written again is not followed back to its callback, so where the callback is reported
