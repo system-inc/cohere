@@ -97,7 +97,7 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	if parent := name.Parent; parent != nil && callerDataMutationIsNamedFunction(parent) && parent.Name() == name {
 		return
 	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	symbol := callerDataMutationReferencedSymbol(ruleContext, name)
 	if symbol == nil {
 		return
 	}
@@ -127,6 +127,23 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	if enclosing != nil {
 		graph.calls[enclosing] = append(graph.calls[enclosing], call)
 	}
+}
+
+// callerDataMutationReferencedSymbol is the symbol a reference reaches. In `{ visit }` and `export { visit }` the
+// one name is two things: the property or the export it declares, which is what the checker answers with, and the
+// function it hands on, which is asked for here.
+func callerDataMutationReferencedSymbol(ruleContext rule.Context, name *ast.Node) *ast.Symbol {
+	if parent := name.Parent; parent != nil && parent.Name() == name {
+		switch parent.Kind {
+		case ast.KindShorthandPropertyAssignment:
+			return ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(parent)
+		case ast.KindExportSpecifier:
+			if parent.PropertyName() == nil {
+				return ruleContext.TypeChecker.GetExportSpecifierLocalTargetSymbol(parent)
+			}
+		}
+	}
+	return ruleContext.TypeChecker.GetSymbolAtLocation(name)
 }
 
 // cycle is the functions on a cycle of calls through function, itself among them, or nil where no call path
