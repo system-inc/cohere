@@ -362,6 +362,7 @@ func TestNoRegisteredRuleCrashesOnHalfWrittenCodeWithTypes(test *testing.T) {
 	}
 	for _, subject := range rules {
 		test.Run(subject.Name, func(test *testing.T) {
+			test.Parallel()
 			if result.Coverage.RulesOffered[subject.Name] == 0 {
 				test.Fatalf("%s was handed no half-written file, so this says nothing of it", subject.Name)
 			}
