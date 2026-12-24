@@ -17,12 +17,11 @@ type keptPromise struct {
 	variable *ast.Symbol
 }
 
-// takenNext is what becomes of the promises that declaration, a variable's, starts with. It is letGo for all but a
-// plain name in a statement of its own.
+// takenNext is what becomes of the promises that declaration, a variable's, starts with. One that isn't among other
+// statements, as in `if (ready) var answer = load();`, is letGo.
 func (loose loosePromises) takenNext(declaration *ast.Node) taking {
 	list := declaration.Parent
-	if !ast.IsIdentifier(declaration.Name()) || !ast.IsVariableStatement(list.Parent) ||
-		!ast.IsBlock(list.Parent.Parent) {
+	if !list.Parent.Parent.CanHaveStatements() {
 		return letGo
 	}
 	beside := list.AsVariableDeclarationList().Declarations.Nodes
@@ -87,7 +86,7 @@ func (kept keptPromise) firstIn(code *ast.Node) taking {
 		switch {
 		case ast.IsConditionalExpression(node):
 			always = node.AsConditionalExpression().Condition
-		case isChosenByItsLeft(node):
+		case ast.IsLogicalOrCoalescingBinaryExpression(node), ast.IsLogicalOrCoalescingAssignmentExpression(node):
 			always = node.AsBinaryExpression().Left
 		case ast.IsOptionalChain(node):
 			always = node.Expression()
@@ -106,19 +105,6 @@ func (kept keptPromise) firstIn(code *ast.Node) taking {
 	}
 	visit(code)
 	return taken
-}
-
-// isChosenByItsLeft is whether node is `ready && save()` or its like, whose right side may never run.
-func isChosenByItsLeft(node *ast.Node) bool {
-	if !ast.IsBinaryExpression(node) {
-		return false
-	}
-	switch node.AsBinaryExpression().OperatorToken.Kind {
-	case ast.KindAmpersandAmpersandToken, ast.KindBarBarToken, ast.KindQuestionQuestionToken,
-		ast.KindAmpersandAmpersandEqualsToken, ast.KindBarBarEqualsToken, ast.KindQuestionQuestionEqualsToken:
-		return true
-	}
-	return false
 }
 
 // takenBy is what becomes of the promise in expression, whose own value is taken as taken.
