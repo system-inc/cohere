@@ -62,11 +62,6 @@ func runCommandLine() int {
 		false,
 		"rename the flagged names that reach past one function, and the advice-word locals, through global_rename",
 	)
-	tagEncodedFields := flag.Bool(
-		"tag-encoded-fields",
-		false,
-		"with -global, keep an encoded field's key by adding a tag that spells its old name",
-	)
 	limitLineLength := flag.Bool(
 		"limit-line-length",
 		false,
@@ -88,7 +83,7 @@ func runCommandLine() int {
 			libraries = strings.Split(*renameLibraryExports, ",")
 		}
 		return runGlobal(*root, *vocabularyPath, skips, *dryRun, *renameOwnedSpellings, libraries,
-			global_rename.Options{TagEncodedFields: *tagEncodedFields, LimitLineLength: *limitLineLength})
+			global_rename.Options{LimitLineLength: *limitLineLength})
 	}
 	return run(*root, *vocabularyPath, skips, *dryRun)
 }

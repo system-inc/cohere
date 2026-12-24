@@ -2,7 +2,6 @@ package global_rename
 
 import (
 	"go/ast"
-	"sort"
 
 	"github.com/system-inc/cohere/internal/go_language/line_wrap"
 	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
@@ -25,20 +24,11 @@ func (renaming *renaming) collectEdits() {
 	renaming.result.Edits = kept
 	renaming.result.Notes = append(renaming.result.Notes, disagreements...)
 	var twinEdits []local_rename.Edit
-	var tagEdits []local_rename.Edit
 	for key := range renaming.accepted {
 		twinEdits = append(twinEdits, renaming.twinEdits[key]...)
-		tagEdits = append(tagEdits, renaming.tagEdits[key]...)
 	}
-	renaming.result.TagEdits = tagEdits
 	renaming.result.TwinEdits, _ = local_rename.Deduplicate(twinEdits)
 	renaming.result.CommentEdits = renaming.commentEdits()
-	sort.Slice(renaming.result.TagEdits, func(left, right int) bool {
-		if renaming.result.TagEdits[left].Filename != renaming.result.TagEdits[right].Filename {
-			return renaming.result.TagEdits[left].Filename < renaming.result.TagEdits[right].Filename
-		}
-		return renaming.result.TagEdits[left].Offset < renaming.result.TagEdits[right].Offset
-	})
 }
 
 // commentEdits respells each accepted non-local rename's old name, as a whole word, in the doc and line
