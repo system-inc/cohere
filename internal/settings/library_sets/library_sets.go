@@ -369,32 +369,15 @@ var Exceptions = []Exception{
 	},
 }
 
-// Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and
-// either the library's own code does not hold to it yet or the library holds nothing it can judge. A library keeps no
-// settings file, so what a consumer says in its own Cohere.ts is said here. The set writes the rule off with Reason
-// under `reasons`, or under `departures` where cohere:typescript writes the rule, so a run over the library reads why
-// beside the off.
+// Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and the
+// library holds nothing it can judge. A rule the library's code doesn't hold to yet stays on here, and the library says
+// so in its own Cohere.ts, as any project does. The set writes the rule off with Reason under `reasons`, or under
+// `departures` where cohere:typescript writes the rule, so a run over the library reads why beside the off.
 type Off struct {
 	Rule string
 	// Libraries are the library sets, by `extends` name, that turn the rule off.
 	Libraries []string
 	Reason    string
-}
-
-// librariesWithoutSettingsFile is every library set by `extends` name whose library keeps no settings file of its own,
-// for an Off every such library holds. A library that keeps one says the same debt in it (Library.OwnSettingsFile).
-var librariesWithoutSettingsFile = librarySetNamesWithoutSettingsFile(Libraries)
-
-// librarySetNamesWithoutSettingsFile are the sets, by `extends` name and in order, of the libraries that keep no
-// settings file of their own.
-func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
-	names := make([]string, 0, len(libraries))
-	for _, library := range libraries {
-		if library.OwnSettingsFile == "" {
-			names = append(names, library.SetName())
-		}
-	}
-	return names
 }
 
 // nexusLibrarySets are the sets of the two libraries that draw nothing, Nexus and nexus-project, by `extends`
@@ -431,23 +414,6 @@ var Offs = []Off{
 		Rule:      "better-tailwindcss/no-unknown-classes",
 		Libraries: nexusLibrarySets,
 		Reason:    noStylesheetReason,
-	},
-	{
-		Rule:      "nexus/consistency-require-boolean-name",
-		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until the boolean waves (#pwsp8vy) take each library's state " +
-			"booleans to questions, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it " +
-			"on here once the library reads 0. Not every copy of the library keeps a settings " +
-			"file, so the debt is said here; nexus-project reads 0 and has it on, and consumers have it on and " +
-			"say their own debt in their Cohere.ts.",
-	},
-	{
-		Rule:      "nexus/consistency-require-time-unit",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as " +
-			"a time to Durations and Instants, or to names that say their unit, and its positions named At to index " +
-			"or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so " +
-			"the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 	{
 		Rule:      "structure/boundary-no-project-theme-value",

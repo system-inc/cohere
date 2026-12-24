@@ -59,8 +59,7 @@ func newLibraryTreeFixture(test *testing.T) *runCacheFixture {
 }
 
 // A root run's coverage says each rule a submodule's library set turns off by an Offs row, with the row's reason, named
-// by the repository whose files it judges: the library keeps no settings file, so its set says the debt and the run
-// reads it beside the off (#c16zyyt).
+// by the repository whose files it judges, so the run reads why beside the off (#c16zyyt).
 func TestARootRunSaysWhyItsSubmodulesLibrarySetTurnsARuleOff(test *testing.T) {
 	test.Parallel()
 	const nexusSet = "cohere:system-inc/nexus"
