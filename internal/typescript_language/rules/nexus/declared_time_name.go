@@ -59,7 +59,7 @@ func declaredTimeNameListeners(
 		}
 		if repeatsJudgedDeclaration(ruleContext, program, node) ||
 			(!isField && namesRecordEntry(ruleContext, node)) || !ownership.confirms(node, property) ||
-			isMadeUpTestKey(ruleContext, node) {
+			isMadeUpTestKey(ruleContext, program, node) {
 			return
 		}
 		asks.report(node, name)
