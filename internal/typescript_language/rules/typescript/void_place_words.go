@@ -116,9 +116,12 @@ func (words voidPlaceWords) voidFunctionIn(wanted *checker.Type) *checker.Type {
 	return wanted
 }
 
-// isLibraryType is whether function, a function's type, is declared in declaration files alone.
+// isLibraryType is whether function, a function's type, is declared in declaration files alone. `window` is `Window &
+// typeof globalThis`, so the type of `window.setTimeout` is two put together, and each has to be.
 func isLibraryType(function *checker.Type) bool {
-	return rule.IsDeclaredOnlyInDeclarationFiles(checker.SymbolOfType(function))
+	return type_checking.Every(type_checking.IntersectionTypeParts(function), func(part *checker.Type) bool {
+		return rule.IsDeclaredOnlyInDeclarationFiles(checker.SymbolOfType(part))
+	})
 }
 
 // typeInBrackets prints function the way it's written, for a reader who has to find it and change it. One with a name

@@ -67,8 +67,11 @@ func TestAPromiseThatLosesNothingIsLeftAlone(test *testing.T) {
 func TestAPromiseThatMayLoseSomethingIsStillReported(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
-		"something gets out":               `setInterval(risky, 20);`,
-		"it has an answer":                 `setInterval(() => send(), 20);`,
+		"something gets out": `setInterval(risky, 20);`,
+		"it has an answer":   `setInterval(() => send(), 20);`,
+		"a prop hears of it, if it's there": `export function Row({ onError }: { onError?: (error: unknown) => void }) {
+	return <button onClick={() => upload('a').catch(onError)} />;
+}`,
 		"a function of ours takes it":      `later(poll);`,
 		"a component of ours takes it":     `<Dialog onConfirm={poll} />;`,
 		"a variable of ours holds it":      `const run: Handler = poll;`,

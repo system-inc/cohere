@@ -9,7 +9,8 @@ import (
 // libraryPlacesDeclarations is what the rows below read of the library beside what every row does, and a function and a
 // component of ours that take the library's own types.
 const libraryPlacesDeclarations = `import {
-	accept, Bus, Choices, configure, Door, EventEmitter, Field, Holder, Hooks, Options, useRef, useState,
+	accept, Box, Bus, Choices, configure, createContext, Door, EventEmitter, Field, fill, Holder, Hooks, Options,
+	useRef, useState,
 } from './library';
 declare function begin(options: Options): void;
 declare function beginAll(options: Options[]): void;
@@ -32,6 +33,15 @@ func TestALibraryThatCallsTheFunctionIsAskedOfNobody(test *testing.T) {
 		"options kept for it":                 `const options: Options = { onDone: poll }; configure(options);`,
 		"a variable of its own":               `onsignal = poll;`,
 		"a property it sets":                  `declare const door: Door; door.onopen = poll;`,
+		"a listener on window":                `window.listen('open', poll);`,
+		"a listener of any name on window":    `window.listen('other', poll);`,
+		"a listener on self":                  `self.listen('other', poll);`,
+		"a listener on globalThis":            `globalThis.listen('other', poll);`,
+		"a listener with nothing before it":   `listen('other', poll);`,
+		"a timer on window":                   `window.wait(poll, 20);`,
+		"a timer with nothing before it":      `wait(poll, 20);`,
+		"a handler on window":                 `window.onsignal = poll;`,
+		"a method written out beside a value": `fill<string>({ value: 'a', onEmpty: poll });`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -69,6 +79,12 @@ func TestALibraryThatHoldsTheFunctionForUsIsAskedOfUs(test *testing.T) {
 		"a function of ours, in a list":             `beginAll([{ onDone: poll }]);`,
 		"a function of ours, held to its type":      `begin({ onDone: poll } satisfies Options);`,
 		"a component of ours, as one attribute":     `<Ours more={{ onDone: poll }} />;`,
+		"a context":                                 `const Save = createContext<() => void>(() => {}); <Save.Provider value={poll} />;`,
+		"what a context starts with":                `createContext<() => void>(poll);`,
+		"a box":                                     `declare const box: Box<() => void>; box.value = poll;`,
+		"a box that may be empty":                   `declare const box: Box<() => void>; box.maybe = poll;`,
+		"a box written in place":                    `fill<() => void>({ value: poll, onEmpty() {} });`,
+		"a box that may be empty, in place":         `fill<() => void>({ value() {}, maybe: poll, onEmpty() {} });`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
