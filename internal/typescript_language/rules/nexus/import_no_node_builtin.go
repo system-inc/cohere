@@ -2,6 +2,8 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"maps"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
@@ -29,6 +31,17 @@ var importNoNodeBuiltinReplacementIds = map[string]string{
 	"perf_hooks":    "performanceImport",
 	"os":            "operatingSystemImport",
 	"crypto":        "cryptographyImport",
+}
+
+// importNoNodeBuiltinModules are nexus's modules each of those messages names. A nexus that lacks one gets the general
+// message, since it has none in the built-in's place yet.
+var importNoNodeBuiltinModules = map[string][]string{
+	"fileSystemImport":      {nodeWrappingNexusModule, "@nexus/source/file-system/Directory"},
+	"pathImport":            {"@nexus/source/file-system/Path"},
+	"childProcessImport":    {"@nexus/source/system/Program"},
+	"performanceImport":     {clockCapabilityModule},
+	"operatingSystemImport": {"@nexus/source/system/Machine", "@nexus/source/file-system/Directory"},
+	"cryptographyImport":    {"@nexus/source/encoding/Hash"},
 }
 
 // importNoNodeBuiltinTexts are the rule's messages by id, whose wording lives in
@@ -87,14 +100,15 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // `fs/promises`, Path for `path` and `path/posix`, Program for `child_process`, Clock for `perf_hooks`
 // (Clock.elapsedInMilliseconds for `performance.now()`), Machine and Directory.createTemporary for `os`, and Hash
 // for `crypto`'s hashes (Hash.digest, or its asynchronous twin where Web Crypto runs). Any other built-in gets the
-// general message.
+// general message, and so does one whose replacement the program's nexus lacks (mapped_module.CanImport).
 //
 // # Which programs
 //
 // Only a program whose nexus wraps Node: one whose `paths` map `@nexus/source/file-system/File` to a file in the
 // program, read through mapped_module.ProgramHas. A project with no nexus, or whose nexus predates it, has nothing to
-// use instead, and isn't judged. That read is of the program, so the files the module's name maps to are the rule's
-// program fingerprint: the run after a project gains the module judges every file again.
+// use instead, and isn't judged. That read is of the program, so the files the module's name maps to, and which of the
+// modules the messages name the program can import, are the rule's program fingerprint: the run after a project gains
+// one judges every file again.
 //
 // Nexus's own source is never judged (source_name.IsNexusFile), since nexus is where Node is wrapped and so imports it.
 //
@@ -149,7 +163,9 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 				return
 			}
 			id, hasReplacement := importNoNodeBuiltinReplacementIds[bareModuleName(specifier.Text())]
-			if !hasReplacement {
+			if !hasReplacement || slices.ContainsFunc(importNoNodeBuiltinModules[id], func(module string) bool {
+				return !mapped_module.CanImport(ruleContext.Program, module)
+			}) {
 				id = importNoNodeBuiltinGeneralId
 			}
 			ruleContext.ReportNode(specifier, rule.Message{
@@ -212,11 +228,14 @@ func isGetBuiltinModuleCall(node *ast.Node) bool {
 		receiver.Text() == "process"
 }
 
-// importNoNodeBuiltinFingerprint is the rule's program fingerprint: the path of each file nexus's File maps to, and
-// of each file next.config loads.
+// importNoNodeBuiltinFingerprint is the rule's program fingerprint: the path of each file nexus's File maps to and of
+// each file next.config loads, and which of the modules a message names the program can import.
 func importNoNodeBuiltinFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return nextConfigurationClosureFingerprint(
-		program,
-		mapped_module.FilesFingerprint(program, []string{nodeWrappingNexusModule}),
-	)
+	var named []string
+	for _, id := range slices.Sorted(maps.Keys(importNoNodeBuiltinModules)) {
+		named = append(named, importNoNodeBuiltinModules[id]...)
+	}
+	wrapping := mapped_module.FilesFingerprint(program, []string{nodeWrappingNexusModule})
+	importable := mapped_module.CanImportFingerprint(program, named)
+	return nextConfigurationClosureFingerprint(program, sha256.Sum256(append(wrapping[:], importable[:]...)))
 }
