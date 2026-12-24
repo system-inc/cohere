@@ -9,7 +9,8 @@ import (
 
 // GuardSetting is how a fixture's configuration has another rule, as the rule under test asks about it through
 // rule.Context.RuleOnFor, RuleAsSevereFor, RuleOnEverywhere and RuleOffSomewhere. The rule under test is at an error
-// unless the guards set it by its own name, and so is a guard that is on, unless it is GuardWarnsHere.
+// unless the guards set it by its own name, and so is a guard that is on, unless it is GuardWarnsHere. The options a
+// guard runs with are GuardOptions'.
 type GuardSetting string
 
 const (
@@ -58,10 +59,28 @@ func (guards Guards) settingOf(ruleName string) GuardSetting {
 	return setting
 }
 
+// GuardOptions is the options a fixture's guards run with, as the rule under test asks for them through
+// rule.RuleOptionsFor: each guard by its name, bound to its options as rule.Bind or a registered rule's own decoder
+// (rule.Entry.Bind) binds it. A guard on for a bare severity is bound with none.
+type GuardOptions map[string]rule.Bound
+
+// boundOf is ruleName as the fixture bound it. A guard that is on and that the fixture gave no options panics, for the
+// reason settingOf does: a fixture says everything its rule asks.
+func (options GuardOptions) boundOf(ruleName string) rule.Bound {
+	bound, given := options[ruleName]
+	if !given {
+		// Invariant: a fixture binds every guard its rule asks the options of, so a missing one is the fixture's
+		// mistake, and the panic fails the test that ran it.
+		panic(fmt.Sprintf("the rule asked which options %q runs with, which the fixture's GuardOptions do not say",
+			ruleName))
+	}
+	return bound
+}
+
 // forFixture is guards as the rule.RuleSettings handed to the rule under test, subject, for the fixture's file,
-// fileName.
-func (guards Guards) forFixture(subject rule.Traits, fileName string) rule.RuleSettings {
-	return guardedSettings{guards: guards, subject: subject, fileName: fileName}
+// fileName. options is what the guards run with, nil for a rule that doesn't ask.
+func (guards Guards) forFixture(subject rule.Traits, fileName string, options GuardOptions) rule.RuleSettings {
+	return guardedSettings{guards: guards, options: options, subject: subject, fileName: fileName}
 }
 
 // RunGuarded is RunGiven for a rule that asks about other rules, told what guards says of each. No case it runs is
@@ -77,7 +96,7 @@ func RunGuarded[Options any](
 ) Result {
 	test.Helper()
 	bound := rule.Bind(subject, options)
-	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName), nil)
+	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName, nil), nil)
 }
 
 // RunTypedFilesGuarded is RunTypedFilesGiven for a rule that asks about other rules, told what guards says of each.
@@ -91,8 +110,23 @@ func RunTypedFilesGuarded[Options any](
 	guards Guards,
 ) Result {
 	test.Helper()
+	return RunTypedFilesGuardedWithOptions(test, subject, files, subjectFileName, options, guards, nil)
+}
+
+// RunTypedFilesGuardedWithOptions is RunTypedFilesGuarded for a rule that also asks which options another runs with
+// (rule.RuleOptionsFor), told them by guardOptions.
+func RunTypedFilesGuardedWithOptions[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	files map[string]string,
+	subjectFileName string,
+	options rule.Given[Options],
+	guards Guards,
+	guardOptions GuardOptions,
+) Result {
+	test.Helper()
 	bound := rule.Bind(subject, options)
 	bindAt := func(string) (rule.Bound, *capturedRun) { return bound, nil }
 	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{},
-		guards.forFixture(bound.Traits, subjectFileName))
+		guards.forFixture(bound.Traits, subjectFileName, guardOptions))
 }
