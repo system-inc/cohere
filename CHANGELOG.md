@@ -658,6 +658,13 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- `nexus/consistency-require-boolean-name` lets a boolean that says how something is open with `allows`, `owns` or
+  `requires` as well as `is`, `has` or `can`, with another word after it: `allowsVotes`, `ownsFile`,
+  `requiresMembership` (#4216vf3). An option still names its behavior plainly, so `allowsEmpty` in an options type is now
+  reported and `allowEmpty` is right. A boolean that says what to do may open with any of about 400 ordinary verbs where
+  it could with nine, `notifyUser`, `deleteFiles`, `useCache` (#s2d1p37). A word that as often names a thing or a state
+  opens none, so `emailVerified` and `readOnly` are still asked for a question, and so is a thing and how it went,
+  `loadFailed`.
 - `nexus/correctness-no-instant-operator` knows nexus's `TimeOfDay` by that name, at `@nexus/source/time/TimeOfDay`
   (#kp0njhn). A nexus that still calls it `CalendarTimeOfDay` is judged as before, and the message says the name yours
   has.
