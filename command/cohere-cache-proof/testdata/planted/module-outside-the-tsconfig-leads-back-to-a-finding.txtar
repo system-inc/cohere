@@ -1,0 +1,15 @@
+`Far.ts` negates a type it reads as the case beside it does, and once that is a string only a rule reports it (#ypr5dgf).
+-- before/Far.ts --
+import type { SharedKindType } from './shared/Middle';
+
+export function negated(kind: SharedKindType) {
+    return -kind;
+}
+-- before/Keys.ts --
+export type KindType = number;
+-- before/shared/Middle.ts --
+import type { KindType } from '../Keys';
+
+export type SharedKindType = KindType;
+-- after/Keys.ts --
+export type KindType = string;

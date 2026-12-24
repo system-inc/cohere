@@ -1,0 +1,15 @@
+`Far.ts` reads a type of `Keys.ts` through a module the tsconfig doesn't name, and the type becomes a string (#ypr5dgf).
+-- before/Far.ts --
+import type { SharedKindType } from './shared/Middle';
+
+export function kindOf(kind: SharedKindType): number {
+    return kind;
+}
+-- before/Keys.ts --
+export type KindType = number;
+-- before/shared/Middle.ts --
+import type { KindType } from '../Keys';
+
+export type SharedKindType = KindType;
+-- after/Keys.ts --
+export type KindType = string;
