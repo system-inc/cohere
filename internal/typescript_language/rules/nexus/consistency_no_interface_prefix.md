@@ -40,12 +40,12 @@ Write it as one word. An index node is an `InodeInterface`, and the message offe
 
 - `IdentifierType`, `IpAddressInterface`, `IDsType`, `IOStream` and `IDBStore`, which the letters leave out.
 - A name whose own file shows the `I` is a letter of its own. `ITerm` beside `PTerm`: another type there has the same
-  rest after another capital, or after a Roman numeral, as `IChord` has beside `IIChord`, `IIIChord` or `IVChord`. A `T`
-  on a type alias, an `E` on an enum and a `C` or an `A` on a class don't count, since those letters say a kind as the
-  `I` does. A name that goes on from one of these is left too, `IBeamConnection` where the file has `IBeam` and `HBeam`.
-  And `IAgreeCheckboxProps` beside `IAgreeCheckbox`: the name without its `Props`,
-  `Properties` or `Options` is a function or a constant the file declares or imports. Only the file itself is read, so
-  an edit elsewhere can't change the answer.
+  rest after another capital, or after II, III or IV, as `IChord` has beside `IIChord`, `IIIChord` or `IVChord`, or
+  beside `IiChord`, as `nexus/consistency-no-uppercase-initialism` spells it. A `T` on a type alias, an `E` on an enum
+  and a `C` or an `A` on a class don't count, since those letters say a kind as the `I` does. A name that goes on from
+  one of these is left too, `IBeamConnection` where the file has `IBeam` and `HBeam`. And `IAgreeCheckboxProps` beside
+  `IAgreeCheckbox`: the name without its `Props`, `Properties` or `Options` is a function or a constant the file
+  declares or imports. Only the file itself is read, so an edit elsewhere can't change the answer.
 - A name in screaming snake case, `IHTTP_STATUS`, with a type's suffix or without one. Such a spelling most often copies
   another system's.
 - A name that starts with a brand `policy/Brands.json` lists, its small i written as a capital:
@@ -64,6 +64,8 @@ as one word they pass:
   starts with it alone.
 - `IGain` beside `ITerm` and `PTerm`. Only a type with the same rest shows the `I` is a letter, so `ITerm` is left and
   `IGain` is not.
+- `INerveInterface` beside `VIINerveInterface`. Of the numerals longer than a letter only II, III and IV are read, since
+  other capitals in front are more often an initialism: `IConfig` beside `CIConfig` has the prefix.
 - `INode`, `IVec2`, `ISpyRound` and `IChingHexagram`, told `InodeInterface`, `Ivec2Interface`, `IspyRoundInterface` and
   `IchingHexagramInterface`.
 - `ICSSOptions`, for an initialism of its own the list doesn't hold, whose rest is one it does.

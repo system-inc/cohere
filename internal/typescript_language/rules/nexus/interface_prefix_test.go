@@ -333,6 +333,47 @@ func TestInterfacePrefixIsReadBesideItsFile(test *testing.T) {
 	}
 }
 
+// A chord whose I is a numeral is left beside a scale's others, and still is once each of those has the name the
+// initialism rule gives it.
+func TestANumeralIsReadAsTheInitialismRuleSpellsIt(test *testing.T) {
+	test.Parallel()
+
+	for _, name := range []string{"IIChord", "IIIChord", "IVChord"} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := "export type IChord = 'C';\nexport type " + name + " = 'D';\n"
+			advice := runInitialismRule(test, interfacePrefixFiles(source))
+			if len(advice.Diagnostics) != 1 {
+				test.Fatalf("the initialism rule reports %d names, want %s alone", len(advice.Diagnostics), name)
+			}
+			_, opening, _ := strings.Cut(advice.Diagnostics[0].Message.Description, `Use "`)
+			suggestedName, _, isSuggested := strings.Cut(opening, `"`)
+			if !isSuggested {
+				test.Fatalf("it says %q, want a name to use", advice.Diagnostics[0].Message.Description)
+			}
+			for _, spelled := range []string{source, strings.Replace(source, name, suggestedName, 1)} {
+				for _, found := range runPrefixRule(test, interfacePrefixFiles(spelled)).Diagnostics {
+					test.Errorf("in %q the prefix rule says %q, want nothing", spelled, found.Message.Description)
+				}
+			}
+		})
+	}
+}
+
+// Another capital or two in front is no numeral the rule reads, so the I beside it is the prefix.
+func TestOnlyTheFirstNumeralsShowALetterOfItsOwn(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"export interface CIConfig { steps: number }\nexport interface IConfig { id: string }\n",
+		"export interface VIINerveInterface { at: number }\nexport interface INerveInterface { at: number }\n",
+	} {
+		if found := runPrefixRule(test, interfacePrefixFiles(source)).Diagnostics; len(found) != 1 {
+			test.Errorf("%d findings in %q, want the name with the prefix alone", len(found), source)
+		}
+	}
+}
+
 // A file is named for the type in it, so the initialism rule names a file without the prefix too. A file whose I is its
 // own keeps it.
 func TestTheInitialismRuleNamesAFileWithoutTheInterfacePrefix(test *testing.T) {

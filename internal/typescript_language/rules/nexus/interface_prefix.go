@@ -94,8 +94,10 @@ func endsWord(rest string) bool {
 }
 
 // romanNumerals open the names beside a first one, a scale's `IIChord` and `IVChord` beside `IChord`, as V and X do,
-// which are read among the capitals.
-var romanNumerals = []string{"II", "III", "IV"}
+// which are read among the capitals. Each is read as nexus/consistency-no-uppercase-initialism spells it too, so
+// `IChord` is still left once `IIChord` has become `IiChord`. A longer numeral is not read: `VII` before a rest is as
+// likely an initialism, as `CI` is in `CIConfig`.
+var romanNumerals = []string{"II", "III", "IV", "Ii", "Iii", "Iv"}
 
 // propertiesSuffixes end the name of the properties or options some function takes, which opens with the function's own
 // name: IAgreeCheckboxProps for the component `IAgreeCheckbox`.
