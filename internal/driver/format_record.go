@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -52,10 +53,10 @@ import (
 //
 // # Reading it cheaply
 //
-// An entry also holds the size and modification time its file had when its bytes were last read and
-// matched, so an unchanged file is a stat rather than a read. That is the same trade the run cache
-// makes, and it is stated in the same words there (see program.RunCache): a file whose bytes change
-// while its size and nanosecond modification time do not is invisible to it.
+// An entry also holds what a stat said of its file when its bytes were last read and matched, so an unchanged
+// file is a stat rather than a read. A file with a stat of its own is read, and its bytes decide: a copy of the
+// project keeps every size and modification time and no change time or inode, so its first run reads each file once
+// and signs it anew (see program.FormatEntry).
 
 type formatRecord struct {
 	// invocation is the run this belongs to.
@@ -199,34 +200,47 @@ func (record *formatRecord) formatted(fileName string, optionsFor func(fileName 
 		return false
 	}
 
-	// Stat before reading. A write after the stat moves the modification time past the one about to be
-	// recorded, so the next run sees a mismatch and reads again; the other order could record a
-	// signature taken after bytes it never read.
 	information, statError := os.Stat(fileName)
 	if statError != nil || !information.Mode().IsRegular() {
 		return false
 	}
-	if entry.ModifiedNanoseconds != 0 &&
-		information.Size() == entry.Size && information.ModTime().UnixNano() == entry.ModifiedNanoseconds {
+	if entry.IsSignedAs(fileName, information) {
 		return true
 	}
 
-	contents, readError := os.ReadFile(fileName)
+	information, contents, readError := statAndRead(fileName)
 	if readError != nil || formatRecordSum(contents) != entry.Sum {
 		return false
 	}
 
-	// A file written within the last second is not given a signature, so a second write inside the
+	// A file changed within the last second is not given a signature, so a second write inside the
 	// same tick of a coarse clock cannot hide behind it. It is read again next run instead.
-	if time.Since(information.ModTime()) > time.Second {
-		entry.Size = information.Size()
-		entry.ModifiedNanoseconds = information.ModTime().UnixNano()
+	entry = entry.Signed(fileName, information)
+	if time.Since(entry.LastMoved()) > time.Second {
 		record.mutex.Lock()
 		record.entries[fileName] = entry
 		record.changed = true
 		record.mutex.Unlock()
 	}
 	return true
+}
+
+// statAndRead is a file's stat and its bytes, both of the one file it opened, whatever a link on the way to it is
+// pointed at meanwhile. The stat comes first: a write after it moves the file's times past the ones about to be
+// recorded, so the next run reads again, where the other order could sign bytes nobody read.
+func statAndRead(fileName string) (os.FileInfo, []byte, error) {
+	file, openError := os.Open(fileName)
+	if openError != nil {
+		return nil, nil, openError
+	}
+	// Ignored: the file is opened read-only, so closing it loses nothing.
+	defer file.Close()
+	information, statError := file.Stat()
+	if statError != nil {
+		return nil, nil, statError
+	}
+	contents, readError := io.ReadAll(file)
+	return information, contents, readError
 }
 
 // vouches reports whether text is the bytes the record holds as formatted for a file, under the options
