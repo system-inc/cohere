@@ -983,3 +983,34 @@ func sameOptions(test *testing.T, left []json.RawMessage, right []json.RawMessag
 	}
 	return true
 }
+
+// A retired rule is none cohere has, one renamed names a rule it does, and a rule that leaves the registry without a
+// line in the list is said when the names are generated, but for Go's and Swift's, whose settings read no list.
+func TestARetiredRuleIsGoneAndOneUnlistedIsSaid(test *testing.T) {
+	test.Parallel()
+	inputs := sourceInputs(test)
+	registered := map[string]bool{}
+	for _, registration := range inputs.Registrations {
+		registered[registration.Name] = true
+	}
+	retired := settings.RetiredTypeScriptRules()
+	if len(retired) == 0 {
+		test.Fatal("no rule is listed as retired")
+	}
+	for _, name := range retired {
+		if registered[name] {
+			test.Errorf("%s is listed as retired, and the registry has it", name)
+		}
+		if renamedTo := settings.RenamedTo(name); renamedTo != "" && !registered[renamedTo] {
+			test.Errorf("%s is said to be %s now, which the registry doesn't have", name, renamedTo)
+		}
+	}
+	committed := append(rule_names.RuleNames(), retired...)
+	if unlisted := UnlistedRetirements(committed, inputs); len(unlisted) != 0 {
+		test.Errorf("%v read as gone and unlisted, want none", unlisted)
+	}
+	committed = append(committed, "nexus/gone", "cohere-go/gone", "cohere-swift/gone")
+	if unlisted := UnlistedRetirements(committed, inputs); !slices.Equal(unlisted, []string{"nexus/gone"}) {
+		test.Errorf("%v read as gone and unlisted, want nexus/gone alone", unlisted)
+	}
+}
