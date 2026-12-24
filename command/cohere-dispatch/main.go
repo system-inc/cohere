@@ -21,6 +21,10 @@ import (
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
+// verdictVariable names the descriptor cohere answers on (driver.VerdictVariable), spelled here because linking the
+// driver would put the whole compiler into this launcher.
+const verdictVariable = "COHERE_VERDICT_FD"
+
 // main exits with the code finishedExitCode returns, once that has run its deferred show.
 func main() {
 	os.Exit(finishedExitCode())
@@ -143,6 +147,11 @@ func waitIsRequested() bool {
 // no exec and waits for the binary as a child.
 func execute(binaryPath string, arguments []string, wait bool) (int, error) {
 	if wait || runtime.GOOS == "windows" {
+		// Nobody listens for a verdict here, so a descriptor the variable named before this ran is not this run's, and
+		// cohere would stop as soon as its other end closed.
+		if unsetError := os.Unsetenv(verdictVariable); unsetError != nil {
+			return 0, fmt.Errorf("clearing %s: %w", verdictVariable, unsetError)
+		}
 		return replaceProcess(binaryPath, arguments)
 	}
 

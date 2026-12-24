@@ -23,7 +23,7 @@ func returnEarly(binaryPath string, arguments []string) (int, error) {
 	command := exec.Command(binaryPath, arguments...)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	command.ExtraFiles = []*os.File{verdictWriter}
-	command.Env = append(os.Environ(), "COHERE_VERDICT_FD=3")
+	command.Env = append(os.Environ(), verdictVariable+"=3")
 
 	// A signal sent to this process alone reaches cohere too, as it would have with exec. One from the
 	// terminal reaches both already, and a second copy changes nothing.

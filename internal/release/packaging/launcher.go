@@ -90,7 +90,37 @@ function resolveOverride(requested) {
             'unset it.',
         );
     }
+    if (!isProgram(real)) {
+        fail(
+            overrideVariable + ' points at ' + resolved + ', which is no program for this system, so nothing would ' +
+            'be checked. Point it at a cohere binary you built, or unset it.',
+        );
+    }
     return resolved;
+}
+
+// isProgram says whether the file at path opens as a program for this system does: Mach-O on a Mac, one processor's or
+// several's, and ELF on Linux. A file that is neither, an empty one above all, can't be left to the system to refuse:
+// Linux's spawn hands it to a shell, which runs an empty file as a script that succeeds. Windows refuses it itself.
+function isProgram(file) {
+    const magics = { darwin: ['cffaedfe', 'cafebabe', 'cafebabf'], linux: ['7f454c46'] }[process.platform];
+    if (magics === undefined) {
+        return true;
+    }
+    const opening = Buffer.alloc(4);
+    let descriptor;
+    try {
+        descriptor = fs.openSync(file, 'r');
+        fs.readSync(descriptor, opening, 0, 4, 0);
+        return magics.includes(opening.toString('hex'));
+    } catch {
+        // Unreadable: running it will say why, in the system's own words.
+        return true;
+    } finally {
+        if (descriptor !== undefined) {
+            fs.closeSync(descriptor);
+        }
+    }
 }
 
 // isScript says whether the file at path is a script rather than a native binary: one that opens with #!,
@@ -454,37 +484,100 @@ function noticeUpdateFromRecord() {
     }
 }
 
+// waitIsRequested says whether the environment asks the launcher to stay until cohere has finished everything, its
+// cache write included, rather than return when the verdict is out. CI always waits: a job that ends while its
+// cache is still being written can lose the write to the runner tearing down.
+function waitIsRequested() {
+    const wait = process.env.COHERE_WAIT;
+    return process.env.CI === 'true' || Boolean(wait && wait !== '0' && wait !== 'false');
+}
+
+// failToRun reports that the binary never started.
+function failToRun(error) {
+    fail('could not run ' + binary + ': ' + error.message);
+}
+
+// runUntilVerdict runs cohere as a child and exits with its exit code as soon as cohere writes it to the verdict
+// descriptor, leaving the child to finish alone.
+//
+// After its report cohere still records the run and writes its cache, about a tenth of a run after an edit, which a
+// caller has no reason to wait for. Every byte the caller reads comes from the child's own inherited stdout and
+// stderr, which cohere lets go of once it answers. A child that ends without a verdict, crashing or killed, answers
+// with its own status, never a zero in its place.
+//
+// No signal is taken here. One that ends this process before the answer ends it as it would any program, so a script
+// stops when its person interrupts it, and cohere stops too: it watches for this end of the descriptor to close, which
+// comes however this process ends, a kill that can't be passed on included.
+function runUntilVerdict() {
+    let child;
+    try {
+        child = childProcess.spawn(binary, forwarded, {
+            stdio: ['inherit', 'inherit', 'inherit', 'pipe'],
+            env: { ...process.env, COHERE_VERDICT_FD: '3' },
+        });
+    } catch (error) {
+        failToRun(error);
+    }
+    child.on('error', failToRun);
+    // A child that never started may have no streams, and its error above is the answer.
+    const verdict = child.stdio && child.stdio[3];
+    if (verdict) {
+        verdict.on('data', (bytes) => process.exit(bytes[0]));
+        // A descriptor that can't be read gave no verdict, so the child's own status answers.
+        verdict.on('error', () => {});
+    }
+    // 'close' rather than 'exit', since it comes only once the verdict's descriptor has been read to its end.
+    child.on('close', exitAsChild);
+}
+
+// exitAsChild ends this process with the status the child ended with.
+//
+// A process killed by a signal reports a null status. Exiting zero there would report success for a run that was
+// terminated, so the conventional 128 + signal encoding is used instead, which is what a shell reports of it. This
+// is the case the obvious implementation gets wrong, because null is falsy and reads as "fine".
+function exitAsChild(status, signalName) {
+    if (status !== null) {
+        process.exit(status);
+    }
+    const signalNumber = os.constants.signals[signalName] || 0;
+    process.exit(signalNumber ? 128 + signalNumber : 1);
+}
+
+// runWhole runs cohere to its end. Where the platform allows it, cohere replaces this process, so the binary
+// inherits the terminal directly and its exit status is the one the caller sees, with no layer in between able to
+// lose it. Losing a non-zero exit is how a gate goes quietly green, which is the failure this whole tool exists to
+// make impossible.
+function runWhole() {
+    // Nobody listens for a verdict here, so a descriptor the variable named before this ran is not this run's, and
+    // cohere would stop as soon as its other end closed.
+    delete process.env.COHERE_VERDICT_FD;
+    if (process.platform !== 'win32' && typeof process.execve === 'function') {
+        try {
+            process.execve(binary, [binary, ...forwarded], process.env);
+        } catch {
+            // Older Node, or a platform that will not execve. The spawn below is the real path.
+        }
+    }
+
+    const result = childProcess.spawnSync(binary, forwarded, { stdio: 'inherit' });
+    if (result.error) {
+        failToRun(result.error);
+    }
+    exitAsChild(result.status, result.signal);
+}
+
 const binary = resolveBinary();
 noticeUpdate();
 const forwarded = process.argv.slice(2);
 
-// Replace this process where the platform allows it, so the binary inherits the terminal directly
-// and its exit status is the one the caller sees, with no layer in between able to lose it. Losing
-// a non-zero exit is how a gate goes quietly green, which is the failure this whole tool exists to
-// make impossible.
-if (process.platform !== 'win32' && typeof process.execve === 'function') {
-    try {
-        process.execve(binary, [binary, ...forwarded], process.env);
-    } catch {
-        // Older Node, or a platform that will not execve. The spawn below is the real path.
-    }
+// On Windows cohere has no descriptor to answer on, so the launcher always waits there. It does as the first process
+// of a container too: Linux gives that one no signal it doesn't handle, so docker stop would wait for its limit and
+// then kill it, and the container ends with it, which leaves cohere nothing to finish afterward.
+if (process.platform === 'win32' || process.pid === 1 || waitIsRequested()) {
+    runWhole();
+} else {
+    runUntilVerdict();
 }
-
-const result = childProcess.spawnSync(binary, forwarded, { stdio: 'inherit' });
-
-if (result.error) {
-    fail('could not run ' + binary + ': ' + result.error.message);
-}
-
-// A process killed by a signal reports a null status. Exiting zero there would report success for a
-// run that was terminated, so the conventional 128 + signal encoding is used instead. This is the
-// case the obvious implementation gets wrong, because null is falsy and reads as "fine".
-if (result.status === null) {
-    const signalNumber = os.constants.signals[result.signal] || 0;
-    process.exit(signalNumber ? 128 + signalNumber : 1);
-}
-
-process.exit(result.status);
 `
 
 // DispatcherLauncher returns the Node script published as the `cohere` command.
