@@ -20,6 +20,7 @@
     },
     "assertedMessageIds": [
         "interfacePrefix",
+        "interfacePrefixGivenUp",
         "interfacePrefixGlobal",
         "interfacePrefixTaken",
         "interfacePrefixUnspelled"

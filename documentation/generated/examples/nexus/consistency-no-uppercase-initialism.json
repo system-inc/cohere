@@ -24,6 +24,7 @@
         "uppercaseInitialism",
         "uppercaseInitialismFileName",
         "uppercaseInitialismFileNameUnspelled",
+        "uppercaseInitialismGivenUp",
         "uppercaseInitialismGlobal",
         "uppercaseInitialismKind",
         "uppercaseInitialismKindUnspelled",

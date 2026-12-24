@@ -9178,6 +9178,7 @@
             "typeAware": true,
             "messageIds": [
                 "interfacePrefix",
+                "interfacePrefixGivenUp",
                 "interfacePrefixGlobal",
                 "interfacePrefixTaken",
                 "interfacePrefixUnspelled"
@@ -9782,6 +9783,7 @@
                 "uppercaseInitialism",
                 "uppercaseInitialismFileName",
                 "uppercaseInitialismFileNameUnspelled",
+                "uppercaseInitialismGivenUp",
                 "uppercaseInitialismGlobal",
                 "uppercaseInitialismKind",
                 "uppercaseInitialismKindUnspelled",
