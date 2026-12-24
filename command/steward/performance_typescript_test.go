@@ -18,8 +18,8 @@ import (
 )
 
 // typeScriptSays is what the stand-in Shackler prints of the TypeScript project, which shacklerSays leaves out: its
-// digest, and its rows' fills and rounds, each over 4,806 files with 10 findings. Cold runs judge them all, the first
-// fill of the cache too, and an edit judges 1. Each reaches half of the 16 GB it may use, with 32 GB free.
+// digest, and its rows' fills and rounds, each over 4,806 files with 10 findings. Cold runs judge them all, the run
+// that fills the cache too, and an edit judges 1. Each reaches half of the 16 GB it may use, with 32 GB free.
 func typeScriptSays() string {
 	var said strings.Builder
 	run := func(mode string, round string, wall int64, instructions int64, judged int) {
@@ -37,7 +37,8 @@ func typeScriptSays() string {
 	run("cold", "3", 1450, 118_500, 4806)
 	said.WriteString(performanceMarker + "phase cold-typescript 7800\n")
 	run("edit", "fill", 1700, 124_800, 4806)
-	run("edit", "fill", 340, 19_000, 0)
+	run("edit", "fill", 350, 21_000, 1)
+	run("edit", "fill", 340, 19_900, 1)
 	for round := 1; round <= performanceTypeScriptEditRounds; round++ {
 		run("edit", fmt.Sprint(round), 340, 19_900, 1)
 	}
@@ -446,7 +447,8 @@ func TestTheScriptTimesTheTypeScriptProject(test *testing.T) {
 		{"cold typescript 2", "none", "written", " --no-cache", 3},
 		{"cold typescript 3", "none", "written", " --no-cache", 3},
 		{"edit typescript fill", "none", "written", "", 3},
-		{"edit typescript fill", "kept", "written", "", 0},
+		{"edit typescript fill", "kept", "comment", "", 1},
+		{"edit typescript fill", "kept", "written", "", 1},
 		{"edit typescript 1", "kept", "comment", "", 1},
 		{"edit typescript 2", "kept", "written", "", 1},
 		{"edit typescript 3", "kept", "comment", "", 1},
