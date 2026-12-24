@@ -226,8 +226,7 @@ func TestNoImplicitGlobalsReportsTheAssignmentToAReadonlyGlobal(test *testing.T)
 // A script that declares a global's name itself is reported for the declaration and not for the writes after it.
 // A declaration in another scope, or in another file of the project, is not the script's, so the name is still the
 // global there. ESLint 10.8.1 reports the same statements, calling the finding on Array's own declaration
-// redeclarationOfReadonlyGlobal, which this rule doesn't port. The two rows that say so are where it reports a
-// declaration and this rule doesn't: only a file's own statements are read for one, and not a `var` inside them.
+// redeclarationOfReadonlyGlobal, which this rule doesn't port.
 func TestNoImplicitGlobalsReportsAGlobalTheScriptDeclaresOnce(test *testing.T) {
 	test.Parallel()
 
@@ -257,9 +256,13 @@ func TestNoImplicitGlobalsReportsAGlobalTheScriptDeclaresOnce(test *testing.T) {
 			sourceText: "function f() { var Array; } Array = 2;",
 			messages:   []string{declaration, assignment},
 		},
-		{name: "a var in a block, which ESLint reports", sourceText: "if (1) { var Array; } Array = 2;"},
+		{name: "a var in a block", sourceText: "if (1) { var Array; } Array = 2;", messages: []string{declaration}},
 		{name: "a let in a block", sourceText: "{ let Array; } Array = 2;", messages: []string{assignment}},
-		{name: "a var in a loop's head, which ESLint reports", sourceText: "for (var Array in {}); Array = 2;"},
+		{
+			name:       "a var in a loop's head",
+			sourceText: "for (var Array in {}); Array = 2;",
+			messages:   []string{declaration},
+		},
 		{
 			name:       "a var in another file",
 			declared:   map[string]string{"Other.ts": "var Array = 1;"},
