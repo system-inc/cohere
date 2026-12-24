@@ -26,7 +26,7 @@ type callerDataMutationActs struct {
 //   - a call it can't read: of anything but a function of this file or a computation of the language's own
 //     (rule.IsLanguageLibraryComputation), so of `console.log`, `fetch`, an imported function, a parameter, or a member
 //     reached by brackets. A `new` is read as a call is, of a class of the language's or one written whole in this
-//     file.
+//     file, an error of its own that extends one of the language's among them.
 //   - a function handed to a call where it can't be read, `lines.sort(compare)` with `compare` a parameter or `any`.
 //   - a write to something the function neither was handed nor made: `this`, a module's variable, what a module's Map
 //     holds, or a parameter whose default is shared.
@@ -138,6 +138,10 @@ func (reader *callerDataMutationActReader) isReadableCall(call *ast.Node) bool {
 		return true
 	}
 	callee := ast.SkipParentheses(call.Expression())
+	if callee.Kind == ast.KindSuperKeyword {
+		// The only class read that extends anything extends an error of the language's (isBaseReadable).
+		return reader.areReadable(call.Arguments())
+	}
 	if !reader.isLanguageCall(callee) || !reader.areReadable(call.Arguments()) {
 		return false
 	}
@@ -164,8 +168,9 @@ func (reader *callerDataMutationActReader) runs(function *ast.Node, arguments []
 	}
 }
 
-// classNamed is the class a `new` names, where all it runs is written in this file: nil for one declared somewhere
-// else, one that extends another, whose constructor runs too, and one a decorator may put another in the place of.
+// classNamed is the class a `new` names, where all it runs is written in this file or is the language's: nil for one
+// declared somewhere else, one that extends anything but an error of the language's, whose constructor runs too, and
+// one a decorator may put another in the place of.
 func (reader *callerDataMutationActReader) classNamed(expression *ast.Node) *ast.Node {
 	name := ast.SkipParentheses(expression)
 	if name.Kind != ast.KindIdentifier {
@@ -176,15 +181,26 @@ func (reader *callerDataMutationActReader) classNamed(expression *ast.Node) *ast
 		reader.ruleContext.TypeChecker.GetSymbolAtLocation(name),
 	)
 	if len(declarations) != 1 || declarations[0].Kind != ast.KindClassDeclaration ||
-		ast.GetClassExtendsHeritageElement(declarations[0]) != nil || ast.HasDecorators(declarations[0]) ||
+		!reader.isBaseReadable(declarations[0]) || ast.HasDecorators(declarations[0]) ||
 		slices.ContainsFunc(declarations[0].Members(), ast.HasDecorators) {
 		return nil
 	}
 	return declarations[0]
 }
 
+// isBaseReadable says whether what a class extends runs nobody's code: nothing at all, or one of the language's own
+// errors, `class OrderError extends Error`, which only keeps what it's handed.
+func (reader *callerDataMutationActReader) isBaseReadable(class *ast.Node) bool {
+	base := ast.GetClassExtendsHeritageElement(class)
+	return base == nil || reader.isLanguageCall(base.Expression()) && type_checking.IsErrorLike(
+		reader.program,
+		reader.ruleContext.TypeChecker,
+		reader.ruleContext.TypeChecker.GetTypeAtLocation(class),
+	)
+}
+
 // isLanguageCall says whether a call or a `new` of callee is a computation of the language's own. A callee reached by
-// brackets, `import()` and `super()` have no name to ask about, so they are not.
+// brackets and `import()` have no name to ask about, so they are not.
 func (reader *callerDataMutationActReader) isLanguageCall(callee *ast.Node) bool {
 	name := ast.SkipParentheses(callee)
 	if name.Kind == ast.KindPropertyAccessExpression {

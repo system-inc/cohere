@@ -109,8 +109,9 @@ A function is such a helper when all three hold. A write in any other function i
     - a call that can't be read: `console.log`, `fetch`, an imported function, one it was handed, a `new` of a class from
       another file or of one that extends another, `import()`, a tagged template, or a method reached by brackets. The
       language's own `Math.max` or `names.map(...)` is fine, as long as each function handed to it can be read. Throwing
-      is fine as well, and `throw new RangeError(...)` with it. `throw new OrderError(...)` isn't where `OrderError` is
-      imported or extends `Error`, since its constructor can't be read, so a helper with such a guard is still reported;
+      is fine as well: `throw new RangeError(...)`, and `throw new OrderError(...)` where `class OrderError extends Error`
+      is written in the same file. An error class from another file can't be read, and one that extends another of the
+      project's isn't, so a helper that throws one of those is still reported;
     - a write to anything it wasn't handed and didn't make: `this`, a module's variable or what it holds, or a parameter
       whose default is a module's value. Handing a module's table to a function that only reads it is fine;
     - a write to a property a browser or a package declares, `element.textContent = total`;
