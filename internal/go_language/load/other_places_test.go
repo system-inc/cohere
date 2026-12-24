@@ -167,26 +167,35 @@ func TestASecondModuleHoldingAnImportMovesTheInputs(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 
-			root, resolveError := filepath.EvalSymlinks(test.TempDir())
-			if resolveError != nil {
-				test.Fatal(resolveError)
-			}
-			writeListingFiles(test, root, each.files)
-			loaded, loadError := Packages(filepath.Join(root, each.folder), []string{"./..."},
-				[]string{"CGO_ENABLED=0", "GOFLAGS="}, nil)
-			if loadError != nil {
-				test.Fatal(loadError)
-			}
-			inputs := loaded.Inputs()
-			before := inputsNow(inputs)
-			if again := inputsNow(inputs); again != before {
-				test.Fatalf("the inputs moved with nothing saved:\n%s\nthen\n%s", before, again)
-			}
-			each.save(test, root)
-			if inputsNow(inputs) == before {
-				test.Errorf("no input moved, so the driver replays the run:\n%s", before)
-			}
+			holdToMovedInputs(test, each.files, each.folder, each.save)
 		})
+	}
+}
+
+// holdToMovedInputs fails the test unless save moves an input of a load of the workspace in folder of files, whose
+// inputs stand still until then.
+func holdToMovedInputs(
+	test *testing.T, files map[string]string, folder string, save func(test *testing.T, root string),
+) {
+	test.Helper()
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	writeListingFiles(test, root, files)
+	loaded, loadError := Packages(filepath.Join(root, folder), []string{"./..."},
+		[]string{"CGO_ENABLED=0", "GOFLAGS="}, nil)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	inputs := loaded.Inputs()
+	before := inputsNow(inputs)
+	if again := inputsNow(inputs); again != before {
+		test.Fatalf("the inputs moved with nothing saved:\n%s\nthen\n%s", before, again)
+	}
+	save(test, root)
+	if inputsNow(inputs) == before {
+		test.Errorf("no input moved, so the driver replays the run:\n%s", before)
 	}
 }
 

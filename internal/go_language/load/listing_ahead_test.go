@@ -379,40 +379,69 @@ func TestAListingOfReadsOlderThanItsFingerprintIsNeverRead(test *testing.T) {
 	}
 }
 
-// A go.mod made between runs in a folder above a listed package, and below its module's root, takes the package out of
-// the module, and the next run lists without it (#dkj0aby), where no pattern's walk enters the folder: in a module
-// replaced by a folder of the workspace or beside it, and below testdata.
-func TestAGoModMadeAboveAPackageIsListedByTheNextRun(test *testing.T) {
-	test.Parallel()
+// madeAbove is a workspace whose module imports a package some folders below a module's root, and the go.mod whose
+// making, in one of them, takes the package out of the module.
+type madeAbove struct {
+	files map[string]string
+	made  string
+}
 
+// goModsMadeAbove are the places such a go.mod is made: in a module replaced by a folder of the workspace or beside it,
+// and below the folders go's walk leaves out by name.
+func goModsMadeAbove() map[string]madeAbove {
+	const alone = "module example.com/above\n\ngo 1.27\n"
 	replacing := func(directory string) string {
-		return "module example.com/above\n\ngo 1.27\n\nrequire example.com/replaced v0.0.0\n\n" +
-			"replace example.com/replaced => " + directory + "\n"
+		return alone + "\nrequire example.com/replaced v0.0.0\n\nreplace example.com/replaced => " + directory + "\n"
 	}
-	for name, each := range map[string]struct {
-		files map[string]string
-		made  string
-	}{
+	importing := func(path string) string { return "package above\n\nimport _ \"" + path + "\"\n" }
+	return map[string]madeAbove{
 		"in a replaced module": {map[string]string{
 			"workspace/go.mod":            replacing("./replaced"),
-			"workspace/above.go":          "package above\n\nimport _ \"example.com/replaced/sub/deep\"\n",
+			"workspace/above.go":          importing("example.com/replaced/sub/deep"),
 			"workspace/replaced/go.mod":   "module example.com/replaced\n\ngo 1.27\n",
 			"workspace/replaced/one.go":   "package replaced\n",
 			"workspace/replaced/sub/a.md": "Sub.\n", "workspace/replaced/sub/deep/deep.go": "package deep\n",
 		}, "workspace/replaced/sub/go.mod"},
 		"in a module replaced from beside": {map[string]string{
 			"workspace/go.mod":     replacing("../replaced"),
-			"workspace/above.go":   "package above\n\nimport _ \"example.com/replaced/sub/deep\"\n",
+			"workspace/above.go":   importing("example.com/replaced/sub/deep"),
 			"replaced/go.mod":      "module example.com/replaced\n\ngo 1.27\n",
 			"replaced/sub/a.md":    "Sub.\n",
 			"replaced/sub/deep.go": "package sub\n", "replaced/sub/deep/deep.go": "package deep\n",
 		}, "replaced/sub/go.mod"},
+		"below testdata in a module replaced from beside": {map[string]string{
+			"workspace/go.mod":                   replacing("../replaced"),
+			"workspace/above.go":                 importing("example.com/replaced/testdata/sub/deep"),
+			"replaced/go.mod":                    "module example.com/replaced\n\ngo 1.27\n",
+			"replaced/testdata/sub/deep/deep.go": "package deep\n",
+		}, "replaced/testdata/sub/go.mod"},
 		"below testdata": {map[string]string{
-			"workspace/go.mod":                   "module example.com/above\n\ngo 1.27\n",
-			"workspace/above.go":                 "package above\n\nimport _ \"example.com/above/testdata/sub/deep\"\n",
+			"workspace/go.mod":                   alone,
+			"workspace/above.go":                 importing("example.com/above/testdata/sub/deep"),
 			"workspace/testdata/sub/deep/one.go": "package deep\n",
 		}, "workspace/testdata/sub/go.mod"},
-	} {
+		"in testdata itself": {map[string]string{
+			"workspace/go.mod":                   alone,
+			"workspace/above.go":                 importing("example.com/above/testdata/sub/deep"),
+			"workspace/testdata/sub/deep/one.go": "package deep\n",
+		}, "workspace/testdata/go.mod"},
+		"below an underscore folder": {map[string]string{
+			"workspace/go.mod":                alone,
+			"workspace/above.go":              importing("example.com/above/_more/sub/deep"),
+			"workspace/_more/sub/deep/one.go": "package deep\n",
+		}, "workspace/_more/sub/go.mod"},
+	}
+}
+
+// goModMade is what is saved in a go.mod made above a package.
+const goModMade = "module example.com/made\n\ngo 1.27\n"
+
+// A go.mod made between runs in a folder above a listed package, and below its module's root, takes the package out of
+// the module, and the next run lists without it (#dkj0aby), where no pattern's walk enters the folder.
+func TestAGoModMadeAboveAPackageIsListedByTheNextRun(test *testing.T) {
+	test.Parallel()
+
+	for name, each := range goModsMadeAbove() {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 
@@ -425,11 +454,25 @@ func TestAGoModMadeAboveAPackageIsListedByTheNextRun(test *testing.T) {
 			if _, kept := runs.next(test); !kept {
 				test.Fatal("the third run lists again, so this proves nothing")
 			}
-			written(each.made, "module example.com/made\n\ngo 1.27\n")(test, root)
+			written(each.made, goModMade)(test, root)
 			if _, kept := runs.next(test); kept {
 				test.Error("the run after the go.mod was made reads the listing from before it")
 			}
 			runs.holdToFresh(test)
+		})
+	}
+}
+
+// The driver replays a whole run while none of its inputs has moved, so a go.mod made above a listed package moves one,
+// the entries of the folder it's made in (#dkj0aby).
+func TestAGoModMadeAboveAPackageMovesTheInputs(test *testing.T) {
+	test.Parallel()
+
+	for name, each := range goModsMadeAbove() {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+
+			holdToMovedInputs(test, each.files, "workspace", written(each.made, goModMade))
 		})
 	}
 }

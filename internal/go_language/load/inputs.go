@@ -26,11 +26,12 @@ type Inputs struct {
 
 	// Directories are the directories whose listing decides which packages or files exist: every directory under a
 	// module root, or a local replacement's, that `./...` could reach, each package directory and embedded directory
-	// among them, and each folder on the way to another place in the build a package could come to be
-	// (moduleGraph.otherPlaces). A directory outside them, of the standard library or the module cache, is the
-	// toolchain's or a pinned version's, which `VERSION`, go.mod and go.sum stand for. None is above a module root, nor
-	// in the build cache, nor a directory whose name starts with `.` or below one, such as the root's `.cache`: the
-	// run, or the driver around it, writes there, and a listing that moves on every run would never replay.
+	// among them, each folder between a package and its module's root (foldersBetween), and each on the way to another
+	// place in the build a package could come to be (moduleGraph.otherPlaces). A directory outside them, of the
+	// standard library or the module cache, is the toolchain's or a pinned version's, which `VERSION`, go.mod and
+	// go.sum stand for. None is above a module root, nor in the build cache, nor a directory whose name starts with `.`
+	// or below one, such as the root's `.cache`: the run, or the driver around it, writes there, and a listing that
+	// moves on every run would never replay.
 	Directories []string
 
 	// Absent are paths whose absence the load depends on: a go.work above a module root while none is in use, and a
@@ -81,6 +82,11 @@ func collectInputs(
 		}
 		if visited.Dir != "" {
 			packageDirectories[filepath.Clean(visited.Dir)] = true
+			if visited.Module != nil && visited.Module.Dir != "" {
+				for _, folder := range foldersBetween(visited.Module.Dir, visited.Dir) {
+					packageDirectories[folder] = true
+				}
+			}
 			// An embed pattern can name a directory, whose files go list globs, so each directory between an
 			// embedded file and its package is listed too: a file added beside an embedded one changes the match.
 			for _, file := range visited.EmbedFiles {

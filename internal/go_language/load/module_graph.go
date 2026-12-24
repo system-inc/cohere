@@ -204,6 +204,18 @@ func (graph moduleGraph) otherPlaces(importPath string, owner string) []otherPla
 	return places
 }
 
+// foldersBetween are the folders between directory, a package's, and moduleRoot, its module's directory, neither of the
+// two among them. A go.mod made in one takes the package out of the module, though nothing of the package moves, and
+// go's walk enters none below a folder it leaves out by name, as testdata, so both the kept listing and the inputs
+// name each (#dkj0aby).
+func foldersBetween(moduleRoot string, directory string) []string {
+	var folders []string
+	for each := filepath.Dir(directory); inside(moduleRoot, each); each = filepath.Dir(each) {
+		folders = append(folders, each)
+	}
+	return folders
+}
+
 // isFolder reports whether path is a directory, or a link to one.
 func isFolder(path string) bool {
 	information, statError := os.Stat(path)
