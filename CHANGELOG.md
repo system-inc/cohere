@@ -615,6 +615,10 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   itself loads, and, by a relative path, one that loads nothing through an alias, which Node may run before the loader
   that finds aliases. `nexus/import-require-path-alias` lets the second kind reach it from any depth and still asks for
   the alias on every other deep import. A project whose nexus has no such file sees no change.
+- A key a test's helper makes up, as `private` in `serialize({ private: true })`, was reported by
+  `nexus/consistency-require-boolean-name`, `nexus/consistency-require-time-unit` and
+  `nexus/consistency-no-duration-at-name` in every file but the test itself (#dbr04ax). They are now quiet on one in any
+  file of a `tests` folder that Next doesn't serve as a route, and in a scenes file.
 - A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only
