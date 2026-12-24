@@ -160,6 +160,11 @@ const (
 //
 // Nothing is special-cased for it. A rule that suppressed these would be lying about what its own
 // checker knows, and would go silent if the resolution is later fixed.
+//
+// # Deliberate divergence: a type written on the parameter `.then` hands the data to
+//
+// `reply.json().then((data: Person) => ...)` claims what `const data: Person = await reply.json()` does,
+// and upstream reports only the second. Here both are (noUnsafeAssignmentCheckThenParameter, #99wss7f).
 var NoUnsafeAssignment = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unsafe-assignment",
 
@@ -167,8 +172,8 @@ var NoUnsafeAssignment = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// The compiler options.
-	ProgramReads: rule.ReadsCompilerOptions,
+	// The compiler options, and whether a promise is the default library's.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -343,9 +348,13 @@ var NoUnsafeAssignment = rule.Rule[rule.NoOptions]{
 			},
 
 			// `function f(x: T = value)`. Upstream's `AssignmentPattern`, which TSESTree uses for a
-			// defaulted parameter and for a defaulted destructuring element alike.
+			// defaulted parameter and for a defaulted destructuring element alike. What a promise hands
+			// the parameter is asked first, so one that also has a default is reported once.
 			ast.KindParameter: func(node *ast.Node) {
 				if ruleContext.TypeChecker == nil {
+					return
+				}
+				if noUnsafeAssignmentCheckThenParameter(ruleContext, ruleContext.Program, node) {
 					return
 				}
 				parameter := node.AsParameterDeclaration()

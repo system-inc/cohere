@@ -12,6 +12,134 @@
 
 Disallow returning a value with type `any` from a function
 
+## Deliberate divergence: a promise of unchecked data, without `async` too
+
+```ts
+function load(reply: Response): Promise<Person> {
+    return reply.json(); // reported, as it is in an `async` function
+}
+```
+
+`reply.json()` is a `Promise<any>`: nobody has checked what comes back. Upstream reports this return only in an
+`async` function, and otherwise leaves the `any` to whoever awaits it. But they are told they have a `Person`, so no
+rule speaks there, and the first wrong reply fails somewhere else. Cohere reports both, with the same words (#yc7pnyb).
+
+**What to do.** Take the data as `unknown`, check it with a schema's `parse` or a test of your own, and return what the
+check gives. A check of the `any` itself is reported at each member it reads.
+
+```ts
+function load(reply: Response): Promise<Person> {
+    return reply.json().then((data: unknown) => parsePerson(data));
+}
+```
+
+Or promise `unknown`, and let the caller check. Where `any[]` is what's promised, as a library may ask for, return the
+checked list as `unknown[]`.
+
+**A handler that loses the type.** The data may be checked, and lost again by a handler that returns `any`:
+
+```ts
+return get(url).then(toPeople).catch(this.handleError); // handleError(error: any): Promise<any>
+```
+
+The finding then names the handler. Declare what it returns, or `Promise<never>` if it always throws or rejects, and
+the promise keeps its type. A handler called inside an arrow, `.catch((error) => this.handleError(error))`, isn't named,
+and the same declaration mends it.
+
+**A function that loads whatever type it's asked for,** `get<Body>(path: string): Promise<Body>`, has nothing to check
+against, whatever `Body` is by default, and its message says so. Have it take the check:
+
+```ts
+function get<Body>(path: string, decode: (value: unknown) => Body): Promise<Body> {
+    return fetch(path)
+        .then((reply) => reply.json())
+        .then(decode);
+}
+```
+
+Where the type is the class's, the constructor is the place to take it:
+
+```ts
+class Resource<Item> {
+    private readonly path: string;
+    private readonly decode: (value: unknown) => Item;
+    constructor(path: string, decode: (value: unknown) => Item) {
+        this.path = path;
+        this.decode = decode;
+    }
+    load(): Promise<Item> {
+        return fetch(this.path)
+            .then((reply) => reply.json())
+            .then(this.decode);
+    }
+}
+```
+
+Where `Body` is only part of what's promised, `{ data: Body; next?: string }`, check the rest here and take a `decode`
+for `Body` alone:
+
+```ts
+function getPage<Body>(path: string, decode: (value: unknown) => Body): Promise<{ data: Body; next?: string }> {
+    return fetch(path)
+        .then((reply) => reply.json())
+        .then((answer: unknown) => {
+            if (typeof answer !== 'object' || answer === null || !('data' in answer)) throw new Error('not a page');
+            const next = 'next' in answer && typeof answer.next === 'string' ? answer.next : undefined;
+            return { data: decode(answer.data), next };
+        });
+}
+```
+
+A shorter version checks `data` and believes the rest, so a `next` that is a number gets through.
+`@typescript-eslint/no-unsafe-assignment` reports it at `answer`:
+
+```ts
+.then((answer: { data: unknown; next?: string }) => ({ data: decode(answer.data), next: answer.next }))
+```
+
+A guard, `(value: unknown) => value is Body`, or a schema with a `parse` is a check too.
+
+**Running requests shared by key,** in one `Map<string, Promise<any>>` for everything: two callers who use one key for
+different types get each other's answer. Make a map for each kind of result, where its type is known:
+
+```ts
+function onceFor<Result>() {
+    const running = new Map<string, Promise<Result>>();
+    return function (key: string, load: () => Promise<Result>): Promise<Result> {
+        const known = running.get(key);
+        if (known) return known;
+        const loading = load().finally(() => running.delete(key));
+        running.set(key, loading);
+        return loading;
+    };
+}
+```
+
+Adding `async` or taking it away changes nothing.
+
+**Where it's quiet**
+
+- Nothing is promised: a function with no return type that is handed nowhere. Its caller gets the `any`, and hears
+  about it there.
+- `any` or `unknown` is promised.
+- Nothing is what's promised, `Promise<void>`, as an event handler or a test often does with a promise it's done with.
+  Nobody reads what it resolves to. An `async` function that returns one there is still reported, as upstream has it.
+- A callback in the returned chain is already reported for the same data, as `data.person` is in
+  `return get(url).then((reply) => reply.json()).then((data) => data.person)`.
+- The type is written on that callback's parameter: `return reply.json().then((person: Person) => person)`. Nobody has
+  checked that it is one, and `@typescript-eslint/no-unsafe-assignment` reports it there.
+
+## Known limits
+
+- A generator's `yield` isn't read: `function* read(): Generator<Person> { yield JSON.parse(text); }` passes, though
+  `return JSON.parse(text)` in the same function is reported (#c9dp0bk).
+- A function given by name isn't read as a function that returns `any`: `{ read: JSON.parse }` passes where `read` is
+  to return a `Person`, and `{ read: (text) => JSON.parse(text) }` is reported (#99wss7f).
+- Overloads are read together. Where one of them promises `unknown`, an `any` returned for the others passes, and a
+  body that promises `unknown` is not held to what its overloads promise.
+- A chain kept in a `let` that is written again is not followed back to its callback, so where the callback is reported
+  for the data, the return of the variable is reported for it too.
+
 ## Why this recommendation
 
 4 of 6 sampled sites are the same @cloudflare/workers-types `Buffer: any` artifact; the genuine signal is the JSON.parse returns in Structure.ts/StructureDoctor.ts, which is a smaller real cleanup than 52 suggests.
