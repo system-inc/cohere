@@ -19,9 +19,9 @@ const (
 
 // useOfName is what already has name, which a rule would suggest for node, a type's declaration or an export of one.
 //
-// It is the one answer for nexus's rules on a type's name, nexus/consistency-no-interface-prefix and
-// nexus/consistency-no-uppercase-initialism, so what one of them suggests another never calls taken. It is asked only of
-// a name being reported, for its message.
+// It is the one answer for nexus's rules on a type's name, nexus/consistency-no-interface-prefix,
+// nexus/consistency-require-type-suffix and nexus/consistency-no-uppercase-initialism, so what one of them suggests
+// another never calls taken. It is asked only of a name being reported, for its message.
 func useOfName(ruleContext rule.Context, node *ast.Node, name string) nameUse {
 	switch {
 	case isNameKeptInFile(ruleContext, node, name):
