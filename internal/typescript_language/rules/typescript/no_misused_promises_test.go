@@ -865,9 +865,9 @@ class Derived implements Base {
   async method() {}
 }
 `,
-			wantMessage: "Whatever calls `method` starts this function and doesn't wait for it, since its type in " +
-				"`Base` gives nothing back (`() => void`). If it should wait, let that type give back `Promise<void>` " +
-				"and `await` it there. If not, catch any failure inside the function, because nothing else does.",
+			wantMessage: "Nothing waits for `method` when it runs, since its type in `Base` gives nothing back " +
+				"(`() => void`). If something should wait, let that type give back `Promise<void>` and `await` it " +
+				"where it's called. If not, catch any failure inside the function, because nothing else does.",
 		},
 		{
 			name: "an extends clause names the extended interface",
@@ -879,9 +879,9 @@ interface Child extends Parent {
   method(): Promise<void>;
 }
 `,
-			wantMessage: "Whatever calls `method` starts this function and doesn't wait for it, since its type in " +
-				"`Parent` gives nothing back (`() => void`). If it should wait, let that type give back `Promise<void>` " +
-				"and `await` it there. If not, catch any failure inside the function, because nothing else does.",
+			wantMessage: "Nothing waits for `method` when it runs, since its type in `Parent` gives nothing back " +
+				"(`() => void`). If something should wait, let that type give back `Promise<void>` and `await` it " +
+				"where it's called. If not, catch any failure inside the function, because nothing else does.",
 		},
 	}
 
