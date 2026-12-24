@@ -172,13 +172,18 @@ func TestTheStampWaitsTheSecondOnlyWhenItsRefusalStands(test *testing.T) {
 		settled := keptStampSettled(test, reader, repository)
 		var hashed atomic.Int64
 		waits, hashedBefore := []time.Duration{}, []int64{}
+		// The clock stands at the moment the checkout wrote the file and only the sleep moves it, so the second is
+		// never up before the stamp asks, however long the machine took to get there.
+		written := statusOf(test, filepath.Join(repository, "same.txt"))
+		clock := time.Unix(written.changed.Unix())
 		sleep := func(wait time.Duration) {
 			waits, hashedBefore = append(waits, wait), append(hashedBefore, hashed.Load())
-			time.Sleep(wait)
+			clock = clock.Add(wait)
 		}
 		job := &integrateJobRun{tree: repository}
 		if stampError := job.stampMovedTrees("", []keptSettled{settled}, waived, keptStampSeams{
-			between: func(string) { hashed.Add(1) }, now: time.Now, sleep: sleep}); stampError != nil {
+			between: func(string) { hashed.Add(1) }, now: func() time.Time { return clock },
+			sleep: sleep}); stampError != nil {
 			test.Fatalf("the stamp, its refusal waived %t, doubted: %v", waived, stampError)
 		}
 		if waived {
@@ -206,15 +211,21 @@ func TestAFileChangedAfterTheStampsWaitIsMissed(test *testing.T) {
 	writeFixtureFile(test, same, "sane\n")
 	settled := keptStampSettled(test, reader, repository)
 	written := statusOf(test, same)
+	// The clock stands at the moment the checkout wrote the file and only the sleep moves it, so the stamp always asks
+	// to sleep, however long the machine took to get there. The sleep is real too, so the change after it is stamped at
+	// least as late as the clock then reads, and is recent by it.
+	clock := time.Unix(written.changed.Unix())
 	sleep := func(wait time.Duration) {
 		time.Sleep(wait)
+		clock = clock.Add(wait)
 		// A mode set to the one it has changes nothing but the change time.
 		if changeError := os.Chmod(same, 0o644); changeError != nil {
 			test.Error(changeError)
 		}
 	}
 	job := &integrateJobRun{tree: repository}
-	stampError := job.stampMovedTrees("", []keptSettled{settled}, false, keptStampSeams{now: time.Now, sleep: sleep})
+	stampError := job.stampMovedTrees("", []keptSettled{settled}, false, keptStampSeams{
+		now: func() time.Time { return clock }, sleep: sleep})
 	if want := "1 tracked file(s) differ from the merge's after its checkout: same.txt"; stampError == nil ||
 		stampError.Error() != want {
 		test.Errorf("the stamp of a tree whose same.txt changed after the wait said %v, not %q", stampError, want)

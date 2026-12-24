@@ -24,7 +24,7 @@ const (
 
 // sleeperLifetime bounds the sleeper. It is the only cleanup a sleeper that outlived its group's stop gets, since the
 // test signals no process but the starter it started, and it is far longer than the test waits for the sleeper to end.
-const sleeperLifetime = 45 * time.Second
+const sleeperLifetime = 5 * time.Minute
 
 // A command started in its own group and stopped at the deadline takes its children with it: a command that started
 // a child it waits on, as the Go child starts go list, is stopped, and so is that child, which a kill of the command's
@@ -62,7 +62,7 @@ func TestStopGroupStopsTheChildrenToo(test *testing.T) {
 		_ = command.Process.Kill()
 		test.Fatal(closeError)
 	}
-	if deadlineError := lifeline.SetReadDeadline(time.Now().Add(10 * time.Second)); deadlineError != nil {
+	if deadlineError := lifeline.SetReadDeadline(time.Now().Add(time.Minute)); deadlineError != nil {
 		// Ignored: as above, the test has failed, and this only keeps the starter from outliving it.
 		_ = command.Process.Kill()
 		test.Fatal(deadlineError)
@@ -85,7 +85,7 @@ func TestStopGroupStopsTheChildrenToo(test *testing.T) {
 	}
 	// The read ends when every holder of the write end has closed it, and the sleeper is the last, so the line reaching
 	// its end is the sleeper's end. A sleeper the stop missed holds it past the deadline.
-	if deadlineError := lifeline.SetReadDeadline(time.Now().Add(10 * time.Second)); deadlineError != nil {
+	if deadlineError := lifeline.SetReadDeadline(time.Now().Add(time.Minute)); deadlineError != nil {
 		test.Fatal(deadlineError)
 	}
 	if _, readError := io.Copy(io.Discard, reader); readError != nil {

@@ -33,8 +33,8 @@ func TestAStartedDigestIsHashedBeforeTheFirstAsk(test *testing.T) {
 	digest.start()
 	select {
 	case <-hashing:
-	case <-time.After(10 * time.Second):
-		test.Fatal("ten seconds after the start, nothing had begun hashing the executable, which nothing had asked for")
+	case <-time.After(time.Minute):
+		test.Fatal("a minute after the start, nothing had begun hashing the executable, which nothing had asked for")
 	}
 	identity, identityError := digest.get()
 	if identityError != nil {

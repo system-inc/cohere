@@ -84,10 +84,11 @@ func TestATerminatedMixedRunLeavesNoChildBehind(test *testing.T) {
 		)
 	}
 
-	// The child and its compiler are gone, or going: each was signaled before the run ended, so allow
-	// the kernel a moment to reap them.
+	// The child and its compiler are gone, or going: each was signaled before the run ended, and answers a
+	// signal until it is reaped, a moment later or seconds on a loaded machine. A minute is well inside the
+	// compile's 300s, so one that outlived the run can't end by itself first.
 	for name, pid := range map[string]int{"child": childProcess, "compiler": compilerProcess} {
-		deadline := time.Now().Add(10 * time.Second)
+		deadline := time.Now().Add(time.Minute)
 		for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
 			time.Sleep(20 * time.Millisecond)
 		}

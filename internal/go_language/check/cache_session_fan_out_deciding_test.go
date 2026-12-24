@@ -42,13 +42,13 @@ func TestTheDecideIsGrantedSlotsBeforeAnalysis(test *testing.T) {
 	}
 }
 
-// waitForPoolWaiters waits until count askers wait for one of pool's slots, and fails the test after ten seconds.
+// waitForPoolWaiters waits until count askers wait for one of pool's slots, and fails the test after a minute.
 func waitForPoolWaiters(test *testing.T, pool *bounded.Pool, count int) {
 	test.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for pool.Waiters() < count {
 		if time.Now().After(deadline) {
-			test.Fatalf("%d askers wait for a slot after ten seconds, want %d", pool.Waiters(), count)
+			test.Fatalf("%d askers wait for a slot after a minute, want %d", pool.Waiters(), count)
 		}
 		time.Sleep(time.Millisecond)
 	}

@@ -91,7 +91,7 @@ func TestASignalDuringABuildEndsTheToolAndWhatItStarted(test *testing.T) {
 
 	select {
 	case <-ended:
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		test.Errorf("the compiler the tool started outlived the signal; it ends by itself within %v", compilerLifetime)
 	}
 }

@@ -5,6 +5,8 @@ package driver
 import (
 	"fmt"
 	"os"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,7 +37,7 @@ func TestARunReadingTheTableWaitsForTheWriter(test *testing.T) {
 	releaseWriter := heldTableLock(test, directory)
 	finished := make(chan bool)
 	go func() {
-		release, taken := holdTableReadLock(directory, 10*time.Second)
+		release, taken := holdTableReadLock(directory, time.Minute)
 		release()
 		finished <- taken
 	}()
@@ -52,7 +54,7 @@ func TestARunReadingTheTableWaitsForTheWriter(test *testing.T) {
 			test.Error("the read lock reported giving up, though the writer released well inside the bound")
 		}
 		test.Logf("read %s after the release", time.Since(releasedAt))
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		test.Fatal("the read lock was not taken after the writer released it")
 	}
 }
@@ -67,7 +69,7 @@ func TestAWriterWaitsForAReader(test *testing.T) {
 	}
 	written := make(chan bool, 1)
 	go func() {
-		release, isHeld := holdTableLock(directory, 10*time.Second)
+		release, isHeld := holdTableLock(directory, time.Minute)
 		release()
 		written <- isHeld
 	}()
@@ -82,7 +84,7 @@ func TestAWriterWaitsForAReader(test *testing.T) {
 		if !isHeld {
 			test.Error("the writer gave up, though the reader let go well inside the bound")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		test.Fatal("the writer did not take the lock after the reader released it")
 	}
 }
@@ -109,9 +111,11 @@ func TestAStuckWriterCostsTheNextRunItsBound(test *testing.T) {
 	}
 }
 
-// A lone run, with a lock file left by an earlier run and nobody holding it, pays an open and a lock.
-// Not parallel: it times a thousand lock round trips against a one millisecond bound, which tests competing
-// for the CPU in parallel would blow
+// A lone run, with a lock file left by an earlier run and nobody holding it, pays an open and a lock. The middle one of
+// a thousand is held to the bound, which is under the pause between two asks (lockTable): one made to wait even once
+// is over it, and a busy machine, which holds up some of the thousand for longer than that, leaves the middle one be.
+// Not parallel: it times lock round trips in microseconds, which tests competing for the CPU in parallel would
+// stretch
 func TestALoneRunPaysAlmostNothingToWait(test *testing.T) {
 	directory := test.TempDir()
 	heldTableLock(test, directory)()
@@ -119,18 +123,21 @@ func TestALoneRunPaysAlmostNothingToWait(test *testing.T) {
 		test.Fatalf("the writer left no lock file, so this measures the missing-file path: %v", statError)
 	}
 	const rounds = 1000
-	start := time.Now()
-	for range rounds {
+	took := make([]time.Duration, rounds)
+	for round := range took {
+		start := time.Now()
 		release, taken := holdTableReadLock(directory, tableWriterWait)
 		if !taken {
 			test.Fatal("the read lock gave up with nobody holding it")
 		}
 		release()
+		took[round] = time.Since(start)
 	}
-	perRun := time.Since(start) / rounds
-	test.Logf("%s per lone run", perRun)
-	if perRun > time.Millisecond {
-		test.Errorf("a lone run's lock costs %s, want microseconds", perRun)
+	slices.Sort(took)
+	middle := took[rounds/2]
+	test.Logf("%s for the middle one of %d lone runs", middle, rounds)
+	if middle > time.Millisecond {
+		test.Errorf("a lone run's lock costs %s, want microseconds", middle)
 	}
 }
 
@@ -138,24 +145,29 @@ func TestALoneRunPaysAlmostNothingToWait(test *testing.T) {
 // after a pause, the findings recorded beside it, both naming the same write; a reader reads both under the
 // shared lock and must never see one write's run beside another's findings. Run under -race, so the
 // goroutines' sharing is checked too. Without the reader's lock the pause between the two renames is where
-// it sees them disagree, and this test fails.
-// Not parallel: it needs its reader to overlap at least half of 60 timed writes, which tests competing for
-// the CPU in parallel can starve
+// it sees them disagree, and this test fails. The writer goes on past its fewest writes until the reader has read
+// beside it often enough to tell, however long a busy machine takes over that, up to a minute.
+// Not parallel: its reader and writer poll one lock against each other, which tests competing for the CPU in
+// parallel would only draw out
 func TestAReaderNeverSeesOneWritersRunBesideAnothersFindings(test *testing.T) {
 	directory := test.TempDir()
 	identity := cacheTableIdentity(testInvocation)
-	const writes = 60
+	const fewestWrites, fewestReads = 60, 30
 	marker := func(index int) string { return fmt.Sprintf("write %d", index) }
 
 	done := make(chan struct{})
 	writerError := make(chan error, 1)
+	// reads counts the reads that saw both files, and writes is the writer's own until done is closed.
+	var reads atomic.Int64
+	writes := 0
+	deadline := time.Now().Add(time.Minute)
 	go func() {
 		defer close(done)
-		for index := range writes {
+		for ; writes < fewestWrites || reads.Load() < fewestReads && time.Now().Before(deadline); writes++ {
 			release, _ := holdTableLock(directory, 10*time.Second)
 			table := program.NewCacheTable()
-			table.Runs["--no-fix"] = &program.RunCache{Key: marker(index)}
-			table.Findings = &program.LintCache{Key: program.HashRuleSet([]string{marker(index)})}
+			table.Runs["--no-fix"] = &program.RunCache{Key: marker(writes)}
+			table.Findings = &program.LintCache{Key: program.HashRuleSet([]string{marker(writes)})}
 			writeCacheTableError := program.WriteCacheTable(
 				directory,
 				table,
@@ -184,7 +196,7 @@ func TestAReaderNeverSeesOneWritersRunBesideAnothersFindings(test *testing.T) {
 		}
 	}()
 
-	reads, disagreements := 0, 0
+	disagreements := 0
 	for reading := true; reading; {
 		select {
 		case <-done:
@@ -205,7 +217,7 @@ func TestAReaderNeverSeesOneWritersRunBesideAnothersFindings(test *testing.T) {
 		if run == nil || table.Findings == nil {
 			continue
 		}
-		reads++
+		reads.Add(1)
 		if table.Findings.Key != program.HashRuleSet([]string{run.Key}) {
 			disagreements++
 		}
@@ -215,14 +227,14 @@ func TestAReaderNeverSeesOneWritersRunBesideAnothersFindings(test *testing.T) {
 		test.Fatalf("writing: %v", writeError)
 	default:
 	}
-	if reads < writes/2 {
+	if reads.Load() < fewestReads {
 		test.Fatalf(
 			"only %d reads saw both files across %d writes, so the reader barely overlapped the writer",
-			reads,
+			reads.Load(),
 			writes,
 		)
 	}
 	if disagreements > 0 {
-		test.Errorf("%d of %d reads saw a run beside findings from another write", disagreements, reads)
+		test.Errorf("%d of %d reads saw a run beside findings from another write", disagreements, reads.Load())
 	}
 }

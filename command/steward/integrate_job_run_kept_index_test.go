@@ -254,8 +254,9 @@ func TestAFileChangedAsItIsHashedIsUnproven(test *testing.T) {
 
 // A file whose change time is within keptRecentChange of the clock is unproven, whatever its two stats say: on Linux a
 // rewrite in the read's own tick, its time put back, leaves them alike (#7dc333b). Here same.txt is stamped and proven
-// under a clock an hour on, then verified twice under the real clock: left alone, its stamp a moment ago is too recent;
-// rewritten as it is hashed, with no wait, so the stats may well agree, it is unproven all the same.
+// under a clock an hour on, then verified twice under a clock standing at its change time, so the second is never up
+// however slow the machine: left alone, its stamp is too recent; rewritten as it is hashed, with no wait, so the stats
+// may well agree, it is unproven all the same.
 func TestARecentlyChangedKeptFileIsUnproven(test *testing.T) {
 	test.Parallel()
 	repository, git, _ := keptIndexRepository(test)
@@ -265,13 +266,15 @@ func TestARecentlyChangedKeptFileIsUnproven(test *testing.T) {
 	if _, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, keptIndexLater); !proven {
 		test.Fatal("same.txt, left alone under a clock an hour on, is unproven")
 	}
-	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, time.Now); proven {
-		test.Errorf("same.txt, stamped a moment ago, is proven with %+v", stat)
+	status := statusOf(test, filepath.Join(repository, "same.txt"))
+	stamped := func() time.Time { return time.Unix(status.changed.Unix()) }
+	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, stamped); proven {
+		test.Errorf("same.txt, stamped as the clock reads, is proven with %+v", stat)
 	}
 	rewrite := func(path string) {
 		keptRewrite(test, path)
 	}
-	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, rewrite, time.Now); proven {
+	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, rewrite, stamped); proven {
 		test.Errorf("same.txt, rewritten as it was hashed, is proven with %+v", stat)
 	}
 }

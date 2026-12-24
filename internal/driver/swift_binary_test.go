@@ -235,10 +235,10 @@ func TestRunContractBinaryEndings(test *testing.T) {
 	})
 }
 
-// waitForFile waits for a stand-in cohere-swift to write a file, failing the test after ten seconds.
+// waitForFile waits for a stand-in cohere-swift to write a file, failing the test after a minute.
 func waitForFile(test *testing.T, path string) {
 	test.Helper()
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if contents, readError := os.ReadFile(path); readError == nil && len(contents) > 0 {
 			return
 		}
@@ -247,8 +247,9 @@ func waitForFile(test *testing.T, path string) {
 }
 
 // requireProcessEnded fails unless the process whose id a stand-in cohere-swift wrote to path is gone. An
-// orphan is reaped by launchd or init a moment after it dies, so it is given two seconds. One that outlived its
-// parent is not killed here, by an id read from a file: the lifeline it was handed ends it when its test does.
+// orphan answers a signal until launchd or init reaps it, a moment after it dies and seconds on a loaded machine, so it
+// is given a minute. One that outlived its parent is not killed here, by an id read from a file: the lifeline it was
+// handed ends it when its test does.
 func requireProcessEnded(test *testing.T, path string) {
 	test.Helper()
 	contents, readError := os.ReadFile(path)
@@ -259,7 +260,7 @@ func requireProcessEnded(test *testing.T, path string) {
 	if parseError != nil {
 		test.Fatalf("the child id %q is not a number: %v", contents, parseError)
 	}
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if syscall.Kill(child, 0) == syscall.ESRCH {
 			return
 		}

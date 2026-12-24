@@ -221,8 +221,9 @@ func TestABoundedRunsDeadlineStopsOnlyItsOwnGroupBesideAnotherRun(test *testing.
 	})
 	waited := runBeside(test, time.Minute, waiting, 7)
 	waitingPid, _ := besideReport(test, waiting)
-	// Never let go, so only its deadline ends it.
-	ended := runBeside(test, time.Second, stopped, 0)
+	// Never let go, so only its deadline ends it, and the run always lasts it: long enough for its command to start and
+	// write its report first on a busy machine.
+	ended := runBeside(test, 5*time.Second, stopped, 0)
 	stoppedPid, _ := besideReport(test, stopped)
 	var passed *deadlinePassed
 	if end := <-ended; !errors.As(end.runError, &passed) {
@@ -538,11 +539,13 @@ func signalReadPid(pid int, signal syscall.Signal) error {
 	return syscall.Kill(pid, signal)
 }
 
-// gone reports whether a process has ended, waiting a few seconds for it to: a zombie has ended, since it runs nothing
-// and waits only for its new parent to reap it, which a loaded box held past 5 seconds (#z5b7v6n, Sun2 at load 19).
+// gone reports whether a process has ended, waiting up to half a minute for it to: a zombie has ended, since it runs
+// nothing and waits only for its new parent to reap it, which a loaded box held past 5 seconds (#z5b7v6n, Sun2 at load
+// 19). The processes asked about end by themselves after a minute, so a longer wait would take one that was never
+// stopped for one that was.
 // A pid at or below 1 is never gone, since no one process of the test's is there to have ended.
 func gone(pid int) bool {
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		signalError := signalReadPid(pid, 0)
 		if errors.Is(signalError, errorUnsignallablePid) {
 			return false
@@ -599,7 +602,7 @@ func TestAZombieIsGoneAndARunningProcessIsNot(test *testing.T) {
 		test.Fatal(killError)
 	}
 	// Not waited for, so it stays a zombie of this test's own until the cleanup reaps it.
-	for deadline := time.Now().Add(5 * time.Second); !isZombie(pid); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); !isZombie(pid); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			test.Fatalf("the killed sleep %d never read as a zombie", pid)
 		}

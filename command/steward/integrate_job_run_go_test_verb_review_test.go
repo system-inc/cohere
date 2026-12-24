@@ -571,24 +571,27 @@ func TestUnderTheVerbTheAccountsLaneStartsBesideTheVerbsLane(test *testing.T) {
 
 // Within the account's lane its two runs keep the forecast's choice, as the verb's lane keeps its own one after
 // another: asked beside each other, the pin's plain and -race runs meet, and asked one after another, the plain run
-// meets nothing and the -race run, after it, finds it already run. Either way each run takes ownGoLaneThreads, and the
-// threads marker of each says that number and why, and nothing more.
+// meets nothing and the -race run, after it, finds it already run. Two that meet wait only until they do, so they are
+// given a minute, and a plain run that meets nothing always waits its whole time out, so it is given two seconds.
+// Either way each run takes ownGoLaneThreads, and the threads marker of each says that number and why, and nothing
+// more.
 func TestTheAccountsLaneKeepsTheForecastsWay(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
 	for _, row := range []struct {
-		asked string
-		want  []string
+		asked   string
+		seconds string
+		want    []string
 	}{
-		{asked: "on", want: []string{"plain met race", "race met plain"}},
-		{asked: "off", want: []string{"plain alone", "race met plain"}},
+		{asked: "on", seconds: "60", want: []string{"plain met race", "race met plain"}},
+		{asked: "off", seconds: "2", want: []string{"plain alone", "race met plain"}},
 	} {
 		test.Run(row.asked, func(test *testing.T) {
 			test.Parallel()
 			_, calls, _, output, gateError := verbLaneRun(test, "./internal/driver",
 				[]string{goTestVerbSwiftPackage}, "plain:race race:plain", "besideAsked="+row.asked,
-				"VERB_MEET_SECONDS=2")
+				"VERB_MEET_SECONDS="+row.seconds)
 			if gateError != nil {
 				test.Fatalf("the lanes failed (%v), calling\n%s\n%s", gateError, calls, output)
 			}

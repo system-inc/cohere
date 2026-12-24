@@ -766,7 +766,7 @@ func TestEmbeddedTypeNamesEndOnATypeThatEmbedsALargerInstanceOfItself(test *test
 	if refused == 0 {
 		test.Fatal("go/types takes a type that embeds a larger instance of itself, so the fixture tells nothing")
 	}
-	stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of what Grows embeds doesn't end") })
+	stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of what Grows embeds doesn't end") })
 	defer stopped.Stop()
 	embedded := embeddedTypeNames(checked.Scope().Lookup("Held").Type())
 	if len(embedded) != 1 || embedded[0].Name() != "Grows" {
