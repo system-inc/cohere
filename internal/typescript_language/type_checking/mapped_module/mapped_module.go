@@ -11,13 +11,15 @@
 // nexus/consistency-require-api-function-export-name the `ApiFunction` class nexus exports,
 // structure/network-require-hook-variables-type the module a typed document's variables type is declared in,
 // structure/react-component-require-properties-type-suffix the `SchemaOutputType` nexus exports, and
-// structure/network-no-direct-fetch the `NetworkService` Structure exports.
+// structure/network-no-direct-fetch the `NetworkService` Structure exports. nexus/consistency-no-hand-rolled-delay,
+// nexus/consistency-no-iso-string-date-cut, nexus/correctness-no-nullish-stripping-assertion and
+// @typescript-eslint/no-non-null-assertion ask whether a file could import what their message would name (CanImport).
 //
 // Each is a read beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by name
-// is ReadsOtherFiles, so a rule calling Files, Export, ProgramHas or a fingerprint declares both and puts the files it
-// found in its program fingerprint. FilesContentFingerprint follows those files' imports, the file a rule was handed
-// among them, so it is ReadsModuleResolution as well. IsDeclaredIn looks up no file, so it is ReadsCompilerOptions
-// alone, and so is IsReachedThroughPaths.
+// is ReadsOtherFiles, so a rule calling Files, Export, ProgramHas, CanImport or a fingerprint declares both and puts
+// the files it found in its program fingerprint. FilesContentFingerprint follows those files' imports, the file a rule
+// was handed among them, so it is ReadsModuleResolution as well. IsDeclaredIn looks up no file, so it is
+// ReadsCompilerOptions alone, and so is IsReachedThroughPaths.
 //
 // It sits on the shared shelf because rule packages in two namespaces ask it, nexus's and Structure's, and a rule
 // package imports only leaf packages (TestRulePackagesStayLeaves). type_checking's shelf rather than ecmascript's,
@@ -48,6 +50,55 @@ func ProgramHas(program rule.Program, moduleName string) bool {
 	}
 	modulePaths := Paths(program.Options(), program.GetCurrentDirectory(), moduleName)
 	return len(Files(program, modulePaths)) > 0
+}
+
+// CanImport says whether a file of the program can import a module by its name: the program's `paths` map the name to
+// a file in the program, or to one on disk that nothing imports yet. A rule asks it before its message, fix or
+// suggestion names the module, since most projects have neither nexus nor Structure and can't use what they don't have.
+//
+// ProgramHas asks whether a rule is about a program, and answers no until some file imports the module. A message that
+// asked it would stop naming `delay` to a project that has nexus and hasn't used `delay` yet.
+//
+// A rule that asks holds the answer in its program fingerprint (CanImportFingerprint).
+func CanImport(program rule.Program, moduleName string) bool {
+	if program == nil {
+		return false
+	}
+	modulePaths := Paths(program.Options(), program.GetCurrentDirectory(), moduleName)
+	if len(modulePaths) == 0 {
+		return false
+	}
+	if len(Files(program, modulePaths)) > 0 {
+		return true
+	}
+	fileSystem := program.FileSystem()
+	for _, modulePath := range modulePaths {
+		for _, stem := range []string{modulePath, modulePath + "/index"} {
+			for _, extension := range Extensions {
+				if fileSystem.FileExists(tspath.RootedFilePath(stem + extension)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// CanImportFingerprint is the program fingerprint of a rule that asks only CanImport: for each module's name, the
+// answer. An edit to the module changes no answer, so it walks no file again.
+func CanImportFingerprint(program rule.Program, moduleNames []string) [sha256.Size]byte {
+	hash := sha256.New()
+	for _, moduleName := range moduleNames {
+		hash.Write([]byte(moduleName))
+		if CanImport(program, moduleName) {
+			hash.Write([]byte{0, 1})
+		} else {
+			hash.Write([]byte{0, 0})
+		}
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
 }
 
 // IsDeclaredIn says whether a declaration sits in a file the program's `paths` map a module's name to, so a rule

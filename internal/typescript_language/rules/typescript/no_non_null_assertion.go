@@ -1,10 +1,13 @@
 package typescript
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -18,8 +21,27 @@ var (
 	suggestOptionalChainText = policy.MessageOf("@typescript-eslint/no-non-null-assertion", "suggestOptionalChain")
 )
 
-func messageNoNonNull() rule.Message {
-	return rule.Message{Id: noNonNullText.Id, Description: noNonNullText.Render(nil)}
+// The two ways the message says to state a proof: with nexus's Assert, and as a check that throws.
+var (
+	noNonNullLibraryProof = noNonNullText.Option("proof", "library")
+	noNonNullPlainProof   = noNonNullText.Option("proof", "plain")
+)
+
+// noNonNullAssertModule is the module the library's proof names.
+const noNonNullAssertModule = "@nexus/source/errors/Assert"
+
+// messageNoNonNull names nexus's Assert only to a program that can import it.
+func messageNoNonNull(program rule.Program) rule.Message {
+	proof := noNonNullPlainProof
+	if mapped_module.CanImport(program, noNonNullAssertModule) {
+		proof = noNonNullLibraryProof
+	}
+	return rule.Message{Id: noNonNullText.Id, Description: noNonNullText.Render(nil, proof)}
+}
+
+// noNonNullFingerprint is the rule's program fingerprint: whether the program can import the module its message names.
+func noNonNullFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mapped_module.CanImportFingerprint(program, []string{noNonNullAssertModule})
 }
 
 func messageSuggestOptionalChain() rule.Message {
@@ -60,6 +82,9 @@ func messageSuggestOptionalChain() rule.Message {
 // and pinned by a clean fixture, because the two constructs are one keystroke apart in source.
 var NoNonNullAssertion = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-non-null-assertion",
+	// Whether the program can import what the message names reads its `paths` and whether a file is there.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: noNonNullFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -69,10 +94,10 @@ var NoNonNullAssertion = rule.Rule[rule.NoOptions]{
 			ast.KindNonNullExpression: func(node *ast.Node) {
 				suggestions := optionalChainSuggestions(ruleContext, node)
 				if len(suggestions) == 0 {
-					ruleContext.ReportNode(node, messageNoNonNull())
+					ruleContext.ReportNode(node, messageNoNonNull(ruleContext.Program))
 					return
 				}
-				ruleContext.ReportNodeWithSuggestions(node, messageNoNonNull(), suggestions...)
+				ruleContext.ReportNodeWithSuggestions(node, messageNoNonNull(ruleContext.Program), suggestions...)
 			},
 		}
 	},

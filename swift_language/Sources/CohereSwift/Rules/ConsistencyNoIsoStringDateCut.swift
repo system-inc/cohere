@@ -5,7 +5,7 @@ import SwiftSyntax
  No calendar day rendered by ISO 8601 formatting without a time zone: `date.formatted(.iso8601.year().month().day())`,
  or a timestamp from `ISO8601DateFormatter().string(from: date)` cut down with `.prefix(10)`. ISO 8601 formatting in
  Foundation is UTC unless it is given a zone, so the result is the UTC day whether or not that was the day meant,
- and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. The repair
+ and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. The repair
  says the zone on the line: `Date.ISO8601FormatStyle(timeZone: .current).year().month().day()` (or the formatter's
  `timeZone = .current`) when the local day is meant, `timeZone: .gmt` when the UTC day is. At a site that already
  meant UTC the repair only writes down what the default left unsaid.
@@ -141,7 +141,7 @@ public struct ConsistencyNoIsoStringDateCut: TypedFileRule {
         var message: RuleMessages.Message {
             switch self {
                 case .cut:
-                    RuleMessages.ConsistencyNoIsoStringDateCut.isoStringCutToDate()
+                    RuleMessages.ConsistencyNoIsoStringDateCut.isoStringCutToDate(repair: .formatStyle)
                 case .dateOnlyStyle:
                     RuleMessages.ConsistencyNoIsoStringDateCut.isoDateWithoutTimeZone(renderer: .formatStyle)
                 case .dateOnlyFormatter:

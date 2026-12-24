@@ -7,7 +7,30 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-const consistencyNoHandRolledDelayFile = "/repository/source/ConsistencyNoHandRolledDelay.ts"
+// consistencyNoHandRolledDelayRun runs the rule in a project that has nexus's `delay` and imports it nowhere.
+func consistencyNoHandRolledDelayRun(test *testing.T, lines ...string) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFiles(test, ConsistencyNoHandRolledDelay,
+		unimportedNexus(strings.Join(lines, "\n")+"\n", "coordination/Delay"), unimportedNexusSubject)
+}
+
+// A project that can't import `delay` has no primitive the wait spells again, so the rule says nothing: one with no
+// nexus, one whose nexus has no Delay, and a file with no program.
+func TestConsistencyNoHandRolledDelayIsQuietWithoutDelay(test *testing.T) {
+	test.Parallel()
+	const wait = "await new Promise((resolve) => setTimeout(resolve, 500));\nexport {};\n"
+	rule_testing.ExpectFindings(test, consistencyNoHandRolledDelayRun(test, wait), consistencyNoHandRolledDelayId)
+	for name, result := range map[string]rule_testing.Result{
+		"no nexus": rule_testing.RunTyped(test, ConsistencyNoHandRolledDelay, "Case.ts", wait),
+		"a nexus with no Delay": rule_testing.RunTypedFiles(test, ConsistencyNoHandRolledDelay,
+			unimportedNexus(wait, "errors/Assert"), unimportedNexusSubject),
+		"no program": rule_testing.Run(test, ConsistencyNoHandRolledDelay, "/repository/source/Case.ts", wait),
+	} {
+		if len(result.Diagnostics) != 0 {
+			test.Errorf("%s: want nothing, got %v", name, result.MessageIds())
+		}
+	}
+}
 
 // Every spelling of a plain timed wait. One finding per case, anchored on the `new` expression.
 func TestConsistencyNoHandRolledDelayReports(test *testing.T) {
@@ -125,9 +148,9 @@ func TestConsistencyNoHandRolledDelayReports(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			sourceText := strings.Join(testCase.lines, "\n") + "\n"
-			result := rule_testing.Run(test, ConsistencyNoHandRolledDelay, consistencyNoHandRolledDelayFile, sourceText)
+			result := consistencyNoHandRolledDelayRun(test, testCase.lines...)
 			rule_testing.ExpectFindings(test, result, consistencyNoHandRolledDelayId)
+			sourceText := result.SourceFile.Text()
 			if !strings.HasPrefix(sourceText[result.Diagnostics[0].Range.Pos():], "new Promise") {
 				test.Fatalf(
 					"finding starts at %q, not at the new expression",
@@ -249,13 +272,7 @@ func TestConsistencyNoHandRolledDelayStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(
-				test,
-				ConsistencyNoHandRolledDelay,
-				consistencyNoHandRolledDelayFile,
-				strings.Join(testCase.lines, "\n")+"\n",
-			)
-			rule_testing.ExpectClean(test, result)
+			rule_testing.ExpectClean(test, consistencyNoHandRolledDelayRun(test, testCase.lines...))
 		})
 	}
 }

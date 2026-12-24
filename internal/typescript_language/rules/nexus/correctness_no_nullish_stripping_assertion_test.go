@@ -506,29 +506,85 @@ func TestCorrectnessNoNullishStrippingAssertionNeverReportsTheStyleRulesCast(tes
 }
 
 // The message gives the repairs in the order `no-non-null-assertion` does, since the two rules report
-// the same claim in two spellings: guard it, fix the type, then `required` with its reason.
+// the same claim in two spellings: guard it, fix the type, then the proof with its reason. The proof is nexus's
+// `required` where the project can import it, imported yet or not, and a check that throws anywhere else, which names
+// nothing of nexus's.
 func TestCorrectnessNoNullishStrippingAssertionMessageGivesTheRepairsInOrder(test *testing.T) {
 	test.Parallel()
-
-	result := correctnessNoNullishStrippingAssertionRun(
-		test,
-		correctnessNoNullishStrippingAssertionReadingWindow(false),
-	)
-	if len(result.Diagnostics) == 0 {
-		test.Fatal("want a finding to read the message from")
-	}
-	text := result.Diagnostics[0].Message.Description
-	rest := text
-	for _, part := range []string{
-		"guard it",
-		"fix the type",
-		"`stringFlag` or `numberFlag`",
-		"`required(value, 'why it is present')` from `@nexus/source/errors/Assert`",
+	const source = "declare const held: string | undefined;\nexport const state = held as 'Ready';\n"
+	for name, row := range map[string]struct {
+		files map[string]string
+		parts []string
+		lacks []string
+	}{
+		"nexus with Assert": {unimportedNexus(source, "errors/Assert"), []string{"guard it", "fix the type",
+			"`stringFlag` or `numberFlag`",
+			"`required(value, 'why it is present')` from `@nexus/source/errors/Assert`"},
+			[]string{"throw new Error"}},
+		"nexus with no Assert": {unimportedNexus(source), []string{"guard it", "fix the type",
+			"`if(value === undefined) { throw new Error('why it is present'); }`"},
+			[]string{"@nexus", "stringFlag", "required("}},
+		"a project of no nexus": {map[string]string{unimportedNexusSubject: source}, []string{"guard it",
+			"fix the type", "`if(value === undefined) { throw new Error('why it is present'); }`"},
+			[]string{"@nexus", "stringFlag", "required("}},
 	} {
-		index := strings.Index(rest, part)
-		if index < 0 {
-			test.Fatalf("message lacks %q after the parts before it:\n%s", part, text)
-		}
-		rest = rest[index+len(part):]
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, CorrectnessNoNullishStrippingAssertion, row.files,
+				unimportedNexusSubject)
+			if len(result.Diagnostics) == 0 {
+				test.Fatal("want a finding to read the message from")
+			}
+			text := result.Diagnostics[0].Message.Description
+			rest := text
+			for _, part := range row.parts {
+				index := strings.Index(rest, part)
+				if index < 0 {
+					test.Fatalf("message lacks %q after the parts before it:\n%s", part, text)
+				}
+				rest = rest[index+len(part):]
+			}
+			for _, words := range row.lacks {
+				if strings.Contains(text, words) {
+					test.Errorf("message says %q:\n%s", words, text)
+				}
+			}
+		})
+	}
+}
+
+// The plain proof checks for what the assertion strips, so somebody who writes the check the message spells, as it
+// spells it, has a value that compiles and an assertion with nothing left to report.
+func TestCorrectnessNoNullishStrippingAssertionPlainProofHoldsToTheLetter(test *testing.T) {
+	test.Parallel()
+	for missing, isMissing := range map[string]string{
+		"undefined":        "value === undefined",
+		"null":             "value === null",
+		"null | undefined": "value === undefined || value === null",
+	} {
+		test.Run(missing, func(test *testing.T) {
+			test.Parallel()
+			const use = "export const state = value as 'Ready';\nexport const size = value.length;\n"
+			declared := "declare const value: string | " + missing + ";\n"
+			run := func(source string) (map[string]string, rule_testing.Result) {
+				files := unimportedNexus(source)
+				return files, rule_testing.RunTypedFiles(test, CorrectnessNoNullishStrippingAssertion, files,
+					unimportedNexusSubject)
+			}
+			files, reported := run(declared + use)
+			rule_testing.ExpectFindings(test, reported, correctnessNoNullishStrippingAssertionId)
+			if len(rule_testing.TypeErrors(test, files)) == 0 {
+				test.Fatal("the value compiles unchecked, so the check below would prove nothing")
+			}
+			check := "if(" + isMissing + ") { throw new Error('why it is present'); }"
+			if said := reported.Diagnostics[0].Message.Description; !strings.Contains(said, "`"+check+"`") {
+				test.Fatalf("the message doesn't spell %q:\n%s", check, said)
+			}
+			files, repaired := run(declared + check + "\n" + use)
+			rule_testing.ExpectClean(test, repaired)
+			if errors := rule_testing.TypeErrors(test, files); len(errors) != 0 {
+				test.Errorf("the check as the message spells it leaves %q", errors)
+			}
+		})
 	}
 }
