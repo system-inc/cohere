@@ -369,6 +369,18 @@ func TestNoDangerWithChildrenNeedsTheTypedHarness(test *testing.T) {
 	}
 }
 
+// With no checker a spread can't be followed, so it is passed over, and what the element writes itself is still judged.
+func TestNoDangerWithChildrenPassesOverASpreadWithNoChecker(test *testing.T) {
+	test.Parallel()
+
+	const spread = "const props = { children: \"Children\", dangerouslySetInnerHTML: { __html: \"HTML\" } };\n"
+	rule_testing.ExpectClean(test, rule_testing.Run(test, NoDangerWithChildren, "/repository/source/Panel.tsx",
+		spread+"<div {...props} />;\n"))
+	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoDangerWithChildren, "/repository/source/Panel.tsx",
+		spread+"<div {...props} dangerouslySetInnerHTML={{ __html: \"HTML\" }}>Children</div>;\n"),
+		"noDangerWithChildren")
+}
+
 // TestNoDangerWithChildrenIsRegisteredWithoutItsNamespace guards the name the config has to match.
 //
 // The inventory writes `react/no-danger-with-children` and the parity guard strips the namespace on
