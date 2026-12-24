@@ -271,9 +271,9 @@ const boxStoppedMarker = "steward-gate: stopped "
 // boxCpuMarker opens the line the tests' stage prints of a test part's own CPU, just before its step line (#ca09g8n):
 // the part's name as its step names it, its wall in whole seconds, then the user and the system seconds of every
 // process it waited for, each to the tenth, `sharded:<package> 181 2010.3 140.2`. The step line stays as Loom reads
-// it, and the integrate job's account sets the parts' CPU summed against the box's cores times the slowest wall
-// (partsCpuLines), which says whether the parts would gain by running beside each other. A part stopped before it
-// started, or whose end said no CPU, prints none.
+// it, and the integrate job's account says how many of the box's cores the parts kept busy (partsCpuLines), which says
+// whether running more of them at once could pay. A part stopped before it started, or whose end said no CPU, prints
+// none.
 const boxCpuMarker = "steward-gate: cpu "
 
 // boxCpuSeconds is the stage's function that reads one of the times builtin's figures, minutes and seconds to the
