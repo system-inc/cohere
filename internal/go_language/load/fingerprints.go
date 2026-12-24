@@ -76,9 +76,10 @@ type Fingerprints struct {
 	ofDisk     *Fingerprints
 }
 
-// fingerprintedDirectory is one directory's fingerprint, read once.
+// fingerprintedDirectory is one directory's fingerprint, read once, and when its read was done.
 type fingerprintedDirectory struct {
 	once   sync.Once
+	done   readMoment
 	digest [sha256.Size]byte
 	whole  bool
 }
@@ -117,10 +118,10 @@ func NewFingerprints() *Fingerprints {
 	}
 }
 
-// onDisk are what the run's builds share of the disk's fingerprints, read with nothing held: every build that keeps
-// what go list answered asks whether the disk agrees with the bytes the run holds (storedList), and at cohere's root
-// each reading the whole tree for itself cost nine builds 5 CPU-s (#xx48xca). Nil for a nil fingerprints, which shares
-// nothing.
+// onDisk are what the run's builds share of the disk's fingerprints, read with nothing held: go list reads the disk
+// and none of the bytes the run holds, so every build that keeps what it answered reads the disk's ahead of it
+// (listBehind), and at cohere's root each reading the whole tree for itself cost nine builds 5 CPU-s (#xx48xca). Nil
+// for a nil fingerprints, which shares nothing.
 func (fingerprints *Fingerprints) onDisk() *Fingerprints {
 	if fingerprints == nil {
 		return nil
@@ -228,6 +229,20 @@ func (fingerprints *Fingerprints) directory(directory string, held Held) ([sha25
 	read.once.Do(func() {
 		fingerprints.computed.Add(1)
 		read.digest, read.whole = directoryFingerprint(directory, held)
+		read.done.came()
 	})
 	return read.digest, read.whole
+}
+
+// readBefore reports whether directory's fingerprint was done being read before shared began to read the directory,
+// true of one shared hasn't read and for a nil shared, whose listing reads the disk itself once it lists.
+func (fingerprints *Fingerprints) readBefore(shared *SharedReads, directory string) bool {
+	fingerprints.mutex.Lock()
+	read := fingerprints.directories[directory]
+	fingerprints.mutex.Unlock()
+	if read == nil {
+		return false
+	}
+	began := shared.directoryBegan(directory)
+	return began == nil || read.done.isBefore(began)
 }

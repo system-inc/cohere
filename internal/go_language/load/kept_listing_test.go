@@ -589,16 +589,17 @@ func TestOnlyWhatCannotMoveIsLeftOutOfTheListing(test *testing.T) {
 	}
 	goEnvironment := &GoEnvironment{workspace: filepath.Join(root, "workspace"),
 		answer: map[string]string{"GOMODCACHE": moduleCache, "GOROOT": toolchainRoot}}
-	kept, keepable := keepListing(goEnvironment, listed, nil, nil)
-	if !keepable {
+	want := []string{filepath.Join(moduleCache, "replaced"), filepath.Join(toolchainRoot, "moduled")}
+	ahead := readAhead(goEnvironment, nil, keptListing{Directories: want}, nil, nil, nil)
+	kept, keepable := keepListing(goEnvironment, listed, ahead)
+	if !keepable || len(kept.Packages) != len(listed.packages) {
 		test.Fatalf("want a listing without errors kept")
 	}
-	want := []string{filepath.Join(moduleCache, "replaced"), filepath.Join(toolchainRoot, "moduled")}
 	if !slices.Equal(kept.Directories, want) {
 		test.Fatalf("want only what can move read, %q, got %q", want, kept.Directories)
 	}
 	listed.packages[0].Error = &listedError{Message: "cannot find module"}
-	if _, keepable := keepListing(goEnvironment, listed, nil, nil); keepable {
+	if _, keepable := keepListing(goEnvironment, listed, ahead); keepable {
 		test.Fatalf("want a listing with an error never kept")
 	}
 }

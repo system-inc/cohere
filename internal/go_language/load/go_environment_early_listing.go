@@ -33,6 +33,12 @@ func (goEnvironment *GoEnvironment) ListEarly(patterns []string, listings Listin
 	if early.listedEarly {
 		return
 	}
+	// Before go list starts, so whatever moves from here on moves the load's fingerprint of it (earlyListing.unmoved),
+	// or the next run's. From the disk, which go list reads, with no held bytes: the answer's held reader is the
+	// description's map of what it read, which the early batch runs beside it filling, and only a load may read. The
+	// held bytes a load reads are the disk's as the description read them, so a file the description read otherwise
+	// than this reads moves the fingerprint, and the load runs its own go list.
+	early.ahead = readAhead(goEnvironment, patterns, keptListing{}, nil, nil, early.fingerprints)
 	run := goListPrinter(goEnvironment.guard, goEnvironment.workspace, goEnvironment.fullEnvironment, nil)
 	var printed []printedList
 	listed, listError := listPrinted(goEnvironment.workspace, patterns, func(asked []string) ([]byte, error) {
@@ -40,18 +46,15 @@ func (goEnvironment *GoEnvironment) ListEarly(patterns []string, listings Listin
 		printed = append(printed, printedList{patterns: slices.Clone(asked), output: output, listError: runError})
 		return output, runError
 	})
+	packagesListedHooks.called(goEnvironment.workspace)
 	early.printed = printed
 	// A go list that failed listed nothing to fingerprint, and is never taken (unmoved): each load runs its own and
 	// fails with its own words.
 	if listError == nil {
 		early.reads = listingReads(goEnvironment, listed)
-		// Read right after go list printed, so a file added before the load moves it (earlyListing.unmoved). From disk,
-		// with no held bytes and no fingerprints: the answer's held reader is the description's map of what it read,
-		// which the early batch runs beside it filling, and only a load may read, and the run's fingerprints are made
-		// only once its pipeline is. The held bytes a load reads are the disk's as the description read them, so a
-		// file the description read otherwise than this reads moves the fingerprint, and the load runs its own go list.
 		early.fingerprint, early.certain = listingFingerprint(early.reads.Roots, early.reads.Directories,
-			early.reads.ModuleFiles, nil, nil)
+			early.reads.ModuleFiles, nil, early.ahead.fingerprints)
+		early.certain = early.certain && early.ahead.covers(early.reads)
 	}
 	early.listedEarly = true
 }
