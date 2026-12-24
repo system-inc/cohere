@@ -285,7 +285,7 @@ func TestReactCompilerReadsAConfigurationAFunctionMakes(test *testing.T) {
 		{
 			"two consts that call each other",
 			"// @ts-nocheck\nconst first = second;\nconst second = first;\nexport default first();\n",
-			nil, open, "as one that leads back to itself does, at next.config.ts:",
+			nil, open, "first is handed on at next.config.ts:3",
 		},
 
 		// A name inside the function is the function's own where it declares one.
