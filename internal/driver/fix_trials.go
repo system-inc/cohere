@@ -315,23 +315,20 @@ func (trials *fixTrials) unitsOf(pathKey tspath.PathKey) []fixUnit {
 // askOutside asks checked's program about the files outside the project that can see a fixed one, where its check asked
 // the project's alone: one that replayed the types section, or stopped at a file that doesn't parse. A fix can break
 // such a file, and the run would say nothing of it, since no phase reports a file its tsconfig doesn't name (#8s9nd5f).
-// An installed file isn't asked, though a fix to a global the project declares can break one that uses it.
 //
 // Mutates: checked it holds what they answer
 func (trials *fixTrials) askOutside(checked *guardedProgram) {
 	if !checked.check.isReplay && !checked.check.stoppedAtSyntax {
 		return
 	}
-	outside := checked.graph.OutsideFiles()
-	if len(outside) == 0 {
-		return
+	fixed := map[tspath.PathKey]bool{}
+	for pathKey := range trials.files {
+		fixed[pathKey] = true
 	}
-	trials.learnImports(checked.graph)
-	see, isEvery := trials.imports.ThatSee(slices.Collect(maps.Keys(trials.files)))
-	if !isEvery {
-		outside = filesAmong(outside, see)
+	for link := range trials.links {
+		fixed[link] = true
 	}
-	checked.outside = checked.graph.DiagnosticsOf(trials.guard.callerContext, outside)
+	checked.outside = checked.graph.DiagnosticsOf(trials.guard.callerContext, checked.graph.OutsideFilesThatSee(fixed))
 }
 
 // learnImports reads how the files reach one another from graph, unless an earlier program with every fix in has said.

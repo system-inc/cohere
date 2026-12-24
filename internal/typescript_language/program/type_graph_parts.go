@@ -29,6 +29,9 @@ type typeGraphParts struct {
 	components [][]tspath.PathKey
 	orders     [][sha256.Size]byte
 
+	// shared is every file any other may see the types of without importing it: everyone's and the reached ones.
+	shared map[tspath.PathKey]bool
+
 	// sharedOrder is the order the program loaded in every file any other may see the types of without importing it:
 	// everyone's and the reached ones.
 	sharedOrder [sha256.Size]byte
@@ -120,6 +123,34 @@ func (parts *typeGraphParts) fingerprintComponents(
 		}
 	}
 	return fingerprints
+}
+
+// seeing is every member whose fingerprint holds one of files: each of them, each that reaches one through its imports,
+// and all of them when everyone sees one.
+func (parts *typeGraphParts) seeing(files map[tspath.PathKey]bool) []tspath.PathKey {
+	for path := range files {
+		if parts.shared[path] {
+			return parts.members
+		}
+	}
+	var seeing []tspath.PathKey
+	componentOf := make(map[tspath.PathKey]int, len(parts.members))
+	sees := make([]bool, len(parts.components))
+	// Each component comes after every one it reaches, so those have their answer already.
+	for component, members := range parts.components {
+		for _, member := range members {
+			componentOf[member] = component
+		}
+		sees[component] = slices.ContainsFunc(members, func(member tspath.PathKey) bool {
+			return files[member] || slices.ContainsFunc(parts.edges[member], func(toward tspath.PathKey) bool {
+				return sees[componentOf[toward]]
+			})
+		})
+		if sees[component] {
+			seeing = append(seeing, members...)
+		}
+	}
+	return seeing
 }
 
 // dependenciesOf is every other component that component's members import a file of. componentOf holds each of them,

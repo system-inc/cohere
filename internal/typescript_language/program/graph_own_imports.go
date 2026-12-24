@@ -32,17 +32,28 @@ func (graph *Graph) OwnImports() *OwnImports {
 	return imports
 }
 
-// OutsideFiles is the program's own files that aren't among ProjectFiles: ones a project file imports that the tsconfig
-// doesn't name, or that another tsconfig holds. No check that replays the types section asks them, and no phase reports
-// their errors.
-func (graph *Graph) OutsideFiles() []*ast.SourceFile {
+// OutsideFilesThatSee is each file outside ProjectFiles that a whole check asks and that can see one of files: an
+// installed one among them, one that adds to a module of the project, and every one when all files see one. No check
+// that replays the types section asks them, and no phase reports their errors.
+func (graph *Graph) OutsideFilesThatSee(files map[tspath.PathKey]bool) []*ast.SourceFile {
+	parts := graph.typeGraph()
+	isSeenByAll := false
+	for path := range files {
+		isSeenByAll = isSeenByAll || parts.shared[path]
+	}
+	sees := map[tspath.PathKey]bool{}
+	for _, path := range parts.seeing(files) {
+		sees[path] = true
+	}
 	inProject := map[*ast.SourceFile]bool{}
 	for _, sourceFile := range graph.ProjectFiles() {
 		inProject[sourceFile] = true
 	}
+	isSkippingDeclarations := graph.Program.Options().SkipLibCheck.IsTrue()
 	var outside []*ast.SourceFile
 	for _, sourceFile := range graph.Program.GetSourceFiles() {
-		if !inProject[sourceFile] && graph.isOwn(sourceFile) {
+		if !inProject[sourceFile] && !(isSkippingDeclarations && sourceFile.IsDeclarationFile) &&
+			(isSeenByAll || sees[sourceFile.PathKey()]) {
 			outside = append(outside, sourceFile)
 		}
 	}
