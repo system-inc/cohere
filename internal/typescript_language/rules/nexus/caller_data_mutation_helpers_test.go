@@ -251,6 +251,8 @@ func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 		{"a new table a reduce starts from", "entry: EntryInterface, names: string[]",
 			"names.reduce<Record<string, number>>((total, name) => { total[name] = 1; return total; }, {});", true},
 		{"a parameter whose default is the module's", "entry: EntryInterface = shared", "", false},
+		{"a property of a host's own object", "entry: EntryInterface, context: CanvasContextInterface",
+			"context.fillStyle = 'red';", false},
 		{"a property a host declares", "entry: EntryInterface, element: HostElementInterface",
 			"element.style.color = 'red';", false},
 		{"a list a host declares", "entry: EntryInterface, element: HostElementInterface",
@@ -535,6 +537,14 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 			"    return 1;",
 			"}",
 		}, []string{"call copyStatus(...both)", "call copyStatus(...made, one)"}},
+		{"after a spread of nothing, which lands it earlier than it stands", []string{
+			"function settleFirst(entry: EntryInterface, other?: EntryInterface): void { entry.status = other?.status ?? ''; }",
+			"export function settled(one: EntryInterface): number { const none: [] = []; settleFirst(...none, one); return 1; }",
+		}, []string{"call settleFirst(...none, one)"}},
+		{"to a rest parameter whose own list is turned around", []string{
+			"function turn(...entries: EntryInterface[]): void { entries.reverse(); }",
+			"export function turned(one: EntryInterface, two: EntryInterface): number { turn(one, two); return 1; }",
+		}, nil},
 		{"in a spread after the place, which can't land there", []string{
 			"function lead(into: EntryInterface, ...from: EntryInterface[]): void { into.position = from.length; }",
 			"export function made(entries: EntryInterface[]): EntryInterface {",
@@ -606,6 +616,10 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 			"function rename({ owner }: CartInterface): void { owner.name = ''; }",
 			"export function renamed(cart: CartInterface): number { const { owner } = cart; rename({ items: [], owner }); return 1; }",
 		}, []string{"call rename({ items: [], owner })"}},
+		{"a new object that holds it by a name of the same spelling", []string{
+			rename,
+			"export function renamed(cart: CartInterface): number { const owner = cart.owner; rename({ items: [], owner }); return 1; }",
+		}, []string{"call rename({ items: [], owner })"}},
 		{"to a helper that has another name for the object", []string{
 			"function rename(cart: CartInterface): void { const owner = cart.owner; owner.name = ''; }",
 			"export function renamed(cart: CartInterface): number { rename({ ...cart }); return 1; }",
@@ -656,6 +670,14 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 		{"a copy with an object of its own there", []string{
 			rename,
 			"export function renamed(cart: CartInterface): number { rename({ ...cart, owner: { ...cart.owner } }); return 1; }",
+		}, nil},
+		{"a copy with an object of its own there, which has the property as well", []string{
+			"function settle(entry: EntryInterface): void { if(entry.child) entry.child.position = 0; }",
+			"export function settled(entry: EntryInterface): number { settle({ ...entry, child: { ...entry.child! } }); return 1; }",
+		}, nil},
+		{"a table's copy to a helper that sets a key of it", []string{
+			"function reset(counts: Record<string, number>): void { counts['a'] = 0; }",
+			"export function without(counts: Record<string, number>): number { reset({ ...counts }); return 1; }",
 		}, nil},
 		{"a copy with an object of its own there, by a name in brackets", []string{
 			rename,

@@ -118,20 +118,20 @@ func (helpers *callerDataMutationHelpers) quietChange(
 // what that holds a change lies which is depth down in the name by way of property. Each array pattern on the way takes
 // an element, and each name an object pattern takes is a property. A name declared by itself is its own holder.
 func callerDataMutationPatternHolder(declaration *ast.Node, depth int, property string) (*ast.Node, int, string) {
-	holder := declaration
+	holder, depthInHolder, firstStep := declaration, depth, property
 	for ; holder.Kind == ast.KindBindingElement; holder = holder.Parent.Parent {
 		switch taken := holder.PropertyNameOrName(); {
 		case holder.Parent.Kind == ast.KindArrayBindingPattern:
-			depth, property = depth+1, ""
+			depthInHolder, firstStep = depthInHolder+1, ""
 		case holder.AsBindingElement().DotDotDotToken != nil:
 			// `...rest` holds the properties that are left, under their own names.
 		case ast.IsPropertyNameLiteral(taken):
-			property = taken.Text()
+			firstStep = taken.Text()
 		default:
-			property = ""
+			firstStep = ""
 		}
 	}
-	return holder, depth, property
+	return holder, depthInHolder, firstStep
 }
 
 // isQuiet says whether a function is a helper whose changes its callers answer for. The file has to show who they are:
