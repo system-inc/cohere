@@ -14,6 +14,10 @@
         "callerDataMutation": {
             "text": "This writes into data the caller passed in. The change reaches the caller, and nothing at the call site says it will: the call reads like it hands data over, and the caller's data comes back different. Return what changed and let the caller write it, or build a new value from the parameter."
         },
+        "callerDataHandedOn": {
+            "text": "This hands `{{helper}}` data that this function's own caller passed in, and `{{helper}}` changes it. That caller's data comes back different, and nothing told them it would. Give `{{helper}}` a copy, or return what changed and let the caller write it.",
+            "languages": ["TypeScript"]
+        },
         "contractTag": {
             "text": "This `@{{tag}}` tag is no longer read, so it changes nothing. Its contract is written in the type now, as <<marker>>, where TypeScript sees it and a rename carries it along. Write the marker instead, and keep the tag's reason as an ordinary comment beside the declaration.",
             "languages": ["TypeScript"]

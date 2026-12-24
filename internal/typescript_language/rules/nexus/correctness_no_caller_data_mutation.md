@@ -67,6 +67,69 @@ declared property (an array element, an index-signature key) counts when the rec
 caller's data and is an array, a tuple, a `Record`, `Partial`, `Required`, `Pick` or `Omit`, or a type a
 source file declares.
 
+## A helper that only changes what it was handed
+
+`addItem(cart, item)`, `turn(game, heading)` and `strip(member)` give nothing back, so the change is all they can be
+there for, and whoever calls one by name asked for it. The rule is quiet about the writes in such a helper, and judges
+its calls in the same file instead. One that hands the helper data its own caller passed in has changed that data as
+surely as if it had written it itself:
+
+```ts
+// Quiet: the change is what it's for.
+function strip(member: MemberType): void {
+    delete member.password;
+}
+
+// Reported at the call: whoever asks for a public profile loses the password.
+function toPublicProfile(member: MemberType): MemberType {
+    strip(member);
+    return member;
+}
+
+// Silent: the copy is this function's own.
+function toPublicCopy(member: MemberType): MemberType {
+    const copy = { ...member };
+    strip(copy);
+    return copy;
+}
+```
+
+A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
+The finding stands at the first call in a function that isn't one.
+
+A function is such a helper when all three hold. A write in any other function is reported where it's written.
+
+- **It gives nothing back**: `void`, `undefined`, or a promise of either, written or worked out by the checker.
+- **It does nothing more**, and neither does any function of the file it runs. These are something more:
+    - a call that can't be read: `console.log`, `fetch`, an imported function, one it was handed, a `new` of a class from
+      another file or of one that extends another, `import()`, a tagged template, or a method reached by brackets. The
+      language's own `Math.max` or `names.map(...)` is fine, as long as each function handed to it can be read;
+    - a write to anything it wasn't handed and didn't make: `this`, a module's variable or what it holds, or a parameter
+      whose default is a module's value. Handing a module's table to a function that only reads it is fine;
+    - a write to a property a browser or a package declares, `element.textContent = total`;
+    - a getter or a setter of the project's, `using`, a class, and a loop over an `Iterable` that isn't one of the
+      language's own collections.
+- **The file shows who calls it.** One handed on as a value, `members.forEach(strip)`, `{ strip }` or
+  `const clean = strip`, and a method written in an object, can be called anywhere with anybody's data. So can an arrow
+  kept in a `let` or a class property, and a decorated method can be another function altogether. An exported one
+  counts, however its export is spelled, and is judged by its calls in its own file.
+
+Each quiet write is counted in `--coverage` under its helper.
+
+What this lets go:
+
+- a call from another file;
+- a module's own shared value handed to a helper, `fillCard(blankCard, name)`. A direct write to a module's value was
+  never reported either;
+- a shallow copy handed to a helper that changes something inside it, `strip({ ...member })` where `strip` writes
+  `member.address.street`, and a value another function of the file gave back;
+- a method a subclass overrides, which is read as the class wrote it;
+- a `toString` or a `toJSON` of the project's that `String(order)` or `JSON.stringify(order)` runs;
+- a `Date`'s setter or an `Object.assign` on a module's own value, neither of which the rule reads as a write.
+
+`cohere-go/correctness-no-caller-data-mutation` is stricter: it reports every such write, and a Go function whose
+contract is to fill a parameter says so in its doc comment.
+
 ## The contracts, said in the type
 
 Three contracts let a declaration say once what would otherwise be a suppression at every write. Each is

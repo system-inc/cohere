@@ -1,0 +1,429 @@
+package nexus
+
+import (
+	"slices"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+)
+
+// A helper that gives nothing back and only changes what it was handed, `addItem(cart, item)` or `turn(game, heading)`,
+// can be there for nothing but the change, so whoever calls it by name asked for it, and
+// nexus/correctness-no-caller-data-mutation is quiet about its writes. The question moves to its callers: one in the
+// same file that hands the helper data of its own caller's has changed that data as surely as if it had written it
+// itself, and is judged the same way, at the call.
+//
+// One that also prints, sends, saves or gives an answer back may be there for that, and its change may be a slip, so
+// its writes stay reported. What counts as doing something more is callerDataMutationActReader's to say.
+
+// callerDataMutationHelpers is what the rule has worked out about a file's helpers, kept while the file is judged.
+type callerDataMutationHelpers struct {
+	graph *callerDataMutationCallGraph
+	// acts are what each function read so far does in its own body.
+	acts map[*ast.Node]callerDataMutationActs
+	// walked are the changes whose callers have been judged, and reported the calls found among them.
+	walked   map[callerDataMutationChange]bool
+	reported map[*ast.Node]bool
+}
+
+// callerDataMutationChange is a change a quiet helper makes: to the parameter at a position, depth elements down in it.
+type callerDataMutationChange struct {
+	helper   *ast.Node
+	position int
+	depth    int
+}
+
+// callerDataMutationHelpersOf is the file's helpers, made on the first change that asks.
+func callerDataMutationHelpersOf(ruleContext rule.Context) *callerDataMutationHelpers {
+	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
+		func() *callerDataMutationHelpers {
+			return &callerDataMutationHelpers{
+				graph:    callerDataMutationHelperGraphOf(ruleContext),
+				acts:     map[*ast.Node]callerDataMutationActs{},
+				walked:   map[callerDataMutationChange]bool{},
+				reported: map[*ast.Node]bool{},
+			}
+		})
+}
+
+// callerDataMutationJudgeWrite judges a write through a parameter: exempt by what somebody stated, quiet in a helper
+// whose callers are judged instead, or reported where it's written.
+func callerDataMutationJudgeWrite(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	reached *callerDataMutationReached,
+	written *ast.Node,
+) {
+	if note, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter); exempt {
+		ruleContext.Note(note)
+		return
+	}
+	helpers := callerDataMutationHelpersOf(ruleContext)
+	change, quiet := helpers.quietChange(ruleContext, markers, reached)
+	if !quiet {
+		ruleContext.ReportNode(written, correctnessNoCallerDataMutationMessage())
+		return
+	}
+	ruleContext.Note("helper " + callerDataMutationHelperName(change.helper) + " in " +
+		ruleContext.SourceFile.FileName().AsString())
+	helpers.judgeCalls(ruleContext, markers, change)
+}
+
+// callerDataMutationHelperName is the name a helper is called by, `default` for one with none.
+func callerDataMutationHelperName(helper *ast.Node) string {
+	if name := callerDataMutationNameOf(helper); name != nil && callerDataMutationIsReferenceName(name) {
+		return name.Text()
+	}
+	return "default"
+}
+
+// callerDataMutationDeepest is the depth a change is followed at when it's deeper. A walk down a tree hands on an
+// element of what it was handed, so its own call puts the change one deeper each time round, without end. Only a list
+// written inside a list inside a list, `strip([[[[entry]]]])`, tells depths past the first apart.
+const callerDataMutationDeepest = 4
+
+// quietChange is the change a write through a parameter makes, and whether the function that makes it is a quiet
+// helper. A name taken from an array pattern, `function strip([entry]: EntryInterface[])`, is an element of what the
+// parameter was handed.
+func (helpers *callerDataMutationHelpers) quietChange(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	reached *callerDataMutationReached,
+) (callerDataMutationChange, bool) {
+	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
+	if parameter == nil || parameter.Parent == nil || !helpers.isQuiet(ruleContext, markers, parameter.Parent) {
+		return callerDataMutationChange{}, false
+	}
+	depth := reached.depth
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, reached.parameter) {
+		_, patterns := callerDataMutationPatternHolder(declaration)
+		depth += patterns
+	}
+	return callerDataMutationChange{
+		helper:   parameter.Parent,
+		position: slices.Index(parameter.Parent.Parameters(), parameter),
+		depth:    min(depth, callerDataMutationDeepest),
+	}, true
+}
+
+// callerDataMutationPatternHolder is the parameter or the variable whose pattern a name is declared in, and how many
+// array patterns lie between them, each of which takes an element. A name declared by itself is its own holder.
+func callerDataMutationPatternHolder(declaration *ast.Node) (*ast.Node, int) {
+	holder, arrays := declaration, 0
+	for holder.Kind == ast.KindBindingElement || holder.Kind == ast.KindObjectBindingPattern ||
+		holder.Kind == ast.KindArrayBindingPattern {
+		if holder.Kind == ast.KindArrayBindingPattern {
+			arrays++
+		}
+		holder = holder.Parent
+	}
+	return holder, arrays
+}
+
+// isQuiet says whether a function is a helper whose changes its callers answer for. The file has to show who they are:
+// one handed on as a value, `members.forEach(strip)` or `{ strip }`, is called where nothing shows whose data it gets,
+// and so is a method written in an object, which goes wherever the object does. An exported one counts by the calls in
+// this file. A decorator can put any other function in a method's place, so a decorated one can't be read.
+func (helpers *callerDataMutationHelpers) isQuiet(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	function *ast.Node,
+) bool {
+	return helpers.graph.holds(function) &&
+		!helpers.graph.escapes[function] &&
+		function.Parent.Kind != ast.KindObjectLiteralExpression &&
+		!ast.HasDecorators(function) &&
+		callerDataMutationGivesNothingBack(ruleContext, function) &&
+		!helpers.doesMore(ruleContext, markers, function)
+}
+
+// doesMore says whether a function, or any function of the file it reaches, does something more than work out values
+// and change what it was handed. Lending a function a value that isn't its own to change, a table of the module's, is
+// something more only where that function, or one it reaches, changes anything.
+func (helpers *callerDataMutationHelpers) doesMore(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	function *ast.Node,
+) bool {
+	return helpers.anyReached(ruleContext, markers, function, func(acts callerDataMutationActs) bool {
+		return acts.more || slices.ContainsFunc(acts.lends, func(borrower *ast.Node) bool {
+			return helpers.anyReached(ruleContext, markers, borrower, func(borrowed callerDataMutationActs) bool {
+				return borrowed.changes
+			})
+		})
+	})
+}
+
+// anyReached says whether the acts of a function, or of any function of the file it reaches, are what is asked for.
+func (helpers *callerDataMutationHelpers) anyReached(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	function *ast.Node,
+	isAskedFor func(acts callerDataMutationActs) bool,
+) bool {
+	seen := map[*ast.Node]bool{function: true}
+	pending := []*ast.Node{function}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		acts, read := helpers.acts[current]
+		if !read {
+			acts = callerDataMutationReadActs(ruleContext, markers, helpers.graph, current)
+			helpers.acts[current] = acts
+		}
+		if isAskedFor(acts) {
+			return true
+		}
+		for _, reached := range acts.reaches {
+			if !seen[reached] {
+				seen[reached] = true
+				pending = append(pending, reached)
+			}
+		}
+	}
+	return false
+}
+
+// judgeCalls judges every call of a quiet helper in the file by what it hands over in the changed parameter's place. A
+// call that hands on its own caller's data makes the change itself: it is exempt as a write would be, or quiet in a
+// helper of its own, whose callers are judged in turn, or reported.
+func (helpers *callerDataMutationHelpers) judgeCalls(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	change callerDataMutationChange,
+) {
+	if helpers.walked[change] {
+		return
+	}
+	helpers.walked[change] = true
+	for _, call := range helpers.graph.callers[change.helper] {
+		for _, handed := range callerDataMutationHandedOver(call, change) {
+			reached := correctnessNoCallerDataMutationOrigin(
+				ruleContext,
+				handed.expression,
+				handed.depth,
+				true,
+				map[*ast.Node]bool{},
+			)
+			if reached == nil {
+				continue
+			}
+			if note, exempt := correctnessNoCallerDataMutationExemption(
+				ruleContext,
+				markers,
+				reached.parameter,
+			); exempt {
+				ruleContext.Note(note)
+				continue
+			}
+			if outer, quiet := helpers.quietChange(ruleContext, markers, reached); quiet {
+				helpers.judgeCalls(ruleContext, markers, outer)
+				continue
+			}
+			if !helpers.reported[call] {
+				helpers.reported[call] = true
+				ruleContext.ReportNode(call, rule.Message{
+					Id: correctnessNoCallerDataMutationHandedOn.Id,
+					Description: correctnessNoCallerDataMutationHandedOn.Render(
+						map[string]string{"helper": callerDataMutationHelperName(change.helper)},
+					),
+				})
+			}
+		}
+	}
+}
+
+// callerDataMutationHanded is an expression a changed value comes from, and how deep in it the change lies.
+type callerDataMutationHanded struct {
+	expression *ast.Node
+	depth      int
+}
+
+// callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
+// the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a name
+// taken from a pattern, a cast, a choice between two, and what a Map or `Object.values` gives back. The write in the
+// helper would be reported if nothing were quiet, so a way left out here is a change nobody hears of. Empty for an
+// expression that is none of these.
+func callerDataMutationHandedSource(
+	ruleContext rule.Context,
+	expression *ast.Node,
+	depth int,
+) []callerDataMutationHanded {
+	switch expression.Kind {
+	case ast.KindAsExpression, ast.KindSatisfiesExpression, ast.KindTypeAssertionExpression:
+		return []callerDataMutationHanded{{expression: expression.Expression(), depth: depth}}
+	case ast.KindConditionalExpression:
+		conditional := expression.AsConditionalExpression()
+		return []callerDataMutationHanded{
+			{expression: conditional.WhenTrue, depth: depth},
+			{expression: conditional.WhenFalse, depth: depth},
+		}
+	case ast.KindBinaryExpression:
+		binary := expression.AsBinaryExpression()
+		if ast.IsLogicalOrCoalescingBinaryOperator(binary.OperatorToken.Kind) {
+			return []callerDataMutationHanded{
+				{expression: binary.Left, depth: depth},
+				{expression: binary.Right, depth: depth},
+			}
+		}
+	case ast.KindCallExpression:
+		return callerDataMutationHeldBy(ruleContext, expression, depth)
+	case ast.KindIdentifier:
+		return callerDataMutationTakenFrom(ruleContext, expression, depth)
+	}
+	return nil
+}
+
+// callerDataMutationHeldBy is the collection a call of the language's takes a value out of: `members.get(id)`, or
+// `members.values()` and `Object.values(members)`, whose elements are the collection's own.
+func callerDataMutationHeldBy(ruleContext rule.Context, call *ast.Node, depth int) []callerDataMutationHanded {
+	callee := ast.SkipParentheses(call.Expression())
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return nil
+	}
+	access := callee.AsPropertyAccessExpression()
+	if !rule.IsLanguageLibraryComputation(
+		ruleContext.Program,
+		ruleContext.TypeChecker.GetSymbolAtLocation(access.Name()),
+	) {
+		return nil
+	}
+	receiver := ast.SkipParentheses(access.Expression)
+	isObject := receiver.Kind == ast.KindIdentifier && receiver.Text() == "Object"
+	switch name := access.Name().Text(); {
+	case name == "get" && !isObject:
+		return []callerDataMutationHanded{{expression: receiver, depth: depth + 1}}
+	case (name == "values" || name == "entries") && isObject && len(call.Arguments()) == 1:
+		return []callerDataMutationHanded{{expression: call.Arguments()[0], depth: max(depth, 1)}}
+	case (name == "values" || name == "entries") && !isObject:
+		return []callerDataMutationHanded{{expression: receiver, depth: max(depth, 1)}}
+	}
+	return nil
+}
+
+// callerDataMutationElementCallbacks are the language's methods that hand a callback the elements of what they are
+// called on, by the places of the parameters that take one.
+var callerDataMutationElementCallbacks = map[string][]int{
+	"forEach": {0}, "map": {0}, "flatMap": {0}, "filter": {0}, "find": {0}, "findLast": {0}, "findIndex": {0},
+	"findLastIndex": {0}, "some": {0}, "every": {0}, "reduce": {1}, "reduceRight": {1},
+	"sort": {0, 1}, "toSorted": {0, 1},
+}
+
+// callerDataMutationTakenFrom is what a name takes its value from, for a callback's parameter and for a variable a
+// pattern declares. An element of an array pattern lies one deeper in what is taken apart. A name that is written
+// again, `row = { ...row }`, may hold a copy by then, so it's followed no further, as a write through it isn't.
+func callerDataMutationTakenFrom(ruleContext rule.Context, name *ast.Node, depth int) []callerDataMutationHanded {
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+		holder, arrays := callerDataMutationPatternHolder(declaration)
+		taken := depth + arrays
+		function := ast.FindAncestor(holder, ast.IsFunctionLike)
+		if function == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+			continue
+		}
+		if holder.Kind == ast.KindParameter {
+			if collection := callerDataMutationElementsHandedTo(ruleContext, holder); collection != nil {
+				return []callerDataMutationHanded{{expression: collection, depth: taken + 1}}
+			}
+			continue
+		}
+		if holder.Kind != ast.KindVariableDeclaration || holder == declaration {
+			continue
+		}
+		if holder.Initializer() != nil {
+			return []callerDataMutationHanded{{expression: holder.Initializer(), depth: taken}}
+		}
+		if loop := holder.Parent.Parent; loop != nil && loop.Kind == ast.KindForOfStatement {
+			return []callerDataMutationHanded{{expression: loop.AsForInOrOfStatement().Expression, depth: taken + 1}}
+		}
+	}
+	return nil
+}
+
+// callerDataMutationElementsHandedTo is the collection whose elements a callback's parameter takes, nil for any other
+// parameter.
+func callerDataMutationElementsHandedTo(ruleContext rule.Context, parameter *ast.Node) *ast.Node {
+	function := parameter.Parent
+	call := ast.WalkUpParenthesizedExpressions(function.Parent)
+	if call == nil || call.Kind != ast.KindCallExpression || len(call.Arguments()) == 0 ||
+		ast.SkipParentheses(call.Arguments()[0]) != function {
+		return nil
+	}
+	callee := ast.SkipParentheses(call.Expression())
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return nil
+	}
+	access := callee.AsPropertyAccessExpression()
+	if !slices.Contains(
+		callerDataMutationElementCallbacks[access.Name().Text()],
+		slices.Index(function.Parameters(), parameter),
+	) || !rule.IsLanguageLibraryComputation(
+		ruleContext.Program,
+		ruleContext.TypeChecker.GetSymbolAtLocation(access.Name()),
+	) {
+		return nil
+	}
+	return access.Expression
+}
+
+// callerDataMutationHandedOver are the arguments a call gives a changed parameter: the one at its place, or for a rest
+// parameter each from its place on, whose array is the helper's own while the elements are what was handed. A spread at
+// or before the place hides where it and everything after it land, so each of those may be the one. None where the call
+// leaves the argument out.
+func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChange) []callerDataMutationHanded {
+	parameters := change.helper.Parameters()
+	place := change.position
+	if place > 0 && parameters[0].Name().Kind == ast.KindIdentifier && parameters[0].Name().Text() == "this" {
+		// `this: Cart` is declared as a parameter and handed over by nobody.
+		place--
+	}
+	depth := change.depth
+	isRest := parameters[change.position].AsParameterDeclaration().DotDotDotToken != nil
+	if isRest {
+		depth--
+	}
+	if place < 0 || depth < 0 {
+		return nil
+	}
+	var handed []callerDataMutationHanded
+	isPlaceHidden := false
+	for index, argument := range call.Arguments() {
+		if argument.Kind == ast.KindSpreadElement && (index <= place || isRest || isPlaceHidden) {
+			isPlaceHidden = true
+			handed = append(handed, callerDataMutationHanded{
+				expression: argument.AsSpreadElement().Expression,
+				depth:      depth + 1,
+			})
+		} else if index == place || isRest && index > place || isPlaceHidden {
+			handed = append(handed, callerDataMutationHanded{expression: argument, depth: depth})
+		}
+	}
+	return handed
+}
+
+// callerDataMutationGivesNothingBack says whether a function gives back nothing, or a promise of nothing.
+func callerDataMutationGivesNothingBack(ruleContext rule.Context, function *ast.Node) bool {
+	signature := ruleContext.TypeChecker.GetSignatureFromDeclaration(function)
+	return signature != nil &&
+		callerDataMutationIsNothing(ruleContext, ruleContext.TypeChecker.GetReturnTypeOfSignature(signature))
+}
+
+// callerDataMutationIsNothing says whether a type is `void`, `undefined`, a promise of either, or a union of only
+// those.
+func callerDataMutationIsNothing(ruleContext rule.Context, given *checker.Type) bool {
+	if given == nil {
+		return false
+	}
+	for part := range type_checking.UnionTypePartsSequence(given) {
+		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsVoidLike) {
+			continue
+		}
+		if !type_checking.IsPromiseLike(ruleContext.Program, ruleContext.TypeChecker, part) ||
+			!callerDataMutationIsNothing(ruleContext, ruleContext.TypeChecker.GetPromisedTypeOfPromise(part)) {
+			return false
+		}
+	}
+	return true
+}

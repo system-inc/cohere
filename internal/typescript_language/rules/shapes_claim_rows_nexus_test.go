@@ -8,12 +8,27 @@ var nexusShapesClaimRows = []shapesClaimRow{
 		files: map[string]string{
 			"Orders.ts": "export const shop = 'corner';\n// Every order placed.\nexport type OrdersType = number[];\n",
 			"Caller.ts": "import type { OrdersType } from './Orders';\n" +
-				"export function place(orders: OrdersType): void {\n\torders.push(1);\n}\n",
+				"export function place(orders: OrdersType): OrdersType {\n\torders.push(1);\n\treturn orders;\n}\n",
 		},
 		judged: "Caller.ts",
 		edited: map[string]string{
 			"Orders.ts": "export const shop = 'corner';\nexport interface OrdersType {\n" +
 				"\tpush(order: number): void;\n}\n",
+		},
+	},
+	// A helper that only changes what it was handed is quiet, until what it reads is a getter, which runs code.
+	{
+		rule: "nexus/correctness-no-caller-data-mutation",
+		files: map[string]string{
+			"Order.ts": "export const shop = 'corner';\n// One order.\nexport class Order {\n" +
+				"\tlines: number[] = [];\n\ttotal = 0;\n}\n",
+			"Caller.ts": "import type { Order } from './Order';\n" +
+				"export function close(order: Order): void {\n\torder.lines.push(order.total);\n}\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Order.ts": "export const shop = 'corner';\nexport class Order {\n" +
+				"\tlines: number[] = [];\n\tget total(): number {\n\t\treturn this.lines.length;\n\t}\n}\n",
 		},
 	},
 	// A module enters an environment by a call at its top level, read in the module's own file.

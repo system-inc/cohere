@@ -1,6 +1,7 @@
 package rule
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -62,13 +63,41 @@ var languageLibraryNamesRunningOtherCode = map[string]bool{
 // It hands back no syntax, which the type-reach guard trusts. The rule declares ReadsCompilerOptions |
 // ReadsDefaultLibrary.
 func IsLanguageLibraryComputation(program Program, symbol *ast.Symbol) bool {
+	if !IsDeclaredByTheLanguage(program, symbol) {
+		return false
+	}
+	for _, declaration := range symbol.Declarations() {
+		if !isCalledByItsOwnName(declaration) || runsOtherCode(declaration) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsLanguageTypeRunningOtherCode reports whether symbol, a value's type, is one the language declares and somebody else
+// fills with code: an `Iterable`, a `Generator`, a `PromiseLike`, a `Function`. Whatever goes through such a value, or
+// waits for it, runs that code. It hands back no syntax, which the type-reach guard trusts. The rule declares
+// ReadsCompilerOptions | ReadsDefaultLibrary.
+func IsLanguageTypeRunningOtherCode(program Program, symbol *ast.Symbol) bool {
+	return IsDeclaredByTheLanguage(program, symbol) && slices.ContainsFunc(symbol.Declarations(), runsOtherCode)
+}
+
+// runsOtherCode reports whether a declaration in a library file is written under one of
+// languageLibraryNamesRunningOtherCode.
+func runsOtherCode(declaration *ast.Node) bool {
+	return languageLibraryNamesRunningOtherCode[languageLibraryNameHolding(declaration)]
+}
+
+// IsDeclaredByTheLanguage reports whether symbol has declarations and the language itself makes every one, as it does
+// for an array's `length`, and not for an element's `textContent`, which a host's library file declares. It hands back
+// no syntax, which the type-reach guard trusts. The rule declares ReadsCompilerOptions | ReadsDefaultLibrary.
+func IsDeclaredByTheLanguage(program Program, symbol *ast.Symbol) bool {
 	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil || !isLanguageLibraryFile(program, file) || !isCalledByItsOwnName(declaration) ||
-			languageLibraryNamesRunningOtherCode[languageLibraryNameHolding(declaration)] {
+		if file == nil || !isLanguageLibraryFile(program, file) {
 			return false
 		}
 	}
