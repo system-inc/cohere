@@ -3,6 +3,7 @@ package driver
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -35,8 +36,8 @@ type typeCheck struct {
 	// how many files' semantic diagnostics the check took from it rather than checking.
 	reuse    *program.TypeDiagnosticsReuse
 	replayed int
-	// isReplay is whether the check went through that section, and so asked the project's files alone, where any other
-	// asks every file of the program.
+	// isReplay is whether the check went through that section, and so asked the files it reports on alone
+	// (program.Graph.CheckedFiles), where any other asks every file of the program.
 	isReplay bool
 
 	// elapsed is how long the checking itself took, and finished when it ended, both set as it finishes. The
@@ -144,10 +145,14 @@ func finishTypeCheck(check *typeCheck, files []*ast.SourceFile) []*ast.Diagnosti
 // type check reports on, so with none to report on the run checked nothing, and what kept each file out is counted
 // here, where the settings are (#08cv2mp).
 //
-// heldByRuntimes is every project file some runtime's program holds (checkRuntimeTypes), whose type errors that
-// runtime reports, so the base program reports the rest; nil when the project names no runtime. The counts are over
-// the whole scoped list either way: every file a runtime reports on is in it, and a file two runtimes hold is still
-// one file.
+// imported is the files in scope that the project imports and its tsconfig doesn't name
+// (program.Graph.ImportedFiles). They are reported on as the project's own are, ignores and runtimes and all, and
+// counted apart, since nothing else reads them (runSummary.FilesImported).
+//
+// heldByRuntimes is every such file and every project file that some runtime's program holds (checkRuntimes), whose
+// type errors that runtime reports, so the base program reports the rest; nil when the project names no runtime. The
+// counts are over the whole scoped list either way: every file a runtime reports on is in it, and a file two runtimes
+// hold is still one file.
 //
 // Mutates: invocation the files the type check judged are the run's summary counts
 func finishScopedTypeCheck(
@@ -157,6 +162,7 @@ func finishScopedTypeCheck(
 	location projectLocation,
 	projectSettings *settings.Configuration,
 	projectFiles []*ast.SourceFile,
+	imported []*ast.SourceFile,
 	heldByRuntimes map[tspath.PathKey]struct{},
 ) ([]*ast.SourceFile, []*ast.Diagnostic) {
 	typeChecked, typesOnly := typeCheckedFiles(projectFiles, projectSettings)
@@ -165,6 +171,9 @@ func finishScopedTypeCheck(
 	if len(typeChecked) == 0 {
 		addTypeScriptExcluded(invocation, graph, projectFiles, projectSettings, location.Root)
 	}
+	importedChecked, _ := typeCheckedFiles(imported, projectSettings)
+	invocation.summary.FilesImported = len(importedChecked)
+	typeChecked = slices.Concat(typeChecked, importedChecked)
 	reported := typeChecked
 	if heldByRuntimes != nil {
 		reported = make([]*ast.SourceFile, 0, len(typeChecked))

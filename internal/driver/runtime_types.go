@@ -148,7 +148,8 @@ func runtimeProgramRoots(graph *program.Graph, roots []string) []string {
 // before, never another's.
 //
 // projectFiles is the run's scope: a runtime reports on the files it holds inside it, less those a plain ignore
-// matched, as the base program does (typeCheckedFiles). inputs is the run cache's recorder, nil when the run is not
+// matched, as the base program does (typeCheckedFiles), and runScope says the same of the files it imports from outside
+// the project (formatScope.importedAmong). inputs is the run cache's recorder, nil when the run is not
 // recorded, so a runtime's tsconfig and everything its build reads are the run's inputs too.
 //
 // A runtime that roots none of this run's files is refused before any is built, since a runtime that checks nothing
@@ -166,6 +167,7 @@ func checkRuntimes(
 	baseCheck *typeCheck,
 	configuration *settings.Configuration,
 	projectFiles []*ast.SourceFile,
+	runScope formatScope,
 	singleThreaded bool,
 	inputs *program.InputRecorder,
 	lint *runtimeLintRequest,
@@ -196,6 +198,10 @@ func checkRuntimes(
 	if len(runtimes) == 0 {
 		return runtimePrograms{}, nil
 	}
+	yield, yieldError := invocation.yield()
+	if yieldError != nil {
+		return runtimePrograms{}, yieldError
+	}
 	projectFileNames := projectFileNamesOf(graph)
 	scope := make(map[tspath.PathKey]struct{}, len(projectFiles))
 	for _, sourceFile := range projectFiles {
@@ -215,6 +221,8 @@ func checkRuntimes(
 			ProjectFileNames:      projectFileNames,
 			Inputs:                inputs,
 			ContentPack:           openContentPack(invocation, location.Root),
+			Yielded:               yield.yieldedFiles(),
+			OtherProjects:         yield.OtherProjects,
 		})
 		if buildError != nil {
 			return runtimePrograms{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),
@@ -255,6 +263,15 @@ func checkRuntimes(
 				found.held[sourceFile.PathKey()] = struct{}{}
 				if _, inScope := scope[sourceFile.PathKey()]; inScope {
 					reported = append(reported, sourceFile)
+				}
+			}
+			for _, sourceFile := range runtimeGraph.ImportedFiles() {
+				// One the check skips is among them for not parsing, which stopped this program's check.
+				if (runtimeTypeChecksFile(runtimeGraph, sourceFile) ||
+					runtimeGraph.Program.SkipTypeChecking(sourceFile, false)) &&
+					!behind[sourceFile.FileName().AsString()] {
+					found.held[sourceFile.PathKey()] = struct{}{}
+					reported = append(reported, runScope.importedAmong([]*ast.SourceFile{sourceFile})...)
 				}
 			}
 			reported, _ = typeCheckedFiles(reported, configuration)

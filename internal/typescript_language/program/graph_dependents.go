@@ -1,6 +1,8 @@
 package program
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 )
@@ -21,7 +23,9 @@ import (
 // rather than through the middle of one.
 const DependentClosureLimit = 500
 
-// DependentClosure is the seeds plus every project file that reaches them through imports.
+// DependentClosure is the seeds plus every file the type check reports on (CheckedFiles) that reaches them through
+// imports. A path through a file nothing reports on, another project's say, is followed all the same, since types pass
+// through it.
 //
 // The second return is false when the closure exceeded DependentClosureLimit, and the caller is
 // expected to check the whole tree rather than to use a truncated set. A partial closure reported as
@@ -36,10 +40,10 @@ func (graph *Graph) DependentClosure(seeds []*ast.SourceFile) ([]*ast.SourceFile
 		return nil, true
 	}
 
-	projectFiles := graph.ProjectFiles()
-	byPath := make(map[tspath.PathKey]*ast.SourceFile, len(projectFiles))
-	for _, sourceFile := range projectFiles {
-		byPath[sourceFile.PathKey()] = sourceFile
+	own := slices.Concat(graph.ProjectFiles(), graph.OutsideFiles())
+	isOwn := make(map[tspath.PathKey]bool, len(own))
+	for _, sourceFile := range own {
+		isOwn[sourceFile.PathKey()] = true
 	}
 
 	// Reversed once per call rather than cached, because a run builds one closure and the reversal is
@@ -49,9 +53,9 @@ func (graph *Graph) DependentClosure(seeds []*ast.SourceFile) ([]*ast.SourceFile
 	// while a resolution names its target as an ordinary file name, and on a case-insensitive volume
 	// those differ in case alone. Comparing them raw produced a graph with almost no edges, which read
 	// as `every file reaches its whole closure in one hop` rather than as a broken map.
-	importers := make(map[tspath.PathKey][]tspath.PathKey, len(projectFiles))
+	importers := make(map[tspath.PathKey][]tspath.PathKey, len(own))
 	for fromPath, resolutions := range graph.Program.GetResolvedModules() {
-		if _, ours := byPath[fromPath]; !ours {
+		if !isOwn[fromPath] {
 			continue
 		}
 		for _, resolution := range resolutions {
@@ -59,7 +63,7 @@ func (graph *Graph) DependentClosure(seeds []*ast.SourceFile) ([]*ast.SourceFile
 				continue
 			}
 			toward := graph.pathFor(resolution.ResolvedFileName.AsString())
-			if _, ours := byPath[toward]; !ours {
+			if !isOwn[toward] {
 				continue
 			}
 			importers[toward] = append(importers[toward], fromPath)
@@ -93,10 +97,10 @@ func (graph *Graph) DependentClosure(seeds []*ast.SourceFile) ([]*ast.SourceFile
 		frontier = next
 	}
 
-	// Emitted in ProjectFiles order rather than in discovery order, so a scoped run reports findings
+	// Emitted in CheckedFiles order rather than in discovery order, so a scoped run reports findings
 	// in the sequence an unscoped run would and the two can be diffed directly.
 	closure := make([]*ast.SourceFile, 0, len(seen))
-	for _, sourceFile := range projectFiles {
+	for _, sourceFile := range graph.CheckedFiles() {
 		if _, reaches := seen[sourceFile.PathKey()]; reaches {
 			closure = append(closure, sourceFile)
 		}

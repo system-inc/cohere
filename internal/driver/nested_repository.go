@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
@@ -18,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 /*
@@ -99,9 +101,13 @@ func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocati
 // program holds no file of ends as a run that checked nothing, and says why, never green over no file: the type check
 // and lint check none (settleNothingChecked), while the run still formats the repository's own files.
 //
+// The repository's files the project only imports are in the scope for the type check alone
+// (formatScope.importedAmong).
+//
 // Mutates: invocation the reason a file outside the repository was left out is the run's to say
 func narrowToStartingRepository(
 	invocation *cohereInvocation,
+	graph *program.Graph,
 	projectRoot string,
 	repositoryRoot string,
 	projectFiles []*ast.SourceFile,
@@ -122,6 +128,12 @@ func narrowToStartingRepository(
 		fileNames = append(fileNames, path)
 	}
 	sort.Strings(fileNames)
+	imported := map[tspath.PathKey]struct{}{}
+	for _, sourceFile := range graph.ImportedFiles() {
+		if pathWithin(filepath.Clean(sourceFile.FileName().AsString()), repositoryRoot) {
+			imported[sourceFile.PathKey()] = struct{}{}
+		}
+	}
 	relative, relativeError := filepath.Rel(projectRoot, repositoryRoot)
 	if relativeError != nil {
 		relative = repositoryRoot
@@ -133,6 +145,7 @@ func narrowToStartingRepository(
 		index:              index,
 		Description:        request,
 		RequestDescription: request,
+		imported:           imported,
 	}, kept
 }
 

@@ -175,8 +175,8 @@ type summaryJson struct {
 	// whole run took from the cache (`cached`), which checked and cached, the host's files alone, never hold. Absent
 	// for a run with no placed package and every other run (#qabzp0w).
 	PlacedPackages *placedPackagesUse `json:"placedPackages,omitempty"`
-	// TypesOnly is the files an ignore naming the type check matched, beside FilesInScope: type-checked, never
-	// linted or formatted. Absent when there were none.
+	// TypesOnly is the files type-checked and never linted, beside FilesInScope: ones an ignore naming the type check
+	// matched, and ones the project imports that its tsconfig doesn't name. Absent when there were none.
 	TypesOnly int `json:"typesOnly,omitempty"`
 	// FormatJoinedFromTestdata is how many of the program's files under testdata the format scope took, files the
 	// format walk never enters. Absent when none.
@@ -290,7 +290,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Checked:                     summary.FilesChecked,
 		Cached:                      summary.FilesCached,
 		PlacedPackages:              summary.PlacedPackages,
-		TypesOnly:                   summary.FilesTypesOnly,
+		TypesOnly:                   summary.FilesTypesOnly + summary.FilesImported,
 		FormatJoinedFromTestdata:    summary.FormatJoinedFromTestdata,
 		LintedByRulesFrom:           summary.LintedByRulesFrom,
 		NestedOffs:                  summary.NestedOffs,

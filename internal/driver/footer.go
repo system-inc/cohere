@@ -146,8 +146,8 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if summary.FilesCached > 0 {
 		inside = append(inside, grouped(summary.FilesCached)+" cached")
 	}
-	if summary.FilesTypesOnly > 0 {
-		inside = append(inside, grouped(summary.FilesTypesOnly)+" types-only")
+	if typesOnly := summary.FilesTypesOnly + summary.FilesImported; typesOnly > 0 {
+		inside = append(inside, grouped(typesOnly)+" types-only")
 	}
 	inside = append(inside, summary.PlacedPackages.segments()...)
 	// One build is every run's, so only a Go run that checked others beside the host's says how many.

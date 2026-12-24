@@ -146,6 +146,11 @@ type Options struct {
 	// ownership in the command.
 	Yielded map[string]struct{}
 
+	// OtherProjects is the tsconfigs, absolute paths, of the other projects whose runs report beside this one's. A file
+	// this program imports that one of them names is that project's to report, so it leaves ImportedFiles. They are
+	// read only when the program imports a file its own tsconfig doesn't name. Nil when no other project runs.
+	OtherProjects []string
+
 	// CheckedStats, when set, answers the build's existence checks and stats from what the run cache's check found
 	// at each path it statted this run, rather than asking the disk again. Beneath the input recorder, so a run
 	// cache still records every path the build asked about. Nil asks the disk. See StatSnapshot.
@@ -278,6 +283,7 @@ func Build(options Options) (*Graph, error) {
 	}
 	// After verifying, which holds the program to every file the config named, yielded ones included.
 	graph.yield(options.Yielded)
+	graph.importedFiles = graph.findImportedFiles(options)
 	return graph, nil
 }
 

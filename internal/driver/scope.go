@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -296,6 +297,9 @@ func rescopeAfterRebuild(
 // produced seven new findings across the tree, four of them in a consumer two directories from the
 // edit, and a run scoped to the edited file alone saw three.
 //
+// A file the project imports and its tsconfig doesn't name is in the closure too, for the type check alone
+// (formatScope.importedAmong).
+//
 // Above the closure limit the whole tree is checked and a note says why. A truncated closure would
 // be fast and silently miss findings, which is worse than being slow, and it is the one failure a
 // fast path must not introduce.
@@ -310,7 +314,12 @@ func narrowToClosure(
 	}
 
 	seeds := filterToScope(projectFiles, scope)
-	closure, within := graph.DependentClosure(seeds)
+	named := seeds
+	// A path naming no file of the project is refused as one outside it, whatever imports it.
+	if len(seeds) > 0 {
+		named = slices.Concat(seeds, filterToScope(graph.ImportedFiles(), scope))
+	}
+	closure, within := graph.DependentClosure(named)
 	if !within {
 		fmt.Fprintf(accountOutput(invocation, invocation.streams.errors),
 			"note: %s reaches more than %d files through imports, so the whole tree is checked\n",
@@ -319,6 +328,19 @@ func narrowToClosure(
 		return formatScope{Everything: true}, projectFiles
 	}
 
-	scope.DependentCount = len(closure) - len(seeds)
-	return scope, closure
+	inProject := make(map[tspath.PathKey]bool, len(projectFiles))
+	for _, sourceFile := range projectFiles {
+		inProject[sourceFile.PathKey()] = true
+	}
+	files := make([]*ast.SourceFile, 0, len(closure))
+	scope.imported = map[tspath.PathKey]struct{}{}
+	for _, sourceFile := range closure {
+		if inProject[sourceFile.PathKey()] {
+			files = append(files, sourceFile)
+			continue
+		}
+		scope.imported[sourceFile.PathKey()] = struct{}{}
+	}
+	scope.DependentCount = len(files) - len(seeds)
+	return scope, files
 }

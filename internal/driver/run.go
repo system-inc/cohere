@@ -858,6 +858,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			CheckedStats:          invocation.runCacheCheckStats,
 			Timing:                graphTiming,
 			Yielded:               yield.yieldedFiles(),
+			OtherProjects:         yield.OtherProjects,
 			Listings:              invocation.discoveredListings,
 		})
 		if buildError != nil {
@@ -934,7 +935,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			lintScope, projectFiles = narrowToClosure(invocation, graph, scope, projectFiles)
 		}
 	} else if graph != nil {
-		lintScope, projectFiles = narrowToStartingRepository(invocation, location.Root, repositoryRoot, projectFiles)
+		lintScope, projectFiles = narrowToStartingRepository(invocation, graph, location.Root,
+			repositoryRoot, projectFiles)
 	}
 
 	switch {
@@ -1318,7 +1320,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The program over the fixes, checked before any is written. See typeGuard.
 		rebuild := func(overlay map[string]string) (*program.Graph, time.Duration, error) {
 			return rebuildGraph(invocation, location.ConfigurationFileName, location.Root, *singleThreaded,
-				lintConfiguration, yield.yieldedFiles(), overlay, runCacheInputs)
+				lintConfiguration, yield, overlay, runCacheInputs)
 		}
 		guardOf := func(over *program.Graph) *typeGuard {
 			return newTypeGuard(invocation, backgroundContext, location, over, rebuild)
@@ -1568,13 +1570,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// left, and the files a runtime holds are its to report, and the files it loads its to lint. See
 		// checkRuntimes.
 		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, check,
-			typesSettings, projectFiles, *singleThreaded, runCacheInputs, runtimeLintRules, runUnused)
+			typesSettings, projectFiles, lintScope, *singleThreaded, runCacheInputs, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}
 		runtimeChecks = checkedRuntimes
 		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, check, graph, location,
-			typesSettings, projectFiles, runtimeChecks.held)
+			typesSettings, projectFiles, lintScope.importedAmong(graph.ImportedFiles()), runtimeChecks.held)
 		// The check's own time plus what finishing it took, rather than the wait here. The checking the fix phase's
 		// walk did is the walk's (program.FusedCheck), so the phase line can add up to more than the run, and says by
 		// how much.
@@ -1659,7 +1661,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// A run that lints and doesn't type-check builds each runtime's program for its walk alone. See checkRuntimes.
 	if runLint && !runTypes {
 		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, nil,
-			lintConfiguration, projectFiles, *singleThreaded, runCacheInputs, runtimeLintRules, runUnused)
+			lintConfiguration, projectFiles, lintScope, *singleThreaded, runCacheInputs, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}

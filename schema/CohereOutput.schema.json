@@ -1199,7 +1199,7 @@
                 },
                 "typesOnly": {
                     "type": "integer",
-                    "description": "The files an ignorePatterns entry naming \"check\": \"Types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
+                    "description": "The files type-checked and never linted, beside filesInScope and not in it, their type errors reported: the files an ignorePatterns entry naming \"check\": \"Types\" matched, which are never formatted either, and the files the project imports that its tsconfig doesn't name. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
                 },
                 "formatJoinedFromTestdata": {
                     "type": "integer",

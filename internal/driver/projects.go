@@ -650,6 +650,9 @@ func runProjects(
 		if project.Kind == projectKindTypeScriptProgram || project.Kind == projectKindFolder {
 			yield.LeftOutExtensions = found.Choice.leftOutExtensions()
 		}
+		if project.Kind == projectKindTypeScriptProgram {
+			yield.OtherProjects = found.otherTypeScriptProjects(index)
+		}
 		yield.RootSettings = project.Kind == projectKindTypeScriptProgram && index != reportsSettings
 		yieldFile, writeProjectYieldError := writeProjectYield(yield, yieldDirectory)
 		if writeProjectYieldError != nil {

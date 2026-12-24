@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/tsoptions"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs/cachedvfs"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
 )
@@ -30,8 +31,13 @@ type ProjectConfiguration struct {
 // ReadProjectConfiguration reads a tsconfig the way Build does, and fails where Build would refuse it, so a
 // config discovery cannot read is one the project's own run reports.
 func ReadProjectConfiguration(configurationFileName string) (ProjectConfiguration, error) {
+	return readProjectConfiguration(osvfs.FS(), configurationFileName)
+}
+
+// readProjectConfiguration is ReadProjectConfiguration from disk.
+func readProjectConfiguration(disk vfs.FS, configurationFileName string) (ProjectConfiguration, error) {
 	normalizedFileName := tspath.NormalizePath(configurationFileName)
-	fileSystem := cachedvfs.From(bundled.WrapFS(osvfs.FS()))
+	fileSystem := cachedvfs.From(bundled.WrapFS(disk))
 	if !fileSystem.FileExists(tspath.RootedFilePath(normalizedFileName)) {
 		return ProjectConfiguration{}, fmt.Errorf("no tsconfig at %s", normalizedFileName)
 	}
