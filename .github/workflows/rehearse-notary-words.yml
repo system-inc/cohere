@@ -1,0 +1,31 @@
+# What rcodesign says when the network fails under a submission (#jpmasyj). Never for main: no secret, no publish, and
+# nothing reaches Apple, since every request goes to a port nobody listens on.
+name: rehearse-notary-words
+on:
+    push:
+        branches: ["rehearse/notary-words*"]
+permissions:
+    contents: read
+jobs:
+    words:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+            - run: |
+                  bash .github/scripts/fetch-rcodesign.sh "$RUNNER_TEMP/rcodesign"
+                  signer=$RUNNER_TEMP/rcodesign
+                  [ -d "$signer" ] && signer=$signer/rcodesign
+                  cd "$RUNNER_TEMP"
+                  openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out key.p8
+                  "$signer" encode-app-store-connect-api-key -o key.json 00000000-0000-0000-0000-000000000000 AAAAAAAAAA key.p8
+                  cp /bin/true cohere && zip -q cohere.zip cohere
+                  for proxy in http://127.0.0.1:9 http://no-such-host.invalid:80; do
+                      echo "=== through $proxy"
+                      status=0
+                      HTTPS_PROXY=$proxy https_proxy=$proxy "$signer" notary-submit --config-file /dev/null --api-key-file key.json --wait --max-wait-seconds 60 cohere.zip > said.txt 2>&1 || status=$?
+                      cat said.txt
+                      echo "=== exit $status"
+                  done
