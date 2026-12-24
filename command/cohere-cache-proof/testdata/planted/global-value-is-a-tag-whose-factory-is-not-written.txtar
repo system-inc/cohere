@@ -22,7 +22,17 @@ export namespace JSX {
 }
 export function createElement(): void {}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"jsx":"preserve","module":"esnext","moduleResolution":"bundler"},"include":["*.ts","*.tsx"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "jsx": "preserve",
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts", "*.tsx"]
+}
 -- after/Keys.ts --
 export namespace JSX {
     export interface Element {
