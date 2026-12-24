@@ -20,6 +20,7 @@ export interface Button {
 }
 export type Handler = (event: string) => void;
 export declare class Component { mounted(): void }
+export declare function start(options: { onDone?: () => void }): void;
 export declare const emitter: Emitter;
 export declare const button: Button;
 export declare function createServer(answer: (path: string, reply: (text: string) => void) => void): void;
