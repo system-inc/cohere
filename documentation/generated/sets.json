@@ -1447,7 +1447,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 368,
+        "rulesOn": 367,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1673,7 +1673,6 @@
                 "nexus/correctness-require-environment-entered-first",
                 "nexus/correctness-require-environment-variable",
                 "nexus/correctness-require-instant",
-                "nexus/correctness-require-literal-graphql",
                 "nexus/correctness-require-narrow-catch",
                 "nexus/correctness-require-process-end",
                 "nexus/correctness-require-random",
@@ -1902,10 +1901,6 @@
                 "structure/network-no-forbidden-import",
                 "structure/network-no-invalidate-cache-in-on-success",
                 "structure/network-no-invalidate-cache-literal-key",
-                "structure/network-no-string-literal-query",
-                "structure/network-require-hook-options-parameter",
-                "structure/network-require-hook-request-suffix",
-                "structure/network-require-hook-variables-type",
                 "structure/next-no-near-miss-route-export",
                 "structure/next-no-page-state",
                 "structure/next-require-api-parameter-name",
@@ -2198,23 +2193,17 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 456,
+        "rulesOn": 455,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 155,
+            "written": 154,
             "consumers": [
                 {
                     "chain": "the Base chain",
-                    "extends": ["cohere:react", "cohere:system-inc/base"],
-                    "mappings": [
-                        {
-                            "repository": "api-phi-health",
-                            "file": "libraries/base/TypeScript.jsonc"
-                        }
-                    ]
+                    "extends": ["cohere:react", "cohere:system-inc/base"]
                 }
             ],
             "rankings": [
@@ -2261,41 +2250,21 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 501,
+        "rulesOn": 498,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 208,
+            "written": 203,
             "consumers": [
                 {
                     "chain": "the Structure chain",
-                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"],
-                    "mappings": [
-                        {
-                            "repository": "www-phi-health",
-                            "file": "libraries/structure/TypeScript.jsonc"
-                        },
-                        {
-                            "repository": "ahra",
-                            "file": "libraries/structure/TypeScript.jsonc"
-                        },
-                        {
-                            "repository": "connected",
-                            "file": "www-connected-app-cohere-zero/tsconfig.json"
-                        }
-                    ]
+                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"]
                 },
                 {
                     "chain": "the Base chain",
-                    "extends": ["cohere:react", "cohere:system-inc/base"],
-                    "mappings": [
-                        {
-                            "repository": "api-phi-health",
-                            "file": "libraries/base/TypeScript.jsonc"
-                        }
-                    ]
+                    "extends": ["cohere:react", "cohere:system-inc/base"]
                 }
             ],
             "rankings": [
@@ -2367,37 +2336,21 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 502,
+        "rulesOn": 498,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 208,
+            "written": 203,
             "consumers": [
                 {
                     "chain": "the Structure chain",
-                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"],
-                    "mappings": [
-                        {
-                            "repository": "www-phi-health",
-                            "file": "libraries/structure/TypeScript.jsonc"
-                        },
-                        {
-                            "repository": "connected",
-                            "file": "www-connected-app-cohere-zero/tsconfig.json"
-                        }
-                    ]
+                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"]
                 },
                 {
                     "chain": "the Base chain",
-                    "extends": ["cohere:react", "cohere:system-inc/base"],
-                    "mappings": [
-                        {
-                            "repository": "api-phi-health",
-                            "file": "libraries/base/TypeScript.jsonc"
-                        }
-                    ]
+                    "extends": ["cohere:react", "cohere:system-inc/base"]
                 }
             ],
             "rankings": [
@@ -2470,7 +2423,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 371,
+        "rulesOn": 366,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2681,7 +2634,6 @@
                 "nexus/correctness-require-environment-entered-first",
                 "nexus/correctness-require-environment-variable",
                 "nexus/correctness-require-instant",
-                "nexus/correctness-require-literal-graphql",
                 "nexus/correctness-require-narrow-catch",
                 "nexus/correctness-require-process-end",
                 "nexus/correctness-require-random",
@@ -2821,10 +2773,6 @@
                 "structure/network-no-forbidden-import",
                 "structure/network-no-invalidate-cache-in-on-success",
                 "structure/network-no-invalidate-cache-literal-key",
-                "structure/network-no-string-literal-query",
-                "structure/network-require-hook-options-parameter",
-                "structure/network-require-hook-request-suffix",
-                "structure/network-require-hook-variables-type",
                 "structure/next-no-near-miss-route-export",
                 "structure/next-no-page-state",
                 "structure/next-require-api-parameter-name",
@@ -3184,31 +3132,17 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 493,
+        "rulesOn": 490,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Structure",
             "representativeFile": "source/services/network/NetworkService.ts",
-            "written": 193,
+            "written": 188,
             "consumers": [
                 {
                     "chain": "the Structure chain",
-                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"],
-                    "mappings": [
-                        {
-                            "repository": "ahra",
-                            "file": "libraries/structure/TypeScript.jsonc"
-                        },
-                        {
-                            "repository": "www-phi-health",
-                            "file": "libraries/structure/TypeScript.jsonc"
-                        },
-                        {
-                            "repository": "connected",
-                            "file": "www-connected-app-cohere-zero/tsconfig.json"
-                        }
-                    ]
+                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"]
                 }
             ],
             "rankings": [

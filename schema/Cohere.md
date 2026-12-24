@@ -286,7 +286,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 557 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 552 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on.
 
 A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off
@@ -673,7 +673,7 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>nexus</code>, 103 rules</summary>
+<details><summary><code>nexus</code>, 102 rules</summary>
 
 - `nexus/boundary-no-internal-import`
 - `nexus/boundary-no-nexus-outside-import`
@@ -759,7 +759,6 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 - `nexus/correctness-require-environment-entered-first`
 - `nexus/correctness-require-environment-variable`
 - `nexus/correctness-require-instant`
-- `nexus/correctness-require-literal-graphql`
 - `nexus/correctness-require-narrow-catch`
 - `nexus/correctness-require-process-end`
 - `nexus/correctness-require-random`
@@ -872,7 +871,7 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>structure</code>, 38 rules</summary>
+<details><summary><code>structure</code>, 34 rules</summary>
 
 - `structure/boundary-no-project-theme-value`
 - `structure/consistency-require-matching-file-name`
@@ -884,10 +883,6 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 - `structure/network-no-forbidden-import`
 - `structure/network-no-invalidate-cache-in-on-success`
 - `structure/network-no-invalidate-cache-literal-key`
-- `structure/network-no-string-literal-query`
-- `structure/network-require-hook-options-parameter`
-- `structure/network-require-hook-request-suffix`
-- `structure/network-require-hook-variables-type`
 - `structure/next-no-near-miss-route-export`
 - `structure/next-no-page-state`
 - `structure/next-require-api-parameter-name`

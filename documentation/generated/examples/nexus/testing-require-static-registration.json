@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "source/Parse.Test.ts",
-        "source": "import { Test } from '@nexus/source/test/Test';\nTest.case('reads', function() {});\n"
+        "source": "export function register(): void { for(const each of ['a']) { console.log(each); } }\n"
     },
     "assertedMessageIds": ["computedName", "computedRows", "registrationNested", "workInGroupBody"]
 }

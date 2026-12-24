@@ -96,7 +96,6 @@
         "nexus/correctness-require-environment-entered-first": "error",
         "nexus/correctness-require-environment-variable": "error",
         "nexus/correctness-require-instant": "error",
-        "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-schema-serialization": "error",
