@@ -14,17 +14,18 @@ import (
 // uncheckedRefusal is why something no compiler holds to a declaration keeps a candidate's name, or takes its new one,
 // or "": a tree that names it there builds and proves here, and fails or does another thing elsewhere. It is asked of
 // what code outside a function can name; sharedFileRefusal and assemblyRefusal are asked of a local too.
-func (renaming *renaming) uncheckedRefusal(candidate *candidate) string {
+// class is the refusal's.
+func (renaming *renaming) uncheckedRefusal(candidate *candidate) (class string, reason string) {
 	if renaming.outside.unread != "" {
-		return renaming.outside.unread + ", so what names it there is not known"
+		return classOutside, renaming.outside.unread + ", so what names it there is not known"
 	}
-	if reason := renaming.linkedRefusal(candidate); reason != "" {
-		return reason
+	if class, reason := renaming.linkedRefusal(candidate); reason != "" {
+		return class, reason
 	}
 	if reason := renaming.wantedElsewhereRefusal(candidate); reason != "" {
-		return reason
+		return classOutside, reason
 	}
-	return renaming.stampRefusal(candidate)
+	return classOutside, renaming.stampRefusal(candidate)
 }
 
 // stampRefusal is why a file that stamps a candidate's name into a build keeps it, or takes its new one, or "". The
@@ -100,8 +101,8 @@ func (renaming *renaming) bodylessParameters() map[Key]bool {
 }
 
 // linkedRefusal is why a directive, or a symbol the linker reads, in any file, keeps a candidate's name, or takes its
-// new one, or "".
-func (renaming *renaming) linkedRefusal(candidate *candidate) string {
+// new one, or "", and the refusal's class.
+func (renaming *renaming) linkedRefusal(candidate *candidate) (class string, reason string) {
 	packageName := candidate.object.Pkg().Name()
 	paths := []string{candidate.Key.PackagePath}
 	if packageName == "main" {
@@ -110,28 +111,28 @@ func (renaming *renaming) linkedRefusal(candidate *candidate) string {
 	}
 	switch candidate.Kind {
 	case KindField, KindEmbeddedField:
-		return ""
+		return "", ""
 	case KindMethod:
 	default:
 		own := seerKey(filepath.Dir(candidate.Position.Filename), packageName)
 		if clause := renaming.outside.directed[own+"\x00"+candidate.OldName]; clause != "" {
-			return clause
+			return classDirective, clause
 		}
 		clause := renaming.outside.generated[candidate.OldName]
 		if clause != "" && token.IsExported(candidate.OldName) {
-			return clause
+			return classDirective, clause
 		}
 	}
 	for _, name := range []string{candidate.OldName, candidate.NewName} {
 		for _, use := range renaming.outside.symbols[name] {
 			for _, path := range paths {
 				if symbolNames(use.symbol, path, name) {
-					return use.symbol + " is " + use.clause
+					return use.class, use.symbol + " is " + use.clause
 				}
 			}
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // wantedElsewhereRefusal is why a file the host does not build keeps a candidate's name, or takes its new one, or "",

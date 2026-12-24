@@ -58,6 +58,7 @@ var Rows = []Row{
 		Directory: "internal/go_language/rename/global_rename",
 		Tag:       "rename_differential",
 		EveryTest: true,
+		Race:      true,
 		Reason: "a build with the tag proves every platform expectation it builds from a stored difference, and " +
 			"loads every stored proof's before side too, so the package's own tests run under it as well " +
 			"(platform_differential.go)",

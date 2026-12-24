@@ -16,9 +16,8 @@ import (
 //
 // The builds take the walks read since the run last changed the bytes it holds: the run starts its PackageWalks over
 // at every such change (the pipeline's heldChanged), as it does its Fingerprints, so a walk a load made before the
-// fix, the wrap or a rename wrote is never a later load's. The host's last load is after the run's last write on
-// every path but a rename's, whose load of what it wrote shares nothing, so there the builds walk among themselves,
-// as they do after a host that listed nothing, its listing kept, and so walked nothing.
+// fix, the wrap or a rename wrote is never a later load's. The host's last load is after the run's last write, so
+// the builds take its walks, and walk among themselves only after a host that listed nothing, its listing kept.
 //
 // That is the stricter of two reasons, each enough. The other is the run's one invariant, said with the pipeline's
 // reads: a walk reads directory names and the presence of a go.mod alone, and no write of a run leaves either made or

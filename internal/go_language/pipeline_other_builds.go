@@ -529,12 +529,12 @@ func checkingBuild(
 // The build's keys read the digests of the files the host's session hashed (CacheSession.Files) rather than hash them
 // again, since nearly every file is the host's too. That holds because nothing writes a file between the host's load
 // and this one: gofmt, the long-line wrap and the rename all write before the load the lint reads (pipeline.run), the
-// wrap's write is followed by a second load whose Restore keys every file again, and a run whose rename wrote reads no
-// findings cache here at all.
+// wrap's write is followed by a second load whose Restore keys every file again, and so is the
+// rename's.
 //
 // host is what the host's run kept for the extra builds, nil when it kept nothing: the build restores from it each
 // package its own findings cache does not hold whose own inputs are the host's and whose reads hold here (#b2t9xmf),
-// unless the run renamed, whose build reads no cache, or measures under `--timing`, whose build has no session. Of
+// unless the run measures under `--timing`, whose build has no session. Of
 // those, the walk leaves untouched each whose dependence set misses what changed in the build (#qbvtkfm): restored
 // unjudged and never analyzed, so the build has no say on its files and the host's findings stand there.
 //
@@ -586,57 +586,54 @@ func (pipeline *pipeline) extraBuildRun(
 	var session *check.CacheSession
 	enabled, _ := pipeline.enabledRules()
 	var inheritance *check.HostInheritance
-	// As the host's lint does, a run that renamed reads no findings cache, whose keys are of the bytes it replaced.
-	if !pipeline.renamed {
-		var hostFiles cache.FileDigests
-		if pipeline.session != nil {
-			hostFiles = pipeline.session.Files()
+	var hostFiles cache.FileDigests
+	if pipeline.session != nil {
+		hostFiles = pipeline.session.Files()
+	}
+	// The build reads and writes the run's system cache in every run, one judging each build's dependence too
+	// (#wzre5eg): its standard library is then loaded as a plain run's build loads it, restored where the system
+	// cache holds it under the build's own key and checked from source and written there where it does not, so the
+	// body reach's load mode rule compares the two loads a plain run has (bodyReacher.loadModeReaches). The facts
+	// census compares no fact of a package the build restored, and counts each (compareFacts).
+	session = pipeline.cacheSession(environment, goEnvironment, hostFiles, notes)
+	// Each extra build reads one pack of each store rather than open every record it hits (#b2t9xmf); the host's
+	// session keeps none.
+	if session != nil {
+		session.KeepBuildPacks(pipeline.described.workspace.Root)
+	}
+	if session != nil && !pipeline.keepsHostRestoreOff && !pipeline.censusKeepsHostRestoreOff {
+		session.RestoreFromHost(host)
+		if pipeline.keepsWalkOff {
+			session.VisitEvery()
 		}
-		// The build reads and writes the run's system cache in every run, one judging each build's dependence too
-		// (#wzre5eg): its standard library is then loaded as a plain run's build loads it, restored where the system
-		// cache holds it under the build's own key and checked from source and written there where it does not, so the
-		// body reach's load mode rule compares the two loads a plain run has (bodyReacher.loadModeReaches). The facts
-		// census compares no fact of a package the build restored, and counts each (compareFacts).
-		session = pipeline.cacheSession(environment, goEnvironment, hostFiles, notes)
-		// Each extra build reads one pack of each store rather than open every record it hits (#b2t9xmf); the host's
-		// session keeps none.
-		if session != nil {
-			session.KeepBuildPacks(pipeline.described.workspace.Root)
+		if pipeline.declinedAtLoad != nil {
+			session.TellDeclinesAtLoad(func(identifier string, why string) {
+				pipeline.declinedAtLoad(extra, identifier, why)
+			})
 		}
-		if session != nil && !pipeline.keepsHostRestoreOff && !pipeline.censusKeepsHostRestoreOff {
-			session.RestoreFromHost(host)
-			if pipeline.keepsWalkOff {
-				session.VisitEvery()
-			}
-			if pipeline.declinedAtLoad != nil {
-				session.TellDeclinesAtLoad(func(identifier string, why string) {
-					pipeline.declinedAtLoad(extra, identifier, why)
-				})
-			}
-			if pipeline.judgedSkipped != nil {
-				session.JudgeSkipped(func(identifier string) {
-					if pipeline.skippedAtLoad != nil {
-						pipeline.skippedAtLoad(extra, identifier)
-					}
-				}, func(identifier string, judgment check.SkippedJudgment, why string) {
-					pipeline.judgedSkipped(extra, identifier, judgment, why)
-				})
-				if pipeline.forcedThrough != "" {
-					session.ForceThrough(pipeline.forcedThrough)
+		if pipeline.judgedSkipped != nil {
+			session.JudgeSkipped(func(identifier string) {
+				if pipeline.skippedAtLoad != nil {
+					pipeline.skippedAtLoad(extra, identifier)
 				}
+			}, func(identifier string, judgment check.SkippedJudgment, why string) {
+				pipeline.judgedSkipped(extra, identifier, judgment, why)
+			})
+			if pipeline.forcedThrough != "" {
+				session.ForceThrough(pipeline.forcedThrough)
 			}
-			// Only a build restoring from the host's run inherits from it: the same run read the same bytes for both.
-			if !pipeline.keepsInheritanceOff {
-				inheritance = host.Inheritance(enabled)
-			}
+		}
+		// Only a build restoring from the host's run inherits from it: the same run read the same bytes for both.
+		if !pipeline.keepsInheritanceOff {
+			inheritance = host.Inheritance(enabled)
 		}
 	}
 	// As the host's load does (loadWorkspace), a package with no file in scope is loaded and never analyzed. A root no
 	// action reaches, a command main whose test variant is analyzed in its place, is left out of the build's load
 	// (#ws2ptvf): the host checked it, and its variant carries its files here. The listing reads through the host's
 	// directory reads (#yyvstj6), its kept answer's fingerprint through the builds' own (#5jpss95), and its patterns'
-	// walks through the ones read since the run last changed the bytes it holds, the host's last load's but after a
-	// rename (#tb538na, #vnb7btx).
+	// walks through the ones read since the run last changed the bytes it holds, the host's last load's
+	// (#tb538na, #vnb7btx).
 	caching := load.Caching{
 		Held:              pipeline.held,
 		GoEnvironment:     goEnvironment,

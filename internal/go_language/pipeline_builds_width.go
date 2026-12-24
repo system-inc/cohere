@@ -53,8 +53,8 @@ const markPollInterval = time.Millisecond
 //     plain run's width, as on 6a06be201 (#f9br7sg).
 //   - A host that mostly missed its store, a cold fill, keeps every package it checked, so it keeps none only when
 //     its builds read nothing of it, the restore off: they check every package, and stay one at a time.
-//   - A run without a store whose builds restore nothing, after a rename that wrote or with the restore off, never
-//     regressed: it read one at a time before #syscache too, and nothing has measured that it should widen.
+//   - A run without a store whose builds restore nothing, the restore off, never regressed: it read one at a time
+//     before #syscache too, and nothing has measured that it should widen.
 func (pipeline *pipeline) fixedBuildsWidth(extras int, host *check.HostRun, hostMostlyHit bool) (int, bool) {
 	if !hostMostlyHit && !pipeline.buildsWidthUnguarded && !pipeline.wouldRestoreFromHost(host) {
 		return 1, true
@@ -230,13 +230,13 @@ func heaviestFirst(host project.Build, extras []project.Build) []int {
 }
 
 // wouldRestoreFromHost reports whether the extra builds would restore packages from host, the host's run, as a plain
-// run's do: it kept entries for them, and nothing keeps the builds from reading them, a test turning the restore off or
-// a run whose rename wrote, whose builds read no findings cache. A run under `--timing` keeps no entries. The facts
+// run's do: it kept entries for them, and nothing keeps the builds from reading them, a test turning the restore off.
+// A run under `--timing` keeps no entries. The facts
 // census's restore off (censusKeepsHostRestoreOff) is the census's alone and no reason here (#f9br7sg): a run judging
 // each build's dependence still keeps the host's entries, and its builds run at the width a plain run's would, measured
 // by its first build rather than at the share gate (takesShareGate).
 func (pipeline *pipeline) wouldRestoreFromHost(host *check.HostRun) bool {
-	return host.EntriesKept() > 0 && !pipeline.keepsHostRestoreOff && !pipeline.renamed
+	return host.EntriesKept() > 0 && !pipeline.keepsHostRestoreOff
 }
 
 // buildPeakOverLoadEndWithStore and buildPeakOverLoadEndWithoutStore are how many times what a build holds as its load

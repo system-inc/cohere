@@ -118,25 +118,36 @@ func TestTheBuildsTakeTheWalksReadAfterTheWrapWrote(test *testing.T) {
 	}
 }
 
-// After a rename wrote, the builds walk for themselves (#vnb7btx): the rename's write starts the walks over, and the
-// load of what it wrote shares nothing (runRename), so no load of the host's asks the walks the builds are handed.
-// They are not the first load's, the builds' loads alone asked for the pattern, and one of them walked it.
-func TestAfterARenameTheBuildsWalkForThemselves(test *testing.T) {
+// After a rename wrote, the builds take the walks of the load of what it wrote (#vnb7btx): the write starts the walks
+// over, so they are not the first load's, and the host's load after it and the builds' alone asked for the pattern,
+// which one of them walked.
+func TestAfterARenameTheBuildsTakeTheWalksOfWhatItWrote(test *testing.T) {
 	test.Parallel()
 	handed := &walksHanded{}
 	pipeline, _ := runOverConfigured(test, copyFixture(test, filepath.Join("testdata", "rename-platforms")), exitClean,
 		func(pipeline *pipeline) { pipeline.watchPrelude = handed.watching(pipeline) }, "--no-cache")
-	if !pipeline.renamed || len(pipeline.buildRuns) < 2 || len(handed.walks) == 0 {
-		test.Fatalf("the run renamed %t, checked %d builds and began %d loads through the host's caching, want a "+
-			"rename, an extra build and a first load", pipeline.renamed, len(pipeline.buildRuns), len(handed.walks))
+	if !pipeline.renamed || len(pipeline.buildRuns) < 2 || len(handed.walks) != 2 {
+		test.Fatalf(
+			"the run renamed %t, checked %d builds and began %d loads through the host's caching, want a "+
+				"rename, an extra build, a first load and one of what the rename wrote",
+			pipeline.renamed,
+			len(pipeline.buildRuns),
+			len(handed.walks),
+		)
 	}
-	if pipeline.walks == handed.walks[0] {
-		test.Errorf("the builds read the walks %p, the first load's, made before the rename wrote", pipeline.walks)
+	if pipeline.walks == handed.walks[0] || pipeline.walks != handed.walks[1] {
+		test.Errorf(
+			"the builds read the walks %p, want those of the load after the rename wrote, %p, and not the first "+
+				"load's, %p",
+			pipeline.walks,
+			handed.walks[1],
+			handed.walks[0],
+		)
 	}
-	loads := buildLoads(pipeline.buildRuns)
+	loads := 1 + buildLoads(pipeline.buildRuns)
 	if patterns, walked, asked := pipeline.walks.Walked(); patterns != 1 || walked != 1 || asked != loads {
 		test.Errorf("the builds' walks hold %d patterns, walked %d times and asked %d, want one, walked once and "+
-			"asked by the builds' %d loads alone", patterns, walked, asked, loads)
+			"asked by the %d loads after the write alone", patterns, walked, asked, loads)
 	}
 }
 

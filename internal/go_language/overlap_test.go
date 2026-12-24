@@ -222,6 +222,10 @@ func lateFold(steps int) func(root string) error {
 // the findings cache writes and one under `--no-cache` never does.
 var writtenThroughCount = regexp.MustCompile(`,"writtenThrough":[0-9]+`)
 
+// restoredCounts are the lint record's counts of the packages the findings cache restored and of the files it answered
+// for, which only a run with a store has.
+var restoredCounts = regexp.MustCompile(`"(hit|filesReplayed)":[0-9]+`)
+
 // hostReadColdField is the cache record's reason the host read its store cold, which only a run with a store has
 // (#s8e6z0n).
 var hostReadColdField = regexp.MustCompile(`,"hostReadCold":"[A-Za-z]+"`)
@@ -248,12 +252,13 @@ func TestEveryCaseReadsTheSameWithTheLintBesideTheLoad(test *testing.T) {
 			if readError != nil {
 				test.Fatalf("reading the expected stream: %v", readError)
 			}
-			// The expected stream is of a run with the cache, which a run that renamed has turned off already, and
-			// whose extra builds wrote through to their stores what a run without one never writes, and kept a pack
-			// of the store a run without one has none of (#b2t9xmf), so the packs are left out of both, and whose
-			// host read a store cold that a run without one never reads (#s8e6z0n).
+			// The expected stream is of a run with the cache, whose extra builds wrote through to their stores what a
+			// run without one never writes, and kept a pack of the store a run without one has none of (#b2t9xmf), so
+			// the packs are left out of both, and whose host read a store cold that a run without one never reads
+			// (#s8e6z0n). One that renamed restored what the rename left alone, which a run without one never does.
+			neverRestored := restoredCounts.ReplaceAllString(string(expected), `"$1":0`)
 			cacheOff := withoutJsonObject(hostReadColdField.ReplaceAllString(writtenThroughCount.ReplaceAllString(
-				strings.ReplaceAll(string(expected), `"cache":{"on":true`, `"cache":{"on":false`), ""), ""), "packs")
+				strings.ReplaceAll(neverRestored, `"cache":{"on":true`, `"cache":{"on":false`), ""), ""), "packs")
 			expectedLines := strings.Split(cacheOff, "\n")
 			actualLines := strings.Split(withoutJsonObject(overlapped.stream, "packs"), "\n")
 			for index := range max(len(expectedLines), len(actualLines)) {

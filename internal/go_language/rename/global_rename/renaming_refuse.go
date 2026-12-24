@@ -58,7 +58,7 @@ func (renaming *renaming) refuseUpfront() {
 			continue
 		}
 		if reason := renaming.assemblyRefusal(candidate, bodyless); reason != "" {
-			renaming.reject(key, "named in a file outside the load", reason)
+			renaming.reject(key, classOutside, reason)
 			continue
 		}
 		if candidate.local {
@@ -98,12 +98,12 @@ func (renaming *renaming) refuseUpfront() {
 			renaming.reject(key, "exported outside the workspace", reason)
 			continue
 		}
-		if reason := renaming.uncheckedRefusal(candidate); reason != "" {
-			renaming.reject(key, "named in a file outside the load", reason)
+		if class, reason := renaming.uncheckedRefusal(candidate); reason != "" {
+			renaming.reject(key, class, reason)
 			continue
 		}
 		if reason := renaming.outsideRefusal(candidate, outside); reason != "" {
-			renaming.reject(key, "named in a file outside the load", reason)
+			renaming.reject(key, classOutside, reason)
 			continue
 		}
 		if reason := renaming.platformRefusal(candidate); reason != "" {
@@ -153,7 +153,7 @@ func (renaming *renaming) refuseUpfront() {
 		}
 		own := filepath.Dir(candidate.Position.Filename) + "\x00" + candidate.OldName
 		if reason := outside.examples[own]; reason != "" {
-			renaming.reject(key, "directive", reason)
+			renaming.reject(key, classDirective, reason)
 			continue
 		}
 	}

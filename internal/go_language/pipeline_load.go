@@ -12,8 +12,8 @@ import (
 // patterns, and counts its readable files of ours (loadPackages).
 type loadRequest struct {
 	environment []string
-	// caching, when set, is the load's findings cache and held bytes (load.PackagesCached); a load without it is
-	// load.Packages, but for its inputs, collected at the load (loadPackages).
+	// caching is the load's findings cache and held bytes (load.PackagesCached), which every load has but those the
+	// fields below ask for, which take none.
 	caching *load.Caching
 	// overlay, when withOverlay is set, is read in place of the disk (load.PackagesWithOverlay).
 	overlay     map[string][]byte
@@ -60,16 +60,9 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 	case request.withOverlay:
 		loaded, loadError = load.PackagesWithOverlay(workspace.Root, patterns, request.environment, census,
 			request.overlay)
-	case request.caching != nil:
+	default:
 		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,
 			pipeline.runCaching(*request.caching))
-	default:
-		// The rename's reload, the load the lint runs over once the rename wrote, so its inputs are the record's and
-		// are collected at the load, as a cached load's are (load.Caching.InputsAtLoad); it takes nothing else of the
-		// run's.
-		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,
-			load.Caching{InputsAtLoad: true, FileNames: pipeline.described.flagsOverlayNames(),
-				ToolchainReads: pipeline.request.standardLibrary.toolchainReads})
 	}
 	if loaded != nil && loaded.UnguardedWorkspaceSum != "" {
 		pipeline.unguardedSumsLock.Lock()

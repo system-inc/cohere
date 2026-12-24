@@ -5,10 +5,18 @@ import (
 	"strings"
 )
 
-// symbolUse is a declaration named to the linker by its whole symbol, in assembly or in a //go:linkname directive, and
-// a clause that says where.
+// The classes of a rename refused for what names it where no type says so. A directive has its own, since the load may
+// well hold the file it is in, and a person told of a file outside the load looks for one that is not there.
+const (
+	classDirective = "directive"
+	classOutside   = "named in a file outside the load"
+)
+
+// symbolUse is a declaration named to the linker by its whole symbol, in assembly or in a //go:linkname directive, the
+// class of a refusal for it, and a clause that says where.
 type symbolUse struct {
 	symbol string
+	class  string
 	clause string
 }
 

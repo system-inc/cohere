@@ -1,6 +1,7 @@
 package go_language
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/edit/write_root"
+	"github.com/system-inc/cohere/internal/go_language/bounded"
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/format"
@@ -52,7 +55,7 @@ const (
 	refusedUnproven      = "not proven by a load of the rewrite"
 	refusedCgo           = "a project with cgo of its own, whose rewrite this run can't load"
 	refusedNotDeclared   = "no declaration where the finding stands"
-	refusedChanged       = "a file it rewrites changed while the run was on"
+	refusedChanged       = "a file changed while the run was on"
 	refusedByRenameCheck = "unsafe to rename"
 )
 
@@ -120,13 +123,13 @@ func (pipeline *pipeline) renamesNames() bool {
 
 // runRename is the part of the fix phase that needs types: the renames the naming rules ask for. The lint phase's rules
 // run over the load first, through the findings cache or as the pass beside the load when one ran (speculativeLint),
-// and the run keeps what they found for the lint phase, so a
-// tree whose findings ask for no rename pays nothing past its one load. Otherwise it renames (see rename) and, once
-// the rename is written, loads the written tree whole, which the types and lint phases read in place of the first,
-// with no lint pass, and marks the run renamed, so the lint phase runs without the findings cache: the first pass's
-// findings and the cache's keys are of the bytes it replaced. That load is its own, rather than the last round's
-// proof, since the proof keeps no dependency's syntax and the lint's rules learn facts from every dependency's
-// syntax; it reads the bytes the proof proved, which are on disk now. Its error is that load's, or loadError.
+// and the run keeps what they found for the lint phase, so a tree whose findings ask for no rename pays nothing past
+// its one load. Otherwise it renames (see rename) and, once the rename is written, loads the written tree, which the
+// types and lint phases read in place of the first, through the findings cache as any load of the run is, and with no
+// lint pass yet, since the first pass's findings are of the bytes it replaced. That load is its own, rather than the
+// last round's proof, since the proof keeps no dependency's syntax and the lint's rules learn facts from every
+// dependency's syntax; it reads the bytes the proof proved, which are on disk now. Its error is that load's, or
+// loadError.
 func (pipeline *pipeline) runRename(loaded *load.Loaded, loadError error) (*load.Loaded, *lintPass, error) {
 	if !pipeline.renamesNames() || loadError != nil || len(loaded.Diagnostics) > 0 {
 		return loaded, nil, loadError
@@ -159,21 +162,18 @@ func (pipeline *pipeline) runRename(loaded *load.Loaded, loadError error) (*load
 		}
 		return loaded, &first, loadError
 	}
-	written := pipeline.rename(asked)
-	if written == nil {
+	if !pipeline.rename(asked) {
 		// Nothing was written, so the first load and its lint pass are still of the tree on disk. What this cost was
 		// the fix phase's, but the lint pass, which the lint phase reports.
 		pipeline.fix.elapsed += time.Since(started) - first.elapsed
 		return loaded, &first, loadError
 	}
-	pipeline.renamed = true
 	// The first load and its lint pass served only the rename, and the load of what it wrote is the types phase's. The
 	// last round's proof is unread from here, so it goes as the written tree loads.
 	pipeline.fix.elapsed += loaded.Elapsed + time.Since(started)
-	// A load of the host's, counted for the round of the lint pass over it under `--timeline`, though it stamps
-	// nothing.
-	pipeline.hostLoads.Add(1)
-	reloaded, reloadError := pipeline.loadPackages(loadRequest{environment: pipeline.described.workspace.Environment()})
+	// The findings cache stays sound across the write, as it does across the wrap's (wrapAfterLoad): the load keys
+	// every package again by the bytes the rename left, so it misses on what the rename wrote and what imports it.
+	reloaded, reloadError := pipeline.loadWorkspace(true)
 	return reloaded, nil, reloadError
 }
 
@@ -225,8 +225,9 @@ type renameRound struct {
 	applied []askedProposal
 }
 
-// rename renames what asked names, in rounds of at most renameRounds, and writes the result: the load of the tree it
-// wrote, or nil when it wrote nothing. A rename needs syntax and the findings cache restores none, so the tree is
+// rename renames what asked names, in rounds of at most renameRounds, and writes the result: whether it left a file on
+// disk that the first load did not read, as it does when it writes and when it could not put a half-written set back
+// (writeRenamed). A rename needs syntax and the findings cache restores none, so the tree is
 // loaded again from source first. Each round plans over the last load, rewrites in memory, formats each file as the
 // fix phase does, and proves the rewrite with a load reading those bytes, before anything is written (see
 // renameOnce). After a proven round the naming rules run over its load, which is from source and holds the rewrite,
@@ -234,7 +235,7 @@ type renameRound struct {
 // written together, once, as one set (see writeRenamed), and the last round's proof is the load of what is on disk.
 // The plan reads only the roots' syntax and type maps, so the load to plan over keeps no dependency's
 // (load.PackagesWithRootSyntax).
-func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
+func (pipeline *pipeline) rename(firstAsked []nameRename) bool {
 	current, loadError := pipeline.loadPackages(loadRequest{
 		environment: pipeline.described.workspace.Environment(), rootSyntaxOnly: true,
 	})
@@ -246,7 +247,18 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 			pipeline.refuseRename(refused, pipeline.spelledAt(refused), refusedUnproven,
 				"the load to plan it over failed: "+oneLine(loadError))
 		}
-		return nil
+		return false
+	}
+	// The plan and the proof read the disk, and the run judges what it writes by the bytes it holds. Over a file saved
+	// since the run read it, the plan would be of one tree and the judgment of another: a use of the name the save took
+	// out reads as undefined once its declaration is renamed. Asked once the plan's load has read the disk, so a save
+	// it read is seen here.
+	if file := pipeline.savedSinceHeld(); file != "" {
+		for _, refused := range firstAsked {
+			pipeline.refuseRename(refused, pipeline.spelledAt(refused), refusedChanged, file+
+				" changed while this run was on, so the rename would be planned over a tree the run did not read")
+		}
+		return false
 	}
 	asked := firstAsked
 	// The bytes the run holds of each file before a round takes their place (askedOver), which the first load and the
@@ -299,21 +311,39 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 		}
 	}
 	if proven == nil {
-		return nil
+		return false
 	}
 	rewrites := make(map[string]format.Rewrite, len(overlay))
 	for file, contents := range overlay {
 		rewrites[file] = format.Rewrite{From: fromDisk[file], To: contents}
 	}
-	if !pipeline.writeRenamed(rewrites, held, fixedBy, wrapped, applied) {
-		return nil
+	written, leftChanged := pipeline.writeRenamed(rewrites, held, fixedBy, wrapped, applied)
+	if !written {
+		return leftChanged
 	}
+	pipeline.renamed = true
 	for _, file := range slices.Sorted(maps.Keys(declined)) {
 		// Not a gap, as the wrap after the load says of its own: the file holds gofmt's output of the rename, and the
 		// lint phase reports every long line in it.
 		pipeline.note("%s: its long lines were not wrapped, so they stay findings: %s", file, declined[file])
 	}
-	return proven
+	return true
+}
+
+// savedSinceHeld is a file whose bytes on disk are not the ones the run holds, the first by name, or "" for none: one
+// a person saved, or removed, since the run read it, since the run holds what it writes (reread). Read on every core,
+// each file of the workspace once, as the plan's load has just read it.
+func (pipeline *pipeline) savedSinceHeld() string {
+	files := slices.Sorted(maps.Keys(pipeline.described.contents))
+	saved := make([]bool, len(files))
+	bounded.ForEach(len(files), pipeline.request.switches["single-threaded"], func(index int) {
+		contents, readError := os.ReadFile(files[index])
+		saved[index] = readError != nil || !bytes.Equal(contents, pipeline.described.contents[files[index]])
+	})
+	if first := slices.Index(saved, true); first >= 0 {
+		return files[first]
+	}
+	return ""
 }
 
 // writeRenamed writes every renamed file's proven bytes as one set (format.WriteAllAtomically), since a rename's files
@@ -321,16 +351,22 @@ func (pipeline *pipeline) rename(firstAsked []nameRename) *load.Loaded {
 // lines on disk. When the set is written it adds the files to the fix record: once each, merged with the entry the fix
 // phase made for a file gofmt or the wrap wrote, the identifiers renamed counted under the rule that asked for them
 // and the lines the wrap cured under the long-line rule. When it is not, nothing was written, every rename applied is
-// refused as unwritable and its finding stands, and it returns false. The run then holds of each file what held holds,
+// refused as unwritable and its finding stands, and written is false. The run then holds of each file what held holds,
 // the bytes before the rename: the findings that stand are of those, and the disk may hold a save made since. A set it
-// could not put back is a gap, named, and each file of it is read again. A set one of whose files somebody saved while
-// the run was on is refused for that, naming the file (refusedChanged). A set holding a file outside the root, which
-// renameOnce's writable keeps out of every plan, is refused as such and the file withheld, should one reach here.
+// could not put back is a gap, named, each file of it is read again, and leftChanged is true, so the run loads what the
+// disk holds: a build would otherwise check those bytes and keep what it found under the old ones' digests. A set one
+// of whose files somebody saved while the run was on is refused for that, naming the file (refusedChanged). A set
+// holding a file outside the root, which renameOnce's writable keeps out of every plan, is refused as such and the file
+// withheld, should one reach here.
 func (pipeline *pipeline) writeRenamed(
 	rewrites map[string]format.Rewrite, held map[string][]byte, fixedBy map[string]map[string]int,
 	wrapped map[string]int, applied []askedProposal,
-) bool {
-	partlyWritten, writeError := format.WriteAllAtomically(pipeline.writeRoot, rewrites)
+) (written bool, leftChanged bool) {
+	writeSet := format.WriteAllAtomically
+	if pipeline.writesRenamed != nil {
+		writeSet = pipeline.writesRenamed
+	}
+	partlyWritten, writeError := writeSet(pipeline.writeRoot, rewrites)
 	for _, file := range slices.Sorted(maps.Keys(rewrites)) {
 		contents, wasHeld := held[file]
 		if writeError == nil || !wasHeld || slices.Contains(partlyWritten, file) {
@@ -360,7 +396,7 @@ func (pipeline *pipeline) writeRenamed(
 			pipeline.note("%s hold a rename and could not be put back after the rest of its files failed to write, so "+
 				"the tree on disk is half renamed", strings.Join(partlyWritten, ", "))
 		}
-		return false
+		return false, len(partlyWritten) > 0
 	}
 	for _, file := range slices.Sorted(maps.Keys(rewrites)) {
 		counts := maps.Clone(fixedBy[file])
@@ -390,7 +426,7 @@ func (pipeline *pipeline) writeRenamed(
 	slices.SortStableFunc(pipeline.fix.record.ChangedFiles, func(left, right contract.ChangedFile) int {
 		return cmp.Compare(left.File, right.File)
 	})
-	return true
+	return true, true
 }
 
 // renameOnce is one round: the renames asked for over current, the last load, whose rewritten files' bytes are in
