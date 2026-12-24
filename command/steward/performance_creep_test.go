@@ -95,15 +95,15 @@ func TestARowThatCreptSinceTheOldestRecordSaysSo(test *testing.T) {
 			[]string{"warm.reference"}, crept("warm", "6.0"), "what memory it had", "cold " + tag + " doesn't say in " +
 				"main's record what memory it had"},
 	} {
-		against := performanceCompared(countedAt(current, row.times),
-			performanceBaseline{record: row.last, found: true})
-		read, unusable := performanceCrept(against, performanceBaseline{record: row.oldest, found: row.handed})
+		main := performanceBaseline{record: row.last, found: true}
+		against := performanceCompared(countedAt(current, row.times), main)
+		read, unusable := performanceCrept(against, main, performanceBaseline{record: row.oldest, found: row.handed})
 		want := map[string]performanceSince(nil)
 		for _, name := range row.crept {
 			if want == nil {
 				want = map[string]performanceSince{}
 			}
-			want[name] = performanceSince{Percent: row.percent, Commit: row.oldest.Commit}
+			want[name] = performanceSince{Percent: row.percent, Commit: row.oldest.Commit, IsNew: true}
 		}
 		if !maps.Equal(read.Since, want) || (read.Since == nil) != (want == nil) {
 			test.Errorf("%s: since reads %v, want %v:\n%s", row.name, read.Since, want, read.Note)
@@ -119,37 +119,106 @@ func TestARowThatCreptSinceTheOldestRecordSaysSo(test *testing.T) {
 		}
 	}
 	// One that didn't read is said too, though it names no commit and no binary.
-	if read, unusable := performanceCrept(current, performanceBaseline{found: true,
+	if read, unusable := performanceCrept(current, performanceBaseline{}, performanceBaseline{found: true,
 		unread: "it names no commit"}); read.Note != current.Note || !strings.Contains(unusable, "it names no commit") {
 		test.Errorf("an oldest that didn't read says %q, with the note %q", unusable, read.Note)
 	}
 }
 
-// A row that takes 0.8% more with every landing reads level against the last each time, and says it crept from the
-// first landing that passes its own bound since the oldest.
-func TestARowCreepingUnderItsBoundIsSaidOnceItPassesIt(test *testing.T) {
+// A row that takes 0.4% more with every landing reads level against the last each time. It is said by the landing that
+// first passes its bound since the oldest, and by each that has crept another whole bound past what was last said, and
+// by none between, while every record after the first carries what was said to the next.
+func TestACreepIsSaidOnceForEachBoundItPasses(test *testing.T) {
 	test.Parallel()
 	current, last, oldest := creepRecords(test)
-	times := 1.0
-	for landing := 1; landing <= 8; landing++ {
-		before := countedAt(last, times)
-		times *= 1.008
-		against := performanceCompared(countedAt(current, times), performanceBaseline{record: before, found: true})
-		read, unusable := performanceCrept(against, performanceBaseline{record: oldest, found: true})
-		for _, row := range performanceRows {
-			if change := against.Compared[row.name]; performanceRowTimed(row.row(current.Checks)) && change != 0.8 {
-				test.Fatalf("landing %d: %s changed %.1f%% against the last, want 0.8%%", landing, row.name, change)
+	// What each landing's own row reads since the oldest, rounded: 0.4 0.8 1.2 1.6 2.0 2.4 2.8 3.2 3.7 4.1.
+	news := map[string]map[int]float64{
+		"cold.reference": {3: 1.2, 6: 2.4, 9: 3.7},
+		"warm.reference": {4: 1.6, 8: 3.2},
+	}
+	times, carried := 1.0, map[string]performanceSince(nil)
+	saidLast := map[string]float64{}
+	for landing := 1; landing <= 10; landing++ {
+		main := performanceBaseline{record: countedAt(last, times), found: true}
+		main.record.Since = carried
+		times *= 1.004
+		against := performanceCompared(countedAt(current, times), main)
+		read, unusable := performanceCrept(against, main, performanceBaseline{record: oldest, found: true})
+		if unusable != "" || against.Compared["cold.reference"] != 0.4 {
+			test.Fatalf("landing %d: the oldest can't be used (%s), or the row changed %.1f%% and not 0.4%%", landing,
+				unusable, against.Compared["cold.reference"])
+		}
+		for name, landings := range news {
+			percent, isNew := landings[landing]
+			if isNew {
+				saidLast[name] = percent
 			}
-			_, isSaid := read.Since[row.name]
-			want := row.name != "cold.root" && performanceRowTimed(row.row(current.Checks)) &&
-				percentChanged(int64(times*1e12), 1e12) >= row.level
-			if isSaid != want {
-				test.Errorf("landing %d: %s says it crept %t, want %t, %.1f%% since the oldest:\n%s", landing, row.name,
-					isSaid, want, 100*(times-1), read.Note)
+			since, isHeld := read.Since[name]
+			if isHeld != (saidLast[name] > 0) || since.IsNew != isNew || since.Percent != saidLast[name] ||
+				isHeld && since.Commit != oldest.Commit {
+				test.Errorf("landing %d: %s holds %+v (%t), want %v%% said, new %t", landing, name, since, isHeld,
+					saidLast[name], isNew)
+			}
+			mode, _, _ := strings.Cut(name, ".")
+			said := strings.Contains(read.Note, fmt.Sprintf("; %s %s has crept up %.1f%% ", mode,
+				measuredReference(test).Tag, percent))
+			if said != isNew || !isNew && strings.Contains(read.Note, "; "+mode+" "+measuredReference(test).Tag+
+				" has crept") {
+				test.Errorf("landing %d: the note says %s crept %t, want %t:\n%s", landing, name, said, isNew,
+					read.Note)
 			}
 		}
-		if unusable != "" {
-			test.Errorf("landing %d: the oldest can't be used: %s", landing, unusable)
+		carried = read.Since
+	}
+}
+
+// What was last said is carried on by every landing that can't read the row or has nothing new, and said again once the
+// row has crept a whole bound more, exactly. It is forgotten by a row that came back under half its bound, for another
+// oldest record, and for another Mac's.
+func TestWhatWasSaidOfACreepIsCarriedOnUntilItIsOver(test *testing.T) {
+	test.Parallel()
+	current, last, oldest := creepRecords(test)
+	otherOldest, otherLast, unremembered := copiedRecord(oldest), copiedRecord(last), copiedRecord(oldest)
+	otherOldest.Commit, otherLast.Machine.Name = strings.Repeat("5", 40), "Sun1"
+	unremembered.Checks.Cold.Reference.Memory = nil
+	said := performanceSince{Percent: 1.2, Commit: oldest.Commit}
+	for _, row := range []struct {
+		name         string
+		last, oldest performanceFile
+		times        float64
+		handed       bool
+		want         *performanceSince
+	}{
+		{"nothing new", last, oldest, 1.015, true, &said},
+		{"another whole bound", last, oldest, 1.022, true,
+			&performanceSince{Percent: 2.2, Commit: oldest.Commit, IsNew: true}},
+		{"just under another bound", last, oldest, 1.021, true, &said},
+		{"back under the bound, over half of it", last, oldest, 1.006, true, &said},
+		{"back under half the bound", last, oldest, 1.004, true, nil},
+		{"no oldest handed", last, oldest, 1.022, false, &said},
+		{"the row can't be read", last, unremembered, 1.022, true, &said},
+		{"another oldest", last, otherOldest, 1.012, true,
+			&performanceSince{Percent: 1.2, Commit: otherOldest.Commit, IsNew: true}},
+		{"another oldest, not passed", last, otherOldest, 1.008, true, nil},
+		{"another Mac's last", otherLast, oldest, 1.015, true,
+			&performanceSince{Percent: 1.5, Commit: oldest.Commit, IsNew: true}},
+	} {
+		// Main's last is as large as this landing, so it is level with it, and marked new, as the landing that said it.
+		main := performanceBaseline{record: countedAt(row.last, row.times), found: true}
+		held := map[string]performanceSince{"cold.reference": {Percent: 1.2, Commit: oldest.Commit, IsNew: true}}
+		main.record.Since = held
+		against := performanceCompared(countedAt(current, row.times), main)
+		read, _ := performanceCrept(against, main, performanceBaseline{record: row.oldest, found: row.handed})
+		since, isHeld := read.Since["cold.reference"]
+		if isHeld != (row.want != nil) || isHeld && since != *row.want {
+			test.Errorf("%s: since holds %+v (%t), want %+v", row.name, since, isHeld, row.want)
+		}
+		isNew := row.want != nil && row.want.IsNew
+		if strings.Contains(read.Note, "cold "+measuredReference(test).Tag+" has crept") != isNew {
+			test.Errorf("%s: the note should say the creep %t:\n%s", row.name, isNew, read.Note)
+		}
+		if !held["cold.reference"].IsNew {
+			test.Errorf("%s: main's own record was changed", row.name)
 		}
 	}
 }
@@ -189,7 +258,7 @@ func TestAnIntegrateJobSaysWhatCreptSinceTheOldestRecord(test *testing.T) {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			if since, isCrept := said.record.Since["cold.reference"]; isCrept != row.crept ||
-				isCrept && since != (performanceSince{Percent: 3.1, Commit: performanceOtherCommit}) ||
+				isCrept && since != (performanceSince{Percent: 3.1, Commit: performanceOtherCommit, IsNew: true}) ||
 				strings.Contains(said.written, `"since"`) != row.crept {
 				test.Errorf("the record's since reads %v, want one %t:\n%s", said.record.Since, row.crept, said.written)
 			}
