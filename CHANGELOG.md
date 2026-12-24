@@ -200,6 +200,15 @@ rule about every file, even right after a plain `cohere` that had just answered 
 run that does more. It now asks only about the files that changed and those the change can reach, and `--verbose` says
 how many files it replayed. It saves no findings of its own, so a file it fixes is judged again by your next run.
 
+A run that fixes something no longer judges every file again afterward (#cmm029q). On a first run, with nothing saved,
+fixing one file made cohere ask every rule about the whole project twice. It now asks again only about the files it
+fixed and those that import them, and keeps what it found of the rest, which `--verbose` counts. A plain `cohere` and
+`cohere --fix --types` gain by it. `cohere --fix` alone doesn't, since it lints once before types are checked and once
+after, and what a rule is told can depend on that. A run that formats the tsconfig still judges everything again.
+
+This also closes a gap on later runs. When a fix dropped the last import of a page Next serves from a `tests` folder, a
+saved finding about the files beside it could be reported though it no longer held.
+
 In an Xcode project, a file edited since the last build is judged however slow the disk is (#fqr4fex). To judge one, cohere
 reads how to compile it from a file its own `xcodebuild` leaves behind. Xcode writes that file in the background, so a
 build could end before it was there. The edited file was then named as one cohere-swift could not finish, and the run

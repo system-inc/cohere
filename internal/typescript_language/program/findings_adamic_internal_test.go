@@ -203,9 +203,9 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 			Findings: []LintCacheFinding{{RuleName: "subject/rule", MessageDescription: words}},
 		}
 	}
-	reuse.keep(entryNaming(root+"/spelled.ts", "imports "+root+"/source/other.ts"))
-	reuse.keep(entryNaming(root+"/resolved.ts", "imports "+anchor.Resolved()+"/source/other.ts"))
-	reuse.keep(entryNaming(root+"/keyed.ts", "imports "+strings.ToLower(root)+"/source/other.ts"))
+	reuse.keep(entryNaming(root+"/spelled.ts", "imports "+root+"/source/other.ts"), groundUnchecked)
+	reuse.keep(entryNaming(root+"/resolved.ts", "imports "+anchor.Resolved()+"/source/other.ts"), groundUnchecked)
+	reuse.keep(entryNaming(root+"/keyed.ts", "imports "+strings.ToLower(root)+"/source/other.ts"), groundUnchecked)
 	// An edit's text is written into the file, and a suggestion's words are printed, so each is held to the same.
 	writes := []LintCacheEdit{{Text: "import '" + root + "/source/other.ts';"}}
 	for path, finding := range map[string]LintCacheFinding{
@@ -213,9 +213,9 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 		"/offered.ts": {Suggestions: []LintCacheSuggestion{{Edits: writes}}},
 		"/worded.ts":  {Suggestions: []LintCacheSuggestion{{MessageDescription: "Import it from " + root}}},
 	} {
-		reuse.keep(LintCacheEntry{Path: root + path, Findings: []LintCacheFinding{finding}})
+		reuse.keep(LintCacheEntry{Path: root + path, Findings: []LintCacheFinding{finding}}, groundUnchecked)
 	}
-	reuse.keep(entryNaming(root+"/plain.ts", "imports ./source/other.ts"))
+	reuse.keep(entryNaming(root+"/plain.ts", "imports ./source/other.ts"), groundUnchecked)
 	recorded := []string{}
 	for _, entry := range reuse.Recorded().Entries {
 		recorded = append(recorded, entry.Path)
@@ -253,7 +253,7 @@ func TestAFileWithMoreEditsThanAnEntryHoldsIsNotRecorded(test *testing.T) {
 		"/offered.ts": offered,
 		"/wordy.ts":   {{RuleName: "subject/rule", MessageDescription: strings.Repeat("word ", keptEditsMost)}},
 	} {
-		reuse.keep(LintCacheEntry{Path: path, Findings: findings})
+		reuse.keep(LintCacheEntry{Path: path, Findings: findings}, groundUnchecked)
 	}
 	recorded := []string{}
 	for _, entry := range reuse.Recorded().Entries {
