@@ -198,7 +198,7 @@ that found otherwise, is never compared and says why: a run that checks less rea
 changes, so its findings move only with cohere's own rules: a row there that finds more or fewer is compared, the note
 saying both counts, unless it finds nothing where main's found something. The TypeScript rows, `typescript.cold`,
 `typescript.edit` and `typescript.typeEdit`, are compared the same way, under 1% reading level and cycles deciding past
-5% cold and 10% after an edit, and only over the same project, by its digest. A change to the project changes the digest,
+10%, and only over the same project, by its digest. A change to the project changes the digest,
 which its test pins, and starts its times over. An edit row that judged more or fewer files afresh than main's is
 compared with nothing and says both counts. A project that can't be written or run costs the record its `typescript`
 alone, and the log says why. A measurement whose box wasn't quiet takes

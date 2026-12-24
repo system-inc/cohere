@@ -740,10 +740,10 @@ var performanceRows = []struct {
 		performanceTypeScriptCyclesPercent, performanceTypeScriptRow(
 			func(checks *performanceTypeScriptChecks) performanceRow { return checks.Cold })},
 	{"typescript.edit", performanceEditMode, performanceTypeScriptTree, performanceTypeScriptLevelPercent,
-		performanceTypeScriptEditCyclesPercent, performanceTypeScriptRow(
+		performanceTypeScriptCyclesPercent, performanceTypeScriptRow(
 			func(checks *performanceTypeScriptChecks) performanceRow { return checks.Edit })},
 	{"typescript.typeEdit", performanceTypeEditMode, performanceTypeScriptTree, performanceTypeScriptLevelPercent,
-		performanceTypeScriptEditCyclesPercent, performanceTypeScriptRow(
+		performanceTypeScriptCyclesPercent, performanceTypeScriptRow(
 			func(checks *performanceTypeScriptChecks) performanceRow { return checks.TypeEdit })},
 }
 

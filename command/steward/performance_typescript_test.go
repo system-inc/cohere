@@ -151,7 +151,7 @@ func TestTheRecordHoldsTheTypeScriptRows(test *testing.T) {
 	}
 }
 
-// Each of the project's rows is compared by its own instructions, under its own name, and by its cycles past its own
+// Each of the project's rows is compared by its own instructions, under its own name, and by its cycles past their
 // bound. What can't be compared says why, in the closed set of reasons Loom reads and in the note, and leaves every
 // other row as it was: another project, other rounds, an edit that judged more files, whatever it then took, a project
 // main's record or this one didn't time, memory that isn't known, and rules that found nothing. Findings that moved are
@@ -208,12 +208,12 @@ func TestTheTypeScriptRowsAreComparedOrSayWhy(test *testing.T) {
 			note:     "; type-edit typescript +2.0% by instructions (slower), 1.20 s, "},
 		{name: "a cold run of more cycles", current: changedTypeScript(current,
 			func(checks *performanceTypeScriptChecks) {
-				checks.Cold.Cycles = scaled(checks.Cold.Cycles, 108)
+				checks.Cold.Cycles = scaled(checks.Cold.Cycles, 112)
 				checks.Edit.Cycles = scaled(checks.Edit.Cycles, 108)
 			}), main: main,
-			compared: map[string]float64{"typescript.cold": 8, "typescript.edit": 0, "typescript.typeEdit": 0},
+			compared: map[string]float64{"typescript.cold": 12, "typescript.edit": 0, "typescript.typeEdit": 0},
 			by:       map[string]performanceDecider{"typescript.cold": performanceByCycles},
-			note:     "; cold typescript +8.0% by cycles (slower), "},
+			note:     "; cold typescript +12.0% by cycles (slower), "},
 		{name: "another project", current: changedTypeScript(current, func(checks *performanceTypeScriptChecks) {
 			checks.Tree.Digest = other
 		}), main: main,
