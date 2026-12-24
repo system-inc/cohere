@@ -37,9 +37,13 @@ func useOfName(ruleContext rule.Context, node *ast.Node, name string) nameUse {
 // unless the file exports that already.
 //
 // A type nexus/consistency-require-type-suffix tells to take another name gives its own up: `interface Order` is told
-// `OrderInterface`, so `class IOrder` beside it can be `Order`. A function, a constant, an import and a type someone
-// else named (isNamedElsewhere) keep theirs. So does every type where node could not stay at name either:
-// `interface IAPIResponse` beside `interface ApiResponse` ends at the same `ApiResponseInterface`.
+// `OrderInterface`, so `class IOrder` beside it can be `Order`. A function, a constant, an import and a type a library
+// or another module named (isNamedByAnotherModule) keep theirs. So does every type where node could not stay at name
+// either: `interface IAPIResponse` beside `interface ApiResponse` ends at the same `ApiResponseInterface`.
+//
+// A global interface restating one of TypeScript's own, which that rule leaves too, is not asked about: telling one
+// reads the compiler's own library files, and nexus/consistency-no-uppercase-initialism may read no file's text on the
+// key its findings are kept by.
 func isNameKeptInFile(ruleContext rule.Context, node *ast.Node, name string) bool {
 	if node.Kind == ast.KindClassExpression {
 		return false
@@ -55,8 +59,8 @@ func isNameKeptInFile(ruleContext rule.Context, node *ast.Node, name string) boo
 	if nameWithTypeSuffix(node, name) != name {
 		return true
 	}
-	for _, declaration := range symbol.Declarations() {
-		if nameWithTypeSuffix(declaration, name) == name || isNamedElsewhere(ruleContext, declaration) {
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+		if nameWithTypeSuffix(declaration, name) == name || isNamedByAnotherModule(ruleContext, declaration) {
 			return true
 		}
 	}

@@ -353,15 +353,17 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 
 // isNamedElsewhere is whether declaration, an interface, type alias, class or enum, has a name someone else gave: it
 // merges with a library's declaration, restates one of TypeScript's own lib interfaces, or is an export of a module the
-// program does not implement. A type alias merges with nothing.
+// program does not implement.
 func isNamedElsewhere(ruleContext rule.Context, declaration *ast.Node) bool {
-	if declaration.Kind != ast.KindTypeAliasDeclaration && rule.MergesWithLibrary(ruleContext, declaration) {
-		return true
-	}
-	if declaration.Kind == ast.KindInterfaceDeclaration && rule.RestatesBundledLibraryInterface(declaration) {
-		return true
-	}
-	return rule.IsExportOfModuleImplementedElsewhere(ruleContext, declaration)
+	return isNamedByAnotherModule(ruleContext, declaration) ||
+		declaration.Kind == ast.KindInterfaceDeclaration && rule.RestatesBundledLibraryInterface(declaration)
+}
+
+// isNamedByAnotherModule is whether declaration merges with a library's, or is an export of a module the program does
+// not implement. A type alias merges with nothing.
+func isNamedByAnotherModule(ruleContext rule.Context, declaration *ast.Node) bool {
+	return declaration.Kind != ast.KindTypeAliasDeclaration && rule.MergesWithLibrary(ruleContext, declaration) ||
+		rule.IsExportOfModuleImplementedElsewhere(ruleContext, declaration)
 }
 
 // nameToSuffix is the name of declaration a suggestion builds on: name with the interface prefix off
