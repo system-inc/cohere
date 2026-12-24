@@ -158,10 +158,9 @@ func TestARunBesideTheLoadKeepsAPackageOnlyOnceTheLoadHasMadeItFinal(test *testi
 	if runError != nil {
 		test.Fatalf("running beside the load: %v", runError)
 	}
-	// The walks and the dependence sets the run leaves running read the packages too, so the test ends only with them.
+	// The walks the run leaves running read the packages too, so the test ends only with them.
 	result.ReadWalks.Wait()
 	if result.Host == nil {
 		test.Fatal("want the run to keep its packages for the extra builds")
 	}
-	result.Host.DependenceComputed()
 }

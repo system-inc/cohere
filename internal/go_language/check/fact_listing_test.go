@@ -37,8 +37,7 @@ func listsEveryFact(never string) bool {
 }
 
 // A listing of every fact an action inherited reads the whole import closure, which no read names: an analyzer that
-// lists them marks each package it runs on never, so the verdict declines it in every build, and the walk takes its
-// set as the whole closure.
+// lists them marks each package it runs on never, so every build that visits it declines it.
 func TestAFactListingReadsTheWholeClosure(test *testing.T) {
 	test.Parallel()
 
@@ -52,8 +51,8 @@ func TestAFactListingReadsTheWholeClosure(test *testing.T) {
 		if !listsEveryFact(reads.Never()) {
 			test.Errorf("%s's reads are never %q, want marked by its listing of every fact", path, reads.Never())
 		}
-		if set := NewReadsBuild().Dependence(restoringOf(analyzed, reads)); !set.WholeClosure {
-			test.Errorf("%s's dependence set is %v, want the whole closure", path, dependenceNames(set))
+		if why := unrestorableReads(restoringOf(analyzed, reads)); !strings.HasPrefix(why, "never: ") {
+			test.Errorf("%s's reads are declined for %q, want as never restorable", path, why)
 		}
 	}
 }

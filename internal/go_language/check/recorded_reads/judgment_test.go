@@ -50,7 +50,7 @@ func judge(
 	}
 	holds, why := false, ""
 	compared := newComparison(heard.hearCompared(owner.Types, func() {
-		holds, why = check.TypesHold(check.Restoring{Path: owner.PkgPath, Name: owner.Name, Imports: imports,
+		holds, why = check.TypesHold(check.Restoring{Path: owner.PkgPath, Imports: imports,
 			Reads: reads, Assembly: hasAssembly(owner)}, closure, nil, host, build)
 	}))
 	if !holds {

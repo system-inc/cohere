@@ -2086,8 +2086,7 @@ func (act *Action) readFact(obj types.Object, pkg *types.Package, typ reflect.Ty
 // never, when act's analyzer lists every fact the action inherited and is
 // not among Options.ListingsRead: the listing holds the facts of every
 // package of the import closure, and what the analyzer makes of them is
-// no read the run can name, so neither a verdict nor a dependence set
-// could judge it. A read never recorded would let another build restore
+// no read the run can name, so no verdict could judge it. A read never recorded would let another build restore
 // the package, or the walk leave it untouched, over facts that changed.
 func (act *Action) markFactListing() {
 	reads := act.opts.Reads[act.Package]

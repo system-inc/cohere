@@ -90,9 +90,8 @@ type packageTypeGraph struct {
 
 // typeNode is one type name of the graph: its rendered lines, the first ownLineCount of them renderedTypeName's and the
 // rest its observed lines, the type names they name, the types of the fields its lines render by their properties
-// (closureStep.observedTypes), and its component's digest once it is known. Its edges and observed types are what its
-// rendering visited, which a dependence set follows (dependenceReach), set once as the node is made and never changed
-// after.
+// (closureStep.observedTypes), and its component's digest once it is known. Its edges and observed types are set once
+// as the node is made and never changed after.
 type typeNode struct {
 	typeName      *types.TypeName
 	lines         []string
