@@ -73,7 +73,6 @@
         "better-tailwindcss/no-unknown-classes": "error",
         "better-tailwindcss/no-unnecessary-whitespace": "error",
         "nexus/boundary-no-nexus-outside-import": "error",
-        "nexus/boundary-no-product-name": "error",
         "nexus/boundary-no-project-import": "error",
         "nexus/consistency-no-abbreviated-file-name": "error",
         "nexus/consistency-no-abbreviated-identifier": "error",

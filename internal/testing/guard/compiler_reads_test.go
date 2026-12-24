@@ -357,8 +357,7 @@ var compilerReads = map[string]compilerRead{
 		readsSyntax,
 		"whether a file is a module, from its nodes and format",
 	},
-	"ast.IsJsonSourceFile": {readsSyntax, "whether a file is JSON, from its name"},
-	"ast.IsSourceFileJS":   {readsSyntax, "whether a file is JavaScript, from its name"},
+	"ast.IsSourceFileJS": {readsSyntax, "whether a file is JavaScript, from its name"},
 	"parser.ParseSourceFile": {
 		readsSyntax,
 		"a file parsed from text it is handed, which was read somewhere else",
@@ -442,7 +441,6 @@ var unreadPackages = map[string]unreadPackage{
 	"github.com/system-inc/cohere/internal/text_rules/abbreviation":    {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words": {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/folder_words":    {why: "words"},
-	"github.com/system-inc/cohere/internal/text_rules/product_names":   {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/replaced_words":  {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/shouting":        {why: "words"},
 	"github.com/system-inc/cohere/internal/text_rules/sql_text":        {why: "words"},

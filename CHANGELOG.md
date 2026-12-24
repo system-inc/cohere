@@ -658,6 +658,10 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
 
 ### Changed
 
+- The rule `nexus/boundary-no-product-name` is gone (#tvfb09r). cohere holds what's wrong everywhere, and which names a
+  company keeps out of its own libraries is that company's to decide. If your `Cohere.ts` names the rule, each
+  line that does is an error, `settings/retired-rule`, and `cohere --fix` takes it out. A disable comment that names it
+  is reported until you remove it.
 - `nexus/correctness-no-date` knows the one file of nexus that names the platform's Date,
   `@nexus/source/time/NativeDate` (#2vs583n). Where a program has it, the file is left alone, its
   `libraryDateFromInstant(instant)` is how a Date goes out to a library that demands one, and importing anything else
