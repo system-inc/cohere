@@ -20,7 +20,7 @@ struct ContractFixtureTests {
 
     static let fixtureNames = [
         "Clean", "Findings", "TypesBail", "CrashWithoutSummary", "Unreadable", "Unused", "LintOnly", "FormatOnly",
-        "NotWritten",
+        "NotWritten", "NotJudged",
     ]
 
     @Test(arguments: fixtureNames)

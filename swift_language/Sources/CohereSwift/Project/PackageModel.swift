@@ -44,6 +44,8 @@ public struct PackageModel: Equatable, Sendable {
         public var moduleType: String?
         /* The macros its C and C++ settings define, by name. */
         public var defines: [String]
+        /* What it depends on, with the platforms each dependency is for (`TargetReach`). */
+        public var dependencies: [Dependency]
 
         public init(
             name: String,
@@ -59,6 +61,7 @@ public struct PackageModel: Equatable, Sendable {
             headerSearchPaths: [URL] = [],
             moduleType: String? = "SwiftTarget",
             defines: [String] = [],
+            dependencies: [Dependency] = [],
         ) {
             self.name = name
             self.kind = kind
@@ -73,7 +76,18 @@ public struct PackageModel: Equatable, Sendable {
             self.headerSearchPaths = headerSearchPaths
             self.moduleType = moduleType
             self.defines = defines
+            self.dependencies = dependencies
         }
+    }
+
+    /* One dependency of a target, as `dump-package` writes it. */
+    public struct Dependency: Equatable, Sendable {
+        /* The target or product it names, nil when it could not be read. */
+        public var name: String?
+        /* Whether it is declared as a product's; a name alone may be either's. */
+        public var isProduct: Bool
+        /* The platforms its condition names, in SwiftPM's spelling (`linux`), empty when it names none. */
+        public var platforms: [String]
     }
 
     /* SwiftPM could not describe the package, so there is nothing this run can check. */
@@ -124,6 +138,8 @@ public struct PackageModel: Equatable, Sendable {
      product (`cohere-swift-p.build` for target `CohereSwiftCommand`), so this is how its records are found.
      */
     public var productTargets: [String: String] = [:]
+    /* Each declared product's name, to the names of the targets it is built from. */
+    public var products: [String: [String]] = [:]
     /* The targets a library product is built from: the package's API to whoever depends on it, so what they declare public is used by someone this build never sees. */
     public var libraryProductTargets: Set<String> = []
     /* An Xcode project's targets whose product type cohere-swift does not know, to the type: among the library product targets, so their public declarations are kept, and named so the report says why. */
@@ -334,8 +350,12 @@ public struct PackageModel: Equatable, Sendable {
         var unsafeFlagsByTarget: [String: [String]] = [:]
         var headerSearchPathsByTarget: [String: [String]] = [:]
         var definesByTarget: [String: [String]] = [:]
+        var dependenciesByTarget: [String: [Dependency]] = [:]
         for target in manifest.targets {
             pluginsByTarget[target.name] = (target.pluginUsages ?? []).map(\.name)
+            dependenciesByTarget[target.name] = (target.dependencies ?? []).map {
+                Dependency(name: $0.name, isProduct: $0.isProduct, platforms: $0.platforms)
+            }
             for setting in target.settings ?? [] {
                 /* A check compiles and never links, so the linker's flags read nothing it does. */
                 if let flags = setting.kind.unsafeFlags?.flags, setting.tool != "linker" {
@@ -386,6 +406,7 @@ public struct PackageModel: Equatable, Sendable {
                 },
                 moduleType: target.moduleType,
                 defines: definesByTarget[target.name] ?? [],
+                dependencies: dependenciesByTarget[target.name] ?? [],
             )
         }
         .sorted { $0.name < $1.name }
@@ -399,6 +420,10 @@ public struct PackageModel: Equatable, Sendable {
                 product.targets.count == 1 ? product.targets.first.map { (product.name, $0) } : nil
             },
             uniquingKeysWith: { first, _ in first },
+        )
+        self.products = Dictionary(
+            (description.products ?? []).map { ($0.name, $0.targets) },
+            uniquingKeysWith: +,
         )
         self.libraryProductTargets = Set(
             (description.products ?? []).filter { $0.type?.name == "library" }.flatMap(\.targets)

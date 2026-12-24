@@ -199,9 +199,9 @@ struct OwnedModulesTests {
     }
 
     /*
-     A rule that judges only our declarations, asked of a module that may be ours, leaves the file unchecked by it with
-     the module and why, and that verdict is not kept. With every module known the same file is judged either way, and
-     clean says so.
+     A rule that judges only our declarations, asked of a module that may be ours, leaves the file not judged, with why
+     and no crash, since nothing of ours failed on it, and that verdict is not kept. With every module known the same
+     file is judged either way, and clean says so.
      */
     @Test func aRuleThatAskedOfAnUnknownModuleLeavesTheFileUnchecked() async throws {
         let rule = CorrectnessNoDefaultForOwnedEnum().name
@@ -213,13 +213,17 @@ struct OwnedModulesTests {
         #expect(another.result.record.crashes.isEmpty, "a dependency's enum, known to be one, is judged")
 
         let unknown = try await Self.judged(owned: OwnedModules(names: ["App"], unknown: "nothing names App's module"))
-        let crash = try #require(unknown.result.record.crashes.first, "the file was reported clean")
-        #expect(crash.file == unknown.url.path)
+        #expect(unknown.result.record.crashes.isEmpty)
         #expect(
-            crash.error.hasPrefix("nothing names App's module, so ")
-                && crash.error.contains("\(rule) asked of Capture"),
-            "\(crash.error)",
+            unknown.result.record.notJudged == [
+                LintRecord.NotJudged(
+                    file: unknown.url.path,
+                    reason:
+                        "which modules are the project's own could not be told: nothing names App's module",
+                )
+            ]
         )
+        #expect(ours.result.record.notJudged == nil && another.result.record.notJudged == nil)
         let scratch = CheckFixture.scratch()
         defer { TemporaryFolder.remove(scratch) }
         let cache = LintVerdictCache(scratchPath: scratch, context: "context", enabledFileRules: [])

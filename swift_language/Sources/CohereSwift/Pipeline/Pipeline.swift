@@ -50,7 +50,7 @@ public struct Pipeline {
 
     /*
      Whether the run computes side by side what does not depend on each other: the types phase's in-process check
-     beside the fix phase and lint's reads, and the scripts' check beside the package's. Records are written in one
+     beside the fix phase and lint's reads, and the plugins' and scripts' checks beside the package's. Records are written in one
      order either way. Off only where a test compares a run's records with the serial run's.
      */
     var overlapsPhases = true
@@ -60,11 +60,19 @@ public struct Pipeline {
 
     /*
      The types phase begun (`beginTypes` in `run`): the package's phase with its start, nil at a scripts-only or an
-     Xcode root, and the scripts' check running beside it, nil when there are none or the run is serial.
+     Xcode root, and the plugins' and the scripts' checks running beside it, each nil when there are none or the run is
+     serial.
      */
     struct TypesBegun {
         var package: (phase: TypesPhase, start: TypesPhase.Start)?
-        var scripts: BackgroundWork<ScriptTypesPhase.Result>?
+        var plugins: BackgroundWork<SeparateCheck.Result>?
+        var scripts: BackgroundWork<SeparateCheck.Result>?
+
+        /* Waits for the checks running beside the package's, which write indexes of their own. */
+        func waitForSeparateChecks() {
+            plugins?.wait()
+            scripts?.wait()
+        }
 
         /* Whether the package's in-process check answered, so nothing a whole check writes was written after it began. */
         var answeredInProcess: Bool {
@@ -425,9 +433,9 @@ public struct Pipeline {
 
         /*
          The types phase begun (`TypesPhase.start()`): the package's snapshot taken and its in-process check of a body-only
-         edit started, and each standalone script of ours checked alone beside it, as `swift <file>` runs it
-         (`ScriptTypesPhase`), unless the run is serial. The package is checked whole, whatever the scope: a change in one
-         file changes what the rest of its module means.
+         edit started, and beside it each plugin of ours checked as SwiftPM compiles it (`PluginTypesPhase`) and each
+         standalone script checked alone, as `swift <file>` runs it (`ScriptTypesPhase`), unless the run is serial. The
+         package is checked whole, whatever the scope: a change in one file changes what the rest of its module means.
          */
         func beginTypes() -> TypesBegun {
             var begun = TypesBegun()
@@ -445,12 +453,26 @@ public struct Pipeline {
                     parsed.files.map { ($0.url.path, $0.tree) },
                     uniquingKeysWith: { first, _ in first },
                 )
+                typesPhase.filesNotBuilt = fileSet.filesNotBuilt
                 begun.package = (typesPhase, typesPhase.start())
+            }
+            if overlapsPhases, let plugins = pluginTypesPhase() {
+                begun.plugins = BackgroundWork(label: "cohere-swift.types.plugins") { try plugins.run() }
             }
             if overlapsPhases, let scripts = scriptTypesPhase() {
                 begun.scripts = BackgroundWork(label: "cohere-swift.types.scripts") { try scripts.run() }
             }
             return begun
+        }
+        /* The plugins' check, nil when the package and its local packages of ours hold none. */
+        func pluginTypesPhase() -> PluginTypesPhase? {
+            guard !fileSet.plugins.isEmpty else { return nil }
+            return PluginTypesPhase(
+                plugins: fileSet.plugins,
+                package: package,
+                scratchPath: runScratch(for: root),
+                runner: runner,
+            )
         }
         /* The standalone scripts' check, nil when the root holds none. */
         func scriptTypesPhase() -> ScriptTypesPhase? {
@@ -464,13 +486,13 @@ public struct Pipeline {
         }
 
         /*
-         The types phase begun, run to its end: the package's check, then the scripts', their findings and files added to
-         the package's, so one types record covers every file of ours. The scripts' check, when it ran beside, is waited
-         for whatever the package's did, so nothing it does outlives the phase.
+         The types phase begun, run to its end: the package's check, then the plugins' and the scripts', their findings and
+         files added to the package's, so one types record covers every file of ours. The two, when they ran beside, are
+         waited for whatever the package's did, so nothing they do outlives the phase.
          */
         func build(_ begun: TypesBegun) throws -> TypesPhase.Result {
-            defer { begun.scripts?.wait() }
-            let targets: TypesPhase.Result
+            defer { begun.waitForSeparateChecks() }
+            var targets: TypesPhase.Result
             if let checking = begun.package {
                 targets = try checking.phase.run(after: checking.start)
             }
@@ -488,19 +510,15 @@ public struct Pipeline {
             }
             else {
                 /* No target, so no package or Xcode check: a scripts-only root's files are its scripts alone. */
-                targets = ScriptTypesPhase.noTargets
+                targets = SeparateCheck.noTargets(because: ScriptTypesPhase.noTargets)
             }
-            let checked: ScriptTypesPhase.Result
-            if let running = begun.scripts {
-                checked = try running.value()
+            if let plugins = try begun.plugins?.value() ?? pluginTypesPhase()?.run() {
+                targets = SeparateCheck.adding(plugins, count: fileSet.plugins.count, to: targets)
             }
-            else if let scripts = scriptTypesPhase() {
-                checked = try scripts.run()
+            if let scripts = try begun.scripts?.value() ?? scriptTypesPhase()?.run() {
+                targets = SeparateCheck.adding(scripts, count: fileSet.scripts.count, to: targets)
             }
-            else {
-                return targets
-            }
-            return ScriptTypesPhase.adding(checked, count: fileSet.scripts.count, to: targets)
+            return targets
         }
 
         /*
@@ -872,6 +890,8 @@ public struct Pipeline {
 
         var typeErrors = 0
         var lintBuildFailure: String?
+        /* Under `--lint`, the files the typed rules leave alone since code of ours does not type-check (`TypeErrorReach`). */
+        var reachedByTypeErrors: Set<String> = []
         /* The names the types phase's in-process check recorded, handed to lint so it never checks those files again. */
         var answeredSymbols: [String: FileSymbols] = [:]
         /* The files the compiler examined this run, which lint's record never counts as replayed (`TypesPhase.Result.checked`). */
@@ -882,9 +902,10 @@ public struct Pipeline {
             /*
              A typed rule reads what names resolve to from the build's index and compile commands, so a `--lint` run
              whose typed rules apply to a file still builds, the way TypeScript's lint still loads the checker. What
-             the compiler said is not this run's to report, and the build is skipped when no input changed since the
-             last one. Without it, a tree no run had built marked every such file crashed (@ahra_os_presence_motion,
-             2026-11-05: 1,251 files at ahraos-presence's root under `--lint --no-fix`).
+             the compiler said is not this run's to report, only which files it leaves the typed rules unable to judge,
+             and the build is skipped when no input changed since the last one. Without it, a tree no run had built
+             marked every such file crashed (@ahra_os_presence_motion, 2026-11-05: 1,251 files at ahraos-presence's
+             root under `--lint --no-fix`).
              */
             let typedRulesApply = parsed.files.contains { !typedRulesApplying(to: $0).isEmpty }
             if options.runLint && typedRulesApply {
@@ -894,6 +915,11 @@ public struct Pipeline {
                     lintBuildFailure = types.findings.first { $0.messageId == "buildFailed" }?.message
                     answeredSymbols = types.symbols
                     typesChecked = types.checked
+                    reachedByTypeErrors = await filesReached(
+                        byErrorsIn: types.findings,
+                        fileSet: fileSet,
+                        parsed: parsed.files,
+                    )
                 }
                 catch let failure as TypesPhase.TypesFailure {
                     /* Lint still runs: the rules that need no build judge every file, and each file the typed rules cannot judge says this build is why. */
@@ -907,14 +933,14 @@ public struct Pipeline {
             let begun = typesBegunEarly ?? beginTypes()
             /*
              While the in-process check runs, the reads that need nothing it answers: what the inputs record names, and,
-             once the scripts' check stopped writing into its index, lint's reads of the index. Each is kept only when
-             that check answered: a whole check after it writes the stores these reads describe, and may resolve
-             packages into the tree.
+             once the plugins' and scripts' checks stopped writing into their indexes, lint's reads of the index. Each is
+             kept only when that check answered: a whole check after it writes the stores these reads describe, and may
+             resolve packages into the tree.
              */
             if overlapsPhases, begun.package?.start.bodiesOnly != nil {
                 preparedInputs = inputsRecord()
                 if options.runLint {
-                    begun.scripts?.wait()
+                    begun.waitForSeparateChecks()
                     let context = typedLintContext()
                     prefetched = (context, indexed(context))
                 }
@@ -981,9 +1007,16 @@ public struct Pipeline {
             var symbolProvider = context.symbolProvider
             symbolProvider.answered = answeredSymbols
             let keys = lintKeys
+            /* A file code that does not type-check reaches is never looked up, so no verdict on it is read from the store or kept, though the index may still describe it. */
+            var judgedContext = context
+            judgedContext.typedCandidates.removeAll { reachedByTypeErrors.contains($0.url.path) }
+            linter.notJudged = Dictionary(
+                reachedByTypeErrors.map { ($0, LintRecord.NotJudged.typeError) },
+                uniquingKeysWith: { first, _ in first },
+            )
             linter.symbols = symbolProvider.symbols(
-                for: context.typedCandidates,
-                from: prefetched.map(\.indexed) ?? indexed(context),
+                for: judgedContext.typedCandidates,
+                from: prefetched.map(\.indexed) ?? indexed(judgedContext),
             )
             var typedReplayed: [String: [String: [FindingRecord]]] = [:]
             for (path, record) in linter.symbols.replayed {
@@ -991,6 +1024,18 @@ public struct Pipeline {
                     let kept = lintCache?.typedVerdict(path: path, key: key)
                 {
                     typedReplayed[path] = kept
+                }
+            }
+            /*
+             A file only the check could have described, in a run whose check did not finish: that is why, and nothing
+             crashed. A target that waited on one with a type error is never compiled, so its files are such too.
+             */
+            if let reason = lintBuildFailure.map(LintRecord.NotJudged.checkFailed)
+                ?? (reachedByTypeErrors.isEmpty ? nil : LintRecord.NotJudged.typeError)
+            {
+                for path in linter.symbols.undescribed {
+                    linter.symbols.unavailable[path] = nil
+                    linter.notJudged[path] = reason
                 }
             }
             if let lintBuildFailure {
@@ -1079,7 +1124,7 @@ public struct Pipeline {
                     )
                     : PhaseRecord(name: .lint, outcome: .ran, elapsedMilliseconds: record.elapsedMilliseconds)
             )
-            if !record.crashes.isEmpty {
+            if !record.crashes.isEmpty || record.notJudged != nil {
                 complete = false
             }
         }
@@ -1094,6 +1139,31 @@ public struct Pipeline {
     }
 
     static let unusedNotRequested = "not requested — this is a report, ask for it with --unused"
+
+    /*
+     The files of ours the typed rules leave alone when these findings of the check hold a type error (`TypeErrorReach`),
+     none when they hold none. The files out of scope are parsed for it, since one may be broken, or a step on the way
+     from one. One that cannot be read may be either, so then every file is left alone.
+     */
+    private func filesReached(
+        byErrorsIn findings: [FindingRecord],
+        fileSet: FileSet,
+        parsed: [ParsedFile],
+    ) async -> Set<String> {
+        let erring = Set(findings.filter { $0.severity == .error }.map(\.file))
+        let broken = Set(
+            fileSet.owned.map(\.url).filter { erring.contains($0.resolvingSymlinksInPath().path) }.map(\.path)
+        )
+        guard !broken.isEmpty else { return [] }
+        let inScope = Set(parsed.map(\.url.path))
+        var everyFileWasRead = true
+        let others = await SourceParser().parse(
+            fileSet.owned.filter { !inScope.contains($0.url.path) },
+            unreadable: { _ in everyFileWasRead = false },
+        )
+        guard everyFileWasRead else { return Set(fileSet.owned.map(\.url.path)) }
+        return TypeErrorReach.files(broken: broken, among: parsed + others.files)
+    }
 
     /*
      The run's project: SwiftPM's answer for a package, or an Xcode project read into the same model, with the
@@ -1212,10 +1282,11 @@ public struct Pipeline {
         }
         /*
          Every file of ours, the out-of-scope ones parsed here: an `@_exported import` anywhere decides what a module
-         re-exports. One that cannot be read is unchecked in both reports, and what it may use is not known to either.
+         re-exports. One that cannot be read is unchecked in both reports, and what it may use is not known to either. The
+         files no build here compiles are among them, unchecked too, so what only they use is never reported.
          */
         let parsedPaths = Set(parsed.map(\.url.path))
-        let missing = fileSet.owned.filter { !parsedPaths.contains($0.url.path) }
+        let missing = fileSet.owned.filter { !parsedPaths.contains($0.url.path) } + fileSet.filesNotBuilt
         var unread: [String: String] = [:]
         let files = parsed + (await SourceParser().parse(missing, unreadable: { unread[$0.file] = $0.error })).files
         let imports = UnusedImports(stores: stores, demangler: demangler).run(files: files, unread: unread)
@@ -1414,7 +1485,8 @@ public struct Pipeline {
      Every check or build of this package that writes an index store and compile commands: for a package, whatever
      platform it is checked for, the root's scratch and each local package's that the types phase checks for its
      tests; for an Xcode root, the one xcodebuild's derived data, which every target and linked package builds into.
-     And for either, the check of the standalone scripts of ours (`ScriptTypesPhase`).
+     And for either, the check of the standalone scripts of ours (`ScriptTypesPhase`), and for a package its plugins'
+     (`PluginTypesPhase`).
      */
     static func symbolLayouts(package: PackageModel, scratch: URL) -> [BuildLayout] {
         /* The scripts' check, last: its store and commands describe only scripts, so no other file is looked for there first. */
@@ -1427,7 +1499,9 @@ public struct Pipeline {
             + package.localPackages.map {
                 scratch.appendingPathComponent("local/\($0.root.lastPathComponent)", isDirectory: true)
             }
-        return scratchPaths.map { .check(scratchPath: $0) } + [scripts]
+        /* The plugins' and the scripts' own checks each describe only their files. */
+        let plugins = BuildLayout.check(scratchPath: PluginTypesPhase.scratchPath(in: scratch))
+        return scratchPaths.map { .check(scratchPath: $0) } + [plugins, scripts]
     }
 
     /* Each owned package's manifest, parsed, so package rules can point at the line that would fix them. A manifest that cannot be read is absent, and its findings point at line 1. */
