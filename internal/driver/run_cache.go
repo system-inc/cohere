@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -814,46 +813,60 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
-// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read.
-// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory, and
-// enclosingDirectory the run's own project when the config is a nested repository's, empty otherwise
-// (settings_chain.ReadLayers). An embedded set is named as `cohere:<name>`, which no file is; a caller that stats what
-// it is handed takes configuration.SourcesOnDisk of it.
+// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read,
+// its library recognized by its own directory's tsconfig. An embedded set is named as `cohere:<name>`, which no file
+// is; a caller that stats what it is handed takes settings_file.SourcesOnDisk of it.
 //
 // The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
 // so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
 // which name inputs, from naming none.
-func lintConfigSources(path string, projectDirectory string, enclosingDirectory string) []string {
-	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory, enclosingDirectory)
+func lintConfigSources(path string) []string {
+	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil || len(sources) == 0 {
 		return []string{path}
 	}
 	return sources
 }
 
-// declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
-// absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
-// run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
-// replayed. Its absence is the input, since creating the file changes what runs.
+// declareSettingsInputs adds what configuration was read from to this run's inputs, each source present or absent as
+// its reader found it, never as the disk has it by now: a file deleted since the read would be on record as absent
+// beside answers that used it, and the next run would replay them (#fnxg0d6). One that was there and is gone, or was
+// saved since, refuses the record instead (program.RecordRunCacheWithin).
 //
-// projectDirectory is the project whose tsconfig recognizes its library (settings_chain.ReadLayers). The config is
-// the run's own, so it names no enclosing project.
-func declareLintConfigInputs(invocation *cohereInvocation, path string, projectDirectory string) {
+// settingsFiles are the files the settings are looked for in. One that is none of the sources wasn't there. Zero config
+// is the default settings file missing (#e0tybvv), and its absence is an input, since creating the file changes what
+// runs.
+func declareSettingsInputs(
+	invocation *cohereInvocation,
+	configuration *settings.Configuration,
+	settingsFiles ...string,
+) {
 	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path, projectDirectory, "")) {
-		if _, statError := os.Stat(source); statError == nil {
-			session.extraFiles = append(session.extraFiles, source)
+	named := map[string]bool{}
+	for _, source := range configuration.SourceDigests {
+		// An embedded set has no file.
+		if settings_file.IsSet(source.Path) {
+			continue
+		}
+		named[source.Path] = true
+		if source.IsAbsent {
+			session.extraAbsent = append(session.extraAbsent, source.Path)
 		} else {
-			session.extraAbsent = append(session.extraAbsent, source)
+			session.extraFiles = append(session.extraFiles, source.Path)
+		}
+	}
+	for _, settingsFile := range settingsFiles {
+		if !named[settingsFile] {
+			session.extraAbsent = append(session.extraAbsent, settingsFile)
 		}
 	}
 }
 
 // declareNestedLintConfigInputs adds what each nested repository's configuration was read from to this run's inputs,
-// as declareLintConfigInputs adds the run's: its chain, each file present or absent, and both names of its settings
+// as declareSettingsInputs adds the run's: its chain, each file present or absent, and both names of its settings
 // file, so one created where a repository kept none misses. And every directory between a program file and the
 // settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
 // refuses or reads as a new repository, misses too (#r1wsj43). And the git ignore files and index a nested
@@ -861,10 +874,10 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string, projectD
 // out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
 //
 // And the markers and directories a repository's Marker rows looked for, and the enclosing tsconfig chain its
-// AliasRoot row read (settings_file.Detection.TreeInputs), each present or absent, a file by its bytes and a directory
-// by its own signature, so a marker written, edited away from its export or deleted, a directory made or removed, or
-// an alias moved in a tsconfig the program under --tsconfig never reads, misses and the repository is recognized
-// afresh (#c8hbhd2).
+// AliasRoot row read (settings_file.Detection.TreeInputs), each present or absent as the row found it
+// (settings_file.Detection.WasThere), a file by its bytes and a directory by its own signature, so a marker written,
+// edited away from its export or deleted, a directory made or removed, or an alias moved in a tsconfig the program
+// under --tsconfig never reads, misses and the repository is recognized afresh (#c8hbhd2).
 // The run's own project needs none of these: its key holds its outcome, detected afresh (libraryOutcome), and holds no
 // nested repository's.
 func declareNestedLintConfigInputs(
@@ -877,22 +890,24 @@ func declareNestedLintConfigInputs(
 		return
 	}
 	for _, repository := range lintConfiguration.Nested() {
-		sources := settings_file.SourcesOnDisk(detectedSetsSources(nestedLocation(repository, nested.enclosingRoot)))
-		sources = append(sources, settings_file.CandidatesIn(repository.Directory)...)
-		for _, source := range sources {
-			if _, statError := os.Stat(source); statError == nil {
-				session.extraFiles = append(session.extraFiles, source)
-			} else {
-				session.extraAbsent = append(session.extraAbsent, source)
-			}
+		declareSettingsInputs(
+			invocation,
+			repository.Configuration,
+			settings_file.CandidatesIn(repository.Directory)...,
+		)
+		// The detection its sets were taken from, and one made now where the load kept none: its file names its sets,
+		// or it has neither a file nor a library, which a marker written since would change.
+		detection := repository.Configuration.Detection
+		if detection == nil {
+			detection = settings_chain.DetectionOf(repository.SettingsFile, repository.Directory, nested.enclosingRoot)
 		}
-		detection := settings_chain.DetectionOf(repository.SettingsFile, repository.Directory, nested.enclosingRoot)
 		for _, path := range detection.TreeInputs() {
+			isThere, isLookedAt := detection.WasThere(path)
 			information, statError := os.Stat(path)
 			switch {
-			case statError != nil:
+			case isLookedAt && !isThere, !isLookedAt && statError != nil:
 				session.extraAbsent = append(session.extraAbsent, path)
-			case information.IsDir():
+			case statError == nil && information.IsDir():
 				session.extraDirectories = append(session.extraDirectories, path)
 			default:
 				session.extraFiles = append(session.extraFiles, path)
@@ -1033,7 +1048,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		if settings_file.IsFileName(filepath.Base(path)) {
 			session.extraFiles = append(
 				session.extraFiles,
-				settings_file.SourcesOnDisk(lintConfigSources(path, "", ""))...,
+				settings_file.SourcesOnDisk(lintConfigSources(path))...,
 			)
 			continue
 		}
@@ -1406,6 +1421,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 		return
 	}
 	caches := &programCaches{directory: session.directory, anchor: session.anchor, table: session.table}
+	caches.keepOptionsOf(graph, location)
 	if !reuseFindings(invocation, graph, location, caches) {
 		return
 	}
@@ -1476,6 +1492,11 @@ func reuseFindings(
 	return true
 }
 
+// keptNoneForAMovedConfiguration is why a run whose configs changed under it leaves no findings and no types, its own
+// formatting of one among the changes (carryCaches).
+const keptNoneForAMovedConfiguration = "a tsconfig this run began with changed while it ran, or the run formatted " +
+	"one, so it kept no findings and no types for the next"
+
 // carryCaches gives the graph rebuilt after a fix rewrite what the graph it replaces was given: the findings
 // cache, and the shapes, recomputed only for the files whose bytes the fixer changed (#891h54d).
 //
@@ -1487,9 +1508,19 @@ func reuseFindings(
 //
 // Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
 //
-// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records
+// A program built again reads its configs again, and one saved since the first build gives it other options than the
+// ones the caches are keyed on. Its answers are kept under no key then, and it replays none (#fnxg0d6). A config this
+// run formatted is such a one too, so the run after it starts colder, once.
+//
+// Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records, and its findings and types
+// sections are let go when the rebuilt graph's options are others
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
 	rebuilt.FindingsReuse = replaced.FindingsReuse
+	if caches != nil && !caches.isKeyOf(rebuilt) {
+		caches.findings, caches.types, rebuilt.FindingsReuse = nil, nil, nil
+		// Said, since a config something rewrites before each run and cohere formats back costs the cache every time.
+		caches.findingsMissed = keptNoneForAMovedConfiguration
+	}
 	// A graph the type guard checked has its shapes, and the slot has them too (keepWhenLanded).
 	if replaced.Shapes == nil || rebuilt.Shapes != nil {
 		return
@@ -1526,6 +1557,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		typesKey,
 		readsSavedFindings(invocation),
 	)
+	caches.keepOptionsOf(graph, location)
 	invocation.pendingTypes = caches
 }
 
@@ -1700,14 +1732,15 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 // settingsFingerprintOf is the digest of everything configuration, loaded for location, judges all its files by alike,
 // to which SettingsFingerprintFor adds the per-file sets each file gets:
 //
-//   - every source of its chain, each by its path from the project root and the hash of its bytes, an embedded set
-//     by its text, read the way the loader reads it. Under zero config they are the detected sets and the project's own
-//     file when it has one (detectedSetsSources). A base edited alone changes which rules run and with what options,
-//     and a settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is
-//     absent, since a Cohere.ts created where a repository kept none changes what judges its files. A project with no
-//     settings file whose tsconfig reaches a library of ours has that missing file at the head of its chain, the layer
-//     the library's sets are read into, so a source that is not there is keyed as absent, never refused: refusing it
-//     left such a project with no findings cache on any run;
+//   - every source of its chain, each by its path from the project root and the hash of the bytes the loader read, an
+//     embedded set's text among them (settings.Configuration.SourceDigests). The disk isn't read again: a file saved
+//     since the load would leave the old settings' findings under the new ones' key (#fnxg0d6). Under zero config they
+//     are the detected sets and the project's own file when it has one. A base edited alone changes which rules run and
+//     with what options, and a settings file's `settings` and `reasons` are among its bytes. The file's name is in it
+//     even when it is absent, since a Cohere.ts created where a repository kept none changes what judges its files. A
+//     project with no settings file whose tsconfig reaches a library of ours has that missing file at the head of its
+//     chain, the layer the library's sets are read into, so a source that is not there is keyed as absent, never
+//     refused: refusing it left such a project with no findings cache on any run;
 //   - under zero config, whether each per-file set applies to any file and which stylesheet makes the project
 //     Tailwind's (DetectionFingerprint), decided by the files the configuration governs;
 //   - which library of ours gave the sets, and the module that recognized it: the outcome, never the module's
@@ -1719,16 +1752,15 @@ func settingsFingerprintOf(
 ) ([sha256.Size]byte, error) {
 	digest := sha256.New()
 	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigFileName))
-	for _, source := range detectedSetsSources(location) {
-		contents, sourceContentsError := settings_chain.SourceContents(source)
-		if errors.Is(sourceContentsError, fs.ErrNotExist) && !settings_file.IsSet(source) {
-			fmt.Fprintf(digest, "source %s absent\n", anchor.Stable(source))
-			continue
+	for _, source := range configuration.SourceDigests {
+		switch {
+		case source.IsAbsent:
+			fmt.Fprintf(digest, "source %s absent\n", anchor.Stable(source.Path))
+		case source.Digest == [sha256.Size]byte{}:
+			return [sha256.Size]byte{}, fmt.Errorf("%s was read for the settings and changed meanwhile", source.Path)
+		default:
+			fmt.Fprintf(digest, "source %s=%x\n", anchor.Stable(source.Path), source.Digest)
 		}
-		if sourceContentsError != nil {
-			return [sha256.Size]byte{}, sourceContentsError
-		}
-		fmt.Fprintf(digest, "source %s=%x\n", anchor.Stable(source), sha256.Sum256(contents))
 	}
 	fmt.Fprintf(digest, "detected-sets=%s\n", configuration.DetectionFingerprint())
 	fmt.Fprintf(digest, "library=%s\n", configuration.Detection.Outcome(anchor.Stable))
@@ -1822,7 +1854,9 @@ func attachRuntimeFindingsCache(
 	runtime projectRuntime,
 	slot *programCaches,
 ) {
-	if slot == nil || invocation.runCache == nil {
+	// Without the base program's own findings the settings fingerprints an entry is keyed on may never have been kept.
+	// One kept with none would replay under any settings whose fingerprint could not be had either.
+	if slot == nil || invocation.runCache == nil || invocation.runCache.caches == nil {
 		return
 	}
 	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, runtime.runtime.Configuration,
@@ -1899,18 +1933,20 @@ func attachBaseShareFindingsCache(
 }
 
 // compilerOptionsFacts is graph's tsconfig, configurationFileName, every file in its extends chain, and the same of
-// each project it references, at any depth, by path from root and bytes, with the files that project holds. Its own
-// options are how the compiler reads those files (Program.GetRedirectForResolution). It decides how each file parses,
-// which a cacheable rule walks, and how each checks, which the types section replays.
+// each project it references, at any depth, by path from root and bytes, with the files that project holds. The bytes
+// are those the program read (program.Graph.ConfigurationDigest), never the disk's as they are by now, and a config
+// whose bytes the program can't answer for gives no facts, so no key. Its own options are how the compiler reads those
+// files (Program.GetRedirectForResolution). It decides how each file parses, which a cacheable rule walks, and how each
+// checks, which the types section replays.
 func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
 	facts := []string{}
 	anchor := program.NewPathAnchor(root)
 	fileFact := func(label string, path string) error {
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return readError
+		digest, digestError := graph.ConfigurationDigest(path)
+		if digestError != nil {
+			return digestError
 		}
-		facts = append(facts, fmt.Sprintf("%s %s=%x", label, anchor.Stable(path), sha256.Sum256(contents)))
+		facts = append(facts, fmt.Sprintf("%s %s=%x", label, anchor.Stable(path), digest))
 		return nil
 	}
 	if fileFactError := fileFact("tsconfig", configurationFileName); fileFactError != nil {

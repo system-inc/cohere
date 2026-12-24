@@ -148,23 +148,6 @@ func usesDetectedSets(location projectLocation) bool {
 	return isZeroConfigurationError == nil && zero
 }
 
-// detectedSetsSources is lintConfigSources under zero config: the detected sets and the project's own file, when it
-// has one, so a cache keyed on them changes when either does.
-func detectedSetsSources(location projectLocation) []string {
-	if !usesDetectedSets(location) {
-		return lintConfigSources(location.LintConfigFileName, location.Root, location.EnclosingRoot)
-	}
-	sources, detectedSetsSourcesError := settings.DetectedSetsSources(
-		location.LintConfigFileName,
-		location.Root,
-		location.EnclosingRoot,
-	)
-	if detectedSetsSourcesError != nil {
-		return []string{location.LintConfigFileName}
-	}
-	return sources
-}
-
 // writeSetsLine prints the line that says, under zero config, which sets apply where, and which
 // were looked for and not applied, with the evidence for each. Nothing for a configuration that names
 // its own sets. Then the same line for each nested repository judged by the detected sets or its library's sets,

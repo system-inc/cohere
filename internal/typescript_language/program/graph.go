@@ -52,6 +52,9 @@ type Graph struct {
 	contentPack    *ContentPack
 	readIdentities *readIdentities
 
+	// configurationReads is what the build read of the configs its options came from. See ConfigurationDigest.
+	configurationReads *configurationReads
+
 	// namedRoots are the files the tsconfig named, without the declarations an embedder handed the program
 	// (Options.ExtraRoots), which the program's roots hold too. The guard and ProjectFiles read these.
 	namedRoots []tspath.RootedFilePath

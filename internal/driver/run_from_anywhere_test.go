@@ -258,6 +258,10 @@ type inProcessRun struct {
 	input                  string
 	parent                 int
 	runningExecutableError error
+	// afterBuild is what the test does each time the run has built a program (cohereInvocation.afterBuild).
+	afterBuild func(configurationFileName string)
+	// afterSettings is what the test does once the run has read its settings (cohereInvocation.afterSettings).
+	afterSettings func()
 }
 
 // runInProcessAs is runInProcess as run names, its build and its children.
@@ -416,7 +420,9 @@ func runRequestForTest(
 	if run.children != "" {
 		request.Executable, request.ExecutableError = run.children, nil
 	}
-	exitCode := RunRequest(request)
+	invocation := newRequestInvocation(request)
+	invocation.afterBuild, invocation.afterSettings = run.afterBuild, run.afterSettings
+	exitCode := runInvocation(invocation)
 	if refusal.reached.Load() {
 		test.Errorf("the run in %s reached a cohere child it was never handed, so its exit %d is the seam's refusal, "+
 			"not the path the test holds: hand it a built cohere (inProcessRun.children)", directory, exitCode)

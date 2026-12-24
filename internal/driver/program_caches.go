@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
@@ -40,6 +41,26 @@ type programCaches struct {
 	// types is the types phase's section, what the table held and what this run records. Nil when the graph never
 	// reached a walk.
 	types *program.TypeDiagnosticsReuse
+
+	// location is the project the slot's keys were taken for, and options the compiler options they hold
+	// (compilerOptionsFacts), which a program built again has to have too (isKeyOf).
+	location projectLocation
+	options  []string
+}
+
+// keepOptionsOf keeps the compiler options of graph, the program of the project at location that the slot's keys were
+// taken from. With none to be had the slot answers for no program built again.
+func (caches *programCaches) keepOptionsOf(graph *program.Graph, location projectLocation) {
+	caches.location = location
+	// Ignored: a key was taken from the same facts, so they were there to be read, and none kept matches no program.
+	caches.options, _ = compilerOptionsFacts(graph, location.Root, location.ConfigurationFileName)
+}
+
+// isKeyOf is whether the slot's keys hold for graph, a program of the same project built since: whether it read its
+// compiler options from the same configs, each with the same bytes.
+func (caches *programCaches) isKeyOf(graph *program.Graph) bool {
+	options, optionsError := compilerOptionsFacts(graph, caches.location.Root, caches.location.ConfigurationFileName)
+	return optionsError == nil && caches.options != nil && slices.Equal(options, caches.options)
 }
 
 // readParts is what the rules that keep parts kept of this program last time, read from the table when a rule first

@@ -42,6 +42,8 @@ var invocationStateLeftOut = map[string]string{
 	"yield":                     "a once over the environment, which restore arms afresh with it (armOnces)",
 	"swiftVersionOutput":        "a once over the environment, which restore arms afresh with it (armOnces)",
 	"environmentLock":           "the lock capture and restore hold over environment, which holds nothing to restore",
+	"afterBuild":                "set by a test on an invocation of its own (inProcessRun.afterBuild), never on testInvocation",
+	"afterSettings":             "set as afterBuild is, by a test on an invocation of its own (inProcessRun.afterSettings)",
 	"stdinCheckers": "set by a batch on the invocations of its records alone, which no test's in-process run is, and " +
 		"each of those is made afresh",
 	"listener": "watched only for a request that hands StopUnheard, which main's alone does, and settled only by a " +

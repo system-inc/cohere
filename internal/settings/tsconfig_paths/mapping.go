@@ -7,11 +7,14 @@
 package tsconfig_paths
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -25,6 +28,20 @@ type Mapping struct {
 	// Files are the tsconfig and every file its `extends` chain read, absolute, the tsconfig first. Anything keyed on
 	// what the mapping says keys on these, since an edit to any of them can move a pattern.
 	Files []string
+
+	// Digests is of the text the parse read of each of Files, by path, for a cache's key: read again later, a file
+	// somebody saved meanwhile would be another mapping's. A file the parse read twice with another text each time has
+	// none.
+	Digests map[string][sha256.Size]byte
+
+	// Absent are those of Files the parse found nothing at, such as a tsconfig a framework has yet to write. The
+	// mapping is what it is because they weren't there, so a cache's key says that of them.
+	Absent map[string]bool
+
+	// Missing are the paths the parse looked for and found nothing at, sorted: `./generated/tsconfig` and the same with
+	// `.json` for an `extends` neither is there for, which names none of Files, and each folder a package was looked
+	// for in. A file written at one of them may change the mapping, and nothing else read here would say so.
+	Missing []string
 
 	// entries are the `paths` patterns in the order the declaring file wrote them, each with its targets as written.
 	entries []entry
@@ -88,6 +105,23 @@ func (mapping *Mapping) Resolve(specifier string) (Resolution, bool) {
 	return Resolution{Pattern: matched.pattern, Target: target, Path: filepath.Clean(path)}, true
 }
 
+// stillReads reports whether every file the mapping was read from still holds the text the parse read, through the
+// parse's own reader, which takes a byte order mark off, and nothing is at a path where the parse found nothing.
+func (mapping *Mapping) stillReads() bool {
+	for _, path := range mapping.Missing {
+		if osvfs.FS().Stat(tspath.RootedPath(tspath.NormalizePath(path))) != nil {
+			return false
+		}
+	}
+	for path, digest := range mapping.Digests {
+		text, isRead := osvfs.FS().ReadFile(tspath.RootedFilePath(tspath.NormalizePath(path)))
+		if !isRead || sha256.Sum256([]byte(text)) != digest {
+			return false
+		}
+	}
+	return true
+}
+
 // Read is the mapping of the tsconfig at path, an absolute path, or nil when there is no file there. A relative path is
 // refused rather than read against the process's directory, which every run in the process shares.
 //
@@ -105,7 +139,7 @@ func Read(path string) (*Mapping, error) {
 	remembered, present := memo.byPath[absolute]
 	memo.mutex.Unlock()
 	if present && remembered.stillReads() {
-		return remembered.mapping, nil
+		return remembered, nil
 	}
 
 	information, statError := os.Stat(absolute)
@@ -119,11 +153,12 @@ func Read(path string) (*Mapping, error) {
 	fileName := tspath.RootedFilePath(tspath.NormalizePath(absolute))
 	// Ignored: the diagnostics, for the reason given above. A tsconfig that can't be read at all parses to nil and
 	// reads as one with no `paths`.
+	read := newUnlistedFileSystem(osvfs.FS())
 	parsed, _ := tsoptions.GetParsedCommandLineOfConfigFile(
 		fileName,
 		&core.CompilerOptions{},
 		nil,
-		tsoptions.NewDefaultParseConfigHost(unlistedFileSystem{FS: osvfs.FS()}),
+		tsoptions.NewDefaultParseConfigHost(read),
 		nil,
 	)
 	mapping := &Mapping{Files: []string{absolute}}
@@ -140,17 +175,14 @@ func Read(path string) (*Mapping, error) {
 		}
 	}
 
-	contents := make(map[string][]byte, len(mapping.Files))
-	for _, file := range mapping.Files {
-		read, readError := os.ReadFile(file)
-		if readError != nil {
-			// A file of the chain gone between the parse and here: the next ask parses again rather than trusting this.
-			return mapping, nil
-		}
-		contents[file] = read
+	mapping.Digests, mapping.Absent = read.answersFor(mapping.Files)
+	mapping.Missing = slices.Sorted(maps.Keys(read.missing))
+	// A file with no digest changed under the parse or wasn't there: the next ask parses again rather than trusting
+	// this.
+	if len(mapping.Digests) == len(mapping.Files) {
+		memo.mutex.Lock()
+		memo.byPath[absolute] = mapping
+		memo.mutex.Unlock()
 	}
-	memo.mutex.Lock()
-	memo.byPath[absolute] = memoEntry{mapping: mapping, contents: contents}
-	memo.mutex.Unlock()
 	return mapping, nil
 }

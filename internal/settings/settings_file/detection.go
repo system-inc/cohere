@@ -2,10 +2,12 @@ package settings_file
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -86,9 +88,18 @@ type Detection struct {
 	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
 	PackageJsonFile string
 
-	// treeInputs are the markers and directories the Marker rows looked for, and the enclosing tsconfig chain an
-	// AliasRoot row read (TreeInputs).
+	// digests is of the text read of each of inputs, by path.
+	digests map[string][sha256.Size]byte
+
+	// absent are those of inputs that weren't there to read.
+	absent map[string]bool
+
+	// treeInputs are the paths the tsconfig's parse looked for and didn't find, the markers and directories the Marker
+	// rows looked for, and the enclosing tsconfig chain an AliasRoot row read (TreeInputs).
 	treeInputs []string
+
+	// lookedAt is whether each of treeInputs was there, for those a row looked at (WasThere).
+	lookedAt map[string]bool
 
 	// WrittenFiles are the files the project's settings file names in `extends`, as written, when it names only files:
 	// they follow the recognized sets. Empty when it leaves `extends` out, or there is no settings file.
@@ -118,18 +129,52 @@ func (detection *Detection) inputs() []string {
 	return inputs
 }
 
-// TreeInputs are the markers and directories the Marker rows looked for, and the enclosing project's tsconfig and every
-// file it extends that an AliasRoot row read, absolute, present or absent, in the table's order, up to the row that
-// matched, and nil for no detection. Whether each is there, what a marker exports and where the enclosing tsconfig maps
-// the alias decide those rows, so a cache whose key holds no outcome keys on these: a run under --tsconfig builds its
-// program from another file, so nothing else declares the enclosing tsconfig for the nested repository. They are not
-// among inputs: every reader of those reads them as settings files are read, and a marker is TypeScript, a directory
-// has no bytes, and any of them may be absent.
+// TreeInputs are the paths the tsconfig's parse looked for and didn't find (tsconfig_paths.Mapping.Missing), then the
+// markers and directories the Marker rows looked for, and the enclosing project's tsconfig, every file it extends and
+// every path its parse didn't find, that an AliasRoot row read, absolute, present or absent, in the table's order, up
+// to the row that matched, and nil for no detection. Whether each is there, what a marker exports and where the
+// enclosing tsconfig maps the alias decide those rows, so a cache whose key holds no outcome keys on these: a run under
+// --tsconfig builds its program from another file, so nothing else declares the enclosing tsconfig for the nested
+// repository. They are not among inputs: every reader of those reads them as settings files are read, and a marker is
+// TypeScript, a directory has no bytes, and any of them may be absent.
 func (detection *Detection) TreeInputs() []string {
 	if detection == nil {
 		return nil
 	}
 	return detection.treeInputs
+}
+
+// WasThere is whether path, one of TreeInputs, was there when a row looked at it, and whether any did: a row whose
+// marker isn't there never looks at its directories. A record of the run says this rather than what is on disk by then,
+// since the library was recognized by it.
+func (detection *Detection) WasThere(path string) (isThere bool, isLookedAt bool) {
+	isThere, isLookedAt = detection.lookedAt[path]
+	return isThere, isLookedAt
+}
+
+// lookAt is statOrAbsent for one of the project's TreeInputs, its answer kept for WasThere.
+func (detection *Detection) lookAt(path string, purpose string) (fs.FileInfo, error) {
+	information, statError := statOrAbsent(path, purpose)
+	if statError == nil {
+		detection.keepLook(path, information != nil)
+	}
+	return information, statError
+}
+
+// addMissing adds the paths mapping's parse looked for and didn't find to TreeInputs.
+func (detection *Detection) addMissing(mapping *tsconfig_paths.Mapping) {
+	for _, path := range mapping.Missing {
+		detection.treeInputs = append(detection.treeInputs, path)
+		detection.keepLook(path, false)
+	}
+}
+
+// keepLook keeps whether path was there, for WasThere.
+func (detection *Detection) keepLook(path string, isThere bool) {
+	if detection.lookedAt == nil {
+		detection.lookedAt = map[string]bool{}
+	}
+	detection.lookedAt[path] = isThere
 }
 
 // Outcome is what the detection concluded, for a cache's key: the library recognized, how the row reached it, the
@@ -237,6 +282,9 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 	// A project with no tsconfig has no `paths`, and a nil mapping resolves nothing, so only a Marker row can match it.
 	if mapping != nil {
 		detection.TsconfigFiles = mapping.Files
+		detection.digests = maps.Clone(mapping.Digests)
+		detection.absent = mapping.Absent
+		detection.addMissing(mapping)
 	}
 	for _, recognition := range Recognitions {
 		var found *Recognized
@@ -268,7 +316,7 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 			return detection, nil
 		}
 		packageJson := filepath.Join(detection.ProjectDirectory, packageJsonFileName)
-		dependencies, packageDependenciesError := packageDependencies(packageJson)
+		dependencies, digest, packageDependenciesError := packageDependencies(packageJson)
 		if packageDependenciesError != nil {
 			return nil, fmt.Errorf("reading %s to find the sets %s takes beside %s's: %w", packageJson,
 				detection.SettingsFile, recognition.Library, packageDependenciesError)
@@ -277,6 +325,10 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 			return detection, nil
 		}
 		detection.PackageJsonFile = packageJson
+		if detection.digests == nil {
+			detection.digests = map[string][sha256.Size]byte{}
+		}
+		detection.digests[packageJson] = digest
 		for _, beside := range recognition.Beside {
 			if dependencies[beside.Dependency] {
 				detection.Found.Beside = append(detection.Found.Beside, beside)
@@ -334,7 +386,7 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		directories = append(directories, filepath.Join(detection.ProjectDirectory, filepath.FromSlash(directory)))
 	}
 	detection.treeInputs = append(append(detection.treeInputs, marker), directories...)
-	information, statError := statOrAbsent(marker, ownRepositoryPurpose(recognition))
+	information, statError := detection.lookAt(marker, ownRepositoryPurpose(recognition))
 	if statError != nil || information == nil || !information.Mode().IsRegular() {
 		return nil, statError
 	}
@@ -343,7 +395,7 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		return nil, exportsNameError
 	}
 	for _, directory := range directories {
-		directoryInformation, directoryStatError := statOrAbsent(directory, ownRepositoryPurpose(recognition))
+		directoryInformation, directoryStatError := detection.lookAt(directory, ownRepositoryPurpose(recognition))
 		if directoryStatError != nil || directoryInformation == nil || !directoryInformation.IsDir() {
 			return nil, directoryStatError
 		}
@@ -388,8 +440,15 @@ func (detection *Detection) byAliasRoot(recognition Recognition) (*Recognized, e
 	}
 	// The tsconfig whether or not it is there, since writing one can map the alias, and every file it extends.
 	detection.treeInputs = append(detection.treeInputs, tsconfig)
-	if mapping != nil {
+	if mapping == nil {
+		detection.keepLook(tsconfig, false)
+	} else {
+		detection.addMissing(mapping)
 		for _, file := range mapping.Files {
+			// One with neither answer changed under the parse, or was read by another spelling, and is left unsaid.
+			if _, isRead := mapping.Digests[file]; isRead || mapping.Absent[file] {
+				detection.keepLook(file, isRead)
+			}
 			if !slices.Contains(detection.treeInputs, file) {
 				detection.treeInputs = append(detection.treeInputs, file)
 			}
@@ -424,13 +483,13 @@ func sameDirectory(first string, second string) bool {
 // packageDependencies is every package the package.json at path lists in `dependencies`, `devDependencies` or
 // `peerDependencies`, by name, or nil when there is no file there. A file that can't be read or parsed is an error,
 // never an empty list, so a broken package.json never reads as one that depends on nothing.
-func packageDependencies(path string) (map[string]bool, error) {
+func packageDependencies(path string) (map[string]bool, [sha256.Size]byte, error) {
 	contents, readError := os.ReadFile(path)
 	if errors.Is(readError, fs.ErrNotExist) {
-		return nil, nil
+		return nil, [sha256.Size]byte{}, nil
 	}
 	if readError != nil {
-		return nil, readError
+		return nil, [sha256.Size]byte{}, readError
 	}
 	var manifest struct {
 		Dependencies            map[string]json.RawMessage `json:"dependencies"`
@@ -438,7 +497,7 @@ func packageDependencies(path string) (map[string]bool, error) {
 		PeerDependencies        map[string]json.RawMessage `json:"peerDependencies"`
 	}
 	if decodeError := json.Unmarshal(contents, &manifest); decodeError != nil {
-		return nil, decodeError
+		return nil, [sha256.Size]byte{}, decodeError
 	}
 	dependencies := map[string]bool{}
 	for _, listed := range []map[string]json.RawMessage{
@@ -450,7 +509,7 @@ func packageDependencies(path string) (map[string]bool, error) {
 			dependencies[name] = true
 		}
 	}
-	return dependencies, nil
+	return dependencies, sha256.Sum256(contents), nil
 }
 
 // exportAnswers are the answers exportsName has given this process, by module and name, each kept with the bytes it

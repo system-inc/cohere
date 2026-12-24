@@ -259,8 +259,10 @@ func binaryIdentity(executable string, anchor PathAnchor) ([]string, error) {
 // readSince is when the run began reading its inputs, as the filesystem stamps time. An input changed at or
 // after it may have been read before the change, so the stat taken here would sign the new bytes against a
 // verdict computed from the old ones, and the next run would replay that verdict over a tree it does not
-// describe: a file saved in an editor while cohere runs is exactly this. Such a run is not recorded. The zero
-// time checks nothing.
+// describe: a file saved in an editor while cohere runs is exactly this. A directory the run listed is held to it
+// too, whether or not it holds a file the run read, since the listing decided which files exist: a package created
+// under one mid-run, or a file saved in one that held only directories, would be replayed over by a verdict that never
+// saw it. Such a run is not recorded. The zero time checks nothing.
 func RecordRunCache(
 	key string,
 	files []string,
@@ -283,10 +285,6 @@ func RecordRunCache(
 // file into. Recorded, it would refuse or miss nearly every run and nothing would say why (the same trap as
 // #r9jevk9's parent of the project's own directory). Nil roots record every holding directory, as RecordRunCache
 // does.
-//
-// Such a run's extraDirectories are listings it read, each deciding which files exist, so each is held to readSince
-// as a file is, whether or not it holds a file the run read: a package directory created under one mid-run moved its
-// listing after the run read it, and recorded with its new signature it would replay a verdict that never saw it.
 //
 // trackedIgnored keys each git index it names, by its path among files, on what the index decides for the run rather
 // than on its bytes (RunCacheInput.TrackedIgnored, #m1daxxk). Each digest must be one taken before this call, of the
@@ -377,24 +375,13 @@ func RecordRunCacheWithin(
 		}
 	}
 	if !readSince.IsZero() {
-		// Files, and the directories holding them, where a file added mid-run beside the ones read would be
-		// missed. A directory only probed on the way to a node_modules or a package.json is left out: such
-		// ancestors sit above the project, other processes move them all the time (a temporary directory
-		// never stops), and checking them would keep most runs from ever being recorded.
-		holdsARead := map[string]bool{}
+		// Files, the directories holding them, and every directory the run listed, one that holds only directories
+		// among them: a file added to any of them mid-run is one the run never saw (#xnf5p6v). A directory only
+		// probed on the way to a node_modules or a package.json is left out: such ancestors sit above the project,
+		// other processes move them all the time (a temporary directory never stops), and checking them would keep
+		// most runs from ever being recorded.
 		for _, input := range cache.Inputs {
-			if !input.Directory {
-				holdsARead[filepath.Dir(input.Path)] = true
-			}
-		}
-		listingsRead := map[string]bool{}
-		if roots != nil {
-			for _, directory := range extraDirectories {
-				listingsRead[directory] = true
-			}
-		}
-		for _, input := range cache.Inputs {
-			if input.ExistenceOnly || input.Directory && !holdsARead[input.Path] && !listingsRead[input.Path] {
+			if input.ExistenceOnly {
 				continue
 			}
 			// At or after, not only after: a filesystem that stamps from a coarse clock (Linux) gives a change made

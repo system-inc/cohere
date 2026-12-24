@@ -1,6 +1,7 @@
 package settings_file
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -22,6 +23,34 @@ func SourcesOfLayers(layers []Layer) []string {
 		sources = append(sources, layers[len(layers)-1].Detection.inputs()...)
 	}
 	return sources
+}
+
+// SourceDigest is one source of a chain and the digest of what the chain's reader read of it.
+type SourceDigest struct {
+	Path string
+	// Digest is of a settings file's settings as Read gives them, and of any other file's text. It is zero for a file
+	// whose bytes the reader can't answer for, which no key may be taken from.
+	Digest [sha256.Size]byte
+	// IsAbsent is whether the source wasn't there: the settings file of a project that stands on a library of ours and
+	// keeps none, or a tsconfig another extends, as Nuxt's is until it has run.
+	IsAbsent bool
+}
+
+// SourceDigestsOfLayers is SourcesOfLayers with each source's digest.
+func SourceDigestsOfLayers(layers []Layer) []SourceDigest {
+	digests := make([]SourceDigest, 0, len(layers))
+	for index := len(layers) - 1; index >= 0; index-- {
+		layer := layers[index]
+		digests = append(digests, SourceDigest{Path: layer.Path, Digest: layer.Digest, IsAbsent: layer.IsAbsent})
+	}
+	if len(layers) > 0 {
+		detection := layers[len(layers)-1].Detection
+		for _, input := range detection.inputs() {
+			digests = append(digests, SourceDigest{Path: input, Digest: detection.digests[input],
+				IsAbsent: detection.absent[input]})
+		}
+	}
+	return digests
 }
 
 // IgnorePatternsFrom is each entry's glob, in order: the list every reader that matches paths reads.
@@ -66,6 +95,11 @@ func IgnoreEntriesOfLayers(layers []Layer) ([]IgnoreEntry, error) {
 type Layer struct {
 	// Path is the file, absolute, or the set's name (`cohere:typescript`).
 	Path string
+
+	// Digest is of the settings the layer was decoded from, and IsAbsent whether there was no file to read. See
+	// SourceDigest.
+	Digest   [sha256.Size]byte
+	IsAbsent bool
 
 	// Raw is what the file says, decoded.
 	Raw RawConfiguration

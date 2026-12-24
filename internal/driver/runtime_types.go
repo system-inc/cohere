@@ -220,6 +220,7 @@ func checkRuntimes(
 			return runtimePrograms{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),
 				buildError)
 		}
+		invocation.programBuilt(runtime.runtime.Configuration)
 		buildDuration := time.Since(buildStart)
 		// A file the runtime's tsconfig leaves unchecked stays the project's own program's, which reports it under its
 		// own tsconfig: held, nobody would, and the summary would still count it checked.
