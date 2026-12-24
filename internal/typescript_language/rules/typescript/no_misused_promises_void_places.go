@@ -233,8 +233,8 @@ func (places voidPlaces) voidFunctionArguments(node *ast.Expression) argumentPos
 //
 // Upstream asks for the contextual type first and the expression's type last. The three questions are a conjunction
 // with no side effects, so the cheap one goes first: the attribute's contextual type resolves the element's props for
-// every attribute, and was 1.2s of no-misused-promises' 2.5s of CPU on ahra, while the expression's own type was 0.2s
-// and is a function returning a thenable for almost no attribute (#hekjpw3).
+// every attribute, and was 1.2s of no-misused-promises' 2.5s of CPU on a large project, while the expression's own type
+// was 0.2s and is a function returning a thenable for almost no attribute (#hekjpw3).
 func (places voidPlaces) ofAttribute(attribute *ast.JsxAttribute) *checker.Type {
 	if attribute.Initializer == nil || attribute.Initializer.Kind != ast.KindJsxExpression {
 		return nil
