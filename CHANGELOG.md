@@ -14,6 +14,13 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+`@typescript-eslint/no-misused-spread` no longer reports a copy that loses nothing its author missed, and says what to
+do about the ones that do (#pfkn5cr). `{ ...element.dataset }`, `{ ...localStorage }`, a test's
+`{ ...window.location, assign: stub }`, a `Partial<CSSStyleDeclaration>`, and an error whose `name` and `message` the
+new object writes are quiet now. A copy of a `Request` is told to use `new Request(request, { ... })`, a `Headers` to go
+through `new Headers(...)`, and other platform objects and errors which members to read by name, where each was told
+only that it would lose its class prototype or become a list of indices. Nothing is reported that wasn't before.
+
 `adamic/invariant-mutable`, `adamic/nominal-class` and the rules that share their walk report a hole they passed by when
 the same two types were met twice in one value (#ks3mzze). What a function has just built is nobody else's yet, so its
 own fields are left alone, and then the same type in a value somebody does hold was taken for done. The held one is now
