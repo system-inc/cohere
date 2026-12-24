@@ -1,0 +1,41 @@
+What a series of commits adds to a project (Series), beside its files and never in the project a measurement runs over.
+
+READER is right to be reported, and its fix right to make, only while the hub's `pinned` can't be undefined. It reaches
+the hub through HubEntry.ts and never names it. READER-OUTSIDE is the same, but its way to HubEntry.ts is Passage.ts,
+which the tsconfig's `include` leaves out. LOOSE has a fix of its own waiting, and quotes the formatter changes.
+-- Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    rules: {
+        '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'error',
+        'prefer-const': 'error',
+    },
+} satisfies CohereConfigurationInterface;
+-- READER --
+import type { HubEntryInterface } from '@project/source/foundation/HubEntry';
+
+export function readEntryNUMBER(entry: HubEntryInterface): string {
+    if(entry.view.hub.pinned === true) {
+        return 'pinned NUMBER';
+    }
+    return 'loose NUMBER';
+}
+-- READER-OUTSIDE --
+import type { PassageEntryType } from '@project/shared/Passage';
+
+export function readEntryNUMBER(entry: PassageEntryType): string {
+    if(entry.view.hub.pinned === true) {
+        return 'pinned NUMBER';
+    }
+    return 'loose NUMBER';
+}
+-- shared/Passage.ts --
+import type { HubEntryInterface } from '@project/source/foundation/HubEntry';
+
+export type PassageEntryType = HubEntryInterface;
+-- LOOSE --
+export function looseNUMBER(count: number): string {
+    let held = count + NUMBER;
+    return "held " + String(held);
+}

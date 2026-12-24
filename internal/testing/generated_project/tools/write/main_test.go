@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,6 +50,34 @@ func TestTheProjectAndItsEditsAreWritten(test *testing.T) {
 	}
 }
 
+// With --commits the folder is a repository of the project's commit and as many after it.
+func TestASeriesIsWrittenAsARepository(test *testing.T) {
+	test.Parallel()
+	folder := filepath.Join(test.TempDir(), "written")
+	var errorOutput bytes.Buffer
+	arguments := []string{"--folder", folder, "--size", "60", "--commits", "3"}
+	if code := run(arguments, io.Discard, &errorOutput); code != 0 {
+		test.Fatalf("exit %d: %s", code, errorOutput.String())
+	}
+	counted := exec.Command("git", "-C", folder, "rev-list", "--count", "HEAD")
+	output, countError := counted.CombinedOutput()
+	if countError != nil || strings.TrimSpace(string(output)) != "4" {
+		test.Errorf("the repository holds %q commits (%v), want 4", output, countError)
+	}
+}
+
+// A series takes no extras, so asking for one with it is refused before anything is written.
+func TestASeriesRefusesAnExtra(test *testing.T) {
+	test.Parallel()
+	folder := filepath.Join(test.TempDir(), "written")
+	if code := run([]string{"--folder", folder, "--commits", "2", "--walked"}, io.Discard, io.Discard); code != 1 {
+		test.Errorf("write exited %d, want 1", code)
+	}
+	if _, statError := os.Stat(folder); !os.IsNotExist(statError) {
+		test.Errorf("a series was written: %v", statError)
+	}
+}
+
 // A folder that already holds something is refused, and so is a command with none, and neither writes a project.
 func TestAFolderInUseIsRefused(test *testing.T) {
 	test.Parallel()
@@ -56,7 +85,7 @@ func TestAFolderInUseIsRefused(test *testing.T) {
 	if writeError := os.WriteFile(filepath.Join(folder, "kept.txt"), []byte("kept"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	for _, arguments := range [][]string{{"--folder", folder}, {}} {
+	for _, arguments := range [][]string{{"--folder", folder}, {"--folder", folder, "--commits", "2"}, {}} {
 		if code := run(arguments, io.Discard, io.Discard); code != 1 {
 			test.Errorf("write %v exited %d, want 1", arguments, code)
 		}

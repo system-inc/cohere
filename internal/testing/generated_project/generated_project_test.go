@@ -200,7 +200,9 @@ func TestAFindingAnEditMovesIsTwoImportsAway(test *testing.T) {
 }
 
 // FindingsRule finds what the project and each edit say it does, on a run with nothing kept and on one that has what a
-// run before the edit kept.
+// run before the edit kept. A file counts as replayed there when its own text is what that run saw. The rules that read
+// types may still run again on it, as FindingsRule does where an edit elsewhere moves a type it reads, so the count
+// says how much was kept and never that nothing ran.
 func TestEveryStateFindsWhatItSays(test *testing.T) {
 	test.Parallel()
 	project := generated(test, SmallestSize, 1)
@@ -224,7 +226,8 @@ func TestEveryStateFindsWhatItSays(test *testing.T) {
 				test.Errorf("a run after the edit finds %q, want %q", warm.found, want)
 			}
 			if warm.replayed != SmallestSize-1 {
-				test.Errorf("%d files were replayed, want every one but the edited", warm.replayed)
+				test.Errorf("%d files' own text matched the run before, want every one's but the edited, whichever of "+
+					"their rules that read types ran again", warm.replayed)
 			}
 		})
 	}

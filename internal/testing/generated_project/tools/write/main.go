@@ -2,6 +2,10 @@
 // run cohere over.
 //
 //	write --folder <new folder> --size <files> --seed <number> [--recursive] [--walked] [--patterns]
+//	write --folder <new folder> --size <files> --seed <number> --commits <number>
+//
+// With --commits the folder is a git repository instead, holding the project with files whose fixes wait and that many
+// commits after it (generated_project.Series), for cohere-cache-proof to walk. Without it:
 //
 // It writes the project below `project`, each edit's files alone below `edits/<name>`, so an edit is made by copying
 // them over the project, and edits.txt: a line for each edit, its name, how many findings of
@@ -33,11 +37,16 @@ func run(arguments []string, output io.Writer, errorOutput io.Writer) int {
 	recursive := flags.Bool("recursive", false, "add literals of types that hold themselves, handed to wider ones")
 	walked := flags.Bool("walked", false, "have every file hold what makes the rules' flow walk go far")
 	patterns := flags.Bool("patterns", false, "have every file declare a component that takes values apart by patterns")
+	commits := flags.Int("commits", 0, "make a git repository, with this many commits after the project's own")
 	if parseError := flags.Parse(arguments); parseError != nil {
 		return 2
 	}
 	extras := generated_project.Extras{Recursive: *recursive, Walked: *walked, Patterns: *patterns}
-	if writeError := writeProject(*folder, *size, *seed, extras); writeError != nil {
+	write := func() error { return writeProject(*folder, *size, *seed, extras) }
+	if *commits > 0 {
+		write = func() error { return writeSeries(*folder, *size, *seed, extras, *commits) }
+	}
+	if writeError := write(); writeError != nil {
 		// Ignored: the exit code says the same, and a stderr that can't be written has nowhere else to go.
 		_, _ = fmt.Fprintf(errorOutput, "write: %v\n", writeError)
 		return 1
@@ -47,13 +56,37 @@ func run(arguments []string, output io.Writer, errorOutput io.Writer) int {
 	return 0
 }
 
-// writeProject writes the project and its edits below folder, which holds nothing yet.
-func writeProject(folder string, size int, seed uint64, extras generated_project.Extras) error {
+// refuseInUse refuses a folder that isn't named or already holds something.
+func refuseInUse(folder string) error {
 	if folder == "" {
 		return fmt.Errorf("--folder is needed")
 	}
 	if entries, readError := os.ReadDir(folder); readError == nil && len(entries) != 0 {
 		return fmt.Errorf("%s already holds files", folder)
+	}
+	return nil
+}
+
+// writeSeries makes folder, which holds nothing yet, a repository of the project and commits after it. A series adds
+// files of its own and takes no extras, so any is refused rather than left out unsaid.
+func writeSeries(folder string, size int, seed uint64, extras generated_project.Extras, commits int) error {
+	if extras != (generated_project.Extras{}) {
+		return fmt.Errorf("--commits makes a project without --recursive, --walked or --patterns")
+	}
+	if useError := refuseInUse(folder); useError != nil {
+		return useError
+	}
+	made, seriesError := generated_project.Series(size, seed, commits)
+	if seriesError != nil {
+		return seriesError
+	}
+	return generated_project.WriteRepository(folder, made)
+}
+
+// writeProject writes the project and its edits below folder, which holds nothing yet.
+func writeProject(folder string, size int, seed uint64, extras generated_project.Extras) error {
+	if useError := refuseInUse(folder); useError != nil {
+		return useError
 	}
 	project, generateError := generated_project.Generate(size, seed, extras)
 	if generateError != nil {
