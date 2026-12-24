@@ -20,8 +20,10 @@ type programCaches struct {
 	table *program.CacheTable
 
 	// findings is the findings cache this program consults and records, the run cache's second layer. Nil when
-	// the graph never reached a walk, and for a run the run cache does not record.
+	// the graph never reached a walk, and for a run the run cache does not record, unless it only fixes.
 	findings *program.FindingsReuse
+	// findingsReadOnly is a run that only fixes, which replays findings and records none (attachSavedFindings).
+	findingsReadOnly bool
 	// findingsKeyParts is the findings key's parts, recorded with the section. See runCacheSession.keyParts.
 	findingsKeyParts program.RunCacheKeyParts
 	// findingsMissed is why this program's files' findings were not replayed, when the findings section as a whole
@@ -62,7 +64,7 @@ func (caches *programCaches) readParts(invocation *cohereInvocation) *program.Ke
 // records only when it computed any.
 func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSection) {
 	var findings *program.LintCache
-	if caches.findings != nil {
+	if caches.recordsFindings() {
 		findings = caches.findings.Recorded()
 		findings.KeyParts = caches.findingsKeyParts
 	}
@@ -73,11 +75,17 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 	return findings, types
 }
 
-// hasUnsaved is whether write would write anything: types that moved, a shape computed, or findings, which a runtime's
-// slot holds on a recorded run and which move with every walk, as the session's always written findings do. A run with
-// nothing to save has no lock to wait for.
+// recordsFindings is whether this program's findings, and the parts rules kept beside them, are written for the next
+// run.
+func (caches *programCaches) recordsFindings() bool {
+	return caches.findings != nil && !caches.findingsReadOnly
+}
+
+// hasUnsaved is whether write would write anything: types that moved, a shape computed, or findings to record, which a
+// runtime's slot holds on a recorded run and which move with every walk, as the session's always written findings do. A
+// run with nothing to save has no lock to wait for, and neither has one that only read its findings.
 func (caches *programCaches) hasUnsaved() bool {
-	return caches.types != nil && !caches.types.Unchanged() || caches.computedShapes > 0 || caches.findings != nil
+	return caches.types != nil && !caches.types.Unchanged() || caches.computedShapes > 0 || caches.recordsFindings()
 }
 
 // write puts the types section, and the shapes when any was computed, into their files. For a run the run cache does
@@ -89,8 +97,10 @@ func (caches *programCaches) write(invocation *cohereInvocation) {
 	var sections program.CacheTableSections
 	table.Findings, table.Types = caches.recorded()
 	sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
-	table.Parts = caches.findings.RecordedParts()
-	sections.Parts = table.Parts != nil
+	if caches.recordsFindings() {
+		table.Parts = caches.findings.RecordedParts()
+		sections.Parts = table.Parts != nil
+	}
 	if caches.computedShapes > 0 {
 		table.Shapes = caches.shapes
 		sections.Shapes = true

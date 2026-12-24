@@ -129,7 +129,7 @@ type cohereInvocation struct {
 	// it validates against these rather than statting each file again. See program.StatSnapshot.
 	runCacheCheckStats *program.StatSnapshot
 	// pendingTypes is the base program's slot for a run the run cache does not record, holding its types section
-	// and shapes, nil for every other run.
+	// and shapes, and for a run that only fixes the findings it reads (attachSavedFindings). Nil for every other run.
 	pendingTypes *programCaches
 	// runtimeCaches are each runtime's slot this run, its own types section and shapes (attachRuntimeTypesCache),
 	// written by finishRunCache whether or not the run cache records the run. None under `--no-cache`.
@@ -363,7 +363,7 @@ func (invocation *cohereInvocation) childEnvironment() []string {
 }
 
 // baseCaches is the base program's slot in this run: the run cache's when the run is recorded, the run's own when
-// only its types section is, nil when the cache is off or the run never reached a walk.
+// it is not, nil when the cache is off or the run never reached a walk.
 func (invocation *cohereInvocation) baseCaches() *programCaches {
 	if invocation.runCache != nil {
 		return invocation.runCache.caches

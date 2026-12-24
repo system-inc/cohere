@@ -1070,6 +1070,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		noteKnownBuilds(invocation, lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(invocation, graph, location)
+		attachSavedFindings(invocation, graph, location)
 	}
 	// A run the run cache does not record still replays and records the types section. See programCaches.
 	if runTypes {
@@ -1397,6 +1398,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		for _, refusal := range fixSummary.Refusals() {
 			printProvenance(invocation, accountOutput(invocation, invocation.streams.output), "%s\n", "  "+refusal)
 		}
+		sayFindingsReplayedByFixing(invocation, outcome.walk)
 		// The files the fix phase rewrote, above the findings, and those it would have and did not.
 		recordFixedFiles(invocation, fixSummary, location.Root, mutate)
 		findings += reportLeftAsSaved(invocation, invocation.streams.output, fixSummary.LeftAsSaved)

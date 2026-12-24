@@ -1385,7 +1385,8 @@ func endsEscape(text []byte) bool {
 // the run as a whole cannot be replayed, files whose bytes are unchanged replay their cacheable rules'
 // findings and coverage, and only their uncacheable rules are walked. See program.FindingsReuse.
 //
-// Only a run being recorded gets one, so it is exactly as narrow as the run cache.
+// Only a run being recorded gets one to record into, so what a later run replays is exactly as narrow as the run cache.
+// A run that only fixes is given what such runs recorded, to read (attachSavedFindings).
 //
 // Mutates: graph the caller's graph is what lints and checks, so the caches it reads are attached to it here
 func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, location projectLocation) {
@@ -1393,53 +1394,17 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if session == nil || graph == nil {
 		return
 	}
-	// Before the key, and before anything walks: a file's entry is looked up and recorded under its own settings.
-	if keepSettingsFingerprintsError := keepSettingsFingerprints(
-		graph,
-		location,
-	); keepSettingsFingerprintsError != nil {
-		// Without a file's settings nothing of it can be proven unchanged, so nothing is replayed or recorded, and
-		// the run says so: a findings cache that is never kept otherwise looks like one that is merely cold.
-		cacheNote(invocation, session.directory, fmt.Sprintf("no findings cache this run, so every file is walked: "+
-			"its settings could not be read: %v", firstLine(keepSettingsFingerprintsError.Error())))
+	caches := &programCaches{directory: session.directory, anchor: session.anchor, table: session.table}
+	if !reuseFindings(invocation, graph, location, caches) {
 		return
 	}
-	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
-	if findingsCacheKeyError != nil {
-		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded, said as above.
-		cacheNote(invocation, session.directory, fmt.Sprintf("no findings cache this run, so every file is walked: "+
-			"its key could not be read: %v", firstLine(findingsCacheKeyError.Error())))
-		return
-	}
-	key := sha256.Sum256([]byte(parts.Key()))
-	session.caches = &programCaches{
-		directory:        session.directory,
-		anchor:           session.anchor,
-		table:            session.table,
-		findingsKeyParts: parts,
-	}
-	switch previous := session.caches.table.Findings; {
-	case previous == nil:
-		session.caches.findingsMissed = "no findings are on record"
-	case previous.Key != key:
-		session.caches.findingsMissed = "the findings on record were taken under another key: " +
-			parts.Changed(previous.KeyParts)
-	}
-	session.caches.findings = program.NewFindingsReuse(key, session.caches.table.Findings, session.anchor)
+	session.caches = caches
 	session.caches.findings.DeclareDesignSystem(session.recorder)
-	caches := session.caches
-	caches.findings.KeepParts(func() *program.KeptPartsSection { return caches.readParts(invocation) })
 
 	// The types section is keyed on shapes, and so are some rules. They start from the table's, so only what changed
 	// since is computed.
 	graph.Shapes, _ = graph.FileShapes(session.caches.table.Shapes)
 	session.caches.shapes = graph.Shapes
-	graph.FindingsReuse = session.caches.findings
-	// An entry recorded by a run that did not measure readiness was never measured, so a run that does must
-	// miss on it rather than replay it as clean (#drbrp8c).
-	if graph.Readiness != nil {
-		session.caches.findings.MeasureReadiness()
-	}
 	if typesKey, typesCacheKeyError := typesCacheKey(
 		invocation,
 		graph,
@@ -1448,6 +1413,56 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	); typesCacheKeyError == nil {
 		session.caches.types = program.NewTypeDiagnosticsReuse(session.caches.table.Types, typesKey)
 	}
+}
+
+// reuseFindings has graph's walk replay the findings in caches' table that this run can prove still hold, and says
+// whether it does: not when a key can't be had, which is noted.
+//
+// Mutates: graph its walk consults caches' findings
+//
+// Mutates: caches its findings are the table's under this run's key
+func reuseFindings(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	location projectLocation,
+	caches *programCaches,
+) bool {
+	// Before the key, and before anything walks: a file's entry is looked up and recorded under its own settings.
+	if keepSettingsFingerprintsError := keepSettingsFingerprints(
+		graph,
+		location,
+	); keepSettingsFingerprintsError != nil {
+		// Without a file's settings nothing of it can be proven unchanged, so nothing is replayed or recorded, and
+		// the run says so: a findings cache that is never kept otherwise looks like one that is merely cold.
+		cacheNote(invocation, caches.directory, fmt.Sprintf("no findings cache this run, so every file is walked: "+
+			"its settings could not be read: %v", firstLine(keepSettingsFingerprintsError.Error())))
+		return false
+	}
+	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
+	if findingsCacheKeyError != nil {
+		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded, said as above.
+		cacheNote(invocation, caches.directory, fmt.Sprintf("no findings cache this run, so every file is walked: "+
+			"its key could not be read: %v", firstLine(findingsCacheKeyError.Error())))
+		return false
+	}
+	key := sha256.Sum256([]byte(parts.Key()))
+	caches.findingsKeyParts = parts
+	switch previous := caches.table.Findings; {
+	case previous == nil:
+		caches.findingsMissed = "no findings are on record"
+	case previous.Key != key:
+		caches.findingsMissed = "the findings on record were taken under another key: " +
+			parts.Changed(previous.KeyParts)
+	}
+	caches.findings = program.NewFindingsReuse(key, caches.table.Findings, caches.anchor)
+	caches.findings.KeepParts(func() *program.KeptPartsSection { return caches.readParts(invocation) })
+	graph.FindingsReuse = caches.findings
+	// An entry recorded by a run that did not measure readiness was never measured, so a run that does must
+	// miss on it rather than replay it as clean (#drbrp8c).
+	if graph.Readiness != nil {
+		caches.findings.MeasureReadiness()
+	}
+	return true
 }
 
 // carryCaches gives the graph rebuilt after a fix rewrite what the graph it replaces was given: the findings
@@ -1478,13 +1493,13 @@ func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *progra
 }
 
 // attachTypesCache gives a run the run cache does not record the types section, and the shapes it is keyed
-// on. A recorded run already has both from attachFindingsCache.
+// on. A recorded run already has both from attachFindingsCache, and a run that only fixes from attachSavedFindings.
 //
 // Mutates: graph the caller's graph is what checks, so the shapes the types section is keyed on are set on it
 //
 // Mutates: invocation the types section this run records is the run's, kept for finishRunCache
 func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, location projectLocation) {
-	if invocation.cacheOff || invocation.runCache != nil || graph == nil {
+	if invocation.cacheOff || invocation.runCache != nil || invocation.pendingTypes != nil || graph == nil {
 		return
 	}
 	typesKey, typesCacheKeyError := typesCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
@@ -1498,6 +1513,7 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		invocation.cacheDirectory(location.Root),
 		program.NewPathAnchor(location.Root),
 		typesKey,
+		readsSavedFindings(invocation),
 	)
 	invocation.pendingTypes = caches
 }
@@ -1536,7 +1552,16 @@ func attachRuntimeTypesCache(
 				"made: %v", runtime.spoken(), firstLine(createDirectoryError.Error())))
 		return nil
 	}
-	caches := readTypesSlot(invocation, graph, directory, program.NewPathAnchor(location.Root), typesKey)
+	// A runtime's slot reads its findings too on a run the run cache records, the one kind that keeps them
+	// (attachRuntimeFindingsCache).
+	caches := readTypesSlot(
+		invocation,
+		graph,
+		directory,
+		program.NewPathAnchor(location.Root),
+		typesKey,
+		invocation.runCache != nil,
+	)
 	invocation.runtimeCaches = append(invocation.runtimeCaches, caches)
 	return caches
 }
@@ -1544,7 +1569,7 @@ func attachRuntimeTypesCache(
 // readTypesSlot is the slot of graph whose table lives in directory, its types section under key: the types section
 // and the shapes it held, with graph's shapes computed from them, only what changed since. A table missing or
 // unreadable reads as empty, so both start cold and are written whole; beginRunCache is where a discarded table is
-// said.
+// said. findings is whether the slot's findings are read with them.
 //
 // Mutates: graph its shapes are the slot's, which the types section is keyed on
 func readTypesSlot(
@@ -1553,14 +1578,14 @@ func readTypesSlot(
 	directory string,
 	anchor program.PathAnchor,
 	key [sha256.Size]byte,
+	findings bool,
 ) *programCaches {
 	release := invocation.readTable(directory)
-	// Ignored: a table missing or unreadable reads as empty, as the comment above says. A runtime's slot reads its
-	// findings too on a run the run cache records, the one kind that keeps them (attachRuntimeFindingsCache).
+	// Ignored: a table missing or unreadable reads as empty, as the comment above says.
 	table, _ := program.ReadCacheTable(
 		directory,
 		cacheTableIdentity(invocation),
-		program.CacheTableSections{Shapes: true, Types: true, Findings: invocation.runCache != nil},
+		program.CacheTableSections{Shapes: true, Types: true, Findings: findings},
 		anchor,
 	)
 	release()
