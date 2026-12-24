@@ -508,7 +508,7 @@ var raceGated = []raceEntry{
 						{test: "TestADeclinedRestoreLeavesItsImportsScopesAsChecked", width: 2},
 						{test: "TestAModuleFileTheRunsGoCanRewriteIsReadAgainAtEveryAsk", width: 12},
 					}},
-				{site: "kept_listing.go:steadyFingerprint#1", digest: "0a185c82",
+				{site: "kept_listing.go:readDirectories#1", digest: "0a185c82",
 					claims: []raceClaim{
 						{test: "TestAModuleFileTheRunsGoCanRewriteIsReadAgainAtEveryAsk", width: 3},
 						{test: "TestASteadyFingerprintIsKeyedByEachListAlone", width: 2},
