@@ -153,7 +153,7 @@ func (report Report) Trustworthy() (bool, []string) {
 //
 // The divergence is in *membership*: hundreds of classes exist in exactly one system, because a
 // `--color-brand-*` token in one repository's `@theme` is what makes `accent-brand` a class at all.
-// A table generated against ahra has no row answering `accent-brand`, so it declines a class
+// A table generated against another repository has no row answering `accent-brand`, so it declines a class
 // Tailwind compiles. That is a silent-side defect rather than a wrong reading, and it is the
 // sharper statement of why a per-repository table is required.
 //

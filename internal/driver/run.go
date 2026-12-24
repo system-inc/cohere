@@ -776,7 +776,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// The formatter, built here rather than in the fix phase, so a bare run can start the format walk now,
-	// beside the graph build, instead of after it: the walk reads only the disk, and on ahra it was about
+	// beside the graph build, instead of after it: the walk reads only the disk, and on a large project it was about
 	// 100ms between the graph and the fix phase on a cold run (#679s763). A formatter that cannot load is
 	// reported where it always was. See startFormatWalkAhead.
 	var formatter fileFormatter
@@ -788,7 +788,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		)
 	}
 	// And the repository the run may write: the project's, or, for a run started inside a library that is a
-	// repository of its own (libraries/structure in ahra), that library's. Writes stay inside one
+	// repository of its own (a project's libraries/structure), that library's. Writes stay inside one
 	// repository (@system_cohere, 2026-10-03), so the run there formats and fixes the library, and its
 	// check still reads the whole program. See nested_repository.go. Computed once, here, since the format
 	// walk ahead and the early format pass read the tree it names before the fix phase does.
@@ -882,8 +882,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		setTestInstruments(invocation, graph)
 
 		// The checkers are created now, alongside the work before the walk, rather than by the walk's first
-		// lookup: 74 to 95ms on ahra that otherwise sits on the path to the first worker (#zqsdzbq, lever B).
-		// Upstream's pool creates them once, whoever asks first, so the walk and the types check just find
+		// lookup: 74 to 95ms on a large project that otherwise sits on the path to the first worker (#zqsdzbq, lever
+		// B). Upstream's pool creates them once, whoever asks first, so the walk and the types check just find
 		// them. Any phase that runs reads them.
 		if projectFiles := graph.ProjectFiles(); len(projectFiles) > 0 && (runFix || runTypes || runLint) {
 			// Weakly, so one that starts only after the run let go of the program finds it gone and never keeps it.
@@ -1124,8 +1124,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			record = formatRecordOff(invocation, "the cache is off (--no-cache)")
 		case formatter != nil:
 			// The record lives with the repository the run writes, because saving it prunes every entry
-			// outside the universe it was saved with: a run inside a library keeping ahra's record would
-			// drop all of ahra's entries.
+			// outside the universe it was saved with: a run inside a library keeping the project's record would drop
+			// all of the project's entries.
 			record = loadFormatRecord(invocation, repositoryRoot)
 		}
 		// Every file the default scope was drawn from, so the record can drop entries outside it. Nil for a
@@ -1213,7 +1213,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 			default:
 				// What changed since cohere last looked: every file the formatter handles, here and in each
-				// declared submodule, whose bytes are not on record as formatted. Measured on ahra's 3,084
+				// declared submodule, whose bytes are not on record as formatted. Measured on a project of 3,084
 				// formattable files, the native printers format the whole tree in about 10 seconds, which the
 				// first run with no record pays once; every run after formats what was edited.
 				//
@@ -1531,7 +1531,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// walk across it would reintroduce it one level up while looking like an optimisation.
 		//
 		// When nothing changed, the graph is provably the same object the walk ran against, so the
-		// result is exactly what a second walk would produce. Measured on the ahra tree: a run costs
+		// result is exactly what a second walk would produce. Measured on a large project: a run costs
 		// about 0.9s fixed plus 1.1s per walk, so this removes roughly a third of a default run.
 		//
 		// With no program file in scope the fix phase did not walk at all, and its empty result is not a
@@ -1688,8 +1688,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// Reuse the fix phase's walk when it is still valid, rather than walking the same graph with
 		// the same rules a second time.
 		//
-		// Two walks over one graph was the largest single cost in a default run: measured on the ahra
-		// tree, roughly 0.9s fixed plus 1.1s per walk, and the fix phase's own comment described its
+		// Two walks over one graph was the largest single cost in a default run: measured on a large project,
+		// roughly 0.9s fixed plus 1.1s per walk, and the fix phase's own comment described its
 		// walk as cheap on the assumption that a reporting walk had already happened. It had not.
 		// Fix is phase 2 and this runs after phase 3, so the fix walk was the first and this was the
 		// repeat.

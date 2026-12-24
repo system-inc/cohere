@@ -25,8 +25,8 @@ import (
 // Case is enforced only for a field with a `json` tag, because only a tag declares the spelling. An
 // untagged field reaches its config key through the case-insensitive match itself (`Ignore` reads
 // `ignore`), and deriving upstream's spelling from a Go name would be a guess at every acronym
-// (`URLPatterns` is `urlPatterns`, not `uRLPatterns`). Measured 2026-10-02: ahra's and phi's own
-// configs reach untagged fields this way, so enforcing case on them would refuse working configs. An
+// (`URLPatterns` is `urlPatterns`, not `uRLPatterns`). Measured 2026-10-02: two projects' own configs reach
+// untagged fields this way, so enforcing case on them would refuse working configs. An
 // unknown key is refused either way.
 func UnmarshalOptions[Options any](raw []byte, target *Options) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))

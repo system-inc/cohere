@@ -6,8 +6,8 @@ import (
 )
 
 // ProgramViewSlot is one rule's view of the program, kept by a walk worker and pointed at each file it
-// dispatches in turn. The walk used to build every rule's view afresh for each file, 101 MB of views on a
-// cold ahra run (#9xfg09f); a slot per rule per worker is a few hundred kilobytes for the whole run.
+// dispatches in turn. The walk used to build every rule's view afresh for each file, 101 MB of views on a cold run of a
+// large project (#9xfg09f); a slot per rule per worker is a few hundred kilobytes for the whole run.
 //
 // A view is good for its file and no longer. Release ends it, and from then on every read through it
 // panics, naming the rule. The slot alternates between two views, so a Program a rule kept from one file

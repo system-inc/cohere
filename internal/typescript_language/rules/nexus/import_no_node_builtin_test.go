@@ -149,7 +149,7 @@ func TestImportNoNodeBuiltinReportsEachForm(test *testing.T) {
 // Each message that names a replacement names nexus's module for it: File and Directory for the file system, in the
 // words of import-no-forbidden-source's node:fs entry, Path for paths, Program for child processes, Clock for the
 // performance timer, Machine and Directory.createTemporary for the operating system, and Hash for cryptography's
-// hashes (#jdyqrh5), each a name ahra's nexus exports. A built-in with none still gets the general message.
+// hashes (#jdyqrh5), each a name nexus exports. A built-in with none still gets the general message.
 func TestImportNoNodeBuiltinNamesTheReplacement(test *testing.T) {
 	test.Parallel()
 

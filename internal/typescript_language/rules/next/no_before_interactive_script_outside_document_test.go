@@ -464,7 +464,7 @@ func TestNoBeforeInteractiveScriptOutsideDocumentJudgesTheSameWhereverTheProject
 	rule_testing.ExpectTheSameWhereverTheProjectSits(
 		test,
 		NoBeforeInteractiveScriptOutsideDocument,
-		[]string{"/work/www-connected-app", "/work/pages/_document"},
+		[]string{"/work/www-example-app", "/work/pages/_document"},
 		"/source/index.tsx",
 		"import Script from \"next/script\";\n"+
 			"export default function Index() {\n"+

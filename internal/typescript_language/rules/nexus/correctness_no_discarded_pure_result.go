@@ -38,7 +38,7 @@ func correctnessNoDiscardedPureResultMessage() rule.Message {
 //
 // # Where it came from
 //
-// A guard, not a cleanup: zero sites in ahra when it was built. It is the classic refactor and
+// A guard, not a cleanup: zero sites in a large project when it was built. It is the classic refactor and
 // authoring slip of treating an immutable value as if the call changed it in place, and it reads as
 // correct at a glance because the mutating twins (`push`, `sort`, `splice`) are written the same way.
 // Found by the cross-language and JavaScript-catalog passes of the new-rules sweep (`#tevhg3f`, after

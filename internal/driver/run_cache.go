@@ -620,7 +620,7 @@ func readFormatSection(invocation *cohereInvocation, root string) *program.Forma
 
 // writeFormatSection replaces the format record's file and touches no other. The record is saved where the
 // format phase ends, mid-run, for any run that formats, writing or not; its own file makes that a write of
-// the record alone, about a megabyte on ahra, where it used to be a read and a write of the whole table
+// the record alone, about a megabyte on a large project, where it used to be a read and a write of the whole table
 // (#45ekc65). It is errorTableHeld when another run holds the table, and nothing is written.
 func writeFormatSection(invocation *cohereInvocation, root string, section *program.FormatSection) error {
 	if invocation.cacheOff {
@@ -1654,7 +1654,7 @@ func readTypesSlot(
 // Every path the key and the entries hold is named from the root (program.PathAnchor), and each path outside the
 // root by the whole path with its bytes, so a moved project whose tsconfig extends a file outside it that changed
 // still misses. No finding holds where the tree sits but by its file's path, which the table stores from the root and
-// a replay spells as this run does: a census of www, ahra and loom, each checked cold at two paths, found every
+// a replay spells as this run does: a census of three projects, each checked cold at two paths, found every
 // finding identical once the root was normalized.
 //
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the parse.

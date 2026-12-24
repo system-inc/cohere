@@ -314,7 +314,7 @@ func TestAReusedPhaseIsNotDoubleCounted(test *testing.T) {
 // TestCoverageNamesTheFilesItDidNotLookAt holds the dimension the phase lines cannot express.
 //
 // A run narrowed to one file runs every phase it was asked for, so the phase lines report a
-// complete run and the existing sentence points at them. On the ahra tree that reads as
+// complete run and the existing sentence points at them. On a large project that reads as
 // `this run did not check everything: the phases above say what was not checked` for a run that
 // visited 1 file of 3,542, and the phases say nothing about the other 3,541.
 //

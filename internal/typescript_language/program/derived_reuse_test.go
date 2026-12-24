@@ -548,8 +548,8 @@ func TestAWalkComputesItsProgramFingerprintsSideBySide(test *testing.T) {
 
 // A walk computes each derived rule's program fingerprint once for each set of options it gives the rule,
 // however many selections and workers ask (#s9k38p3). Six derived rules, no options, over three resolutions on
-// several workers: six computations. One per selection on each worker was 330 on an ahra edit run instead of
-// 6, about 1.85 GB of allocation (#f96cnry's profile).
+// several workers: six computations. One per selection on each worker was 330 on an edit run of a large project instead
+// of 6, about 1.85 GB of allocation (#f96cnry's profile).
 func TestAWalkComputesEachProgramFingerprintOnce(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{

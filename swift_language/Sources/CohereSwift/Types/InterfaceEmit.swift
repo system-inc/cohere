@@ -6,7 +6,7 @@ import Synchronization
  need not emit it (#da5fx6d, ruled 2026-11-07). Prepare emitted an owned module twice, the testable variant and the
  product's, one after the other, and every test product depends on both, so no choice of targets asks it for one.
  The check reads only the testable one: `Products/<configuration>/<Module>.swiftmodule` is the testable variant's
- copy, byte for byte, and the product's is read by no check job. Measured 2026-11-07 on ahraos-presence's interface
+ copy, byte for byte, and the product's is read by no check job. Measured 2026-11-07 on a large project's interface
  edit, main's cohere-swift: the two emits ended 21.5s into the quietest run and the test modules waited for the second;
  the testable emit alone took 6.1s, and 11.8s beside the owned module's own check.
 
@@ -132,7 +132,7 @@ struct InterfaceEmit {
 
     /*
      One module's emit, planned and its folder made ready, to be run once prepare is done. The driver plans while
-     prepare runs, since planning reads no module: measured 2026-11-07 on ahraos-presence, planning after prepare left
+     prepare runs, since planning reads no module: measured 2026-11-07 on a large project, planning after prepare left
      the frontend starting 3.2s after the build server's session ended, beside the owned module's check.
      */
     struct Planned: Sendable {
@@ -234,8 +234,8 @@ struct InterfaceEmit {
             )
         }
         /*
-         The plan prints every compile job of the module too, each with every file inline: 105 MB for ahraos-presence's
-         744 files (measured 2026-11-07), which splitting into words took longer than the emit's frontend. Only the line
+         The plan prints every compile job of the module too, each with every file inline: 105 MB for a module of 744
+         files (measured 2026-11-07), which splitting into words took longer than the emit's frontend. Only the line
          that names the emit is split.
          */
         let marker = Data(" -emit-module ".utf8)

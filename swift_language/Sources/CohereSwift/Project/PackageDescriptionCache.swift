@@ -3,7 +3,7 @@ import Foundation
 
 /*
  What `swift package describe` and `dump-package` said last time, kept in cohere-swift's scratch so a warm
- run does not ask again. Asking costs 1.7s on ahraos-macos and 3.4s on ahraos-presence, warm, on every run,
+ run does not ask again. Asking costs 1.7s on a small project and 3.4s on a large one, warm, on every run,
  and the answer changes only when the package does.
 
  The answer depends on three things, and the entry holds a fingerprint of each:

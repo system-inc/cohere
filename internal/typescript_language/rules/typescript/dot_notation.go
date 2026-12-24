@@ -41,8 +41,8 @@ type DotNotationOptions struct {
 //
 // Bracket access is TypeScript's sanctioned way past `private` and `protected`: `x['p']` type-checks
 // where `x.p` is TS2445 or TS2341, which is how a test reaches a protected hook. The core rule cannot
-// see that, so it proposes a fix that does not compile. api's OrmTrackingEntity.Test.ts reaches
-// clearChangedFields and afterSave this way (#qv7evaa).
+// see that, so it proposes a fix that does not compile. An entity's own test reaches its protected hooks this way
+// (#qv7evaa).
 //
 // Upstream's wrapper is `baseRule.create(context)` with one question asked first, and only when one
 // of the three options is on: does the accessed property's first declaration carry `private` or

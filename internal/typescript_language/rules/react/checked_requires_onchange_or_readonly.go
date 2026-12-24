@@ -245,7 +245,7 @@ func propertyIdentifierName(property *ast.Node) string {
 // `/** @jsx Foo.bar */` comment is readable here through `comments.ForFile`, and is not read, which
 // is a stated divergence rather than an oversight: implementing it would mean scanning every
 // comment in every file to answer a question that changes the verdict only for a file that opts out
-// of the automatic runtime by hand, and the ahra tree contains no such comment. The cost is a false
+// of the automatic runtime by hand, and a large project measured contains no such comment. The cost is a false
 // negative on such a file, which is the safe direction, and the next reader adding it should add a
 // fixture for `/** @jsx Preact.h */ Preact.createElement('input', {checked: 1})`, which reports
 // upstream and is measured silent here.

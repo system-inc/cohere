@@ -21,8 +21,8 @@ func asTheRelationHarnessWroteIt(text string) string {
 // TestRelationMustBeOptional measures this port against the source rule, shape by shape.
 //
 // These are our rules, so there is no corpus to import and inventing fixtures would encode the
-// same belief as the port. Every row below was measured by driving the real rule from
-// api-phi-health over that exact source text, with its @nexus alias supplied by a loader hook.
+// same belief as the port. Every row below was measured by driving the real rule from a project built on Base over
+// that exact source text, with its @nexus alias supplied by a loader hook.
 //
 // Three rows taught this port something it would not have written from the source alone: `| null`
 // reports where `| null | undefined` does not, `void` reports while `any` and `unknown` do not,

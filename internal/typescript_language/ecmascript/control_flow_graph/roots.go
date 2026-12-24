@@ -112,7 +112,7 @@ type RootSummary struct {
 //
 // One walk serves every rule that builds a graph per root. Three such rules each walked the file to
 // list its roots and then built a graph for every one, though each can only report from the few
-// roots holding what it looks for: on a cold ahra run, 4.4% of roots hold a bare return and 7.6% a
+// roots holding what it looks for: on a cold run of a large project, 4.4% of roots hold a bare return and 7.6% a
 // loop (#tmn9n27).
 func IndexRoots(sourceFile *ast.Node) []RootSummary {
 	roots := []RootSummary{{Node: sourceFile}}

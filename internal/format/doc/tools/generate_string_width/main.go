@@ -3,7 +3,7 @@
 //
 // Usage:
 //
-//	go run ./internal/format/doc/tools/generate_string_width -prettier-root ~/Projects/system/prettier \
+//	go run ./internal/format/doc/tools/generate_string_width -prettier-root path/to/prettier \
 //		[-output <file.go>] [-check]
 //
 // Width decides where every line containing a wide character or an emoji breaks, so a table that is

@@ -7,7 +7,7 @@ import "strings"
 // It is generated per repository and never checked in. `Namespaces` is keyed on this repository's
 // own `@theme`, so a committed table would bake one repository's tokens into a file claiming to
 // describe Tailwind, which is the bug this port exists to fix. Measured: generating against
-// ~/Projects/ahra and www-connected-app produces byte-identical `roots` arrays but different
+// two of our own projects produces byte-identical `roots` arrays but different
 // namespace key sets, and a synthetic theme declaring `--color-weird-1` produces a `--color-weird`
 // namespace that reads informatively on 20 roots. The structure is framework-invariant; which
 // namespaces exist is not.

@@ -206,7 +206,7 @@ func (ruleContext Context) Note(key string) {
 // Skip records that the rule declined this file because a compiler option or a missing precondition left
 // it unable to judge, and says which. Call it once, then return no listeners. A rule that declines this
 // way otherwise reads exactly like a rule that looked and found nothing: no-useless-default-assignment
-// declined every file in ahra and www while every run read green (#6ar414z, #pa7k7zv). It is not for a
+// declined every file in two projects while every run read green (#6ar414z, #pa7k7zv). It is not for a
 // file the rule is simply not about, a `.d.ts` or a file outside its directory, which is its scope.
 func (ruleContext Context) Skip(reason string) {
 	ruleContext.Note(SkippedNotePrefix + reason)

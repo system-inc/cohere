@@ -36,8 +36,8 @@ var Libraries = []Library{
 	},
 	{
 		SetFile:            "system-inc/nexus-project.json",
-		Name:               "Phi's nexus-project",
-		RepresentativeFile: "source/PhiIdentity.ts",
+		Name:               "nexus-project",
+		RepresentativeFile: "source/Identity.ts",
 		Consumers:          []ConsumerChain{structureChain, baseChain},
 	},
 	{
@@ -234,7 +234,7 @@ type ProjectImportAllowance struct {
 }
 
 // ProjectImportAllowances are the library sets whose code may import from @project/, each with the set its list is
-// taken from. Nexus and Phi's nexus-project have no row, so the rule stays bare in their sets and allows nothing.
+// taken from. Nexus and nexus-project have no row, so the rule stays bare in their sets and allows nothing.
 var ProjectImportAllowances = []ProjectImportAllowance{
 	{
 		Library: "cohere:system-inc/structure-library",
@@ -382,19 +382,16 @@ var Offs = []Off{
 	{
 		Rule:      "nexus/consistency-require-boolean-name",
 		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until the boolean waves (#pwsp8vy) take each library's state " +
-			"booleans to questions, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it " +
-			"on here once the library reads 0. Not every copy of the library keeps a settings " +
-			"file, so the debt is said here; nexus-project reads 0 and has it on, and consumers have it on and " +
-			"say their own debt in their Cohere.ts.",
+		Reason: "Off in Nexus's and Structure's sets until #pwsp8vy has named each library's booleans as the rule " +
+			"asks, which turns it on here. Not every copy of the library keeps a settings file, so this is said " +
+			"here, and consumers have it on and say their own exceptions in their Cohere.ts.",
 	},
 	{
 		Rule:      "nexus/consistency-require-time-unit",
 		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as " +
-			"a time to Durations and Instants, or to names that say their unit, and its positions named At to index " +
-			"or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so " +
-			"the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
+		Reason: "Off in the library sets until #ne3h3z8 has given each library's times a Duration, an Instant or a " +
+			"name that says its unit, which turns it on here. The library keeps no settings file, so this is said " +
+			"here, and consumers have it on and say their own exceptions in their Cohere.ts.",
 	},
 	{
 		Rule:      "structure/boundary-no-project-theme-value",

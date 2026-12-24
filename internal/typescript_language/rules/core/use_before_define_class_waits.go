@@ -10,8 +10,8 @@ import (
 // A class binding sits in its temporal dead zone from the top of its block until its declaration has
 // been evaluated, so a read inside a function body throws only if that body runs during that window.
 // The body runs only when the function is called. So when the block evaluates no call before the
-// class is defined, nothing can run the body early, and the read waits for the class. Two shapes in
-// nexus and ahra are this: BaseSchema's `optional()` constructing OptionalSchema, which extends
+// class is defined, nothing can run the body early, and the read waits for the class. Two shapes in our own code are
+// this: BaseSchema's `optional()` constructing OptionalSchema, which extends
 // BaseSchema and so has to be declared below it, and a module's `start()` constructing the
 // supervisor class whose methods reach back to `start()`.
 //

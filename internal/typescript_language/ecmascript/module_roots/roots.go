@@ -57,7 +57,7 @@ const (
 // nextAppRouterFiles are the App Router's reserved filenames. Next.js loads each by convention when
 // it appears in a route directory, so none of them is ever imported.
 //
-// Measured on the ahra tree rather than taken from the framework docs, because the docs list files
+// Measured on a large project rather than taken from the framework docs, because the docs list files
 // this codebase does not use and a root set carrying entries nothing matches is a root set nobody
 // can check. Present here: route.ts, page.tsx, layout.tsx, not-found.tsx and error.tsx. The rest
 // are listed because their absence today is a fact about this tree at this moment rather than a

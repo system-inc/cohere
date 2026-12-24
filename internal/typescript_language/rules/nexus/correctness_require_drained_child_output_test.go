@@ -16,7 +16,7 @@ func correctnessRequireDrainedChildOutputSource(lines ...string) string {
 }
 
 // correctnessRequireDrainedChildOutputNodeTypes is the slice of `@types/node` the rule resolves
-// against, in the layout of 26.6.5 (ahra's): `once` is declared in a namespace inside `declare module
+// against, in the layout of 26.6.5: `once` is declared in a namespace inside `declare module
 // "node:events"`, the child's streams are Readables from `node:stream`, `spawn` takes its options as
 // a parameter named `options` with or without `args` before it, and `"child_process"` and `"events"`
 // re-export the `node:` modules.

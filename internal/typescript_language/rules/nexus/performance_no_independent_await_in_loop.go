@@ -170,7 +170,7 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //
 // These are names, not types, and the list is the whole of it: an ordered effect spelled some
 // other way (a shared browser page, a migration runner executing statements in turn) is not seen
-// and reports. The rule doc carries the false positives that measured on ahra.
+// and reports. The rule doc carries the false positives measured on a large project.
 //
 // A private name is matched without its `#`, here and on the sink and consuming lists, so a class
 // moving its TypeScript-private `write` to `#write` keeps every verdict: a callee recording through

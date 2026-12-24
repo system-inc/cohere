@@ -155,10 +155,10 @@ var (
 // and its disagreements with React are defects rather than a dialect except where noted.
 //
 // Both were read whole and both were run, which is not the same thing and mattered here. React's
-// rule is executable from `~/Projects/ahra` through the ESLint Linter API, version 7.1.1, and its
+// rule is executable from an installed copy through the ESLint Linter API, version 7.1.1, and its
 // own test corpus is public: `facebook/react`, `packages/eslint-plugin-react-hooks/__tests__/
 // ESLintRuleExhaustiveDeps-test.js`, 314 cases. oxc's release binary is at
-// `~/Projects/system/oxc/target/release/oxlint`. Each implementation was run against the other's
+// oxc's own `target/release/oxlint`. Each implementation was run against the other's
 // full corpus, which is the measurement that found every divergence below and is the reason none of
 // them is a guess:
 //

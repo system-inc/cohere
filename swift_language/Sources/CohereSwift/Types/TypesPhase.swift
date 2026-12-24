@@ -49,7 +49,7 @@ struct TypesPhase {
          The owned files the compiler examined this run, by resolved path: each whose record this run's check wrote, and
          each the in-process check asked sourcekitd about rather than replaying an earlier answer. A file whose lint
          verdict was replayed is still checked when it is here, so the footer counts it checked and never cached: a bare
-         run that checked all 616 of ahraos-macos's files in 12.4s said "616 cached", Dec 2 (#se9msvb).
+         run that checked all 616 of a project's files in 12.4s said "616 cached", Dec 2 (#se9msvb).
          */
         var checked: Set<String> = []
     }
@@ -101,8 +101,8 @@ struct TypesPhase {
      read. The pins are keyed by their bytes (`BuildInputSnapshot.take`) and the manifest is a walked file, so a check
      held to its Package.resolved succeeds only when that file already answers the manifest, and a check allowed to
      resolve then resolves nothing; one that resolves rewrites the file, which moves the key. Keyed on it, a bare run
-     after a `--no-fix` one checked the whole package again with nothing changed: 12.4s of 13s on ahraos-macos, Dec 2
-     (#se9msvb).
+     after a `--no-fix` one checked the whole package again with nothing changed: 12.4s of 13s on a project of 616
+     files, Dec 2 (#se9msvb).
      */
     private func arguments(for check: (root: URL, scratchPath: URL)) -> [String] {
         ["check", check.root.path, "--scratch-path", check.scratchPath.path]
@@ -889,7 +889,7 @@ struct TypesPhase {
 
     /*
      The plugins SwiftPM compiled into `<scratch>/plugins/cache` since `start`: each plugin is an executable named for
-     it there, beside its state, its record and its debug symbols. Measured 2026-11-06 on ahraos-presence: mlx-swift's
+     it there, beside its state, its record and its debug symbols. Measured 2026-11-06 on a large project: mlx-swift's
      `CudaBuild`, compiled once into a fresh scratch and reused after.
      */
     static func pluginsCompiled(scratchPath: URL, since start: Date) -> [String] {
@@ -1313,7 +1313,7 @@ struct TypesPhase {
      edits cannot have changed what the compiler says about any other file. Nil whenever that is not certain,
      which means checking: anything but owned Swift files changed, a file's interface changed, the last check
      left no interface for it, the check kept no compile arguments for it, or sourcekitd could not answer.
-     Measured on Presence before this path: a one-file edit cost a 19 to 33s incremental build.
+     Measured on a large project before this path: a one-file edit cost a 19 to 33s incremental build.
 
      Each file is asked about only when it changed since the last run asked (`BodiesOnlyAnswers`), and a file
      whose bytes are again the build's is not asked at all (`BuildInputSnapshot.changes(since:)`). The one check

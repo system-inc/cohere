@@ -431,8 +431,8 @@ func refsIsUseRefType(
 // can be, so the checker need not be asked.
 //
 // The first ask about a node is where the checker computes its type, and for a JSX element that
-// means resolving the component and checking every attribute against its props. Profiled on ahra,
-// www and connected, 2.1 million asks came from this rule, and only identifiers, calls, property
+// means resolving the component and checking every attribute against its props. Profiled on three
+// projects, 2.1 million asks came from this rule, and only identifiers, calls, property
 // accesses and variable declarations ever answered yes. The kinds below answer no by construction,
 // not by measurement: a literal, a template, a JSX node, an arithmetic, comparison, bitwise or unary
 // result, an object or array literal, and an anonymous function, whose type symbol is the

@@ -91,7 +91,7 @@ var messageReplaceWithAlt = rule.Message{
 //
 // Ported from `eslint-plugin-react`'s `no-unescaped-entities.js`, which is the authority. Every
 // divergence below was measured by driving the installed build at
-// `~/Projects/ahra/node_modules/eslint-plugin-react`, version 7.37.5, through the ESLint Linter
+// a project's `node_modules/eslint-plugin-react`, version 7.37.5, through the ESLint Linter
 // API rather than reasoned from the source.
 //
 // # The listener, and why only JsxText

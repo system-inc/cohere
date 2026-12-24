@@ -22,7 +22,7 @@ import (
 //
 // # What is proven, and how it got there
 //
-// Both directions now fire, against the ahra tree, through `cmd/cohere-differential`. Each rests
+// Both directions now fire, against a large project, through `cmd/cohere-differential`. Each rests
 // on a structural asymmetry rather than a configurable one, which is what keeps a control from
 // quietly ceasing to discriminate:
 //
@@ -148,7 +148,7 @@ func (provenance Provenance) Trustworthy() (bool, []string) {
 		reasons = append(reasons, "the gate ran 0 rules")
 	}
 
-	// A file count that is implausibly small is its own tell. The ahra tree is thousands of files;
+	// A file count that is implausibly small is its own tell. The tree compared is thousands of files;
 	// a run reporting a handful walked something other than the tree, and that is the failure mode
 	// where a clean answer is most convincing and most wrong.
 	if provenance.CohereFilesLinted > 0 && provenance.CohereFilesLinted < minimumPlausibleFileCount {

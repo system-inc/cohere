@@ -1,5 +1,5 @@
 // Package vendored is the installed tailwindcss the Tailwind rules' tests build a design system against: a
-// snapshot of tailwindcss 4.3.3 in testdata, so those tests run on any machine instead of only where ahra's
+// snapshot of tailwindcss 4.3.3 in testdata, so those tests run on any machine instead of only where a project's
 // node_modules happens to be (#sycrdr6).
 //
 // Only the files the design-system loader reads are kept: index.css, which `@import 'tailwindcss'` names and

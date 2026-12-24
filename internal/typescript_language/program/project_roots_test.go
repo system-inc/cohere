@@ -8,7 +8,7 @@ import (
 )
 
 // A file the config's glob lists can be gone, or unreadable, by the time the program reads it. That is
-// routine with many writers sharing the tree, and on 2026-10-03 it panicked a build on ahra with a
+// routine with many writers sharing the tree, and on 2026-10-03 it panicked a build on a large project with a
 // message blaming path casing (3,790 named, 3,789 loaded). These pin what Build does instead.
 
 func TestClassifyMissingRootsTellsTheFiveCasesApart(test *testing.T) {

@@ -71,7 +71,7 @@ func IsDocumentFile(filePath string) bool {
 //
 // A substring test rather than a segment test, matching upstream's `is_in_app_dir`, which tests
 // `path.contains("app/") || path.contains("app\\")` on the absolute file name. Read on the absolute name
-// the looseness had a live cost on our own trees: `www-connected-app/` contains `app/`, so every file in
+// the looseness had a live cost on our own trees: `www-example-app/` contains `app/`, so every file in
 // that checkout answered true and any rule gating on this was silent across it. A research pass found
 // it while measuring `no-before-interactive-script-outside-document`: four checkouts reported a real
 // violation and two did not, and the two were the ones whose directory name ends in the word. That half

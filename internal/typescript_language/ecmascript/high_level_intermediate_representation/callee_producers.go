@@ -7,7 +7,7 @@ import "github.com/system-inc/cohere/modules/static_single_assignment"
 //
 // It is built on first use and then shared by every call a pass asks about in one function. Building
 // it inside isModuleHookCall made each call cost a walk of every instruction in the function, which
-// is quadratic in a function's size and was 85 MB of map on a cold ahra run. A pass makes one with
+// is quadratic in a function's size and was 85 MB of map on a cold run of a large project. A pass makes one with
 // newCalleeProducers for the function it walks, and must not mutate that function's instructions
 // while holding it, since the table is not rebuilt.
 type calleeProducers struct {

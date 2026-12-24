@@ -7,8 +7,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // Its own file rather than a line in a shared register.go, so two ports landing at once do not
 // conflict on a file neither is really changing.
 //
-// The rule is registered and deliberately not enabled, for the reason its sibling records: ahra's
-// config names no `base/` rules at all, because base is api-phi-health's own lint layer.
+// The rule is registered and deliberately not enabled, for the reason its sibling records: a Structure project's config
+// names no `base/` rules at all, because base is the lint layer of projects built on Base.
 //
 // No Decode entry: the original's `schema: []` means the rule has no option surface at all.
 func init() {

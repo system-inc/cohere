@@ -53,7 +53,7 @@ var testingRequireStaticRegistrationGroupMembers = map[string]bool{"group": true
 // testingRequireStaticRegistrationMembers are Test's members that register something, each whether its first
 // argument is a name. Test.benchmark registers a case of its own, named as a case is, so it is one of them.
 //
-// `table` is `cases`'s name before Nexus renamed it (#fx409cc). It stays while ahra's and www's Structure carry a
+// `table` is `cases`'s name before Nexus renamed it (#fx409cc). It stays while projects carry a
 // Nexus that still has `Test.table`, so their tables are judged as before the day they take this release, and goes
 // once they bump.
 var testingRequireStaticRegistrationMembers = map[string]bool{

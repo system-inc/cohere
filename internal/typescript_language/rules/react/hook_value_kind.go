@@ -3,7 +3,7 @@ package react
 // Dynamic Hooks: a Hook reached through a value that can change between renders.
 //
 // This half of `react-hooks/rules-of-hooks` is React Compiler's `validateHooksUsage`, read in
-// `babel-plugin-react-compiler` 1.0.0 (`dist/index.js`, the version www and ahra install) and in the
+// `babel-plugin-react-compiler` 1.0.0 (`dist/index.js`, the version our projects install) and in the
 // copy inside `eslint-plugin-react-hooks` 7.1.1, which is the same logic. ESLint's own
 // `rules-of-hooks` never asks the question: it decides a Hook from the callee's spelling, so
 // `form.useIsValid()` on a local is invisible to it, while the compiler refuses to compile the

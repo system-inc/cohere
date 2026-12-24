@@ -6,8 +6,8 @@
 #
 # A profile from a tree the benchmarks time fits the binary to the benchmark and writes a fitted gain into the record.
 # So the trees a gain is read from never train: cohere's root, which the bar row and bench/ measure; the reference,
-# the tag steward/Measure.jsonc names, which every landing's performance record times; and www-phi-health and
-# api-phi-health for TypeScript. ahra trains, so what bench/ reads on ahra is partly fitted, and isn't evidence of a
+# the tag steward/Measure.jsonc names, which every landing's performance record times; and our two other large projects
+# for TypeScript. ahra trains, so what bench/ reads on ahra is partly fitted, and isn't evidence of a
 # profile's gain.
 #
 # Each tree trains where it may be, so the profile is made in parts, all from one commit of cohere, and a merge joins

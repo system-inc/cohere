@@ -15,8 +15,8 @@ import (
 
 // formatScope is which files the format phase considers, and how that set was decided.
 //
-// The scope began as a necessity: the goja formatter ran 83 to 100ms per file, so ahra's whole tree
-// was minutes against a lint phase of 392ms. The native printers format that tree in about 10
+// The scope began as a necessity: the goja formatter ran 83 to 100ms per file, so a large project's whole tree was
+// minutes against a lint phase of 392ms. The native printers format that tree in about 10
 // seconds, so the scope is now about relevance rather than survival. Actual churn on this tree is
 // one file per commit and 35 across five, so scoping to changed files puts the common case in
 // milliseconds and formats only what the caller touched.

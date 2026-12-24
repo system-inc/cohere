@@ -18,7 +18,7 @@ import (
 // This is a different cache from the lint findings cache beside it, and the difference is the whole
 // reason it exists. That cache was measured at about 9% and left unwired because it still walked the
 // tree: it could only skip map lookups the one-traversal design had already made nearly free. This
-// one skips the walk and the graph build as well, which is roughly 0.45s on the ahra tree before any rule
+// one skips the walk and the graph build as well, which is roughly 0.45s on a large project before any rule
 // runs. Its prize is the entire run, so the earlier verdict says nothing about it.
 //
 // # The rule it has to keep
@@ -41,7 +41,7 @@ import (
 // program draws from and re-stats those too.
 // Every directory, not the include roots: verified on macOS, a file added in a subdirectory changes
 // that subdirectory's mtime and leaves its parent's alone, so watching only the roots would miss
-// anything added one level down. On the ahra tree that is 1,725 directories beside 10,360 files, and
+// anything added one level down. On a large project that is 1,725 directories beside 10,360 files, and
 // statting all 12,085 costs about 13ms across eight workers.
 //
 // # What "unchanged" means for one entry
@@ -327,7 +327,7 @@ func RecordRunCacheWithin(
 	// The directory holding each file, so a file added beside one the run read is noticed. Only a file's:
 	// a directory the run listed is an input by its own signature, whose change time and inode already catch
 	// it being replaced, so its parent adds nothing. Recording the parent of the project's own directory made
-	// every replay depend on whatever else lives beside the project, ~/Projects on a developer's machine and
+	// every replay depend on whatever else lives beside the project, a folder of projects on a developer's machine and
 	// the benchmark's work directory, where something is created all day (#r9jevk9).
 	directorySet := map[string]struct{}{}
 	rootSet := map[string]bool{}
@@ -471,7 +471,7 @@ func withinAny(directory string, roots map[string]bool) bool {
 }
 
 // signaturesOf stats every path in parallel, as Check does, each into its own slot, so the order and the
-// first error are the ones a serial pass would give. About 17,000 stats on ahra: 64 to 79ms one at a time,
+// first error are the ones a serial pass would give. About 17,000 stats on a large project: 64 to 79ms one at a time,
 // under 20ms across workers (#a66sfmh), on the path between the report printing and the process exiting. linked says
 // which of the paths is itself a link.
 func signaturesOf(paths []string) (inputs []RunCacheInput, linked []bool, signatureError error) {

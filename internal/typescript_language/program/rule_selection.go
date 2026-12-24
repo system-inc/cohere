@@ -47,8 +47,8 @@ type ruleSelection struct {
 	programFingerprints map[string][sha256.Size]byte
 }
 
-// classNames returns the selection's cache classes, made once. Made per file they were about 470 MB of a
-// cold ahra run's allocation (#9jpmqm9).
+// classNames returns the selection's cache classes, made once. Made per file they were about 470 MB of the allocation
+// of a cold run of a large project (#9jpmqm9).
 func (selection *ruleSelection) classNames() *ruleClassNames {
 	if selection.classes == nil {
 		pure, typeAware, design, derived, _ := CacheClasses(selection.applicable)

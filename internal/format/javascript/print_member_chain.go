@@ -57,7 +57,7 @@ func printMemberChain(path *Path, options *Options, print PrintFunction) Doc {
 
 	// unshift is upstream's printedNodes.unshift. Nothing reads printedNodes until the walk down is done, so
 	// each node is appended and the list reversed once afterwards, rather than copied whole on every unshift:
-	// a new slice per node was 0.1M of the printer's allocations a pass on ahra (#fyw36kf).
+	// a new slice per node was 0.1M of the printer's allocations a pass on a large project (#fyw36kf).
 	unshift := func(printed printedNode) {
 		printedNodes = append(printedNodes, printed)
 	}

@@ -44,7 +44,7 @@ func SwiftPackageTreeModified(environment []string, moduleDirectory string) bool
 // the manifest gives a package with no git context at all.
 //
 // Measured on 2026-11-12, median of five on a warm index: the whole repository took 116 ms on cohere's
-// checkout and 72 ms on ahra's, and cohere-swift's inputs 14 ms on cohere's.
+// checkout and 72 ms on another large project's, and cohere-swift's inputs 14 ms on cohere's.
 func workingTreeModified(paths Paths, repository string, pathspecs ...string) bool {
 	status, gitOutputError := askGit(paths, repository, release.WorkingTreeStatusArguments(pathspecs...)...)
 	return gitOutputError != nil || strings.TrimSpace(status) != ""

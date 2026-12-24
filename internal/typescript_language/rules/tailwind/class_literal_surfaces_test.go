@@ -57,8 +57,8 @@ func TestClassLiteralSurfacesAreKeyedByTheMergedSettings(test *testing.T) {
 // allocations would be counted as this one's.
 //
 // TestClassLiteralSurfacesAreReadWithoutAllocating pins that a rule asking for its surfaces on every
-// file reads what its decoder compiled, configured or not. Building them on every ask cost an ahra
-// cold run 41 MB in 456K objects (#y2nj5ex).
+// file reads what its decoder compiled, configured or not. Building them on every ask cost a cold run of a large
+// project 41 MB in 456K objects (#y2nj5ex).
 func TestClassLiteralSurfacesAreReadWithoutAllocating(test *testing.T) {
 	decoded, decodeTailwindOptionsError := decodeTailwindOptionsAt[NoDuplicateClassesOptions]()(
 		[]byte(`{"attributes":["tw"]}`),

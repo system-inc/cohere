@@ -201,7 +201,7 @@ func reportUnreachableLoops(ruleContext rule.Context, sourceFile *ast.Node, sett
 	}
 
 	// Only a root whose own code holds a loop this rule judges can report, so only those are built.
-	// On a cold ahra run that is 7.6% of roots and 30% of the blocks every root used to cost
+	// On a cold run of a large project that is 7.6% of roots and 30% of the blocks every root used to cost
 	// (#tmn9n27).
 	for _, summary := range codePathRoots(ruleContext, sourceFile) {
 		root := summary.Node

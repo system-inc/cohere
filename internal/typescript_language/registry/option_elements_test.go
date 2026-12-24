@@ -31,7 +31,7 @@ import (
  */
 
 // optionElementRules are the registered rules whose upstream `meta.schema` takes more than one
-// option element, measured by loading each installed rule from ahra's node_modules and reading its
+// option element, measured by loading each installed rule from a project's node_modules and reading its
 // schema's length or `anyOf` arms rather than by reading source. Each must register with
 // DecodeOptionList; with Decode the config layer would refuse its second element.
 var optionElementRules = []string{

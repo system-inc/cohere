@@ -125,7 +125,7 @@ func noUnusedVariablesMessage(name string, assigned bool, underscoreSilences boo
 // installed `@typescript-eslint/no-unused-vars` 8.67.0 with no options, `const _deliberate = 1`,
 // `const _ = 1`, `function f(_) {}` and `catch (_) {}` all report, so oxc's default was a set of
 // findings ESLint makes and this rule did not. It was also an allowance built into the rule rather
-// than written in a config: the ahra config carried `varsIgnorePattern`, `argsIgnorePattern` and
+// than written in a config: a project's config carried `varsIgnorePattern`, `argsIgnorePattern` and
 // `caughtErrorsIgnorePattern` at `^$` for no reason but to switch it off, and those three lines are
 // now redundant. An exemption a project wants is still available by configuring a pattern, where it
 // is visible.
@@ -1413,7 +1413,8 @@ func isParameterBeforeAUsedOne(
 		}
 		// A later parameter carrying a decorator is used (see isExemptFromUnusedReport), so it shields
 		// the ones before it like any used parameter: `(_input, @Inject() context)` keeps `_input`,
-		// which holds the decorated parameter's position. Missing at 92059a9, found by api's Base pass.
+		// which holds the decorated parameter's position. Missing at 92059a9, found by a pass over a project built on
+		// Base.
 		if carriesDecorator(parameter) {
 			return true
 		}
@@ -1614,7 +1615,7 @@ func matchesIgnorePattern(
 // to default to a leading underscore, oxc's answer, back when oxc was the reference the differential
 // compared against; the parity doctrine (2026-10-01) made ESLint the floor, and under it a default
 // that exempts `_deliberate` is a finding ESLint makes and cohere does not. It was also an allowance
-// built into the rule: the ahra config had to write `^$` three times to switch it off. See the rule's
+// built into the rule: a project's config had to write `^$` three times to switch it off. See the rule's
 // doc comment for the history.
 //
 // Asked by name rather than by candidate so the report can ask the same question of a name the

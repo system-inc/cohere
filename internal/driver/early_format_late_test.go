@@ -16,7 +16,7 @@ import (
 // A bare run's walk starts without waiting for the early format pass's scope, and takes the scope once the walk
 // is done (#g3046x5). A scope that arrives late must find exactly what a prompt one does: the same unformatted
 // files, the same findings, the same exit. COHERE_TEST_LATE_EARLY_FORMAT holds the early pass before it
-// enumerates, so its scope is ready only after this small tree's walk has finished, as a cold ahra run's
+// enumerates, so its scope is ready only after this small tree's walk has finished, as a cold run's on a large project
 // often was. The held run has to take longer than the hold, or the instrument did nothing and the comparison
 // proves nothing.
 func TestALateEarlyFormatScopeFindsWhatAPromptOneDoes(test *testing.T) {

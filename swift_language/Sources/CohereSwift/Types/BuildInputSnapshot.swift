@@ -3,8 +3,8 @@ import Foundation
 
 /*
  A fingerprint of everything a `swift build` reads, so the types phase can tell that nothing changed since the last
- build that succeeded and read that build's compiler records instead of building again. The no-op build costs 5.1s on
- ahraos-macos and 7.0s on ahraos-presence warm, most of a warm run; the walk below costs 7ms and 39ms on their
+ build that succeeded and read that build's compiler records instead of building again. The no-op build costs 5.1s on a
+ small project and 7.0s on a large one warm, most of a warm run; the walk below costs 7ms and 39ms on their
  sources. Walking each package's whole folder cost 8.9s in a package whose git-ignored data folder held hundreds of
  thousands of files no build reads, which is why the roots are what the package's description names.
 

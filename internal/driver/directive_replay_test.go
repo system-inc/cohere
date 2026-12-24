@@ -14,8 +14,9 @@ import (
 
 // A file with directives replays from the findings cache, and its directives are counted exactly as a run with no
 // cache counts them (#kdee854). Such a file was never cached, since a directive's accounting spans cached and walked
-// rules alike, so on ahra 84 files were walked by every rule on every edit run. Its entry now keeps which directive
-// withheld each cacheable rule's finding, and a replay marks those directives applied for the rules it replays.
+// rules alike, so on a large project 84 files were walked by every rule on every edit run. Its entry now keeps which
+// directive withheld each cacheable rule's finding, and a replay marks those directives applied for the rules it
+// replays.
 //
 // Use.ts holds a blanket directive over a line where a pure rule (no-debugger) and type-aware rules both report,
 // so one directive silences findings from two classes. Other.ts holds one whose findings all come from type-aware

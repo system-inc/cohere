@@ -6,7 +6,7 @@ import "strings"
 // findings cache can tell which reads its key already covers (#b8k3bp6).
 //
 // It replaced one flag, ReadsProgram, that said "reaches the program" and so made 45 rules uncacheable,
-// about a third of the rule time on ahra, when most of them read nothing the key does not already
+// about a third of the rule time on a large project, when most of them read nothing the key does not already
 // hold. The kinds are split by what covers them:
 //
 //	ReadsCompilerOptions   the tsconfig's options and the run's directory: the findings key hashes

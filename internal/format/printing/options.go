@@ -20,7 +20,7 @@ type Options[N Node[N], S any, A any] struct {
 
 	// NodeCount is about how many nodes the tree holds, when the language knows it cheaply, or zero. The
 	// print cache, one entry per node printed, starts with room for that many rather than growing by
-	// insertion, which was 124 + 79 MB of a cold run on ahra (#wcgw0n4). It never changes the output.
+	// insertion, which was 124 + 79 MB of a cold run on a large project (#wcgw0n4). It never changes the output.
 	NodeCount int
 
 	// printedComments is upstream's options[Symbol.for("printedComments")]: comments printed by a

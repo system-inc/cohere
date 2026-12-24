@@ -7,7 +7,7 @@ package static_single_assignment
 //
 // It was a `map[BlockId]Place`, kept for the lookup "what came from THIS predecessor". A phi has two or
 // three operands, where a map's smallest allocation holds eight and a linear scan beats a hash, so the
-// map cost 41 MB over 533K phis on a cold ahra run for nothing a short sorted slice cannot answer
+// map cost 41 MB over 533K phis on a cold run of a large project for nothing a short sorted slice cannot answer
 // (#p4h0p54). The lookup is `Operands.At` or `Operands.Get`.
 type Phi[P any] struct {
 	Place    P

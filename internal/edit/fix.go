@@ -267,8 +267,8 @@ func FixFile(root write_root.WriteRoot, fileName string, propose Propose, maximu
 //
 // parsed is a tree of text that the fix pass's own guard already built, or nil. A transform that parses with
 // typescript-go may take it rather than parse the same bytes again, which every formatted TypeScript file
-// did: 0.18 GB a cold ahra run (#dk2502g). It is the guard's tree, parsed with the guard's script kind (JS
-// for a .js file, where the formatter parses TSX), so a transform takes it only where it is the tree it
+// did: 0.18 GB a cold run of a large project (#dk2502g). It is the guard's tree, parsed with the guard's script kind
+// (JS for a .js file, where the formatter parses TSX), so a transform takes it only where it is the tree it
 // would build, and a wrapper passes it through untouched.
 type Transform func(fileName string, text string, parsed *ast.SourceFile) (string, error)
 

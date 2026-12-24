@@ -74,7 +74,7 @@ func submoduleScanner(launches []projectLaunch) int {
 // options.
 //
 // Only declared submodules, each read from its own repository's `.gitmodules`, as the nested format pass reads them:
-// a clone nobody declares, one of the repositories ahra keeps under `projects/`, is no submodule of this run, and its
+// a clone nobody declares, one a project keeps under its own `projects/`, is no submodule of this run, and its
 // plain folders' settings files are refused only where the lint dispatch meets one on the way up from a program file.
 // Nothing else reads such a file, since the nested format pass leaves an undeclared clone alone.
 //

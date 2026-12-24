@@ -124,7 +124,7 @@ func TestASameSizeEditUnderARestoredModificationTimeIsAMiss(test *testing.T) {
 
 // A recorded directory is an input by its own signature, and its parent is not: the directory's change time
 // and inode already catch it being replaced. Recording the parent made every replay depend on whatever else
-// lives beside the project, ~/Projects on a developer's machine and the benchmark's work directory, where
+// lives beside the project, a folder of projects on a developer's machine and the benchmark's work directory, where
 // something is created all day (#r9jevk9). A file's directory is still recorded, which is what catches a file
 // added beside one the run read.
 func TestADirectoryInputDoesNotMakeItsParentOne(test *testing.T) {

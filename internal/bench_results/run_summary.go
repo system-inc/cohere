@@ -53,14 +53,14 @@ type runSummary struct {
 // checkedLess says why this project's run did less than a developer's run of it, or "" when it did all of
 // it. A benchmark of such a run times work that was never done: on cohere's root, a copy without git timed
 // 0.18s cold for cohere-go that never ran and cohere-swift that read no input (#7z52pqf). And a missing
-// generated file holds every fix and runs no rule: ahra's copy lacked the route types Next's dev server
+// generated file holds every fix and runs no rule: a copy of a Next project lacked the route types Next's dev server
 // writes into a checkout, so its cold runs type-checked with errors and never linted.
 //
 // A failed project that reports nothing it failed on is refused too, whether or not it says why, so a
 // refusal that forgets to name its reason in a field is never timed as a run.
 //
 // A phase the run never reached is refused too, though no gap names it: when type-checking finds an error,
-// lint is "not reached", and the run is timed without its rules (#r1kf434: ahra's October tree on today's
+// lint is "not reached", and the run is timed without its rules (#r1kf434: a project's older tree on today's
 // dependencies read 2.4s with type errors and no rule run, and the reader took it).
 //
 // What a developer's run meets too is no refusal: rules no file offered work, nested repositories' files,

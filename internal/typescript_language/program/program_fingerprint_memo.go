@@ -9,11 +9,11 @@ import (
 
 // programFingerprintMemo is one walk's program fingerprints, one for each rule and its options, shared by every
 // worker. A fingerprint depends on the rule and its options, never on the worker or the selection asking, and
-// computing one per selection on each worker was 330 computations on an ahra edit run instead of 6, about
+// computing one per selection on each worker was 330 computations on an edit run of a large project instead of 6, about
 // 1.85 GB and most of its 24M mallocs (#f96cnry's profile).
 //
 // A nested repository's settings decode options through a registry of their own, so the same rule arrives under as many
-// keys as there are settings files, though its options almost always come out equal: www, with four, computed 173
+// keys as there are settings files, though its options almost always come out equal: a project with four computed 173
 // fingerprints for 47 rules (#6ytze9x). Keys whose options decoded to equal values share one entry. A relative option
 // that means two folders decodes to two values, so each keeps its own.
 type programFingerprintMemo struct {

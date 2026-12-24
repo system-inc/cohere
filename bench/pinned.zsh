@@ -14,7 +14,7 @@
 # copy that was only the tree both refused to run, and a benchmark timed a run that checked nothing (#7z52pqf).
 # A `.git` file in each submodule makes it a nested repository the format walk skips and discovery treats as
 # linked, and the root's `.git` directory carries the project's own `info/exclude`, which the format walk
-# applies; without those the copy formatted libraries/structure as part of ahra, 5,269 files where a
+# applies; without those the copy formatted libraries/structure as part of the project around it, 5,269 files where a
 # developer's run formats 3,198 (#679s763). Each repository's index is its commit's tree, a submodule a
 # gitlink at its pin, and its objects are the project's, read through an alternate rather than copied.
 #
@@ -177,9 +177,9 @@ link_hash() {
 
 # run_generator runs the project's own generator (`generate`) in the copy, after the copy is proven to be its
 # commits and before its tree is hashed, so the hash covers what the generator wrote (#e2pe2xp). A checkout
-# holds what its project's generators wrote, and a copy without it checks less: ahra's lacked the route types
-# Next's dev server writes, so its runs type-checked with errors, held every fix and ran no rule. The copy is then its
-# commits plus what the commits' own generator wrote, both fixed by the commits.
+# holds what its project's generators wrote, and a copy without it checks less: one project's copy lacked the route
+# types Next's dev server writes, so its runs type-checked with errors, held every fix and ran no rule. The copy is then
+# its commits plus what the commits' own generator wrote, both fixed by the commits.
 #
 # The generator may change tracked files, as it does in any checkout (`next typegen` rewrites next-env.d.ts),
 # and every one it changed is kept in bench-generated with the command, and printed in the header, so nothing

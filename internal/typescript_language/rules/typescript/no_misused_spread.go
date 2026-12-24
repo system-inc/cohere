@@ -383,7 +383,7 @@ func noMisusedSpreadIsClassDeclaration(subjectType *checker.Type) bool {
 
 // noMisusedSpreadCopiesCompletely says whether spreading an instance of this class loses nothing, so
 // the class-instance arm has no harm to report. Cohere departs from upstream here, by @system_cohere's
-// ruling of 2026-10-03 on api's decorated GraphQL and Serializable data classes (#ynneze5).
+// ruling of 2026-10-03 on a server's decorated GraphQL and Serializable data classes (#ynneze5).
 //
 // The arm's harm is the prototype the copy drops. A class with nothing on its prototype loses
 // nothing, and a spread of one is the ordinary way to build a new object from it. So an instance is
@@ -398,8 +398,8 @@ func noMisusedSpreadIsClassDeclaration(subjectType *checker.Type) bool {
 //   - Every decorator anywhere on the class resolves to a declaration in the program's own source.
 //
 // The remaining trust is the last clause's: one of our own decorators could install a prototype
-// accessor at runtime, which no type shows, and the copy would then silently lack it. Base's and
-// api's decorators register metadata and define nothing on the prototype, and a third-party
+// accessor at runtime, which no type shows, and the copy would then silently lack it. Base's decorators register
+// metadata and define nothing on the prototype, and a third-party
 // decorator, MobX's @observable or Lit's @property, stays outside the exemption entirely.
 //
 // A union exempts only when every class instance in it is exempt, because the caller's recurser

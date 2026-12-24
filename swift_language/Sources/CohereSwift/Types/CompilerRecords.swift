@@ -82,7 +82,7 @@ struct CompilerRecords {
                 /* Keyed by target as well as name: two targets may each hold a `Utilities.swift`, and one must not vouch for the other. */
                 let key = "\(targetName)/\(record.deletingPathExtension().lastPathComponent)"
                 /*
-                 A record libclang cannot read (seen once on Presence, a `.dia` left half-written by a build that
+                 A record libclang cannot read (seen once, a `.dia` left half-written by a build that
                  was interrupted) vouches for nothing: its file is left without a record, which marks the run
                  incomplete and makes a reused build rebuild, rather than one bad file ending the whole run. The
                  record is removed, since it sits in cohere-swift's own scratch: the build recompiles a file whose

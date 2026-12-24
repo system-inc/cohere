@@ -127,7 +127,7 @@ func TestNoIsMountedStaysSilent(test *testing.T) {
 // Cases upstream does not ship, each pinning a judgment its three fail inputs cannot see.
 //
 // Every one of these was run against the release oxlint binary at
-// `~/Projects/system/oxc/target/release/oxlint` before being written down, so each asserts a
+// oxc's own `target/release/oxlint` before being written down, so each asserts a
 // measured upstream behavior rather than a belief about one. The imported corpus writes all three
 // of its findings inside a real React component, which means the single most likely way to get this
 // rule wrong, gating it on component membership, passes the entire import.

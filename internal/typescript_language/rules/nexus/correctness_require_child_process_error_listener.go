@@ -53,7 +53,7 @@ const (
 //
 // # Where it came from
 //
-// A long-running daemon in ahra streamed events from a watch command it spawned, listening for
+// A long-running daemon streamed events from a watch command it spawned, listening for
 // stdout, stderr and `'exit'`, never `'error'`. With the binary off the daemon's `PATH`, or an
 // `EAGAIN` when the process table is full, node emits `'error'` on the next tick, nothing listens,
 // and the throw takes down the whole daemon. The fixtures model it as a harbor station's tide gauge

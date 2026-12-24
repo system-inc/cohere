@@ -8,8 +8,8 @@ import (
 // lintConfigAhead is the lint config read on its own goroutine while the graph builds (#g3046x5).
 //
 // Loading the config and checking its settings need nothing from the program for a project whose settings name
-// their own sets. On a cold ahra run the two sat on the path between the graph and the walk for 45 to 50ms:
-// about 19ms of work measured alone (11.5ms loading, 6.7ms of the first settings check), the rest the main
+// their own sets. On a cold run of a large project the two sat on the path between the graph and the walk for 45 to
+// 50ms: about 19ms of work measured alone (11.5ms loading, 6.7ms of the first settings check), the rest the main
 // goroutine waiting for a core beside the ten others busy then. Begun before the build, they run during it, which
 // is bound by the kernel's file opens rather than the cores. Only the selectors, which ask which files an
 // override reaches, wait for the program, and they took about 2.5ms.

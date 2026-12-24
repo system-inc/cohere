@@ -140,7 +140,7 @@ var correctnessNoCollectionMisuseAnyCollection = map[string]bool{
 // unit, and TypeScript's own `generatedFile.Test.mts` asserts `calls.indexOf("build") > 0`, that
 // the build ran and was not first. Nothing in the types tells the two intents apart, so it is not
 // reported. The membership spellings (`!== -1`, `>= 0`) belong to `@typescript-eslint/prefer-includes`,
-// which is on in ahra.
+// a rule of its own.
 //
 // # No fix
 //

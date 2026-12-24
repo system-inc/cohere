@@ -133,7 +133,7 @@ struct CSyntaxCheck {
     /*
      A C-family file's record, `<root>/<Target>.build/Objects-normal/check/<File>-<hash>.dia`. Unlike a Swift module's
      files, a C target's may share a name in different folders, and both were checked side by side into one record and
-     one index unit: measured 2026-11-06 on ahraos-presence, mlx-swift's Cmlx has two `conv` files, whose race on the
+     one index unit: measured 2026-11-06 on a large project, mlx-swift's Cmlx has two `conv` files, whose race on the
      record failed the whole types phase, and one of whose units was always the other's, so it was indexed again every
      run. The name is the file's stem and the first 8 hex digits of its resolved path's SHA-256.
      */

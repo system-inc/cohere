@@ -69,7 +69,7 @@ import (
 // them can report: the first question compares the qualifier's declarations against the stack of
 // enclosing declarations, and that stack is empty there, so the answer is no before the checker's
 // answer is read. This rule walked the whole file from the source file and asked anyway, 0.9s of
-// CPU on ahra, whose files have almost no enums and no namespaces (#hekjpw3).
+// CPU on a large project, whose files have almost no enums and no namespaces (#hekjpw3).
 //
 // So the walk starts at each outermost enum or namespace, with that declaration as the stack's
 // first entry, which is the stack the whole-file walk had at that point. A nested one is reached

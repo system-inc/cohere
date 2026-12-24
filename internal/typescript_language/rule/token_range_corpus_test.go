@@ -94,7 +94,7 @@ var wholeModuleKinds = []ast.Kind{
 }
 
 // TokenRange finds a node's first token with the compiler's trivia skip, where it used to build a scanner per
-// call (scanner.GetRangeOfTokenAtPosition): 252 MB and 1.5M objects of a cold ahra run (#9xfg09f).
+// call (scanner.GetRangeOfTokenAtPosition): 252 MB and 1.5M objects of a cold run of a large project (#9xfg09f).
 // It keeps only the start, so the two agree exactly when they agree on every node's start. Findings identical
 // on four consumers would only show that no current rule reached a shape where they differ, so this compares
 // them on every node of every file of corpusDirectories, JSX, templates and JSDoc among them, which between them

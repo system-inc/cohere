@@ -506,7 +506,7 @@ func TestNoFunctionInLoopLetStatementRangeIncludesItsSemicolon(test *testing.T) 
 // VariableDeclaration, so a binding-kind test requiring the latter answers "other" and the constant
 // arm never fires. The rule then reports on a `const`, which upstream never does.
 //
-// This was not found by any fixture. It was found by the dry run over the ahra tree, where it produced
+// This was not found by any fixture. It was found by the dry run over a large project, where it produced
 // findings the installed eslint 10.8.1 build does not make, and the corpus could not have caught it:
 // upstream's ESTree already puts a VariableDeclaration above every declarator including a destructured
 // one, so the shape does not arise there, and its single destructured loop head is a `var`, which lands

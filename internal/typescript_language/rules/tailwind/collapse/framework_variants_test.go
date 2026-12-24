@@ -464,7 +464,7 @@ func TestLoadedDesignSystemParsesVariantBearingClasses(test *testing.T) {
 		test.Fatalf("loading: %v", loadDesignSystemError)
 	}
 
-	// Every one of these was measured unparseable against the real ahra design system before this
+	// Every one of these was measured unparseable against a real project's design system before this
 	// landed, and they are the failures the blocker report named rather than a fresh selection.
 	classes := []string{
 		"hover:flex", "md:flex", "focus:flex", "group-hover:disabled:flex",

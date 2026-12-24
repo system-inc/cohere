@@ -60,7 +60,7 @@ func TestFrameworkStaticsReproduceTheBaseTable(test *testing.T) {
 // TestFrameworkStaticsCoverTheDeprecatedRegistrations is the finding this component was built on.
 //
 // 21 statics are registered by Tailwind and absent from `baseStatics`, all of them deprecated
-// utilities that `getClassList()` does not advertise. Three are written in the ahra tree today.
+// utilities that `getClassList()` does not advertise. Three are written in one of our own projects.
 // Asserting them by name rather than by count is deliberate: a count keeps passing while the set
 // underneath it changes, and the point is which classes were missing.
 func TestFrameworkStaticsCoverTheDeprecatedRegistrations(test *testing.T) {

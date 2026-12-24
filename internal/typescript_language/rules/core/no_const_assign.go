@@ -111,8 +111,8 @@ var NoConstAssign = rule.Rule[rule.NoOptions]{
 		//
 		// This listened on `KindVariableDeclarationList` once before and walked the whole file from
 		// each one, which is quadratic in how many constants a file declares: 881ms and 37.4% of all
-		// rule time on the ahra tree. It then gathered every constant in one walk from the file node
-		// and matched the writes in a second, still 86ms of rule CPU on a cold ahra run (#fcac58b).
+		// rule time on a large project. It then gathered every constant in one walk from the file node
+		// and matched the writes in a second, still 86ms of rule CPU on a cold run of it (#fcac58b).
 		// The index is built once per file for every rule that asks, so each name's writes are read
 		// from the few identifiers spelled like it, and the rule walks nothing itself.
 		//

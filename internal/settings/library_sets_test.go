@@ -88,7 +88,7 @@ func cohereTs(object string) string {
 		"export default " + object + " satisfies CohereConfigurationInterface;\n"
 }
 
-// A project whose own file's `extends` names only files, as api's would with its sets left out, and whose tsconfig
+// A project whose own file's `extends` names only files, as a server's would with its sets left out, and whose tsconfig
 // reaches nexus is not zero config: it loads exactly as the same file with Base's set written before the file would,
 // so the file's override turning a rule off for Base's own paths wins over the set's ruling. With the tsconfig
 // reaching nothing, the same file keeps the detected sets.

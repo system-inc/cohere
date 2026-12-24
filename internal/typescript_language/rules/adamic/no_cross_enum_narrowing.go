@@ -101,7 +101,7 @@ var NoCrossEnumNarrowing = rule.Rule[rule.NoOptions]{
 
 // A member's display text is built only when a finding reports it: a comparison against a large enum
 // (TypeScript's SyntaxKind, typescript-eslint's AST_NODE_TYPES) decomposes hundreds of members, and
-// printing each one cost ahra's cold run two minutes of CPU.
+// printing each one cost a large project's cold run two minutes of CPU.
 type crossEnumMember struct {
 	enum        *ast.Symbol
 	value       any

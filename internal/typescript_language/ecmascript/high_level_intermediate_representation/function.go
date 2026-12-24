@@ -134,11 +134,11 @@ func (function *Function) NewIdentifier(
 		resolvedDeclaration = static_single_assignment.DeclarationId(id) + 1
 	}
 	// Identifiers are carved from a chunk this function owns rather than allocated one at a time,
-	// which was 1.28M objects on a cold ahra run, the most of any allocation in lowering (#rwsffzm).
+	// which was 1.28M objects on a cold run of a large project, the most of any allocation in lowering (#rwsffzm).
 	// A chunk is only ever appended to within its capacity, so a pointer into it stays put; a full
 	// chunk is left as it is and a new one started, sized to the function so far, from 4 to 256. The
 	// first chunk is small because most functions are small: a callback's handful of values, and a
-	// first chunk of 16 cost 0.07 GB of unused slots on a cold ahra run. Each function has its own
+	// first chunk of 16 cost 0.07 GB of unused slots on a cold run of a large project. Each function has its own
 	// chunks, so no identifier of one shares storage with another's, which
 	// TestIdentifiersShareNoStorageAcrossFunctions holds.
 	if len(function.identifierSlab) == cap(function.identifierSlab) {

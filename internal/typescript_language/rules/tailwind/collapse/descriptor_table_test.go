@@ -18,8 +18,8 @@ import (
 //
 // The generated Go is per repository, and checking a copy in would do the exact thing this port
 // exists to undo: bake one repository's tokens into a file claiming to describe Tailwind. That is
-// not a stylistic position, it is measured. Generating against ~/Projects/ahra and
-// ~/Projects/connected/www-connected-app produces byte-identical descriptor arrays and different
+// not a stylistic position, it is measured. Generating against two of our own projects produces
+// byte-identical descriptor arrays and different
 // namespace sets, and a synthetic theme whose only colour token is `--color-weird-1` yields a
 // `--color-weird` namespace that changes the reading on 20 roots.
 //

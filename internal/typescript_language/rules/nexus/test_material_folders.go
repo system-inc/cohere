@@ -210,7 +210,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		}
 		for _, reach := range reaches {
 			if !survey.isInsideProject(reach.target) {
-				// Only the project's folders are judged, and a path outside it, `/home/ahra/runs` in a test of a
+				// Only the project's folders are judged, and a path outside it, `/home/someone/runs` in a test of a
 				// runner, can name a mount that costs tens of milliseconds to ask about.
 				continue
 			}

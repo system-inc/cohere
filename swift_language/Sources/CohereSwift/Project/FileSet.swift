@@ -367,7 +367,7 @@ public struct FileSet: Equatable, Sendable {
        root keeps its cache in the root's folder, outside its walk (#f2dnhaz); a nested project's own `.cache/cohere`,
        written by a run inside it or left from before, is skipped by `isCohereCache`. A repository whose `.gitignore`
        does not list `.cache` otherwise had every run after
-       the first build name the build's generated sources as Swift files nothing checked (ahraos-macos, 2026-11-06:
+       the first build name the build's generated sources as Swift files nothing checked (one project, 2026-11-06:
        six under `DerivedSources`) and walk some 9,800 entries of the scratch for them. The whole directory rather than
        the scratch alone, since the walk's listings are inputs of the run (`RunInputs`), and the table the driver
        writes there after every run would make the next one miss;

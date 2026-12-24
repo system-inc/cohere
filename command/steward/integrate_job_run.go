@@ -1028,10 +1028,9 @@ func pullRequestTitle(message string, task string) (string, string) {
 
 // sayHistoryCount says how many commits the history Loom's runner copied holds from main to the candidate, `rev-list
 // --count` read in the history itself, beside the pull request the merge group's commit names, so one line of the log
-// holds the runner's history to GitHub's own count for that pull request (#tbtmxpd, Machines' read-back of
-// adamic-loom 0.8.1565, which copies a pull request that merged main whole). The job has no network, so GitHub's count
-// is the reader's to read beside it. A count or a subject that can't be read is said, never a refusal: the line checks
-// the runner, and the job's verdict doesn't rest on it.
+// holds the runner's history to GitHub's own count for that pull request (#tbtmxpd).
+// The job has no network, so GitHub's count is the reader's to read beside it. A count or a subject that can't be read
+// is said, never a refusal: the line checks the runner, and the job's verdict doesn't rest on it.
 func (job *integrateJobRun) sayHistoryCount() {
 	pullRequest := "its merge names no pull request"
 	subject, subjectError := gitOutput(job.repository, "log", "-1", "--format=%s", job.merge)

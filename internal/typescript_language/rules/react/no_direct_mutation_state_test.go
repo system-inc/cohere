@@ -307,7 +307,7 @@ func TestNoDirectMutationStateStaysSilent(test *testing.T) {
 // TestNoDirectMutationStateMeasuredAgainstTheReleaseBinary covers the discriminations upstream's
 // corpus does not reach.
 //
-// Every case here was run through `~/Projects/system/oxc/target/release/oxlint` with
+// Every case here was run through oxc's own `target/release/oxlint` with
 // `{"plugins":["react"],"rules":{"react/no-direct-mutation-state":"error"}}` before it was written,
 // so the expectation is a measurement rather than a reading of the Rust. That mattered: three of
 // these fall the opposite way from what the rule's name predicts, and two of them are parenthesis
