@@ -61,6 +61,11 @@ import (
 // refuses.
 const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
 
+// performanceOldestVariable holds the oldest record of main's that the baseline's Mac measured in its shape, at the
+// same reference in the same rounds, in the baseline's own form, which a landing is also read against so a slow creep
+// is said (performanceCrept). Loom sets it only where there is one, and leaves out of it all but what that reads.
+const performanceOldestVariable = "COHERE_PERFORMANCE_OLDEST"
+
 // performanceBox is the Mac `steward measure` claims and measures on: Shackler, who holds numbers of record (#rr818c8).
 // An integrate job measures on the box it runs on (integrateJobBox), which may be another, so what the two roads share
 // is handed the box's name and never reads this one.
@@ -630,7 +635,8 @@ type performanceReferenceRecord struct {
 // first parent, main when it was measured; when; whether numbers were taken, and when they weren't, why; the machine
 // and the tools; the reference its script ran at; the commit of the baseline it was read against, whenever a baseline
 // read; each compared row's percent change against it, the count that decided it and the percent under which it reads
-// level, how far the CPU time of each row doubted rose, and why each row not compared isn't, by performanceRows' names;
+// level, how far the CPU time of each row doubted rose, why each row not compared isn't, and how far each row crept
+// since the oldest record, by performanceRows' names;
 // the note; and the numbers.
 // Checks is a pointer since a record that measured nothing carries none, and leaves the key out, and Reference one
 // since a record whose script ran no row, as one of main's binary built again, names none.
@@ -650,6 +656,7 @@ type performanceFile struct {
 	Level      map[string]float64               `json:"level,omitempty"`
 	Doubted    map[string]float64               `json:"doubted,omitempty"`
 	Uncompared map[string]performanceUncompared `json:"uncompared,omitempty"`
+	Since      map[string]performanceSince      `json:"since,omitempty"`
 	Note       string                           `json:"note,omitempty"`
 	Checks     *performanceChecks               `json:"checks,omitempty"`
 }
@@ -789,15 +796,17 @@ type performanceTaken struct {
 }
 
 // landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent, on box:
-// the record of what the script said, naming box, its note read against baseline, the sentence said of it, and an exit
-// code, 0 unless the measurement failed, said, which the landing then carries no record of. A measurement that records
-// no numbers, since the script said the binary it built is the baseline's, mainBinary, or since box wasn't quiet, is a
-// skipped record, its sentence saying why.
+// the record of what the script said, naming box, its note read against baseline and then against oldest, the oldest
+// record that can be (performanceCrept), the sentence said of it, and an exit code, 0 unless the measurement failed,
+// said, which the landing then carries no record of. A measurement that records no numbers, since the script said the
+// binary it built is the baseline's, mainBinary, or since box wasn't quiet, is a skipped record, its sentence saying
+// why.
 func landMeasurement(
 	box string,
 	gating string,
 	parent string,
 	baseline performanceBaseline,
+	oldest performanceBaseline,
 	taken performanceTaken,
 ) (performanceFile, string, int) {
 	if taken.unavailable != "" {
@@ -859,7 +868,10 @@ func landMeasurement(
 	if grown := performanceMemoryGrown(record, baseline); grown != "" {
 		fmt.Fprintf(streams.Errors, "steward: more memory than main's last landing: %s\n", grown)
 	}
-	record = performanceCompared(record, baseline)
+	record, unusable := performanceCrept(performanceCompared(record, baseline), oldest)
+	if unusable != "" {
+		fmt.Fprintf(streams.Errors, "steward: no creep is read against the oldest record: %s\n", unusable)
+	}
 	return record, fmt.Sprintf("Measured on %s: %s.", box, record.Note), 0
 }
 

@@ -30,7 +30,7 @@ func withTestsKept(environment []string) []string {
 	for _, setting := range handed {
 		name, _, _ := strings.Cut(setting, "=")
 		if name == "" || strings.HasPrefix(name, "LOOM_") || strings.HasPrefix(name, "STEWARD_") ||
-			name == performanceBaselineVariable || slices.Contains(names, name) {
+			name == performanceBaselineVariable || name == performanceOldestVariable || slices.Contains(names, name) {
 			continue
 		}
 		names = append(names, name)
@@ -99,9 +99,11 @@ func TestTheTestsStartWithTheNamedVariablesAlone(test *testing.T) {
 		}
 	}
 	recorded := filepath.Join(test.TempDir(), "environment")
-	unnamed := []string{"EXAMPLE_NEW_RUNNER_VARIABLE", performanceBaselineVariable, "LOOM_CACHE_GO_BYTES",
+	unnamed := []string{"EXAMPLE_NEW_RUNNER_VARIABLE", performanceBaselineVariable,
+		performanceOldestVariable, "LOOM_CACHE_GO_BYTES",
 		"LOOM_CACHE_GO_BYTES_BEFORE", "LOOM_JOB_COMMIT", "STEWARD_BASE", "STEWARD_TASK", "STEWARD_PREVIOUS_BASELINE"}
 	handed := append(testsNamedSettings(test), "EXAMPLE_NEW_RUNNER_VARIABLE=1", performanceBaselineVariable+"=e30=",
+		performanceOldestVariable+"=e30=",
 		"LOOM_CACHE_GO_BYTES=74973028352", "LOOM_CACHE_GO_BYTES_BEFORE=74973028352",
 		"LOOM_JOB_COMMIT="+strings.Repeat("a", 40), "STEWARD_BASE="+strings.Repeat("b", 40), "STEWARD_TASK=6mnvk9x",
 		"STEWARD_PREVIOUS_BASELINE=e30=")

@@ -275,7 +275,8 @@ func TestALandingWhoseSettleGaveUpKeepsNoNumbers(test *testing.T) {
 		var code int
 		said := capturedErrors(func() {
 			record, _, code = landMeasurement(performanceBox, performancePreviousCommit, performanceFixtureParent,
-				performanceBaseline{}, performanceTaken{output: []byte(row.said), started: time.Now()})
+				performanceBaseline{}, performanceBaseline{},
+				performanceTaken{output: []byte(row.said), started: time.Now()})
 		})
 		if code != 0 || record.Skipped != row.skipped || record.Measured != (row.skipped == "") ||
 			(record.Checks == nil) != (row.skipped != "") || record.Machine.HeldQuiet != (row.skipped == "") {

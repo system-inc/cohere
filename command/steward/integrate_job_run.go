@@ -1376,7 +1376,8 @@ func (job *integrateJobRun) measure() (string, int) {
 	started := time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, job.typeScript,
 		reference, mainBinary), os.Environ(), job.errorStream)
-	record, measured, measureCode := landMeasurement(box, job.merge, job.running, baseline,
+	oldest := readPerformanceBaseline(strings.TrimSpace(os.Getenv(performanceOldestVariable)))
+	record, measured, measureCode := landMeasurement(box, job.merge, job.running, baseline, oldest,
 		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary,
 			reference: performanceReferenceRecord{Tag: reference.tag, Commit: reference.commit}})
 	if measureCode != 0 {
