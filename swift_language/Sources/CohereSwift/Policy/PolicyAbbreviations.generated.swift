@@ -364,7 +364,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "instr",
                     "expansions": ["instruction"],
-                    "reason": "The census found it meaning an instruction in all of its findings, the IR's and api's chat instructions alike.",
+                    "reason": "The census found it meaning an instruction in all of its findings, the IR's and a chat's alike.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
@@ -452,7 +452,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "expr",
                     "expansions": ["expression"],
-                    "reason": "The census found it meaning an expression in all of its findings: go/ast's in the IR, SQL's in api's Drizzle adapters, TypeScript's in a GraphQL document pass.",
+                    "reason": "The census found it meaning an expression in all of its findings: go/ast's in the IR, SQL's in a database adapter, TypeScript's in a GraphQL document pass.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
@@ -485,7 +485,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "op",
                     "expansions": ["operation", "operator", "operand"],
-                    "reason": "It has three meanings, so every message names them all: the census found an operation (api's batch operations, ahra's diff operations, a no-op), an operator (a finance rule's match operator, the IR's token) and an operand (the IR's `for _, op := range ops`). `BinOp` and `UnOp` read as `Op` and get the same message. `ops` is no entry: the census found it naming the Ops portal, a product area and its `/ops` route in four apps, in most of its findings, and the IR's operands in one, so the name is the product's to decide rather than this vocabulary's.",
+                    "reason": "It has three meanings, so every message names them all: the census found an operation (a batch operation, a diff's operation, a no-op), an operator (a comparison's, the IR's token) and an operand (the IR's `for _, op := range ops`). `BinOp` and `UnOp` read as `Op` and get the same message. `ops` is no entry: it more often names a product's operations area than the IR's operands, so the name is the product's to decide rather than this vocabulary's.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
@@ -541,7 +541,7 @@ enum PolicyAbbreviations {
                 {
                     "abbreviation": "auth",
                     "expansions": ["authentication", "authorization"],
-                    "reason": "It has two meanings, so every message names both and the Go engine renames neither. A census of four codebases found it meaning authentication in nearly all of them, a credentials file, a login command and the mode a client signs in with, a webhook's signature check, a TLS client's certificate and AES-GCM's authenticated data, and authorization in a handful, an OAuth authorization code and URL and a card's pre-authorization, so authentication comes first. Each form needs a word boundary after it, so `author`, `authority`, `Authorization` and `isAuthenticated` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so OAuth's `OAuth` never does. Last in the file, after `deref`, so no earlier entry's finding moves.",
+                    "reason": "It has two meanings, so every message names both and the Go engine renames neither. A census found it nearly always meaning authentication, as in a login command, a TLS client's certificate and AES-GCM's authenticated data, and now and then authorization, as in an OAuth authorization code, so authentication comes first. Each form needs a word boundary after it, so `author`, `authority`, `Authorization` and `isAuthenticated` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so OAuth's `OAuth` never does. Last in the file, after `deref`, so no earlier entry's finding moves.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
