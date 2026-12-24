@@ -14,8 +14,13 @@ func directoryNoter(invocation *cohereInvocation) func(directory string) {
 	return invocation.runCache.recorder.NoteDirectory
 }
 
-// optionsBase is what the options in lintConfiguration are decoded against. noteDirectory is directoryNoter's, nil for
-// a command that runs no rule.
+// optionsBase is what the options in lintConfiguration are decoded against: a rule's relative path is anchored at the
+// lint config's own directory, and an absent one at the project root. noteDirectory is directoryNoter's, nil for a
+// command that runs no rule.
+//
+// Every graph takes its options' base from here, so one rebuilt after fixing anchors them as the first did. Decoded
+// with no base it would refuse a relative path the first graph took, and fail the run halfway for a config nobody
+// changed.
 func optionsBase(
 	noteDirectory func(directory string),
 	lintConfiguration *settings.Configuration,

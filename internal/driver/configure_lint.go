@@ -10,12 +10,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
-// optionsBase is where a rule's path options are anchored: the lint config's own directory for a
-// relative path, and the project root this run discovered for an absent one.
-//
-// Built at both places a graph receives its options, so the graph rebuilt after fixing anchors the
-// same way the first one did. A rebuilt graph that decoded with no base would refuse a relative root
-// the first graph accepted, and fail the run halfway through for a reason the config never changed.
 // configureLint loads the lint config and hands it to the graph, which is what fixing and linting
 // both need before either runs: which rules apply to which files, with their options. One function
 // because the gate and the editor's save (stdin.go) must configure rules the same way, or a save would
