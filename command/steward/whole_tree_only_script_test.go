@@ -20,7 +20,7 @@ import (
 // the job runs it in, its tests, its build, its build of the whole tree readers and its run through the runner's
 // go-test verb, is a line of this text replaced or a part of it rewritten, never a line of that run's own, so the one
 // sum holds every one of them.
-const macBoxScriptPinned = "92fd9622eed3e6935cd631817cf2ceeb068209a0dfaa93a19d15990275782260"
+const macBoxScriptPinned = "f89638f1e021ea347fb93c99d575e54d654d9bb372b5927d9b28ffb4f58e19a6"
 
 // wholeTreeOnlyGuard opens each guard line of the whole tree readers' run alone that sharedBoxGate holds, and
 // wholeTreeOnlyComment the comment above each.
