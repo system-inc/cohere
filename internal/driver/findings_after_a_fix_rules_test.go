@@ -170,6 +170,92 @@ func TestAFirstRunKeepsWhatItJudgedBeforeItsFixes(test *testing.T) {
 	}
 }
 
+// A fix that changes a file's type changes what a rule that reads types says of the files importing it, though their
+// own bytes stay as they were. A first run judges them before its fix, keeps them after it, and still leaves and says
+// what a run with no cache does, as the check after it does. Making the binding `const` narrows its type from `string`
+// to its one value. So the assertion in Goes.ts becomes a safe one, the one in Comes.ts stops being so, and the
+// comparison in Due.ts comes to say nothing, which is a fix the same run writes.
+func TestAFixThatChangesATypeHasItsImportersJudgedAgain(test *testing.T) {
+	test.Parallel()
+	const asserts = "@typescript-eslint/no-unsafe-type-assertion"
+	const compares = "@typescript-eslint/no-unnecessary-boolean-literal-compare"
+	const due = "import type { given } from './Mode';\n\n" +
+		"type FlagType = string extends typeof given ? unknown : boolean;\n" +
+		"export function due(flag: FlagType): boolean {\n    return flag === true;\n}\n"
+	fixed := map[string]string{
+		"Mode.ts": "const mode = 'on';\nexport const given = mode;\n",
+		"Due.ts":  strings.Replace(due, " === true", "", 1),
+	}
+	files := map[string]string{
+		"Mode.ts":  "let mode = 'on';\nexport const given = mode;\n",
+		"Goes.ts":  "import { given } from './Mode';\n\nexport const goes = given as 'on';\n",
+		"Comes.ts": "import type { given } from './Mode';\n\n" +
+			"type WordType = string extends typeof given ? string : 'on';\n" +
+			"export function comes(word: string): WordType {\n    return word as WordType;\n}\n",
+		"Due.ts":   due,
+		"Apart.ts": settledText,
+	}
+	// assertedIn is the files whose assertion a run says is unsafe, as its paths name them.
+	assertedIn := func(output string) []string {
+		var names []string
+		for _, line := range strings.Split(ruleSettingsCacheFindings(output), "\n") {
+			for name := range files {
+				if strings.Contains(line, name+`"`) && strings.Contains(line, asserts) {
+					names = append(names, name)
+				}
+			}
+		}
+		return names
+	}
+	for _, arguments := range [][]string{nil, {"--fix", "--types"}} {
+		test.Run(strings.Join(slices.Concat([]string{"cohere"}, arguments), " "), func(test *testing.T) {
+			test.Parallel()
+			project := func() string {
+				root := writeGuardedProject(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"rules":{"prefer-const":"error","` + asserts + `":"error","` + compares + `":"error"}}`)})
+				runInProcess(test, root, nil, "--no-cache", "--format-only")
+				writeTree(test, root, files)
+				return root
+			}
+			root := project()
+			found := treeForTest(test, root)
+			unfixed, _ := runInProcess(test, root, nil, "--no-fix", "--json", "--no-cache")
+			cold, coldExit := runInProcess(test, root, nil, slices.Concat(arguments, []string{"--no-cache"})...)
+			coldTree := treeForTest(test, root)
+			plain, _ := runInProcess(test, root, nil, "--no-fix", "--json", "--no-cache")
+			if before, after := assertedIn(unfixed), assertedIn(plain); !slices.Equal(before, []string{"Goes.ts"}) ||
+				!slices.Equal(after, []string{"Comes.ts"}) {
+				test.Fatalf("before the fix the rule finds %v and after it %v, so this proves nothing", before, after)
+			}
+			writeTree(test, root, found)
+
+			first, firstExit := runInProcess(test, root, nil, arguments...)
+			if timeless(first) != timeless(cold) || firstExit != coldExit {
+				test.Errorf("the run exits %d and says\n%s\nwith no cache it exits %d and says\n%s", firstExit, first,
+					coldExit, cold)
+			}
+			if firstTree := treeForTest(test, root); !maps.Equal(firstTree, coldTree) {
+				test.Errorf("the run left %v\nand with no cache %v", changedBetween(found, firstTree),
+					changedBetween(found, coldTree))
+			}
+			if changed := changedBetween(found, coldTree); !maps.Equal(changed, fixed) {
+				test.Errorf("with no cache the run changed %v, want %v", changed, fixed)
+			}
+			next, _ := runInProcess(test, root, nil, "--no-fix", "--json")
+			if ruleSettingsCacheFindings(next) != ruleSettingsCacheFindings(plain) {
+				test.Errorf("the check after it finds\n%s\nand with no cache\n%s", ruleSettingsCacheFindings(next),
+					ruleSettingsCacheFindings(plain))
+			}
+
+			verbose, _ := runInProcess(test, project(), nil, slices.Concat(arguments, []string{"--verbose"})...)
+			if kept := keptAfterFixes(test, verbose); kept != len(files)-1 {
+				test.Errorf("the run kept %d files as it had judged them, want all %d but the last it fixed:\n%s", kept,
+					len(files), verbose)
+			}
+		})
+	}
+}
+
 // A run that formats its own tsconfig leaves the next run what a cold one finds, its type errors and its findings, when
 // the options in that tsconfig are new to the cache: they were saved on one line since the last run. Each way round,
 // one kind of answer comes and the other goes.
