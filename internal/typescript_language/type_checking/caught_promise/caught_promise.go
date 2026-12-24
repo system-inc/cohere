@@ -55,7 +55,13 @@ func (judgment *promiseJudgment) functionOf(value *ast.Node) *ast.Node {
 	if initializer, _ := reference.ConstantInitializer(judgment.ruleContext, expression); initializer != nil {
 		return judgment.functionWrittenIn(ast.SkipOuterExpressions(initializer, ast.OEKParentheses|ast.OEKAssertions))
 	}
-	symbol := reference.ReadSymbol(judgment.ruleContext.TypeChecker, expression)
+	typeChecker, file := judgment.ruleContext.TypeChecker, judgment.ruleContext.SourceFile.AsNode()
+	symbol := reference.ReadSymbol(typeChecker, expression)
+	if type_checking.SymbolWrittenUnder(typeChecker, file, symbol) {
+		// After `function save() {}` and `save = other`, which JavaScript lets pass, the body read isn't the one that
+		// runs.
+		return nil
+	}
 	for _, declaration := range rule.DeclarationsIn(judgment.ruleContext.SourceFile, symbol) {
 		if ast.IsFunctionDeclaration(declaration) && declaration.Body() != nil {
 			return declaration
@@ -177,10 +183,14 @@ func isParse(call *ast.Node) bool {
 		ast.IsIdentifier(callee.Expression()) && callee.Expression().Text() == "JSON"
 }
 
-// handsOnPromise is whether node is `return load()`, with no `await`, of a promise that isn't caught. No `try` around
-// it catches what goes wrong, since the function has ended by then.
+// handsOnPromise is whether node is `return load()` or `void load()`, with no `await`, of a promise that isn't caught.
+// No `try` around it catches what goes wrong, since the function has gone on by then.
+//
+// A promise let go in a statement of its own, `load();`, is no-floating-promises' to report. That rule passes over
+// `void load()`, so nobody else would speak of one.
 func (judgment *promiseJudgment) handsOnPromise(node *ast.Node) bool {
-	return ast.IsReturnStatement(node) && node.Expression() != nil && judgment.givesLoosePromise(node.Expression())
+	return (ast.IsReturnStatement(node) && node.Expression() != nil || ast.IsVoidExpression(node)) &&
+		judgment.givesLoosePromise(node.Expression())
 }
 
 // givesLoosePromise is whether expression may give a promise, and one that isn't seen to be caught.

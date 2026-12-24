@@ -83,16 +83,18 @@ func runCaughtPromiseRows(test *testing.T, want string, rows map[string]string) 
 func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
 	test.Parallel()
 	runCaughtPromiseRows(test, "Caught", map[string]string{
-		"one try":           `judge(async () => { try { await save(text); } catch (error) { show(error); } });`,
-		"one try, no name":  `judge(async () => { try { await save(text); } catch { show('failed'); } });`,
-		"one try, silent":   `judge(async () => { try { await save(text); } catch {} });`,
-		"a function's":      `judge(async function () { try { await save(text); } catch (error) { show(error); } });`,
-		"with a finally":    `judge(async () => { try { await save(text); } catch (error) { show(error); } finally { show(''); } });`,
-		"a throw it hears":  `judge(async () => { try { await save(text); throw new Error('a'); } catch (error) { show(error); } });`,
-		"plain work before": `judge(async () => { show('saving'); const now = read(); try { await save(now); } catch { show(now); } });`,
-		"an early way out":  `judge(async () => { if (!ready) return; try { await save(text); } catch { show(''); } });`,
-		"a wait in the try": `judge(async () => { try { return await save(text); } catch (error) { show(error); } });`,
-		"a loop in the try": `judge(async () => { try { for await (const line of lines) show(line); } catch { show(''); } });`,
+		"one try":          `judge(async () => { try { await save(text); } catch (error) { show(error); } });`,
+		"one try, no name": `judge(async () => { try { await save(text); } catch { show('failed'); } });`,
+		"let go in a statement, which another rule reports": `judge(async () => { try { save(text); } catch { show(''); } });`,
+		"a caught one let go":                               `judge(async () => { try { void store(text); } catch { show(''); } });`,
+		"one try, silent":                                   `judge(async () => { try { await save(text); } catch {} });`,
+		"a function's":                                      `judge(async function () { try { await save(text); } catch (error) { show(error); } });`,
+		"with a finally":                                    `judge(async () => { try { await save(text); } catch (error) { show(error); } finally { show(''); } });`,
+		"a throw it hears":                                  `judge(async () => { try { await save(text); throw new Error('a'); } catch (error) { show(error); } });`,
+		"plain work before":                                 `judge(async () => { show('saving'); const now = read(); try { await save(now); } catch { show(now); } });`,
+		"an early way out":                                  `judge(async () => { if (!ready) return; try { await save(text); } catch { show(''); } });`,
+		"a wait in the try":                                 `judge(async () => { try { return await save(text); } catch (error) { show(error); } });`,
+		"a loop in the try":                                 `judge(async () => { try { for await (const line of lines) show(line); } catch { show(''); } });`,
 		"a throw in a function of its own": `judge(async () => {
 	const stop = () => { throw new Error('a'); };
 	try { await save(text); show(stop); } catch { show(''); }
@@ -197,6 +199,11 @@ func TestSomethingGetsOutOfTheRest(test *testing.T) {
 		"another useCallback":      `const tick = useOther(async () => { try { await save(text); } catch { show(''); } }, []); judge(tick);`,
 		"useCallback of a name":    `const tick = useCallback(sync, []); judge(tick);`,
 		"written over":             `let tick = async () => { try { await save(text); } catch { show(''); } }; tick = risky; judge(tick);`,
+		"a function written over": `async function tick(): Promise<void> { try { await save(text); } catch { show(''); } }
+tick = risky; judge(tick);`,
+		"let go in the try":        `judge(async () => { try { void save(text); } catch { show(''); } });`,
+		"let go in the catch":      `judge(async () => { try { await save(text); } catch (error) { void report(error); } });`,
+		"let go before":            `judge(async () => { void save(''); try { await save(text); } catch { show(''); } });`,
 		"a generator":              `judge(async function* () { try { await save(text); } catch { show(''); } });`,
 		"a choice of two":          `judge(() => (ready ? store(text) : save(text)));`,
 		"a call of one that fails": `judge(() => risky());`,
