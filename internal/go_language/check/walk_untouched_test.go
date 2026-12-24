@@ -2,17 +2,19 @@ package check
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
 )
 
-// walkGraph is the packages of imports, each by ID with the IDs it imports, every import listed too. An ID's path is
-// what comes before its space, as a test variant's is.
+// walkGraph is the packages of imports, each by ID with the IDs it imports, every import listed too. A package's path
+// is what comes before its ID's space, as a test variant's is.
 func walkGraph(imports map[string][]string) map[string]*packages.Package {
 	graph := map[string]*packages.Package{}
 	for identifier := range imports {
-		graph[identifier] = &packages.Package{ID: identifier, Imports: map[string]*packages.Package{}}
+		path, _, _ := strings.Cut(identifier, " ")
+		graph[identifier] = &packages.Package{ID: identifier, PkgPath: path, Imports: map[string]*packages.Package{}}
 	}
 	for identifier, imported := range imports {
 		for _, each := range imported {
