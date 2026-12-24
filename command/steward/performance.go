@@ -884,7 +884,7 @@ func landMeasurement(
 	if grown := performanceMemoryGrown(record, baseline); grown != "" {
 		fmt.Fprintf(streams.Errors, "steward: more memory than main's last landing: %s\n", grown)
 	}
-	record, unusable := performanceCrept(performanceCompared(record, baseline), oldest)
+	record, unusable := performanceCrept(performanceCompared(record, baseline), baseline, oldest)
 	if unusable != "" {
 		fmt.Fprintf(streams.Errors, "steward: no creep is read against the oldest record: %s\n", unusable)
 	}
