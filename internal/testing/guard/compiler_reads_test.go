@@ -469,10 +469,13 @@ var unreadPackages = map[string]unreadPackage{
 	"reflect": {
 		why: "a rule's options, copied and told apart",
 	},
-	"regexp":        {why: "words"},
-	"runtime":       {why: "the scheduler, while a pattern runs"},
-	"strconv":       {why: "words"},
-	"strings":       {why: "words"},
+	"regexp":  {why: "words"},
+	"runtime": {why: "the scheduler, while a pattern runs"},
+	"strconv": {why: "words"},
+	"strings": {why: "words"},
+	"testing": {
+		why: "whether this is a test binary, where a rule that asks about one it doesn't name in its Guards panics",
+	},
 	"time":          {why: "how long a rule took"},
 	"unicode":       {why: "letters"},
 	"unicode/utf16": {why: "letters"},

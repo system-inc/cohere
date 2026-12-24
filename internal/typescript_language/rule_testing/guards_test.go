@@ -167,25 +167,51 @@ func TestAGuardTheFixtureDidNotSetPanics(test *testing.T) {
 	)
 }
 
-// A guard the rule doesn't declare among its Guards panics, naming the rule and the guard, so the list `--verbose`
-// reads can't fall behind what the rule asks.
+// Each question about a guard the rule doesn't declare among its Guards panics, naming the rule and the guard, in a
+// fixture that sets the guard and in one that sets none, so the list the findings key and `--verbose` read can't fall
+// behind what any rule with a fixture asks (#pkjhz78).
 func TestAGuardTheRuleDoesNotDeclarePanics(test *testing.T) {
 	test.Parallel()
-	undeclared := guardProbe
-	undeclared.Guards = nil
-	defer func() {
-		recovered := fmt.Sprint(recover())
-		if !strings.Contains(recovered, guardProbeName) || !strings.Contains(recovered, guardProbe.Name) {
-			test.Errorf("asking about an undeclared guard recovered %v, want a panic naming %q and %q", recovered,
-				guardProbe.Name, guardProbeName)
+	const declaredName = "probe-declared-guard"
+	for name, asks := range map[string]func(asking rule.Context){
+		"RuleOnFor":       func(asking rule.Context) { asking.RuleOnFor(guardProbeName) },
+		"RuleAsSevereFor": func(asking rule.Context) { asking.RuleAsSevereFor(guardProbeName, guardProbeRuleName) },
+		"RuleAsSevereFor's second rule": func(asking rule.Context) {
+			asking.RuleAsSevereFor(declaredName, guardProbeName)
+		},
+		"RuleOnEverywhere": func(asking rule.Context) { asking.RuleOnEverywhere(guardProbeName) },
+		"RuleOffSomewhere": func(asking rule.Context) { asking.RuleOffSomewhere(guardProbeName) },
+	} {
+		undeclared := rule.Rule[rule.NoOptions]{
+			Name:       guardProbeRuleName,
+			NoListener: rule.NoListenerAnswersInRun,
+			Guards:     []string{declaredName},
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				asks(ruleContext)
+				return nil
+			},
 		}
-	}()
-	RunGuarded(
-		test,
-		undeclared,
-		"value.ts",
-		"export const value = 1;\n",
-		rule.Given[rule.NoOptions]{},
-		Guards{guardProbeName: GuardOnEverywhere},
-	)
+		requirePanic := func(test *testing.T, run func()) {
+			test.Helper()
+			defer func() {
+				recovered := fmt.Sprint(recover())
+				if !strings.Contains(recovered, guardProbeName) || !strings.Contains(recovered, guardProbeRuleName) {
+					test.Errorf("asking about an undeclared guard recovered %v, want a panic naming %q and %q",
+						recovered, guardProbeRuleName, guardProbeName)
+				}
+			}()
+			run()
+		}
+		test.Run(name+", guards set", func(test *testing.T) {
+			test.Parallel()
+			requirePanic(test, func() {
+				RunGuarded(test, undeclared, "value.ts", "export const value = 1;\n", rule.Given[rule.NoOptions]{},
+					Guards{guardProbeName: GuardOnEverywhere, declaredName: GuardOnEverywhere})
+			})
+		})
+		test.Run(name+", no guards", func(test *testing.T) {
+			test.Parallel()
+			requirePanic(test, func() { Run(test, undeclared, "value.ts", "export const value = 1;\n") })
+		})
+	}
 }
