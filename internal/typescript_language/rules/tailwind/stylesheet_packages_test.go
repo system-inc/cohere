@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -228,7 +229,7 @@ func TestPackageStylesheetProbesAreRecorded(test *testing.T) {
 		if relativeError != nil {
 			continue
 		}
-		recorded[filepath.ToSlash(relative)] = read.Present
+		recorded[filepath.ToSlash(relative)] = read.Kinds&rule.NothingThere == 0
 	}
 	expected := map[string]bool{
 		"app/node_modules/exactpkg":            false,

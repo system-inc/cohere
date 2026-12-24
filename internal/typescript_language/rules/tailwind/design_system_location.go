@@ -144,12 +144,10 @@ func loadConfiguredDesignSystem(
 		EntryPoint:          entryPoint,
 		TailwindPackageRoot: packageRoot,
 		Resolve:             resolve,
+		ReadFile:            stylesheetReader(fileSystem),
 	})
 	if loadDesignSystemError != nil {
 		return DesignSystemResult{EntryPoint: entryPoint, Error: loadDesignSystemError}
-	}
-	for _, stylesheet := range system.Stylesheets {
-		fileSystem.Stat(tspath.RootedPath(stylesheet))
 	}
 	return loadedDesignSystemResult(system, entryPoint)
 }

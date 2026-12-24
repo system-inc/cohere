@@ -178,6 +178,9 @@ type LoadOptions struct {
 	// TailwindPackageRoot, which is what a real repository wants; a test that wants an in-memory
 	// graph supplies its own.
 	Resolve StylesheetResolver
+	// ReadFile reads every stylesheet, the entry point among them, and nil reads the disk. A caller that caches what
+	// the design system says gives its own, so it knows the text each answer came of (#nc01k2q).
+	ReadFile func(path string) (string, error)
 
 	// FrameworkVariants overrides the framework's variant registrations with a caller-supplied set.
 	//
@@ -234,8 +237,13 @@ func LoadDesignSystem(options LoadOptions) (*LoadedDesignSystem, error) {
 		return nil, fmt.Errorf("resolve %s: %w", options.EntryPoint, absolutePathError)
 	}
 
+	readFile := options.ReadFile
+	if readFile == nil {
+		readFile = readStylesheetFromDisk
+	}
 	collector := &stylesheetCollector{
 		theme:              NewTheme(),
+		readFile:           readFile,
 		resolve:            resolve,
 		visiting:           map[string]bool{},
 		staticUtilityNodes: map[string][]*Node{},
@@ -351,9 +359,10 @@ func BuildsSoFar() int {
 // alternative was a shared walker with a visitor interface that both callers would have had to be
 // written against before either existed.
 type stylesheetCollector struct {
-	theme   *Theme
-	resolve StylesheetResolver
-	skipped []SkippedDirective
+	theme    *Theme
+	resolve  StylesheetResolver
+	readFile func(path string) (string, error)
+	skipped  []SkippedDirective
 
 	// visiting is the import stack, so a cycle is an error rather than a stack overflow. Not a
 	// "seen" set: a file imported twice from different places is processed twice, matching
@@ -394,6 +403,12 @@ func (collector *stylesheetCollector) outermostLayer() string {
 	return ""
 }
 
+// readStylesheetFromDisk is how a design system is read for a caller that caches nothing.
+func readStylesheetFromDisk(path string) (string, error) {
+	content, readError := os.ReadFile(path)
+	return string(content), readError
+}
+
 func (collector *stylesheetCollector) loadFile(path string) error {
 	absolutePath, absolutePathError := filepath.Abs(path)
 	if absolutePathError != nil {
@@ -406,12 +421,12 @@ func (collector *stylesheetCollector) loadFile(path string) error {
 	collector.visiting[absolutePath] = true
 	defer delete(collector.visiting, absolutePath)
 
-	content, readError := os.ReadFile(absolutePath)
+	content, readError := collector.readFile(absolutePath)
 	if readError != nil {
 		return fmt.Errorf("read %s: %w", absolutePath, readError)
 	}
 
-	nodes, parseCssError := ParseCss(string(content))
+	nodes, parseCssError := ParseCss(content)
 	if parseCssError != nil {
 		return fmt.Errorf("parse %s: %w", absolutePath, parseCssError)
 	}

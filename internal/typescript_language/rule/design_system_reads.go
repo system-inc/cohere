@@ -1,7 +1,9 @@
 package rule
 
 import (
-	"sort"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"weak"
 
@@ -44,9 +46,9 @@ func recordDesignSystemFileSystem(program *compiler.Program, recorder *Recording
 // means no rule asked for it on this program, so nothing they reported can depend on a stylesheet.
 //
 // The reads of every load are merged, so a second load that asked about more than the first widens the set rather than
-// replacing it. A path one load found missing and another found there keeps both reads: it appeared, or went, between
-// the two, so no one state of it is what every finding was made under, and a key over both is refused
-// (designSystemKeyFromReads in the program package).
+// replacing it. A path that changed between two loads, or within one, is left with no kind (FileRead.Kinds): no one
+// state of it is what every finding was made under, so a key over it is refused (designSystemKeyFromReads in the
+// program package).
 func DesignSystemReads(program *compiler.Program) ([]FileRead, bool) {
 	designSystemRecordings.Lock()
 	defer designSystemRecordings.Unlock()
@@ -54,28 +56,13 @@ func DesignSystemReads(program *compiler.Program) ([]FileRead, bool) {
 	if len(recorders) == 0 {
 		return nil, false
 	}
-	type seenRead struct {
-		path    string
-		present bool
-	}
-	merged := map[seenRead]FileRead{}
+	merged := recordedReads{}
 	for _, recorder := range recorders {
 		for _, read := range recorder.Reads() {
-			if _, seen := merged[seenRead{path: read.Path, present: read.Present}]; seen {
-				continue
-			}
-			merged[seenRead{path: read.Path, present: read.Present}] = read
+			merged.add(read)
 		}
 	}
-	reads := make([]FileRead, 0, len(merged))
-	for _, read := range merged {
-		reads = append(reads, read)
-	}
-	sort.Slice(reads, func(first, second int) bool {
-		if reads[first].Path != reads[second].Path {
-			return reads[first].Path < reads[second].Path
-		}
-		return !reads[first].Present && reads[second].Present
-	})
-	return reads, true
+	return slices.SortedFunc(maps.Values(merged), func(first FileRead, second FileRead) int {
+		return strings.Compare(first.Path, second.Path)
+	}), true
 }

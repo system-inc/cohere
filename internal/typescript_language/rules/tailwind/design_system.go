@@ -51,10 +51,12 @@ package tailwind
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -235,21 +237,34 @@ func loadDesignSystemThrough(
 		EntryPoint:          entryPoint,
 		TailwindPackageRoot: packageRoot,
 		Resolve:             resolve,
+		ReadFile:            stylesheetReader(fileSystem),
 	})
 	if loadDesignSystemError != nil {
 		return DesignSystemResult{EntryPoint: entryPoint, Error: loadDesignSystemError}
-	}
-	// The stylesheets themselves are read by Tailwind, which does not take a filesystem, so each
-	// one in the `@import` graph is stated through the program's afterwards. That records it as a
-	// present input with its signature, which is all the cache needs: it re-signs the file on the
-	// next run and misses when the file moved.
-	for _, stylesheet := range system.Stylesheets {
-		fileSystem.Stat(tspath.RootedPath(stylesheet))
 	}
 	// The descriptor table is built here, on the counted path, rather than lazily on first use. A
 	// second build path would not be visible to TestDesignSystemIsBuiltOncePerProgram, and an
 	// invisible build path is exactly how the per-file rebuild came back the last time.
 	return loadedDesignSystemResult(system, entryPoint)
+}
+
+// stylesheetReader reads each stylesheet of a design system through fileSystem, so what the design system was made of
+// is in the read set, text and all, whether or not it goes on to build. Were they read behind it and stated afterwards,
+// a sheet saved in between would leave findings made under its old text recorded as made under its new one (#nc01k2q).
+func stylesheetReader(fileSystem *rule.RecordingFileSystem) func(path string) (string, error) {
+	return func(path string) (string, error) {
+		if text, isRead := fileSystem.ReadFile(tspath.RootedFilePath(path)); isRead {
+			return text, nil
+		}
+		var reason error = syscall.ENOENT
+		switch {
+		case fileSystem.DirectoryExists(tspath.RootedDirectoryPath(path)):
+			reason = syscall.EISDIR
+		case fileSystem.FileExists(tspath.RootedFilePath(path)):
+			reason = errors.New("the file is there and can't be read")
+		}
+		return "", &fs.PathError{Op: "open", Path: path, Err: reason}
+	}
 }
 
 // loadedDesignSystemResult is the result for a design system that built, with everything a run derives

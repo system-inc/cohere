@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // The run cache's input recorder sees every stylesheet the design system read, and every entry-point
@@ -101,7 +102,7 @@ func TestDesignSystemReadsAreRunCacheInputs(test *testing.T) {
 	// path in it is one the run cache's recorder also saw, so the two observations agree.
 	readPresent, readAbsent := []string{}, []string{}
 	for _, read := range result.Reads {
-		if read.Present {
+		if read.Kinds&rule.NothingThere == 0 {
 			readPresent = append(readPresent, read.Path)
 		} else {
 			readAbsent = append(readAbsent, read.Path)

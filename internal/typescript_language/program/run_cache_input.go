@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"syscall"
 )
 
 // RunCacheInput is one input's signature.
@@ -54,7 +55,8 @@ func (input RunCacheInput) stillMatches(snapshot *StatSnapshot) error {
 		if statError == nil {
 			return fmt.Errorf("%w: %s now exists", ErrorRunCacheMiss, input.Path)
 		}
-		if errors.Is(statError, os.ErrNotExist) {
+		// A path that runs through a file is as absent as one in no directory.
+		if errors.Is(statError, os.ErrNotExist) || errors.Is(statError, syscall.ENOTDIR) {
 			return nil
 		}
 		// Neither present nor provably absent, for example a permission error. Doubt is a miss.

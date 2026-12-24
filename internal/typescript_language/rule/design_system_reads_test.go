@@ -36,7 +36,7 @@ func TestDesignSystemReadsAreKeptPerProgram(test *testing.T) {
 	secondRecorder.FileExists(tspath.RootedFilePath(filepath.Join(directory, "missing.css")))
 
 	reads, loaded := DesignSystemReads(first)
-	if !loaded || len(reads) != 1 || reads[0].Path != theme || !reads[0].Present {
+	if !loaded || len(reads) != 1 || reads[0].Path != theme || reads[0].Kinds != FileThere {
 		test.Errorf(
 			"the first program's reads after a second program asked: %v, loaded %v; want theme.css present",
 			reads,
@@ -44,7 +44,7 @@ func TestDesignSystemReadsAreKeptPerProgram(test *testing.T) {
 		)
 	}
 	reads, loaded = DesignSystemReads(second)
-	if !loaded || len(reads) != 1 || reads[0].Present {
+	if !loaded || len(reads) != 1 || reads[0].Kinds&FileThere != 0 {
 		test.Errorf("the second program's reads: %v, loaded %v; want missing.css absent", reads, loaded)
 	}
 	if reads, loaded := DesignSystemReads(neither); loaded || len(reads) != 0 {
@@ -54,15 +54,14 @@ func TestDesignSystemReadsAreKeptPerProgram(test *testing.T) {
 	runtime.KeepAlive(second)
 }
 
-// A path one load found missing and the next found there is handed back both ways, and one both found alike once, so a
-// key over them sees that no one state of the path is what every finding was made under. Kept as there alone, a finding
-// made while it was missing replayed as if it had been read (#p6en9km's reviewer).
-func TestDesignSystemReadsKeepAPathThatAppearedBetweenTwoLoads(test *testing.T) {
+// A path one load found missing and the next found there has no one state every finding was made under, and neither has
+// a file whose text two loads were given differently, so a key over either is refused. Kept as the later load found it,
+// a finding made under the earlier one replayed as if it had been made under this (#p6en9km's reviewer).
+func TestDesignSystemReadsJoinEveryLoadsAnswers(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	theme, late := filepath.Join(directory, "theme.css"), filepath.Join(directory, "late.css")
-	write := func(path string) {
-		if writeError := os.WriteFile(path, []byte("@theme {}\n"), 0o644); writeError != nil {
+	write := func(name string, contents string) {
+		if writeError := os.WriteFile(filepath.Join(directory, name), []byte(contents), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
 	}
@@ -70,19 +69,23 @@ func TestDesignSystemReadsKeepAPathThatAppearedBetweenTwoLoads(test *testing.T) 
 	load := func() {
 		recorder := NewRecordingFileSystem(osvfs.FS())
 		recordDesignSystemFileSystem(program, recorder)
-		recorder.ReadFile(tspath.RootedFilePath(theme))
-		recorder.FileExists(tspath.RootedFilePath(late))
+		for _, name := range []string{"theme.css", "saved.css"} {
+			recorder.ReadFile(tspath.RootedFilePath(filepath.Join(directory, name)))
+		}
+		recorder.FileExists(tspath.RootedFilePath(filepath.Join(directory, "late.css")))
 	}
-	write(theme)
+	write("theme.css", "@theme {}\n")
+	write("saved.css", "@theme {}\n")
 	load()
-	write(late)
+	write("saved.css", "@theme[]\n\n")
+	write("late.css", "@theme {}\n")
 	load()
 	reads, _ := DesignSystemReads(program)
 	var got []string
 	for _, read := range reads {
-		got = append(got, fmt.Sprintf("%s %t", filepath.Base(read.Path), read.Present))
+		got = append(got, fmt.Sprintf("%s %03b", filepath.Base(read.Path), read.Kinds))
 	}
-	if want := []string{"late.css false", "late.css true", "theme.css true"}; !slices.Equal(got, want) {
+	if want := []string{"late.css 000", "saved.css 000", "theme.css 010"}; !slices.Equal(got, want) {
 		test.Errorf("two loads read %q, want %q", got, want)
 	}
 	runtime.KeepAlive(program)

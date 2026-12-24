@@ -6,14 +6,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// A key is made only over bytes the reader could have seen: a present path whose size or time moved between
-// the read and the hashing is declined, since hashing its new bytes would key findings on a stylesheet no rule
-// read. And a key that is made holds until anything it covers changes, an absence included.
+// A key is made only over what the reader was told: a path that isn't now what every answer said is declined, since
+// hashing what is there would key findings on a stylesheet no rule read. And a key that is made holds until anything it
+// covers changes, an absence included.
 func TestDesignSystemKeyDeclinesAMovedFileAndHoldsUntilAChange(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -22,32 +21,44 @@ func TestDesignSystemKeyDeclinesAMovedFileAndHoldsUntilAChange(test *testing.T) 
 	if writeError := os.WriteFile(theme, []byte("@theme {}\n"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	fileInformation, statError := os.Stat(theme)
-	if statError != nil {
-		test.Fatal(statError)
-	}
 	read := rule.FileRead{
-		Path:                theme,
-		Present:             true,
-		Size:                fileInformation.Size(),
-		ModifiedNanoseconds: fileInformation.ModTime().UnixNano(),
+		Path:   theme,
+		Kinds:  rule.FileThere,
+		IsRead: true,
+		Text:   rule.HashReadText("@theme {}\n"),
 	}
-	absent := rule.FileRead{Path: missing}
+	absent := rule.FileRead{Path: missing, Kinds: rule.NothingThere | rule.DirectoryThere}
 
 	key, made := designSystemKeyFromReads([]rule.FileRead{read, absent}, PathAnchor{})
 	if !made || !key.stillHolds(PathAnchor{}) {
 		test.Fatalf("a key over unmoved reads was not made, or does not hold: made %v", made)
 	}
 
-	moved := read
-	moved.ModifiedNanoseconds -= int64(time.Second)
-	if _, made := designSystemKeyFromReads([]rule.FileRead{moved}, PathAnchor{}); made {
-		test.Error("a file whose time moved after it was read was keyed anyway")
+	other := read
+	other.Text = rule.HashReadText("@theme[]\n\n")
+	if _, made := designSystemKeyFromReads([]rule.FileRead{other}, PathAnchor{}); made {
+		test.Error("a file whose reader was given another text of its size was keyed anyway")
 	}
-	grown := read
-	grown.Size++
-	if _, made := designSystemKeyFromReads([]rule.FileRead{grown}, PathAnchor{}); made {
-		test.Error("a file whose size moved after it was read was keyed anyway")
+	changing := read
+	changing.Kinds = 0
+	if _, made := designSystemKeyFromReads([]rule.FileRead{changing}, PathAnchor{}); made {
+		test.Error("a file whose readers were given two answers was keyed anyway")
+	}
+	refused := rule.FileRead{Path: theme, Kinds: rule.FileThere, IsRead: true}
+	if _, made := designSystemKeyFromReads([]rule.FileRead{refused}, PathAnchor{}); made {
+		test.Error("a file whose reader was given no text was keyed as the text it now holds")
+	}
+	came := rule.FileRead{Path: theme, Kinds: rule.NothingThere | rule.DirectoryThere}
+	if _, made := designSystemKeyFromReads([]rule.FileRead{came}, PathAnchor{}); made {
+		test.Error("a file that was missing when it was looked for was keyed as there")
+	}
+	found := rule.FileRead{Path: theme, Kinds: rule.FileThere}
+	if _, made := designSystemKeyFromReads([]rule.FileRead{found}, PathAnchor{}); !made {
+		test.Error("a file that was looked for and never read was not keyed, though it is still there")
+	}
+	folder := rule.FileRead{Path: directory, Kinds: rule.NothingThere | rule.DirectoryThere}
+	if _, made := designSystemKeyFromReads([]rule.FileRead{folder}, PathAnchor{}); !made {
+		test.Error("a folder where a file was looked for was not keyed, though the answer is still true")
 	}
 
 	if writeError := os.WriteFile(theme, []byte("@theme { --color-x: red; }\n"), 0o644); writeError != nil {
@@ -120,104 +131,58 @@ func TestDesignSystemKeysJoinOnlyWhereTheyAgree(test *testing.T) {
 }
 
 // A key recorded in a project holds in a copy of it at another path, as a commit gate's extract is (#cqzwpnc), when
-// the design system read through a link into the project's own node_modules: pnpm links each package there, by a
-// relative link, and where it leads was hashed as a whole path, which in a copy leads into the copy. It still names a
-// link retargeted in the copy as a change.
+// the design system read through a link into the project's own node_modules, where pnpm links each package by a
+// relative link. The link pointed at another package is noticed by the sheet read through it, and at one that holds
+// the same sheet it isn't, since the design system was told nothing else.
 func TestDesignSystemKeyHoldsInACopyReadThroughItsOwnLink(test *testing.T) {
 	test.Parallel()
-	makeTree := func(root string) {
+	addPackage := func(root string, version string, sheet string) string {
 		test.Helper()
-		store := filepath.Join(root, "node_modules", ".pnpm", "theme@1.0.0", "node_modules", "theme")
+		store := filepath.Join(root, "node_modules", ".pnpm", "theme@"+version, "node_modules", "theme")
 		if makeError := os.MkdirAll(store, 0o755); makeError != nil {
 			test.Fatal(makeError)
 		}
-		theme := filepath.Join(store, "theme.css")
-		if writeError := os.WriteFile(theme, []byte("@theme {}\n"), 0o644); writeError != nil {
+		if writeError := os.WriteFile(filepath.Join(store, "theme.css"), []byte(sheet), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
-		if linkError := os.Symlink(".pnpm/theme@1.0.0/node_modules/theme",
-			filepath.Join(root, "node_modules", "theme")); linkError != nil {
+		return filepath.Join(".pnpm", "theme@"+version, "node_modules", "theme")
+	}
+	link := func(root string, target string) {
+		test.Helper()
+		path := filepath.Join(root, "node_modules", "theme")
+		// Ignored: nothing is there to remove the first time.
+		_ = os.Remove(path)
+		if linkError := os.Symlink(target, path); linkError != nil {
 			test.Skipf("this file system cannot make symbolic links: %v", linkError)
 		}
 	}
+	const sheet = "@theme {}\n"
 	original := filepath.Join(test.TempDir(), "lane")
 	copied := filepath.Join(test.TempDir(), "extract", "deeper", "tree")
-	makeTree(original)
-	makeTree(copied)
-
-	link := filepath.Join(original, "node_modules", "theme")
-	information, statError := os.Stat(link)
-	if statError != nil {
-		test.Fatal(statError)
+	for _, root := range []string{original, copied} {
+		link(root, addPackage(root, "1.0.0", sheet))
 	}
-	read := rule.FileRead{Path: link, Present: true, Size: information.Size(),
-		ModifiedNanoseconds: information.ModTime().UnixNano()}
-	key, made := designSystemKeyFromReads([]rule.FileRead{read}, NewPathAnchor(original))
+
+	folder := filepath.Join(original, "node_modules", "theme")
+	key, made := designSystemKeyFromReads([]rule.FileRead{
+		{Path: folder, Kinds: rule.DirectoryThere},
+		{
+			Path: filepath.Join(folder, "theme.css"), Kinds: rule.FileThere,
+			IsRead: true, Text: rule.HashReadText(sheet),
+		},
+	}, NewPathAnchor(original))
 	if !made {
 		test.Fatal("a key over an unmoved link was not made")
 	}
 	if !key.stillHolds(NewPathAnchor(copied)) {
 		test.Fatal("a key recorded through the project's own link does not hold in a copy of the project")
 	}
-
-	other := filepath.Join(copied, "node_modules", ".pnpm", "theme@2.0.0", "node_modules", "theme")
-	if makeError := os.MkdirAll(other, 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	if writeError := os.WriteFile(filepath.Join(other, "theme.css"), []byte("@theme {}\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	if removeError := os.Remove(filepath.Join(copied, "node_modules", "theme")); removeError != nil {
-		test.Fatal(removeError)
-	}
-	if linkError := os.Symlink(".pnpm/theme@2.0.0/node_modules/theme",
-		filepath.Join(copied, "node_modules", "theme")); linkError != nil {
-		test.Fatal(linkError)
-	}
-	if key.stillHolds(NewPathAnchor(copied)) {
-		test.Error("a key holds in a copy whose link now leads to another package, with the same listing")
-	}
-}
-
-// A key recorded through a link that leads outside the project holds in a copy at another depth, whose link leads to
-// the same place: a target outside the root is named by its whole path, never by its steps from the root, which a
-// copy deeper or shallower than the original would count differently (#cqzwpnc).
-func TestDesignSystemKeyHoldsInACopyReadThroughALinkOutsideTheRoot(test *testing.T) {
-	test.Parallel()
-	store := filepath.Join(test.TempDir(), "store", "theme")
-	if makeError := os.MkdirAll(store, 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	if writeError := os.WriteFile(filepath.Join(store, "theme.css"), []byte("@theme {}\n"), 0o644); writeError != nil {
-		test.Fatal(writeError)
-	}
-	linkInto := func(root string) string {
-		test.Helper()
-		if makeError := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); makeError != nil {
-			test.Fatal(makeError)
-		}
-		link := filepath.Join(root, "node_modules", "theme")
-		if linkError := os.Symlink(store, link); linkError != nil {
-			test.Skipf("this file system cannot make symbolic links: %v", linkError)
-		}
-		return link
-	}
-	original := filepath.Join(test.TempDir(), "lane")
-	copied := filepath.Join(test.TempDir(), "extract", "deeper", "tree")
-	link := linkInto(original)
-	linkInto(copied)
-
-	information, statError := os.Stat(link)
-	if statError != nil {
-		test.Fatal(statError)
-	}
-	read := rule.FileRead{Path: link, Present: true, Size: information.Size(),
-		ModifiedNanoseconds: information.ModTime().UnixNano()}
-	key, made := designSystemKeyFromReads([]rule.FileRead{read}, NewPathAnchor(original))
-	if !made {
-		test.Fatal("a key over an unmoved link was not made")
-	}
+	link(copied, addPackage(copied, "1.0.1", sheet))
 	if !key.stillHolds(NewPathAnchor(copied)) {
-		test.Error("a key recorded through a link outside the project does not hold in a copy at another depth")
+		test.Error("a key no longer holds in a copy whose link leads to another package with the same sheet")
+	}
+	link(copied, addPackage(copied, "2.0.0", "@theme[]\n\n"))
+	if key.stillHolds(NewPathAnchor(copied)) {
+		test.Error("a key holds in a copy whose link now leads to a package with another sheet")
 	}
 }
