@@ -89,14 +89,24 @@ func TestTypesThatRunOutInALaterRoundStopTheFixing(test *testing.T) {
 		if buildError != nil {
 			test.Fatal(buildError)
 		}
-		// The guard gives the run a slot when it has none, and the one of the depth before is another project's.
-		testInvocation.pendingTypes = nil
-		graph.FindingsReuse = program.NewFindingsReuse([32]byte{1}, nil, program.PathAnchor{})
 		location := projectLocation{Root: directory, ConfigurationFileName: filepath.Join(directory, "tsconfig.json")}
+		// The run's slot and its program hold the same findings, as a run's do, and a fix hands them on by the slot.
+		slot := &programCaches{
+			directory: testInvocation.cacheDirectory(directory),
+			anchor:    program.NewPathAnchor(directory),
+			table:     program.NewCacheTable(),
+		}
+		slot.keepOptionsOf(graph, location)
+		if !reuseFindings(testInvocation, graph, location, slot) {
+			test.Fatal("the run has no key for its findings, so it would keep none whatever the checker answered")
+		}
+		testInvocation.pendingTypes = slot
 		guardOf := func(over *program.Graph) *typeGuard {
 			return newTypeGuard(testInvocation, context.Background(), location, over, build)
 		}
-		rebuilding := programRebuild{invocation: testInvocation, build: build, everything: true, guardOf: guardOf}
+		rebuilding := programRebuild{
+			invocation: testInvocation, location: location, build: build, everything: true, guardOf: guardOf,
+		}
 		rounds, repaired := 0, []int{}
 		var over *program.Graph
 		rules := roundsRules(test, func(typeChecker *checker.Checker) {
@@ -143,6 +153,12 @@ func TestTypesThatRunOutInALaterRoundStopTheFixing(test *testing.T) {
 		if didTypesRunOut(outcome.walk.Coverage) == isAnswered || len(outcome.crashes) != 0 {
 			test.Errorf("at a depth of %s the last walk ended rules at %v, and the rounds call crashes: %v", depth,
 				outcome.walk.Coverage.RulesCrashed, outcome.crashes)
+		}
+		if fixed.graph.FindingsReuse == nil || fixed.graph.FindingsReuse != slot.findings {
+			test.Fatalf("at a depth of %s the last program doesn't hold the findings the run's slot does", depth)
+		}
+		if isAnswered && len(outcome.walk.KeptFiles) == 0 {
+			test.Errorf("at a depth of %s the last walk was handed nothing of the walks before it", depth)
 		}
 		if isKept := fixed.graph.FindingsReuse.Recorded() != nil; isKept != isAnswered {
 			test.Errorf("at a depth of %s the rounds left findings for the next run: %t", depth, isKept)
