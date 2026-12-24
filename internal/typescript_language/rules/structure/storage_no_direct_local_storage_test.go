@@ -7,9 +7,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-const localStorageFile = "/repository/source/components/Panel.tsx"
-const localStorageServiceFile = "/repository/source/services/local-storage/LocalStorageService.ts"
-const localStorageInternalFile = "/repository/source/services/local-storage/internal/LocalStorageServiceUtilities.ts"
+const localStorageFile = "source/components/Panel.tsx"
+const localStorageServiceFile = "source/services/local-storage/LocalStorageService.ts"
+const localStorageInternalFile = "source/services/local-storage/internal/LocalStorageServiceUtilities.ts"
 
 // localStorageGetterReadingTheGlobal names an accessor localStorage and reads the global inside it, so
 // the name is skipped and the read is reported.
@@ -87,7 +87,7 @@ func TestStorageNoDirectLocalStorageFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, rule_testing.Run(test, StorageNoDirectLocalStorage, localStorageFile,
+			rule_testing.ExpectFindings(test, runWithStructure(test, StorageNoDirectLocalStorage, localStorageFile,
 				testCase.sourceText), testCase.wantId)
 		})
 	}
@@ -175,7 +175,7 @@ func TestStorageNoDirectLocalStorageStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, StorageNoDirectLocalStorage, testCase.fileName,
+			rule_testing.ExpectClean(test, runWithStructure(test, StorageNoDirectLocalStorage, testCase.fileName,
 				testCase.sourceText))
 		})
 	}
@@ -185,7 +185,7 @@ func TestStorageNoDirectLocalStorageStaysSilent(test *testing.T) {
 func TestStorageNoDirectLocalStorageReportsTheReadInsideAGetter(test *testing.T) {
 	test.Parallel()
 
-	result := rule_testing.Run(test, StorageNoDirectLocalStorage, localStorageFile, localStorageGetterReadingTheGlobal)
+	result := runWithStructure(test, StorageNoDirectLocalStorage, localStorageFile, localStorageGetterReadingTheGlobal)
 	if len(result.Diagnostics) != 1 {
 		test.Fatalf("wanted 1 finding, got %d: %v", len(result.Diagnostics), result.MessageIds())
 	}

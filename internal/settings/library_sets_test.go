@@ -203,7 +203,7 @@ func TestBasesOverridesOnlyCohereTsLoadsOverBasesSet(test *testing.T) {
 		}
 	}
 	want := "sets: extends cohere:system-inc/base-library, since source/foundation/module/BaseModule.ts exports " +
-		"BaseModule and source/api and source/modules are directories, and Cohere.ts names none"
+		"BaseModule and source/modules is a directory, and Cohere.ts names none"
 	if line := loaded.SetsLine(); line != want {
 		test.Errorf("the sets line reads %q, want %q", line, want)
 	}

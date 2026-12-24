@@ -406,6 +406,16 @@ func TestStrictVoidReturnStaysSilentOnUpstreamPassCases(test *testing.T) {
 	}
 }
 
+// strictVoidReturnDepartures are the rows of upstream's reporting corpus this rule leaves alone on purpose, by number,
+// with what it still reports of each: a function given by name or a short body that does something, whose value nobody
+// reads (#f3b03hs). TestStrictVoidReturnLeavesAStatementAlone says where the line is.
+var strictVoidReturnDepartures = map[int][]string{
+	10: nil, 12: nil, 19: nil, 30: nil, 33: nil, 57: nil, 58: nil, 70: nil, 71: nil, 72: nil, 76: nil, 77: nil, 78: nil,
+	87: nil, 88: nil, 100: nil,
+	// `cb1 = () => Math.random()` is left alone, and the written-out return beside it isn't.
+	82: {"nonVoidReturn"},
+}
+
 // TestStrictVoidReturnFiresOnUpstreamFailCases is the imported reporting corpus, verbatim.
 //
 // One hundred and seven of upstream's one hundred and sixteen failing inputs. The nine omitted are
@@ -962,7 +972,11 @@ func TestStrictVoidReturnFiresOnUpstreamFailCases(test *testing.T) {
 			result := rule_testing.RunTypedWithOptions(test, StrictVoidReturn,
 				strictVoidReturnFile, testCase.sourceText,
 				strictVoidReturnOptionsFor(test, testCase.optionsJson))
-			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			wantIds := testCase.wantIds
+			if stillReported, departs := strictVoidReturnDepartures[index]; departs {
+				wantIds = stillReported
+			}
+			rule_testing.ExpectFindings(test, result, wantIds...)
 
 			// No repair. Upstream ships suggestions for two of the three findings and this port
 			// carries none of them, which is stated in the rule's doc comment as a deliberate
@@ -1173,9 +1187,9 @@ func TestStrictVoidReturnReportsAConciseBodyWithoutItsParentheses(test *testing.
 		name   string
 		source string
 	}{
-		{"parenthesized", "on((chunk: string) => (total += chunk));\nvoid total;"},
-		{"doubly parenthesized", "on((chunk: string) => ((total += chunk)));\nvoid total;"},
-		{"bare", "on((chunk: string) => total += chunk);\nvoid total;"},
+		{"parenthesized", "on((chunk: string) => (total + chunk));\nvoid total;"},
+		{"doubly parenthesized", "on((chunk: string) => ((total + chunk)));\nvoid total;"},
+		{"bare", "on((chunk: string) => total + chunk);\nvoid total;"},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
@@ -1188,8 +1202,8 @@ func TestStrictVoidReturnReportsAConciseBodyWithoutItsParentheses(test *testing.
 			}
 			diagnostic := result.Diagnostics[0]
 			if reported :=
-				result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]; reported != "total += chunk" {
-				test.Errorf("the finding covers %q, want %q", reported, "total += chunk")
+				result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]; reported != "total + chunk" {
+				test.Errorf("the finding covers %q, want %q", reported, "total + chunk")
 			}
 			if diagnostic.Message.Id != "nonVoidReturn" {
 				test.Errorf("message id is %q", diagnostic.Message.Id)
@@ -1221,13 +1235,13 @@ func TestStrictVoidReturnChecksAShorthandProperty(test *testing.T) {
 		want   string
 	}{
 		{"shorthand of a value-returning arrow",
-			stand + "const onFetched = (fetch: Fetch) => fetches.push(fetch);\nstand({ onFetched });", "onFetched"},
+			stand + "const onFetched = (fetch: Fetch) => fetches.includes(fetch);\nstand({ onFetched });", "onFetched"},
 		{"control, the same binding with its key written out",
-			stand + "const onFetched = (fetch: Fetch) => fetches.push(fetch);\nstand({ onFetched: onFetched });",
+			stand + "const onFetched = (fetch: Fetch) => fetches.includes(fetch);\nstand({ onFetched: onFetched });",
 			"onFetched"},
 		{"shorthand in an annotated declaration",
 			"type Fetch = { url: string };\nconst fetches: Fetch[] = [];\n" +
-				"const onFetched = (fetch: Fetch) => fetches.push(fetch);\n" +
+				"const onFetched = (fetch: Fetch) => fetches.includes(fetch);\n" +
 				"export const options: { onFetched: (fetch: Fetch) => void } = { onFetched };", "onFetched"},
 		{"shorthand of a promise-returning parameter",
 			"declare function stand(options: { onFetched?: () => void }): void;\n" +
@@ -1237,8 +1251,10 @@ func TestStrictVoidReturnChecksAShorthandProperty(test *testing.T) {
 				"export function run(onFetched: () => any) { stand({ onFetched }); }", "onFetched"},
 		{"shorthand beside a spread",
 			"declare function stand(options: { onFetched?: () => void }): void;\n" +
-				"export function run(onFetched: () => number, other: () => number) { stand({ onFetched, ...{ other } }); }",
+				"export function run(onFetched: () => boolean, other: () => number) { stand({ onFetched, ...{ other } }); }",
 			"onFetched"},
+		{"shorthand of a value nobody misses",
+			stand + "const onFetched = (fetch: Fetch) => fetches.push(fetch);\nstand({ onFetched });", ""},
 
 		{"control, a shorthand whose binding returns void",
 			stand + "const onFetched = (fetch: Fetch): void => { fetches.push(fetch); };\nstand({ onFetched });", ""},

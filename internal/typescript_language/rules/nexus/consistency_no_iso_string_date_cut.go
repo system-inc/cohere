@@ -1,10 +1,12 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"strconv"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -17,8 +19,33 @@ var consistencyNoIsoStringDateCutText = policy.MessageOf(
 	consistencyNoIsoStringDateCutId,
 )
 
-func consistencyNoIsoStringDateCutMessage() rule.Message {
-	return rule.Message{Id: consistencyNoIsoStringDateCutId, Description: consistencyNoIsoStringDateCutText.Render(nil)}
+// The two ways the message says to name the zone: with nexus's time classes, and in the language alone.
+var (
+	consistencyNoIsoStringDateCutLibraryRepair = consistencyNoIsoStringDateCutText.Option("repair", "library")
+	consistencyNoIsoStringDateCutPlainRepair   = consistencyNoIsoStringDateCutText.Option("repair", "plain")
+)
+
+// consistencyNoIsoStringDateCutModules are the modules the library's repair names.
+var consistencyNoIsoStringDateCutModules = []string{instantCapabilityModule, "@nexus/source/time/TimeZone"}
+
+// consistencyNoIsoStringDateCutMessage names nexus's time classes only to a program that can import both.
+func consistencyNoIsoStringDateCutMessage(program rule.Program) rule.Message {
+	repair := consistencyNoIsoStringDateCutLibraryRepair
+	for _, module := range consistencyNoIsoStringDateCutModules {
+		if !mapped_module.CanImport(program, module) {
+			repair = consistencyNoIsoStringDateCutPlainRepair
+		}
+	}
+	return rule.Message{
+		Id:          consistencyNoIsoStringDateCutId,
+		Description: consistencyNoIsoStringDateCutText.Render(nil, repair),
+	}
+}
+
+// consistencyNoIsoStringDateCutFingerprint is the rule's program fingerprint: which of the modules its message names
+// the program can import.
+func consistencyNoIsoStringDateCutFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mapped_module.CanImportFingerprint(program, consistencyNoIsoStringDateCutModules)
 }
 
 // ConsistencyNoIsoStringDateCut reports a `toISOString()` string cut down to its date part, in favour of
@@ -77,6 +104,15 @@ func consistencyNoIsoStringDateCutMessage() rule.Message {
 // rule reports it like any other site, with no path or name in the rule. The fix there is to give that
 // branch the zone too (`'UTC'` through the same `Intl.DateTimeFormat` the zoned branch uses).
 //
+// # What it says
+//
+// A day whose zone is unsaid is a fault in any project, so the rule reports in every one. Where the program can import
+// nexus's Instant and TimeZone the message names them (mapped_module.CanImport), and elsewhere it names what the
+// language promises: `formatToParts` gives each part of a day by its type, where the text `format` writes for a locale
+// is that locale's, and has changed with an update (`en-CA`, once relied on for `YYYY-MM-DD`, did). A project with no
+// calendar day of its own has no short way to write the UTC day but the cut, so the message says how to keep one that
+// is meant, with its reason.
+//
 // # No fix
 //
 // The zone is the author's call, and choosing `'UTC'` or `TimeZone.current()` for them is exactly the
@@ -88,8 +124,10 @@ var ConsistencyNoIsoStringDateCut = rule.Rule[rule.NoOptions]{
 	// class or a date library wearing the same name, and one `const` from a shadowing one.
 	NeedsTypeChecker: true,
 
-	// Compiler options and the default library, through type_checking's default-library test.
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	// Compiler options and the default library, through type_checking's default-library test, and whether the program
+	// can import what the message names, which reads its `paths` and whether a file is there.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
+	ProgramFingerprint: consistencyNoIsoStringDateCutFingerprint,
 
 	// The rule follows a `const` only in this file, and of an imported member reads only the interface
 	// it is declared on, which no function body holds, so its findings key on imports' shapes.
@@ -145,7 +183,7 @@ func consistencyNoIsoStringDateCutCheckRange(ruleContext rule.Context, call *ast
 		return
 	}
 	if consistencyNoIsoStringDateCutIsIsoString(ruleContext, receiver) {
-		ruleContext.ReportNode(call, consistencyNoIsoStringDateCutMessage())
+		ruleContext.ReportNode(call, consistencyNoIsoStringDateCutMessage(ruleContext.Program))
 	}
 }
 
@@ -156,7 +194,7 @@ func consistencyNoIsoStringDateCutCheckSplitIndex(ruleContext rule.Context, node
 		return
 	}
 	if consistencyNoIsoStringDateCutIsSplitOnT(ruleContext, ast.SkipParentheses(access.Expression)) {
-		ruleContext.ReportNode(node, consistencyNoIsoStringDateCutMessage())
+		ruleContext.ReportNode(node, consistencyNoIsoStringDateCutMessage(ruleContext.Program))
 	}
 }
 
@@ -176,7 +214,7 @@ func consistencyNoIsoStringDateCutCheckDestructuredSplit(ruleContext rule.Contex
 	}
 	split := ast.SkipParentheses(initializer)
 	if consistencyNoIsoStringDateCutIsSplitOnT(ruleContext, split) {
-		ruleContext.ReportNode(split, consistencyNoIsoStringDateCutMessage())
+		ruleContext.ReportNode(split, consistencyNoIsoStringDateCutMessage(ruleContext.Program))
 	}
 }
 

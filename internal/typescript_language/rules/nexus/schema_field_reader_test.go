@@ -122,7 +122,7 @@ export const PageSchema = Schema.object({ timeout: Schema.number(), age: Schema.
 export const JobFields = { created_at: Schema.number(), ['retryDelay']: Schema.number(), 'expiresIn': Schema.number() };`,
 			want: []string{
 				"instant startedAt", "duration timeout", "unitOrDuration age",
-				"instant created_at", "duration 'retryDelay'", "instant 'expiresIn'",
+				"instant created_at", "duration 'retryDelay'", "duration 'expiresIn'",
 			},
 		},
 		{
@@ -139,7 +139,7 @@ export const JobFields = { created_at: Schema.number(), ['retryDelay']: Schema.n
 			source: `import { waitSchema } from './RetryFields';
 const delay = Schema.number();
 export const JobFields = { waitTime: waitSchema, delay };`,
-			want: []string{"instant waitTime", "duration delay"},
+			want: []string{"instantOrDuration waitTime", "duration delay"},
 		},
 		{
 			name: "beside fields spread in",
@@ -184,7 +184,7 @@ export const JobFields = {
     startTime: RetryFields['count'].nullable(),
 };
 export const CopyFields = { timeout: (RetryFields['timeout']) };`,
-			want: []string{"duration endTime", "instant startTime"},
+			want: []string{"duration endTime", "instantOrDuration startTime"},
 		},
 		{
 			name: "that is no field: an ordinary key keeps its own time, whatever its value is read from",

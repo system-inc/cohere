@@ -22,6 +22,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/testing/library_names"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -152,6 +153,10 @@ func runParsed(
 	expectEachFixParses(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
 	expectMessagesInWholeCharacters(test, diagnostics)
+	// A file with no program can import neither library.
+	for _, complaint := range library_names.OutOfReach(nil, sourceFile, diagnostics) {
+		test.Error(complaint)
+	}
 	return Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes, capture: captured}
 }
 

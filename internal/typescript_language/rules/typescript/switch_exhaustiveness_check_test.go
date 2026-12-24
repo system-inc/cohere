@@ -1442,18 +1442,28 @@ switch (myBoolean) {
   // ` + strings.Repeat("a", 64) + `b
 }
 `
-	began := time.Now()
-	result := rule_testing.RunTypedWithOptions(test, SwitchExhaustivenessCheck, switchExhaustivenessFile, source,
+	// The clock starts when the rule does, once its program is built, so a slow machine's build isn't counted.
+	var began time.Time
+	timed := SwitchExhaustivenessCheck
+	timed.Run = func(ruleContext rule.Context, given rule.Given[SwitchExhaustivenessCheckOptions]) rule.Listeners {
+		began = time.Now()
+		return SwitchExhaustivenessCheck.Run(ruleContext, given)
+	}
+	result := rule_testing.RunTypedWithOptions(test, timed, switchExhaustivenessFile, source,
 		SwitchExhaustivenessCheckOptions{
 			AllowDefaultCaseForExhaustiveSwitch: type_checking.Reference(false),
 			RequireDefaultForNonUnion:           type_checking.Reference(false),
 			DefaultCaseCommentPattern:           type_checking.Reference("(a|aa)+$"),
 			matchTimeout:                        time.Nanosecond,
 		})
-	// Timing assertion: a match that overran by esregexp.MatchTimeout cannot finish in under it, so this fails only
-	// when the rule ran by MatchTimeout rather than the bound handed it, or when building the typed program, about a
-	// second, took ten.
-	if took := time.Since(began); took >= esregexp.MatchTimeout {
+	took := time.Since(began)
+	if began.IsZero() {
+		test.Fatal("the rule never ran, so nothing was timed")
+	}
+	// Timing assertion: a match that overran by esregexp.MatchTimeout cannot finish in under it, and the walk of these
+	// few lines takes milliseconds, so this fails only when the rule ran by MatchTimeout rather than the bound handed
+	// it.
+	if took >= esregexp.MatchTimeout {
 		test.Fatalf(
 			"the run took %s, as long as esregexp.MatchTimeout, so the bound handed it was not the one it ran by",
 			took,

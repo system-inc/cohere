@@ -245,24 +245,49 @@ func TestConsistencyNoIsoStringDateCutFiresOnEachForm(test *testing.T) {
 	}
 }
 
-// The message says how to write each day with what nexus has for it: the UTC day whole, then what the local
-// day changes in it, each name with the module it comes from.
+// The message says how to write each day with what the project has for it. With nexus's Instant and TimeZone, imported
+// yet or not, that is the UTC day whole, then what the local day changes in it, each name with its module. Without
+// either one it is what the language promises, and how to keep a UTC day that is meant.
 func TestConsistencyNoIsoStringDateCutNamesTheWayToEachDay(test *testing.T) {
 	test.Parallel()
-
-	result := consistencyNoIsoStringDateCutRun(test, consistencyNoIsoStringDateCutSource(
-		"export const loggedDay = (): string => new Date().toISOString().slice(0, 10);",
-	))
-	rule_testing.ExpectFindings(test, result, consistencyNoIsoStringDateCutId)
-	for _, name := range []string{
+	const cut = "export const loggedDay = (): string => new Date().toISOString().slice(0, 10);\n"
+	library := []string{
 		"`Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date()`",
 		"`@nexus/source/time/Instant`",
 		"`timeZone: TimeZone.current()`",
 		"`@nexus/source/time/TimeZone`",
+	}
+	plain := []string{
+		"`Intl.DateTimeFormat` takes a `timeZone`",
+		"`formatToParts`",
+		"cohere-disable-next-line nexus/consistency-no-iso-string-date-cut -- ",
+	}
+	for name, row := range map[string]struct {
+		files  map[string]string
+		says   []string
+		leaves []string
+	}{
+		"nexus with both":       {unimportedNexus(cut, "time/Instant", "time/TimeZone"), library, plain},
+		"nexus with one":        {unimportedNexus(cut, "time/Instant"), plain, library},
+		"nexus with neither":    {unimportedNexus(cut), plain, library},
+		"a project of no nexus": {map[string]string{unimportedNexusSubject: cut}, plain, library},
 	} {
-		if !strings.Contains(result.Diagnostics[0].Message.Description, name) {
-			test.Errorf("the message doesn't name %s: %q", name, result.Diagnostics[0].Message.Description)
-		}
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoIsoStringDateCut, row.files, unimportedNexusSubject)
+			rule_testing.ExpectFindings(test, result, consistencyNoIsoStringDateCutId)
+			said := result.Diagnostics[0].Message.Description
+			for _, words := range row.says {
+				if !strings.Contains(said, words) {
+					test.Errorf("the message doesn't say %s: %q", words, said)
+				}
+			}
+			for _, words := range row.leaves {
+				if strings.Contains(said, words) {
+					test.Errorf("the message says %s: %q", words, said)
+				}
+			}
+		})
 	}
 }
 

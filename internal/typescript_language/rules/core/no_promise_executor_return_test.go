@@ -106,6 +106,13 @@ func TestNoPromiseExecutorReturnStaysSilent(test *testing.T) {
 		{"new Promise(r => { return void 0 })", "{\"allowVoid\": true}"},
 		{"new Promise(r => { if (foo) { return void 0 } return void 0 })", "{\"allowVoid\": true}"},
 		{"new Promise(r => {0})", ""},
+
+		// Upstream reports these four. The promise is settled, or `resolve` is kept, so nothing is forgotten
+		// (promiseExecutorIsLeftAlone).
+		{"new Promise((resolve, reject) => resolve(1))", "{\"allowVoid\": true}"},
+		{"new Promise(resolve => r = resolve)", "{\"allowVoid\": true}"},
+		{"new Promise(function (resolve, reject) { return resolve(foo); })", ""},
+		{"new Promise((resolve, reject) => { return reject(foo); })", ""},
 	}
 
 	for _, testCase := range cases {
@@ -117,7 +124,8 @@ func TestNoPromiseExecutorReturnStaysSilent(test *testing.T) {
 	}
 }
 
-// Every reporting case upstream ships, with its own suggestion list.
+// Every reporting case upstream ships, with its own suggestion list, but for the four that are left alone on purpose
+// (TestNoPromiseExecutorReturnStaysSilent).
 //
 // `suggestions: null` and `suggestions: []` are different upstream and both are reproduced: null
 // means the rule offers nothing, and the empty list means it considered offering and declined,
@@ -132,11 +140,6 @@ func TestNoPromiseExecutorReturnFires(test *testing.T) {
 		wantSuggest []string
 	}{
 		{"new Promise(function (resolve, reject) { return 1; })", "", nil},
-		{
-			"new Promise((resolve, reject) => resolve(1))",
-			"{\"allowVoid\": true}",
-			[]string{"prependVoid", "wrapBraces"},
-		},
 		{"new Promise((resolve, reject) => { return 1 })", "{\"allowVoid\": true}", []string{"prependVoid"}},
 		{"new Promise(r => 1)", "{\"allowVoid\": true}", []string{"prependVoid", "wrapBraces"}},
 		{"new Promise(r => 1 ? 2 : 3)", "{\"allowVoid\": true}", []string{"prependVoid", "wrapBraces"}},
@@ -151,7 +154,6 @@ func TestNoPromiseExecutorReturnFires(test *testing.T) {
 		{"new Promise(r => { return 0 })", "{\"allowVoid\": false}", nil},
 		{"new Promise(r => { if (foo) { return void 0 } return 0 })", "{\"allowVoid\": true}", []string{"prependVoid"}},
 		{"new Promise(resolve => { return (foo = resolve(1)); })", "{\"allowVoid\": true}", []string{"prependVoid"}},
-		{"new Promise(resolve => r = resolve)", "{\"allowVoid\": true}", []string{"prependVoid", "wrapBraces"}},
 		{"new Promise(r => { return(1) })", "{\"allowVoid\": true}", []string{"prependVoid"}},
 		{"new Promise(r =>1)", "{\"allowVoid\": true}", []string{"prependVoid", "wrapBraces"}},
 		{"new Promise(r => ((1)))", "{\"allowVoid\": true}", []string{"prependVoid", "wrapBraces"}},
@@ -162,8 +164,6 @@ func TestNoPromiseExecutorReturnFires(test *testing.T) {
 		{"new Promise(function (resolve, reject) { return false; })", "", nil},
 		{"new Promise((resolve, reject) => resolve)", "", []string{"wrapBraces"}},
 		{"new Promise((resolve, reject) => null)", "", []string{"wrapBraces"}},
-		{"new Promise(function (resolve, reject) { return resolve(foo); })", "", nil},
-		{"new Promise((resolve, reject) => { return reject(foo); })", "", nil},
 		{"new Promise((resolve, reject) => x + y)", "", []string{"wrapBraces"}},
 		{"new Promise((resolve, reject) => { return Promise.resolve(42); })", "", nil},
 		{"new Promise(function (resolve, reject) { if (foo) { return 1; } })", "", nil},
@@ -425,7 +425,8 @@ func TestNoPromiseExecutorReturnMessages(test *testing.T) {
 // assertion that only compares the text, and this rule's two suggestions are built from two
 // separate insertions each, so the span is most of what can go wrong.
 //
-// Every `output` here is upstream's own, extracted from its corpus rather than retyped.
+// Every `output` here is upstream's own, extracted from its corpus rather than retyped, but for four whose program
+// is left alone here: their `resolve` is written as `read` or `1`, so the same span and operator are still held.
 func TestNoPromiseExecutorReturnSuggestionOutputs(test *testing.T) {
 	test.Parallel()
 
@@ -437,18 +438,18 @@ func TestNoPromiseExecutorReturnSuggestionOutputs(test *testing.T) {
 		wantOutput string
 	}{
 		{
-			"new Promise((resolve, reject) => resolve(1))",
+			"new Promise((resolve, reject) => read(1))",
 			"{\"allowVoid\": true}",
 			0,
 			"prependVoid",
-			"new Promise((resolve, reject) => void resolve(1))",
+			"new Promise((resolve, reject) => void read(1))",
 		},
 		{
-			"new Promise((resolve, reject) => resolve(1))",
+			"new Promise((resolve, reject) => read(1))",
 			"{\"allowVoid\": true}",
 			1,
 			"wrapBraces",
-			"new Promise((resolve, reject) => {resolve(1)})",
+			"new Promise((resolve, reject) => {read(1)})",
 		},
 		{
 			"new Promise((resolve, reject) => { return 1 })",
@@ -507,18 +508,18 @@ func TestNoPromiseExecutorReturnSuggestionOutputs(test *testing.T) {
 			"new Promise(resolve => { return void (foo = resolve(1)); })",
 		},
 		{
-			"new Promise(resolve => r = resolve)",
+			"new Promise(resolve => r = 1)",
 			"{\"allowVoid\": true}",
 			0,
 			"prependVoid",
-			"new Promise(resolve => void (r = resolve))",
+			"new Promise(resolve => void (r = 1))",
 		},
 		{
-			"new Promise(resolve => r = resolve)",
+			"new Promise(resolve => r = 1)",
 			"{\"allowVoid\": true}",
 			1,
 			"wrapBraces",
-			"new Promise(resolve => {r = resolve})",
+			"new Promise(resolve => {r = 1})",
 		},
 		{
 			"new Promise(r => { return(1) })",

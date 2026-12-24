@@ -5,25 +5,32 @@
     },
     "phrases": {
         "renderer": {
-            "formatStyle": "Date.ISO8601FormatStyle is UTC unless it is given one, so this is the UTC day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone: Date.ISO8601FormatStyle(timeZone: .current) when the local day is meant, or timeZone: .gmt when the UTC day is.",
-            "dateFormatter": "ISO8601DateFormatter is UTC unless its timeZone is set, so this is the UTC day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow. Say the zone: set the formatter's timeZone to .current when the local day is meant, or to .gmt when the UTC day is."
+            "formatStyle": "Date.ISO8601FormatStyle is UTC unless it is given one, so this is the UTC day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say the zone: Date.ISO8601FormatStyle(timeZone: .current) when the local day is meant, or timeZone: .gmt when the UTC day is.",
+            "dateFormatter": "ISO8601DateFormatter is UTC unless its timeZone is set, so this is the UTC day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow. Say the zone: set the formatter's timeZone to .current when the local day is meant, or to .gmt when the UTC day is."
+        },
+        "repair": {
+            "library": {
+                "TypeScript": "Say the zone instead: `Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date()`, with `Instant` from `@nexus/source/time/Instant`, when the UTC day is meant, or the same with `timeZone: TimeZone.current()`, with `TimeZone` from `@nexus/source/time/TimeZone`, when the local day is meant."
+            },
+            "plain": {
+                "TypeScript": "Say which zone's day you mean: `Intl.DateTimeFormat` takes a `timeZone`, and its `formatToParts` gives the year, the month and the day by name, to put together yourself. Don't cut or compare what its `format` writes, since how a locale writes a date can change with an update. If the UTC day is the one you mean, say so where you cut it: `// cohere-disable-next-line nexus/consistency-no-iso-string-date-cut -- <why it is the UTC day>`."
+            },
+            "formatStyle": {
+                "Swift": "Format the day itself and say the zone: Date.ISO8601FormatStyle(timeZone: .current).year().month().day() when the local day is meant, or timeZone: .gmt when the UTC day is."
+            }
         }
     },
     "messages": {
         "isoStringCutToDate": {
-            "text": "This cuts [[timestamp]] down to its date part. [[why]] [[repair]]",
+            "text": "This cuts [[timestamp]] down to its date part. [[why]] <<repair>>",
             "terms": {
                 "timestamp": {
                     "TypeScript": "a `toISOString()` string",
                     "Swift": "an ISO 8601 timestamp"
                 },
                 "why": {
-                    "TypeScript": "`toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow.",
-                    "Swift": "ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in Utah the UTC day turns over at 5 pm in winter and 6 pm in summer: an evening run gets tomorrow."
-                },
-                "repair": {
-                    "TypeScript": "Say the zone instead: `Instant.fromDate(date).toCalendarDate({ timeZone: 'UTC' }).toIso8601Date()`, with `Instant` from `@nexus/source/time/Instant`, when the UTC day is meant, or the same with `timeZone: TimeZone.current()`, with `TimeZone` from `@nexus/source/time/TimeZone`, when the local day is meant.",
-                    "Swift": "Format the day itself and say the zone: Date.ISO8601FormatStyle(timeZone: .current).year().month().day() when the local day is meant, or timeZone: .gmt when the UTC day is."
+                    "TypeScript": "`toISOString()` is always UTC, so the cut is the UTC calendar day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow.",
+                    "Swift": "ISO 8601 formatting is UTC unless it is given a time zone, so the cut is the UTC calendar day whether or not that was the day meant, and in New York the UTC day turns over at 7 pm in winter and 8 pm in summer: an evening run gets tomorrow."
                 }
             }
         },

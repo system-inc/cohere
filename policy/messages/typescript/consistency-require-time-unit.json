@@ -9,6 +9,9 @@
         "instant": {
             "text": "Number \"{{name}}\" is a moment with no unit, so it is an Instant, read at the schema that takes it in. A number that must stay, where another system or storage holds it, names its unit, as `lastRefillInMilliseconds` does."
         },
+        "instantOrDuration": {
+            "text": "Number \"{{name}}\" is a time with no unit. A moment, when something happens, is an Instant, and a span, how long it takes, is a Duration, each read at the schema that takes it in. A number that must stay, where another system or storage holds it, names its unit, as `loadTimeInMilliseconds` does."
+        },
         "unitOrDuration": {
             "text": "Number \"{{name}}\" is a span of time with no unit: name its unit, as `{{example}}` does, where it is a count a schema reads, or make it a Duration, read at the schema that takes it in."
         },
