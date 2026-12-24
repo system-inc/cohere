@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-no-interface-prefix",
+    "firing": {
+        "file": "/repository/source/Order.ts",
+        "source": "class IOrder {}\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 7,
+                "endLine": 1,
+                "endColumn": 13,
+                "messageId": "interfacePrefix",
+                "message": "\"IOrder\" starts with an \"I\" that only says interface. Name it \"Order\". If the \"I\" is part of its first word, spell that as one word, \"Iorder\"."
+            }
+        ]
+    },
+    "clean": {
+        "file": "/repository/source/Order.ts",
+        "source": "export class Order {}\n"
+    },
+    "assertedMessageIds": ["interfacePrefix"]
+}
