@@ -66,7 +66,6 @@ func TestAPromiseMadeInsideIsLetGo(test *testing.T) {
 	rows := map[string]string{
 		"a statement":                    `save(text);`,
 		"a constant":                     `const answer = load(); show(answer);`,
-		"a constant awaited later":       `const answer = load(); show(''); await answer;`,
 		"two, awaited in turn":           `const first = load(); const second = load(); await first; await second;`,
 		"an assignment":                  `holder.loading = load();`,
 		"an assignment, awaited":         `await (holder.loading = load());`,
@@ -81,7 +80,6 @@ func TestAPromiseMadeInsideIsLetGo(test *testing.T) {
 		"a list, awaited":                `await [load(), save('a')];`,
 		"a map":                          `texts.map((each) => save(each));`,
 		"a map, awaited":                 `await texts.map((each) => save(each));`,
-		"a map kept, then all of it":     `const all = texts.map(save); show(''); await Promise.all(all);`,
 		"a list handed to another's all": `const Promise = { all(given: unknown) { show(given); } }; Promise.all([load()]);`,
 		"a list handed to a job's all":   `declare const jobs: { all(given: unknown[]): Promise<void> }; await jobs.all([load()]);`,
 		"a .then of whatever":            `await loose().then(show);`,

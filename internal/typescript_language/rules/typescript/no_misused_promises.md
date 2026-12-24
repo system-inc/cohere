@@ -52,22 +52,27 @@ them in the one file:
 2. **It has no answer to give.** One that gives back `Promise<boolean>` is reported, since the answer is what gets lost.
 3. **A library calls it:** a timer, a server, a listener, a DOM or a React handler. Nobody there could have waited. A
    function or a component of your own could, so those are reported, whoever's type they take, and so is `forEach`,
-   where the code after it runs too early. A `ref.current`, a state, a `Map` and a list only hold the function, and it's
-   your code that calls it, so those are reported too.
+   where the code after it runs too early. A `ref.current`, a state, a context's `value`, a `Map` and a list only hold
+   the function, and it's your code that calls it, so those are reported too.
 
 **What still counts as getting out**
 
-- A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches.
+- A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches. A call that
+  gives back `never` is taken to throw. Node's own `process.exit()` and `process.abort()` are not, since nothing comes
+  after the program ends.
 - A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
-- A promise made inside and not awaited there, however it's kept: `save();`, `void save()`, `return save()`,
-  `const answer = load()`, `jobs.push(save())`. The function goes on, and the `catch` never sees it fail. Of two started
-  together and awaited in turn, the second is lost where the first fails. Await each as you make it, or all of them at
-  once with `await Promise.all([one(), two()])`. A call that gives `any` is taken for one, since it may be.
+- A promise made inside that nothing there waits for: `save();`, `void save()`, `return save()`, `jobs.push(save())`. The
+  function goes on, and the `catch` never sees it fail. A call that gives `any` is taken for one, since it may be.
+- A promise kept in a variable, unless the next `await` after it takes it in. After `const answer = load();` you may show
+  that it's loading and then `await answer`. With another `await` or a `return` in between, `answer` can fail with nobody
+  there to hear. So of two started together and awaited in turn, the second is lost where the first fails. Await them at
+  once, with `await Promise.all([first, second])`.
 - `.catch(options.onError)` where `onError` may be left out, or is `any`. `.catch(undefined)` catches nothing. Write
   `.catch((error) => options.onError?.(error))`, or `.catch(options.onError ?? report)` if the failure should be heard
   of either way.
-- `.catch(() => {})`, unless a comment in it says why. `no-empty` says the same of `catch {}`. Where that is all that's
-  wrong, the finding says so: "Nothing hears of a failure in this function: the `.catch` at its end is empty."
+- `.catch(() => {})`, and the same in other words, `.catch(() => undefined)`, unless a comment in it says why. `no-empty`
+  says the same of `catch {}`. Where that is all that's wrong, the finding says so: "Nothing hears of a failure in this
+  function: the `.catch` at its end is empty."
 - Whatever can't be seen: a function from another file, a parameter, a method, one out of a hook's result.
 
 **What others have to say**
@@ -87,8 +92,9 @@ them in the one file:
 ## Who speaks where
 
 `strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule finds a
-promise, that one leaves the place to it, so one place has one finding at most. It leaves only the places this rule
-judges, and it doesn't pick up a promise this rule sees lose nothing:
+promise, that one leaves the place to it, so one place has one finding at most, as long as this rule is as severe. Set to
+`warn` beside an error of `strict-void-return`'s, both speak: otherwise a gate that was red would pass. That rule leaves
+only the places this one judges, and it doesn't pick up a promise this one sees lose nothing:
 
 | The place                                                                | Who reports it       |
 | ------------------------------------------------------------------------ | -------------------- |

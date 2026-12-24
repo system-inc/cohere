@@ -5,7 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -169,9 +169,10 @@ func (judgment *promiseJudgment) isQuiet(code *ast.Node, waits waiting) bool {
 			// `await using file = open()` waits for the closing as the function ends.
 			return node.Flags&ast.NodeFlagsAwaitUsing == ast.NodeFlagsAwaitUsing
 		case ast.KindCallExpression:
-			// A call that never comes back throws, as `fail(error)` does, or ends the program.
+			// A call that never comes back throws, as `fail(error)` does, unless it ends the program.
 			return isParse(node) || type_checking.IsTypeFlagSet(
-				judgment.ruleContext.TypeChecker.GetTypeAtLocation(node), checker.TypeFlagsNever)
+				judgment.ruleContext.TypeChecker.GetTypeAtLocation(node), checker.TypeFlagsNever) &&
+				!judgment.endsTheProgram(node)
 		case ast.KindNewExpression:
 			return ast.IsIdentifier(node.Expression()) && node.Expression().Text() == "URL"
 		}
@@ -184,6 +185,22 @@ func isParse(call *ast.Node) bool {
 	callee := call.Expression()
 	return ast.IsPropertyAccessExpression(callee) && callee.Name().Text() == "parse" &&
 		ast.IsIdentifier(callee.Expression()) && callee.Expression().Text() == "JSON"
+}
+
+// endsTheProgram is whether call is Node's own `process.exit()` or `process.abort()`, by who declares it. Nothing comes
+// after one, so nobody is left to hear of a failure. An `exit` of the project's may throw, as any call may that never
+// comes back.
+func (judgment *promiseJudgment) endsTheProgram(call *ast.Node) bool {
+	callee := call.Expression()
+	if !ast.IsPropertyAccessExpression(callee) ||
+		callee.Name().Text() != "exit" && callee.Name().Text() != "abort" {
+		return false
+	}
+	method := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(callee.Name())
+	if !rule.IsDeclaredOnlyInDeclarationFiles(method) || method.Parent() == nil || method.Parent().Parent() == nil {
+		return false
+	}
+	return method.Parent().Name() == "Process" && method.Parent().Parent().Name() == "NodeJS"
 }
 
 // makesLoosePromise is whether code makes a promise that nothing waits for and that isn't caught itself. taken is what
@@ -267,17 +284,46 @@ func (judgment *promiseJudgment) isHandlerCalm(handler *ast.Node) bool {
 	return areParametersCalm(function) && judgment.isCalm(body, waitsForNothing)
 }
 
-// isEmptyHandler is whether handler is `() => {}`, with no comment in it to say why. The failure is caught there and
-// nobody hears of it. `no-empty` reports an empty `catch {}` and leaves a function's body alone, so this one would go
-// unsaid.
+// isEmptyHandler is whether handler is `() => {}`, or says the same in other words, `() => undefined`, with no comment
+// to say why. The failure is caught there and nobody hears of it. `no-empty` reports an empty `catch {}` and leaves a
+// function's body alone, so this one would go unsaid.
+//
+// The comment may stand anywhere from the handler's body to the end of the call, since a short one has no braces to
+// write it in: `.catch(() => undefined /* tried again in a second */)`.
 func (judgment *promiseJudgment) isEmptyHandler(handler *ast.Node) bool {
 	function := judgment.functionOf(handler)
-	if function == nil || function.Body().Kind != ast.KindBlock || len(function.Body().Statements()) > 0 {
+	if function == nil || !doesNothing(function.Body()) {
 		return false
 	}
-	braces := rule.TokenRange(judgment.ruleContext.SourceFile, function.Body())
-	return !type_checking.HasCommentsInRange(judgment.ruleContext.SourceFile,
-		core.NewTextRange(braces.Pos()+1, braces.End()-1))
+	end := function.End()
+	if ast.IsCallExpression(function.Parent) {
+		end = function.Parent.End()
+	}
+	return !slices.ContainsFunc(comments.ForFile(judgment.ruleContext), func(comment comments.Comment) bool {
+		return comment.Range.Pos() >= function.Body().Pos() && comment.Range.End() <= end
+	})
+}
+
+// doesNothing is whether body, a function's, holds nothing but a way to give back `undefined`.
+func doesNothing(body *ast.Node) bool {
+	if body.Kind != ast.KindBlock {
+		return isUndefined(body)
+	}
+	switch statements := body.Statements(); len(statements) {
+	case 0:
+		return true
+	case 1:
+		return ast.IsReturnStatement(statements[0]) &&
+			(statements[0].Expression() == nil || isUndefined(statements[0].Expression()))
+	}
+	return false
+}
+
+// isUndefined is whether expression is `undefined` or `void 0`.
+func isUndefined(expression *ast.Node) bool {
+	written := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
+	return ast.IsIdentifier(written) && written.Text() == "undefined" ||
+		ast.IsVoidExpression(written) && ast.IsNumericLiteral(written.Expression())
 }
 
 // isSurelyFunction is whether every part of value's type can be called. `save().catch(options.onError)` catches nothing
