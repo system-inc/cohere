@@ -45,6 +45,22 @@ does that, look for a call whose result is dropped, and write `day = day.add(1, 
 **Loops it still reports though they end:** an imported function that changes the object and whose value is read,
 `rows.push(takeRow(day))`, and a change made through another name for the same object.
 
+### A write that the loop's own object makes
+
+```ts
+deck.onFull(() => {
+    isFull = true;
+});
+while(!isFull) {
+    deck.load(nextCard());
+}
+```
+
+ESLint sees a write outside the loop and reports this one, though `load` runs it. cohere counts a write when its function
+was handed to a method of an object before the loop, and the loop calls a method of that same object
+(`unmodifiedLoopWriterIsCalledBack`). `process.on('SIGINT', () => { isRunning = false; })` beside
+`while(isRunning) { work(); }` is still reported, since a loop that never waits never lets the signal in.
+
 ### A write while the loop waits
 
 Upstream credits a write only when it sits in the loop, or in a function declaration whose name the

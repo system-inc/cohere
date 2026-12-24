@@ -515,6 +515,11 @@ func unmodifiedLoopHasModifierInLoop(
 		return true
 	}
 
+	// Quieter than upstream too: a write that an object the loop calls runs at once.
+	if unmodifiedLoopWriterIsCalledBack(ruleContext, condition.loop, modifier, referencesByDeclaration) {
+		return true
+	}
+
 	// Only a function declaration, and only a named one. Upstream's
 	// `getEncloseFunctionDeclaration` climbs to the first FunctionDeclaration and returns null when
 	// it has no id, and it does not consider a function expression or an arrow at all: those have

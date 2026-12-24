@@ -5,3 +5,8 @@ a function whose value nobody reads. One that forgot its step, with only `nights
 still reported, and so are a number, which can't change that way, and `node !== last`, which asks which object it is.
 With Day.js, Luxon or date-fns, look yourself for `day.add(1, 'day');`: it gives back a new day and changes nothing, and
 the rule takes it for a step, as it is in Moment.
+
+The same rule no longer reports a loop that ends through a function it handed to an object (#d9pafdf). In
+`deck.onFull(() => { isFull = true; }); while(!isFull) { deck.load(nextCard()); }` it's `load` that sets the flag. That
+counts when the loop calls a method of the very object that was handed the function, so a flag that only a signal clears,
+beside a loop that never waits, is still reported.
