@@ -707,14 +707,18 @@ besideJob() {
 # go tests, their test binaries and their filters alone. times writes to a file and is read back by redirection, never
 # through a command substitution, whose own subshell would count none of the job's children. An end whose CPU didn't
 # read says none, and the job is printed as before.
-` + boxCpuSeconds + `ended() {
+` + boxCpuSeconds + `# endSaid writes $2, the end of the job $1, beside its name and
+# moves it there whole: the shell empties a file before it writes it, so an end written in its place could be read empty
+# by a stage looking for it, and a job that passed taken for one that failed.
+endSaid() { echo "$2" > "$beside/$1.ending" && mv "$beside/$1.ending" "$beside/$1.end"; }
+ended() {
   local said cpuShell cpuUser cpuSystem
   said="$1 $(($(date +%s) - $2))"
   if times > "$beside/$3.times" && { read -r cpuShell && read -r cpuUser cpuSystem; } < "$beside/$3.times" &&
     cpuUser=$(cpuSeconds "$cpuUser") && cpuSystem=$(cpuSeconds "$cpuSystem"); then
     said="$said $cpuUser $cpuSystem"
   fi
-  echo "$said" > "$beside/$3.end"
+  endSaid "$3" "$said"
 }
 # An integrate job's stage stops at the first red package (#1j7qd09, lever 3). besideFiltered passes a job's go test
 # -json on, its start, run, pause and cont events left out, and writes the first package-level fail it passes, a fail
@@ -734,7 +738,7 @@ stoppedBefore() {
   if [ -n "$inTurns" ]; then
     while [ ! -e "$beside/turn-$1" ]; do [ -d "$beside" ] || exit 0; sleep 0.5; done
   fi
-  [ -e "$beside/stop" ] || return 1; echo "stopped 0" > "$beside/$1.end"
+  [ -e "$beside/stop" ] || return 1; endSaid "$1" "stopped 0"
 }
 ` + taggedMarkerFunction + `
 # In the whole tree readers' run alone (macBoxWholeTreeOnlyLine) the module's run never starts, and is never printed.
