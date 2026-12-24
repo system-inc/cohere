@@ -650,6 +650,11 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   what to do, in an `async` function as well: check the data, take a check from the caller where they choose the type, or
   mend the handler that lost it. A promise of `any`, `unknown` or nothing stays quiet, and so does a function that
   promises no type.
+- `@typescript-eslint/no-unsafe-assignment` reports a type written on the parameter of `.then`'s callback where the
+  promise resolves to `any` (#99wss7f). `response.json().then((data: Person) => ...)` was believed, though
+  `const data: Person = await response.json()` was reported, and nobody has checked either. The message says to take the
+  data as `unknown` and check it. A written `unknown` or `any`, a promise that already has a type, and a function given
+  by name stay quiet.
 - The footer's checked count is the files a phase examined, never the files in scope. A Swift project whose
   files had no compiler record, with lint not run, read
   `1 type error (13 checked) • ⚠ 13 files nothing checked`, and now reads no checked count beside the gap, which
@@ -716,11 +721,6 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   itself loads, and, by a relative path, one that loads nothing through an alias, which Node may run before the loader
   that finds aliases. `nexus/import-require-path-alias` lets the second kind reach it from any depth and still asks for
   the alias on every other deep import. A project whose nexus has no such file sees no change.
-- `@typescript-eslint/no-unsafe-assignment` reports a type written on the parameter of `.then`'s callback where the
-  promise resolves to `any` (#99wss7f). `response.json().then((data: Person) => ...)` was believed, though
-  `const data: Person = await response.json()` was reported, and nobody has checked either. The message says to take the
-  data as `unknown` and check it. A written `unknown` or `any`, a promise that already has a type, and a function given
-  by name stay quiet.
 - A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only
