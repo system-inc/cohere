@@ -92,7 +92,7 @@ var coverageCategoryMeanings = map[coverageCategory]string{
 	coverageRanOnPartOfTheTree: "ran and found nothing on the files it ran on, and the config turned it off or never enabled it for the rest, so its silence covers only those files",
 	// Three different rules look identical here by their numbers. A rule whose whole job is answered
 	// from the file itself does its work in Run and returns no listener
-	// (network-require-hook-request-suffix inspects every hook and reports before returning). A rule
+	// (max-lines counts a file's lines and reports before returning). A rule
 	// that declines files it is not about registers nothing on a tree with none of them. And a rule its
 	// options leave inert (init-declarations with no mode) registers nothing anywhere. The first two
 	// are working and the third is dead, so each rule declares which it is (rule.NoListenerKind), and a
