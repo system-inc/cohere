@@ -1077,6 +1077,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		attachTypesCache(invocation, graph, location)
 	}
 
+	// Once the findings, the shapes and the types section are all attached, since a fingerprint reads what they set.
+	// Beside the types plan and what else comes before the walk, whose workers wait for the slowest of them.
+	if graph != nil && (runLint || runFix) {
+		graph.BeginProgramFingerprints(projectFiles, registry.All())
+	}
+
 	// The types phase's checking is done inside the fix phase's walk: each worker checks every file its checkers
 	// report before any rule of its runs, so what a rule asks a checker can never reach the verdict (#hd4yar8), and
 	// the check and the walk never fight over a checker (#679s763). With the types section, only the files whose

@@ -95,6 +95,11 @@ func (unheard *unheardFiles) within(walked []*ast.SourceFile) ([]int, error) {
 	return indices, nil
 }
 
+// searchFor is the search for what a walk of walked needs told, not begun.
+func (unheard *unheardFiles) searchFor(walked []*ast.SourceFile) *unheardSearch {
+	return &unheardSearch{files: unheard, walked: walked}
+}
+
 // tell has a checker the caller holds check each of the files at indices no other has, and then each that a checker
 // gave up on a type in. It waits only for a checker that is checking one, and that one waits for nothing.
 //
