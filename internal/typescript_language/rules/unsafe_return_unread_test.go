@@ -15,6 +15,7 @@ const (
 	unsafeReturnDeclared = `declare function ask(run: () => void | boolean): void;
 declare function wait(run: Function): void;
 declare let last: string | undefined;
+declare const parts: any[];
 `
 )
 
@@ -29,17 +30,29 @@ func runUnsafeReturnRow(
 	wantVoids int,
 ) {
 	test.Helper()
+	runUnsafeReturnBeside(test, source, rule_testing.Guards{
+		voidReturnRuleName: setting,
+		promiseRuleName:    rule_testing.GuardOnEverywhere,
+		executorRuleName:   rule_testing.GuardOffHere,
+	}, options, wantUnsafe, wantVoids)
+}
+
+// runUnsafeReturnBeside is runUnsafeReturnRow with each of the three rules it rests on set as guards says.
+func runUnsafeReturnBeside(
+	test *testing.T,
+	source string,
+	guards rule_testing.Guards,
+	options rule.Given[typescript.StrictVoidReturnOptions],
+	wantUnsafe int,
+	wantVoids int,
+) {
+	test.Helper()
 	contents := promiseNobodyWaitsForDeclarations + unsafeReturnDeclared + source
 	fileName := "file.ts"
 	if strings.Contains(source, "/>") {
 		fileName = "file.tsx"
 	}
 	files := map[string]string{fileName: contents, "library.d.ts": promiseNobodyWaitsForLibrary}
-	guards := rule_testing.Guards{
-		voidReturnRuleName: setting,
-		promiseRuleName:    rule_testing.GuardOnEverywhere,
-		executorRuleName:   rule_testing.GuardOffHere,
-	}
 	guardOptions := rule_testing.GuardOptions{
 		voidReturnRuleName: rule.Bind(typescript.StrictVoidReturn, options),
 		promiseRuleName: rule.Bind(typescript.NoMisusedPromises,
@@ -48,7 +61,7 @@ func runUnsafeReturnRow(
 	unsafe := rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.NoUnsafeReturn, files, fileName,
 		rule.Given[rule.NoOptions]{}, guards, guardOptions).Diagnostics
 	var voids []rule.Diagnostic
-	if setting != rule_testing.GuardOffHere {
+	if guards[voidReturnRuleName] != rule_testing.GuardOffHere {
 		voids = rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.StrictVoidReturn, files, fileName,
 			options, guards, guardOptions).Diagnostics
 	}
@@ -116,6 +129,39 @@ func TestAnUnsafeReturnNobodyElseSpeaksOfIsReported(test *testing.T) {
 			test.Parallel()
 			runUnsafeReturnRow(test, row.source, row.setting, row.options, 1, row.voids)
 		})
+	}
+}
+
+// TestAnUnsafeReturnLeftToAThirdRuleIsReported: strict-void-return leaves some places to two rules of its own, and what
+// it leaves it doesn't report, so whether each of those is on moves this rule's verdict too.
+func TestAnUnsafeReturnLeftToAThirdRuleIsReported(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		source string
+		third  string
+	}{
+		"a promise's setup function":         {`new Promise(() => parts);`, executorRuleName},
+		"a function that may give a promise": {`later((): any[] | Promise<void> => parts);`, promiseRuleName},
+	} {
+		for _, setting := range []rule_testing.GuardSetting{
+			rule_testing.GuardOffHere, rule_testing.GuardWarnsHere, rule_testing.GuardOnEverywhere,
+		} {
+			test.Run(name+"/"+string(setting), func(test *testing.T) {
+				test.Parallel()
+				guards := rule_testing.Guards{
+					voidReturnRuleName: rule_testing.GuardOnEverywhere,
+					promiseRuleName:    rule_testing.GuardOffHere,
+					executorRuleName:   rule_testing.GuardOffHere,
+				}
+				guards[row.third] = setting
+				unsafe, voids := 0, 1
+				if setting == rule_testing.GuardOnEverywhere {
+					unsafe, voids = 1, 0
+				}
+				runUnsafeReturnBeside(test, row.source, guards, rule.Given[typescript.StrictVoidReturnOptions]{},
+					unsafe, voids)
+			})
+		}
 	}
 }
 
