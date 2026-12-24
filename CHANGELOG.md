@@ -28,6 +28,23 @@ run was going: the next run took the last one's answer as it stood and said clea
 something else in that folder changed. A run that finds one of its folders changed since it began now leaves no answer
 for the next. Go projects already worked this way.
 
+A folder link pointed somewhere else while cohere is running no longer hides what it leads to now from the runs after it
+(#7khvvt6). Move `shared/current` from one version to the next as a run reads through it, and that run's answer was kept
+for the new version's files. They were older than the run and hadn't changed, so they looked like the ones it had read,
+and every cached run after repeated what it said of the old version. A folder moved into another's place did the same.
+Of every link and folder on the way to what it read, a run now asks whether it was put there since the run began, and
+one that was leaves no answer for the next. On Windows only a moved folder is noticed so far, not a link.
+
+A folder cloned into your project on a Mac is checked by the next run (#ajc7hxw). macOS can copy a whole folder in one
+call, as Bun does when it installs a package, and the folder it lands in keeps its old times. cohere went by those, so
+the next run took the last one's answer as it stood, and any errors in the new files went unreported until something
+beside them changed. It goes by the folder's size as well now. One cloned in while a run is going can still be missed.
+
+A stylesheet saved while cohere is loading your Tailwind setup no longer leaves a wrong clean behind (#nc01k2q). The
+Tailwind rules judge a class by the stylesheets Tailwind loads. cohere read them once to judge and again to name what it
+kept, so a save between the two left the old sheet's answers under the new one, and a class no stylesheet declares any
+more went unreported until a stylesheet changed again. What a run keeps is now named by the text it was given.
+
 A project that turned a rule on before its set did still loads once the set turns it on too (#mjh873q). cohere refused
 the whole settings file, since its departure no longer departed from anything, so an update could stop every check of a
 project that had done nothing wrong. It now loads, and a departure for a rule the file sets as the file it extends does

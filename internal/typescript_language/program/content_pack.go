@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,10 @@ import (
 // it. The clock is that of the filesystem the pack is on, and every local filesystem takes its time from the same
 // kernel; a file on another machine's, over a network, is stamped by that machine, whose clock running behind this
 // one's would narrow the guard.
+//
+// The stat and the read each find the file by its path, so a link pointed elsewhere between them leaves one file's
+// bytes under another's stat, to be served once the link leads back. What was read by way of a step put there since the
+// clock is dropped before it is kept (stepsPlacedSince).
 //
 // # Why a damaged pack costs a read, never a byte
 //
@@ -306,6 +312,7 @@ func (pack *ContentPack) HasUnsaved() bool {
 func (pack *ContentPack) Save() error {
 	pack.mutex.Lock()
 	defer pack.mutex.Unlock()
+	pack.dropMoved()
 	if len(pack.added) == 0 && pack.damaged == 0 {
 		return nil
 	}
@@ -347,6 +354,17 @@ func (pack *ContentPack) Save() error {
 		return pack.appendTo(currentData, current)
 	}
 	return pack.rewrite()
+}
+
+// dropMoved forgets each file read whose path leads by way of something put there since the pack's clock, whose bytes
+// may be another file's than the one its stat was of. The caller holds the mutex.
+func (pack *ContentPack) dropMoved() {
+	paths := slices.Sorted(maps.Keys(pack.added))
+	for index, placed := range stepsPlacedSince(paths, pack.clockNanoseconds, nil) {
+		if placed != "" {
+			delete(pack.added, paths[index])
+		}
+	}
 }
 
 // appendTo adds this run's reads to the end of the current data file and writes an index naming them.

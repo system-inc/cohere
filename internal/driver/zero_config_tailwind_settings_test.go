@@ -20,26 +20,27 @@ const tailwindProjectConfiguration = `{
     "include": ["**/*.ts", "**/*.tsx"]
 }`
 
+// installTailwind installs the vendored snapshot of tailwindcss in the project at root, since cohere installs no npm
+// packages, so its tests run on any machine (#sycrdr6). It's a copy: a run asks of every link and folder on the way to
+// what it read, so by way of a link into this repository a test would read the repository's root, and any new file
+// there would run it again.
+func installTailwind(test *testing.T, root string) {
+	test.Helper()
+	installed := filepath.Join(root, "node_modules", "tailwindcss")
+	if copyError := os.CopyFS(installed, os.DirFS(vendored.TailwindPackageRootForTest(test))); copyError != nil {
+		test.Fatal(copyError)
+	}
+}
+
 // zeroConfigTailwindProject writes a project whose Cohere.ts, when it has one, names no
-// cohere: set, so the run takes the detected sets, with tailwindcss linked into its node_modules.
+// cohere: set, so the run takes the detected sets, with tailwindcss in its node_modules.
 func zeroConfigTailwindProject(test *testing.T, files map[string]string) string {
 	test.Helper()
-	// The vendored snapshot of tailwindcss, since cohere installs no npm packages, so this runs on any
-	// machine (#sycrdr6). It used to be ahra's installed copy, through the ahra corpus.
-	packageRoot := vendored.TailwindPackageRootForTest(test)
 	root := test.TempDir()
 	tree := maps.Clone(files)
 	tree["tsconfig.json"] = tailwindProjectConfiguration
 	writeTree(test, root, tree)
-	if createDirectoryError := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); createDirectoryError != nil {
-		test.Fatal(createDirectoryError)
-	}
-	if symlinkError := os.Symlink(
-		packageRoot,
-		filepath.Join(root, "node_modules", "tailwindcss"),
-	); symlinkError != nil {
-		test.Fatal(symlinkError)
-	}
+	installTailwind(test, root)
 	return root
 }
 
