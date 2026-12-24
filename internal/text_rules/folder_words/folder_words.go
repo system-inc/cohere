@@ -69,8 +69,8 @@ var twoLetterWords = map[string]bool{
 const goFixtureFolder = "testdata"
 
 // brandWords are Brands.json's brands, lowercased and letters alone, so a brand a folder spells is a word as the
-// lists' words are. The lists are cspell's, and a brand we list is our decision, not cspell's. Today
-// the one brand, iMessage, is in cspell's software terms as well.
+// lists' words are. The lists are cspell's, and a brand we list is our decision, not cspell's, so a
+// brand cspell doesn't list, iMac or iRobot, is a word here all the same.
 var brandWords = normalizedBrands(policy.Brands)
 
 func normalizedBrands(vocabulary policy.BrandVocabulary) map[string]bool {
