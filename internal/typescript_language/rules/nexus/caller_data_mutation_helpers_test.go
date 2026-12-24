@@ -300,6 +300,18 @@ func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 			"    return entry.child?.status;",
 			"}",
 		}, []string{"entry.status"}},
+		{"it asserts what a value is", []string{
+			"export function check(entry: EntryInterface): asserts entry is EntryInterface & { child: EntryInterface } {",
+			"    entry.position = Math.ceil(entry.position);",
+			"    if(!entry.child) throw new RangeError('no child');",
+			"}",
+		}, []string{"entry.position"}},
+		{"it asserts that a value holds", []string{
+			"export function check(entry: EntryInterface, isReady: boolean): asserts isReady {",
+			"    entry.position = Math.ceil(entry.position);",
+			"    if(!isReady) throw new RangeError('not ready');",
+			"}",
+		}, []string{"entry.position"}},
 		{"it waits on a sequence", []string{
 			"export async function settle(entry: EntryInterface, source: AsyncIterable<string>): Promise<void> {",
 			"    for await(const name of source) entry.status = name;",
@@ -460,6 +472,28 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 			"    return entries.size;",
 			"}",
 		}, []string{"call strip(entry)"}},
+		{"the first element, which a reduce with nothing to start from adds into", []string{
+			"function add(into: EntryInterface, from: EntryInterface): void { into.position += from.position; }",
+			"export function total(entries: EntryInterface[]): number {",
+			"    const all = entries.reduce((sum, entry) => { add(sum, entry); return sum; });",
+			"    const again = entries.reduceRight((sum, entry) => { add(sum, entry); return sum; });",
+			"    return all.position + again.position;",
+			"}",
+		}, []string{"call add(sum, entry)", "call add(sum, entry)"}},
+		{"a new value a reduce starts from", []string{
+			"function add(into: EntryInterface, from: EntryInterface): void { into.position += from.position; }",
+			"export function total(entries: EntryInterface[]): number {",
+			"    const start: EntryInterface = { status: '', position: 0 };",
+			"    return entries.reduce((sum, entry) => { add(sum, entry); return sum; }, start).position;",
+			"}",
+		}, nil},
+		{"an element beside a new value a reduce starts from", []string{
+			"function add(into: EntryInterface, from: EntryInterface): void { from.position += into.position; }",
+			"export function total(entries: EntryInterface[]): number {",
+			"    const start: EntryInterface = { status: '', position: 0 };",
+			"    return entries.reduce((sum, entry) => { add(sum, entry); return sum; }, start).position;",
+			"}",
+		}, []string{"call add(sum, entry)"}},
 		{"an element a pattern names, in a loop and in a callback", []string{
 			strip,
 			"export function toPublic(entries: Map<string, EntryInterface>, pairs: { entry: EntryInterface }[]): number {",

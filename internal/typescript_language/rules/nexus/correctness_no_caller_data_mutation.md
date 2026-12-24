@@ -103,7 +103,8 @@ The finding stands at the first call in a function that isn't one.
 
 A function is such a helper when all three hold. A write in any other function is reported where it's written.
 
-- **It gives nothing back**: `void`, `undefined`, or a promise of either, written or worked out by the checker.
+- **It gives nothing back**: `void`, `undefined`, or a promise of either, written or worked out by the checker. One that
+  asserts, `asserts parcel is SealedParcelType`, gives an answer: its caller goes on from there knowing something new.
 - **It does nothing more**, and neither does any function of the file it runs. These are something more:
     - a call that can't be read: `console.log`, `fetch`, an imported function, one it was handed, a `new` of a class from
       another file or of one that extends another, `import()`, a tagged template, or a method reached by brackets. The
