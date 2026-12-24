@@ -14,6 +14,10 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+`adamic/no-optional-widening` names the right fault when a value is wrong as every type of a union (#tdx1vhq): it named
+the first type and gave the fault of the last. The same places are reported, each now with the fault, and the message
+id, of the type it names.
+
 A project that turned a rule on before its set did still loads once the set turns it on too (#mjh873q). cohere refused
 the whole settings file, since its departure no longer departed from anything, so an update could stop every check of a
 project that had done nothing wrong. It now loads, and a departure for a rule the file sets as the file it extends does
