@@ -24,7 +24,8 @@ var languageLibraryProbe = rule.Rule[rule.NoOptions]{
 				name = callee.AsPropertyAccessExpression().Name()
 			}
 			answer := "other"
-			if rule.IsLanguageLibraryComputation(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(name)) {
+			called := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+			if rule.IsLanguageLibraryComputation(ruleContext.Program, called) {
 				answer = "computes"
 			}
 			ruleContext.ReportNode(node, rule.Message{Id: answer + " " + languageLibraryCalleeName(callee)})
