@@ -236,8 +236,12 @@ func (places voidPlaces) voidFunctionArguments(node *ast.Expression) argumentPos
 // every attribute, and was 1.2s of no-misused-promises' 2.5s of CPU on ahra, while the expression's own type was 0.2s
 // and is a function returning a thenable for almost no attribute (#hekjpw3).
 func (places voidPlaces) ofAttribute(attribute *ast.JsxAttribute) *checker.Type {
-	if attribute.Initializer == nil || attribute.Initializer.Kind != ast.KindJsxExpression ||
-		!places.returnsThenable(attribute.Initializer.AsJsxExpression().Expression) {
+	if attribute.Initializer == nil || attribute.Initializer.Kind != ast.KindJsxExpression {
+		return nil
+	}
+	// `onClose={}` parses with nothing in the braces, and only the checker rejects it.
+	value := attribute.Initializer.AsJsxExpression().Expression
+	if value == nil || !places.returnsThenable(value) {
 		return nil
 	}
 	return places.wantedOf(attribute.Initializer, checker.CheckerGetContextualType(
