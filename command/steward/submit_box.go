@@ -44,27 +44,16 @@ const (
 	submitBoxUnavailable submitBoxState = "Unavailable"
 )
 
-// submitBoxAnswer is a merge's checks on a box: how they stand, the job, the main its merge was made on, what the box
-// said, and why it is unavailable.
-type submitBoxAnswer struct {
-	state submitBoxState
-	job   string
-	onto  string
-	// reds are the head's earlier jobs that ended red, first to last.
-	reds []string
-	// said is each check's verdict on a green, and the box's own words on a red.
-	said []string
-	why  string
-}
-
-// submitBoxAsk is what submitBox is asked: the merge, the task it is for, whether the tree tests' gates open, whether a
-// red may be asked again with main where it was, and whether nothing may be asked, a dry run.
+// submitBoxAsk is what submitBox is asked: the merge, the task it is for, whether the tree tests' gates open, the
+// packages a Mac tests (submitMacPackages), whether a red may be asked again with main where it was, and whether
+// nothing may be asked, a dry run.
 type submitBoxAsk struct {
-	merged     preflightOnlyMerged
-	task       string
-	opensGates bool
-	again      bool
-	askNone    bool
+	merged      preflightOnlyMerged
+	task        string
+	opensGates  bool
+	macPackages []string
+	again       bool
+	askNone     bool
 }
 
 // submitBoxRecord is the job asked for a head, kept in the user cache by the head's name.
@@ -77,6 +66,8 @@ type submitBoxRecord struct {
 	RedSaid bool `json:"redSaid,omitempty"`
 	// Reds are the head's earlier jobs that ended red.
 	Reds []string `json:"reds,omitempty"`
+	// Mac is the job asked of a Mac beside this one.
+	Mac submitMacRecord `json:"mac,omitzero"`
 }
 
 // submitBoxOpening is the shell a box's job opens with: the proof image's Go, the modules the runner filled for this
@@ -89,16 +80,17 @@ const submitBoxOpening = `source /opt/loom-proof/environment.sh && export GOPROX
 	`the box lacks what a proof opens with"; exit 3; }; go build -buildvcs=false -o "$TMPDIR/steward" ` +
 	`./command/steward || exit 1; "$TMPDIR/steward" submit ` + submitOnBoxFlag
 
-// submitBoxSize is the least machine a job is placed on: 64 cores, since every test of the module runs there.
-const submitBoxSize = "F64"
+// submitBoxPlace is where a box's job runs: 64 cores at the least, since every test of the module runs there.
+var submitBoxPlace = submitLoomPlace{kind: "proof", more: []string{"--size", "F64"}}
 
 // submitBoxLogMost is how many lines of a red job's log are said here; the whole log is one command away.
 const submitBoxLogMost = 120
 
 // submitBox is how the merge's checks on a box stand: the job asked for its head before, when there was one, and
 // otherwise one asked now. Kept is where the head's job is written down. A job that ended without a verdict, stopped or
-// lost with its machine, is asked again, and so is a red already said once main has moved, or one ask says to. With
-// askNone nothing is asked or written, and a head with no job is submitBoxAsked with no job named.
+// lost with its machine, is asked again, and so is a red already said once main has moved, or one ask says to. A Mac is
+// asked beside every box, and its red is the head's as the box's is. With askNone nothing is asked or written, and a
+// head with no job is submitBoxAsked with no job named.
 func submitBox(loom submitLoom, kept string, ask submitBoxAsk) (submitBoxAnswer, error) {
 	merged := ask.merged
 	record, recordError := readSubmitBoxRecord(kept, merged.head)
@@ -108,9 +100,12 @@ func submitBox(loom submitLoom, kept string, ask submitBoxAsk) (submitBoxAnswer,
 	reds := record.Reds
 	if record.Job != "" {
 		answer, isVerdict, readError := submitBoxRead(loom, record)
-		isRed := answer.state == submitBoxRed
+		if readError == nil {
+			answer.mac, readError = submitMacRead(loom, record)
+		}
+		isRed := answer.isRed()
 		isAskedAgain := isRed && (ask.again || record.RedSaid && record.Onto != merged.onto)
-		if readError != nil || isVerdict && (!isAskedAgain || ask.askNone) {
+		if readError != nil || (isVerdict || isRed) && (!isAskedAgain || ask.askNone) {
 			if isRed && !record.RedSaid && !ask.askNone {
 				record.RedSaid = true
 				readError = errors.Join(readError, writeSubmitBoxRecord(kept, record))
@@ -118,18 +113,19 @@ func submitBox(loom submitLoom, kept string, ask submitBoxAsk) (submitBoxAnswer,
 			return answer, readError
 		}
 		if isRed {
-			reds = append(slices.Clone(reds), record.Job)
+			reds = append(slices.Clone(reds), answer.redJobs()...)
 		}
 	}
 	if ask.askNone {
-		return submitBoxAnswer{state: submitBoxAsked, onto: merged.onto}, nil
+		return submitBoxAnswer{state: submitBoxAsked, onto: merged.onto,
+			mac: submitMacAnswer{submitMacRecord: submitMacRecord{Packages: ask.macPackages}}}, nil
 	}
 	command := submitBoxOpening + " " + merged.merge
 	if ask.opensGates {
 		command += " " + submitOpenGatesFlag
 	}
-	job, askError := loom.ask(command, ask.task, merged.merge, "submit's checks of "+shortCommit(merged.head)+
-		" merged with main at "+shortCommit(merged.onto))
+	job, askError := loom.ask(submitBoxPlace, command, ask.task, merged.merge, "submit's checks of "+
+		shortCommit(merged.head)+" merged with main at "+shortCommit(merged.onto))
 	if askError != nil {
 		return submitBoxAnswer{state: submitBoxUnavailable, why: askError.Error()}, nil
 	}
@@ -137,7 +133,13 @@ func submitBox(loom submitLoom, kept string, ask submitBoxAsk) (submitBoxAnswer,
 	if writeError := writeSubmitBoxRecord(kept, record); writeError != nil {
 		return submitBoxAnswer{}, fmt.Errorf("%s is asked, and writing it down failed: %w", job, writeError)
 	}
-	return submitBoxAnswer{state: submitBoxAsked, job: job, onto: merged.onto, reds: reds}, nil
+	// After the box and never beside it, since two asks at once for a merge Loom doesn't hold yet collide pushing it.
+	record.Mac = submitMacAsk(loom, merged, ask.task, ask.macPackages)
+	if writeError := writeSubmitBoxRecord(kept, record); writeError != nil {
+		return submitBoxAnswer{}, fmt.Errorf("%s is asked, and writing the Mac's down failed: %w", job, writeError)
+	}
+	return submitBoxAnswer{state: submitBoxAsked, job: job, onto: merged.onto, reds: reds,
+		mac: submitMacAnswer{submitMacRecord: record.Mac, state: submitBoxAsked}}, nil
 }
 
 // submitBoxRead reads record's job, and whether it says anything: false for one that ended with no verdict.
@@ -154,33 +156,41 @@ func submitBoxRead(loom submitLoom, record submitBoxRecord) (submitBoxAnswer, bo
 	if job.Outcome != "Exit" || job.Exit == nil {
 		return answer, false, nil
 	}
-	log, logError := loom.run(submitLoomReadMost, record.Job, "--log")
+	state, said, verdictError := submitLoomVerdict(loom, record.Job, *job.Exit, record.Merge)
+	answer.state, answer.said = state, said
+	if state == submitBoxUnavailable {
+		answer.why = record.Job + " couldn't run them: " + strings.Join(said, " ")
+	}
+	return answer, verdictError == nil, verdictError
+}
+
+// submitLoomVerdict is what a job that ended with exit says of merge: a green and each line it marked, a red and the
+// end of its log, or submitBoxUnavailable and its last line, for a machine that couldn't run it.
+func submitLoomVerdict(loom submitLoom, job string, exit int, merge string) (submitBoxState, []string, error) {
+	log, logError := loom.run(submitLoomReadMost, job, "--log")
 	if logError != nil {
-		return answer, false, fmt.Errorf("%s ended, and reading its log failed: %w", record.Job, logError)
+		return "", nil, fmt.Errorf("%s ended, and reading its log failed: %w", job, logError)
 	}
 	lines := strings.Split(strings.TrimSpace(log), "\n")
-	switch *job.Exit {
+	switch exit {
 	case 0:
-		// An exit alone proves nothing: the box has to say it passed this very merge.
-		if !slices.Contains(lines, submitBoxPassed(record.Merge)) {
-			answer.state = submitBoxRed
-			answer.said = append([]string{"the job exited 0 and never said every check passed on " +
-				shortCommit(record.Merge)}, lastOf(lines, submitBoxLogMost)...)
-			return answer, true, nil
+		// An exit alone proves nothing: the machine has to say it passed this very merge.
+		if !slices.Contains(lines, submitBoxPassed(merge)) {
+			return submitBoxRed, append([]string{"the job exited 0 and never said every check passed on " +
+				shortCommit(merge)}, lastOf(lines, submitBoxLogMost)...), nil
 		}
-		answer.state = submitBoxGreen
+		marked := []string{}
 		for _, line := range lines {
 			said, isSaid := strings.CutPrefix(line, submitBoxMarker)
-			if isSaid && line != submitBoxPassed(record.Merge) {
-				answer.said = append(answer.said, said)
+			if isSaid && line != submitBoxPassed(merge) {
+				marked = append(marked, said)
 			}
 		}
+		return submitBoxGreen, marked, nil
 	case submitBoxNoVerdict:
-		answer.state, answer.why = submitBoxUnavailable, record.Job+" couldn't run them: "+lines[len(lines)-1]
-	default:
-		answer.state, answer.said = submitBoxRed, lastOf(lines, submitBoxLogMost)
+		return submitBoxUnavailable, lines[len(lines)-1:], nil
 	}
-	return answer, true, nil
+	return submitBoxRed, lastOf(lines, submitBoxLogMost), nil
 }
 
 // lastOf is the last most of lines.
@@ -265,13 +275,20 @@ func submitOpensGates(worktree string, onto string, head string) (bool, error) {
 	return false, nil
 }
 
-// submitLeftToTheJob names what of changed no Linux box checks, each kind with its files, so the pull request says it:
-// Swift files, which need a Mac, and test files no run on Linux compiles, which it leaves out without a word.
-func submitLeftToTheJob(worktree string, changed []string) ([]string, error) {
+// submitLeftToTheJob names what of changed neither the box nor the Mac checks, each kind with its files, so the pull
+// request says it: Swift files, which need a toolchain neither sets up, and test files no run on Linux compiles, which
+// it leaves out without a word, but for those a Mac ran when isMacGreen.
+func submitLeftToTheJob(worktree string, changed []string, isMacGreen bool) ([]string, error) {
 	swift := slices.DeleteFunc(slices.Clone(changed), func(changedPath string) bool {
 		return !strings.HasSuffix(changedPath, ".swift")
 	})
 	tests, testsError := tagged_tests.Unbuilt(worktree, changed, tagged_tests.Rows, "linux", "amd64")
+	where := "Linux"
+	if testsError == nil && isMacGreen {
+		where = "Linux or a Mac"
+		system, architecture, _ := strings.Cut(macBoxPlatform, "/")
+		tests, testsError = tagged_tests.Unbuilt(worktree, tests, tagged_tests.Rows, system, architecture)
+	}
 	if testsError != nil {
 		return nil, testsError
 	}
@@ -280,7 +297,7 @@ func submitLeftToTheJob(worktree string, changed []string) ([]string, error) {
 		left = append(left, "its Swift files: "+strings.Join(swift, ", "))
 	}
 	if len(tests) > 0 {
-		left = append(left, "its test files that compile in no run on Linux: "+strings.Join(tests, ", "))
+		left = append(left, "its test files that compile in no run on "+where+": "+strings.Join(tests, ", "))
 	}
 	return left, nil
 }

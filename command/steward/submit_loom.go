@@ -31,7 +31,15 @@ var submitLoomJobSaid = regexp.MustCompile(`(?m)^J-[0-9a-z]{7}\b`)
 type submitLoomJob struct {
 	State   string `json:"state"`
 	Outcome string `json:"outcome"`
-	Exit    *int   `json:"exit"`
+	// OutcomeWhy is why a job Loom stopped was, such as its ceiling.
+	OutcomeWhy string `json:"outcomeWhy"`
+	Exit       *int   `json:"exit"`
+}
+
+// submitLoomPlace is where a job runs: its kind, and what else is asked of its machine.
+type submitLoomPlace struct {
+	kind string
+	more []string
 }
 
 // run runs `ahra loom job` with arguments within most and returns what it printed on its output, or an error holding
@@ -59,10 +67,12 @@ func (loom submitLoom) run(most time.Duration, arguments ...string) (string, err
 	return output.String(), nil
 }
 
-// ask asks for command at merge, for task, and returns the job's id.
-func (loom submitLoom) ask(command string, task string, merge string, title string) (string, error) {
-	said, askError := loom.run(submitLoomAskMost, command, "--kind", "proof", "--task", task, "--size", submitBoxSize,
-		"--title", title, "--at", "cohere@"+merge)
+// ask asks for command at merge, for task, in place, and returns the job's id.
+func (loom submitLoom) ask(place submitLoomPlace, command string, task string, merge string, title string) (string,
+	error,
+) {
+	said, askError := loom.run(submitLoomAskMost, append([]string{command, "--kind", place.kind, "--task", task,
+		"--title", title, "--at", "cohere@" + merge}, place.more...)...)
 	if askError != nil {
 		return "", askError
 	}

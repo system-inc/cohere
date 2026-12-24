@@ -32,7 +32,9 @@ import (
 //     first submit of a head asks for it, says its id and exits submitNotYet with nothing pushed. The job's ending
 //     lands on the task, and the same line run again reads it: still running exits submitNotYet, red exits 1 with the
 //     box's words, and green goes on. Where Loom can't take the job, submit says so and runs its checks here, in the
-//     pool: the whole preflight, then cohere on what the change touches (submitChecks), and no test.
+//     pool: the whole preflight, then cohere on what the change touches (submitChecks), and no test. A Mac is asked
+//     beside the box for the tests of the packages the change touches, and its red refuses as the box's does; one that
+//     never came is said and holds nothing (submit_mac.go).
 //  5. Green: the head is pushed to the branch on origin, never forced, and the pull request opened onto main with gh,
 //     its body each check's line, the main the box tested and what no box could check, so its reviewer reads what was
 //     checked and what wasn't. Its address is the last line said. With --dry-run it says what it would ask or open, and
@@ -186,6 +188,9 @@ func submit(arguments []string) int {
 	if len(arguments) > 0 && arguments[0] == submitOnBoxFlag {
 		return submitOnBox(arguments[1:])
 	}
+	if len(arguments) > 0 && arguments[0] == submitOnMacFlag {
+		return submitOnMac(arguments[1:])
+	}
 	// The worktree submitted from is in use (markStewardActive), so it isn't retired as idle.
 	markStewardActive()
 	options, parseError := parseSubmitOptions(arguments)
@@ -331,55 +336,86 @@ func submitCheckedOnBox(loom submitLoom, worktree string, head string, options s
 		quick += ", unchecked here: " + unchecked
 	}
 	fmt.Fprintf(streams.Output, "submit: %s\n", quick)
-	left, leftError := submitLeftToTheJob(worktree, changed)
+	macPackages, macError := submitMacPackages(worktree, changed)
 	opensGates, gatesError := submitOpensGates(worktree, merged.onto, head)
 	kept, keptError := submitBoxRecords()
-	if readError := errors.Join(leftError, gatesError, keptError); readError != nil {
+	if readError := errors.Join(macError, gatesError, keptError); readError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", readError)
 		return "", 1, true
 	}
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
 	answer, answerError := submitBox(loom, kept, submitBoxAsk{merged: merged, task: options.Task,
-		opensGates: opensGates, again: options.Again, askNone: options.DryRun})
+		opensGates: opensGates, macPackages: macPackages, again: options.Again, askNone: options.DryRun})
 	if answerError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", answerError)
+		return "", 1, true
+	}
+	if answer.isRed() {
+		submitSayRed(answer, head)
 		return "", 1, true
 	}
 	switch answer.state {
 	case submitBoxAsked:
 		if answer.job == "" {
 			fmt.Fprintf(streams.Output, "submit: a dry run, so nothing asked: it would have a box check %s merged "+
-				"with main at %s\n", shortCommit(head), shortCommit(answer.onto))
+				"with main at %s, and a Mac run the tests of %d packages: %s\n", shortCommit(head),
+				shortCommit(answer.onto), len(macPackages), strings.Join(macPackages, ", "))
 			return "", 0, true
 		}
 		fmt.Fprintf(streams.Output, "submit: %s runs every other check on a box, over %s merged with main at %s. Its "+
-			"ending lands on #%s: run this same line again then, and it opens the pull request or says what failed%s\n",
-			answer.job, shortCommit(head), shortCommit(answer.onto), options.Task, submitRedsSaid(answer.reds))
+			"ending lands on #%s: run this same line again then, and it opens the pull request or says what failed%s\n"+
+			"submit: %s\n", answer.job, shortCommit(head), shortCommit(answer.onto), options.Task,
+			submitRedsSaid(answer.reds), submitMacAsked(answer.mac.submitMacRecord))
 		return "", submitNotYet, true
 	case submitBoxRunning:
 		fmt.Fprintf(streams.Output, "submit: %s is still checking %s: run this same line again when it ends\n",
 			answer.job, shortCommit(head))
 		return "", submitNotYet, true
-	case submitBoxRed:
-		fmt.Fprintf(streams.Errors, "%s\nsteward: %s failed on %s merged with main at %s, in its words above, so "+
-			"nothing was pushed and no pull request opened%s. Its whole log: ahra loom job %s --log. If the red isn't "+
-			"this change's, a flake or main's own, this same line asks again once main has moved, and with %s now\n",
-			strings.Join(answer.said, "\n"), answer.job, shortCommit(head), shortCommit(answer.onto),
-			submitRedsSaid(answer.reds), answer.job, submitAgainFlag)
-		return "", 1, true
 	case submitBoxUnavailable:
 		fmt.Fprintf(streams.Errors, "steward: no box ran the checks, so they run here: %s\n", answer.why)
 		return "", 0, false
-	case submitBoxGreen:
+	case submitBoxRed, submitBoxGreen:
 	}
-	for _, said := range answer.said {
+	if answer.mac.state == submitBoxRunning {
+		fmt.Fprintf(streams.Output, "submit: %s passed every check of %s on a box, and %s is still running its "+
+			"tests on a Mac: run this same line again when it ends\n", answer.job, shortCommit(head), answer.mac.Job)
+		return "", submitNotYet, true
+	}
+	left, leftError := submitLeftToTheJob(worktree, changed, answer.mac.state == submitBoxGreen)
+	if leftError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", leftError)
+		return "", 1, true
+	}
+	for _, said := range slices.Concat(answer.said, submitMacLines(answer.mac)) {
 		fmt.Fprintf(streams.Output, "submit: %s\n", said)
 	}
 	for _, each := range left {
 		fmt.Fprintf(streams.Output, "submit: left to the integrate job, %s\n", each)
 	}
 	return submitBoxBody(merged, answer, quick, left), 0, true
+}
+
+// submitSayRed says what the box, the Mac or both failed head on, each in its own words, and how to ask again.
+func submitSayRed(answer submitBoxAnswer, head string) {
+	for _, red := range []struct {
+		state submitBoxState
+		job   string
+		where string
+		said  []string
+	}{
+		{answer.state, answer.job, "a box", answer.said},
+		{answer.mac.state, answer.mac.Job, "a Mac", answer.mac.said},
+	} {
+		if red.state == submitBoxRed {
+			fmt.Fprintf(streams.Errors, "%s\nsteward: %s failed on %s, in its words above. Its whole log: ahra loom "+
+				"job %s --log\n", strings.Join(red.said, "\n"), red.job, red.where, red.job)
+		}
+	}
+	fmt.Fprintf(streams.Errors, "steward: %s merged with main at %s failed, so nothing was pushed and no pull request "+
+		"opened%s. If the red isn't this change's, a flake or main's own, this same line asks again once main has "+
+		"moved, and with %s now\n", shortCommit(head), shortCommit(answer.onto), submitRedsSaid(answer.reds),
+		submitAgainFlag)
 }
 
 // submitRedsSaid names the jobs that were red on a head before the one spoken of, and is empty when none was.
@@ -399,7 +435,8 @@ func submitBoxBody(merged preflightOnlyMerged, answer submitBoxAnswer, quick str
 		body += ". Main has moved to " + shortCommit(merged.onto) + " since, which it still merges onto and which " +
 			"no box has tested it with"
 	}
-	body += submitRedsSaid(answer.reds) + ".\n\n- " + quick + "\n- " + strings.Join(answer.said, "\n- ") + "\n"
+	body += submitRedsSaid(answer.reds) + ".\n\n- " + quick + "\n- " +
+		strings.Join(slices.Concat(answer.said, submitMacLines(answer.mac)), "\n- ") + "\n"
 	for _, each := range left {
 		body += "- left to the integrate job, " + each + "\n"
 	}
