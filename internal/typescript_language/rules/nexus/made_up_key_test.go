@@ -120,10 +120,29 @@ export const row = { extra: true };`,
 	})
 }
 
-// Outside a test an object sent off as unknown or any is one nobody typed, so its keys are judged.
+// A test's helper and a scenes file are test material, and make values up as a test does.
+func TestTheNameRulesLeaveAKeyTestMaterialMakesUp(test *testing.T) {
+	test.Parallel()
+	for _, fileName := range []string{"source/tests/Repository.ts", "tests/fixtures/Repository.ts", "Chat.Scenes.ts"} {
+		runFieldNameCasesIn(test, ConsistencyRequireBooleanName, fileName, []fieldNameCase{{
+			name: "in " + fileName,
+			source: `const write = (fields: object) => JSON.stringify({ ...fields, name: 'made', private: true });
+export const row = { stray: true };`,
+			want: []string{"stateQuestion stray"},
+		}})
+		runFieldNameCasesIn(test, ConsistencyRequireTimeUnit, fileName, []fieldNameCase{{
+			name:   "in " + fileName,
+			source: "export const text = JSON.stringify({ timeout: 5 });\nexport const row = { delay: 5 };",
+			want:   []string{"duration delay"},
+		}})
+	}
+}
+
+// Outside test material an object sent off as unknown or any is one nobody typed, so its keys are judged. A `tests`
+// folder that Next serves as a route is the product's, and so is a folder whose name only holds the word.
 func TestConsistencyRequireBooleanNameJudgesAKeyHandedToUnknownOutsideATest(test *testing.T) {
 	test.Parallel()
-	for _, fileName := range []string{"subject.ts", "SubjectTest.ts"} {
+	for _, fileName := range []string{"subject.ts", "SubjectTest.ts", "contests/Entry.ts", "app/tests/route.ts"} {
 		runFieldNameCasesIn(test, ConsistencyRequireBooleanName, fileName, []fieldNameCase{{
 			name:   "in " + fileName,
 			source: madeUpKeyCalls + `guard.isValid({ extra: true });`,

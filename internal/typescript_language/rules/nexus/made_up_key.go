@@ -12,11 +12,18 @@ import (
 // isMadeUpTestKey reports a key, node, of a value a test makes up for a parameter that declares nothing of it,
 // `extra` in `frame.isValid({ kind: 'tick', extra: true })`. No type can name such a key, so its name is the test's
 // data. A key of an object or a list nested in the value is the value's own, and a value first given a name,
-// `const frame = { extra: true }`, is handed over where every use of the name is. Outside a test file an object sent
-// off as `unknown` is one nobody typed, and is judged.
-func isMadeUpTestKey(ruleContext rule.Context, node *ast.Node) bool {
+// `const frame = { extra: true }`, is handed over where every use of the name is. A test's helper makes values up as
+// the test does, so all test material is read alike (test_material.IsTestMaterial). Outside it an object sent off as
+// `unknown` is one nobody typed, and is judged. The rule declares ReadsCompilerOptions, for the file's path from the
+// project root and the `tests` folders Next serves as routes.
+func isMadeUpTestKey(ruleContext rule.Context, program rule.Program, node *ast.Node) bool {
 	member := objectLiteralMember(node)
-	if member == nil || !test_material.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
+	if member == nil {
+		return false
+	}
+	fileName := ruleContext.SourceFile.FileName().AsString()
+	pathFromRoot := rule.PathFromRoot(rule.ProjectRoot(program), fileName)
+	if !test_material.IsTestMaterial(fileName, pathFromRoot, program.TestsRoutes()) {
 		return false
 	}
 	value := member.Parent
