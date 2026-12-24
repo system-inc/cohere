@@ -503,26 +503,4 @@ var nexusShapesClaimRows = []shapesClaimRow{
 			"Output.ts": "export const shop = 'corner';\nexport const output = 'ignore';\n",
 		},
 	},
-	// A query's text is known when its type is one string literal, which the file that declares it gives.
-	{
-		rule: "nexus/correctness-require-literal-graphql",
-		files: map[string]string{
-			"tsconfig.json": nexusPathsTsconfig,
-			"libraries/nexus/source/protocols/graphql/GraphQlDocument.ts": "export const shop = 'corner';\n" +
-				"// What every project's gql is.\nexport interface GraphQlTagInterface {\n" +
-				"\t(source: string): string;\n\treadonly fragment: (source: string) => string;\n}\n",
-			"Orders.ts": "import type { GraphQlTagInterface } from " +
-				"'@nexus/source/protocols/graphql/GraphQlDocument';\n// The shop's own.\n" +
-				"export declare const gql: GraphQlTagInterface;\n" +
-				"export const orders = 'query Orders { orders { id } }';\n",
-			"Caller.ts": "import { gql, orders } from './Orders';\nexport const loaded = gql(orders);\n",
-		},
-		judged: "Caller.ts",
-		edited: map[string]string{
-			"Orders.ts": "import type { GraphQlTagInterface } from " +
-				"'@nexus/source/protocols/graphql/GraphQlDocument';\n" +
-				"export declare const gql: GraphQlTagInterface;\n" +
-				"export const orders: string = 'query Orders { orders { id } }';\n",
-		},
-	},
 }

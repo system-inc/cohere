@@ -60,33 +60,6 @@ var structureShapesClaimRows = []shapesClaimRow{
 			fingerprintRowNetwork: "export const shop = 'corner';\nexport type NetworkService = string;\n",
 		},
 	},
-	// A variables type is its document's own when nexus's module declares it, which the file it is imported from says.
-	{
-		rule: "structure/network-require-hook-variables-type",
-		files: map[string]string{
-			"tsconfig.json": fingerprintRowConfiguration,
-			"libraries/nexus/source/protocols/graphql/GraphQlDocument.ts": "export const shop = 'corner';\n" +
-				"// The variables a document takes.\n" +
-				"export type GraphQlDocumentVariablesType<Document> = { readonly of: Document };\n",
-			"source/api/NetworkService.ts": "export const shop = 'corner';\n// Asks the server.\n" +
-				"export declare const networkService: {\n" +
-				"\tuseGraphQlQuery(document: unknown, variables?: unknown, options?: unknown): unknown;\n};\n",
-			"source/api/Variables.ts": "export const shop = 'corner';\n// What a request is sent with.\n" +
-				"export type { GraphQlDocumentVariablesType } from " +
-				"'@nexus/source/protocols/graphql/GraphQlDocument';\n",
-			"source/api/PostsRequest.ts": "import { networkService } from './NetworkService';\n" +
-				"import type { GraphQlDocumentVariablesType } from './Variables';\n" +
-				"declare const PostsDocument: { readonly kind: 'Posts' };\n" +
-				"export function usePostsRequest(\n" +
-				"\tvariables: GraphQlDocumentVariablesType<typeof PostsDocument>,\n): unknown {\n" +
-				"\treturn networkService.useGraphQlQuery(PostsDocument, variables);\n}\n",
-		},
-		judged: "source/api/PostsRequest.ts",
-		edited: map[string]string{
-			"source/api/Variables.ts": "export const shop = 'corner';\n" +
-				"export type GraphQlDocumentVariablesType<Document> = { readonly of: Document };\n",
-		},
-	},
 	// A properties type that is a schema's value is the schema's to name, which the alias says where it is declared.
 	{
 		rule: "structure/react-component-require-properties-type-suffix",

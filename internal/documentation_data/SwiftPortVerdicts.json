@@ -582,12 +582,6 @@
         "reason": "nexus's Instant is a TypeScript module that makes every Date from a value, and Swift code has no nexus to call it from, so Foundation's Date initializers and formatters have no Instant to make dates in their place."
     },
     {
-        "typeScriptRule": "nexus/correctness-require-literal-graphql",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "nexus's gql is a TypeScript function whose query is typed by a parser written in TypeScript's types, and Swift code has no nexus gql, so no Swift query is typed from its text."
-    },
-    {
         "typeScriptRule": "nexus/correctness-require-narrow-catch",
         "verdict": "NotApplicable",
         "swiftRule": null,
@@ -754,30 +748,6 @@
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "This is Structure NetworkService's React API."
-    },
-    {
-        "typeScriptRule": "structure/network-no-string-literal-query",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "This is how a TypeScript GraphQL document is written so gql can type it."
-    },
-    {
-        "typeScriptRule": "structure/network-require-hook-options-parameter",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "This is a React hook convention."
-    },
-    {
-        "typeScriptRule": "structure/network-require-hook-request-suffix",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "This is a React hook convention."
-    },
-    {
-        "typeScriptRule": "structure/network-require-hook-variables-type",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "This is a React hook convention for a typed GraphQL document's variables."
     },
     {
         "typeScriptRule": "structure/next-no-near-miss-route-export",

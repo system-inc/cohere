@@ -4,12 +4,10 @@
 // nexus/correctness-require-narrow-catch reads its bug check's module this way, nexus/consistency-no-node-buffer the
 // byte encodings it sends a file to, nexus/import-no-node-builtin the File that says its nexus wraps Node,
 // nexus/import-require-path-alias where an alias it would write leads, whatever module that names,
-// nexus/correctness-require-literal-graphql the modules its gql comes from,
 // nexus/consistency-require-schema-name the schema types nexus exports,
 // nexus/correctness-require-schema-serialization the `Json` and schema types nexus exports,
 // nexus/consistency-require-schema-field-by-reference the schema builders nexus exports,
 // nexus/consistency-require-api-function-export-name the `ApiFunction` class nexus exports,
-// structure/network-require-hook-variables-type the module a typed document's variables type is declared in,
 // structure/react-component-require-properties-type-suffix the `SchemaOutputType` nexus exports, and
 // structure/network-no-direct-fetch the `NetworkService` Structure exports. nexus/consistency-no-hand-rolled-delay,
 // nexus/consistency-no-iso-string-date-cut, nexus/correctness-no-nullish-stripping-assertion and
