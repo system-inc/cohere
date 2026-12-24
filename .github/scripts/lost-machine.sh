@@ -111,6 +111,9 @@ check() {
         local name=$1 want=$2 code=$3 readings=$4 said status=0
         said=$(
             unset GITHUB_OUTPUT
+            # The cases' own, whatever the environment asks of a real watch.
+            silence=480
+            last_job=darwin-x64
             longest=2
             step=0
             jobs_of() {
