@@ -22,7 +22,7 @@ No rule set changed.
 
 - On a fresh clone of a Next project, 0.1.0 rewrote files to names that don't exist. With `.next/types`
   not yet generated, `PageProps` is unresolved, and the fix phase read it as the project's own name:
-  `structure/react-component-require-properties-type-suffix` renamed it to `PageProperties` in 39 files
+  `structure/react-component-require-properties-type-suffix` renamed it to `PageProperties` in dozens of files
   of one project. Now, while a generated file the project imports is missing, every lint fix is held, not
   only the type-aware ones. Formatting still runs, since it reads no names. The footer says
   `⚠ 🪄 fixes held`, and `--json` carries `gaps.fixesHeld`. Run `next typegen` (or `next build`) before

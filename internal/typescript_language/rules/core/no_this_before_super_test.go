@@ -633,8 +633,8 @@ func TestNoThisBeforeSuperStaysSilentOnCasesUpstreamOmits(test *testing.T) {
 // TestNoThisBeforeSuperKeepsTheCallAcrossElselessIfs holds #7t7c7g7: an `if` with no `else` keeps
 // the state it was entered with. It reset the state to "not called" after every such `if`, so a
 // constructor calling `super()` first and then assigning `this` in two or more sequential `if` blocks
-// reported: BaseError.ts:174 and eight FormComponentData constructors in api-phi-health. The
-// reporter's repro at one, two and six blocks stays silent; the nearest real violations still report.
+// reported. The reporter's repro at one, two and six blocks stays silent; the nearest real violations
+// still report.
 func TestNoThisBeforeSuperKeepsTheCallAcrossElselessIfs(test *testing.T) {
 	test.Parallel()
 

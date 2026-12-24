@@ -14,7 +14,7 @@ import (
 const objectShapeObjectTest = "value !== null && (typeof value === 'object' || typeof value === 'function')"
 
 // runAdamicShape is runAdamic with exactOptionalPropertyTypes as exactOptional says. Adamic's configuration turns it
-// on; the trees the rule runs on, www, api and ahra, leave it off.
+// on; most projects leave it off.
 func runAdamicShape[Options any](
 	test *testing.T,
 	subject rule.Rule[Options],
@@ -63,104 +63,24 @@ func runObjectShapeGuarded(
 		rule.Given[rule.NoOptions]{}, guards)
 }
 
-// objectShapeFilterGroup is www's table filter group in phi_api's respelling of Structure's
-// TableColumnFilterTypes.ts:87: the value tested directly, lib's typeof and Array.isArray, the operator by its
-// literals, each condition by a predicate of this file the gate proves, and the nested groups by recursion.
-const objectShapeFilterGroup = `export interface ConditionInputInterface {
-    id?: string;
-    column: string;
-    operator: 'Equals' | 'Contains';
-    value?: string;
-    caseSensitive?: boolean;
-}
-export interface GroupInputInterface {
-    id?: string;
-    operator: 'And' | 'Or';
-    conditions: readonly ConditionInputInterface[];
-    filters?: readonly GroupInputInterface[];
-}
-export function isConditionInput(value: unknown): value is ConditionInputInterface {
-    return (
-        value !== null &&
-        (typeof value === 'object' || typeof value === 'function') &&
-        (!('id' in value) || value.id === undefined || typeof value.id === 'string') &&
-        'column' in value &&
-        typeof value.column === 'string' &&
-        'operator' in value &&
-        (value.operator === 'Equals' || value.operator === 'Contains') &&
-        (!('value' in value) || value.value === undefined || typeof value.value === 'string') &&
-        (!('caseSensitive' in value) || value.caseSensitive === undefined || typeof value.caseSensitive === 'boolean')
-    );
-}
-export function isGroupInput(value: unknown): value is GroupInputInterface {
-    return (
-        value !== null &&
-        (typeof value === 'object' || typeof value === 'function') &&
-        (!('id' in value) || value.id === undefined || typeof value.id === 'string') &&
-        'operator' in value &&
-        (value.operator === 'And' || value.operator === 'Or') &&
-        'conditions' in value &&
-        Array.isArray(value.conditions) &&
-        value.conditions.every(isConditionInput) &&
-        (!('filters' in value) ||
-            value.filters === undefined ||
-            (Array.isArray(value.filters) && value.filters.every(isGroupInput)))
-    );
-}
-`
+// objectShapeBooks is a shelf whose books, a readonly array, are checked by the predicate of this file that proves one
+// book, and a book's format by a comparison with each of its literals.
+const objectShapeBooks = "export interface BookInterface {\n    format: 'Hardback' | 'Paperback';\n}\n" +
+	"export interface ShelfInterface {\n    books: readonly BookInterface[];\n}\n" +
+	"export function isBook(value: unknown): value is BookInterface {\n" +
+	"    return " + objectShapeObjectTest + " && 'format' in value &&\n" +
+	"        (value.format === 'Hardback' || value.format === 'Paperback');\n}\n" +
+	"export function isShelf(value: unknown): value is ShelfInterface {\n" +
+	"    return " + objectShapeObjectTest + " && 'books' in value &&\n" +
+	"        Array.isArray(value.books) && value.books.every(isBook);\n}\n"
 
-// objectShapeFilterGroupNotArray is the same filter tree as Structure spelled it at d6f4d56e: each object test joined
-// by `!Array.isArray`, and the condition's operator by a predicate of this file over its literals.
-const objectShapeFilterGroupNotArray = `type OperatorKindType = 'Equal' | 'NotEqual' | 'Like';
-export interface ConditionInputInterface {
-    id?: string;
-    column: string;
-    operator: OperatorKindType;
-    value?: string;
-    caseSensitive?: boolean;
-}
-export interface GroupInputInterface {
-    id?: string;
-    operator: 'And' | 'Or';
-    conditions: readonly ConditionInputInterface[];
-    filters?: readonly GroupInputInterface[];
-}
-function isOperatorKind(value: unknown): value is OperatorKindType {
-    return value === 'Equal' || value === 'NotEqual' || value === 'Like';
-}
-function isConditionInput(condition: unknown): condition is ConditionInputInterface {
-    return (
-        condition !== null &&
-        (typeof condition === 'object' || typeof condition === 'function') &&
-        !Array.isArray(condition) &&
-        (!('id' in condition) || condition.id === undefined || typeof condition.id === 'string') &&
-        'column' in condition &&
-        typeof condition.column === 'string' &&
-        'operator' in condition &&
-        isOperatorKind(condition.operator) &&
-        (!('value' in condition) || condition.value === undefined || typeof condition.value === 'string') &&
-        (!('caseSensitive' in condition) ||
-            condition.caseSensitive === undefined ||
-            typeof condition.caseSensitive === 'boolean')
-    );
-}
-export function isGroupInput(group: unknown): group is GroupInputInterface {
-    return (
-        group !== null &&
-        (typeof group === 'object' || typeof group === 'function') &&
-        !Array.isArray(group) &&
-        (!('id' in group) || group.id === undefined || typeof group.id === 'string') &&
-        'operator' in group &&
-        (group.operator === 'And' || group.operator === 'Or') &&
-        'conditions' in group &&
-        Array.isArray(group.conditions) &&
-        group.conditions.every(isConditionInput) &&
-        (!('filters' in group) ||
-            group.filters === undefined ||
-            (Array.isArray(group.filters) && group.filters.every(isGroupInput)))
-    );
-}
-`
+// objectShapeBookFormat is a book whose format is checked by a predicate of this file over its literals.
+const objectShapeBookFormat = "export type BookFormatType = 'Hardback' | 'Paperback';\n" +
+	"export interface BookInterface {\n    format: BookFormatType;\n}\n" +
+	"export function isBookFormat(value: unknown): value is BookFormatType {\n" +
+	"    return value === 'Hardback' || value === 'Paperback';\n}\n" +
+	"export function isBook(value: unknown): value is BookInterface {\n" +
+	"    return " + objectShapeObjectTest + " && 'format' in value && isBookFormat(value.format);\n}\n"
 
 // objectShapeNamed is a claim with one required member and one optional member, and a predicate for it whose body is
 // expression.
@@ -220,9 +140,11 @@ func TestNoTypePredicateProvesAnObjectShapeFieldByField(test *testing.T) {
 		return fixture.guards
 	}
 	proven := map[string]row{
-		"www's table filter group in phi_api's respelling": {source: objectShapeFilterGroup},
-		"www's table filter group with not-array tests beside the object tests": {
-			source: objectShapeFilterGroupNotArray,
+		"elements by a proven predicate of this file, and a literal union tested whole": {
+			source: objectShapeBooks,
+		},
+		"a member by a proven predicate over a literal union": {
+			source: objectShapeBookFormat,
 		},
 		// A function a class's statics make a value of the claim passes every member test, and the predicate says so.
 		"a function passing every member test": {

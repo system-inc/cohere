@@ -21,10 +21,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
-// A folder's name spells its words out (#zyq63kk). Kirk, Nov 13: "has a folder called docs, i want it to be
-// documentation and have a rule on that." A folder holds no file a rule could report in when it holds only Markdown,
-// as a docs/ does, so no language's rules could see it, and the check sits in the one walk that reads every directory a
-// repository keeps: discovery's. One check, for TypeScript, Go and Swift projects alike, reported at the folder.
+// A folder's name spells its words out, documentation/ and not docs/ (#zyq63kk). A folder holds no file a rule could
+// report in when it holds only Markdown, as a docs/ does, so no language's rules could see it, and the check sits in
+// the one walk that reads every directory a repository keeps: discovery's. One check, for TypeScript, Go and Swift
+// projects alike, reported at the folder.
 //
 // The judgment is internal/text_rules/file_name_words' FolderAbbreviated: the folder's words, cut as a file stem's are,
 // judged by policy/NameWords.json alone, with a registered rule's name set aside and a brand read across the folder and
@@ -41,7 +41,7 @@ import (
 // to name what is inside it, and a child of a folder being renamed moves with it.
 //
 // The same walk makes a second judgment, keyed as settings.PascalCaseTestsFileName (judgeTestsFile): every file
-// directly in a `tests` folder, whatever its extension, is named in PascalCase (Kirk, Dec 18). A test's fixtures,
+// directly in a `tests` folder, whatever its extension, is named in PascalCase. A test's fixtures,
 // goldens, recordings and pages, `VerdictCases.json`, `StackGiftAnswers.golden`, `WebBrowserPage.html`, are no file
 // any language's rules are handed, and the walk lists every one, so the check costs no rule's cache and its finding
 // sits at the file's own path. Its test is nexus/consistency-require-pascal-case-file-name's, one function
@@ -158,7 +158,7 @@ const testsFileNameMessageId = "testsFileNotPascalCase"
 
 // judgeTestsFile is the finding for one file the walk listed in a directory, relative to the root, and false when the
 // directory is no `tests` folder, the file is not the project's to judge, or its name passes. The second judgment of
-// the folder check (Kirk, Dec 18): every file directly in a `tests` folder, a folder named exactly `tests` on the path
+// the folder check: every file directly in a `tests` folder, a folder named exactly `tests` on the path
 // from the root that Next does not serve as a route (test_material.IsTestsFolder over routes), is named in PascalCase,
 // whatever its extension, by the test nexus/consistency-require-pascal-case-file-name asks of a TypeScript file
 // (file_name_words.ReadPascalCaseFileName), so `VerdictCases.json` and `WebBrowserPage.html` pass and

@@ -17,7 +17,7 @@
 // memoization validator reads: `visitFinishMemoize` skips a marker whose scope was pruned, because
 // a memoization the compiler deliberately declined is not a memoization the developer lost.
 //
-// # Why its absence produced 287 false positives
+// # Why its absence produced false positives
 //
 // Without this pass a scope inside a loop still ends up pruned, just for a different reason and
 // three passes later: `PruneUnusedScopes` finds no declaration that originated in it and prunes it
@@ -25,10 +25,10 @@
 // validator then reads a scope that is absent from the live set with an unflagged marker, which is
 // exactly its definition of a lost memoization, and reports one.
 //
-// Measured on the ahra tree before this landed: 287 `preserve-manual-memoization` findings against
-// eslint-plugin-react-hooks 7.1.1's zero, every one of them a memo that builds a collection in a
-// loop. `babel-plugin-react-compiler` 1.0.0 over the same source emits a live memo block caching on
-// the loop's own dependency, so the reference both prunes the inner scope and keeps the outer one.
+// Measured on a large project before this landed: hundreds of `preserve-manual-memoization` findings
+// against eslint-plugin-react-hooks 7.1.1's zero, every one of them a memo that builds a collection
+// in a loop. `babel-plugin-react-compiler` 1.0.0 over the same source emits a live memo block caching
+// on the loop's own dependency, so the reference both prunes the inner scope and keeps the outer one.
 //
 // # Ordering
 //

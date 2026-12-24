@@ -12,7 +12,7 @@ import Foundation
  invocation its build uses (`XcodeTypesPhase.invocation`), run as its build runs (`XcodeTypesPhase.runXcodebuild`):
  the same project or scratch workspace, derived data, cloned packages, resolution rules and environment.
 
- Measured 2026-11-05 with Xcode 27.2, on a probe fixture and on a copy of ahraos-presence's CapturePhone:
+ Measured 2026-11-05 with Xcode 27.2, on a probe fixture and on a copy of an iOS app:
 
  - It resolves the project's packages, into the `-clonedSourcePackagesDirPath` it is given, as a build does. It
    writes into the derived data it is given, and nothing into `~/Library/Developer/Xcode/DerivedData`, while
@@ -21,10 +21,10 @@ import Foundation
    is given; the first are left there as a build's are and any other empty folder it made in a package's `.swiftpm`
    is removed (`removeFoldersMadeInLocalPackages`, #8f8vy1n), and the bundle is the generated one in the scratch, or
    under `--no-fix` a committed one is reached through the scratch workspace, which left it byte-identical.
- - It costs 4.9s on the probe and 8.4s on CapturePhone the first time, which resolves, then 1.4s and 2.1 to 2.3s a
-   configuration. CapturePhone's two configurations are 4.5s on every warm run, most of a run that reuses its
-   build, so the answer is kept against the same kind of fingerprint the build's reuse uses (`BuildInputSnapshot`)
-   and asked again only when something it reads changed.
+ - It costs 4.9s on the probe and 8.4s on the app the first time, which resolves, then 1.4s and 2.1 to 2.3s a
+   configuration. The app's two configurations are 4.5s on every warm run, most of a run that reuses its build, so
+   the answer is kept against the same kind of fingerprint the build's reuse uses (`BuildInputSnapshot`) and asked
+   again only when something it reads changed.
  - The keys, from Xcode's own specification of them (`Swift.xcspec`) and printed on a fixture that sets each:
    `SWIFT_VERSION`; `SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY` and `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY`,
    which pass `-enable-upcoming-feature <Name>` only for `YES` (`MIGRATE` passes `<Name>:migrate`, which is not the

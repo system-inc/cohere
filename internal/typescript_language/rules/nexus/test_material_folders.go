@@ -380,8 +380,8 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	return folders
 }
 
-// testMaterialMisplacedOf is the tests, scenes files and fakes kept outside a `tests` folder (Kirk's ruling of Dec 18,
-// #2cmdxr0), each reported alone, at its start. A file is reported when all of these hold:
+// testMaterialMisplacedOf is the tests, scenes files and fakes kept outside a `tests` folder (#2cmdxr0), each reported
+// alone, at its start. A file is reported when all of these hold:
 //
 //   - It is a test (test_material.IsTestFile), a scenes file (test_material.IsScenesFile), or a fake, a file whose
 //     name holds Fake or Stub as a whole word (isNamedFake), by its name alone: unlike test support, nothing about

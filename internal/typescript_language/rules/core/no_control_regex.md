@@ -3,7 +3,6 @@
 |                        |                |
 | ---------------------- | -------------- |
 | **Recommendation**     | **Strong Yes** |
-| Violations in ahra     | none           |
 | Plugin                 | `eslint core`  |
 | Auto-fixable           | no             |
 | Needs type information | no             |
@@ -12,7 +11,7 @@
 
 cohere takes an option ESLint does not: `allowedEscapes`, a list of control characters a pattern may write as a hexadecimal or unicode escape (`\x1b`, `\u001b`, `\u{1b}` under the `u` flag). Each entry is one character from U+0000 to U+001F, written in JSON as `"\u001b"`, and an entry that is anything else refuses the config at load. ESLint's schema is `[]`, so cohere accepts the option element through a declared extension (`option_schema.Extensions`), and any other key in it is still refused.
 
-The reason is terminal protocols. Every control sequence opens with ESC and a string sequence can close with BEL, so a pattern that parses or strips them writes `\x1b` and `\x07` because matching them is its job, not by mistake. nexus had six such patterns (TerminalColor and StandardInputEvents), each carrying a disable that said exactly that. The Structure and Base sets allow ESC and BEL (#1yv9y6z); `cohere:typescript` and every other set allow nothing, as ESLint does.
+The reason is terminal protocols. Every control sequence opens with ESC and a string sequence can close with BEL, so a pattern that parses or strips them writes `\x1b` and `\x07` because matching them is its job, not by mistake. In a terminal library every such pattern carried a disable that said exactly that. The Structure and Base sets allow ESC and BEL (#1yv9y6z); `cohere:typescript` and every other set allow nothing, as ESLint does.
 
 The allowance names an escape, so the same character written raw, a literal ESC byte between the slashes, still reports with it set. The reason to allow ESC is a pattern that reads as `\x1b`, and a raw one reads as nothing; write the escape instead.
 

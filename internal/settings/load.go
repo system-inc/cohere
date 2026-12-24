@@ -486,11 +486,10 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				override.Rules[name] = setting
 
 				// An override that matches every file of its kind is a top-level rule written in another
-				// place, so it departs from an inherited ruling exactly as a top-level entry would. api's
-				// `["**/*.ts", "**/*.tsx"]` block turned off thirteen rulings the Nexus tier holds at error,
-				// and with only top-level entries checked it loaded with no reason and printed nothing
-				// (#25benkk). A scoped override, `**/generated/**` or `**/*.Test.ts`, stays a project's own
-				// business and needs no reason.
+				// place, so it departs from an inherited ruling exactly as a top-level entry would. With
+				// only top-level entries checked, a `["**/*.ts", "**/*.tsx"]` block that turns an inherited
+				// ruling off would load with no reason and print nothing (#25benkk). A scoped override,
+				// `**/generated/**` or `**/*.Test.ts`, stays a project's own business and needs no reason.
 				if !coversEverything {
 					continue
 				}

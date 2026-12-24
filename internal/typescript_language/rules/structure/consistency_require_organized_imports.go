@@ -37,8 +37,8 @@ func messageImportsNotOrganized() rule.Message {
 //
 // # What canonical means, exactly
 //
-// Every import sits under a heading named by where its code comes from, farthest to nearest (Kirk's word on
-// #76rs2g8), so a reader writing an import knows its heading from the line being typed:
+// Every import sits under a heading named by where its code comes from, farthest to nearest
+// (#76rs2g8), so a reader writing an import knows its heading from the line being typed:
 //
 //	Platform        what the code runs on, a closed list: `node:` and the bare Node built-ins, `cloudflare:`,
 //	                `@cloudflare/workers-types`, and `react`, `react-dom` and `next` with their subpaths
@@ -97,11 +97,10 @@ func messageImportsNotOrganized() rule.Message {
 //
 // # This is one of our own rules, so there is no oxc corpus
 //
-// The headings and the merge are Kirk's rulings on #76rs2g8, and this rule is where they are built
-// first; `modules/cohere/eslint/structure/rules/ConsistencyRequireOrganizedImportsRule.ts` in the
-// ahra tree follows it. The section mechanics below, the directive, the comments and the fix's
-// declines, were pinned by running that ESLint twin through its Linter API on constructed inputs,
-// and the barrier was built in both engines together.
+// The headings and the merge are the design on #76rs2g8, and this rule is where they are built first; an ESLint
+// twin follows it. The section mechanics below, the directive, the comments and the fix's declines, were pinned by
+// running that twin through its Linter API on constructed inputs, and the barrier was built in both engines
+// together.
 //
 // # What the fix writes, and what it declines
 //

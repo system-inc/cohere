@@ -337,9 +337,9 @@ func TestClassMethodsUseThisStaysSilent(test *testing.T) {
 //	is(a: T): this;                            an overload signature, whose implementation IS judged
 //
 // Found by differential rather than by fixtures. Driving ESLint over the 1,163 files this rule
-// touches on the real tree gave 217 against an earlier draft's 226, and every one of the nine extras
-// was bodiless. The overload case is the sharper half, because the same name then reports twice and
-// reads as a duplicated finding rather than as a wrong verdict.
+// touches on the real tree gave a few findings fewer than an earlier draft, and every one of the
+// extras was bodiless. The overload case is the sharper half, because the same name then reports
+// twice and reads as a duplicated finding rather than as a wrong verdict.
 //
 // After the fix the two agree on all 1,163 files with zero disagreements.
 func TestClassMethodsUseThisSkipsBodilessMembers(test *testing.T) {

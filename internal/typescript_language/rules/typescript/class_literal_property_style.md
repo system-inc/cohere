@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **8**                |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | no                   |
@@ -22,25 +21,22 @@ checker for the base member and stays silent exactly where the conversion would 
 (`classLiteralConversionBreaksAnOverride`), using the vendored checker's own conditions from
 `checkKindsOfPropertyMemberOverrides`: instance members only, neither side private, the base not
 from a mapped type, and the base not abstract or from an interface (any declaration for an
-intersection property, all of them otherwise). A field may implement an abstract accessor, so the
-seven schema `typeName` getters over `abstract get typeName()` stay true positives.
+intersection property, all of them otherwise). A field may implement an abstract accessor, so a
+getter over an `abstract get typeName()` stays a true positive.
 
 The rule now declares `NeedsTypeChecker` and `ReadsProgram`, for this check alone: the base class is
 usually in another file.
 
-The real site that went silent is
-`libraries/structure/libraries/nexus/source/validation/schema/StringSchema.ts:37`, a `typeDefault`
-getter returning the empty string over `BaseSchema`'s concrete `typeDefault` getter, where ESLint's
-suggested field is TS2610 (checked by the scout with the compiler). 8 findings before, 7 after.
+The shape that goes silent is a `typeDefault` getter returning the empty string over a base schema's
+concrete `typeDefault` getter, where ESLint's suggested field is TS2610, checked with the compiler.
 
 Fixtures: `TestClassLiteralPropertyStyleDeclinesAConversionThatCannotCompile` in
-`class_literal_property_style_test.go`. Four rows go silent (the StringSchema shape beside its true
-positive, a concrete getter-and-setter base, a concrete getter two classes up, and a field over a
-concrete property in getters style). The rest are reporting controls: abstract getter, abstract
-property, a getter over a base property (already TS2611, which the field repairs), no base
-counterpart, statics, interface-merged members, a mapped-type base, an intersection with an interface
-side, and three already-invalid inheritances the checker skips. As of 2026-10-04 the site no longer
-differs: both linters read 0 on `StringSchema.ts` (#cn8sthd).
+`class_literal_property_style_test.go`. Four rows go silent (that shape beside its true positive, a
+concrete getter-and-setter base, a concrete getter two classes up, and a field over a concrete
+property in getters style). The rest are reporting controls: abstract getter, abstract property, a
+getter over a base property (already TS2611, which the field repairs), no base counterpart, statics,
+interface-merged members, a mapped-type base, an intersection with an interface side, and three
+already-invalid inheritances the checker skips.
 
 ## Why this recommendation
 
@@ -48,4 +44,4 @@ Stylistic. Small enough to adopt if we want the convention, not urgent if we do 
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

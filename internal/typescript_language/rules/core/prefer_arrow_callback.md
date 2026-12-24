@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **Strong No** |
-| Violations in ahra     | **5619**      |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | yes           |
 | Needs type information | no            |

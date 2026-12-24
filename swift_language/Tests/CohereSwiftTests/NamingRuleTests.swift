@@ -245,8 +245,8 @@ struct NamingRuleTests {
     /* `sync` names its three meanings in every form and asks which: Go's `TestFindAsksWhichSynchronizationWordIsMeant`. */
     @Test(arguments: [
         (
-            "healthDataSyncEnabled",
-            #"Identifier "healthDataSyncEnabled" abbreviates "Sync". Use "healthDataSynchronizeEnabled", "healthDataSynchronousEnabled" or "healthDataSynchronizationEnabled", whichever it means."#,
+            "orderDataSyncEnabled",
+            #"Identifier "orderDataSyncEnabled" abbreviates "Sync". Use "orderDataSynchronizeEnabled", "orderDataSynchronousEnabled" or "orderDataSynchronizationEnabled", whichever it means."#,
         ),
         (
             "syncState",
@@ -278,7 +278,7 @@ struct NamingRuleTests {
     @Test func aLibrarysFileReadIsNotJudged() throws {
         let source = """
             struct Store {
-                let healthDataSyncEnabled: Bool
+                let orderDataSyncEnabled: Bool
                 func load(from disk: Disk) -> String {
                     disk.readFileSync("notes.txt")
                 }
@@ -286,7 +286,7 @@ struct NamingRuleTests {
             """
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
-                "healthDataSyncEnabled:2"
+                "orderDataSyncEnabled:2"
             ]
         )
     }
@@ -1019,7 +1019,7 @@ struct NamingRuleTests {
         let source = """
             struct iMessageThing {}
             enum iMessage {}
-            protocol iMessageCommandLineInterface {}
+            protocol iMessageThread {}
             struct SendIMessage {}
             struct iMessagething {}
             struct iMessage_Thing {}
@@ -1034,7 +1034,7 @@ struct NamingRuleTests {
         /* The same names with no brand read report every lowercase opening, so the passes above are the brands' doing. */
         #expect(
             Self.flagged(SwiftFormatRule.requireLowerCamelCase(brands: BrandVocabulary()), source) == [
-                "iMessageThing:1", "iMessage:2", "iMessageCommandLineInterface:3", "iMessagething:5",
+                "iMessageThing:1", "iMessage:2", "iMessageThread:3", "iMessagething:5",
                 "iMessage_Thing:6", "imessageThing:7", "fooThing:8",
             ]
         )

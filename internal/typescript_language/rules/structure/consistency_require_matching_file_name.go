@@ -61,9 +61,9 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
 // for its scaffolding. Test material is our one notion, test_material.IsTestMaterial, a test,
 // a scenes file, or any file in a `tests` folder, whose fixtures and harnesses are the same kind of
-// scaffolding (Kirk, Dec 18), so a `.spec` name beside the product is compared whole like any other.
-// Measured: the ahra tree holds no file with a stories suffix today, so that half is a decision for
-// the day one appears rather than an exemption anything is relying on.
+// scaffolding, so a `.spec` name beside the product is compared whole like any other.
+// Our own projects hold no file with a stories suffix, so that half is a decision for the day one appears
+// rather than an exemption anything is relying on.
 //
 // Only test material and these two. Any other dotted name, `Button.client.tsx` say, is compared whole and
 // reports, because an exact match is the rule and a role suffix this rule does not name is a name
@@ -72,16 +72,16 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 
 // ConsistencyRequireMatchingFileName flags a file whose one component is named differently.
 //
-//	valid:   FinanceFloorViewRow.tsx    export function FinanceFloorViewRow() { ... }
-//	valid:   page.tsx                   export default function OsPageRoute() { ... }
-//	valid:   Table.tsx                  two components             react/no-multi-comp's finding
-//	invalid: FinanceFloorView.tsx       export function FinanceFloorViewRow() { ... }
-//	invalid: financeFloorView.tsx       export function FinanceFloorView() { ... }
+//	valid:   OrderListRow.tsx    export function OrderListRow() { ... }
+//	valid:   page.tsx            export default function OrdersPageRoute() { ... }
+//	valid:   Table.tsx           two components             react/no-multi-comp's finding
+//	invalid: OrderList.tsx       export function OrderListRow() { ... }
+//	invalid: orderList.tsx       export function OrderList() { ... }
 //
 // One component per file is `react/no-multi-comp`'s rule, and it is strict. This is the other half
 // of the same promise: once a file holds one component, its name is the component's, so the tree can
-// be navigated by name in both directions forever. Knowing `FinanceFloorViewRow` means knowing the
-// file, and seeing the file means knowing the component.
+// be navigated by name in both directions forever. Knowing `OrderListRow` means knowing the file, and
+// seeing the file means knowing the component.
 //
 // # What counts, and which way the detector errs
 //
@@ -109,12 +109,12 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 // # A wrapper absorbs the function it wraps
 //
 // `function MenuItemComponent() {}` with `export const MenuItem = React.memo(MenuItemComponent)` is
-// one component, `MenuItem`, implemented by the function it names. Five files in the structure
-// library are written this way. Counting both would make every one of them silent as "several", so
-// a wrapper's first argument, when it is an identifier naming a function this file declares, is
-// dropped from the count and the wrapper stands for it. Type assertions around the call are looked
-// through, since `React.memo(Inner, compare) as typeof Inner` is how three of those five keep a
-// generic component's type parameter.
+// one component, `MenuItem`, implemented by the function it names. Real files are written this way.
+// Counting both would make every one of them silent as "several", so a wrapper's first argument, when it
+// is an identifier naming a function this file declares, is dropped from the count and the wrapper stands
+// for it. Type assertions around the call are looked through, since
+// `React.memo(Inner, compare) as typeof Inner` is how some of them keep a generic component's type
+// parameter.
 //
 // The structure library's compound components take the same treatment:
 // `export const Calendar = Object.assign(CalendarRoot, { Header: CalendarHeader })` is the component
@@ -328,10 +328,10 @@ func componentsNamingTheFile(sourceFile *ast.Node) []fileComponent {
 					continue
 				}
 				// Assertions as well as parentheses. `React.memo(Inner, compare) as typeof Inner`
-				// is how a memoized generic component keeps its type parameter, and three files in
-				// the structure library are written that way. Skipping only parentheses left the
-				// wrapper unseen and reported the implementation against the wrapper's file, which
-				// is how the first run on the ahra tree found it.
+				// is how a memoized generic component keeps its type parameter, and real files are
+				// written that way. Skipping only parentheses left the wrapper unseen and reported
+				// the implementation against the wrapper's file, which is how the first run on the
+				// ahra tree found it.
 				initializer := ast.SkipOuterExpressions(declaration.Initializer, ast.OEKParentheses|ast.OEKAssertions)
 				if initializer == nil {
 					continue

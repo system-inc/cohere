@@ -52,10 +52,10 @@ func TestNoUnusedVariablesReportsAtTheBindingName(test *testing.T) {
 //
 // Three things the message used to get wrong, each pinned: it did not name the binding, it said
 // "declared" whether or not a value was ever stored, and it told every finding to "prefix it with an
-// underscore" even under the ahra config's `^$` patterns, where an underscore silences nothing. That
-// advice reached `_nextContent` in `PensieveBootstrap.Test.ts`, a binding already carrying the
-// underscore and reported anyway. The escape is now offered only when the configured pattern for
-// that kind of binding accepts `_` plus the name.
+// underscore" even under a config with `^$` patterns, where an underscore silences nothing. That
+// advice reached `_nextContent`, a binding already carrying the underscore and reported anyway. The
+// escape is now offered only when the configured pattern for that kind of binding accepts `_` plus
+// the name.
 func TestNoUnusedVariablesMessageIdAndDescription(test *testing.T) {
 	test.Parallel()
 
@@ -126,10 +126,10 @@ func TestNoUnusedVariablesMessageIdAndDescription(test *testing.T) {
 // TestNoUnusedVariablesReportsAtTheLastWrite pins ESLint's position, which is not the declaration.
 //
 // Measured on the installed `@typescript-eslint/no-unused-vars` 8.67.0: a binding with writes is
-// reported at the identifier of its last write in its own variable scope, so `provenance`, declared
-// at 109 and written at 112, 115 and 119 in `FinancePositionCommandLineInterface.ts`, reported at
-// 119:9 there and at 109:9 here. A write inside a nested function does not count, and a binding
-// whose only write is its initializer still reports at the declaration.
+// reported at the identifier of its last write in its own variable scope, so a name declared once
+// and written three times after reported at the third write there and at its declaration here. A
+// write inside a nested function does not count, and a binding whose only write is its initializer
+// still reports at the declaration.
 func TestNoUnusedVariablesReportsAtTheLastWrite(test *testing.T) {
 	test.Parallel()
 
@@ -872,14 +872,13 @@ func TestNoUnusedVariablesJudgesOverrideParametersAsTypeScriptEslintDoes(test *t
 		source string
 		want   []string
 	}{
-		// DailyMetricsScheduledExecutable.ts:47 and SystemLogReportScheduledExecutable.ts:74.
 		{
 			"an override's unused only parameter",
 			base +
 				"export class Child extends Base {\n    override shouldRun(_previousRun: number | null): boolean { return true; }\n}\n",
 			[]string{"_previousRun"},
 		},
-		// FakeStripePaymentProcessor.ts:122: the defaulted _options reports and shields _appliedDiscount.
+		// The defaulted _options reports and shields _appliedDiscount.
 		{
 			"an override's trailing defaulted parameter",
 			base +

@@ -379,8 +379,8 @@ func Abbreviated(words []string, ruleNames RuleNames) (abbreviation.Finding, boo
 // `api-docs` are judged, and `documentation` and `doc` pass.
 //
 // NameWords alone, never the shared vocabulary (#zyq63kk, @system_cohere's ruling): a folder's name is often plain
-// human words where policy/Abbreviations.json reads a code meaning, and its census read ahra's `op-art-*` (Op art,
-// the movement) and `*-environment-and-prop` (a stage prop) as `op` and `prop`, all false. A word judges folders only
+// human words where policy/Abbreviations.json reads a code meaning, and its census read `op-art` (Op art, the
+// movement) and `stage-and-prop` (a stage prop) as `op` and `prop`, both false. A word judges folders only
 // by joining NameWords on its own census, so `src` waits for one.
 //
 // A brand is read across the folder and its parent: when the parent's words and the folder's, read as one

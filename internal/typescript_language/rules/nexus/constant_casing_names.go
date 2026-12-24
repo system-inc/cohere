@@ -81,9 +81,9 @@ func isUpperCamelCaseName(name string) bool {
 	return file_name_words.IsPascalCase(name) || file_name_words.OpensOnListedBrand(name)
 }
 
-// upperCamelCaseSuggestion is the UpperCamelCase form the advice names. A name opening on a listed brand
-// keeps the brand as its owner spells it, so `iMessagecommandLineInterface` is told
-// `iMessageCommandLineInterface` rather than to respell the brand, and any other name is the converter's.
+// upperCamelCaseSuggestion is the UpperCamelCase form the advice names. A name opening on a listed
+// brand keeps the brand as its owner spells it, so `iMessagethread` is told `iMessageThread` rather
+// than to respell the brand, and any other name is the converter's.
 func upperCamelCaseSuggestion(name string) string {
 	if brand, opensOnBrand := policy.Brands.LeadingBrand(name); opensOnBrand {
 		rest := strings.TrimPrefix(name, brand)
@@ -133,9 +133,9 @@ func lowerFirstCharacter(word string) string {
 // reservedWords are the words a program cannot use as a binding name.
 //
 // A trailing underscore is the usual escape when a keyword is the name the domain wants, and
-// ChatUsageReportService used exactly that for a Durable Object handle: "do_". Folding the separator
-// away produced "do", which parses as the loop keyword and took the file with it. A suggestion that
-// cannot be typed is worse than no suggestion, so a name whose escape is load bearing is left alone.
+// a Durable Object handle uses exactly that: "do_". Folding the separator away produced "do", which
+// parses as the loop keyword and took the file with it. A suggestion that cannot be typed is worse
+// than no suggestion, so a name whose escape is load bearing is left alone.
 var reservedWords = map[string]bool{
 	"arguments": true, "await": true, "break": true, "case": true, "catch": true, "class": true,
 	"const": true, "continue": true, "debugger": true, "default": true, "delete": true, "do": true,

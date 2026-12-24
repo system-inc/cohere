@@ -2,8 +2,7 @@
 
 |                        |                                                                                                                                                 |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, at `error` now.** 0 findings: a guard                                                                                                    |
-| Findings               | **ahra 0** (measured 2026-10-03; the coverage report lists it under "ran and found nothing" over all 3,795 files)                               |
+| **Recommendation**     | **Yes**, at `error`: a guard                                                                                                                    |
 | Measured precision     | nothing to measure on the tree; the fixtures carry it                                                                                           |
 | Plugin                 | cohere-native, `nexus`                                                                                                                          |
 | Auto-fixable           | no                                                                                                                                              |
@@ -20,18 +19,17 @@ callback array method, which is a style question).
 
 ## Where it came from
 
-A guard: zero in ahra when built. Found by the cross-language and JavaScript-catalog passes of the
-new-rules sweep (`#tevhg3f`, after staticcheck SA4017, go vet `unusedresult`, sonarjs `no-ignored-return`
-and unicorn `no-unused-builtin-method-return`), built in `#j03vwm6`. The core `no-unused-expressions`
+A guard, found by the cross-language and JavaScript-catalog passes of the new-rules sweep
+(`#tevhg3f`, after staticcheck SA4017, go vet `unusedresult`, sonarjs `no-ignored-return` and
+unicorn `no-unused-builtin-method-return`), built in `#j03vwm6`. The core `no-unused-expressions`
 does not catch it, because a call is always allowed there.
 
-## Reconciling with the research count
+## Why a text search is no substitute
 
-Research counted **0**, cohere counts **0**. A line-oriented text probe over every `.ts`/`.tsx` in ahra
-for `receiver.method(...);` with a pure method name returned 160-odd lines, every one read as either the
-last line of a multi-line expression (`].join('\n');` closing a `return [...]`, a `&&` chain) or a
-receiver that is not a string or array (`router.replace(...)`, `tasksSelection.replace(...)`,
-`stopWatch.split(...)`). None is a statement that drops a pure result.
+A line-oriented search for `receiver.method(...);` with a pure method name returns over a hundred
+lines on a large project, and none drops a pure result. Each is the last line of a multi-line
+expression (`].join('\n');` closing a `return [...]`, a `&&` chain) or has a receiver that is not a
+string or array (a router's `replace`, a stopwatch's `split`).
 
 ## Verification
 

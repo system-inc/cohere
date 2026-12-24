@@ -95,9 +95,9 @@ nothing else.
 A run prints the files it rewrote, then its findings, then one footer line:
 
 ```
-🪄💅 app/os/SessionRow.tsx      prefer-const ×2, prefer-nullish-coalescing
-  💅 modules/pensieve/Recall.ts
-app/os/Session.ts:12:5 error nexus/consistency-no-abbreviated-identifier `ctx` is an abbreviation.
+🪄💅 app/shop/OrderRow.tsx      prefer-const ×2, prefer-nullish-coalescing
+  💅 modules/catalog/Search.ts
+app/shop/Order.ts:12:5 error nexus/consistency-no-abbreviated-identifier `ctx` is an abbreviation.
 ✗ ☠️ 0.8s • 1 finding • 2 cohered (480 rules • 3 checked • 3,923 cached)
 ```
 

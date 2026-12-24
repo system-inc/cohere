@@ -49,6 +49,33 @@ mutant that would not compile and read as a passing control. So: never accept a 
 without a control, and make your instruments refuse to print a result when they produced
 no evidence.
 
+## Write what a measurement taught, never what a private project holds
+
+This repository is public, and most of the projects a rule is measured on are not. In a
+comment, a test, a rule's page, a set's reason or the changelog, say what kind of project
+it was and what it showed: "on a project of 3,400 files", "hundreds of findings on a large
+project, nearly all of them one shape". Leave out a private project's file paths, its
+function and type names, code copied from it, and how many findings it had. A fixture that
+began as private code moves to an ordinary domain, a shop, a library or a weather station,
+and keeps the shape the rule needs.
+
+The exact counts and the places belong in your task and your report, where the next author
+can find them. Public projects can be named: Adamic, Base, steward-go, typescript-go.
+
+**Start a rule's page from this table,** rather than from the page beside it. It has no row
+for how many findings a project had, since that is the count that stays out.
+
+    |                        |                                                             |
+    | ---------------------- | ----------------------------------------------------------- |
+    | **Recommendation**     | **Yes**, at `error`                                         |
+    | Measured precision     | every finding read was true: what each one had in common    |
+    | Plugin                 | cohere-native, `nexus`                                      |
+    | Auto-fixable           | no                                                          |
+    | Needs type information | yes; without a checker the rule registers nothing           |
+
+Then `## What it checks`, `## Where it came from` as the shape of the mistake, what it
+declines by decision, and how it was verified.
+
 ## Then read the full document
 
     internal/typescript_language/rules/PortingARule.md
@@ -81,8 +108,8 @@ So a namespace directory answers two questions at once. What is enforced is what
 `.go` files. What was considered and left is what does not, and the reason is in the file.
 
 Building one of those means adding code beside a document already in the right place, and
-re-measuring its violation count first: those counts were taken when the audit ran and the
-tree has moved. A recommendation of Yes is a judgment from that day, not a commitment.
+measuring first how often the rule fires on a real project: the tree has moved since the
+audit ran. A recommendation of Yes is a judgment from that day, not a commitment.
 Current status lives in the rules spreadsheet, not here.
 
 ## Layout, so you can find things

@@ -15,9 +15,9 @@ import (
 
 // A generated file the program asks for and nobody has generated yet reads as one cause (#wxsqavy).
 //
-// www-phi-health's first gated CI run read 61 type errors, every one of them because next-env.d.ts imports
+// A project's first gated CI run read dozens of type errors, every one of them because next-env.d.ts imports
 // .next/types/routes.d.ts, where Next declares PageProps, LayoutProps and RouteContext, and a fresh checkout
-// has no .next until `next typegen` writes it. Sixty-one errors read as sixty-one problems.
+// has no .next until `next typegen` writes it. Dozens of errors read as dozens of problems.
 //
 // So the missing file leads, one line each with its remedy, and in the human view the type errors fold under
 // it as a count by code. They are folded, never dropped: a real error can hide among them, so they still
@@ -28,17 +28,17 @@ import (
 // Every lint fix is held while one is missing (#46ern7e). A rule reads the names the missing file declares
 // as unresolved, whether or not it asks the checker: on a fresh Next clone,
 // structure/react-component-require-properties-type-suffix took PageProps for the project's own type and
-// renamed it to PageProperties in 39 files, and a bare run wrote them. The fix phase then runs as
+// renamed it to PageProperties in dozens of files, and a bare run wrote them. The fix phase then runs as
 // `--format-only` does, since formatting reads no names, and the footer says the fixes were held.
 //
 // The hold covers every input the program could not load, not only a generated one (#4jxsbzr). Loom's wire
 // project, with no node_modules, had its tsconfig's types entries and its package imports resolve to
-// nothing, and a bare run still let nexus/consistency-require-identifier-casing rewrite two files. An
-// import, a reference or a types entry that resolves to nothing prints its own line, once per name at its
-// first site, and holds the fixes the same way. It is a warning rather than an error: wherever the compiler
-// checks the file, it reports the same input as a type error, which is what fails the run, and this line
-// says what that did to the fix phase. The fold stays a generated file's: without one, the type errors are
-// what name each missing input, so they print as they are.
+// nothing, and a bare run still let nexus/consistency-require-identifier-casing rewrite files. An import, a
+// reference or a types entry that resolves to nothing prints its own line, once per name at its first site,
+// and holds the fixes the same way. It is a warning rather than an error: wherever the compiler checks the
+// file, it reports the same input as a type error, which is what fails the run, and this line says what that
+// did to the fix phase. The fold stays a generated file's: without one, the type errors are what name each
+// missing input, so they print as they are.
 
 // missingGeneratedRule is the name the cause prints under, where a finding prints its rule.
 const missingGeneratedRule = "missing-generated-file"

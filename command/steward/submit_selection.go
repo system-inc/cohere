@@ -15,7 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// What submit's cohere checks (#3ckdkby, Kirk): enough to refuse in seconds what would waste an integration cycle, and
+// What submit's cohere checks (#3ckdkby): enough to refuse in seconds what would waste an integration cycle, and
 // no second gate, since the integrate job runs cohere over the whole merge on Shackler's warm cache.
 //
 // cohere checks the packages that hold a changed Go file, whole, the changed TypeScript files with their program's

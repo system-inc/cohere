@@ -5,7 +5,7 @@
 // When the two differ, every classification describes the wrong tool, and it does so silently.
 //
 // It happened. A run at 03:22 measured a binary built before `react-component-no-multiple-primary`
-// landed. The harness reported 128 findings as `both-active`, meaning "both sides have this rule
+// landed. The harness reported its findings as `both-active`, meaning "both sides have this rule
 // enabled and disagree," when the truth was that the measured binary had no such rule at all. That
 // is a defect in the port by one reading and a coverage gap by the other, and the words point at
 // different people.

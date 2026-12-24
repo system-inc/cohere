@@ -34,9 +34,8 @@ struct CompilerRecords {
      the record is still on disk. This happens two ways. A file's own record goes stale when the build stopped
      before recompiling it. And a batch-mode compile files one file's diagnostics under another's `.dia`, so a
      record that is never rewritten keeps another file's old errors at old lines after that file is fixed. Both
-     were seen on Presence (2026-11-04, PoseSearchTests.dia holding RigBodyTests' and FaceMeshReaderTests' old
-     errors, #zggj9xy). A dropped diagnostic's own file is then covered only by a newer record of its own, which
-     coverage below checks.
+     were seen on a real package (2026-11-04, one test file's `.dia` holding two others' old errors, #zggj9xy). A
+     dropped diagnostic's own file is then covered only by a newer record of its own, which coverage below checks.
 
      A restored file, one whose bytes are again the ones the build compiled though its time moved
      (`BuildInputSnapshot.changes(since:)`), is judged by the time the build saw it at, so the build's records

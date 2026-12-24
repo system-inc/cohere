@@ -121,15 +121,16 @@ func IsExportedByName(modifiers *ast.ModifierList) bool {
 // declaration itself and is inside its `Pos()`, so the same rule reporting the same conceptual node
 // points at `export`, eight columns to the left.
 //
-// Measured rather than reasoned: `react-component-no-multiple-primary` produced 128 findings on our
-// own tree, matching oxlint's count exactly, and **29 of them pointed at the wrong column**. Every
-// one was an exported function component, every one was column 1 against oxlint's column 8. The
-// counts agreeing is what makes this expensive to notice, since a rule can be right about every file
-// and every line while being wrong about where it points, and no count-based check can see it.
+// Measured rather than reasoned: `react-component-no-multiple-primary` produced over a hundred
+// findings on our own tree, matching oxlint's count exactly, and **nearly a quarter of them pointed
+// at the wrong column**. Every one was an exported function component, every one was column 1 against
+// oxlint's column 8. The counts agreeing is what makes this expensive to notice, since a rule can be
+// right about every file and every line while being wrong about where it points, and no count-based
+// check can see it.
 //
 // This returns a **position to scan from**, not a range, because the caller still has to trim
 // leading trivia the way `rule.TokenRange` does. Returning a raw range here skipped that trimming and
-// moved all 128 findings onto the line of the preceding comment, which is a worse defect than the one
+// moved every finding onto the line of the preceding comment, which is a worse defect than the one
 // being fixed and is why this is shaped as a position.
 //
 // A declaration carrying no modifiers yields its own `Pos()`, so a caller can reach for this

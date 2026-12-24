@@ -2,9 +2,8 @@
 
 |                        |                                                                                                                                        |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, at `error`.** ahra is clean today, so it can be enabled with nothing to fix; it exists to stop the shape coming back            |
-| Findings               | **ahra 0** (measured 2026-10-03). **2 on ahra at `1382cbe9^`**, the tree the research probe read, matching its count exactly           |
-| Measured precision     | 2 of 2 true on the pre-fix tree, both the sites below                                                                                  |
+| **Recommendation**     | **Yes**, at `error`. It exists to stop the shape coming back                                                                           |
+| Measured precision     | every finding read was true, both of the shapes below                                                                                  |
 | Plugin                 | cohere-native, `nexus`                                                                                                                 |
 | Auto-fixable           | no                                                                                                                                     |
 | Needs type information | yes, to resolve `JSON.parse`, nexus's `Json.decodeOrThrow`, parameters and `new Promise`; without a checker the rule registers nothing |
@@ -38,8 +37,8 @@ The own-history pass of the new-rules sweep (`#tevhg3f`, probe P5), built as `#h
 - A stream consumer: the same shape under an empty `catch` meant for keep-alive and partial frames.
   Every handler error vanished.
 
-Both were fixed in the JSON waves (`1382cbe9`, `4e385b61`) by moving to nexus's parse that returns an
-outcome and calling the callback on a parsed one, outside any `try`.
+Both were fixed by moving to nexus's parse that returns an outcome and calling the callback on a
+parsed one, outside any `try`.
 
 ## The design decision: what "a catch that reports a parse error" means
 
@@ -55,16 +54,8 @@ also some that still mislabel it (`log('bad line', error)`, `onUnparseable(line,
 apart means reading what the receiver does with the error, which is a guess. A mislabelling `catch` that
 reads its binding is a missed finding, never a false one.
 
-**What that costs, measured**: a variant with the `catch` condition removed entirely (any `catch` at all)
-finds the same 2 on the pre-fix tree and the same 0 on today's ahra. On ahra the narrowing loses nothing.
-
-## Reconciling with the research count
-
-Research counted **2** (probe P5, on 2026-10-01 before the JSON waves). cohere counts **0** on today's
-ahra and **2** on the tree at `1382cbe9^` (the parent of the first of the two fix commits, ahra plus
-the Structure submodule at its pinned commit, extracted read-only with `git archive`): the splitter's
-handler call and the consumer's handler call (research named the consumer's `try` line, two lines
-above). The gap is the two fixes, nothing else.
+**What that costs, measured**: a variant with the `catch` condition removed entirely (any `catch` at
+all) finds nothing more in the tree the rule was built on, so the narrowing loses nothing there.
 
 ## Verification
 

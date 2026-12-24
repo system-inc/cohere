@@ -305,7 +305,7 @@ func TestNoDidUpdateSetStateStaysSilent(test *testing.T) {
 
 		// An interpolated computed key cannot name the lifecycle statically, and reading its text
 		// is what panics the shim. This case exists so that a port reaching for `Text()` on a
-		// computed key crashes here rather than in Kirk's tree.
+		// computed key crashes here rather than on a real tree.
 		{
 			"an interpolated computed key beside a real one",
 			"\nvar Hello = createReactClass({\n  [`componentDidUpdate${suffix}`]: function() {\n    this.setState({ data: 123 });\n  }\n});\n",

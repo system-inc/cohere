@@ -563,11 +563,11 @@ func TestAScriptsOnlyRootReplaysUntilAScriptMoves(test *testing.T) {
 		finding   string
 	}{
 		{"a script edited", false, func(fixture *swiftReplayFixture) {
-			fixture.write("modules/ebay/EbayVision.swift", "let forced = 1\nprint(forced)\n")
-		}, false, "modules/ebay/EbayVision.swift:1:1"},
+			fixture.write("modules/labels/LabelReader.swift", "let forced = 1\nprint(forced)\n")
+		}, false, "modules/labels/LabelReader.swift:1:1"},
 		{"a script added beside them", false, func(fixture *swiftReplayFixture) {
-			fixture.write("modules/ebay/Second.swift", "let forced = 2\nprint(forced)\n")
-		}, false, "modules/ebay/Second.swift:1:1"},
+			fixture.write("modules/labels/Second.swift", "let forced = 2\nprint(forced)\n")
+		}, false, "modules/labels/Second.swift:1:1"},
 		{"a dependency's Swift changed", false, func(fixture *swiftReplayFixture) {
 			fixture.write("node_modules/dependency/Tool.swift", "print(2)\n")
 		}, true, ""},
@@ -582,7 +582,7 @@ func TestAScriptsOnlyRootReplaysUntilAScriptMoves(test *testing.T) {
 			fixture.root = filepath.Join(test.TempDir(), "repository")
 			fixture.write(".git/info/exclude", "")
 			fixture.write(".gitignore", ".cache/\n")
-			fixture.write("modules/ebay/EbayVision.swift", "let words = 1\nprint(words)\n")
+			fixture.write("modules/labels/LabelReader.swift", "let words = 1\nprint(words)\n")
 			fixture.write("node_modules/dependency/Tool.swift", "print(1)\n")
 			fixture.script(fixture.swiftBinary, swiftScriptsRootBinary)
 			fixture.setVariable(projectKindVariable, string(projectKindSwiftPackage))

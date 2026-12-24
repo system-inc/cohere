@@ -19,16 +19,16 @@
 // `@utility` blocks as much as about the framework. So the prefix walk answers correctly exactly
 // when the table happens to describe the repository in front of it.
 //
-// Measured: 26 of `KnownRoots`'s 315 entries are roots the ahra repository declares in its own
-// stylesheet, carried under a `Source: Tailwind 4.3.3` header. On a repository that declares
-// different ones, the walk finds roots that do not exist there and misses the ones that do.
+// Measured: about one in twelve of `KnownRoots`'s entries are roots one repository declares in its own stylesheet,
+// carried under a `Source: Tailwind 4.3.3` header. On a repository that declares different ones, the walk finds roots
+// that do not exist there and misses the ones that do.
 //
 // # What the gate already promised, and what this keeps
 //
 // `internal/typescript_language/rules/tailwind/collapse/gate.go:227` takes `candidates[0]` with a measurement attached:
-// the first reading preserves every collapse Tailwind finds, over all 4,375 candidate pairs in the real corpus, of
-// which 75 collapse, with zero lost to that choice. This file takes the same first reading for the same reason, so the
-// property that was measured before the parser existed is the property the parser is now used under.
+// the first reading preserves every collapse Tailwind finds, over every candidate pair in the real corpus, with zero
+// lost to that choice. This file takes the same first reading for the same reason, so the property that was measured
+// before the parser existed is the property the parser is now used under.
 //
 // # The one thing that does not move
 //
@@ -144,7 +144,7 @@ func sourceValueAfterRoot(className string, root string) string {
 //
 // # The two pieces a value alone does not carry, both found by differential
 //
-// A first version returned `Value.Value` and was wrong twice, on 88 real corpus classes:
+// A first version returned `Value.Value` and was wrong twice, on dozens of real corpus classes:
 //
 //   - **The modifier is a sibling field, not part of the value.** `bg-black/20` parses as root `bg`,
 //     value `black`, modifier `20`. Returning the value alone made `bg-black/20` and `bg-black/60`

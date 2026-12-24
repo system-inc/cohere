@@ -78,7 +78,7 @@ func IsValueReference(node *ast.Node) bool {
 	// The key half of a destructuring pattern, `{ open: externalOpen }`, names a property of the
 	// object being destructured. A shadow check cannot decline it the way it declines an object
 	// literal's key: the key resolves to that object type's property, which lives in a declaration
-	// file whenever the type does. Collapsible.tsx:43 destructures Radix's props and reported `open`.
+	// file whenever the type does. A component that destructures a package's props reported `open`.
 	// The default, `{ label = name }`, is a real read.
 	case ast.KindBindingElement:
 		return parent.AsBindingElement().PropertyName != node
@@ -117,8 +117,8 @@ func exportSpecifierReads(specifier *ast.Node, node *ast.Node) bool {
 //
 // Two positions answer differently from `GetSymbolAtLocation`. `{ status }` reads `status`, and the
 // plain accessor answers with the literal's own property, declared right there in source, so a
-// global read looked like a local one: WisdomGateItems.ts:304's bug under no-restricted-globals,
-// written as an object instead of a template. A local export specifier is the same shape:
+// global read looked like a local one: the bare `status` no-restricted-globals reports in a
+// template, written in an object instead. A local export specifier is the same shape:
 // `export { print }` reads `print`, and the plain accessor answers with the specifier's own export
 // symbol. The value symbol and the local target are the bindings read.
 func ReadSymbol(typeChecker *checker.Checker, node *ast.Node) *ast.Symbol {

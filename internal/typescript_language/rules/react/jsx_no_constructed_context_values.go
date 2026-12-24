@@ -205,7 +205,7 @@ func jsxNoConstructedContextValuesMessage(
 // A memoized value is stable only if every input is. Upstream is satisfied by the `useMemo`
 // wrapper; this rule also reports a memoized provider value whose dependency is proven to be a new
 // identity on a render (`unstableDependencyMsg`) or whose memo has no dependency list at all
-// (`memoWithoutDependenciesMsg`). Kirk's ruling, 2026-10-01. The analysis and its one-sided
+// (`memoWithoutDependenciesMsg`). The analysis and its one-sided
 // definition of "proven" live in jsx_no_constructed_context_values_stability.go, and the divergence
 // is recorded in jsx_no_constructed_context_values.md.
 //

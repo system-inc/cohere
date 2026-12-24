@@ -16,65 +16,65 @@ func correctnessNoIdenticalBranchesSource(lines ...string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// correctnessNoIdenticalBranchesKlingApi models `modules/kling/KlingApi.ts` in ahra on 2026-10-02,
-// trimmed to the two payload builders that carry the bug, at `:156` and `:187`. The `modelMode`
-// argument is the text written at both sites: `'pro'` before the fix, `'std'` on the false side
-// after it (Kling's two model modes).
-func correctnessNoIdenticalBranchesKlingApi(falseMode string) string {
+// correctnessNoIdenticalBranchesParcel builds a parcel's shipping request for a shop, once to a locker and
+// once to a door. The `service` label in each is a ternary inside an object, an array and a spread, itself
+// inside another ternary. `slowService` is the text written on both false sides: `'air'` before the fix,
+// `'ground'` after it.
+func correctnessNoIdenticalBranchesParcel(slowService string) string {
 	return correctnessNoIdenticalBranchesSource(
-		"type Argument = { name: string; value: string };",
-		"type Payload = { type: string; arguments: Argument[] };",
-		"export function buildPayload(",
-		"    uploadedUrl: string | undefined,",
-		"    modelVersion: string,",
-		"    highQuality: boolean,",
-		"    hasTailImage: boolean,",
-		"    duration: string,",
-		"    prompt: string,",
-		"    aspectRatio: string,",
-		"): Payload {",
-		"    let payload: Payload;",
-		"    const is3 = modelVersion === '3.0';",
-		"    if(uploadedUrl) {",
-		"        const modelType = is3 ? 'm2v_aio2video' : highQuality ? 'm2v_img2video_hq' : 'm2v_img2video';",
-		"        const effectiveDuration = is3 ? (hasTailImage ? '5' : '7') : duration;",
-		"        payload = {",
-		"            type: modelType,",
-		"            arguments: [",
-		"                { name: 'prompt', value: prompt },",
-		"                { name: 'duration', value: effectiveDuration },",
-		"                { name: 'kling_version', value: modelVersion },",
-		"                ...(is3",
+		"type Label = { name: string; value: string };",
+		"type Request = { type: string; labels: Label[] };",
+		"export function buildRequest(",
+		"    lockerId: string | undefined,",
+		"    carrierVersion: string,",
+		"    isExpress: boolean,",
+		"    isFragile: boolean,",
+		"    days: string,",
+		"    address: string,",
+		"    country: string,",
+		"): Request {",
+		"    let request: Request;",
+		"    const isNewest = carrierVersion === '3.0';",
+		"    if(lockerId) {",
+		"        const requestType = isNewest ? 'locker_v3' : isExpress ? 'locker_express' : 'locker';",
+		"        const shippingDays = isNewest ? (isFragile ? '5' : '7') : days;",
+		"        request = {",
+		"            type: requestType,",
+		"            labels: [",
+		"                { name: 'address', value: address },",
+		"                { name: 'days', value: shippingDays },",
+		"                { name: 'version', value: carrierVersion },",
+		"                ...(isNewest",
 		"                    ? [",
-		"                          { name: 'imageCount', value: '1' },",
-		"                          { name: 'camera_control_enabled', value: 'false' },",
-		"                          { name: 'model_mode', value: highQuality ? 'pro' : "+falseMode+" },",
+		"                          { name: 'parcels', value: '1' },",
+		"                          { name: 'insured', value: 'false' },",
+		"                          { name: 'service', value: isExpress ? 'air' : "+slowService+" },",
 		"                      ]",
-		"                    : [{ name: 'tail_image_enabled', value: hasTailImage ? 'true' : 'false' }]),",
-		"                { name: 'biz', value: 'klingai' },",
+		"                    : [{ name: 'fragile', value: isFragile ? 'true' : 'false' }]),",
+		"                { name: 'channel', value: 'shop' },",
 		"            ],",
 		"        };",
 		"    }",
 		"    else {",
-		"        const modelType = is3 ? 'm2v_aio2video' : highQuality ? 'm2v_txt2video_hq' : 'm2v_txt2video';",
-		"        payload = {",
-		"            type: modelType,",
-		"            arguments: [",
-		"                { name: 'prompt', value: prompt },",
-		"                { name: 'duration', value: is3 ? '7' : duration },",
-		"                { name: 'aspect_ratio', value: aspectRatio },",
-		"                ...(is3",
+		"        const requestType = isNewest ? 'door_v3' : isExpress ? 'door_express' : 'door';",
+		"        request = {",
+		"            type: requestType,",
+		"            labels: [",
+		"                { name: 'address', value: address },",
+		"                { name: 'days', value: isNewest ? '7' : days },",
+		"                { name: 'country', value: country },",
+		"                ...(isNewest",
 		"                    ? [",
-		"                          { name: 'imageCount', value: '1' },",
-		"                          { name: 'camera_control_enabled', value: 'false' },",
-		"                          { name: 'model_mode', value: highQuality ? 'pro' : "+falseMode+" },",
+		"                          { name: 'parcels', value: '1' },",
+		"                          { name: 'insured', value: 'false' },",
+		"                          { name: 'service', value: isExpress ? 'air' : "+slowService+" },",
 		"                      ]",
 		"                    : []),",
-		"                { name: 'biz', value: 'klingai' },",
+		"                { name: 'channel', value: 'shop' },",
 		"            ],",
 		"        };",
 		"    }",
-		"    return payload;",
+		"    return request;",
 		"}",
 	)
 }
@@ -120,13 +120,13 @@ func correctnessNoIdenticalBranchesExpectSpans(
 	}
 }
 
-// The real site, before the fix: both payload builders, one finding each, on the ternary itself.
-// The other ternaries in the file (`is3 ? ... : highQuality ? ... : ...`, `hasTailImage ? '5' : '7'`)
-// differ and stay silent beside it.
-func TestCorrectnessNoIdenticalBranchesFiresOnKlingApi(test *testing.T) {
+// Before the fix: both request builders, one finding each, on the ternary itself. The other ternaries in
+// the file (`isNewest ? ... : isExpress ? ... : ...`, `isFragile ? '5' : '7'`) differ and stay silent
+// beside it.
+func TestCorrectnessNoIdenticalBranchesFiresInsideARequestBuilder(test *testing.T) {
 	test.Parallel()
 
-	sourceText := correctnessNoIdenticalBranchesKlingApi("'pro'")
+	sourceText := correctnessNoIdenticalBranchesParcel("'air'")
 	result := rule_testing.RunTyped(
 		test,
 		CorrectnessNoIdenticalBranches,
@@ -134,20 +134,20 @@ func TestCorrectnessNoIdenticalBranchesFiresOnKlingApi(test *testing.T) {
 		sourceText,
 	)
 	correctnessNoIdenticalBranchesExpectSpans(test, result, sourceText, []string{
-		"highQuality ? 'pro' : 'pro'",
-		"highQuality ? 'pro' : 'pro'",
+		"isExpress ? 'air' : 'air'",
+		"isExpress ? 'air' : 'air'",
 	})
 }
 
-// The same file after the fix: the false side asks for the standard mode, and nothing fires.
-func TestCorrectnessNoIdenticalBranchesStaysSilentOnFixedKlingApi(test *testing.T) {
+// The same file after the fix: the false side asks for the slower service, and nothing fires.
+func TestCorrectnessNoIdenticalBranchesStaysSilentOnTheFixedRequestBuilder(test *testing.T) {
 	test.Parallel()
 
 	result := rule_testing.RunTyped(
 		test,
 		CorrectnessNoIdenticalBranches,
 		correctnessNoIdenticalBranchesFile,
-		correctnessNoIdenticalBranchesKlingApi("'std'"),
+		correctnessNoIdenticalBranchesParcel("'ground'"),
 	)
 	rule_testing.ExpectClean(test, result)
 }
@@ -227,14 +227,14 @@ func TestCorrectnessNoIdenticalBranchesFires(test *testing.T) {
 		}, []string{"if(b) { start(); }\n    else { start(); }"}},
 		{"a ternary chain whose every branch is the same", []string{
 			"export function run(a: boolean, b: boolean) {",
-			"    return a ? 'pro' : b ? 'pro' : 'pro';",
+			"    return a ? 'air' : b ? 'air' : 'air';",
 			"}",
-		}, []string{"a ? 'pro' : b ? 'pro' : 'pro'"}},
+		}, []string{"a ? 'air' : b ? 'air' : 'air'"}},
 		{"a ternary chain whose last condition is ignored", []string{
 			"export function run(a: boolean, b: boolean) {",
-			"    return a ? 'std' : (b ? 'pro' : 'pro');",
+			"    return a ? 'ground' : (b ? 'air' : 'air');",
 			"}",
-		}, []string{"b ? 'pro' : 'pro'"}},
+		}, []string{"b ? 'air' : 'air'"}},
 		{"parentheses around one ternary branch", []string{
 			"export function run(a: boolean, count: number) {",
 			"    return a ? (count + 1) : count + 1;",
@@ -265,9 +265,9 @@ func TestCorrectnessNoIdenticalBranchesFires(test *testing.T) {
 		}, []string{
 			"ready\n        ? { name: 'prompt', value: prompt }\n        : {\n              name: 'prompt',\n              value: prompt\n          }",
 		}},
-		// ImportRequirePathAliasRule.ts:158 in ahra's nexus. The condition narrows a discriminated
-		// union, but the branch only reads a property, and reading a property of the union compiles
-		// exactly when reading it of each member does, so the condition really is ignored.
+		// The condition narrows a discriminated union, but the branch only reads a property, and reading a
+		// property of the union compiles exactly when reading it of each member does, so the condition
+		// really is ignored.
 		{"a narrowed union read through a property", []string{
 			"type ImportDeclaration = { type: 'ImportDeclaration'; source: { value: string } };",
 			"type ImportExpression = { type: 'ImportExpression'; source: { value: unknown } };",
@@ -276,23 +276,22 @@ func TestCorrectnessNoIdenticalBranchesFires(test *testing.T) {
 			"    return source;",
 			"}",
 		}, []string{"node.type === 'ImportDeclaration' ? node.source : node.source"}},
-		// LocalStorageService.ts:223 in Structure (phi and connected). The field is a `string`, so
-		// the first branch narrows it to `never` and the second already sees the whole type: the
-		// merged copy is the second branch, and the number check is dead.
+		// The field is a `string`, so the first branch narrows it to `never` and the second already sees
+		// the whole type: the merged copy is the second branch, and the number check is dead.
 		{"a condition that narrows one branch to never", []string{
-			"interface Item { expiresAt?: string }",
-			"export function read(parsed: Item) {",
-			"    let expiresAt: Date | undefined;",
-			"    if(parsed.expiresAt) {",
-			"        expiresAt =",
-			"            typeof parsed.expiresAt === 'number'",
-			"                ? new Date(parsed.expiresAt)",
-			"                : new Date(parsed.expiresAt);",
+			"interface Loan { dueAt?: string }",
+			"export function dueDate(loan: Loan) {",
+			"    let due: Date | undefined;",
+			"    if(loan.dueAt) {",
+			"        due =",
+			"            typeof loan.dueAt === 'number'",
+			"                ? new Date(loan.dueAt)",
+			"                : new Date(loan.dueAt);",
 			"    }",
-			"    return expiresAt;",
+			"    return due;",
 			"}",
 		}, []string{
-			"typeof parsed.expiresAt === 'number'\n                ? new Date(parsed.expiresAt)\n                : new Date(parsed.expiresAt)",
+			"typeof loan.dueAt === 'number'\n                ? new Date(loan.dueAt)\n                : new Date(loan.dueAt)",
 		}},
 		// The same `never` shape reaching a compared position, an operand of `*`: the first branch
 		// cannot run, the second sees the whole `number`, and the merged copy is the second branch.
@@ -436,7 +435,7 @@ func TestCorrectnessNoIdenticalBranchesStaysSilent(test *testing.T) {
 		// whitespace and comments.
 		{"single and double quotes", []string{
 			"export function run(ready: boolean) {",
-			"    return ready ? 'pro' : \"pro\";",
+			"    return ready ? 'air' : \"air\";",
 			"}",
 		}},
 		{"a trailing comma", []string{

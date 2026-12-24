@@ -374,7 +374,7 @@ func TestNoConsoleReportsAnyBindingNamedConsole(test *testing.T) {
 	}
 }
 
-// TestNoConsoleExemptsATestFile pins call 6 (Kirk, 2026-11-06, #4b337jk): a console call in a test file
+// TestNoConsoleExemptsATestFile pins call 6 of #4b337jk: a console call in a test file
 // is clean, a test file being `test_material.IsTestFile`'s `.test` name before a script extension or
 // Adamic's `.test.a`. Every extension's own row is in source_name's test; here is one of each kind. The
 // reporting rows are the near misses, each a name that resembles a test and is not one by our
@@ -419,7 +419,7 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 	}
 }
 
-// Every file of test material is exempt (Kirk, Dec 18): a fixture or a helper in a `tests` folder, at any depth, and a
+// Every file of test material is exempt: a fixture or a helper in a `tests` folder, at any depth, and a
 // web browser test's scenes file, whichever spelling of its role. The same fixture beside the product, or in a folder
 // only resembling `tests`, reports.
 func TestNoConsoleExemptsTestMaterial(test *testing.T) {
@@ -446,7 +446,7 @@ func TestNoConsoleExemptsTestMaterial(test *testing.T) {
 	}
 }
 
-// A `tests` folder Next serves as a route is product: www-connected-app's `app/(main-layout)/tests/`, holding a
+// A `tests` folder Next serves as a route is product: `app/(main-layout)/tests/`, holding a
 // `page.tsx`, holds a page component whose console call reports, and so does the page. The same component in a
 // `tests` folder holding no page is test material, silent, as is one in a tests folder inside a route folder and one
 // in a tests folder under a private folder, whatever it holds.
@@ -720,18 +720,13 @@ func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 // The whole-repository comparison, recorded once.
 //
 // This is the check a base rule gets instead of an imported corpus, and it is stronger than one: the
-// port was run over all 1,814 TypeScript files of `api-phi-health/libraries/base` and compared
-// per-file against the real rule driven over the same tree.
+// port was run over a whole library and compared per-file against the real rule driven over the same tree.
 //
-// The port found 567 where the real rule found 560, and the entire difference is the suppression
-// layer rather than any disagreement about the rule. Seven sites carry
-// `eslint-disable-next-line base/consistency-no-console`, and they fall exactly 2, 2 and 3 across
-// `WriteUnhandledErrorEnvelope.ts`, `IsolateErrorHandlers.ts` and `BaseLog.ts`, which accounts for
-// all seven. `rule_testing.Run` never consults `internal/suppression`, so a rule test cannot
-// reproduce a case that is clean only because of a disable comment.
+// The two agree on every file, apart from the sites an `eslint-disable-next-line
+// base/consistency-no-console` covers. The port reports those here and the real rule doesn't,
+// because `rule_testing.Run` never consults `internal/suppression`, so a rule test cannot reproduce
+// a case that is clean only because of a disable comment.
 //
-// On every one of the other 1,811 files the two agree exactly, including all 87 files the real rule
-// reports on. That is the measurement this test records; it is not re-run here because it needs the
-// source repository on disk, and a test that silently skips when a path is missing would be worse
-// than a note. So it is kept as this note, not as a test: a test whose body only logs cannot fail, and would read as
-// coverage it does not give.
+// That comparison is not re-run here because it needs the library's source on disk, and a test that
+// silently skips when a path is missing would be worse than a note. So it is kept as this note, not
+// as a test: a test whose body only logs cannot fail, and would read as coverage it does not give.

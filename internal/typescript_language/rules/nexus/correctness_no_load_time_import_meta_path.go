@@ -42,12 +42,12 @@ func messageLoadTimeImportMetaValue() rule.Message {
 // arguments, a static class member, a decorator, or a function invoked on the spot.
 //
 // Node defines both, and a Next server bundle does not. Turbopack hands the module a synthesized
-// `import.meta` with only `url` and `turbopackHot`, so both read undefined there. ahra's
-// RunSuites.ts joined `import.meta.dirname` at module scope; Next's server bundle reached it through
-// the commit command line interface, and `NodePath.join(undefined, ...)` threw ERR_INVALID_ARG_TYPE
-// while loading the instrumentation hook, which took Kirk's dev server down at startup (ahra
-// 36b7fe07). A read inside a function runs only when called, by which point the caller is in Node
-// or never comes, so the repair is to resolve the path when it is needed.
+// `import.meta` with only `url` and `turbopackHot`, so both read undefined there. A file of ours that
+// joined `import.meta.dirname` at module scope was reached by Next's server bundle through a command
+// line interface, and `NodePath.join(undefined, ...)` threw ERR_INVALID_ARG_TYPE while loading the
+// instrumentation hook, which took the dev server down at startup. A read inside a function runs only
+// when called, by which point the caller is in Node or never comes, so the repair is to resolve the
+// path when it is needed.
 //
 // A bare `const directory = import.meta.dirname` is reported too. It does not throw at load; it
 // becomes undefined and throws later, wherever it is joined, which is a worse place to find out.
@@ -65,7 +65,7 @@ func messageLoadTimeImportMetaValue() rule.Message {
 // the test runner runs a test file directly and no bundle ever includes it, so both names are defined there and a
 // module-scope path is correct. The rest of test material (test_material.IsTestMaterial) is judged: a web browser
 // test's scenes file is bundled for the page that shows it, and a helper in a `tests` folder can be loaded by a tool,
-// as jiti loaded Nexus's TestReads.ts below.
+// as jiti loads one below.
 //
 // # import.meta read whole (#0ewm51j)
 //
@@ -74,11 +74,11 @@ func messageLoadTimeImportMetaValue() rule.Message {
 // member reads leaves the bare object as it is, and measured, the bare object is the wrong one. jiti, which loads an
 // ESLint configuration, rewrites `import.meta.url`, `.dirname` and `.filename` to the file's own, but evaluates the
 // module as native code from a `data:` URL, so the bare object's `url` is that `data:` URL and its `dirname` and
-// `filename` are undefined: Nexus's TestReads.ts handed `import.meta` to Path.besideModule at load, and ahra's ESLint
-// configuration threw. Turbopack's synthesized object has `url` and no `dirname` or `filename`. A member read made a
-// path, `fileURLToPath(import.meta.url)` or `new URL('x', import.meta.url).pathname`, is left: jiti and Turbopack both
-// give `import.meta.url` read as a member a `file:` URL. The same exemptions hold: a read inside a function's body, a
-// test file, a file only next.config loads. A `typeof import.meta` in a type reads nothing.
+// `filename` are undefined: a test helper that hands `import.meta` to Path.besideModule at load makes an ESLint
+// configuration that imports it throw. Turbopack's synthesized object has `url` and no `dirname` or `filename`. A
+// member read made a path, `fileURLToPath(import.meta.url)` or `new URL('x', import.meta.url).pathname`, is left: jiti
+// and Turbopack both give `import.meta.url` read as a member a `file:` URL. The same exemptions hold: a read inside a
+// function's body, a test file, a file only next.config loads. A `typeof import.meta` in a type reads nothing.
 //
 // No fix. Moving a path into a function means choosing the function and updating every reader of the
 // constant, which is a judgment one expression cannot make.

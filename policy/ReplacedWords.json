@@ -4,7 +4,7 @@
         {
             "word": "fetch",
             "message": "Code asks through Http.request and its typed members; an adapter sends. fetch is the platform's name, said only where we hand a library the function it demands.",
-            "reason": "Kirk's word in a code review (#rdj544w): we moved away from fetch terminology. Nexus's Http capability asks with Http.request and its typed members, and an adapter's member is `send` (#m0k). The platform's own fetch keeps its name wherever it is called, since only a declaration is judged, and wherever a library's or the runtime's type names a key or member `fetch`, which the site declares by type, as `implements ExportedHandler` or `satisfies Fetcher` does."
+            "reason": "Our own code doesn't say fetch (#rdj544w): it asks through Nexus's Http capability, with Http.request and its typed members, and an adapter's member is `send` (#m0k). The platform's own fetch keeps its name wherever it is called, since only a declaration is judged, and wherever a library's or the runtime's type names a key or member `fetch`, which the site declares by type, as `implements ExportedHandler` or `satisfies Fetcher` does."
         }
     ]
 }

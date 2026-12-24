@@ -45,7 +45,7 @@ const boxShardTable = "github.com/system-inc/cohere/internal/go_language 0\n" +
 	"TestASwiftRunReplaysThroughAGitStatusAndNotThroughAGitAddForce+" +
 	"TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgnores\n" +
 	// Steward's own row (#8p2wqhg): its one process was the Tests step's long pole on Shackler, 160 to 305 s, and its
-	// time is mostly the fork faults above, 170 s wall on 285 s of user and 563 s of system time on Kirk's Mac at
+	// time is mostly the fork faults above, 170 s wall on 285 s of user and 563 s of system time on a Mac at
 	// parallel 8. Dealt round-robin, 4 shards of 4 threads ran it there in 94 s. It pins no slow test: its two slowest
 	// sharing a pin ran 98 s, and a shard each left the other 644 tests two shards, 141 s. Its pin is for what the
 	// tests read, not how long they take: these alone judge the live tree, the changelog, the release workflow, the
@@ -101,7 +101,7 @@ const boxShardThreadsMarker = "steward-gate: threads "
 // another, a sharded package's shards hold the box alone, so they share boxCores, the box's cores
 // (macBoxCoresLine), each taking the cores over the shards, rounded down and at least 2 (#8p2wqhg). Beside the other
 // parts, under a core budget, or with no cores handed to the script, as on a gate box, each keeps 2. The shards'
-// outputs are printed after all have ended, each whole after its marker, so Kirk's Mac reads every event under the
+// outputs are printed after all have ended, each whole after its marker, so readBoxRun reads every event under the
 // shard that ran it.
 const sharedBoxShards = `listing=$(go test $countFlag ${raceFlag:-} -list '.*' "$sharded" 2>&1) || listing=""
 # go test runs tests, examples and fuzz targets' seeds; a benchmark runs only under -bench, so none is dealt.
@@ -224,7 +224,7 @@ else
     shardWall=0
     [ ! -s "$shards/$shard.wall" ] || read -r shardWall < "$shards/$shard.wall"
     echo "` + boxShardMarker + `$((shard + 1)) of $shardCount $sharded ${shardWall}s ${shardNames[shard]}"
-    # A shard that printed nothing the filter keeps ended no test, which Kirk's Mac names as a gap.
+    # A shard that printed nothing the filter keeps ended no test, which readBoxRun names as a gap.
     grep -vE '"Action":"(start|run|pause|cont)"' "$shards/$shard" || true
     shard=$((shard + 1))
   done

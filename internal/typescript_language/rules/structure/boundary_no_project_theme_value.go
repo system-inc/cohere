@@ -92,12 +92,11 @@ const interfaceNameSuffix = "Interface"
 //     failure this whole tool exists to remove.
 //
 // **The two mechanisms were measured against each other rather than assumed equivalent.** The
-// filesystem walk finds 28 files; the program holds 29 whose names end in `Theme.ts`. The extra one
-// is `source/theme/hooks/useTheme.ts`, which the original's `^[A-Z]\w*Theme\.ts$` pattern correctly
-// rejects for its lowercase first letter. It exports one hook and no theme interface, so it
-// contributes nothing either way and the two mechanisms see the same 28 contributing files. The
-// pattern is reproduced here anyway, so the difference stays at zero rather than at "currently
-// harmless".
+// program holds one more file whose name ends in `Theme.ts` than the filesystem walk finds, a
+// hook's `useTheme.ts`, which the original's `^[A-Z]\w*Theme\.ts$` pattern correctly rejects for
+// its lowercase first letter. It exports one hook and no theme interface, so it contributes nothing
+// either way and the two mechanisms see the same contributing files. The pattern is reproduced here
+// anyway, so the difference stays at zero rather than at "currently harmless".
 //
 // # Only inside the library
 //
@@ -315,7 +314,7 @@ func themeValuesFromProgram(program rule.Program) map[string]map[string][]string
 				if len(keys) == 0 {
 					continue
 				}
-				// Accumulate rather than replace, which matters because the tree has two
+				// Accumulate rather than replace, which matters because a library can hold two
 				// `CalendarTheme.ts` files and one declares a suffix the other does not. Creating
 				// the inner map only when absent means a second file contributing `Sizes` does not
 				// discard the first file's `Variants`.

@@ -4,10 +4,10 @@ import Testing
 @testable import CohereSwift
 
 /*
- The types phase reports only what the compile that stands behind the code produced. A record older than the
- file it names describes text that has changed since. Presence's case (2026-11-04, #zggj9xy): a batch-mode
- compile filed another file's errors under PoseSearchTests.dia, a file that never changed, so that record was
- never rewritten and kept reporting the other file's old errors after they were fixed.
+ The types phase reports only what the compile that stands behind the code produced. A record older than the file it
+ names describes text that has changed since. A batch-mode compile can file one file's errors under the record of
+ another that never changes (#zggj9xy), so that record is never rewritten and keeps reporting the first file's old
+ errors after they are fixed.
  */
 struct TypesPhaseRecordTests {
     /*

@@ -20,8 +20,8 @@
 // more so since our phis are placed by Braun's construction, in another order than go/ir's. The differences fixture
 // holds a loop where staticcheck's order reads the new value and loses a fact the port keeps, each side's answer
 // recorded in TestPortDiffersFromOriginalOnlyWhereItIsRight, and holds the port to the same fact in either order. Over
-// the four trees the fact differential runs on, the two export the same facts: root 8387, the standard library 14089,
-// loom 2133 and the reference tree 7537.
+// the four trees the fact differential runs on, the two export the same facts, 8387 of cohere's root and 14089 of the
+// standard library among them.
 package return_nil_ness
 
 import (

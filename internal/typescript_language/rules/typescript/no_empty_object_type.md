@@ -2,7 +2,6 @@
 
 |                        |                                                                                                                                                                                              |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Violations in ahra     | none (measured 2026-12-10)                                                                                                                                                                   |
 | Plugin                 | `@typescript-eslint`                                                                                                                                                                         |
 | Auto-fixable           | no, suggestions only                                                                                                                                                                         |
 | Needs type information | yes, only to resolve an interface's one supertype to the `AugmentationTargetInterface` marker, and each marker's own declaration by its symbol; without a checker no marker exempts anything |
@@ -16,12 +15,12 @@ Disallow accidentally using the "empty object" type
 Upstream reports every empty interface its options do not allow. Cohere leaves alone an empty interface
 that extends `AugmentationTargetInterface`, the marker Nexus declares: the interface a library declares
 so that projects add members to it by declaration merging. It must be an interface, since a type alias
-cannot be merged into, and the library has nothing to put in it. Structure's
-`ProductIdentifiersInterface` is the case, filled by each project's `declare module` block:
+cannot be merged into, and the library has nothing to put in it. The shape, filled by each
+project's `declare module` block:
 
 ```ts
-// Each project adds its product identifiers by module augmentation.
-export interface ProductIdentifiersInterface extends AugmentationTargetInterface {}
+// Each project adds its shelf marks by module augmentation.
+export interface ShelfMarksInterface extends AugmentationTargetInterface {}
 ```
 
 The supertype is resolved through the checker, through a renamed or namespace import and a re-export,
@@ -43,8 +42,8 @@ nothing, so its empty interface reports as any other does. Write `extends Augmen
 and keep the tag's reason as an ordinary comment beside the declaration. The tag in a `/* */` block, a
 `//` line comment, backticks or a string is no tag, since the JSDoc parser reads none of them as one.
 
-ahra's ESLint twin runs upstream's rule, which reads neither, so the two linters differ on a marked
-interface and on the refused tag; ahra's parity records why. The fixtures are
+ESLint runs upstream's rule, which reads neither, so the two linters differ on a marked interface and
+on the refused tag; a project that runs both says why in its parity list. The fixtures are
 `TestNoEmptyObjectTypeReadsTheAugmentationTargetMarker`,
 `TestNoEmptyObjectTypeLetsTheAugmentationTargetMarkerStayEmpty`,
 `TestNoEmptyObjectTypeCountsTheAugmentationTargetMarker` and
@@ -72,5 +71,4 @@ and an empty interface extending it reports. The fixture is
 
 `cohere:system-inc/structure` and `cohere:system-inc/base` set `allowInterfaces:
 'with-single-extends'`, upstream's own option, so an interface extending one type with no members of
-its own passes there: nexus's `JsonArrayInterface extends Array<JsonType>` and its readonly twin
-(#eg0ev5s).
+its own passes there, such as `JsonArrayInterface extends Array<JsonType>` (#eg0ev5s).

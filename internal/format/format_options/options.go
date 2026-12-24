@@ -10,7 +10,7 @@ package format_options
 // The last five are the options a config in our repositories names beyond the five the standard format sets. Four
 // of them are Prettier 3's defaults, so setting them changes nothing, and they are carried anyway so a resolved
 // config is passed whole rather than filtered by someone's belief about which keys matter.
-// BracketSameLine is the one that is not a default, and leaving it out is what made api-phi-health's JSX
+// BracketSameLine is the one that is not a default, and leaving it out makes a project's JSX that sets it
 // measure against the wrong formatter.
 type Options struct {
 	TabWidth    int

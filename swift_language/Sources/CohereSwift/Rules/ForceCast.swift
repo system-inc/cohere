@@ -5,8 +5,8 @@ import SwiftSyntax
  value that is not that type, which states what the author expects and what happens otherwise.
 
  cohere-swift's tree is not operator-folded, so every cast parses as `UnresolvedAsExprSyntax` inside a
- sequence, never as `AsExprSyntax`. A probe that looked only for `AsExprSyntax` counted zero force casts in
- ahraos-macos, which was the tree's shape talking, not the code. Only the unfolded form is visited: a
+ sequence, never as `AsExprSyntax`. A probe that looked only for `AsExprSyntax` would count zero force casts in
+ any project, which is the tree's shape talking, not the code. Only the unfolded form is visited: a
  mutation sweep showed a branch for the folded form could not change any answer on this tree, and a branch
  nothing can reach is a branch nobody tests. If cohere-swift ever folds its tree, this rule changes with it.
 

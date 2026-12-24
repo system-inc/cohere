@@ -10,10 +10,10 @@ import (
 
 // The human view of a run, top to bottom: the files cohere rewrote, then the findings, then the footer.
 //
-//	🪄💅 app/os/SessionRow.tsx       prefer-const ×2, prefer-nullish-coalescing
-//	  💅 modules/pensieve/Recall.ts
-//	🪄   modules/data/DataSync.ts     no-useless-default-assignment
-//	app/os/Session.ts:12:5 error nexus/consistency-no-abbreviated-identifier `ctx` is ...
+//	🪄💅 app/shop/OrderRow.tsx       prefer-const ×2, prefer-nullish-coalescing
+//	  💅 modules/catalog/Search.ts
+//	🪄   modules/cart/CartSync.ts     no-useless-default-assignment
+//	app/shop/Order.ts:12:5 error nexus/consistency-no-abbreviated-identifier `ctx` is ...
 //	✗ ☠️ 0.8s • 1 finding • 3 cohered (480 rules • 3 checked • 3,923 cached)
 
 // styleFor is the style for a stream: color only on a terminal, and never under NO_COLOR, whose

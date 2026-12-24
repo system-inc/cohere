@@ -105,10 +105,10 @@ func TestReactComponentRequirePropertiesTypeSuffixStaysSilent(test *testing.T) {
 			typeSuffixFile,
 			"export function Button({ label }: { label: string }) {\n    return <button>{label}</button>;\n}\n",
 		},
-		// A destructured parameter with a badly named type reference. This is the shape the tree
-		// actually has, in MenuItem.tsx, and the rule reported it until the identifier check was
-		// added: a genuine violation of the convention that the gate does not report, which would
-		// have become a second only-cohere divergence arrived at by accident rather than a ruling.
+		// A destructured parameter with a badly named type reference. This is a shape real code
+		// has, and the rule reported it until the identifier check was added: a genuine violation
+		// of the convention that the gate does not report, which would have become a second
+		// only-cohere divergence arrived at by accident rather than a ruling.
 		//
 		// Destructuring is `react-component-no-destructuring`'s business, and a destructured
 		// parameter's type is often composed (`TypeA & { ... }`) rather than the single name this
@@ -274,8 +274,8 @@ func TestReactComponentRequirePropertiesTypeSuffixIsOrderIndependent(test *testi
 
 // A rename onto a name the file already declares is refused, and the finding stays.
 //
-// Found on Kirk's real tree rather than in a corpus. `MenuItem.tsx` declares both spellings, which
-// is what a codebase mid-migration looks like by definition, and the fix rewrote
+// Found on real code rather than in a corpus. The file declares both spellings, which is what a
+// codebase mid-migration looks like by definition, and the fix rewrote
 //
 //	export type MenuItemInterface = MenuItemProperties & { ... }
 //
@@ -552,10 +552,11 @@ const wholeRenameSource = "interface ButtonInterface { label: string; tone: stri
 // The rename reaches every reference in the file, as one fix, and the program it writes type-checks.
 //
 // Renaming only the parameter and the declaration wrote a program that parses and does not compile, and
-// on one project that was 190 type errors from one `--fix` (#m0b6r0g). So the fixture runs the fix pass
-// itself to its fixpoint, as a run does, asserts the text byte for byte, and then asks the checker about
-// the program it wrote. The rename lands in one pass with nothing refused: three findings name the type
-// and only the first carries the rename, so there is no second copy for the fix pass to turn away.
+// on one project that was over a hundred type errors from one `--fix` (#m0b6r0g). So the fixture runs
+// the fix pass itself to its fixpoint, as a run does, asserts the text byte for byte, and then asks the
+// checker about the program it wrote. The rename lands in one pass with nothing refused: three findings
+// name the type and only the first carries the rename, so there is no second copy for the fix pass to
+// turn away.
 func TestReactComponentRequirePropertiesTypeSuffixRenamesEveryReference(test *testing.T) {
 	test.Parallel()
 

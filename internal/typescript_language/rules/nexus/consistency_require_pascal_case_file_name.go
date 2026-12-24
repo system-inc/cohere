@@ -62,7 +62,7 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 // and `AstArena.ts`.
 //
 // Every dotted part between the stem and the extension, a role segment, is PascalCase too, spelled as its kind
-// (#jgqqgmw, Kirk's ask): `Board.node.test.ts` asks for `Board.Node.Test.ts`, `Dialog.web-browser.test.tsx` for
+// (#jgqqgmw): `Board.node.test.ts` asks for `Board.Node.Test.ts`, `Dialog.web-browser.test.tsx` for
 // `Dialog.WebBrowser.Test.tsx`, and `ApiWorkerSchema.generated.ts` for `ApiWorkerSchema.Generated.ts`, so the name and
 // the code say one idea one way. The extension is the compiler's grammar and is not a segment, and neither is a
 // declaration file's `d`, which tsc reads only in lowercase (`Environment.d.ts`). A stem that is not PascalCase is
@@ -78,27 +78,22 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 //   - A Next.js special file, which Next reads by its name: a route or convention file, `page.tsx`, `route.ts`,
 //     `layout.tsx`, `not-found.tsx`, `error.tsx` or `global-error.tsx` (next_js.IsConventionFile), and a project
 //     entry, `middleware.ts`, `proxy.ts`, `instrumentation.ts` or `instrumentation-client.ts`, at the project root
-//     or in its `src` folder (next_js.ProjectEntryAt). The census found 740.
+//     or in its `src` folder (next_js.ProjectEntryAt).
 //   - A declaration file Next.js writes, `next-env.d.ts` (next_js.IsWrittenByNext), which the next build rewrites
-//     under that name. The census found 5.
+//     under that name.
 //   - A tool's configuration file, whose last dotted part before the extension is `config`: the tool finds
 //     `next.config.ts` by its name, and the name before the marker is the tool's own (`open-next`, `vitest.node`).
-//     The census found 16.
 //   - A locale's translation table in a translations folder, `en.ts`, `ckb.ts` or `zh-TW.ts`, named for the
 //     locale's BCP 47 tag, the name nexus/localization-no-untranslated-value finds a set's English by
-//     (isLocaleTable). The tag is validated as one, so `api.ts` or `fs.ts` there is still the project's own
-//     name. The census found 938.
+//     (isLocaleTable). The tag is validated as one, so `api.ts` or `fs.ts` there is still the project's own name.
 //
-// Three more are taste rather than a tool's requirement, each held for Kirk's confirmation when the rule turns on
-// (#c3rekvk), and each its own predicate so it comes out alone:
+// Three more are taste rather than a tool's requirement (#c3rekvk), and each its own predicate so it comes out alone:
 //
 //   - A React hook's file, a stem of `use` and a PascalCase rest, when the file exports a function of exactly that
-//     name (exportsFunctionNamed), so the file is named for the hook it holds. The census found 507.
+//     name (exportsFunctionNamed), so the file is named for the hook it holds.
 //   - A timestamped migration, a stem of migrationTimestamp and a PascalCase rest, which its runner orders by name.
-//     The census found 73.
 //   - A stem opening on a brand policy/Brands.json lists, spelled as listed, with a PascalCase rest or none
-//     (file_name_words.OpensOnListedBrand): `iMessageWherePlace.ts` keeps the brand as its owner spells it. The census
-//     found 12.
+//     (file_name_words.OpensOnListedBrand): `iMessageThread.ts` keeps the brand as its owner spells it.
 //
 // An `index` file is the project's own name and judged: the census found no tool requiring one.
 //
@@ -306,16 +301,15 @@ func isLocaleTable(directory string, stem string) bool {
 	return baseConfidence == language.Exact && regionConfidence != language.No
 }
 
-// isReactHookName reports whether a stem is a React hook's name: `use` and then a PascalCase rest, `useWindowSize`.
-// Held for Kirk's confirmation at the turn-on (#c3rekvk).
+// isReactHookName reports whether a stem is a React hook's name: `use` and then a PascalCase rest, `useWindowSize`
+// (#c3rekvk).
 func isReactHookName(stem string) bool {
 	rest, hasPrefix := strings.CutPrefix(stem, reactHookPrefix)
 	return hasPrefix && file_name_words.IsPascalCase(rest)
 }
 
 // isTimestampedMigration reports whether a stem is a timestamped migration's name, migrationTimestamp and then a
-// PascalCase rest, `2026-05-24-22-42-56-CreateKingdomSchemaTables`. Held for Kirk's confirmation at the turn-on
-// (#c3rekvk).
+// PascalCase rest, `2026-05-24-22-42-56-CreateOrderTables` (#c3rekvk).
 func isTimestampedMigration(stem string) bool {
 	timestamp := migrationTimestamp.FindString(stem)
 	return timestamp != "" && file_name_words.IsPascalCase(strings.TrimPrefix(stem, timestamp))

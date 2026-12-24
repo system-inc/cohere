@@ -3,7 +3,6 @@
 |                        |                                                                                                                                                                                                           |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes, at `error`, in a project whose tsconfig leaves `noImplicitReturns` off.** Where the flag is on, the rule stands down and says so in `--coverage`, because the type check reports the same findings |
-| Findings               | **api 17 before #rbvd7sv's wave, 0 after** (measured 2026-10-04), each on the same file, line and column as `tsgo --noImplicitReturns`                                                                    |
 | Measured precision     | exact against TypeScript: the fixtures compare the rule's spans with TS7030's, built with the flag on                                                                                                     |
 | Plugin                 | cohere-native, `nexus`                                                                                                                                                                                    |
 | Auto-fixable           | no                                                                                                                                                                                                        |
@@ -25,11 +24,11 @@ the rule leaves it to the type check, as TypeScript does.
 
 ## Why it exists
 
-Base's tsconfig leaves `noImplicitReturns` off until Kam adopts it (#tz23yx2), so nothing caught a new
-implicit return in api. The ported `consistent-return` cannot stand in: it answers reachability
-syntactically, so in api it reported 57 (core) and 55 (typed) against TypeScript's 17, and about 38 of
-the extra are exhaustive switches and calls returning `never`, which Kirk ruled on 2026-08-25 need no
-explicit return (#yj96emr).
+A shared base tsconfig of ours leaves `noImplicitReturns` off for now (#tz23yx2), so without this rule
+nothing catches a new implicit return in a project that extends it. The ported `consistent-return`
+cannot stand in: it answers reachability syntactically, so on one project it reported more
+than three times what TypeScript does, and nearly all of the extra are exhaustive switches and
+calls returning `never`, which TypeScript accepts with no explicit return (#yj96emr).
 
 ## Options
 

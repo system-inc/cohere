@@ -28,12 +28,10 @@
 // all rule time for a rule that reported nothing, because the scan was redone per file. Nothing
 // failed; it was only slow, and the comment still said "once per run".
 //
-// The design system build is the same shape. Measured on both corpus repositories: 0.68ms per build
-// on ~/Projects/ahra, over a 9-file `@import` graph resolving 744 theme entries and 37 `@utility`
-// blocks, and 0.64ms on www-connected-app for 748 entries. Per-file across 1,862 files that is 1.27
-// seconds, and across the 3,416-file tree the rule catalog is measured on, about 2.3 seconds,
-// against a lint phase that currently runs in 0.19s. The tool would get twelve times slower and
-// every test would stay green.
+// The design system build is the same shape. Measured on two repositories, a build takes 0.68ms and
+// 0.64ms, resolving the theme entries and `@utility` blocks of a whole `@import` graph. Done per
+// file, that is over a second on a large project, against a lint phase that runs in 0.19s. The tool
+// would get many times slower and every test would stay green.
 //
 // So `TestDesignSystemIsBuiltOncePerProgram` walks a real program with a rule that asks for the
 // design system on every file, and asserts the process-wide build counter moved by exactly one.

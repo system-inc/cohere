@@ -9,9 +9,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// ourTailwindSettings is the block our three Tailwind repositories write, verbatim.
-const ourTailwindSettings = `{
-	"entryPoint": "./app/_theme/styles/theme.css",
+// wholeTailwindSettings is a block that sets every selector kind a project usually sets.
+const wholeTailwindSettings = `{
+	"entryPoint": "./source/theme.css",
 	"attributes": ["class", "className"],
 	"callees": ["mergeClassNames", "createVariantClassNames"],
 	"variables": [".*[Cc]lassName$", ".*[Cc]lassNames$"]
@@ -29,7 +29,7 @@ func TestCheckSettingsAcceptsWhatTheRunReads(test *testing.T) {
 	test.Parallel()
 	accepted := map[string]rule.OptionsBase{
 		"no settings":             {ConfigurationDirectory: "/repo"},
-		"our repositories' block": settingsOf(map[string]string{"better-tailwindcss": ourTailwindSettings}),
+		"a project's whole block": settingsOf(map[string]string{"better-tailwindcss": wholeTailwindSettings}),
 		"upstream's other spelling": settingsOf(
 			map[string]string{"eslint-plugin-better-tailwindcss": `{"callees": ["cn"]}`},
 		),

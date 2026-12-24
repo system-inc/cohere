@@ -1,12 +1,11 @@
 # `@typescript-eslint/require-await`
 
-|                        |                                                        |
-| ---------------------- | ------------------------------------------------------ |
-| **Recommendation**     | **No**                                                 |
-| Violations in ahra     | **436** when audited; not re-measured since, see below |
-| Plugin                 | `@typescript-eslint`                                   |
-| Auto-fixable           | no                                                     |
-| Needs type information | yes                                                    |
+|                        |                      |
+| ---------------------- | -------------------- |
+| **Recommendation**     | **No**               |
+| Plugin                 | `@typescript-eslint` |
+| Auto-fixable           | no                   |
+| Needs type information | yes                  |
 
 ## What it checks
 
@@ -14,7 +13,7 @@ Disallow async functions which do not return promises and have no `await` expres
 
 ## Why this recommendation
 
-All 6 samples are `export async function generateMetadata(): Promise<Metadata>`, a Next.js framework signature contract present in 65 route files that must stay async whether or not it awaits.
+Every sample is `export async function generateMetadata(): Promise<Metadata>`, a Next.js framework signature that route files write whether or not they await.
 
 > Reviewed against real violation sites and our conventions in `CLAUDE.md`,
 > which moved this from **Yes** to **No**. The first pass classified rules by
@@ -23,4 +22,4 @@ All 6 samples are `export async function generateMetadata(): Promise<Metadata>`,
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

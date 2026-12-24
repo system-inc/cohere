@@ -18,8 +18,8 @@ func TestNoUseBeforeDefineExemptsAClassReadInAFunctionNothingCallsEarly(test *te
 		fires string
 		quiet string
 	}{
-		// BaseSchema's optional(): the base class constructs a subclass that extends it, so the
-		// subclass cannot move above the base. A call above the subclass can run optional() early.
+		// The optional() of a base class: it constructs a subclass that extends it, so the subclass
+		// cannot move above the base. A call above the subclass can run optional() early.
 		{"a base class method constructing a subclass that extends it", `
 export abstract class Schema {
     optional(): Optional<this> {
@@ -44,88 +44,83 @@ export class Optional<Inner extends Schema> extends Schema {
     }
 }
 `},
-		// MindRuntimeSupervisor's start(): a function constructs a class whose constructor default
-		// reaches back to it through an object literal's function. A call to start() above the class
-		// throws.
+		// A function constructs a class whose constructor default reaches back to it through an
+		// object literal's function. A call to start() above the class throws.
 		{"a function constructing a class that reaches back through an object literal", `
-const pollInterval = 5 * 60_000;
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
 start();
-const acts = {
-    restart: function(): Supervisor {
+const actions = {
+    restart: function(): Printer {
         return start();
     },
-    pollInterval,
 };
-export class Supervisor {
-    constructor(readonly supervisorActs: typeof acts = acts) {}
+export class Printer {
+    constructor(readonly printerActions: typeof actions = actions) {}
 }
 `, `
-const pollInterval = 5 * 60_000;
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
-const acts = {
-    restart: function(): Supervisor {
+const actions = {
+    restart: function(): Printer {
         return start();
     },
-    pollInterval,
 };
-export class Supervisor {
-    constructor(readonly supervisorActs: typeof acts = acts) {}
+export class Printer {
+    constructor(readonly printerActions: typeof actions = actions) {}
 }
 `},
 		// The class's own static initializer runs while it is in its temporal dead zone.
 		{"the class's own static initializer calling the function", `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
-export class Supervisor {
+export class Printer {
     static instance = start();
-    restart(): Supervisor {
+    restart(): Printer {
         return start();
     }
 }
 `, `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
-export class Supervisor {
-    static label = 'supervisor';
-    restart(): Supervisor {
+export class Printer {
+    static label = 'printer';
+    restart(): Printer {
         return start();
     }
 }
 `},
 		// A getter runs on a property read, with no call written.
 		{"a getter read above the class", `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
 const holder = {
-    get current(): Supervisor {
+    get current(): Printer {
         return start();
     },
 };
 export const early = holder.current;
-export class Supervisor {
-    restart(): Supervisor {
+export class Printer {
+    restart(): Printer {
         return start();
     }
 }
 `, `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
 const holder = {
-    get current(): Supervisor {
+    get current(): Printer {
         return start();
     },
 };
-export class Supervisor {
-    restart(): Supervisor {
+export class Printer {
+    restart(): Printer {
         return holder.current ?? start();
     }
 }
@@ -167,37 +162,37 @@ export class Optional extends Schema {}
 `},
 		// A parameter's default is evaluated when the function is called, as its body is.
 		{"a parameter default constructing the class", `
-export function start(made: Supervisor = new Supervisor()): Supervisor {
+export function start(made: Printer = new Printer()): Printer {
     return made;
 }
 start();
-export class Supervisor {
-    restart(): Supervisor {
+export class Printer {
+    restart(): Printer {
         return start();
     }
 }
 `, `
-export function start(made: Supervisor = new Supervisor()): Supervisor {
+export function start(made: Printer = new Printer()): Printer {
     return made;
 }
-export class Supervisor {
-    restart(): Supervisor {
+export class Printer {
+    restart(): Printer {
         return start();
     }
 }
 `},
 		// No cycle: moving the class up fixes it.
 		{"a class read in a function with no cycle", `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
-export class Supervisor {}
+export class Printer {}
 `, `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
-export class Supervisor {
-    restart(): Supervisor {
+export class Printer {
+    restart(): Printer {
         return start();
     }
 }
@@ -205,18 +200,18 @@ export class Supervisor {
 		// A class expression bound to a const is a variable, judged as one.
 		{"a class expression bound to a const", `
 export function start(): unknown {
-    return new Supervisor();
+    return new Printer();
 }
-export const Supervisor = class {
+export const Printer = class {
     restart(): unknown {
         return start();
     }
 };
 `, `
 export function start(): unknown {
-    return new Supervisor();
+    return new Printer();
 }
-export class Supervisor {
+export class Printer {
     restart(): unknown {
         return start();
     }
@@ -225,28 +220,28 @@ export class Supervisor {
 		// A block inside a function body evaluates its statements the way a file does.
 		{"the same cycle inside a function body", `
 export function build(): unknown {
-    function start(): Supervisor {
-        return new Supervisor();
+    function start(): Printer {
+        return new Printer();
     }
     start();
-    class Supervisor {
-        restart(): Supervisor {
+    class Printer {
+        restart(): Printer {
             return start();
         }
     }
-    return Supervisor;
+    return Printer;
 }
 `, `
 export function build(): unknown {
-    function start(): Supervisor {
-        return new Supervisor();
+    function start(): Printer {
+        return new Printer();
     }
-    class Supervisor {
-        restart(): Supervisor {
+    class Printer {
+        restart(): Printer {
             return start();
         }
     }
-    return Supervisor;
+    return Printer;
 }
 `},
 		// A case clause can be entered by falling through an earlier clause, which can call start().
@@ -257,15 +252,15 @@ export function build(kind: number): unknown {
             break;
         }
         default:
-            function start(): Supervisor {
-                return new Supervisor();
+            function start(): Printer {
+                return new Printer();
             }
-            class Supervisor {
-                restart(): Supervisor {
+            class Printer {
+                restart(): Printer {
                     return start();
                 }
             }
-            return Supervisor;
+            return Printer;
     }
     return undefined;
 }
@@ -276,15 +271,15 @@ export function build(kind: number): unknown {
             break;
         }
         default: {
-            function start(): Supervisor {
-                return new Supervisor();
+            function start(): Printer {
+                return new Printer();
             }
-            class Supervisor {
-                restart(): Supervisor {
+            class Printer {
+                restart(): Printer {
                     return start();
                 }
             }
-            return Supervisor;
+            return Printer;
         }
     }
     return undefined;
@@ -293,23 +288,23 @@ export function build(kind: number): unknown {
 		// A namespace body runs where it is written.
 		{"the same cycle inside a namespace", `
 export namespace Runtime {
-    export function start(): Supervisor {
-        return new Supervisor();
+    export function start(): Printer {
+        return new Printer();
     }
     start();
-    export class Supervisor {
-        restart(): Supervisor {
+    export class Printer {
+        restart(): Printer {
             return start();
         }
     }
 }
 `, `
 export namespace Runtime {
-    export function start(): Supervisor {
-        return new Supervisor();
+    export function start(): Printer {
+        return new Printer();
     }
-    export class Supervisor {
-        restart(): Supervisor {
+    export class Printer {
+        restart(): Printer {
             return start();
         }
     }
@@ -335,15 +330,15 @@ func TestNoUseBeforeDefineClassArmReadsWhatRunsAboveTheClass(test *testing.T) {
 	test.Parallel()
 
 	const cycle = `
-export function start(): Supervisor {
-    return new Supervisor();
+export function start(): Printer {
+    return new Printer();
 }
 declare function decorate(target: unknown): void;
 declare const record: { value: number };
 let assigned: unknown;
 ABOVE
-export class Supervisor {
-    restart(): Supervisor {
+export class Printer {
+    restart(): Printer {
         return start();
     }
 }
@@ -361,7 +356,7 @@ export type { Kind };`},
 		{"an ambient declaration", `
 declare const ambient: number;
 declare namespace Ambient { const value: number; }`},
-		{"a function declaration that calls", "function helper(): Supervisor { return start(); }"},
+		{"a function declaration that calls", "function helper(): Printer { return start(); }"},
 		{"a literal constant", "const limit = 5 * 60_000 + -1;\nconst flags = ~0;\nconst label = 'a' + 'b';"},
 		{"literals of every kind", "const values = [1, 2n, 'text', `plain`, /pattern/, true, false, null, , ];"},
 		{"a name, a type assertion and a void", `
@@ -376,11 +371,11 @@ const chosen = either ? start : null ?? start;
 const sequence = (0, start);`},
 		{"an assignment to a name", "assigned = start;"},
 		{"an object literal of functions", `
-const acts = {
-    run: function(): Supervisor { return start(); },
+const actions = {
+    run: function(): Printer { return start(); },
     start,
-    method(): Supervisor { return start(); },
-    get current(): Supervisor { return start(); },
+    method(): Printer { return start(); },
+    get current(): Printer { return start(); },
     ['key']: () => start(),
 };`},
 		{"a class that calls only from its methods", `
@@ -388,14 +383,14 @@ class Other {
     static limit = 1;
     static { const inner = 2; }
     value = start();
-    method(): Supervisor { return start(); }
+    method(): Printer { return start(); }
 }`},
 		{"a class expression extending a name", "class Base {}\nconst Derived = class extends Base {};"},
 		{"an enum of literals", "enum Color { Red = 1, Green = 'green', Blue }"},
 		{"a namespace of declarations", `
 namespace Inner {
     export const value = 1;
-    export function helper(): Supervisor { return start(); }
+    export function helper(): Printer { return start(); }
 }
 namespace Outer.Nested { export const value = 2; }`},
 		{"an expression statement and an empty one", "'use strict';;"},

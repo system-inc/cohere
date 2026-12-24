@@ -20,10 +20,10 @@ func TestConsistencyNoAbbreviatedIdentifierAsksWhichSynchronizationWordIsMeant(t
 	}{
 		{
 			"a Sync segment names all three meanings",
-			"export const healthDataSyncEnabled = true;\n",
-			[]string{"healthDataSyncEnabled"},
-			`Use "healthDataSynchronizeEnabled", "healthDataSynchronousEnabled" or ` +
-				`"healthDataSynchronizationEnabled", whichever it means.`,
+			"export const orderDataSyncEnabled = true;\n",
+			[]string{"orderDataSyncEnabled"},
+			`Use "orderDataSynchronizeEnabled", "orderDataSynchronousEnabled" or ` +
+				`"orderDataSynchronizationEnabled", whichever it means.`,
 		},
 		{
 			"a sync prefix names all three meanings",

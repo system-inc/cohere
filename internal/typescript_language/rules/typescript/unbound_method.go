@@ -388,7 +388,7 @@ func reportIfUnboundMethod(
 // declaration the checker resolves is the function that will run:
 //
 //   - an object literal's function value or method, `{ toggle: function () {} }` or `{ toggle() {} }`;
-//   - a static method reached through its own class's name, `UserDeviceView.fromEntity` (runsAsDeclared).
+//   - a static method reached through its own class's name, `OrderView.fromEntity` (runsAsDeclared).
 //
 // A class instance method stays reported even when its body reads no `this`, since a subclass may override
 // it with one that does, and so does a static method reached any other way, `this.constructor.fromEntity`.
@@ -463,7 +463,7 @@ func isDangerousUnboundMethod(
 
 // runsAsDeclared reports whether a method declaration is the function that runs when the reference is called:
 // an object literal's method, which no subclass overrides, or a static method reached through its own class's
-// name, `UserDeviceView.fromEntity`, which names exactly that class. Reached any other way, through
+// name, `OrderView.fromEntity`, which names exactly that class. Reached any other way, through
 // `this.constructor` or a value of the class's constructor type, a static method may be a subclass's
 // override, and an instance method always may be.
 func runsAsDeclared(typeChecker *checker.Checker, method *ast.Node, reference *ast.Node) bool {

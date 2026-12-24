@@ -153,7 +153,7 @@ var NoInferrableTypes = rule.Rule[NoInferrableTypesOptions]{
 // Unwrapping to `param.parameter` also moves where upstream reports: the finding starts at the
 // parameter's name, after `public readonly`, not at the modifiers. A first draft reported the whole
 // parameter node, which is what this tree's flat shape hands you, and a differential over real files
-// caught it -- 202 of 204 findings matched position exactly and the two that did not were both
+// caught it -- nearly every finding matched position exactly and the ones that did not were
 // parameter properties, differing only in column:
 //
 //	public readonly output: string = ''      upstream column 29, the naive port's column 13

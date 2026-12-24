@@ -9,14 +9,14 @@ import (
 
 // DependentClosureLimit is where a closure stops being a saving and starts being the whole tree.
 //
-// Measured over all 3,542 project files on the ahra tree: the mean one-hop set is 3.8 files and the
-// mean full closure is 58.4, because 83% of files reach their entire closure within 25. For those
-// the closure costs about what one hop costs, so there is nothing to trade.
+// Measured over a project of a few thousand files: the mean one-hop set is about 4 files and the
+// mean full closure about 60, because more than four in five files reach their entire closure
+// within 25. For those the closure costs about what one hop costs, so there is nothing to trade.
 //
-// The tail is where the bound earns its place. `ClassName.ts` has 567 direct importers and closes at
-// 1,477, which is 42% of the tree, and `useRouter.ts` grows 2, 70, 177, 209, 224, 459, 591, 655.
-// Walking those is the whole-tree cost with extra bookkeeping, so the honest answer above the bound
-// is to say the closure is too large and check everything.
+// The tail is where the bound earns its place. A helper every component calls has hundreds of
+// direct importers and closes at two fifths of the tree, and a hook with two importers can grow
+// past 600 in seven steps. Walking those is the whole-tree cost with extra bookkeeping, so the
+// honest answer above the bound is to say the closure is too large and check everything.
 //
 // 500 rather than a rounder number because the distribution has a gap there: 5% of files close
 // between 101 and 500 and a separate 5% close above it, so the bound falls between two populations

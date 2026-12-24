@@ -112,8 +112,7 @@ func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 }
 
 // A whole-tree fix run writes into a repository of its own below the root, as it writes the project's own files
-// (Kirk's ruling, #s1jv8bs), unless the root's ignorePatterns name it. Before the ruling it wrote none, and every
-// library needed a run of its own (#sqc145r).
+// (#s1jv8bs), unless the root's ignorePatterns name it, so no library needs a run of its own (#sqc145r).
 //
 // Each case carries the project's own violations beside the nested one, so the project's files being fixed is
 // the control that proves the fixer ran. Both shapes a nested repository takes are covered: a clone, whose `.git`

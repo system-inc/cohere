@@ -169,7 +169,7 @@ func TestConfigStaysSilent(test *testing.T) {
 		source string
 	}{
 		// A module the provider answers nothing for is never validated at all. This is the case
-		// every import in Kirk's tree takes.
+		// every import in one of our own repositories takes.
 		{"unconfiguredModule", "import {useAnything} from 'some-other-module';\n"},
 		// A property the configured module does not declare falls through to the hook-name
 		// fallback rather than being validated.
@@ -273,7 +273,7 @@ func TestConfigDeclinesTheUseSiteFixtures(test *testing.T) {
 // TestConfigIsSilentOnTheRealDefaultTable is the proof that this rule's zero is a real zero.
 //
 // It runs without the seeded provider, so the rule consults the hardcoded `defaultModuleTypeProvider`
-// exactly as it does on Kirk's tree. Every entry in that table pairs a `use`-prefixed name with a
+// exactly as it does on one of our own repositories. Every entry in that table pairs a `use`-prefixed name with a
 // hook type, so `expectHook != isHook` is false at all of them and the rule cannot report.
 //
 // This is the pair the brief asks for: the seeded probe above shows the rule fires on a malformed

@@ -51,7 +51,7 @@ struct FileLengthTests {
         #expect(FileLength.lineCount(of: "") == 0)
     }
 
-    /* The limit is 2,000, the number Kirk chose; a change to it should be a decision, not a drift. */
+    /* The limit is 2,000; a change to it should be a decision, not a drift. */
     @Test func theLimitIsTwoThousand() {
         #expect(FileLength.maximumLines == 2_000)
     }

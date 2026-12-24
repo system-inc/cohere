@@ -26,7 +26,7 @@ import (
 // no test can put one: #v0ncj77's seal unsets the machine's cache program in every test process, so test code the job
 // runs never reaches `GOCACHEPROG`, and Loom records only puts from a program no `.test` started.
 
-// wholeTreePassMost is the most bytes a pass's body may be, Loom's own bound on a body (verdicts.BodyMost).
+// wholeTreePassMost is the most bytes a pass's body may be, Loom's own bound on a body.
 const wholeTreePassMost = 32 << 20
 
 // wholeTreePassRecorder is a record's second line as recordContents writes it for a job: `recorded by` and the

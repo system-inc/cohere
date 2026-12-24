@@ -69,12 +69,11 @@ import (
 // a differential against oxlint meaningful.
 //
 // That decision is reversed. The parity doctrine (2026-10-01) is never worse than ESLint rule by
-// rule, and the absence was measured costing a true positive: `modules/art/ArtGenerator.ts:210`
-// hands `Promise.all` the result of `getDailyPartialContext()`, which is synchronous and returns a
-// `string`, so that element is not "running in parallel", it already ran. ESLint reported it and
-// cohere did not. The arm below is a port of the installed rule, and the reference corpus is now
-// typescript-eslint's whole 122-case corpus rather than tsgolint's 48; see
-// TestAwaitThenableUpstreamCorpus.
+// rule, and the absence was measured costing a true positive: `Promise.all` handed the result of
+// `readForecast()`, which is synchronous and returns a `string`, so that element is not "running in
+// parallel", it already ran. ESLint reported it and cohere did not. The arm below is a port of the
+// installed rule, and the reference corpus is now typescript-eslint's whole 122-case corpus rather
+// than tsgolint's 48; see TestAwaitThenableUpstreamCorpus.
 //
 // Two judgments with different quantifiers, both upstream's. An array literal's element reports
 // only when every union part of its constrained type is never awaitable, so `number | Promise<number>`

@@ -748,7 +748,7 @@ func TestConsistencyRequireSchemaNameJudgesEachPartOnlyWhereNexusExportsItsType(
 	}
 }
 
-// schemaNameComponentSchema is an email's properties, declared as a schema, as api's email components declare them.
+// schemaNameComponentSchema is an email's properties, declared as a schema.
 const schemaNameComponentSchema = "export const AccountDeletedEmailPropertiesSchema = " +
 	"Schema.object({ email: Schema.string() });\n"
 

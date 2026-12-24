@@ -19,10 +19,10 @@
  * variants are not what the colon fallback alone would answer (#1mcvp3r).
  *
  * A tree class the fallback answers alike says nothing about parsing or printing: a reading that never parsed it
- * gives the same golden. Of the 6,143 variant-bearing tree classes, 82 read otherwise, all with a colon inside
- * brackets (`supports-[display:grid]:`, `[mask-type:luminance]`), and those are kept. Measured by planting 22
- * mutants in strictVariantsOf and PrintVariant: every one the whole tree half killed, the edge cases killed on
- * both themes, so the rest of the trees caught nothing the edges did not.
+ * gives the same golden. A little over one in a hundred of the variant-bearing tree classes read otherwise, all with a
+ * colon inside brackets (`supports-[display:grid]:`, `[mask-type:luminance]`), and those are kept. Measured by planting
+ * 22 mutants in strictVariantsOf and PrintVariant: every one the whole tree half killed, the edge cases killed on both
+ * themes, so the rest of the trees caught nothing the edges did not.
  *
  * # The theme
  *

@@ -332,9 +332,9 @@ func TestPreferExponentiationOperatorTypeScriptShapes(test *testing.T) {
 // cutting the resolution failed 7, so the measurement is falsifiable in both directions.
 //
 // The gap is bounded and stated rather than hidden. Upstream's own corpus contains zero alias
-// cases, its only bare `pow(a, b)` being a clean one, and this tree has 29 `Math.pow` sites and no
-// alias sites at all. The divergence costs findings rather than adding them, which is the safe
-// direction for a rule that rewrites unattended.
+// cases, its only bare `pow(a, b)` being a clean one, and a large project has dozens of `Math.pow`
+// sites and no alias sites at all. The divergence costs findings rather than adding them, which is
+// the safe direction for a rule that rewrites unattended.
 //
 // These rows assert silence, so if resolution ever gains the ability to follow an alias, this test
 // fails and the divergence note above is what needs revisiting.

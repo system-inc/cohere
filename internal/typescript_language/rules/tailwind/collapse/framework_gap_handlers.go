@@ -389,8 +389,8 @@ var gapEmitters = map[string]GapEmitter{
 			// The two settings declarations carry `options['--font-feature-settings']`, which is
 			// undefined unless the theme entry defined it alongside the family. Upstream emits them
 			// regardless and an undefined value makes the declaration absent, which PropertySort
-			// skips and a conflict comparison must not see. Measured on ahra: neither `--font-mono`
-			// nor `--font-sans` carries either option, so both declarations are absent there.
+			// skips and a conflict comparison must not see. Where neither `--font-mono`
+			// nor `--font-sans` carries either option, both declarations are absent.
 			//
 			// Emitted rather than elided so the shape matches the source, with the presence of the
 			// value carrying the difference the way it does for the shadow family's alpha.

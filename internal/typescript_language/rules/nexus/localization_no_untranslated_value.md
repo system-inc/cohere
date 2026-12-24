@@ -1,10 +1,10 @@
 # `nexus/localization-no-untranslated-value`
 
-|                        |                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| Plugin                 | cohere-native, `nexus`, a port of ahra's `LocalizationNoUntranslatedValueRule` |
-| Auto-fixable           | no: the repair is a translation                                                |
-| Needs type information | no: the marker is found by its import's name and where the import resolves     |
+|                        |                                                                            |
+| ---------------------- | -------------------------------------------------------------------------- |
+| Plugin                 | cohere-native, `nexus`, a port of a rule of our own ESLint plugin          |
+| Auto-fixable           | no: the repair is a translation                                            |
+| Needs type information | no: the marker is found by its import's name and where the import resolves |
 
 ## What it checks
 
@@ -49,7 +49,7 @@ let a wrapped English value drop its key from the comparison.
 
 ## Divergence from the ESLint original
 
-ahra's `LocalizationNoUntranslatedValueRule` reads a value only when it is a string literal or an object, with
+The original reads a value only when it is a string literal or an object, with
 parentheses invisible to it as they are to every ESTree rule, and knows no marker. This port differs in two
 ways, both deliberate:
 

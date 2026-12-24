@@ -13,7 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/listed_directories"
 )
 
-// The fast tier is the edit loop (#nxgt2ca, ruled by @system_cohere on Kirk's two-tier call):
+// The fast tier is the edit loop (#nxgt2ca):
 //
 //	go run ./command/steward verify --fast
 //
@@ -228,7 +228,7 @@ func oneMinuteLoad(run machineRunner) string {
 
 // fastTierArguments is the go command the fast tier runs: go test with arguments, then the packages selected, each
 // package given the gate's own bound (sharedBoxTestTimeout) unless arguments name a timeout. go test's default of 10
-// minutes a package ended internal/go_language at 600 s on Kirk's Mac at a load of 160, in a fresh worktree whose test
+// minutes a package ended internal/go_language at 600 s on a Mac at a load of 160, in a fresh worktree whose test
 // cache held nothing, so `steward submit` refused a head no package of which it had changed (Dec 2), as the same
 // bound once failed a landing on Sun2 (#er5mbvc).
 func fastTierArguments(arguments []string, selected []string) []string {

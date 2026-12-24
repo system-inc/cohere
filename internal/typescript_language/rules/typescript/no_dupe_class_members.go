@@ -24,8 +24,8 @@ import (
 //
 // The bodiless-function filter exists so a TypeScript overload signature is not read as a duplicate
 // of its implementation. Our core already declines those, and not by inheritance: a previous porter
-// found four false positives on real source, added `isOverloadSignature`, and wrote the measurement
-// at the line. Measured again here across four shapes, an overload pair, a `declare class`, an
+// found false positives on real source, added `isOverloadSignature`, and wrote the measurement at
+// the line. Measured again here across four shapes, an overload pair, a `declare class`, an
 // `abstract class`, and an overload set followed by two real implementations: the wrapper and the
 // bare core agree on all four, because ESLint's own rule reads the value's type and declines a
 // bodiless one itself once the TypeScript parser hands it one.

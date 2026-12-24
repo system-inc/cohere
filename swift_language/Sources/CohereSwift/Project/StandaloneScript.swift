@@ -4,8 +4,8 @@ import SwiftSyntax
 
 /*
  A standalone Swift script: a file run as `swift <file>`, which no package target and no Xcode target compiles, so the
- run checks it on its own (#13nbb1s, @system_cohere's rulings of 2026-11-06). ahraos-presence's two `Glyph.swift`
- files, which `GenerateIcon.sh` runs to draw an icon's glyph, were the first: named as checked by nothing until then.
+ run checks it on its own (#13nbb1s, @system_cohere's rulings of 2026-11-06). One that a shell script runs to draw an
+ app's icon is such a file: without this, it is named as checked by nothing.
 
  - A file no target compiles is a script when it has a `#!` line or a statement at its top level, the code `swift`
    runs. A file of declarations only runs nothing, so it is a file that belongs in a target, and it stays the named
@@ -17,8 +17,8 @@ import SwiftSyntax
    Foundation, nothing at all) the macOS host. Imports naming both are never guessed between: the script is left
    unchecked, and the reason says which imports disagree.
  - Its kind is a command-line tool's, whatever it imports: `swift <file>` runs it as a process whose standard output
-   goes to the shell that ran it, as `GenerateIcon.sh` runs `Glyph.swift`, so it prints as a tool prints, AppKit or
-   not (@system_cohere's ruling of 2026-11-07). Reading an AppKit script as an app was a false `print` finding.
+   goes to the shell that ran it, as `PrintLabels.sh` runs `Label.swift`, so it prints as a tool prints, AppKit or not
+   (@system_cohere's ruling of 2026-11-07). Reading an AppKit script as an app was a false `print` finding.
  */
 enum StandaloneScript {
     /* The SDK a script is checked against. */

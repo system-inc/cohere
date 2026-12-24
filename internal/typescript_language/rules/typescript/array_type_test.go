@@ -206,10 +206,10 @@ func TestArrayTypeRendersTheMessageUpstreamRenders(test *testing.T) {
 // does fire and the rule would propose a rewrite that does not even parse.
 //
 // This shipped in the first draft and no fixture could see it. It was found by running the rule
-// against the real tree and diffing: cohere reported 713 findings where ESLint reported 711, and
-// both extra were `extends Array<...>` in one file. All five rows below are the installed 8.67.0
-// build's verdict, and the last is the control that separates "declined the heritage clause" from
-// "never reached the shape".
+// against the real tree and diffing: cohere reported findings ESLint did not, each of them
+// `extends Array<...>` in one file. All five rows below are the installed 8.67.0 build's verdict,
+// and the last is the control that separates "declined the heritage clause" from "never reached the
+// shape".
 func TestArrayTypeDeclinesAHeritageClause(test *testing.T) {
 	test.Parallel()
 

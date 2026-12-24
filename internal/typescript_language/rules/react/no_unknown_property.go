@@ -1140,7 +1140,7 @@ func noUnknownPropertyTagOf(node *ast.Node) noUnknownPropertyTagInformation {
 // `IntrinsicElements`, so their entries' declarations sit in its files. Any other package or file that
 // augments the interface supplies its own entries: react-three-fiber's `ThreeElements` makes `<mesh>` and
 // `<bufferAttribute>` intrinsic, and TypeScript checks every property on them against three.js's types.
-// Judging `position` or `args` there by React's DOM table was 24 false positives in www-connected-app
+// Judging `position` or `args` there by React's DOM table was dozens of false positives in one project
 // (#ccs1c9c). So the answer is read from the declaration's file, by its package, and no element is named.
 //
 // The `react` package itself counts beside `@types/react`. React's types live in DefinitelyTyped today,

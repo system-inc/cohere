@@ -116,8 +116,8 @@ func TestReactComponentNoDisplayNameStaysSilent(test *testing.T) {
 			"reading displayName",
 			"declare const Field: { displayName: string };\nexport const name = Field.displayName;\n",
 		},
-		// A domain field. These are api-phi-health's 17 former findings, all in plain services, and the
-		// reason the rule asks whether the target is a component at all (#qpms5xz).
+		// A domain field. These are shapes a server project's plain services write, and the reason the
+		// rule asks whether the target is a component at all (#qpms5xz).
 		{
 			"a domain object's displayName field",
 			"declare const event: { displayName: string };\ndeclare const organization: { displayName: string };\n" +

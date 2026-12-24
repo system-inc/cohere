@@ -60,15 +60,14 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //
 // # Where it came from
 //
-// Kirk's ruling on `#e3yxyx7`, 2026-10-01. Upstream's `no-param-reassign` with `props: true` adds 143
-// findings on ahra, and they are two different things. About 80 are writes into a caller's data object
-// (a counter added into a running total the caller passed, a flag set on a shared hub, an entry's
-// position, a navigation link's active flag, fields of a parsed package manifest), which are hidden
-// side effects. About 55 are writes to
-// host objects whose API is setting properties (a canvas context's `fillStyle`, a DOM event or element,
-// `messagePort.onmessage`), which are how those APIs work. Upstream can only tell them apart with an
-// allowance list of parameter names (`ignorePropertyModificationsFor`), which the doctrine forbids, so
-// this rule draws the line where the type does.
+// `#e3yxyx7`. Upstream's `no-param-reassign` with `props: true` adds over a hundred findings in one of our
+// own repositories, and they are two different things. More than half are writes into a caller's data object
+// (a counter added into a running total the caller passed, a flag set on a shared hub, an entry's position, a
+// navigation link's active flag, fields of a parsed package manifest), which are hidden side effects. Nearly
+// all the rest are writes to host objects whose API is setting properties (a canvas context's `fillStyle`, a
+// DOM event or element, `messagePort.onmessage`), which are how those APIs work. Upstream can only tell them
+// apart with an allowance list of parameter names (`ignorePropertyModificationsFor`), which the doctrine
+// forbids, so this rule draws the line where the type does.
 //
 // # The shape, exactly
 //
@@ -107,11 +106,12 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //   - A callback's parameter: a function expression or arrow passed straight to a call or `new`, or
 //     invoked on the spot.
 //     `reduce`'s accumulator is the reduce's own value, made at the call, and an element `forEach`
-//     hands over belongs to the code iterating it, right there on the page. Measured on ahra
-//     2026-10-03: 31 of 175 findings were callback parameters, every one a reduce accumulator, a
-//     `forEach`/`map` element, or a syntax-tree visitor's node. The cost is the case where the iterated
-//     data is itself the caller's: `Object.entries(byGroup).map(function([group, items]) { return
-//     items.sort(...); })` reorders the caller's arrays, and is not reported.
+//     hands over belongs to the code iterating it, right there on the page. Measured on a large project
+//     2026-10-03: nearly one finding in five was a callback parameter, every one a reduce accumulator, a
+//     `forEach`/`map` element, or a syntax-tree visitor's node. The cost is the case where the iterated data
+//     is itself the caller's:
+//     `Object.entries(byGroup).map(function([group, items]) { return items.sort(...); })` reorders the
+//     caller's arrays, and is not reported.
 //   - A setter. `param.value = x` through a project class's `set value()` calls code the class wrote to
 //     be called that way, which is an API rather than a write into data. So does an assignment or an
 //     update of a property whose decorator installs an accessor on it (below).
@@ -173,7 +173,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // Some methods are handed a record to fill in, and that is their contract rather than a side effect.
 // A scheduled job's abstract `run(entity, context)` in Base is the case: the scheduler persists
 // `entity` after `run` returns, so every override writes its outcome onto it. Stating that at each of
-// api's 26 overrides says one sentence 26 times. So the method that defines the contract says it once,
+// them says one sentence over and over. So the method that defines the contract says it once,
 // on the parameter:
 //
 //	// The scheduler persists the record after run returns.

@@ -662,8 +662,8 @@ func TestInitDeclarationsDecoderRefusesWhatUpstreamRefuses(test *testing.T) {
 //
 // This test exists because the natural port is the wrong one. Reading `defaultOptions: ['always']` and
 // defaulting to always passes all seventy-seven imported cases, since every one of them names its
-// mode, and it puts 512 findings on the real tree that the gate being replaced does not report. The
-// first version of this port did exactly that, and only the dry run disagreed.
+// mode, and it puts hundreds of findings on the real tree that the gate being replaced does not
+// report. The first version of this port did exactly that, and only the dry run disagreed.
 //
 // `EnableRule.ts` writes the bare severity spelling, so this is how the rule is configured here.
 func TestInitDeclarationsIsInertWhenNamedWithoutAMode(test *testing.T) {

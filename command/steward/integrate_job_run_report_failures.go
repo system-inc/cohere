@@ -12,15 +12,14 @@ import (
 	"strings"
 )
 
-// Schema 7 of the integrate job's report (#20xf3gz, Kirk's ask after #491's red, J-z0z413p, whose comment read "0
-// tests failed" when its checks' unit isolation had failed eleven fixtures) says why a red is red: failedStep, the
-// step that refused and the check when it was the checks step; failures, every package run that failed, the tests
-// step's parts and a check's own go test alike, each with its failing tests; and firstFailure's lines, the first
-// failure's own `<file>.go:<line>: <message>` lines. A check's failing tests and packages count in tests and packages
-// as a test step's do, so a red never reads 0 failed when a test failed anywhere. A red whose failing step names no
-// failing test names what the step found instead (stepFailure): a self-check cohere's findings, a vet its first place,
-// and any other step its own last lines (stepTail), led by its refusal when a step outside the tests and the checks
-// said one, so a red always says why (#550, Kirk's ask on #629, whose red said only how long it ran). Loom's reader
+// Schema 7 of the integrate job's report (#20xf3gz) says why a red is red, so its comment never reads "0 tests failed"
+// over a check that failed some: failedStep, the step that refused and the check when it was the checks step; failures,
+// every package run that failed, the tests step's parts and a check's own go test alike, each with its failing tests;
+// and firstFailure's lines, the first failure's own `<file>.go:<line>: <message>` lines. A check's failing tests and
+// packages count in tests and packages as a test step's do, so a red never reads 0 failed when a test failed anywhere.
+// A red whose failing step names no failing test names what the step found instead (stepFailure): a self-check cohere's
+// findings, a vet its first place, and any other step its own last lines (stepTail), led by its refusal when a step
+// outside the tests and the checks said one, so a red always says more than how long it ran (#550, #629). Loom's reader
 // takes schema 7 as a closed grammar, refusing the whole report for any other word, so each word here is one of its
 // own.
 
@@ -33,10 +32,10 @@ type reportFailedStep struct {
 	Check string `json:"check,omitempty"`
 }
 
-// reportFailedChecks are the checks schema 7's failedStep names (checkVerifyName), the words Loom's reader takes
-// (LandReportLine.ts's failedChecks): every check the job runs, the types for Linux and the Swift package's tests among
-// them, though verify has no part for either's seconds. The reader refuses the whole report for any other word, so a
-// check whose name isn't here yet is said as the checks step alone, `{step: "checks"}` (checkEnded).
+// reportFailedChecks are the checks schema 7's failedStep names (checkVerifyName), the words Loom's reader takes: every
+// check the job runs, the types for Linux and the Swift package's tests among them, though verify has no part for
+// either's seconds. The reader refuses the whole report for any other word, so a check whose name isn't here yet is
+// said as the checks step alone, `{step: "checks"}` (checkEnded).
 var reportFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck", "linuxTypes",
 	"swiftTests"}
 
@@ -586,7 +585,7 @@ func reportFailureNamesTest(test string) bool {
 }
 
 // mergeChangedLines are the lines the job's merge changes (readChangedLines), so a red's line says whether this pull
-// request changed it or not: Kirk's ask, ruled by Loom, whose reader holds no field for it, so it rides
+// request changed it or not. Loom's reader holds no field for it, so it rides
 // in the texts the reader takes. They are nil, and no line says either, for a fill, which judges main's own tip and
 // changes nothing of its own, for a job with no merge, and when the diff can't be read, which the account says.
 func (job *integrateJobRun) mergeChangedLines() changedLines {

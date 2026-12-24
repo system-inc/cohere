@@ -167,8 +167,8 @@ func TestConsistencyRequireIdentifierCasingFires(test *testing.T) {
 		},
 		{
 			"a brand before a rest that is not UpperCamelCase",
-			"export class iMessagecommandLineInterface {}\nexport class iMessage_Thing {}\n",
-			[]string{"iMessagecommandLineInterface", "iMessage_Thing"},
+			"export class iMessagethread {}\nexport class iMessage_Thing {}\n",
+			[]string{"iMessagethread", "iMessage_Thing"},
 		},
 		{"a brand spelled otherwise", "export class imessageThing {}\n", []string{"imessageThing"}},
 		// A leading underscore is flagged on every name we declare (us05), and a trailing one with it, as
@@ -216,7 +216,7 @@ func TestConsistencyRequireIdentifierCasingStaysSilent(test *testing.T) {
 		// UpperCamelCase rest, and a brand inside a name is ordinary UpperCamelCase.
 		{
 			"types opening on a listed brand",
-			"export class iMessageCommandLineInterface {}\nexport interface iMessage {}\nexport type SendIMessage = { text: string };\n",
+			"export class iMessageThread {}\nexport interface iMessage {}\nexport type SendIMessage = { text: string };\n",
 		},
 		// A module's own constant is consistency-require-constant-casing's, whose casing there signals reach.
 		{
@@ -354,8 +354,8 @@ func TestConsistencyRequireIdentifierCasingKeepsACapitalOnlyWithItsEvidence(test
 			// A Next page's default export, or a stub written before its markup, returns `null` and is a
 			// component all the same.
 			"a component returning null",
-			"export default function KingdomPageRoute() { return null; }\n",
-			"export default function KingdomPageRoute() { return 0; }\n",
+			"export default function ShelvesPageRoute() { return null; }\n",
+			"export default function ShelvesPageRoute() { return 0; }\n",
 		},
 		{
 			"a page that never returns",
@@ -444,9 +444,9 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 		// The advice keeps a listed brand as its owner spells it, rather than telling the reader to respell it.
 		{
 			"a type opening on a brand",
-			"export class iMessagecommandLineInterface {}\n",
+			"export class iMessagethread {}\n",
 			"requireUpperCamelCaseType",
-			`The class "iMessagecommandLineInterface" is a type, so spell it in UpperCamelCase: "iMessageCommandLineInterface".`,
+			`The class "iMessagethread" is a type, so spell it in UpperCamelCase: "iMessageThread".`,
 		},
 		{
 			"a type opening on a brand and an underscore",

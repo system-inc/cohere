@@ -511,8 +511,9 @@ func (walker *Walker) offerSpread(node *ast.Node) {
 /*
  * mapsToFresh is a `.map` whose callback returns only fresh literals, so the array it builds holds objects
  * nobody else does: `[...rows.map((row) => ({ section: 'doctrine' }))]` seen as a wider row type writes into a
- * row made a moment ago. Measured on the consumers, 10 of the first 30 spread findings were this shape. A
- * callback returning anything else may return what someone holds (`.map((row) => row)`, any `.filter`).
+ * row made a moment ago. Measured on the consumers, about a third of the first spread findings read were this
+ * shape. A callback returning anything else may return what someone holds (`.map((row) => row)`, any
+ * `.filter`).
  */
 func mapsToFresh(expression *ast.Node) bool {
 	returned := mapReturns(expression)

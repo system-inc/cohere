@@ -38,7 +38,7 @@ export interface DialogKitHandlersInterface {
 }
 `,
 		// Stand-ins for Next's config type, better-sqlite3's constructor options and Node's overloaded https.get, the
-		// shapes the loom census met (#986p9jm, J-xzwftvx).
+		// shapes whose keys a package decides (#986p9jm).
 		"node_modules/config-kit/index.d.ts": `export interface BuildConfigInterface {
     output?: string;
     typescript?: { ignoreBuildErrors?: boolean };
@@ -63,7 +63,7 @@ export declare function get(url: string, options: RequestOptionsInterface, callb
 	}
 }
 
-// booleanNameDependencyShapes is the loom census's three shapes, a nested config under `satisfies`, a constructor's
+// booleanNameDependencyShapes is those three shapes, a nested config under `satisfies`, a constructor's
 // options and an overloaded call's, written against the package named, which the fixture declares or doesn't.
 func booleanNameDependencyShapes(packageName string) string {
 	return `// @ts-ignore the package may be missing, which is the row's point
@@ -867,8 +867,8 @@ export const flags: Record<string, boolean> = { verbose, 'dryRun': false, Market
 		{
 			name: "GraphQL variables typed as a Record of unknown, a nested input still judged",
 			source: `export function mutate(document: string, variables: Readonly<Record<string, unknown>>): void { void document; void variables; }
-mutate('mutation', { orderIdentifier: 'o', bearerSession: false, input: { singleton: true } });`,
-			want: []string{"stateQuestion singleton"},
+mutate('mutation', { orderIdentifier: 'o', bearerSession: false, input: { overnightDelivery: true } });`,
+			want: []string{"stateQuestion overnightDelivery"},
 		},
 		{
 			name: "a test-case table typed by an index signature",
@@ -1010,7 +1010,7 @@ define({ seed: { count: 1, open: true }, read: (held) => ({ ready: held.open, to
 }
 
 // booleanNameShapeAssertion is Assert.has's signature as Nexus writes it, its shape a `NoInfer` over a union of the
-// value's type, a matcher and a shape per key, which the census met in api's and Base's tests (#wh61c47).
+// value's type, a matcher and a shape per key (#wh61c47).
 const booleanNameShapeAssertion = `interface MatcherInterface { readonly matcher: string }
 type ShapeType<Value> = Value | MatcherInterface |
     (Value extends object ? { readonly [Key in keyof Value]?: ShapeType<Value[Key]> } : never);
@@ -1075,8 +1075,7 @@ save({ enabled: true });`,
 		},
 		{
 			// The tuple's element is typed by the union of its own elements' types, so the key meets the literal's own
-			// property beside lib's String.prototype.at, and the literal owns nothing it declares (ahra's
-			// TasksSqliteClocks, #wh61c47).
+			// property beside lib's String.prototype.at, and the literal owns nothing it declares (#wh61c47).
 			name: "a callback's tuple whose literal meets a lib member of its name",
 			source: `export interface SeenInterface { by: string; at: boolean }
 export function seen(rows: { id: string; reader: string }[]): Map<string, SeenInterface> {
@@ -1115,7 +1114,7 @@ show({ open: true });`,
 // An object literal is never a primitive, so a primitive alternative of its contextual type, a branded one among them,
 // gives its keys nothing: `{ at }` returned as `RecordInterface | string` fills the interface's `at`, judged once at
 // the interface, and a key only the primitive's wrapper names, `String.prototype.at` or `Number.prototype.toFixed`, is
-// the literal's own (loom's J-ts2pfzz, #wh61c47). Number has no `length`, so a number's row names a member it has.
+// the literal's own (#wh61c47). Number has no `length`, so a number's row names a member it has.
 func TestConsistencyRequireBooleanNameReadsNoPrimitiveAlternative(test *testing.T) {
 	test.Parallel()
 	runBooleanNameCases(test, []booleanNameCase{

@@ -428,7 +428,7 @@ func TestCopyNestedBodyLeavesTheNestedFunctionUntouched(test *testing.T) {
 // overlappingIdsParentSource is a memo callback long enough that its own identifier ids run past the
 // first fresh id the parent mints for the copy, so some fresh parent id is also a nested id the remap
 // holds. That overlap is what a place mapped twice needs in order to land somewhere wrong; without
-// it a second mapping finds no entry and leaves the id alone. It is www's StackIngredients shape cut
+// it a second mapping finds no entry and leaves the id alone. It is a real component's shape cut
 // down, a `||` default feeding a second `||` (#p67vev4).
 const overlappingIdsParentSource = `
 	import React from 'react';

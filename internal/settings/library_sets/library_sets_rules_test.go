@@ -174,7 +174,7 @@ func TestALibraryOptionsRowItCannotApplyFailsByName(test *testing.T) {
 	}
 }
 
-// The Base set carries the Base chain's test override of no-use-before-define to test material (Kirk, Dec 18): a test
+// The Base set carries the Base chain's test override of no-use-before-define to test material: a test
 // and a fixture in a `tests` folder take `classes: false`, so a class a function names before it is declared is
 // quiet there, and the same fixture beside the product reads the rule's own options and reports. Read from the set
 // cohere carries.

@@ -435,32 +435,16 @@ func TestAMarkedSyntaxErrorIsUnparseableWhateverItSays(test *testing.T) {
 	}
 }
 
-// nonIdempotentUnifiChain is real input: modules/unifi/UnifiFleetCommandLineInterface.ts as it stood
-// before ahra 7872fceb, cut to the expression that does not settle. One pass of Prettier breaks the
-// `(…).filter(…).map(…)` chain across lines, and a second pass joins it again; the native printer
-// matches both passes. Formatted once, it fails the `--no-fix` check on the text the write produced.
-const nonIdempotentUnifiChain = `export function report(networkResults: PromiseSettledResult<Read>[], networkConsoles: Console[]): string {
-    return JSON.stringify(
-        {
-            networks: networkResults.map((result, index) =>
-                result.status === 'fulfilled'
-                    ? {
-                          console: networkConsoles[index]?.name,
-                          blockedPorts: result.value.snapshot.devices.flatMap((device) =>
-                              (device.port_table ?? []).filter(unifiIsPortBlocked).map((port) => ({ device: unifiDeviceName(device), port: port.port_idx, state: port.stp_state })),
-                          ),
-                      }
-                    : { console: networkConsoles[index]?.name, error: String(result.reason) },
-            ),
-        },
-        null,
-        4,
-    );
-}
-`
+// nonIdempotentChain is an input one pass of Prettier does not settle. The object is too long for a line of its
+// own, so the first pass breaks the `.filter(…).map(…)` chain across lines and the object with it, and the
+// second, which reads an object already broken, joins the chain again; the native printer matches both passes.
+// Formatted once, it fails the `--no-fix` check on the text the write produced.
+const nonIdempotentChain = "export const overdueLoans = shelf.loans.filter(isOverdue).map((loan) => " +
+	"({ title: loan.title, borrower: loan.borrower, dueDate: loan.dueDate, shelfName: shelf.name, " +
+	"floor: shelf.floor }));\n"
 
 // The transform formats to a fixpoint, so what it writes is what the next run would leave alone.
-func TestTheTransformFormatsARealNonIdempotentInputToItsFixpoint(test *testing.T) {
+func TestTheTransformFormatsANonIdempotentInputToItsFixpoint(test *testing.T) {
 	test.Parallel()
 	// The standard format's options, named rather than resolved, so what this formats with never depends on the
 	// directory the test runs in.
@@ -469,7 +453,7 @@ func TestTheTransformFormatsARealNonIdempotentInputToItsFixpoint(test *testing.T
 
 	// The premise: one pass really does not settle this input. Without it the case below would pass
 	// on a printer that happened to be idempotent here and prove nothing about the loop.
-	once, formatError := formatter.Format("Report.ts", nonIdempotentUnifiChain)
+	once, formatError := formatter.Format("Report.ts", nonIdempotentChain)
 	if formatError != nil {
 		test.Fatal(formatError)
 	}
@@ -478,10 +462,10 @@ func TestTheTransformFormatsARealNonIdempotentInputToItsFixpoint(test *testing.T
 		test.Fatal(formatError)
 	}
 	if once == twice {
-		test.Fatal("one pass settled the Unifi chain, so this fixture no longer reproduces a non-idempotent input")
+		test.Fatal("one pass settled the chain, so this fixture no longer reproduces a non-idempotent input")
 	}
 
-	formatted, formatTransformError := formatTransform(formatter)("Report.ts", nonIdempotentUnifiChain, nil)
+	formatted, formatTransformError := formatTransform(formatter)("Report.ts", nonIdempotentChain, nil)
 	if formatTransformError != nil {
 		test.Fatal(formatTransformError)
 	}

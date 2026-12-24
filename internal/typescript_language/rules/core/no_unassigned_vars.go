@@ -139,8 +139,8 @@ var NoUnassignedVariables = rule.Rule[rule.NoOptions]{
 
 				// A catch parameter is bound by the runtime when the exception is thrown, so no
 				// assignment to it exists anywhere in the source. That is exactly the shape this
-				// rule reports, which is why it read as 445 findings on our own tree and every one
-				// of them was wrong.
+				// rule reports, which is why it read as hundreds of findings on our own tree, every
+				// one of them wrong.
 				//
 				// Upstream never faces this because it requires two nodes: a `VariableDeclarator`
 				// whose parent is a `VariableDeclaration` (oxc `no_unassigned_vars.rs:59` and `:66`).

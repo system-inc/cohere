@@ -4,7 +4,7 @@ import Testing
 
 @testable import CohereSwift
 
-/* Fixtures for consistency-require-matching-file-name: a file named for its main type, and a purpose file with its helpers (Kirk's rulings of 2026-10-03). */
+/* Fixtures for consistency-require-matching-file-name: a file named for its main type, and a purpose file with its helpers (#r3hfpe8). */
 struct FileShapeRuleTests {
     static func file(_ name: String, _ source: String) -> ParsedFile {
         ParsedFile(
@@ -153,22 +153,22 @@ struct FileShapeRuleTests {
     }
 
     @Test func aPrivateExtensionStaysBesideItsType() {
-        let source = "struct App {}\nprivate extension View { var windowEnvironment: Int { 0 } }\n"
+        let source = "struct App {}\nprivate extension View { var cardPadding: Int { 0 } }\n"
         #expect(Self.messages(ConsistencyRequireMatchingFileName(), "App.swift", source).isEmpty)
     }
 
     @Test func aPrivateHelperExtensionStaysInAPurposeFile() {
         let source =
-            "extension Terminal.SeededVtState { func wireCheckpoint() {} }\nfileprivate extension VtColor { init(value: Int) {} }\n"
+            "extension Printer.QueuedJob { func cancel() {} }\nfileprivate extension PaperSize { init(value: Int) {} }\n"
         #expect(
-            Self.messages(ConsistencyRequireMatchingFileName(), "Terminal+AuthoritativeCheckpoint.swift", source)
+            Self.messages(ConsistencyRequireMatchingFileName(), "Printer+Cancelling.swift", source)
                 .isEmpty
         )
     }
 
     /* The control: with no visible face, a private extension is just a misnamed file. */
     @Test func aFileOfOnlyPrivateExtensionsIsStillNamedForWhatItExtends() {
-        let source = "private extension VtColor { init(value: Int) {} }\n"
+        let source = "private extension PaperSize { init(value: Int) {} }\n"
         #expect(
             Self.messages(ConsistencyRequireMatchingFileName(), "Helpers.swift", source) == ["extensionOutsideItsFile"]
         )
@@ -177,8 +177,8 @@ struct FileShapeRuleTests {
     /* The SwiftUI modifier idiom: the extension is the modifier's public face. */
     @Test func anExtensionExposingTheFilesTypeStaysBesideIt() {
         let source =
-            "struct DelayWidthUntilIdle: ViewModifier {}\nextension View {\n    func delayWidthUntilIdle() -> some View { modifier(DelayWidthUntilIdle()) }\n}\n"
-        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "DelayWidthUntilIdle.swift", source).isEmpty)
+            "struct RoundedCorners: ViewModifier {}\nextension View {\n    func roundedCorners() -> some View { modifier(RoundedCorners()) }\n}\n"
+        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "RoundedCorners.swift", source).isEmpty)
     }
 
     /* One member that does not name the type is enough to send the extension to its own file. */
@@ -218,17 +218,17 @@ struct FileShapeRuleTests {
     /* A purpose file's helpers stay beside the extension it is named for; a bigger internal type, or a file whose only face is the helper, still answers. */
     @Test func aPurposeFileMayHoldHelperTypes() {
         let privateHelper =
-            "extension Prune {\n    func run() {}\n}\nprivate struct BinarySlice {\n    var low: Int\n}\nextension BinarySlice { var isEmpty: Bool { low == 0 } }\n"
-        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "Prune+Search.swift", privateHelper).isEmpty)
+            "extension Catalog {\n    func run() {}\n}\nprivate struct PageRange {\n    var low: Int\n}\nextension PageRange { var isEmpty: Bool { low == 0 } }\n"
+        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "Catalog+Search.swift", privateHelper).isEmpty)
         let smallValues =
-            "extension StagePane {\n    func probe() {}\n}\nstruct ProbeResult {\n    var score: Double\n}\nenum ProbeStage { case warm, run }\n"
-        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "StagePane+Probe.swift", smallValues).isEmpty)
-        let internalClass = "extension StagePane {\n    func probe() {}\n}\nfinal class ProbeRunner {}\n"
-        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "StagePane+Probe.swift", internalClass).count == 1)
+            "extension BookShelf {\n    func count() {}\n}\nstruct CountResult {\n    var score: Double\n}\nenum CountStage { case part, all }\n"
+        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "BookShelf+Count.swift", smallValues).isEmpty)
+        let internalClass = "extension BookShelf {\n    func count() {}\n}\nfinal class CountRunner {}\n"
+        #expect(Self.messages(ConsistencyRequireMatchingFileName(), "BookShelf+Count.swift", internalClass).count == 1)
         let helperAsTheOnlyFace =
-            "private extension StagePane {\n    func probe() {}\n}\nprivate struct ProbeResult {}\n"
+            "private extension BookShelf {\n    func count() {}\n}\nprivate struct CountResult {}\n"
         #expect(
-            Self.messages(ConsistencyRequireMatchingFileName(), "StagePane+Probe.swift", helperAsTheOnlyFace).count == 1
+            Self.messages(ConsistencyRequireMatchingFileName(), "BookShelf+Count.swift", helperAsTheOnlyFace).count == 1
         )
     }
 

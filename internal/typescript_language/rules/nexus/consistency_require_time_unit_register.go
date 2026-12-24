@@ -8,7 +8,7 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // nothing in common.
 //
 // No decoder: the rule takes no options. Its words are policy/TimeWords.json's, decided once for every project, and an
-// option naming exempt names would be an allowance outside the External and storage cases Kirk's ruling keeps.
+// option naming exempt names would be an allowance outside the External and storage cases the rule keeps.
 func init() {
 	rule.Register(rule.Registration[rule.NoOptions]{Rule: ConsistencyRequireTimeUnit})
 }

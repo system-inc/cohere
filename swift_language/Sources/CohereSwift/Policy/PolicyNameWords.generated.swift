@@ -11,7 +11,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "docs",
                     "expansions": ["documentation"],
-                    "reason": "Kirk's word on #zyq63kk: a folder called docs is documentation. Judged in names on a path only (#zyq63kk, @system_cohere's ruling): as an identifier, the census found 19 of cohere's 39 `docs` names were plurals of the formatter's doc IR and 2 of ahra's were Google Docs. Every form needs a word boundary after it, so `Docstring` never reads as it. `doc` is no entry: Prettier's printer calls its intermediate representation a doc, as cohere's internal/format/doc does, and elsewhere it means a document, so the name is someone else's term rather than this list's.",
+                    "reason": "A folder called docs is documentation. Judged in names on a path only (#zyq63kk), since an identifier can mean something else by it: 19 of cohere's 39 `docs` names are plurals of the formatter's doc IR, and others mean Google Docs. Every form needs a word boundary after it, so `Docstring` never reads as it. `doc` is no entry: Prettier's printer calls its intermediate representation a doc, as cohere's internal/format/doc does, and elsewhere it means a document, so the name is someone else's term rather than this list's.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
@@ -19,7 +19,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "vars",
                     "advice": "Use \"Variables\" for variables, or a name saying it means JavaScript's var keyword.",
-                    "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask (#1ykwdb9), Loom's wire/vars/ the case he saw. In a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
+                    "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #1ykwdb9). In a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
                     "whole": { "style": "advice" },
                     "prefix": { "phase": "late", "style": "advice" },
                     "segment": { "style": "advice" }
@@ -27,7 +27,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "certs",
                     "expansions": ["certificates"],
-                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#k1ngcz8). It precedes `cert` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
+                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #k1ngcz8). It precedes `cert` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -36,7 +36,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "cert",
                     "expansions": ["certificate"],
-                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#k1ngcz8), api's workers/apple/cert/ the case the census found. Every form needs a word boundary after it, so certificates/ and concert/ pass.",
+                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #k1ngcz8). Every form needs a word boundary after it, so certificates/ and concert/ pass.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -45,7 +45,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "temps",
                     "expansions": ["temporaries", "temperatures"],
-                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#zv6sc9v). It precedes `temp` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
+                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #zv6sc9v). It precedes `temp` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -54,7 +54,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "temp",
                     "expansions": ["temporary", "temperature"],
-                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#zv6sc9v). A folder named temp/ names both meanings and asks which, as an identifier does. Every form needs a word boundary after it, so templates/ and temporary/ pass.",
+                    "reason": "Abbreviations.json's entry, every form as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #zv6sc9v). A folder named temp/ names both meanings and asks which, as an identifier does. Every form needs a word boundary after it, so templates/ and temporary/ pass.",
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "suffix": {},
@@ -63,7 +63,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "ints",
                     "advice": "Use \"Integers\" for integers, or a name saying it means interrupts.",
-                    "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). It precedes `int` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
+                    "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #hgf0d5c). It precedes `int` as it does there, and in a file name the shared vocabulary is asked first, so this entry speaks only for folders.",
                     "whole": { "style": "advice" },
                     "prefix": { "phase": "late", "style": "advice" },
                     "suffix": { "advice": "Use \"Integers\" for integers, or a name saying it means interrupts." },
@@ -72,7 +72,7 @@ enum PolicyNameWords {
                 {
                     "abbreviation": "int",
                     "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt.",
-                    "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk): Kirk's ask names folders (#hgf0d5c). Every form needs a word boundary after it, so internal/, interfaces/ and intervals/ pass.",
+                    "reason": "Abbreviations.json's entry, every form and the advice as written there, held here so a folder is judged on it, since a folder's name is read by this list alone (#zyq63kk, #hgf0d5c). Every form needs a word boundary after it, so internal/, interfaces/ and intervals/ pass.",
                     "whole": { "style": "advice" },
                     "prefix": { "phase": "late", "style": "advice" },
                     "suffix": { "advice": "Use \"Integer\" for an integer, or a name saying it means an interrupt." },
@@ -82,11 +82,11 @@ enum PolicyNameWords {
             "allowedSegments": [
                 {
                     "segment": "GoogleDocs",
-                    "reason": "Google's word processor, a proper noun (#zyq63kk). The `Docs` in it is the product's name, not documentation, and `GoogleDocumentation` names a different thing: GoogleDocsCommandLineInterface.ts, and a folder docs/ inside google/."
+                    "reason": "Google's word processor, a proper noun (#zyq63kk). The `Docs` in it is the product's name, not documentation, and `GoogleDocumentation` names a different thing: GoogleDocsImport.ts, and a folder docs/ inside google/."
                 },
                 {
                     "segment": "googleDocs",
-                    "reason": "`GoogleDocs` as a name's words read it, first word lowercased: GoogleDocsApi.ts is judged as `googleDocsApi`, and google/docs as `googleDocs`."
+                    "reason": "`GoogleDocs` as a name's words read it, first word lowercased: GoogleDocsImport.ts is judged as `googleDocsImport`, and google/docs as `googleDocs`."
                 },
                 {
                     "segment": "BigInt",

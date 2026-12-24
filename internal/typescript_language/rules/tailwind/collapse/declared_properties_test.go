@@ -34,7 +34,7 @@ func TestEmitterSlicesDoNotOverlap(test *testing.T) {
 //
 // Three tables were deleted on a measurement that can no longer be re-run, because one side of it is
 // gone: `ClassDeclaredProperties` reproduced 13 of 13 and `RootColorProperties` 15 of 15 against the
-// computed answer, and `StaticDeclaredProperties` 839 of 839 with 8 declines that were this
+// computed answer, and `StaticDeclaredProperties` 839 of 839 with a few declines that were this
 // repository's own `@utility` blocks leaking into a framework table.
 //
 // A measurement that cannot be re-run is a claim, so this pins the distinctions themselves rather
@@ -129,11 +129,11 @@ func TestComputedPropertiesMakeTheDistinctionsTheOverrideTablesHeld(test *testin
 // properties for that reason while the ordering tables deliberately keep them, and
 // `DeclaredPropertiesFor` has to keep making that split now that one emitter serves both.
 //
-// This exists because removing the strip was mutated and survived the whole suite. The corpus went
-// from 11,288 resolved to 11,292 and still reported zero findings, because no class list in it
-// happens to pair two classes whose only shared property is a `--tw-*` one. A rule can be wrong in a
-// way real code does not exercise, and a corpus measures the code somebody wrote rather than the
-// code somebody could write, so this pairs the classes directly.
+// This exists because removing the strip was mutated and survived the whole suite. The corpus
+// resolved a few classes more and still reported zero findings, because no class list in it happens
+// to pair two classes whose only shared property is a `--tw-*` one. A rule can be wrong in a way
+// real code does not exercise, and a corpus measures the code somebody wrote rather than the code
+// somebody could write, so this pairs the classes directly.
 func TestCustomPropertiesAreStrippedFromDeclaredProperties(test *testing.T) {
 	test.Parallel()
 	// Roots whose emitters write a `--tw-*` variable alongside a real property. Each must report only

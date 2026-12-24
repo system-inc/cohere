@@ -7,7 +7,7 @@
 // that skipped comments would reward moving explanation out of the file.
 //
 // The finding covers the lines past the limit, from the start of the first one over to the end of the file, which is
-// what a split has to move out. A file whose base name has the `*.generated.*` shape, such as SecretKey.generated.ts
+// what a split has to move out. A file whose base name has the `*.generated.*` shape, such as Order.generated.ts
 // or schema.generated.go, gets no finding whatever its length or header: the name is our mark of a file a
 // generator writes, and its size is the generator's to keep, not a reader's to split. cohere-go's separate drop of a
 // file go/ast.IsGenerated accepts still applies on top of this.
@@ -41,7 +41,7 @@ const maximumOption = "max"
 // generated_long.go, is not the mark.
 const generatedNamePattern = "*.generated.*"
 
-// defaultLimit is the standard limit, Kirk's ruling of 2026-10-03 (#r3hfpe8), shared with cohere-swift's file-length.
+// defaultLimit is the standard limit (#r3hfpe8), shared with cohere-swift's file-length.
 const defaultLimit = 2000
 
 // NewAnalyzer builds the rule's analyzer with a flag set of its own. The rule reads its max option from the

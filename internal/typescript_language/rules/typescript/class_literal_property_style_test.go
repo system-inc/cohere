@@ -862,19 +862,14 @@ func TestClassLiteralPropertyStyleSurvivesMalformedClassMembers(test *testing.T)
 // vendored checker's checkKindsOfPropertyMemberOverrides). cohere asks the checker for the base member
 // and stays silent exactly there.
 //
-// The first silent row is the real site: `nexus/source/validation/schema/StringSchema.ts:37` in ahra,
-// a `typeDefault` getter returning the empty string, overriding `BaseSchema`'s concrete getter.
-// ESLint reports it and its suggested field does not compile. The same class's `typeName`, which
-// implements an abstract getter, is a true positive (a field may implement an abstract accessor) and
-// stays in the reporting rows, as do overrides of abstract and interface-merged members, a member
-// with no base counterpart, and a static override, which the checker does not compare.
+// The first row holds both answers: `Tea`'s `note` getter returns the empty string and overrides
+// `Drink`'s concrete getter, so ESLint reports it, its suggested field does not compile, and cohere
+// is silent. The same class's `title`, which implements an abstract getter, is a true positive (a
+// field may implement an abstract accessor) and stays in the reporting rows, as do overrides of
+// abstract and interface-merged members, a member with no base counterpart, and a static override,
+// which the checker does not compare.
 func TestClassLiteralPropertyStyleDeclinesAConversionThatCannotCompile(test *testing.T) {
 	test.Parallel()
-
-	const schemaBase = "abstract class BaseSchema<TInput = unknown, TOutput = TInput> {\n" +
-		"    abstract get typeName(): string;\n" +
-		"    get typeDefault(): TOutput | undefined { return undefined; }\n" +
-		"}\n"
 
 	cases := []struct {
 		name          string
@@ -882,11 +877,11 @@ func TestClassLiteralPropertyStyleDeclinesAConversionThatCannotCompile(test *tes
 		sourceText    string
 		wantIds       []string
 	}{
-		{"StringSchema.ts:37, a getter over a concrete base getter, beside a true positive", "",
-			schemaBase + "class StringSchema extends BaseSchema<string> {\n" +
-				"    get typeName(): string { return 'string'; }\n" +
-				"    get typeDefault(): string { return ''; }\n" +
-				"}\n",
+		{"a getter over a concrete base getter, beside a true positive", "",
+			"abstract class Drink {\n    abstract get title(): string;\n" +
+				"    get note(): string | undefined { return undefined; }\n}\n" +
+				"class Tea extends Drink {\n    get title(): string { return 'tea'; }\n" +
+				"    get note(): string { return ''; }\n}\n",
 			[]string{"preferFieldStyle"}},
 		{"a getter over a concrete getter-and-setter pair", "",
 			"class A { get x(): number { return Math.PI; } set x(value: number) {} }\nclass B extends A { get x(): number { return 1; } }\n",

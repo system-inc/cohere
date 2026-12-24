@@ -19,7 +19,7 @@ func TestSetSparesFrameworkFiles(test *testing.T) {
 		{"app router layout", "/repo/app/layout.tsx", ReasonNextAppRoute},
 		{"app router error", "/repo/app/error.tsx", ReasonNextAppRoute},
 		{"app router not-found", "/repo/app/not-found.tsx", ReasonNextAppRoute},
-		{"nested project app router", "/repo/projects/www-ahra-ai/app/page.tsx", ReasonNextAppRoute},
+		{"nested project app router", "/repo/projects/shop/app/page.tsx", ReasonNextAppRoute},
 		{"pages directory route", "/repo/pages/about.tsx", ReasonNextPagesRoute},
 		{"next config", "/repo/next.config.ts", ReasonBuildConfiguration},
 		{"open next config", "/repo/open-next.config.ts", ReasonBuildConfiguration},
@@ -28,7 +28,7 @@ func TestSetSparesFrameworkFiles(test *testing.T) {
 		{"proxy", "/repo/proxy.ts", ReasonBuildConfiguration},
 		{"proxy in src", "/repo/src/proxy.ts", ReasonBuildConfiguration},
 		{"instrumentation-client", "/repo/instrumentation-client.ts", ReasonBuildConfiguration},
-		{"nested project proxy", "/repo/projects/www-ahra-ai/proxy.ts", ReasonBuildConfiguration},
+		{"nested project proxy", "/repo/projects/shop/proxy.ts", ReasonBuildConfiguration},
 		{"project", "/repo/Project.tsx", ReasonBuildConfiguration},
 		{"tailwind", "/repo/Tailwind.ts", ReasonBuildConfiguration},
 		{"lint configuration loaded by eslint", "/repo/LintConfiguration.ts", ReasonBuildConfiguration},
@@ -65,8 +65,8 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 
 	for _, path := range []string{
 		"/repo/libraries/structure/source/utilities/Strings.ts",
-		"/repo/app/(os-layout)/_components/profile/OsProfilePage.tsx",
-		"/repo/modules/tasks/TasksCommandLineInterface.ts",
+		"/repo/app/(shop-layout)/_components/profile/ShopProfilePage.tsx",
+		"/repo/modules/orders/OrdersCommandLineInterface.ts",
 		// A private component parked under pages/ is not a route, so it stays reportable.
 		"/repo/pages/_components/Widget.tsx",
 		// Named like a route but not in a route directory.

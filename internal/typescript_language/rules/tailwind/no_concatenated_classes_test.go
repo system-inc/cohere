@@ -99,8 +99,8 @@ func TestNoConcatenatedClassesReportsGluedFragments(test *testing.T) {
 			wantIds:  []string{"concatenatedClass", "concatenatedClass"},
 		},
 		{
-			// The real-tree shape from TableTheme.ts: two complete literals joined, the second with
-			// nothing before its first class.
+			// A shape from real code: two complete literals joined, the second with nothing before
+			// its first class.
 			name:     "two complete literals joined",
 			fileName: "Styles.ts",
 			source:   `const className = 'border-b border--2 ' + 'data-[state=selected]:x';`,
@@ -131,9 +131,10 @@ func TestNoConcatenatedClassesReportsGluedFragments(test *testing.T) {
 
 // The clean half, and for this rule it carries more weight than usual.
 //
-// The ahra tree holds 141 interpolated class literals and zero of them are findings, so a rule that
-// reported every interpolated literal would produce 141 false positives on a tree that is actually
-// correct. Every case here is a shape that appears in real code and must stay silent.
+// A large project holds over a hundred interpolated class literals and none of them is a finding,
+// so a rule that reported every interpolated literal would produce as many false positives on a
+// tree that is actually correct. Every case here is a shape that appears in real code and must stay
+// silent.
 func TestNoConcatenatedClassesStaysSilent(test *testing.T) {
 	test.Parallel()
 	testCases := []struct {
@@ -300,7 +301,7 @@ func TestNoConcatenatedClassesProposesNoFix(test *testing.T) {
 //
 // The tempting shape is "this literal is interpolated, therefore report it", which is what the rule's
 // name suggests and what a reader who skipped the boundary logic would write. It measures correct on
-// every violation fixture above and produces 141 false positives on the real tree.
+// every violation fixture above and produces over a hundred false positives on the real tree.
 //
 // So the narrowed reading runs against the silent fixtures and is required to disagree. A rule whose
 // discrimination has never been exercised has been shown to detect, never to discriminate.

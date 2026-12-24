@@ -461,7 +461,7 @@
     "reasons": {
         "nexus/consistency-require-boolean-name": "Off in Nexus's and Structure's sets until the boolean waves (#pwsp8vy) take each library's state booleans to questions, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; nexus-project reads 0 and has it on, and consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each copy of Nexus holds 34 in its source and 96 in its tests, and Structure 1 in its source and 4 in its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts."
+        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each still holds some, in its source and its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts."
     },
     "overrides": [
         {
@@ -469,7 +469,7 @@
             "rules": {
                 "nexus/consistency-no-abbreviated-identifier": "off"
             },
-            "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: the GraphQL schema itself names fields like min, max and idx, a wire change waiting on Kirk because the Phi mobile app may read them. When it lands, this override is deleted."
+            "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: the GraphQL schema itself names fields like min, max and idx, a wire change still to be decided, since an installed mobile app may read them. When it lands, this override is deleted."
         },
         {
             "files": ["**/next-env.d.ts"],

@@ -1324,17 +1324,18 @@ const excludedNamedLimit = 5
 // there is one and above the phase line when there is not: a file nobody checked is a coverage fact
 // whether or not lint got to run.
 //
-// Grouped by reason, and counted past a handful. The first run on ahraos-macos printed 107 lines of
-// `vendored under Vendor/` between the lint line and the verdict, which buries the two lines a reader
-// must act on under a hundred that say one thing. A few files are named, because one file left out
-// for a surprising reason is the case worth seeing; a hundred for the same reason are one fact.
+// Grouped by reason, and counted past a handful. A package with a vendored library can print over a
+// hundred lines of `vendored under Vendor/` between the lint line and the verdict, which buries the two
+// lines a reader must act on under a hundred that all say one thing. A few files are named, because one
+// file left out for a surprising reason is the case worth seeing; a hundred for the same reason are one
+// fact.
 //
 // A file under a directory this run yields is left out, whatever its reason: the run of the Swift project
-// there accounts for it, so on ahraos-presence the root's notes stop naming CapturePhone's and RigSimulator's
-// files as checked by nothing. What remains, for a reason other than the ones the run's language says nobody
-// expects checked, is the run's gap: listed for the footer and `--json`, and named here file by file however
-// many share a reason, since the limit is for one fact said a hundred times and each file of a gap is one to
-// act on. A language that names no such reasons keeps no gap (see contractLanguage.ExpectedExclusionReasons).
+// there accounts for it, so the root's notes don't name an app's or a tool's files as checked by nothing. What
+// remains, for a reason other than the ones the run's language says nobody expects checked, is the run's gap:
+// listed for the footer and `--json`, and named here file by file however many share a reason, since the limit is
+// for one fact said a hundred times and each file of a gap is one to act on. A language that names no such reasons
+// keeps no gap (see contractLanguage.ExpectedExclusionReasons).
 //
 // A file another build checked was checked, so its line leads with the reason that says by which build, in place
 // of "not checked": `checked by the freebsd/arm64 build: …/memory_other.go`, in a Go run of every build (#72n9mq0).

@@ -2,9 +2,8 @@
 
 |                        |                                                                                                                                                         |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, registered `off` until the sites are fixed.** Turning it on at `error` today puts 80 findings on ahra                                            |
-| Findings               | **ahra 80** (measured 2026-10-03)                                                                                                                       |
-| Measured precision     | 80 of 80: every finding is a `toISOString()` string cut to its date part, which is the violation by definition                                          |
+| **Recommendation**     | **Yes**, at `error`                                                                                                                                     |
+| Measured precision     | true by definition: every finding is a `toISOString()` string cut to its date part                                                                      |
 | Plugin                 | cohere-native, `nexus`                                                                                                                                  |
 | Auto-fixable           | no                                                                                                                                                      |
 | Needs type information | yes, to resolve `toISOString` to the default library's `Date` method and a `const` to its one declaration; without a checker the rule registers nothing |
@@ -38,54 +37,37 @@ meant.
 
 ## Why a ban on the shape
 
-A bare cut is the UTC day whether or not the author meant one, and in Utah the UTC day turns over at 5
-pm in winter and 6 pm in summer. The code cannot tell an intended UTC day from a mistaken one, so a rule
-that tries to decide intent is either silent on the bugs or wrong on the correct sites. The ban sidesteps
-that: the cut is the violation everywhere, and the fix says the zone on the line. At a site that already
-meant UTC the fix gives the same day and says `'UTC'`.
+A bare cut is the UTC day whether or not the author meant one, and in New York the UTC day turns
+over at 7 pm in winter and 8 pm in summer. The code cannot tell an intended UTC day from a mistaken
+one, so a rule that tries to decide intent is either silent on the bugs or wrong on the correct
+sites. The ban sidesteps that: the cut is the violation everywhere, and the fix says the zone on the
+line. At a site that already meant UTC the fix gives the same day and says `'UTC'`.
 
 ## The bugs behind it
 
 The rule was first built as a correctness rule, reporting only where the code itself proves local
-intent. That version found five, and they remain the motivation:
+intent. What that version found remains the motivation:
 
-- **Four windows stepped back in local days.** Each calls `setDate(getDate() - days)` and then slices
-  the UTC day, so in the evening a 30-day feed, a spending window, a rolling window and a `--window N`
-  report each start a day late.
-- **A shared `today()` helper.** It supplies the default date for six commands that write a dated
-  record, so an evening write is stamped with tomorrow's date. The local intent is in its doc comment,
-  not its code, which is why only a shape ban can reach it.
+- **A window stepped back in local days.** It calls `setDate(getDate() - days)` and then slices the
+  UTC day, so in the evening a 30-day feed or a spending window starts a day late.
+- **A shared `today()` helper.** It supplies the default date for commands that write a dated
+  record, so an evening write is stamped with tomorrow's date. The local intent is in its doc
+  comment, not its code, which is why only a shape ban can reach it.
 
-The site-by-site pass for this rewrite (`sites.tsv` in the build scratch directory) found five more where
-the code pairs the UTC day with something local: two status lines print the UTC date beside
-`toTimeString()`'s local time, so an evening stamp shows tomorrow's date with tonight's time; a
-date-and-time formatter does the same with a local time, and its own doc example says "UTC date, local
-time"; and one range picker cuts date-fns `startOfToday`/`endOfToday` ranges, harmless there because both
-sides of the match are cut the same way.
+Reading every site for this rewrite found more, where the code pairs the UTC day with something
+local. A status line prints the UTC date beside `toTimeString()`'s local time, so an evening stamp
+shows tomorrow's date with tonight's time, and a date-and-time formatter does the same. A range
+picker cuts date-fns `startOfToday`/`endOfToday` ranges, harmless there because both sides of the
+match are cut the same way.
 
-## Reconciling with the research count
+## What the sites mean
 
-Research counted **77** (`J_iso_utc_day`), 21 on `new Date()`. cohere counts **80**: 54 `slice(0, 10)`,
-10 `substring(0, 10)`, 11 `split('T')[0]`, 4 destructured `split('T')`, and 1 `const`-held ISO string
-(a migration file's stamp). Every finding matches a text search line for line, the
-now-based count is 21 on both sides, and no ahra commit since the sweep added or removed a cut. The
-research probe's recorded forms cover 75, and the destructured and `const`-held forms make 80. Its
-exact definition is not recorded, so why it landed on 77 rather than 75 or 80 cannot be shown.
+Of the sites read on a large project, about one in eight meant the local day. About a quarter meant UTC,
+provably (`T00:00:00Z` or UTC-noon anchors with `setUTCDate`, `getUTCFullYear` on the same Date, a UTC time
+from the same string) or by their documentation. The rest, over half, never state the zone: an as-of date,
+an API timestamp, a listing date.
 
-## The 80, classified
-
-`sites.tsv` lists each as `file:line`, a class and a note:
-
-- **Local, 10**: the 4 windows and `today()` above, plus the 5 local pairings.
-- **UTC, 22**: provably UTC (`T00:00:00Z` or UTC-noon anchors with `setUTCDate`, `getUTCFullYear` on the
-  same Date, a UTC time from the same string) or documented UTC at the site. Fix: the day in `'UTC'`.
-  Three of these, small view helpers, are documented UTC but fed `new Date()` and date-picker ranges, so
-  their end bound is worth a look in the fix pass.
-- **Unstated, 48**: the zone is never stated; 20 of them are `new Date()` as an as-of or today, the rest
-  API timestamps and listing dates.
-
-The no-zone branch of ahra's own calendar-day helper is one of the 22, reported like any site with no
-exemption: the fix gives that branch the zone through the same `Intl.DateTimeFormat` the zoned branch uses.
+A site that means UTC is reported like any other, with no exemption: the fix writes the zone it meant.
 
 ## Verification
 

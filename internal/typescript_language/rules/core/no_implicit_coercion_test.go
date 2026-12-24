@@ -737,11 +737,11 @@ func TestNoImplicitCoercionMultiplyByOneOperandShapes(test *testing.T) {
 // text, so a `!!(` whose operand closes several lines later renders a multi-line message, and any
 // instrument that reads cohere's output line by line loses the finding.
 //
-// This was reported as a missing finding at DialogRoot.tsx:175:25 and it was not one. The rule
-// reports it, the live run prints it, and two extraction scripts on opposite sides of the
-// comparison each dropped it: one because a wrapped continuation carried the rule tag and inflated
-// the count, one because the first line did not. The two errors happened to cancel, which is why an
-// earlier measurement read as exact agreement at the wrong number.
+// This was once reported as a missing finding and it was not one. The rule reports it, the live run
+// prints it, and two extraction scripts on opposite sides of the comparison each dropped it: one
+// because a wrapped continuation carried the rule tag and inflated the count, one because the first
+// line did not. The two errors happened to cancel, which is why an earlier measurement read as
+// exact agreement at the wrong number.
 //
 // The fixtures below are the rule's half of that. Nothing here can catch an extraction bug, which
 // is the point worth remembering: the defect was never in the rule.
@@ -756,9 +756,9 @@ func TestNoImplicitCoercionMultilineOperand(test *testing.T) {
 		{"an operand closing on a later line", "var x = !!(\n\ta &&\n\tb\n);", "Boolean(a &&\n\tb)"},
 		{"a newline after the opening parenthesis only", "var x = !!(\n\ta && b);", "Boolean(a && b)"},
 		{"a newline before the closing parenthesis only", "var x = !!(a && b\n);", "Boolean(a && b)"},
-		// The tree's shape at DialogRoot.tsx:175, with operands that are not already booleans. Its
-		// real operand, `b === undefined && c === undefined && !d`, is a boolean, so the rule is now
-		// silent there (#vsy2eym) and that shape lives in the nothing-is-coerced table instead.
+		// The same shape, with operands that are not already booleans. Its real operand,
+		// `b === undefined && c === undefined && !d`, is a boolean, so the rule is now silent there
+		// (#vsy2eym) and that shape lives in the nothing-is-coerced table instead.
 		{"the shape reported from the tree", "var x = a ?? !!(\n\tb &&\n\tc &&\n\td\n);", "Boolean(b &&\n\tc &&\n\td)"},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -950,7 +950,7 @@ func TestNoImplicitCoercionIsSilentWhenNothingIsCoerced(test *testing.T) {
 		{name: "double not on a boolean", sourceText: "const b = !!flag;"},
 		{name: "double not on a boolean literal union", sourceText: "const b = !!yes;"},
 		{
-			name:       "DialogRoot.tsx:175, double not on a boolean expression",
+			name:       "double not on a boolean expression",
 			sourceText: "const b = loose ?? !!(\n\ttext === undefined &&\n\tflag === undefined &&\n\t!flag\n);",
 		},
 

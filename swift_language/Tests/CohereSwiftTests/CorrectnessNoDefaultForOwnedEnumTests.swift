@@ -171,8 +171,8 @@ struct CorrectnessNoDefaultForOwnedEnumTests {
         ("s:7Control6StatusO07runningB0yACSi_tcACmF", "Status"),
         ("s:7Control5OuterV5InnerO5alphayA2EmF", "Outer.Inner"),
         (
-            "s:7Control9StagePaneC14HandProbePhase33_B31C49341E9607FD1243C82440F7E8AALLO6movingyA2FmF",
-            "StagePane.HandProbePhase",
+            "s:7Control7PrinterC5Phase33_90E45317CE9910D12F3CDBCC18FC78ABLLO7waitingyA2FmF",
+            "Printer.Phase",
         ),
     ])
     func theEnumIsNamedFromItsElementsSymbol(element: String, enumName: String) {
@@ -233,7 +233,7 @@ struct CorrectnessNoDefaultForOwnedEnumTests {
     }
 
     /*
-     DesignerRail's "not mine" shape: several cases to values, every other case to one constant. Each arm a
+     A projection that answers for some cases: several cases to values, every other case to one constant. Each arm a
      literal, a raw value, a bare case or static member, or a constructor of constants, written alone or
      returned, so the `default` is the value a case added later would get anyway.
      */
@@ -247,10 +247,10 @@ struct CorrectnessNoDefaultForOwnedEnumTests {
                     default: nil
                     }
                 }
-                var slot: Slot? {
+                var shelf: Shelf? {
                     switch self {
-                    case .running: .socks
-                    case .done: Garments.Slot.shoes
+                    case .running: .upper
+                    case .done: Library.Shelf.lower
                     default: nil
                     }
                 }
@@ -262,8 +262,8 @@ struct CorrectnessNoDefaultForOwnedEnumTests {
                 }
                 var piece: Piece? {
                     switch self {
-                    case .running: .part(.mouth)
-                    case .done: .feelings
+                    case .running: .part(.lid)
+                    case .done: .whole
                     default: nil
                     }
                 }
@@ -308,7 +308,7 @@ struct CorrectnessNoDefaultForOwnedEnumTests {
         #expect(Self.findings(constructed, symbols: symbols) == ["39:9 \(Self.message("Status"))"])
     }
 
-    /* HumanoidBone's VRM 0.x name: a few cases spelled otherwise, every other case its own raw value, read bare or through the subject. */
+    /* An older format's names: a few cases spelled otherwise, every other case its own raw value, read bare or through the subject. */
     @Test func aRawValuePassthroughKeepsItsDefault() {
         let source = """
             extension Status {

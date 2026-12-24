@@ -49,11 +49,11 @@ func messageStutteringName(name string) rule.Message {
 // text alone. `outcome.outcome === 'Unreadable'` reads as a value whose own name had nothing to say,
 // so it borrowed the field's word and said it twice.
 //
-// This started as a ban on generic names at the declaration and measured 1,355 hits across the repo,
-// of which roughly forty were real. The rest were HTTP responses named response and process results
-// named result, living four lines and correct as written. The stutter is the part of the idea that
-// survived contact with the codebase, and that ratio is the reason this rule is narrow rather than
-// thorough.
+// This started as a ban on generic names at the declaration and measured over a thousand hits
+// across a large project, of which about three in a hundred were real. The rest were HTTP responses
+// named response and process results named result, living four lines and correct as written. The
+// stutter is the part of the idea that survived contact with the codebase, and that ratio is the
+// reason this rule is narrow rather than thorough.
 //
 // No fix. The right noun is the judgment this rule exists to demand, and a rule cannot pick it.
 var ConsistencyNoStutteringName = rule.Rule[ConsistencyNoStutteringNameOptions]{

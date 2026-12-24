@@ -8,8 +8,8 @@ import (
 
 // A literal handed to a value the checker couldn't resolve, a package the tree doesn't hold, has keys that missing
 // declaration chose: nested under an unresolved contract it gets no contextual type, and as an argument of an
-// unresolved call or `new` only any, and neither says the key is ours (abbreviatedUnderUnresolvedContract, #986p9jm,
-// the loom census J-xzwftvx). A literal handed to our own parameter typed any, nested or not, is still ours.
+// unresolved call or `new` only any, and neither says the key is ours (abbreviatedUnderUnresolvedContract, #986p9jm).
+// A literal handed to our own parameter typed any, nested or not, is still ours.
 func TestConsistencyNoAbbreviatedIdentifierLeavesKeysAnUnresolvedValueTakes(test *testing.T) {
 	test.Parallel()
 	cases := []struct {

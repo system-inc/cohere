@@ -38,12 +38,11 @@ func correctnessNoUnclearedRaceTimeoutMessage() rule.Message {
 //
 // # Where it came from
 //
-// `modules/phi/social/PhiSocialGenerator.ts` in ahra, the per-image render bound: `Promise.race`
-// between `generateImage(...)` and a `new Promise<never>` whose executor calls `setTimeout(...)` for
-// ten minutes and keeps nothing. Every image that renders in time leaves a ten-minute timer behind,
-// so an unattended batch CLI lingers up to ten minutes after its last image. Found by the
-// cross-language pass of the new-rules sweep (`#tevhg3f`, after go vet's `lostcancel`, which reports
-// a `context.WithTimeout` whose cancel function is dropped), built as part of `#j03vwm6`.
+// A batch command that bounds each item's work: `Promise.race` between the work and a `new Promise<never>` whose
+// executor calls `setTimeout(...)` for ten minutes and keeps nothing. Every item that finishes in time leaves a
+// ten-minute timer behind, so the command lingers up to ten minutes after its last item. Found by the
+// cross-language pass of the new-rules sweep (`#tevhg3f`, after go vet's `lostcancel`, which reports a
+// `context.WithTimeout` whose cancel function is dropped), built as part of `#j03vwm6`.
 //
 // # The shape, exactly
 //

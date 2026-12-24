@@ -28,9 +28,9 @@
  *   Volume assertions. 37,643 classes and six figures of probes are the expected magnitudes; a run
  *   reporting far fewer measured the wrong thing and its clean result means nothing.
  *
- *   A null count, reported separately and never scored as agreement. In the ahra corpus 10 of 1,208
- *   distinct classes return no reading at all, and counting those as passes would be blindest on
- *   exactly the classes most likely to break.
+ *   A null count, reported separately and never scored as agreement. In one repository's corpus about one distinct
+ *   class in a hundred returns no reading at all, and counting those as passes would be blindest on exactly the classes
+ *   most likely to break.
  *
  * Usage:
  *
@@ -71,9 +71,9 @@ const jsonOutputPath = flagValue('--json');
  *
  * `--corpus-root` is separate because the derived one is four `dirname` calls up from the entry
  * point, which is right for a repository and arbitrary anywhere else. Pointed at a scratch file it
- * climbed into an unrelated tree and scanned 28,219 class occurrences that had nothing to do with
- * the design system under test, clearing the `>= 100` floor on somebody else's files. A scan that
- * cannot find a corpus should report zero, not borrow one.
+ * climbed into an unrelated tree and scanned tens of thousands of class occurrences that had nothing to
+ * do with the design system under test, clearing the `>= 100` floor on somebody else's files. A scan
+ * that cannot find a corpus should report zero, not borrow one.
  *
  * `--no-corpus` is for a design system that has no corpus at all, such as a public theme in testdata,
  * and for a caller that reads only the registry's half of the report. The scan is skipped and its floor
@@ -157,8 +157,8 @@ for(const entry of designSystem.getClassList?.() ?? []) {
  * They were not merely absent, they were absent *invisibly*: a class naming one of them parses to
  * the root correctly and then finds no descriptor row, so `Lookup` declines, which reads in every
  * summary as the model's own declared boundary rather than as a table gap. Only `max-w-screen`
- * surfaced, on www-connected-app, and only because that registry advertises `max-w-screen-sm` while
- * ahra's does not. The other thirteen were latent, waiting on a repository writing a class that
+ * surfaced, and only because one registry advertises `max-w-screen-sm` while
+ * another does not. The other thirteen were latent, waiting on a repository writing a class that
  * happened to reach one.
  *
  * `max-w-screen` is also the case that shows why both sources are needed rather than one replacing
@@ -1087,11 +1087,11 @@ for(const root of roots) {
  * Pass 2c — the corpus, for the null count.
  *
  * The registry is the population and it holds only classes the engine can compile, so its null count
- * is zero and always will be. The documented figure — 10 of 1,208 distinct classes returning null —
- * came from the *corpus*, the classes this codebase actually writes, which is a different population
- * containing things the registry never will: `group` and `peer` generate no CSS of their own,
- * `prose-lg` and `gmail_quote` are not Tailwind classes at all, `text-dark-4/70` names a theme key
- * that does not exist.
+ * is zero and always will be. The documented figure, about one distinct class in a hundred
+ * returning null, came from the *corpus*, the classes this codebase actually writes, which is a
+ * different population containing things the registry never will: `group` and `peer` generate no
+ * CSS of their own, `prose-lg` and `gmail_quote` are not Tailwind classes at all, `text-dark-4/70`
+ * names a theme key that does not exist.
  *
  * Reporting only the registry's zero would be true and misleading. The corpus is measured separately
  * so the number that matters is the number that appears: a class returning no reading is not an
@@ -1167,9 +1167,9 @@ const corpusResult = {
          *
          * `md:flex` and `flex` have the same reading — variants change the selector and the variant
          * bitmask, not the declarations — but the static table is keyed on the utility name, so
-         * `md:flex` missed it and read as unpredictable. Forty-two of the corpus's 1,233 measurable
-         * classes are variant-prefixed, and every one of them was a lookup failure rather than a
-         * model failure.
+         * `md:flex` missed it and read as unpredictable. About one in thirty of the corpus's
+         * measurable classes are variant-prefixed, and every one of them was a lookup failure
+         * rather than a model failure.
          */
         const utilityName = className.slice(className.lastIndexOf(':') + 1);
         const predicted =
@@ -1460,7 +1460,7 @@ for(const entry of [...registryResult.disagreed, ...sweepResult.disagreed]) {
  * What this design system contributes over a bare Tailwind install.
  *
  * Reported next to the volumes rather than instead of them, so a reader sees "37,641 registry, of
- * which 35 utility roots and 325 theme keys are this repository's" instead of a number that cannot
+ * which N utility roots and M theme keys are this repository's" instead of a number that cannot
  * distinguish a repository from the framework it imports.
  */
 const ownContributions = await surveyOwnContributions(designSystem, resolveRoot);
@@ -1627,8 +1627,9 @@ else if(rootsWithoutDescriptor.length > 0) {
  *
  * Counted, not named. The floors are 1 because the honest claim is "this system contributes
  * something of its own", and any number above that is a fact about one repository rather than about
- * repositories: ahra contributes 35 roots and 325 theme keys, the independent fixture contributes 2
- * and 4, and both are legitimate design systems. A floor tuned to ahra would refuse the fixture.
+ * repositories: a large one contributes dozens of roots and hundreds of theme keys, the independent
+ * fixture contributes 2 and 4, and both are legitimate design systems. A floor tuned to the large
+ * one would refuse the fixture.
  */
 if(report.ownContributions.ownUtilityRootCount < 1 && report.ownContributions.ownThemeKeyCount < 1) {
     assertionFailures.push(

@@ -32,9 +32,9 @@ func TestTheCombinedFooterSumsProjectsAndNamesEachGap(test *testing.T) {
 	}}
 	gap := combinedFooter([]projectRun{
 		{label: ".", summary: typeScript},
-		{label: "CapturePhone", summary: notReached},
+		{label: "ShopPhone", summary: notReached},
 	}, overallFacts{}, total, textStyle{})
-	if !strings.HasPrefix(gap, "✗ ☠️ ") || !strings.HasSuffix(gap, " • ⚠ 👑 lint did not run (CapturePhone)") {
+	if !strings.HasPrefix(gap, "✗ ☠️ ") || !strings.HasSuffix(gap, " • ⚠ 👑 lint did not run (ShopPhone)") {
 		test.Errorf("a project whose lint did not run is not named on the line: %q", gap)
 	}
 

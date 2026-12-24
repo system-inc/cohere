@@ -66,7 +66,7 @@ func TestATestFileIsADotTestScriptName(test *testing.T) {
 	}
 }
 
-// A scenes file is a `.Scene` or `.Scenes` name before a script extension, either spelling (Kirk, Dec 18), and
+// A scenes file is a `.Scene` or `.Scenes` name before a script extension, either spelling, and
 // nothing that only resembles one: a lowercase marker, one in the name's middle, a word of its own, a declaration file
 // and a non-script extension are not.
 func TestAScenesFileIsADotScenesScriptName(test *testing.T) {

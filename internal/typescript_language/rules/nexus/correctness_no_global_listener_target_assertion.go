@@ -43,12 +43,11 @@ func correctnessNoGlobalListenerTargetAssertionMessage() rule.Message {
 //
 // # Where it came from
 //
-// Structure's `source/components/code/Code.tsx`, caught uncommitted by the own-history pass of the
-// new-rules sweep (`#tevhg3f`, item 2), built in task `#j03vwm6`. The editor registered a `keydown`
-// listener on `document` and read `event.target as HTMLTextAreaElement` to insert four spaces on Tab.
-// Tab on any other control was swallowed, and with no caret to read on that control,
-// `code.substring(undefined)` duplicated the editor's whole contents. The fix moved the handler onto
-// the textarea as a React `onKeyDown` reading `event.currentTarget`.
+// A code editor, found by the own-history pass of the new-rules sweep (`#tevhg3f`, item 2), built in task
+// `#j03vwm6`. The editor registered a `keydown` listener on `document` and read
+// `event.target as HTMLTextAreaElement` to insert four spaces on Tab. Tab on any other control was swallowed,
+// and with no caret to read on that control, `text.substring(undefined)` duplicated the editor's whole
+// contents. The fix moved the handler onto the textarea as a React `onKeyDown` reading `event.currentTarget`.
 //
 // # What it matches, by declaration
 //
@@ -70,8 +69,7 @@ func correctnessNoGlobalListenerTargetAssertionMessage() rule.Message {
 //
 //   - **`as HTMLElement` and the other general types.** They name nothing a particular control
 //     has, and the reads that follow them in practice are general too: `.closest()`, `.dataset`,
-//     `.tagName`. The sweep counted three in ahra (`TasksCenter.tsx`, `TaskDetailFocusOverlay.tsx`,
-//     `SourcesAccordion.tsx`), all benign. The lie that hurts is the one that promises
+//     `.tagName`. The ones the sweep found were all benign. The lie that hurts is the one that promises
 //     `selectionStart` or `value`.
 //   - **An assertion the checker already agrees with.** When the type of `event.target` at that
 //     point, narrowed by an `instanceof` guard before it, is assignable to `T`, the assertion

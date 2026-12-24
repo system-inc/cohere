@@ -20,20 +20,20 @@ func TestReactComponentRequireMatchingFileNameFires(test *testing.T) {
 	}{
 		{
 			"a function component named for something other than its file",
-			"FinanceFloorView.tsx",
-			"export function FinanceFloorViewRow() {\n    return <div />;\n}\n",
+			"OrderTable.tsx",
+			"export function OrderTableRow() {\n    return <div />;\n}\n",
 		},
 		// Case is part of the name. Both directions, because a comparison folding case only on one
 		// side, or only on the first letter, passes one of these.
 		{
 			"a file differing from its component only in the first letter's case",
-			"financeFloorView.tsx",
-			"export function FinanceFloorView() {\n    return <div />;\n}\n",
+			"orderTable.tsx",
+			"export function OrderTable() {\n    return <div />;\n}\n",
 		},
 		{
 			"a file differing from its component only in an inner letter's case",
-			"FinanceFloorview.tsx",
-			"export function FinanceFloorView() {\n    return <div />;\n}\n",
+			"Ordertable.tsx",
+			"export function OrderTable() {\n    return <div />;\n}\n",
 		},
 		{
 			"an arrow component in a const",
@@ -52,13 +52,13 @@ func TestReactComponentRequireMatchingFileNameFires(test *testing.T) {
 			"Table.tsx",
 			"function TableRowInner(properties: { label: string }) {\n    return <div>{properties.label}</div>;\n}\n\nexport const TableRow = React.memo(TableRowInner, function (previous, next) {\n    return previous.label === next.label;\n});\n",
 		},
-		// TableVirtualizedRow's shape: the memo call asserted back to the implementation's type.
+		// The memo call asserted back to the implementation's type.
 		{
 			"a memo wrapper under a type assertion",
 			"Table.tsx",
 			"export function TableRowInner<Row>(properties: { row: Row }) {\n    return <div />;\n}\n\nexport const TableRow = React.memo(TableRowInner, function (previous, next) {\n    return previous.row === next.row;\n}) as typeof TableRowInner;\n",
 		},
-		// Calendar's shape: a compound component built on its root.
+		// A compound component built on its root.
 		{
 			"a compound component built with Object.assign",
 			"Agenda.tsx",
@@ -226,8 +226,8 @@ func TestReactComponentRequireMatchingFileNameStaysSilent(test *testing.T) {
 		// The shape the rule exists to keep, and the one nearly every component file has.
 		{
 			"a component in the file named for it",
-			"FinanceFloorViewRow.tsx",
-			"export function FinanceFloorViewRow() {\n    return <div />;\n}\n",
+			"OrderTableRow.tsx",
+			"export function OrderTableRow() {\n    return <div />;\n}\n",
 		},
 		{
 			"an arrow component in the file named for it",
@@ -440,28 +440,28 @@ func TestReactComponentRequireMatchingFileNameSpanAndMessage(test *testing.T) {
 	}{
 		{
 			"a capitalized file name",
-			"FinanceFloorView.tsx",
-			"/** The row. */\nexport function FinanceFloorViewRow() {\n    return <div />;\n}\n",
-			"FinanceFloorViewRow",
-			"`FinanceFloorViewRow` is the only component in `FinanceFloorView.tsx`, " + reasoning +
-				"Rename the file to `FinanceFloorViewRow.tsx`, or rename the component to " +
-				"`FinanceFloorView` if the file's name is the right one.",
+			"OrderTable.tsx",
+			"/** The row. */\nexport function OrderTableRow() {\n    return <div />;\n}\n",
+			"OrderTableRow",
+			"`OrderTableRow` is the only component in `OrderTable.tsx`, " + reasoning +
+				"Rename the file to `OrderTableRow.tsx`, or rename the component to " +
+				"`OrderTable` if the file's name is the right one.",
 		},
 		{
 			"a lowercase file name",
-			"financeFloorView.tsx",
-			"export const FinanceFloorView = () => <div />;\n",
-			"FinanceFloorView",
-			"`FinanceFloorView` is the only component in `financeFloorView.tsx`, " + reasoning +
-				"Rename the file to `FinanceFloorView.tsx`.",
+			"orderTable.tsx",
+			"export const OrderTable = () => <div />;\n",
+			"OrderTable",
+			"`OrderTable` is the only component in `orderTable.tsx`, " + reasoning +
+				"Rename the file to `OrderTable.tsx`.",
 		},
 		{
 			"a dashed file name in a jsx file",
-			"Finance-Floor.jsx",
-			"export class FinanceFloor extends React.Component {\n    render() {\n        return <div />;\n    }\n}\n",
-			"FinanceFloor",
-			"`FinanceFloor` is the only component in `Finance-Floor.jsx`, " + reasoning +
-				"Rename the file to `FinanceFloor.jsx`.",
+			"Order-Table.jsx",
+			"export class OrderTable extends React.Component {\n    render() {\n        return <div />;\n    }\n}\n",
+			"OrderTable",
+			"`OrderTable` is the only component in `Order-Table.jsx`, " + reasoning +
+				"Rename the file to `OrderTable.jsx`.",
 		},
 	}
 	for _, testCase := range cases {

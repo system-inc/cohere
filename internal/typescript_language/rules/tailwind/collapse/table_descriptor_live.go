@@ -53,7 +53,7 @@
 //	                              declared. The public theme declares `surface-card` and
 //	                              `glow-soft`, the independent theme `synthetic-static`.
 //	PerDeclaration                derived by probing the repository's own functional `@utility`
-//	                              blocks. Both corpus repositories report the same 18 roots and they
+//	                              blocks. Both corpus repositories report the same roots and they
 //	                              report them because they share the submodule that declares them,
 //	                              so deriving is the only answer right for a repository never seen.
 //	Descriptors                   the base table's, plus a declining descriptor for each functional
@@ -104,8 +104,8 @@ func NewTable(system *LoadedDesignSystem) *Table {
 	// `baseStatics` used to be read here. It held 869 readings against the 890 registrations
 	// FrameworkStaticDeclarations carries, agreed with all 869, and was missing 21 that
 	// `getClassList()` does not advertise: the deprecated-but-registered utilities such as
-	// `bg-gradient-to-r`, `break-words` and `max-w-screen`. Two of those are written in the ahra tree
-	// today, so the table was not merely incomplete, it was answering the wrong reading for classes
+	// `bg-gradient-to-r`, `break-words` and `max-w-screen`. Repositories still write some of those,
+	// so the table was not merely incomplete, it was answering the wrong reading for classes
 	// in front of it.
 	for name := range FrameworkStaticDeclarations {
 		if reading, found := FrameworkStaticReading(name); found {
@@ -196,7 +196,7 @@ func (table *Table) addRepositoryStatics(system *LoadedDesignSystem) {
 // # Why every one of them declines, and not only the per-declaration ones
 //
 // `context.mjs` splits these two ways. It marks a root per-declaration only when probing shows its
-// arity changing with the value (18 roots on this repository, all `<animation-root>-*`) and gives
+// arity changing with the value (on this repository, the `<animation-root>-*` roots) and gives
 // every other repository root a measured descriptor row like any framework root.
 //
 // That split cannot be reproduced here, and reproducing half of it would be worse than not trying. A

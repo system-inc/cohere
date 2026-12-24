@@ -6,15 +6,15 @@ func start() {}
 
 func stop() {}
 
-// qualityMode is the first site after its repair: the flag picks between two modes.
-func qualityMode(highQuality bool) string {
-	mode := "std"
-	if highQuality {
-		mode = "pro"
+// shippingService is the first site after its repair: the flag picks between two services.
+func shippingService(isExpress bool) string {
+	service := "ground"
+	if isExpress {
+		service = "air"
 	} else {
-		mode = "std"
+		service = "ground"
 	}
-	return mode
+	return service
 }
 
 // noElse has one branch, so there is nothing to compare it with.

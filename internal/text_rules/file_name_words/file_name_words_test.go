@@ -291,7 +291,7 @@ func TestAbbreviatedReadsTheNameWords(test *testing.T) {
 		}
 	}
 	for _, fileName := range []string{
-		"GoogleDocsApi.ts", "GoogleDocsCommandLineInterface.ts", "googleDocs.ts", "documentation.ts",
+		"GoogleDocsImport.ts", "GoogleDocsReader.ts", "googleDocs.ts", "documentation.ts",
 		"docstring.ts", "Docstring.ts", "doc.ts", "DocReader.ts",
 	} {
 		words, _ := Words(fileName, LanguageTypeScript)
@@ -370,7 +370,7 @@ func TestFolderAbbreviated(test *testing.T) {
 
 // `vars` is judged in folder and file names as in identifiers, whole, as a prefix and as a segment, and asks rather
 // than renames, since it can mean JavaScript's var keyword (#1ykwdb9): a folder through policy/NameWords.json, a file
-// through the shared vocabulary. Loom's wire/vars/ is the folder Kirk saw. A rule's name holding it is the rule's.
+// through the shared vocabulary. A rule's name holding it is the rule's.
 func TestTheVariablesAbbreviationIsJudgedInFolderAndFileNames(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct{ parent, folder string }{

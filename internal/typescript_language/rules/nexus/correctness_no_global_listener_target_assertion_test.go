@@ -10,7 +10,7 @@ import (
 
 const correctnessNoGlobalListenerTargetAssertionFile = "/repository/source/CorrectnessNoGlobalListenerTargetAssertion.ts"
 
-// correctnessNoGlobalListenerTargetAssertionPrelude brings in lib.dom, as ahra's `lib` does, and
+// correctnessNoGlobalListenerTargetAssertionPrelude brings in lib.dom, as a web project's `lib` does, and
 // declares the names the cases use.
 var correctnessNoGlobalListenerTargetAssertionPrelude = strings.Join([]string{
 	`/// <reference lib="dom" />`,
@@ -64,53 +64,8 @@ func correctnessNoGlobalListenerTargetAssertionExpect(test *testing.T, result ru
 	}
 }
 
-// correctnessNoGlobalListenerTargetAssertionCode models the Tab handler in Structure's
-// `source/components/code/Code.tsx` as the own-history pass found it, outside React: a `keydown`
-// listener on `document` that treats whatever had focus as the editor's textarea. `fixed` is the
-// shape of the fix, the handler on the textarea itself reading the textarea's own caret.
-func correctnessNoGlobalListenerTargetAssertionCode(fixed bool) string {
-	receiver := "document"
-	target := "event.target as HTMLTextAreaElement"
-	if fixed {
-		receiver = "textarea"
-		target = "textarea"
-	}
-	return correctnessNoGlobalListenerTargetAssertionSource(
-		"export function attachTabHandler(code: string, setCode?: (code: string) => void) {",
-		"    function handleKeyDown(event: KeyboardEvent) {",
-		"        if(event.key !== 'Tab') return;",
-		"        event.preventDefault();",
-		"        const target = "+target+";",
-		"        const start = target.selectionStart;",
-		"        setCode?.(code.substring(0, target.selectionStart) + '    ' + code.substring(target.selectionEnd));",
-		"        target.selectionStart = target.selectionEnd = start + 2;",
-		"    }",
-		"    "+receiver+".addEventListener('keydown', handleKeyDown);",
-		"    return function() {",
-		"        "+receiver+".removeEventListener('keydown', handleKeyDown);",
-		"    };",
-		"}",
-	)
-}
-
-// The real site, before the fix.
-func TestCorrectnessNoGlobalListenerTargetAssertionFiresOnCode(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoGlobalListenerTargetAssertionRun(test, correctnessNoGlobalListenerTargetAssertionCode(false))
-	correctnessNoGlobalListenerTargetAssertionExpect(test, result, []string{"event.target as HTMLTextAreaElement"})
-}
-
-// The real site, after the fix: the listener is on the textarea.
-func TestCorrectnessNoGlobalListenerTargetAssertionStaysSilentOnFixedCode(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoGlobalListenerTargetAssertionRun(test, correctnessNoGlobalListenerTargetAssertionCode(true))
-	correctnessNoGlobalListenerTargetAssertionExpect(test, result, nil)
-}
-
-// Every handler form, both receivers, both assertion spellings, the wrappers around the read, a
-// nested callback, and a union of specific types.
+// Every handler form, a function declaration's name among them, both receivers, both assertion spellings,
+// the wrappers around the read, a nested callback, and a union of specific types.
 func TestCorrectnessNoGlobalListenerTargetAssertionFiresOnEveryHandlerForm(test *testing.T) {
 	test.Parallel()
 
@@ -125,6 +80,8 @@ func TestCorrectnessNoGlobalListenerTargetAssertionFiresOnEveryHandlerForm(test 
 		"    requestAnimationFrame(function() { use((event.target as HTMLInputElement | HTMLTextAreaElement | null)?.value); });",
 		"});",
 		"window.addEventListener('pointerdown', function(event) { use((event.target as SVGPathElement).getTotalLength()); });",
+		"function handleTab(event: KeyboardEvent) { use((event.target as HTMLTextAreaElement).selectionStart); }",
+		"document.addEventListener('keydown', handleTab);",
 	))
 	correctnessNoGlobalListenerTargetAssertionExpect(test, result, []string{
 		"event.target as HTMLInputElement",
@@ -133,6 +90,7 @@ func TestCorrectnessNoGlobalListenerTargetAssertionFiresOnEveryHandlerForm(test 
 		"(event.target) as unknown as HTMLTextAreaElement",
 		"event.target as HTMLInputElement | HTMLTextAreaElement | null",
 		"event.target as SVGPathElement",
+		"event.target as HTMLTextAreaElement",
 	})
 }
 

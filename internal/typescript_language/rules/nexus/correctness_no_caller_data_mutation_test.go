@@ -166,7 +166,7 @@ func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 			"}",
 		}, []string{"diffs.push"}},
 		{"a caller's list sorted and returned", []string{
-			"export function mergeOldestFirst(messages: MessageInterface[]): MessageInterface[] {",
+			"export function oldestFirst(messages: MessageInterface[]): MessageInterface[] {",
 			"    return messages.sort(function(left, right) { return left.createdAt - right.createdAt; });",
 			"}",
 		}, []string{"messages.sort"}},

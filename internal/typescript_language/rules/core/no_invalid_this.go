@@ -85,9 +85,9 @@ var messageNoInvalidThisUnexpectedThis = rule.Message{
 // reaches it by suffix and runs it. Both are working as written and they answer differently, which
 // makes the honest-reporting surface the thing that misleads.
 //
-// So do not settle this question with `--rules-enabled`, and do not settle it on the ahra tree
-// either: ahra is clean for this rule, and a zero there cannot separate "did not run" from "ran and
-// found nothing". That was tried and it could not distinguish the two.
+// So do not settle this question with `--rules-enabled`, and do not settle it on a tree with no
+// violation either: a zero there cannot separate "did not run" from "ran and found nothing". That
+// was tried and it could not distinguish the two.
 //
 // What does settle it is a probe tree with a planted violation, whose config names only the
 // namespaced key:
@@ -114,8 +114,8 @@ var messageNoInvalidThisUnexpectedThis = rule.Message{
 // # Two decisions this rule does not make
 //
 // Silencing it would take an explicit `"no-invalid-this": "off"` in `Cohere.ts`, which is
-// a well-established shape there (fifteen keys are already `off`). That is Kirk's call, not a
-// porter's, and turning a rule on or off through a spelling difference rather than because someone
+// a well-established shape there (fifteen keys are already `off`). That is for a set or a
+// project to say, not a porter, and turning a rule on or off through a spelling difference rather than because someone
 // changed their mind is the worst way to make such a change -- it leaves no trace and reads as an
 // accident nobody authored.
 //

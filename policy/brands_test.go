@@ -71,7 +71,7 @@ func TestBrandsLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 // the list was opened for, so a file trimmed by mistake is caught here rather than as a finding come back.
 func TestBrandsHoldsIMessage(test *testing.T) {
 	test.Parallel()
-	if brand, found := Brands.LeadingBrand("iMessageCommandLineInterface"); !found || brand != "iMessage" {
-		test.Errorf("the embedded vocabulary reads iMessageCommandLineInterface as opening with %q", brand)
+	if brand, found := Brands.LeadingBrand("iMessageThread"); !found || brand != "iMessage" {
+		test.Errorf("the embedded vocabulary reads iMessageThread as opening with %q", brand)
 	}
 }

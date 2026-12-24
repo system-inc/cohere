@@ -28,7 +28,7 @@ import (
 // The fixture stylesheet declares no tokens of its own. This rule's subject is what a class declares,
 // and the classes these fixtures use are the framework's, so a fixture theme adding tokens would test
 // the fixture. The repository half is measured against the real corpus in live_placement_test.go,
-// where 913 class occurrences are answered by compiling an `@utility` block.
+// where hundreds of class occurrences are answered by compiling an `@utility` block.
 func runConflictFixture(test *testing.T, fileName string, source string) rule_testing.Result {
 	test.Helper()
 	return runConflictFixtureWithOptions(test, fileName, source, nil)
@@ -470,16 +470,17 @@ func TestRepositoryUtilitiesAreCompiledRatherThanLookedUp(test *testing.T) {
 
 // TestStaticRepositoryUtilitiesStillReadFromTheFrameworkTables pins a gap this task did not close.
 //
-// The repository half of the resolution compiles functional `@utility` blocks, which is where 913 of
-// the corpus's class occurrences are answered. A static `@utility` block cannot be compiled from
-// here: `LoadedDesignSystem.staticUtilityNodes` is unexported and has no accessor, and the only path
-// to it is `Table.Statics`, which holds a `{order, count}` reading rather than property names.
-// conflict_facts.go's file comment records why a reading is not a substitute for a declaration list.
+// The repository half of the resolution compiles functional `@utility` blocks, which is where
+// hundreds of the corpus's class occurrences are answered. A static `@utility` block cannot be
+// compiled from here: `LoadedDesignSystem.staticUtilityNodes` is unexported and has no accessor, and
+// the only path to it is `Table.Statics`, which holds a `{order, count}` reading rather than property
+// names. conflict_facts.go's file comment records why a reading is not a substitute for a declaration
+// list.
 //
-// So `synthetic-static` and its kind fall through to `StaticDeclaredProperties`, which carries 16
-// names ahra declares in its own stylesheet and nothing from any other repository. The consequence
-// is that a repository's static `@utility` blocks are resolvable exactly when the generated table
-// happens to contain them.
+// So `synthetic-static` and its kind fall through to `StaticDeclaredProperties`, which carries names
+// ahra declares in its own stylesheet and nothing from any other repository. The consequence is that
+// a repository's static `@utility` blocks are resolvable exactly when the generated table happens to
+// contain them.
 //
 // Not closed here because the accessor belongs to `internal/tailwind` and the seam it would cross is
 // the same one #gnqbn4b tracks. The error direction is the safe one: an unresolvable class is skipped
@@ -548,8 +549,8 @@ func TestVariantsAreComparedNotStripped(test *testing.T) {
 // TestSelectorShapeCannotProduceAWrongFinding closes the `RootSelectorShapes` question.
 //
 // The table is repository-invariant across the systems that exist, measured by generating against
-// `independent_theme.css` and diffing: 327 roots and 53,301 pairs on ahra against 302 and 45,451 on
-// the independent system, both producing the same 8 entries with none on either side alone.
+// `independent_theme.css` and diffing: a repository's roots and pairs against the independent system's,
+// both producing the same 8 entries with none on either side alone.
 //
 // That is not sufficient on its own, and this test is the reason. A repository `@utility` block can
 // declare a nested selector, and one that does contributes a ninth entry to the generator's output:

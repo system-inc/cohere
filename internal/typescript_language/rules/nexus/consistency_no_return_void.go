@@ -32,9 +32,8 @@ func consistencyNoReturnVoidMessage() rule.Message {
 //
 // # Where it came from
 //
-// Kirk's rulings of 2026-10-01 on `no-confusing-void-expression` and on the `void`/`undefined` return
-// rule: ten `return void console.log('Usage: ...')` lines in one command-line interface were an
-// early-exit-and-log trick, and the ruling was to write the call as a statement and then `return;`.
+// A command-line interface that wrote `return void console.log('Usage: ...')` at every early exit, folding
+// a log and a return into one statement. The call is a statement of its own, and then `return;`.
 //
 // # What it reports, and what it leaves alone
 //

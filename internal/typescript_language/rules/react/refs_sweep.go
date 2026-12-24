@@ -172,10 +172,10 @@ func refsCollectTemporaries(
 				// the field indistinguishable, and the object here is a props bag rather than a ref.
 				//
 				// Without this, reading one ref-typed field marks the whole object as a ref, and
-				// every other field read off it then reports as a ref access. Measured on Kirk's
-				// tree: an interface carrying two refs beside a `currentWidth: number` and a
-				// `columnId: string` produced six findings in one file, all on the non-ref fields.
-				// Upstream never has this problem because it types each property independently
+				// every other field read off it then reports as a ref access. Measured on one of our
+				// own repositories: an interface carrying two refs beside a `currentWidth: number` and a
+				// `columnId: string` produced a cluster of findings in one file, all on the non-ref
+				// fields. Upstream never has this problem because it types each property independently
 				// rather than aliasing through the object.
 				if refsIsUseRefType(ruleContext, function, instruction.LValue.Identifier) {
 					continue
@@ -668,10 +668,10 @@ func refsTransfer(
 		// namespaced spelling behave like the bare import.
 		//
 		// This was not a fixture failure and could not have been: every corpus fixture calls hooks
-		// bare. It was 235 findings on Kirk's tree, essentially all of them a ref touched inside a
-		// `React.useEffect` or `React.useCallback` callback, which upstream is silent on (measured
-		// on both shapes). A rule scoring 30 of 30 was reporting a false positive in almost every
-		// React file in the repository.
+		// bare. It was hundreds of findings in one of our own repositories, essentially all of them a ref touched
+		// inside a `React.useEffect` or `React.useCallback` callback, which upstream is silent on (measured on
+		// both shapes). A rule scoring 30 of 30 was reporting a false positive in almost every React file in the
+		// repository.
 		if refsMethodName(function, instruction) != "" {
 			env.setName2(instructionValue.Property.Identifier, refsMethodName(function, instruction))
 		}
@@ -704,12 +704,12 @@ func refsTransfer(
 			// exemption is expressed here instead and this is a divergence in mechanism that agrees
 			// in outcome.
 			//
-			// Measured: `mergeReferences([inputReference, ref])` is clean upstream, and it was 8
-			// findings on Kirk's tree, one in every form-field component that forwards a ref. No
-			// corpus fixture merges refs, so nothing imported can see this either way.
-			// The exemption covers a ref object only, never a ref value. Collecting refs into a
-			// list or an options object and handing it to a hook is ordinary React; reading
-			// `ref.current` into that same object is a render-time read whatever the object is for.
+			// Measured: `mergeReferences([inputReference, ref])` is clean upstream, and it was a finding in one
+			// of our own repositories for every form-field component that forwards a ref. No corpus fixture
+			// merges refs, so nothing imported can see this either way. The exemption covers a ref object only,
+			// never a ref value. Collecting refs into a list or an options object and handing it to a hook is
+			// ordinary React; reading `ref.current` into that same object is a render-time read whatever the
+			// object is for.
 			//
 			// Measured with three inputs on the executable: `useThing({r: r})` is clean,
 			// `useThing({v: r.current})` reports, and `useEffect(() => {}, [ref.current])` reports
@@ -849,11 +849,11 @@ func refsCallResultIsReference(
 		// the alias and leaves the method's own symbol, so the type arrives with a nil alias and the
 		// symbol `bivarianceHack`.
 		//
-		// Measured on Kirk's tree rather than reasoned about, and a hand-written stub does not
+		// Measured on one of our own repositories rather than reasoned about, and a hand-written stub does not
 		// reproduce it: a fixture declaring `type RefCallback<T> = (i: T) => void` carries the alias
 		// and passes, which is precisely the failure where code and fixtures share one wrong belief.
-		// The eight findings this silenced were all `mergeReferences([inner, ref])`, one in every
-		// form-field component that forwards a ref, and all clean upstream.
+		// The findings this silenced were all `mergeReferences([inner, ref])`, one in every form-field
+		// component that forwards a ref, and all clean upstream.
 		return symbol.Name() == "RefObject" || symbol.Name() == "MutableRefObject" ||
 			symbol.Name() == "bivarianceHack"
 	}
@@ -1180,7 +1180,7 @@ func refsCallTransfer(
 		// false for every call. Handing it the call expression recovers the result type, which is
 		// what makes the mergeRefs shape (`mergeReferences(...)` returning `RefCallback`) exempt.
 		//
-		// Measured on Kirk's tree: without this the eight `mergeReferences([inner, ref])` sites all
+		// Measured on one of our own repositories: without this the `mergeReferences([inner, ref])` sites all
 		// report, and upstream is silent on that exact input.
 		isRefResult := refsIsRefBinding(ruleContext, function, env, target) ||
 			refsCallResultIsReference(ruleContext, instruction)

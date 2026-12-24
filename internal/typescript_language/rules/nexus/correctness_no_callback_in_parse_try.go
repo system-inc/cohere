@@ -42,7 +42,7 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 //
 // # Where it came from
 //
-// Two sites in ahra, found by the own-history pass of the new-rules sweep (`#tevhg3f`, probe P5) and
+// Two shapes in our own code, found by the own-history pass of the new-rules sweep (`#tevhg3f`, probe P5) and
 // built as task `#hspse4v`:
 //
 //   - A stream-line splitter (`#wv045mc`): one `try` held the `JSON.parse` of each line and the call
@@ -52,8 +52,8 @@ func correctnessNoCallbackInParseTryMessage() rule.Message {
 //   - A stream consumer: the same shape, a new copy, with an empty `catch` that a comment said was for
 //     keep-alive and partial frames. Every error its event handler threw vanished.
 //
-// Both were fixed in the JSON waves (`4e385b61`, `1382cbe9`) by moving to nexus's parse that returns an
-// outcome and calling the callback only on a parsed one, outside any `try`.
+// The fix for both is nexus's parse that returns an outcome, and calling the callback only on a
+// parsed one, outside any `try`.
 //
 // # What the three parts mean
 //

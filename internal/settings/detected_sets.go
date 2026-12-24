@@ -14,7 +14,7 @@ import (
 )
 
 /*
- * Zero config applies the detected sets (Kirk, 2026-10-04, #bfxz13m).
+ * Zero config applies the detected sets (#bfxz13m).
  *
  * A project with no settings file, or one whose chain names no `cohere:` set, and whose tsconfig reaches no
  * library of ours (settings_file.DetectionFor), gets every set we pick, each where the program shows it

@@ -237,8 +237,8 @@ func (resolved Resolved) RuleAliases(registeredNames []string) map[string]string
 // `consistency-no-enum`, but a bare `no-unused-vars` does not reach a rule registered as
 // `@typescript-eslint/no-unused-vars`. The load's refusal of a key that reaches no rule asks this same
 // question (refuseKeysReachingNoRule): the report that came before it once tested the reverse direction,
-// so after the 2026-10-02 rename it called phi api's bare keys resolving while this function left all
-// three rules unconfigured, and 152 findings disappeared with no warning.
+// so after the 2026-10-02 rename it called a project's bare keys resolving while this function left all
+// three rules unconfigured, and their findings disappeared with no warning.
 //
 // It is asked for every configured key against every rule not named exactly, for every file, so it
 // allocates nothing: building "/"+ruleName for each comparison was about 0.2s of CPU in a cold ahra run
@@ -276,7 +276,7 @@ const UnusedDisable = "unused-disable"
 const AbbreviatedFolderName = "consistency-no-abbreviated-folder-name"
 
 // PascalCaseTestsFileName is the folder check's second judgment, configured as AbbreviatedFolderName is: every file
-// directly in a `tests` folder, whatever its extension, is named in PascalCase (Kirk, Dec 18), its fixtures, goldens,
+// directly in a `tests` folder, whatever its extension, is named in PascalCase, its fixtures, goldens,
 // recordings and pages among them. A `.json` or a `.golden` is no file a TypeScript rule is handed, so the walk that
 // lists every directory judges it, by the test nexus/consistency-require-pascal-case-file-name asks
 // (file_name_words.ReadPascalCaseFileName). Its setting is the chain's top-level one, and unconfigured it is off.
@@ -289,7 +289,7 @@ func IsLinterCheck(name string) bool {
 }
 
 // UnusedDisableSeverity honors file overrides and defaults to error, so a dead directive fails the run
-// the way a finding does (#9137dhp, Kirk's call). warn, which reports without failing, and off stay
+// the way a finding does (#9137dhp). warn, which reports without failing, and off stay
 // settable; ESLint's own default is warn, so a project that wants its parity sets it.
 func (resolved Resolved) UnusedDisableSeverity() Severity {
 	if setting, configured := resolved.Rules[UnusedDisable]; configured {

@@ -16,7 +16,7 @@ func TestCorrectnessNoLoadTimeImportMetaPathFires(test *testing.T) {
 		source  string
 		reports []string
 	}{
-		// The shape that took the dev server down (ahra 36b7fe07).
+		// The shape that took a dev server down.
 		"a module-scope join": {
 			"import * as NodePath from 'node:path';\nconst directory = NodePath.join(import.meta.dirname, 'manifests');\n",
 			[]string{"import.meta.dirname"},
@@ -103,7 +103,7 @@ func TestCorrectnessNoLoadTimeImportMetaPathStaysSilent(test *testing.T) {
 	test.Parallel()
 
 	cases := map[string]string{
-		// The repair: resolved when called (ahra 36b7fe07, f43214af).
+		// The repair: resolved when called.
 		"a function body": "import * as NodePath from 'node:path';\n" +
 			"export function suiteManifestDirectory(): string {\n    return NodePath.join(import.meta.dirname, 'manifests');\n}\n",
 		"an arrow body":           "const directory = () => import.meta.dirname;\n",

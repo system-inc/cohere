@@ -42,8 +42,8 @@ const (
 
 	// ReasonDynamicImportTarget is a file reachable only through a template-literal `import()`.
 	//
-	// This is the class that would have done the most damage. Measured on the ahra tree: 532 locale
-	// files under `translations/` directories are loaded exclusively as
+	// This is the class that would have done the most damage. Measured on a large project: hundreds
+	// of locale files under `translations/` directories are loaded exclusively as
 	// `import(`.../translations/${localeCode}`)`, so no static import to them exists and a naive
 	// reference index reports every one as unused. The specifier is computed at runtime, so no
 	// static analysis can resolve it, which means the honest answer is to treat the directory a
@@ -59,10 +59,10 @@ const (
 //
 // Measured on the ahra tree rather than taken from the framework docs, because the docs list files
 // this codebase does not use and a root set carrying entries nothing matches is a root set nobody
-// can check. Present here and counted: route.ts (161), page.tsx (83), layout.tsx (9),
-// not-found.tsx (2), error.tsx (2). The rest are listed because their absence today is a fact about
-// this tree at this moment rather than a property of the framework, and a route added tomorrow must
-// not be reported as dead the day it lands.
+// can check. Present here: route.ts, page.tsx, layout.tsx, not-found.tsx and error.tsx. The rest
+// are listed because their absence today is a fact about this tree at this moment rather than a
+// property of the framework, and a route added tomorrow must not be reported as dead the day it
+// lands.
 var nextAppRouterFiles = map[string]bool{
 	"page":            true,
 	"layout":          true,
@@ -90,11 +90,10 @@ var nextAppRouterFiles = map[string]bool{
 //
 // The Next.js and OpenNext configuration files are the framework's. The capitalized ones are Structure's own
 // convention: a Structure project keeps Project.tsx and Tailwind.ts at its root, where Structure's
-// tooling and the Tailwind build read them by name rather than application code importing them. They
-// are here because measuring the consumer trees found them, not because a framework document lists
-// them. LintConfiguration stays because ESLint loads one by name through `--config`, and two of
-// ahra's have no importer at all. Structure's own source/theme/TailwindConfiguration.ts needs no entry:
-// the root Tailwind.ts imports it.
+// tooling and the Tailwind build read them by name rather than application code importing them. They are here
+// because measuring real projects found them, not because a framework document lists them. LintConfiguration stays
+// because ESLint loads one by name through `--config`, so it can have no importer at all. Structure's own Tailwind
+// configuration needs no entry: the root Tailwind.ts imports it.
 var buildConfigFiles = map[string]bool{
 	"next.config":             true,
 	"open-next.config":        true,
@@ -107,9 +106,9 @@ var buildConfigFiles = map[string]bool{
 
 // withinRouteDirectory reports whether a path, read from the project root, sits under a Next.js `app` directory.
 //
-// It matches any `app` segment rather than only a project-root one, because this tree nests whole
-// Next.js projects under `projects/` and each has its own. A single-rooted check would have covered
-// the top-level app and reported every route in `projects/www-ahra-ai/app/` as dead.
+// It matches any `app` segment rather than only a project-root one, because a repository may nest
+// whole Next.js projects under `projects/`, each with its own. A single-rooted check would cover
+// the top-level app and report every route in `projects/shop/app/` as dead.
 func withinRouteDirectory(fileName string) bool {
 	return hasPathSegment(fileName, "app") || hasPathSegment(fileName, "src")
 }
@@ -183,11 +182,11 @@ func Build(projectRoot string, files []*ast.SourceFile) *Set {
 //
 // # Why this exists, measured rather than imagined
 //
-// This is the class that would have done the most damage to the report's credibility. On the ahra
-// tree, 532 locale files live under `translations/` directories and are loaded exclusively as
-// `import(`@structure/source/.../translations/${localeCode}`)`. Not one of them has a static import
-// anywhere. A reference index without this treats every one as unused, and a report whose first
-// screen is 532 live translation files is a report nobody reads to the second screen.
+// This is the class that would have done the most damage to the report's credibility. In a large project, hundreds of
+// locale files live under `translations/` directories and are loaded exclusively as
+// `import(`@structure/source/.../translations/${localeCode}`)`. Not one of them has a static import anywhere. A
+// reference index without this treats every one as unused, and a report whose first screen is hundreds of live
+// translation files is a report nobody reads to the second screen.
 //
 // The specifier is computed at runtime, so no static analysis can resolve which file a given
 // `${localeCode}` selects. The honest move is therefore to root the whole directory the literal

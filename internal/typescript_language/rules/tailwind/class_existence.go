@@ -20,9 +20,8 @@
 //
 // The first two are the failure the task names: a repository's own `@utility` classes read as
 // unknown, so the rule reports correct code on every repository except the one the table was
-// generated from. The third is the same defect seen from the other side: 27 of `KnownStatics`'s
-// 895 entries and 20 of `KnownRoots`'s 315 are names ahra or www-connected-app declared, so the
-// table vouches for them everywhere.
+// generated from. The third is the same defect seen from the other side: dozens of `KnownStatics`'s and
+// `KnownRoots`'s entries are names one of two repositories declared, so the table vouches for them everywhere.
 //
 // # Why ParseCandidate is the oracle and a table cannot be
 //

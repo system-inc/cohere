@@ -103,7 +103,7 @@ var (
 	commandWordLine = regexp.MustCompile(`^\s*(ahra|git|pnpm|npm|sqlite3|curl)\s`)
 	// A word an argument cannot be: a lowercase word, possibly hyphenated, as a subcommand is.
 	lowercaseWord = regexp.MustCompile(`^[a-z][a-z-]*$`)
-	// A dot between letters, as in a file name like PhiSocialUpload.ts.
+	// A dot between letters, as in a file name like OrderUpload.ts.
 	dotBetweenLetters = regexp.MustCompile(`[A-Za-z]\.[A-Za-z]`)
 	// A first line holding nothing but a block comment's opening, `/*` or `/**` whole as Go keeps it, the asterisks
 	// of `/**` left once a TypeScript comment's `/*` is cut, or nothing. A line a mask blanked is spaces, which this
@@ -206,9 +206,8 @@ func blankAll(pattern *regexp.Regexp, text string) string {
 // line, which the one-line pattern cannot see.
 //
 // A comment reflows like prose, so `"the caller's job and you must NOT"` ends up as its opening half
-// on one line and its closing half behind the next line's gutter (ahra's Shouting.ts did exactly
-// this), and the capitals inside a quote the writer closed read as shouting. The backtick mask
-// already spans a wrap for the same reason.
+// on one line and its closing half behind the next line's gutter, and the capitals inside a quote
+// the writer closed read as shouting. The backtick mask already spans a wrap for the same reason.
 //
 // It runs after the one-line pass, which pairs every two quotes sharing a line, so each line has at
 // most one quote left. Only those leftovers pair, and only across one wrap: the leftover on a line
@@ -360,8 +359,8 @@ func maskJsDocExamples(text string) string {
 // An indented line straight after prose is a paragraph continuation in CommonMark, not code, so it
 // is still read; that is what the blank-line condition is for. A block comment's gutter is set aside
 // before the indentation is measured, so a comment's own indentation is never mistaken for a code
-// block, while an indented block written inside a JSDoc comment still is one. Mirrors nexus's
-// Shouting.ts, so the quieter and this rule agree on what is code.
+// block, while an indented block written inside a JSDoc comment still is one. Nexus's rule reads code
+// the same way, so the two agree on what it is.
 //
 // Exported for cohere-go's comment rules, which mask a comment group's GoCommentBody texts joined
 // by newlines with it, so the shouting rule and the warning-comment rule agree on which lines of a doc

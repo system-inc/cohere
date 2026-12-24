@@ -614,8 +614,8 @@ func TestConsistentReturnSpanPointsAtTheKeyNotTheFirstToken(test *testing.T) {
 // down so the divergence is visible in the suite rather than only in a dry run, and so that fixing
 // the shelf turns this test red and brings whoever fixes it straight here.
 //
-// Measured cost on the ahra tree: 141 findings against the installed rule's 130, with all 130
-// agreeing exactly and nothing missing in the other direction.
+// Measured cost on a large project: about one finding in thirteen is one the installed rule does
+// not make, with all of its own agreeing exactly and nothing missing in the other direction.
 func TestConsistentReturnHandlesATryWithADeclarationAndAFinally(test *testing.T) {
 	test.Parallel()
 
@@ -626,8 +626,8 @@ func TestConsistentReturnHandlesATryWithADeclarationAndAFinally(test *testing.T)
 	// `catch` body was routed into the `try` statement's ordinary continuation, which made the
 	// `finally`'s normal entry reachable and therefore the function's end reachable. ESLint's
 	// `makeFirstThrowablePathInTryOrCatchBlock` adds that path to `thrownForkContext` in both the
-	// try and catch positions; ours had a separate branch for the catch case. Removing it brought
-	// the tree from 141 findings to eslint's 131, exactly, with no other rule moving.
+	// try and catch positions; ours had a separate branch for the catch case. Removing it brought a
+	// large project's findings to eslint's, exactly, with no other rule moving.
 	reporting := "async function f() { try { const r = g(); return r; } catch (e) { throw e; } finally { k(); } }"
 	rule_testing.ExpectClean(test,
 		rule_testing.Run(test, ConsistentReturn, consistentReturnFile, reporting))

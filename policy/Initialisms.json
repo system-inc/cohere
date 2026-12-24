@@ -59,7 +59,7 @@
     ],
     "spellings": [
         {
-            "reason": "Kirk's ruling on #npb05mq (2026-12-15): a name is split into words, including where a brand's own casing changes, and each word takes one capital. SQLite is the one word Sqlite, OKLCH is OK and LCH, OkLch, and IOS is I and OS, IOs, as iOS reads. Word casing's own fold reads SQLite's L as opening a word and OKLCH and IOS as one word each, SqLite, Oklch and Ios, so these name the fold. IOs is listed rather than read from a rule that splits any one capital before a listed initialism, since that rule would also spell TTS as TTs and DOS as DOs, confident renames nobody would write.",
+            "reason": "A name is split into words, including where a brand's own casing changes, and each word takes one capital (#npb05mq). SQLite is the one word Sqlite, OKLCH is OK and LCH, OkLch, and IOS is I and OS, IOs, as iOS reads. Word casing's own fold reads SQLite's L as opening a word and OKLCH and IOS as one word each, SqLite, Oklch and Ios, so these name the fold. IOs is listed rather than read from a rule that splits any one capital before a listed initialism, since that rule would also spell TTS as TTs and DOS as DOs, confident renames nobody would write.",
             "words": [
                 { "written": "SQLite", "spelled": "Sqlite" },
                 { "written": "OKLCH", "spelled": "OkLch" },

@@ -1,4 +1,4 @@
-`--languages <list>` and `--formats <list>` check exactly what they name (#s7gt4bj, Kirk's design). `--languages`
+`--languages <list>` and `--formats <list>` check exactly what they name (#s7gt4bj). `--languages`
 takes the code, checked, linted and formatted: `go`, `typescript` (JavaScript and Adamic's `.a` included) and
 `swift`. `--formats` takes the files cohere only formats: `json`, `markdown`, `yaml`, `css` and `graphql`. Naming
 either narrows the run to exactly what the two name: `cohere --languages go` checks a repository's Go and nothing

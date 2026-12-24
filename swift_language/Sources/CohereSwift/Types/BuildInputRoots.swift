@@ -9,10 +9,10 @@ import Foundation
  the root, its local packages and its path dependencies outside it, each by its own description. The build-input
  snapshot and the inputs record both walk these, so a folder beside the targets that no build reads moves neither.
 
- Before, both walked each package's whole folder. On ahraos-presence that named 463,720 paths, 431,986 of them under
- its git-ignored `Local/`, data the running app rewrites every few minutes. No run replayed, every run checked all
- 1,379 files again because a file that is not Swift had moved, and the two walks and their stores cost about 21s of
- each run, measured Dec 2.
+ Before, both walked each package's whole folder. On one large app that named nearly half a million paths, nearly all of
+ them in a git-ignored folder of data the running app rewrites every few minutes. No run replayed, every run checked
+ every file again because a file that is not Swift had moved, and the two walks and their stores cost about 21s of each
+ run, measured Dec 2.
 
  It fails closed. A package whose build may read a file its description cannot bound keeps the whole walk of its
  folder, and `wholeWalks` says which and why, which the run prints in one line:

@@ -903,9 +903,8 @@ public struct Pipeline {
              A typed rule reads what names resolve to from the build's index and compile commands, so a `--lint` run
              whose typed rules apply to a file still builds, the way TypeScript's lint still loads the checker. What
              the compiler said is not this run's to report, only which files it leaves the typed rules unable to judge,
-             and the build is skipped when no input changed since the last one. Without it, a tree no run had built
-             marked every such file crashed (@ahra_os_presence_motion, 2026-11-05: 1,251 files at ahraos-presence's
-             root under `--lint --no-fix`).
+             and the build is skipped when no input changed since the last one. Without the build,
+             every such file in a tree no run has built would be marked crashed.
              */
             let typedRulesApply = parsed.files.contains { !typedRulesApplying(to: $0).isEmpty }
             if options.runLint && typedRulesApply {
@@ -1378,7 +1377,10 @@ public struct Pipeline {
             filesOurs: fileSet.owned.count,
             filesInScope: scope.files.count,
             scopeDescription: scope.description,
-            /* A local package's targets are named `<package>/<target>`, so a reader can tell Presence's own targets from VRMKit's. */
+            /*
+             A local package's targets are named `<package>/<target>`, so a reader can tell the root's own targets from
+             a local package's.
+             */
             targets: package.allPackages.flatMap { member in
                 member.targets.map { target in
                     let name = member.root == package.root ? target.name : "\(member.name)/\(target.name)"

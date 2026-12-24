@@ -10,12 +10,13 @@ import (
 	"github.com/system-inc/cohere/internal/release/dispatch"
 )
 
-// The Swift toolchain and cohere-swift are asked once per process tree, not once per process (#nkk91tv). A run of
-// ahraos-presence asked `swift --version` 23 times: the driver once in itself and once in every project's
-// run, each also hashing the child's sources again, and every language asked for itself. So the first cohere
-// run to need them asks, and publishes the answers in its own environment (cohereInvocation.environment), which
-// every process it starts is given: project runs, coverage queries and children alike. The process's environment
-// is never written, so two runs in one process never publish into each other's.
+// The Swift toolchain and cohere-swift are asked once per process tree, not once per process
+// (#nkk91tv). A run of a repository of many Swift projects would otherwise ask `swift --version` once
+// in the driver and once in every project's run, each also hashing the child's sources again, and every
+// language asked for itself. So the first cohere run to need them asks, and publishes the answers in
+// its own environment (cohereInvocation.environment), which every process it starts is given: project
+// runs, coverage queries and children alike. The process's environment is never written, so two runs in
+// one process never publish into each other's.
 //
 // The answers feed cache keys: the toolchain is in the child's hash and in the child's build-input snapshot.
 // A value left in a shell from another toolchain would let a run replay results compiled under that one, so an

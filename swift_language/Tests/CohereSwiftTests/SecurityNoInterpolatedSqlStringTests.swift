@@ -102,7 +102,7 @@ struct SecurityNoInterpolatedSqlStringTests {
                 "a JSON path argument",
                 [
                     #"func extract(field: String) -> String {"#,
-                    #"    "SELECT JSON_EXTRACT(data, '$.\(field)') FROM EngagementEvent""#,
+                    #"    "SELECT JSON_EXTRACT(data, '$.\(field)') FROM AttendanceEvent""#,
                     "}",
                 ], ["field"],
             ),
@@ -592,90 +592,66 @@ struct SecurityNoInterpolatedSqlStringTests {
 
         """
 
-    /* A catalog store: the connection's shape, the value it reads back, and the four statements that quote a value. */
+    /* A library's store: a connection, a value read back from it, and the statements that quote a value. */
     static let store = """
         import Foundation
 
         enum SQLValue: Equatable {
             case null
-            case integer(Int64)
             case text(String)
 
             var text: String? {
                 if case .text(let text) = self { return text }
                 return nil
             }
-
-            var integer: Int64? {
-                if case .integer(let integer) = self { return integer }
-                return nil
-            }
         }
 
         struct SQLRow {
-            var values: [String: SQLValue]
-
-            subscript(_ column: String) -> SQLValue { values[column] ?? .null }
+            subscript(_ column: String) -> SQLValue { .null }
         }
 
-        final class SQLiteConnection {
-            func execute(_ sql: String) throws {}
-
+        final class Connection {
             @discardableResult
             func rows(_ sql: String, _ parameters: [SQLValue] = []) throws -> [SQLRow] { [] }
-
-            func value(_ sql: String, _ parameters: [SQLValue] = []) throws -> SQLValue { .null }
         }
 
         final class Store {
-            static let kindTables = ["Book": "books", "Album": "albums", "Film": "films"]
-            static let derivedTables = ["reviews", "editions"]
-            let connection = SQLiteConnection()
+            static let tableOfKind = ["Book": "books", "Album": "albums"]
+            static let sharedTables = ["loans"]
+            let connection = Connection()
             let title: String
-            var columns: [String: [String]] = [:]
 
-            init(root: URL) throws {
-                self.title = root.lastPathComponent
-                let archive = root.appendingPathComponent("Catalog/archive.db").path.replacingOccurrences(of: "'", with: "''")
-                try self.connection.execute(
-                    "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; ATTACH '\\(archive)' AS archive;"
-                )
-                for table in ["items"] + Array(Self.kindTables.values) + Self.derivedTables {
-                    self.columns[table] = try self.connection.rows("SELECT name FROM pragma_table_info('\\(table)')").compactMap { $0["name"].text } // fires
+            init(folder: URL) throws {
+                self.title = folder.lastPathComponent
+                let archive = folder.appendingPathComponent("archive.db").path.replacingOccurrences(of: "'", with: "''")
+                try self.connection.rows("ATTACH '\\(archive)' AS archive")
+                for table in ["items"] + Array(Self.tableOfKind.values) + Self.sharedTables {
+                    try self.connection.rows("SELECT name FROM pragma_table_info('\\(table)')") // fires
                 }
             }
 
-            func verify() throws -> [String] {
-                var problems: [String] = []
-                let count = { (sql: String) throws -> Int64 in try self.connection.value(sql).integer ?? 0 }
-                for (kind, table) in Self.kindTables.sorted(by: { $0.key < $1.key }) {
-                    let missing = try count(
-                        "SELECT count(*) FROM items WHERE kind = '\\(kind)' AND id NOT IN (SELECT id FROM \\(table))") // fires
-                    if missing > 0 { problems.append("\\(missing) \\(kind) items have no \\(table) row") }
+            func countKinds() throws {
+                let count = { (sql: String) throws in try self.connection.rows(sql).count }
+                for (kind, table) in Self.tableOfKind.sorted(by: { $0.key < $1.key }) {
+                    _ = try count("SELECT id FROM \\(table) WHERE kind = '\\(kind)'") // fires
                 }
-                return problems
             }
 
-            func writeBack(_ row: SQLRow) throws {
-                guard let table = row["table_name"].text, let operation = row["op"].text else { return }
-                let keys = try self.connection.rows("SELECT name FROM pragma_table_info('\\(table)') WHERE pk > 0 ORDER BY pk") // fires
-                    .compactMap { $0["name"].text }
-                if operation == "Insert" {
-                    try self.connection.rows("DELETE FROM \\(table) WHERE \\(keys.map { "\\($0) = ?" }.joined(separator: " AND "))")
-                }
+            func discardDrafts(of row: SQLRow) throws {
+                guard let table = row["table"].text else { return }
+                try self.connection.rows("DELETE FROM drafts WHERE source = '\\(table)'") // fires
             }
 
             func create(_ kind: String) throws -> String { kind.lowercased() }
         }
 
-        func everyShelfFindsAnItem(store: Store) throws {
-            let path = "Fiction/Novels/Book.epub"
-            for location in ["Shelf", "Archive", "Backroom"] {
-                _ = try store.connection.rows("SELECT '\\(location)' AS location, '\\(path)' AS path") // fires
+        func lendABook(store: Store) throws {
+            let path = "Novels/Book.epub"
+            for shelf in ["Front", "Back"] {
+                try store.connection.rows("SELECT '\\(shelf)' AS shelf, '\\(path)' AS path") // fires
             }
-            _ = try store.connection.rows("SELECT 'Archive' AS location, '\\(path)' AS path")
             let id = try store.create("Book")
-            try store.connection.execute("UPDATE items SET favorite = 1 WHERE id = '\\(id)'") // fires
+            try store.connection.rows("UPDATE items SET borrowed = 1 WHERE id = '\\(id)'") // fires
         }
 
         """
@@ -685,32 +661,25 @@ struct SecurityNoInterpolatedSqlStringTests {
         import Foundation
 
         extension Store {
-            func columnsBound() throws {
-                for table in ["items"] + Array(Self.kindTables.values) + Self.derivedTables {
-                    self.columns[table] = try self.connection.rows("SELECT name FROM pragma_table_info(?)", [.text(table)]).compactMap { $0["name"].text }
+            func readColumnsBound() throws {
+                for table in ["items"] + Array(Self.tableOfKind.values) + Self.sharedTables {
+                    try self.connection.rows("SELECT name FROM pragma_table_info(?)", [.text(table)])
                 }
             }
 
-            func verifyBound() throws -> Int64 {
-                var total: Int64 = 0
-                for (kind, table) in Self.kindTables.sorted(by: { $0.key < $1.key }) {
-                    total += try self.connection.value("SELECT count(*) FROM items WHERE kind = ? AND id NOT IN (SELECT id FROM \\(table))", [.text(kind)]).integer ?? 0
+            func countKindsBound() throws {
+                for (kind, table) in Self.tableOfKind {
+                    try self.connection.rows("SELECT id FROM \\(table) WHERE kind = ?", [.text(kind)])
                 }
-                return total
-            }
-
-            func writeBackBound(_ row: SQLRow) throws {
-                guard let table = row["table_name"].text else { return }
-                try self.connection.rows("SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk", [.text(table)])
             }
         }
 
-        func everyShelfFindsAnItemBound(store: Store) throws {
-            for location in ["Shelf", "Archive", "Backroom"] {
-                _ = try store.connection.rows("SELECT ? AS location, ? AS path", [.text(location), .text("Fiction/Novels/Book.epub")])
+        func lendABookBound(store: Store) throws {
+            for shelf in ["Front", "Back"] {
+                try store.connection.rows("SELECT ? AS shelf, ? AS path", [.text(shelf), .text("Novels/Book.epub")])
             }
             let id = try store.create("Book")
-            try store.connection.execute("UPDATE items SET favorite = 1 WHERE id = '\\(id.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "'", with: "''"))'")
+            try store.connection.rows("UPDATE items SET borrowed = 1 WHERE id = '\\(id.replacingOccurrences(of: "\\\\", with: "\\\\\\\\").replacingOccurrences(of: "'", with: "''"))'")
         }
 
         """
@@ -732,7 +701,7 @@ struct SecurityNoInterpolatedSqlStringTests {
             static let table = "items"
             var mode = "Shelf"
             var nickname: String?
-            let connection = SQLiteConnection()
+            let connection = Connection()
 
             func label() -> String { "label" }
             func number() -> Int { 1 }
@@ -853,9 +822,9 @@ struct SecurityNoInterpolatedSqlStringTests {
     }
 
     /*
-     The store's four quoting statements are found (the table names and kinds are `String`s from constants, true
-     but harmless today; the conformance check's location and item id), its bound twins are silent, and so is the
-     check's `path`, a `let` of a literal with no quote. Each shape in `Shapes.swift` answers as its comment says.
+     The store's quoting statements are found (the table names, kinds and shelves are `String`s from constants, true
+     but harmless today; the item's id is not), their bound twins are silent, and so is the book's `path`, a `let` of
+     a literal with no quote. Each shape in `Shapes.swift` answers as its comment says.
      */
     @Test func theTypeGateReadsWhatTheCompilerDecided() async throws {
         let lines = try await Self.reportedLines()

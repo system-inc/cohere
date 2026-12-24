@@ -51,9 +51,9 @@ var pagesRouterDataFunctions = map[string]bool{
 }
 
 // nearMissWordExpansions maps a spelled-out word to the abbreviation Next's own names use, so that
-// two names differing only in how a word is spelled compare equal. Every pair is one our naming
-// rules have pushed toward the long form: `generateStaticParams` became `generateStaticParameters`
-// in phi web, and `maxDuration` was one suggestion away from `maximumDuration`.
+// two names differing only in how a word is spelled compare equal. Every pair is one a naming rule
+// that spells words out pushes toward the long form: `generateStaticParams` to
+// `generateStaticParameters`, `maxDuration` to `maximumDuration`.
 var nearMissWordExpansions = map[string]string{
 	"parameters":    "params",
 	"parameter":     "params",
@@ -82,8 +82,8 @@ var nearMissConfusableWords = map[string]bool{"params": true, "props": true, "pa
 //
 // The failure is silent in every direction. The file compiles, the page renders, the types pass,
 // and Next simply never calls the function: no static params means no prerendering, no metadata
-// means the default title. Five phi web routes exported `generateStaticParameters` from 2025-06-20,
-// the commit that migrated them from the old repository, and none of them prerendered.
+// means the default title. Real routes exported `generateStaticParameters` for a long time, and none
+// of them prerendered.
 //
 // Which names count comes from `next_js.RouteContractExports`, read from the installed Next build
 // rather than its documentation, and differs by file: a page has `generateMetadata` and no `POST`, a

@@ -3,7 +3,6 @@
 |                        |                                                                                    |
 | ---------------------- | ---------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes**, at error in `react` beside the other `structure/react-*` rules (#7c2y6ad) |
-| Findings               | 72 in www, 53 in ahra, 0 in api and in Structure alone, on 2026-12-18              |
 | Plugin                 | cohere-native, `structure`                                                         |
 | Auto-fixable           | no, deliberately (a rewrite changes what the function does)                        |
 | Needs type information | yes, the compiler's verdict reads every function through the checker               |
@@ -53,21 +52,9 @@ module a client file imports that way reads as in the browser's bundle and is ju
 compiler wouldn't make there, never toward silence. Only infer mode is modelled; `annotation` and `all` leave every
 function undecided. Upstream's `Invariant` bailouts are gaps, not findings.
 
-## Census
+## Checked against the compiler
 
-Run on 2026-12-18 against the main it stacks on, every rule: this rule's findings are the only ones that move.
-
-| Tree                      | Findings | Upstream's Todo, suppression and opt-out bailouts |
-| ------------------------- | -------- | ------------------------------------------------- |
-| www, its own files        | 32       | 32                                                |
-| www's copy of Structure   | 40       | 40                                                |
-| ahra/app                  | 23       | 24, one a server component page                   |
-| ahra's Structure          | 30       | 30                                                |
-| api with Base             | 0        | the compiler is off                               |
-| Structure as its own root | 0        | no next.config, so the compiler is off            |
-
-Each finding was joined to babel-plugin-react-compiler 1.0.0 run on the same files with Next's options: all 125
-sit in a function upstream bails on for the kind reported, and each `Todo` finding names exactly upstream's reasons.
-The one bailout left unreported is `app/(os-layout)/os/skills/page.tsx` in ahra, a server component page, which Next
-never compiles. www and api ran under an empty settings file, since both refuse their own Cohere.ts over a nested
-repository's override.
+Each finding in the projects measured was joined to babel-plugin-react-compiler 1.0.0 run on the same files with
+Next's options: every one sits in a function upstream bails on for the kind reported, and each `Todo` finding names
+exactly upstream's reasons. The one bailout left unreported was in a server component page, which Next never
+compiles. A project with the compiler off, or with no next.config, has no findings.

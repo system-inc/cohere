@@ -32,7 +32,7 @@ var thirdPartyRequestFieldNames = map[string]bool{
 }
 
 // roleSuffixes are stripped from a declaration name so the suggestion reads right:
-// ClaudeCallResultInterface suggests ClaudeCall.
+// OrderPlacementResultInterface suggests OrderPlacement.
 var roleSuffixes = regexp.MustCompile(`(Interface|Type|Result|Response|Properties)+$`)
 
 // ConsistencyNoBooleanOutcomeOptions exempts declarations by exact name.

@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **45**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | no                   |
@@ -35,11 +34,11 @@ config load rather than answering differently:
 So the only real difference between the two rules is the spelling of two option values, which is what
 the core rule's own doc comment already records. Every case where both configurations load agrees.
 
-The remaining work a port would represent is the NAME, and nothing asks for it: the config enables
-`no-empty-function` at `Cohere.jsonc:516` and never mentions the namespaced spelling.
+The remaining work a port would represent is the NAME, and nothing asks for it: our sets enable
+`no-empty-function` and never mention the namespaced spelling.
 
 ## If this is revisited
 
 The kebab spellings are the one thing a consumer might want. If a project needs to write
-`"private-constructors"` in `Cohere.jsonc`, that is a change to `DecodeNoEmptyFunctionOptions`
+`"private-constructors"` in its settings, that is a change to `DecodeNoEmptyFunctionOptions`
 accepting both spellings, not a new rule.

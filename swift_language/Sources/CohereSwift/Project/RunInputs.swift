@@ -13,11 +13,11 @@ import Foundation
    cannot bound what its build reads, and at an Xcode root its whole folder and the packages its project links),
    walked as `BuildInputSnapshot` walks them to decide a build is unchanged: a directory whose name starts with `.` is
    not entered, so neither `.git`, `.build` nor cohere's own `.cache` is, and everything else is, git-ignored or not,
-   since a target compiles a file in its directory whatever git says. A folder no build reads is not named: on
-   ahraos-presence a git-ignored `Local/` the running app rewrites kept every run from replaying (#5ssmnpm). Each
-   directory's listing is what makes a new file, a deleted one or a renamed one a miss. Hidden files in a walked
-   directory are named too, `.gitignore` and `.swift-format` among them; only `.DS_Store` is left out, which Finder
-   rewrites as it browses and nothing a run does reads;
+   since a target compiles a file in its directory whatever git says. A folder no build reads is not named: a
+   git-ignored folder the running app rewrites kept every run from replaying (#5ssmnpm). Each directory's listing is
+   what makes a new file, a deleted one or a renamed one a miss. Hidden files in a walked directory are named too,
+   `.gitignore` and `.swift-format` among them; only `.DS_Store` is left out, which Finder rewrites as it browses and
+   nothing a run does reads;
  - every source of every target, vendored packages' too, and the directory holding each, which catches a target
    whose directory is a link the walk does not follow, or that sits outside every root;
  - each package's `Package.swift` and `Package.resolved`, there or absent. A remote dependency's checkout lives in

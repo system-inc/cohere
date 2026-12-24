@@ -667,9 +667,9 @@ func TestKnownReadOnlySignatureDoesNotMutate(test *testing.T) {
 
 // TestKnownMutatingSignatureMutatesItsReceiver pins the table's positive arm.
 //
-// `push` carries Effect::Store upstream and is the single most common mutating method on Kirk's
-// tree at 2,202 call sites. Measured against React's executable: a frozen array's `push` reports
-// while `sort` on the same array is clean, because `sort` is absent from upstream's table.
+// `push` carries Effect::Store upstream and is the single most common mutating method on one of our own
+// repositories, at thousands of call sites. Measured against React's executable: a frozen array's `push`
+// reports while `sort` on the same array is clean, because `sort` is absent from upstream's table.
 func TestKnownMutatingSignatureMutatesItsReceiver(test *testing.T) {
 	test.Parallel()
 
@@ -737,7 +737,7 @@ func TestAwaitConditionallyMutatesTheAwaitedValue(test *testing.T) {
 
 // TestEveryInstructionShapeProducesEffects is the coverage guard, two-sided.
 //
-// Measured on Kirk's tree: 796,725 instructions carry at least one effect and 766 do not, and every
+// Measured on one of our own repositories: 796,725 instructions carry at least one effect and 766 do not, and every
 // one of the 766 is an `UnsupportedNode`, which lowering documents as syntax it does not model. So
 // coverage is total over every shape the representation actually produces.
 //

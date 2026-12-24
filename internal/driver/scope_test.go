@@ -320,14 +320,13 @@ func TestTheEnumerationDescriptionNamesTheRootAndTheCounts(test *testing.T) {
 // Ignore layers and nested repositories are reported when they removed something.
 //
 // Nested repositories are named rather than counted because "we skipped a repo" is a fact somebody
-// may want to argue with, and a number gives them nothing to argue with. Tonight a whole-tree run
-// wrote into a submodule; four nested repositories exist on this tree and three had not been
-// mentioned by anyone.
+// may want to argue with, and a number gives them nothing to argue with. A whole-tree run can write
+// into a submodule, and a nested repository no line names is one nobody knows is there.
 func TestIgnoreLayersAndNestedRepositoriesAreReported(test *testing.T) {
 	test.Parallel()
 	enumeration := enumerationOf(
 		"/repo", []string{"/repo/a.ts"}, 500, nil,
-		[]string{"libraries/structure", "projects/ahraos-macos"},
+		[]string{"libraries/structure", "projects/macos"},
 		map[string]int{".gitignore": 400, format_files.FormatIgnoreLayer: 28, format_files.IgnorePatternsLayer: 0},
 	)
 
@@ -337,7 +336,7 @@ func TestIgnoreLayersAndNestedRepositoriesAreReported(test *testing.T) {
 		"400 by .gitignore",
 		"28 by format.ignore",
 		"libraries/structure",
-		"projects/ahraos-macos",
+		"projects/macos",
 	} {
 		if !strings.Contains(description, want) {
 			test.Fatalf("want %q in %q", want, description)
@@ -395,10 +394,10 @@ func TestAnEmptyScopeSurvivesEnumerationNarrowing(test *testing.T) {
 // TestNamedPathsScopeResolvesFilesAndDirectories holds the four answers a named path can produce.
 //
 // A positional path was parsed and discarded before this scope existed, so `cohere --lint OneFile.ts`
-// checked all 3,542 files and printed every finding in the tree: 3.042s and 5,201 findings for one
-// named file, against 3.003s and 5,201 for the whole tree. Nothing in either run said the argument
-// had been ignored, which is why the assertions below are about membership rather than about a
-// count: a scope that silently held everything would satisfy a count.
+// checked all 3,542 files and printed every finding in the tree: 3.042s and thousands of findings for
+// one named file, against 3.003s and the same findings for the whole tree. Nothing in either run said
+// the argument had been ignored, which is why the assertions below are about membership rather than
+// about a count: a scope that silently held everything would satisfy a count.
 func TestNamedPathsScopeResolvesFilesAndDirectories(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()

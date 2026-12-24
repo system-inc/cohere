@@ -871,9 +871,9 @@ func TestDecodeNoFloatingPromisesOptions(test *testing.T) {
 //
 // `import * as Runner from './runner'` then `Runner.describe(...)` is the same function as
 // `import { describe }` then `describe(...)`, and upstream exempts both. Written after an
-// `allowForKnownSafeCalls` experiment on the ahra tree cleared 144 of this rule's 150 findings
-// against ESLint's 150, which made namespace imports look like the boundary. They are not: this
-// test passes, and the six survivors are all `describe` reached through either import form. The
+// `allowForKnownSafeCalls` experiment on the ahra tree cleared nearly all of this rule's findings
+// while ESLint kept its own, which made namespace imports look like the boundary. They are not:
+// this test passes, and the survivors are all `describe` reached through either import form. The
 // test is kept because the property is worth holding and nothing else held it.
 //
 // Written against the multi-file harness deliberately. A single-file `declare module` does not

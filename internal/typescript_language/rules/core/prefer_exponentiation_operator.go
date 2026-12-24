@@ -58,9 +58,9 @@ var preferExponentiationOperatorPrecedence = operatorAssignmentBinaryPrecedence(
 //
 // The gap is smaller than it reads. Upstream's own corpus contains zero alias cases: its only bare
 // `pow(a, b)` is a valid case, clean because the name is undeclared. So the tracker reaches a shape
-// upstream never tests, and this tree has 29 `Math.pow` sites and no alias sites at all, measured
-// with a control. If an alias ever appears, this rule goes quiet on it rather than reporting
-// wrongly, which is the safe direction for a rule that rewrites.
+// upstream never tests, and a large project has dozens of `Math.pow` sites and no alias sites at all, measured
+// with a control. If an alias ever appears, this rule goes quiet on it rather than reporting wrongly, which is
+// the safe direction for a rule that rewrites.
 //
 // # What the repair has to get right
 //

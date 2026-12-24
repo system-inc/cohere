@@ -822,11 +822,11 @@ struct PerformanceNoIndependentAwaitInLoopTests {
     @Test func anOrderedSideEffectIsSilent() {
         let bodies = [
             "for entry in entries { logger.info(\"\\(entry.name)\"); _ = await entry.lane.snapshot() }",
-            "for entry in entries { poolLog.debug(\"\\(entry.name)\"); _ = await entry.lane.snapshot() }",
+            "for entry in entries { printLog.debug(\"\\(entry.name)\"); _ = await entry.lane.snapshot() }",
             "for entry in entries { Thread.sleep(forTimeInterval: 0.25); _ = await entry.lane.snapshot() }",
             "for entry in entries { _ = await entry.lane.snapshot(); progress.increment() }",
             "for entry in entries { _ = await entry.lane.snapshot(); Reporter.reportProgress(1) }",
-            "for entry in entries { TraceLog.write(entry.name); _ = await entry.lane.snapshot() }",
+            "for entry in entries { AuditLog.write(entry.name); _ = await entry.lane.snapshot() }",
             "for entry in entries { FileHandle.standardOutput.write(Data(entry.name.utf8)); _ = await entry.lane.snapshot() }",
             "for entry in entries { continuation.yield(await entry.lane.snapshot()) }",
             "for entry in entries { DispatchQueue.main.asyncAfter(deadline: .now()) {}; _ = await entry.lane.snapshot() }",
@@ -857,7 +857,7 @@ struct PerformanceNoIndependentAwaitInLoopTests {
         }
         /* The narrowed list: a failure report and a request timer one call down do not make the loop ordered. */
         for quiet in [
-            "logger.error(\"failed\")", "logger.warning(\"slow\")", "poolLog.fault(\"lost\")",
+            "logger.error(\"failed\")", "logger.warning(\"slow\")", "printLog.fault(\"lost\")",
             "fputs(\"failed\", stderr)",
             "FileHandle.standardError.write(Data())", "DispatchQueue.main.asyncAfter(deadline: .now()) {}",
         ] {

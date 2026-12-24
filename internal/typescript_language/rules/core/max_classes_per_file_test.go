@@ -288,7 +288,7 @@ func TestDecodeMaxClassesPerFileOptions(test *testing.T) {
 	})
 }
 
-// TestMaxClassesPerFileDoesNotCountAClassDeclaredInsideAFunction pins Kirk's ruling on #mbbg6js.
+// TestMaxClassesPerFileDoesNotCountAClassDeclaredInsideAFunction pins the line #mbbg6js draws.
 //
 // A class declared inside any function body, a method's included, is not a design unit of the file,
 // so it does not count; ESLint's core rule counts it, and Nexus's nexus/max-classes-per-file twin runs

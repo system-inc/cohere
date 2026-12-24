@@ -18,8 +18,7 @@ import (
 //	return <Ctx.Provider value={value}>...
 //
 // is clean upstream while the memo recomputes on every render and every consumer re-renders exactly
-// as if the wrapper were not there. That is the shape the review found at DialogRoot, DrawerRoot,
-// TableRoot and Field: wrapping the value, which is upstream's own remedy, would have done nothing.
+// as if the wrapper were not there: wrapping the value, which is upstream's own remedy, does nothing.
 //
 // The judgment is one-sided on purpose. A dependency is reported only when the code proves it can be
 // a new identity on a render: it is built by an object, array, function, class, `new`, JSX or
@@ -31,12 +30,11 @@ import (
 // declarations with no body. Primitive-typed dependencies compare by value, so they are stable however
 // they were computed.
 //
-// Kirk's ruling, 2026-10-01, on the cohere rule review: "go for C right out of the gate". Recorded as
-// a deliberate divergence in `jsx_no_constructed_context_values.md`.
+// This is a deliberate divergence from upstream, recorded in `jsx_no_constructed_context_values.md`.
 
 // jsxNoConstructedContextValuesStabilityDepthLimit bounds the walk through identifiers, memos and
-// callee bodies. Real chains measured in ahra are at most three hops; the limit exists for cycles
-// the visited set does not catch, such as a recursive function reached through two names.
+// callee bodies. In practice a chain is a few hops; the limit exists for cycles the visited set does not
+// catch, such as a recursive function reached through two names.
 const jsxNoConstructedContextValuesStabilityDepthLimit = 8
 
 // jsxNoConstructedContextValuesInstability is why a memo's dependency changes every render.

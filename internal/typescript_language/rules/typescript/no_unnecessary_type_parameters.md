@@ -3,7 +3,6 @@
 |                        |                      |
 | ---------------------- | -------------------- |
 | **Recommendation**     | **Maybe**            |
-| Violations in ahra     | **27**               |
 | Plugin                 | `@typescript-eslint` |
 | Auto-fixable           | no                   |
 | Needs type information | yes                  |
@@ -32,7 +31,7 @@ witness, not a disguised cast, when its owner has no value parameters (a `this` 
 one) and the parameter is referenced only inside the return type annotation. A cast needs something to
 cast from, and a function nobody hands a value has nothing. The exact-equality idiom above meets it,
 and so does a parameterless `shapeOf<Shape>(): Shape` returning null, the phantom-type witness shape
-behind about 228 call sites on the tree this was built on. Both are silent here and reported by ESLint.
+behind hundreds of call sites on a large project. Both are silent here and reported by ESLint.
 
 This replaced a narrower recognizer that matched the equality idiom by shape. Every case it silenced
 has no value parameters and uses `T` only in its return, so the principle subsumes it.
@@ -135,4 +134,4 @@ Stylistic. Small enough to adopt if we want the convention, not urgent if we do 
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.

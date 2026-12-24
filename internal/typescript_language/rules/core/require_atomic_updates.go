@@ -132,13 +132,12 @@ type RequireAtomicUpdatesOptions struct {
 //
 // # Two divergences from ESLint, both measured on the whole tree and both kept
 //
-// Run end to end over `~/Projects/ahra` on 2026-08-26, cohere reports 39 and ESLint 31, and the
-// difference is entirely one-way: cohere is a strict superset, with 8 findings ESLint declines and
-// zero that ESLint reports and cohere misses. Both classes are recorded below with the reduction
-// that isolates them, because each is a place a later reader would otherwise "fix" cohere back to
-// ESLint's answer.
+// Run end to end over a large project on 2026-08-26, cohere reports about a quarter more than ESLint, and
+// the difference is entirely one-way: cohere is a strict superset, and misses nothing ESLint reports. Both
+// classes are recorded below with the reduction that isolates them, because each is a place a later reader
+// would otherwise "fix" cohere back to ESLint's answer.
 //
-// # Divergence one, resolution: 7 of the 8
+// # Divergence one, resolution: nearly every extra finding
 //
 // Upstream skips a reference whose `resolved` is null, so an identifier naming nothing declared is
 // never judged. ESLint decides "declared" from its own scope analysis plus the configured globals
@@ -163,7 +162,7 @@ type RequireAtomicUpdatesOptions struct {
 // `TestRequireAtomicUpdatesResolutionDivergence` pins it so the next reader sees a measurement rather than
 // inherits an argument.
 //
-// On the real tree this accounts for 7 of the 8 extras, all of them the same shape: a handler saved
+// On real code this accounts for nearly every extra finding, all of them the same shape: a handler saved
 // into a local, replaced, and restored in a `finally` after an await.
 //
 //	const originalLog = console.log;
@@ -171,40 +170,36 @@ type RequireAtomicUpdatesOptions struct {
 //	try { return await callback(); }
 //	finally { console.log = originalLog; }
 //
-// `modules/art/ArtTerminal.ts:414-416` and `modules/phi/social/PhiSocialTerminal.ts:480-482` are
-// that pattern over `console.log`, `console.info` and `process.stdout.write`. Measured on the
-// installed rule, the same source reports when `console` is a declared global and is silent when it
+// Command lines write that pattern over `console.log`, `console.info` and `process.stdout.write`. Measured
+// on the installed rule, the same source reports when `console` is a declared global and is silent when it
 // is not.
 //
-// Why those two names are undeclared here is narrower than "the config has no globals", and the
-// narrow version is the one that survives a grep. `StructureLintConfiguration.ts` declares globals
-// in two places and the two lists differ:
+// Why those two names are undeclared here is narrower than "the config has no globals", and the narrow
+// version is the one that survives a grep. Structure's ESLint configuration declares globals in two places
+// and the two lists differ:
 //
-//	line 91   the JavaScript block's own list: __dirname, __filename, module, require,
-//	          process, console, global, Buffer. Spread into the JS config at line 441,
-//	          which applies to `**/*.{mjs,js,jsx}`.
-//	line 158  StructureJavaScriptAndTypeScriptGlobals: React, document, window, navigator,
-//	          setTimeout, clearTimeout, setInterval, clearInterval. This is the ONLY list
-//	          the TypeScript block gets, at line 460.
+//	the JavaScript block's own list: __dirname, __filename, module, require, process, console,
+//	          global, Buffer. It applies to `**/*.{mjs,js,jsx}`.
+//	the shared list: React, document, window, navigator, setTimeout, clearTimeout, setInterval,
+//	          clearInterval. This is the only list the TypeScript block gets.
 //
 // So `console` and `process` are declared for JavaScript files and not for TypeScript ones, and
-// every finding in this class is in a `.ts` file. A reader who checks "no globals anywhere" will
-// find eight of them and reasonably doubt the rest of this note; the true statement is that these
-// two specific names are absent from the list `.ts` files receive.
+// every finding in this class is in a `.ts` file. A reader who checks "no globals anywhere" will find some
+// and reasonably doubt the rest of this note; the true statement is that these two specific names are
+// absent from the list `.ts` files receive.
 //
 // Two controls, because a zero here has three plausible causes and reading the config separates
-// none of them. A seeded `alert()` in `ArtTerminal.ts` was reported by the same ESLint run, so the
-// file is linted and the silence is the rule declining rather than the file being skipped. And a
-// seeded pair in that same file, two structurally identical writes in one `finally`, one over a
-// locally declared object and one over `console`, produced exactly one ESLint finding: the local
-// one. Same file, same shape, same run, opposite verdicts, which is the resolution difference
-// isolated to the one variable that changed.
+// none of them. A seeded `alert()` in one of those files was reported by the same ESLint run, so the file
+// is linted and the silence is the rule declining rather than the file being skipped. And a seeded pair in
+// that same file, two structurally identical writes in one `finally`, one over a locally declared object
+// and one over `console`, produced exactly one ESLint finding: the local one. Same file, same shape, same
+// run, opposite verdicts, which is the resolution difference isolated to the one variable that changed.
 //
 // These are true positives. Two overlapping calls to such a wrapper restore in the wrong order and
 // the second restore installs a filter that was already torn down, which is the last-writer-wins
 // hazard this rule exists to name.
 //
-// # Divergence two, a refresh credited across a throwing edge: the 8th
+// # Divergence two, a refresh credited across a throwing edge: the rest
 //
 // ESLint clears a variable's outdated mark at a read, and carries that clearing into the `catch` of
 // an enclosing `try`. So a read at the end of a try block silences a write in the catch, even though
@@ -226,9 +221,8 @@ type RequireAtomicUpdatesOptions struct {
 //
 // The catch runs when `await b()` rejects. On that path `use(e.p)` never executes, so the refresh
 // ESLint credits did not happen and `e` is still built from a pre-suspension read. Cohere reports
-// it; ESLint does not. This is `modules/kingdom/KingdomShadeController.ts:203`, and it is the only
-// one of the 8 where the two implementations disagree about a judgment rather than about what
-// resolves.
+// it; ESLint does not. This is the only one of those findings where the two implementations disagree about
+// a judgment rather than about what resolves.
 //
 // Kept deliberately. A refresh that only happens on the non-throwing path cannot make the throwing
 // path safe, and our graph forks to the handler as a real successor edge, which is why we see it and

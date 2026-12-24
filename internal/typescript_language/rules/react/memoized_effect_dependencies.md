@@ -3,7 +3,6 @@
 |                        |                |
 | ---------------------- | -------------- |
 | **Recommendation**     | **Strong Yes** |
-| Violations in ahra     | none           |
 | Plugin                 | `react-hooks`  |
 | Auto-fixable           | yes            |
 | Needs type information | no             |

@@ -195,7 +195,7 @@ func trimCache() int {
 		return 1
 	}
 	// A cache a program serves is the program's to keep: Loom's runner names its own in an integrate job, a layer
-	// it promotes or drops when the job ends, and Kirk's rule is no cleanup inside a job (#e94a6r4). So the trim
+	// it promotes or drops when the job ends, and nothing is cleaned up inside a job (#e94a6r4). So the trim
 	// measures and removes nothing there, and says so.
 	if program != "" {
 		recordCacheLook(directory, fmt.Sprintf(

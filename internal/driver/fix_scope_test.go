@@ -18,9 +18,9 @@ import (
  * are honest when the coverage line says so.
  *
  * Writing is not seeing. The fix phase used to rewrite every file the checked set handed it, so
- * `cohere --fix app` in www-phi-health reached past 500 files, fell back to the whole tree, and
- * rewrote 15 files inside libraries/structure and 2 inside its nested nexus, none of them named.
- * The caller said which files this run is about; widening the check must never widen that.
+ * `cohere --fix app` in a large project reached past 500 files, fell back to the whole tree, and
+ * rewrote files in two nested libraries, none of them named. The caller said which files this run
+ * is about; widening the check must never widen that.
  *
  * Every case puts the same fixable violation in a file that was named and in one that was not, so
  * the named file changing is the control that proves the fixer ran, and the other staying
@@ -75,7 +75,7 @@ func plantClone(test *testing.T, directory string) {
 }
 
 // A dead suppression in a nested repository is removed by a whole-tree fix run, as one in the project's own file is
-// (Kirk's ruling on #s1jv8bs: submodules get no special treatment). The project's own file is the control, so the two
+// (#s1jv8bs: submodules get no special treatment). The project's own file is the control, so the two
 // files differ only in which repository holds them.
 func TestADeadSuppressionInANestedRepositoryIsRemovedLikeAnyOther(test *testing.T) {
 	test.Parallel()

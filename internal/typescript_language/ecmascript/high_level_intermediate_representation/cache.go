@@ -145,11 +145,11 @@ func AsCompilationUnit(
 // # What the second lowering costs, measured twice because the first measurement was wrong
 //
 // Ungated, it costs about 100ms of a 2.1s lint phase. Gated by `mentionsManualMemoization` below it
-// costs nothing measurable: over Kirk's tree, twenty-five interleaved runs of each binary, median
+// costs nothing measurable: over one of our own repositories, twenty-five interleaved runs of each binary, median
 // 2.160s with the erasure against 2.170s without it, and the minimum is 1.950s against 1.960s. Two
 // statistics that disagree in opposite directions by ten milliseconds is what "no difference" looks
-// like. The gate is why: 12,986 of 13,171 functions skip the second lowering entirely, so only the
-// 185 that actually memoize pay for one.
+// like. The gate is why: nearly every function skips the second lowering entirely, so only the one or two in a
+// hundred that actually memoize pay for one.
 //
 // The inlining pass added alongside the erasure is free for the same reason: it only runs on the
 // functions the gate already admitted. Ten interleaved runs each, before and after wiring it in:

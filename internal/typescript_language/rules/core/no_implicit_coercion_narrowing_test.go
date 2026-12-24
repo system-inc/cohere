@@ -19,20 +19,19 @@ import (
  * `Boolean(x)` changes what the program means to the compiler while preserving what it does at run
  * time:
  *
- *	const hasData = !!data;        hasData ? data.energy : 0    compiles
- *	const hasData = Boolean(data); hasData ? data.energy : 0    TS18048, data is possibly undefined
+ *	const hasData = !!data;        hasData ? data.total : 0    compiles
+ *	const hasData = Boolean(data); hasData ? data.total : 0    TS18048, data is possibly undefined
  *
- * That shape is www-phi-health `app/(app-layout)/_layout/sidebar/AppSidebarEnergyBalance.tsx`, whose
- * hand repair was `energyBalanceRequestData !== undefined`, and it broke seven ahra sites the same
- * morning. So the fixer emits the comparison the operand's type admits when the operand is a
- * reference whose narrowing a later line could depend on, keeps `Boolean(x)` where narrowing cannot
- * change anything, and declines (still reporting) when no comparison means the same thing.
+ * That shape broke real code, whose hand repair was `data !== undefined`. So the fixer emits the
+ * comparison the operand's type admits when the operand is a reference whose narrowing a later line
+ * could depend on, keeps `Boolean(x)` where narrowing cannot change anything, and declines (still
+ * reporting) when no comparison means the same thing.
  *
- * Every fixed shape is type-checked after the fix, and the phi shape is also type-checked with the
- * old `Boolean` output, which must fail: that control is what proves the check can see the defect.
+ * Every fixed shape is type-checked after the fix, and the aliased shape is also type-checked with
+ * the `Boolean` output, which must fail: that control is what proves the check can see the defect.
  */
 
-const narrowingDeclarations = "declare const request: { data: { energy: { credits: number } } | undefined };\n" +
+const narrowingDeclarations = "declare const request: { data: { order: { total: number } } | undefined };\n" +
 	"declare const node: { name: string } | null;\n" +
 	"declare const either: { name: string } | null | undefined;\n" +
 	"declare const fallback: boolean | undefined;\n" +
@@ -76,10 +75,10 @@ func TestNoImplicitCoercionFixKeepsNarrowing(test *testing.T) {
 	test.Parallel()
 
 	// The control first. If the old output compiled, the check below would pass for any fix.
-	test.Run("the Boolean rewrite of the phi shape does not compile", func(test *testing.T) {
+	test.Run("the Boolean rewrite of the aliased shape does not compile", func(test *testing.T) {
 		test.Parallel()
 		broken := narrowingDeclarations + "const data = request.data;\nconst hasData = Boolean(data);\n" +
-			"export const total = hasData ? data.energy.credits : 0;\n"
+			"export const total = hasData ? data.order.total : 0;\n"
 		if errors := compileErrors(test, broken); len(errors) == 0 {
 			test.Fatal("the Boolean rewrite compiled, so this test cannot tell a narrowing-safe fix from a broken one")
 		}
@@ -91,9 +90,11 @@ func TestNoImplicitCoercionFixKeepsNarrowing(test *testing.T) {
 		want   string
 	}{
 		{
-			name:   "AppSidebarEnergyBalance.tsx: undefined only, aliased into a const",
-			source: "const data = request.data;\nconst hasData = !!data;\nexport const total = hasData ? data.energy.credits : 0;\n",
-			want:   "const data = request.data;\nconst hasData = data !== undefined;\nexport const total = hasData ? data.energy.credits : 0;\n",
+			name: "undefined only, aliased into a const",
+			source: "const data = request.data;\nconst hasData = !!data;\n" +
+				"export const total = hasData ? data.order.total : 0;\n",
+			want: "const data = request.data;\nconst hasData = data !== undefined;\n" +
+				"export const total = hasData ? data.order.total : 0;\n",
 		},
 		{
 			name:   "null only",
@@ -114,8 +115,8 @@ func TestNoImplicitCoercionFixKeepsNarrowing(test *testing.T) {
 		},
 		{
 			name:   "a property reference, used directly as a condition",
-			source: "export const credits = !!request.data ? request.data.energy.credits : 0;\n",
-			want:   "export const credits = request.data !== undefined ? request.data.energy.credits : 0;\n",
+			source: "export const total = !!request.data ? request.data.order.total : 0;\n",
+			want:   "export const total = request.data !== undefined ? request.data.order.total : 0;\n",
 		},
 		// The plain shapes keep upstream's fix, because narrowing either cannot happen or changes
 		// nothing: a call result is not a reference, and truthiness does not narrow `string`.

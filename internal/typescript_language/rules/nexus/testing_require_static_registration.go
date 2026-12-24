@@ -71,7 +71,7 @@ var testingRequireStaticRegistrationMembers = map[string]bool{
 }
 
 // TestingRequireStaticRegistration reports a test file whose cases can't all be found without running it
-// (#2wb09jk, Kirk's #cgzb8bs step 5). Nexus's Test is discovered statically: that is the hook Adamic's per-case
+// (#2wb09jk, #cgzb8bs step 5). Nexus's Test is discovered statically: that is the hook Adamic's per-case
 // cache needs, and until Adamic's compiler enforces it, this rule holds it. In a file that imports Test:
 //
 //  1. Every registration (`Test.group`, `groups`, `case`, `cases`, `benchmark`, and the hooks) is an expression

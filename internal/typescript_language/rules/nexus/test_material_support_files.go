@@ -18,16 +18,16 @@ import (
 //     module's. A helper only another helper imports is test material as surely as the helper is, so a test need
 //     not import it itself.
 //   - No product file names it in a path (testMaterialSupportUnnamedByProduct), and none imports a file that does,
-//     so a command a dispatcher runs by its path, `'modules/ai/AiCommandLineInterface.ts'`, is the product's, with
-//     everything only it imports. The survey reads it so before the folders are judged, so such a file is never
-//     test support here, and the folders its imports land in are the product's.
+//     so a command a dispatcher runs by its path, `'modules/orders/OrdersCommandLineInterface.ts'`, is the
+//     product's, with everything only it imports. The survey reads it so before the folders are judged, so such a
+//     file is never test support here, and the folders its imports land in are the product's.
 //   - It is a script the rule reports on, `.ts` or `.js` and their kin, since a finding sits in the file.
 //   - It sits in the project, outside any `tests` folder and outside the folders the rule never judges
 //     (isTestMaterialName), and outside every reported folder, which moves whole and is reported once as a folder.
 //   - It sits in no other repository kept inside the project, a folder below the root holding its own `.git` or one
 //     the project's `.gitmodules` declares (inOtherRepository): such a folder is a library other programs read as
-//     well, so the importers this program holds are not all its readers. Nexus's `MonetaryDecimalTransformer.ts`,
-//     which only its test imports in ahra, is Base's.
+//     well, so the importers this program holds are not all its readers. A helper of Nexus's that only its own test
+//     imports here may be what Base reads.
 func testMaterialSupportFilesOf(survey *testMaterialSurvey, folders *testMaterialFolders) []string {
 	var files []string
 	for _, sourceFile := range survey.files {

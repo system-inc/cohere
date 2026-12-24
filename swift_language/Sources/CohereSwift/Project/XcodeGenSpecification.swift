@@ -5,9 +5,9 @@ import Foundation
  the top-level `targets:`, and the target's `settings:` map, where a build setting is added.
 
  The edit is offered as a suggestion and never applied. Turning Swift 6, an upcoming feature or strict memory safety
- on is migration work: on CapturePhone it left 20 type errors, and strict memory safety on presence's packages was
- 2,103 sites. A fix that writes a build that no longer compiles is worse than none, which is also why the same rules
- offer no fix in a Package.swift.
+ on is migration work: on one app it left type errors, and strict memory safety on its packages was thousands of
+ sites. A fix that writes a build that no longer compiles is worse than none, which is also why the same rules offer
+ no fix in a Package.swift.
 
  Read from the text, line by line, rather than through a YAML parser, because the edit must leave every other byte
  as it was, comments and order included, and a parser's printer would rewrite the file. So this reads only the

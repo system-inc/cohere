@@ -253,7 +253,7 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 		},
 		{
 			"a decorated member",
-			"declare function GraphQlField(): PropertyDecorator;\nexport class Input { @GraphQlField() useUIStreaming = true; }\n",
+			"declare function GraphQlField(): PropertyDecorator;\nexport class Input { @GraphQlField() hasPDFCopy = true; }\n",
 			nil,
 		},
 		{"toJSON", "export class Money { toJSON() { return 1; } }\nexport interface Json { toJSON(): unknown }\n", nil},

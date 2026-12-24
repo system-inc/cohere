@@ -71,9 +71,9 @@ var messageNoNamespace = rule.Message{
 //
 // **The cost of reusing it is that this rule declares the type checker.** The bare-call branch asks
 // the checker which binding a `createElement` identifier resolves to. That is real name resolution
-// rather than a scope flag, so the declaration is earned rather than defensive. The ahra tree writes
-// zero bare `createElement` calls today, measured, so the checker buys nothing here right now and is
-// declared because the rule's correctness rests on it rather than because the tree exercises it. The
+// rather than a scope flag, so the declaration is earned rather than defensive. Few trees write
+// a bare `createElement` call, so the checker seldom buys anything, and it is
+// declared because the rule's correctness rests on it rather than because a tree exercises it. The
 // alternative was a second helper differing from the first in one direction, which is the shape the
 // our own rules refuse.
 //

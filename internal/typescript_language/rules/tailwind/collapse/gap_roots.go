@@ -253,8 +253,8 @@ var GapRootDescriptions = map[string]*FunctionalUtilityDescription{
 	},
 
 	// `flex` is not valueless: utilities.ts:1189 takes a fraction whose halves are positive integers
-	// and :1195 takes a bare positive integer, refusing a modifier on the latter. `flex-1` is 116 of
-	// the corpus occurrences this rule sees, so treating the root as valueless reported it 116 times.
+	// and :1195 takes a bare positive integer, refusing a modifier on the latter. `flex-1` is common,
+	// so treating the root as valueless reported it everywhere it was written.
 	"flex": {
 		SupportsFractions: true,
 		Arms: []FunctionalUtilityArm{
@@ -326,9 +326,9 @@ func ClassValueResolvesIn(candidate *ParsedCandidate, system *LoadedDesignSystem
 	// repository's `@utility content--*` with value `0-4`, which needs a `--color-content-0-4` the
 	// theme never declares (it has `content-0` through `content-4` and `content--1` through
 	// `content--3`), so it emits nothing and Prettier's Tailwind plugin ranks it null, while
-	// no-unknown-classes reported nothing on the two Structure sites that carried it (#1hmzh0z).
-	// The evaluator compiles the block, so its answer is Tailwind's, and a candidate it cannot
-	// compile is one Tailwind cannot either.
+	// no-unknown-classes reported nothing on the sites that carried it (#1hmzh0z). The evaluator
+	// compiles the block, so its answer is Tailwind's, and a candidate it cannot compile is one
+	// Tailwind cannot either.
 	//
 	// The comment this replaces cited `shadow--3` as a repository class. It is not: as the
 	// repository's root it needs `--shadow-3`, which does not exist, and it renders through the
@@ -388,8 +388,8 @@ func descriptionForRoot(root string) *FunctionalUtilityDescription {
 		//
 		// This caller has no reading to short-circuit and asks resolution directly, so the keywords
 		// have to be visible to it or every one reads as an unresolvable value. Measured with them
-		// absent: 335 corpus classes reported, `flex-1`, `rounded-full`, `transition-colors` and
-		// `aspect-square` among them, every one a class Tailwind compiles.
+		// absent: hundreds of corpus classes reported, `flex-1`, `rounded-full`,
+		// `transition-colors` and `aspect-square` among them, every one a class Tailwind compiles.
 		if len(utility.LiteralReadings) > 0 {
 			if description.StaticValueNames == nil {
 				description.StaticValueNames = make(map[string]bool, len(utility.LiteralReadings))

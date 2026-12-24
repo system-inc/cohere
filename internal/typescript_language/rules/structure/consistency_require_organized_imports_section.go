@@ -582,7 +582,7 @@ func suppressionPrecedesSection(sourceText string, fileComments []comments.Comme
 //
 // So the fixer declines these files rather than guessing. The finding still reports and a reader
 // still moves the statement, which is the same outcome the rule had before it could fix anything at
-// all. Measured on Kirk's tree: zero files carry the shape, so the decline costs nothing today and
+// all. Measured on one of our own repositories: zero files carry the shape, so the decline costs nothing today and
 // exists for the file somebody writes next.
 func canRenderSafely(interleaved []string) bool {
 	return len(interleaved) == 0

@@ -23,8 +23,8 @@ func writeFiles(test *testing.T, root string, files map[string]string) {
 	}
 }
 
-// A project's `paths` written in a file its tsconfig extends, as ahra's come from Structure's
-// TypeScriptConfiguration.jsonc, resolve against the directory of the file that wrote them, and the mapping names
+// A project's `paths` written in a file its tsconfig extends, as a library's shared
+// configuration may write them, resolve against the directory of the file that wrote them, and the mapping names
 // every file of the chain so a cache keys on each.
 func TestPathsFromAnExtendedTsconfigResolveAgainstTheFileThatWroteThem(test *testing.T) {
 	test.Parallel()

@@ -281,9 +281,9 @@ func reportArrayTypeGenericForm(ruleContext rule.Context, node *ast.Node, option
 	//	class C extends Array<string> {}              clean
 	//	let x: Array<string>;                         REPORTS, the control
 	//
-	// Found by the dry run rather than by any fixture: cohere reported 713 findings on the ahra tree
-	// where ESLint reported 711, and both extra were `extends Array<...>` in one file. A class's
-	// `extends` was already correct by accident, since typescript-go spells that one
+	// Found by the dry run rather than by any fixture: cohere reported findings ESLint did not on a
+	// large project, each of them `extends Array<...>`, in one file. A class's `extends` was
+	// already correct by accident, since typescript-go spells that one
 	// `KindExpressionWithTypeArguments`, which this listener never receives. Only the other two
 	// shapes needed the guard, and relying on the accident for the third would have been a coin
 	// flip nobody documented.

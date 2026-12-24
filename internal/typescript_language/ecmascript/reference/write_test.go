@@ -99,8 +99,8 @@ func TestReads(test *testing.T) {
 		// object side, which is a read; this is the other half.
 		//
 		// Read as a write, every rule in this family would report any property write whose member
-		// name collides with a binding it watches: `no-global-assign` gave 625 findings on our own
-		// tree that way against oxlint's 0, nearly all of them `document.cookie = ...`.
+		// name collides with a binding it watches: `no-global-assign` gave hundreds of findings on
+		// our own tree that way against oxlint's 0, nearly all of them `document.cookie = ...`.
 		"o.a = 1;",
 		"o.a += 1;",
 		"foo.bar.a = 1;",

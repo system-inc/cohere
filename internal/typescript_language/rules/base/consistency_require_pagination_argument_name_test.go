@@ -16,16 +16,16 @@ const consistencyRequirePaginationArgumentNameFile = "/repository/source/Consist
 // be wrong. Nothing in this file can catch that on its own.
 //
 // The mitigation is that the source repository is a real oracle. Every expectation below was
-// measured by running the original rule, through the ESLint API against
-// api-phi-health's own LintConfiguration.ts, over a seeded file placed inside that project's
-// tsconfig include, and comparing its findings to this port's on the same source. Seven reporting
-// shapes and nine clean ones agreed on every line and column.
+// measured by running the original rule, through the ESLint API against a real project's own
+// configuration, over a seeded file placed inside that project's tsconfig include, and comparing
+// its findings to this port's on the same source. Seven reporting shapes and nine clean ones agreed
+// on every line and column.
 //
 // Two instrument failures were hit and fixed on the way, and both are worth naming because each
 // produced a plausible wrong answer rather than an error. A seed placed in a dot-directory was
 // outside the project's include, so the run came back with one "finding" that was a parsing error
 // rather than a verdict. And the whole-tree run reports zero for this rule, which is a real property
-// of that tree rather than a broken instrument: the control said 2310 files linted and 44 findings
+// of that tree rather than a broken instrument: the control said 2310 files linted and findings
 // from other rules, so the run happened and this rule genuinely has nothing to say there.
 func TestPaginationDecoratorFires(test *testing.T) {
 	test.Parallel()

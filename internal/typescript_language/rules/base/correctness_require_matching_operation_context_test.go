@@ -56,7 +56,7 @@ func TestGraphQlOperationContextMatchesReturnStaysSilent(test *testing.T) {
 		"class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [requestContextValue()] })\n  async find(c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 		"class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [untyped()] })\n  async find(c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 
-		// The matching shape, which is what the one real call site in api-phi-health looks like.
+		// The matching shape, as a resolver is ordinarily written.
 		"class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 
 		// The three unwrap paths, each of which must leave the comparison equal. A port that

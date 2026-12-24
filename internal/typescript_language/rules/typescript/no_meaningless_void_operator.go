@@ -67,8 +67,8 @@ func DecodeNoMeaninglessVoidOperatorOptions(raw []byte) (NoMeaninglessVoidOperat
 //
 // typescript-eslint 8.71 added `meaninglessVoidOnNonCall`. `void value;` evaluates a name and throws
 // it away, which does nothing, and it is usually a leftover: a variable kept "used" for a linter, or
-// a read meant to force something that the React Compiler then erases. Structure's Time.tsx had
-// exactly that, a `void tickCount` the compiler dropped, so the clock never ticked (#bab6yg0).
+// a read meant to force something that the React Compiler then erases. A clock component had exactly
+// that, a `void tickCount` the compiler dropped, so the clock never ticked (#bab6yg0).
 //
 // Before deciding, the argument is unwrapped the way upstream unwraps it: through parentheses (which
 // ESTree drops), `as`, `!`, `satisfies`, `<T>`, and to the last expression of a comma sequence. An

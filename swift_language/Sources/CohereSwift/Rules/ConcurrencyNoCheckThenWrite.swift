@@ -77,23 +77,21 @@ import SwiftSyntax
  Known misses, every one a finding not made and never one invented:
  - A check with no loop (`if !fileExists(atPath:) { write }`), the TypeScript rule's measured decline: nearly all
    create-if-missing and cache files, where a second writer writes the same bytes.
- - A check that is not the loop's whole condition. `Stage/StagePane+Summoning.swift:309` in Presence loops
-   `while fileExists(atPath: url.path), (try? CharacterCard.read(from: url))?.bodyId != bodyId`, which also stops
-   on a name it means to replace, so the condition is not exactly the check. It also writes through
-   `CharacterCard.write`, ours (below). Its loop and write run on the main actor with no suspension between them,
-   so only two processes can race it.
- - A write through a function of ours, even one that calls `Data.write` (`CharacterCard.write`), and a free name
-   returned to a caller that writes it later: `Studio/FaceSets.swift:126` (`unusedUrl(for:)`, written by
-   `CharacterCard.write` in `StudioModel`) and `Studio/Bodies/BodyImport.swift:302` (`free(_:)`, whose caller
-   lands the file with `moveItem`, which refuses an existing destination, so that one is not a race at all).
-   One function is all the rule reads.
+ - A check that is not the loop's whole condition.
+   `while fileExists(atPath: url.path), (try? OrderCard.read(from: url))?.orderId != orderId` also stops on a name
+   it means to replace, so the condition is not exactly the check. Where such a loop and its write run on the main
+   actor with no suspension between them, only two processes can race it.
+ - A write through a function of ours, even one that calls `Data.write` (`OrderCard.write`), and a free name
+   returned to a caller that writes it later (`freeUrl(for:)`, whose caller calls `OrderCard.write`). A caller that
+   lands the file with `moveItem`, which refuses an existing destination, is not a race at all. One function is all
+   the rule reads.
  - The throwing shape (`do { _ = try url.checkResourceIsReachable(); number += 1 } catch { break }`), a check
    with a second argument (`fileExists(atPath:isDirectory:)`), a check reached through optional chaining, and
    a write reached through it (`data?.write(to:)`).
- - A path read through a property other than `URL.path` (`self.folder`, `CharacterCard.folder`, `input.directory`),
-   a global, a call that is not a pure path builder (a function of ours, `URL(fileURLWithPath:)`, which resolves
-   a relative path against the working directory as `path.resolve` does), a path builder given a `directoryHint`,
-   a cast, and literals spelled differently.
+ - A path read through a property other than `URL.path` (`self.folder`, `OrderCard.folder`, `input.directory`), a
+   global, a call that is not a pure path builder (a function of ours, `URL(fileURLWithPath:)`, which resolves a
+   relative path against the working directory as `path.resolve` does), a path builder given a `directoryHint`, a
+   cast, and literals spelled differently.
  - A `var` the rule cannot prove still: written from a closure, or with any method called on it between the loop
    and the write, even one that does not mutate.
  - A loop at file scope in `main.swift`, whose bindings are globals.

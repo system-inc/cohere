@@ -9,14 +9,7 @@ import (
 )
 
 // A root holding several projects ends its default run on one footer line, the way a single project does, with
-// every project's counts summed into it (#d2xga9h). Kirk, 2026-11-07: "i liked just the one line". Before, each
-// project printed its own footer and the root added a line counting the projects:
-//
-//	.  ✓ 💎 0.06s (428 rules • 4,900 cached)
-//	. (Swift)  ✓ 💎 0.004s (57 rules • 4 cached)
-//	✓ 💎 0.1s • 2 projects: 1 Swift, 1 TypeScript
-//
-// and now, by default:
+// every project's counts summed into it (#d2xga9h), so a run reads as one run however many projects it holds:
 //
 //	✓ 💎 0.1s (485 rules • 4,904 cached)
 //

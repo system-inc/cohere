@@ -414,8 +414,8 @@ func TestNoBeforeInteractiveScriptOutsideDocumentFiresOnCasesUpstreamDoesNotWrit
 		},
 		{
 			// The paired form. Four of upstream's six fail cases are self closing and two are
-			// paired, so both kinds are covered upstream, but our tree's one real instance writes
-			// both in one file and that is the reason both are registered.
+			// paired, so both kinds are covered upstream, and one file can write both, which is
+			// why both are registered.
 			name:     "the paired element form rather than the self closing one",
 			fileName: "pages/index.tsx",
 			source:   "import Script from \"next/script\";\nexport default function Index() {\n  return <Script strategy=\"beforeInteractive\"></Script>;\n}\n",
@@ -443,9 +443,8 @@ func TestNoBeforeInteractiveScriptOutsideDocumentFiresOnCasesUpstreamDoesNotWrit
 	}
 }
 
-// Two elements in one file report twice, which is our own tree's real shape: the single file in
-// these checkouts that trips this rule writes a self closing Script and a paired one, and upstream
-// reports both. Measured on the binary at two findings.
+// Two elements in one file, a self closing Script and a paired one, report twice, as upstream reports
+// them. Measured on the binary at two findings.
 func TestNoBeforeInteractiveScriptOutsideDocumentReportsEveryElement(test *testing.T) {
 	test.Parallel()
 

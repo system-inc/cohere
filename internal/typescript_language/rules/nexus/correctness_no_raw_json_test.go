@@ -74,8 +74,8 @@ func rawJsonModuleFixture(write string, read string, readOrThrow string) string 
 		Replace(strings.TrimPrefix(rawJsonModuleTemplate, "\n"))
 }
 
-// rawJsonEncodeModule is nexus's Json as it is today, with encode and decode, and rawJsonSerializeModule as Kirk's
-// ruling renames it, with serialize and deserialize.
+// rawJsonEncodeModule is nexus's Json as it is today, with encode and decode, and rawJsonSerializeModule as its
+// rename spells it, with serialize and deserialize.
 var (
 	rawJsonEncodeModule    = rawJsonModuleFixture("encode", "decode", "decodeOrThrow")
 	rawJsonSerializeModule = rawJsonModuleFixture("serialize", "deserialize", "deserializeOrThrow")

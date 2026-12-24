@@ -1,13 +1,11 @@
 # `nexus/consistency-require-matching-return-type`
 
-|                        |                                                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes**, in place of `consistent-return` (already `off` in ahra)                                            |
-| Findings in ahra       | **9** (measured 2026-10-01): 2 bare `return;` in a value function, 7 `return undefined;` in a void function |
-| Subject matter in ahra | 2,291 bare returns and 252 `return undefined;` judged; 32 of them in functions whose type cannot say        |
-| Plugin                 | cohere-native, `nexus`                                                                                      |
-| Auto-fixable           | yes, both directions, canonical text only                                                                   |
-| Needs type information | yes, the verdict is the function's return type                                                              |
+|                        |                                                          |
+| ---------------------- | -------------------------------------------------------- |
+| **Recommendation**     | **Yes**, in place of `consistent-return`, which is `off` |
+| Plugin                 | cohere-native, `nexus`                                   |
+| Auto-fixable           | yes, both directions, canonical text only                |
+| Needs type information | yes, the verdict is the function's return type           |
 
 ## What it checks
 
@@ -52,7 +50,7 @@ It judges `return` statements only. A function's fall-off end is never reported;
 
 `consistent-return` cannot see types. It fires on an exhaustive `switch` whose end the checker proves
 unreachable, and it cannot tell a `void` callback (a React effect that exits early and otherwise
-returns its cleanup) from a function that returns `undefined` as a value. In ahra it is `off`.
+returns its cleanup) from a function that returns `undefined` as a value. In our sets it is `off`.
 
 ## Which return type
 
@@ -86,14 +84,13 @@ passed over for the inferred type.
 An inferred type is the function's own returns read back, and a generic context (`forEachChild`'s
 `T | undefined`, `Array.from`'s mapper `U`) is instantiated from the callback it types. When either
 comes out as exactly `undefined`, it records the spelling rather than an intent, and both readings
-were wrong on ahra:
+are wrong on real code:
 
-- Read as a **value**, the first measurement reported 28 of 36 findings as noise: 27 exits of one CLI
-  dispatcher (`modules/phi/PhiSocialMediaCommandLineInterface.ts`) whose `return void console.log(...)`
-  made its inferred type `Promise<undefined>`, and one `forEachChild` visitor.
-- Read as **void**, the second measurement reported `Array.from({ length }, function() { return
-undefined; })` (`useGraphQlInfiniteScroll.ts:342`) and two stub methods standing in for
-  `() => X | undefined` (`useForm.tsx:97`, `:100`). There `undefined` is the value, and the fix would
+- Read as a **value**, most of the findings are noise: every exit of a function whose
+  `return void console.log(...)` makes its inferred type `Promise<undefined>`, and a `forEachChild`
+  visitor that returns nothing.
+- Read as **void**, it reports `Array.from({ length }, function() { return undefined; })` and a stub
+  method standing in for `() => X | undefined`. There `undefined` is the value, and the fix would
   retype each callback as `void` and break its consumer.
 
 ## The fixer
@@ -105,28 +102,8 @@ between), so no comment is moved and no automatic-semicolon-insertion boundary c
 value direction it is also withheld when the type does not admit `undefined` (`(): number`), where
 `return undefined;` would surface a type error.
 
-## Findings in ahra (2026-10-01)
+## What it finds
 
-    modules/google/ads/GoogleAdsCampaignApi.ts:630                       bare, Promise<GoogleAdsCreateCampaignResultInterface | undefined>
-    libraries/structure/libraries/nexus/source/collections/Array.ts:57    bare, T | undefined (getRandom's implementation)
-    libraries/structure/source/components/animations/LineLoadingAnimation.tsx:55   undefined, useEffect
-    libraries/structure/source/components/animations/LineLoadingAnimation.tsx:56   undefined, useEffect
-    libraries/structure/source/ops/developers/assets/components/dialogs/UploadAssetsDialog.tsx:120   undefined, useEffect
-    libraries/structure/source/ops/developers/metrics/MetricsBottomPanel.tsx:114   undefined, useEffect
-    libraries/structure/source/ops/developers/metrics/DataSource.tsx:86   undefined, useEffect
-    libraries/structure/source/modules/account/authentication/components/dialogs/AccountMaintenanceDialogBody.tsx:91   undefined, useEffect
-    libraries/structure/source/utilities/react/hooks/useMeasuredElement.tsx:210   undefined, useEffect
-
-Measured with a scratch copy of `Cohere.jsonc` enabling the rule, `--no-fix --lint`, 0 crashed
-files. The subject-matter split came from a temporary build that reported every bare and
-`return undefined;` return with its verdict: 2,262 bare in void functions, 2 bare in value
-functions, 27 bare unknowable; 240 `return undefined;` in value functions, 7 in void functions, 5
-unknowable. A text grep over the same 3,605 files finds 2,298 `return;` and 254 `return undefined;`,
-the difference being text in comments and strings.
-
-## Status: registered, NOT enabled
-
-Enabling it is adding `"nexus/consistency-require-matching-return-type": "error"` to
-`Cohere.jsonc`. All nine findings sit on canonical text in a type that admits the rewrite, so
-each should carry the fix; that was read from the source, not observed through a fix run, which
-would have written to the tree.
+Mostly `return undefined;` from an effect that exits early, and now and then a bare `return;` in a
+function declared to return a value or `undefined`. Nearly every bare return sits in a void function
+already.

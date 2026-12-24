@@ -16,12 +16,12 @@ import (
 /*
  * Which options a directory is formatted with.
  *
- * Zero config applies the detected sets and the standard format (Kirk, 2026-10-04, #bfxz13m): a tree with no
+ * Zero config applies the detected sets and the standard format (#bfxz13m): a tree with no
  * Cohere.ts, or settings that never say how to format, formats with the standard block that
  * cohere:typescript carries. A project going its own way sets a `format` block in its own settings,
  * applied over Prettier's defaults, so `{}` means Prettier's defaults.
  *
- * Our own tiers stay unified (Kirk's ruling, 2026-10-03): a chain that extends a cohere:system-inc set
+ * Our own tiers stay unified: a chain that extends a cohere:system-inc set
  * (configuration.InOurTiers, the predicate the lint loader shares) takes its block from the Nexus tier alone, and a
  * `format` key anywhere else in it is refused, naming the file, as is a Nexus tier without the block.
  *
@@ -186,11 +186,11 @@ func isNexusTier(source string) bool {
 // resolveChain reads the format block path's `extends` chain says to format with.
 //
 // In our tiers (configuration.InOurTiers, shared with the lint loader so a project cannot be strict for
-// one reader and free for the other) it is the Nexus tier's and only the Nexus tier's: formatting is unified (Kirk's
-// ruling, 2026-10-03), so a `format` key anywhere else in the chain is refused, naming the file, rather than
-// merged over it, and a Nexus tier without the block is refused rather than formatted with anything.
+// one reader and free for the other) it is the Nexus tier's and only the Nexus tier's: formatting is unified, so a
+// `format` key anywhere else in the chain is refused, naming the file, rather than merged over it, and a Nexus tier
+// without the block is refused rather than formatted with anything.
 //
-// Outside them (Kirk, 2026-10-04, #bfxz13m), the project goes its own way: the most derived file of
+// Outside them (#bfxz13m), the project goes its own way: the most derived file of
 // the chain with a `format` block decides, applied over Prettier's defaults, and its `ignore` is the
 // format ignore list when it has one. A chain with no block formats in the standard format, the block cohere:typescript
 // carries, whether or not the chain names that set.

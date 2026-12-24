@@ -18,8 +18,8 @@ import (
 // loomSavedName is the file beside loomCountsName the runner's verdict-cache program appends a line to for each package
 // Loom's snapshot saved the job from running: `<import path> <seconds>`, the seconds the run it recorded took, as go's
 // own ok line says them. It writes one only for a passing package's output the shared folder missed and the snapshot
-// answered, never for a test log (loom-node's verdict_cache.go and owned_verdict_cache.go, #z0dyerq), so a line is one
-// package run the tests replayed rather than ran, plain or -race.
+// answered, never for a test log (#z0dyerq), so a line is one package run the tests replayed rather than ran, plain or
+// -race.
 const loomSavedName = ".loom-saved"
 
 // countVerdictsSavedSeconds is the Count the Tests step says the saved seconds in, by the name Loom's framed report

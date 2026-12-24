@@ -21,7 +21,7 @@ func TestLineCommentRangesAreReadAndSilenceNothing(test *testing.T) {
 		"// verify-disable consistency-no-enum",
 		"// see cohere-disable in the readme",
 		"// cohere-enable",
-		"// eslint-disable + generated banner keep the linter and future readers out.",
+		"// eslint-disable + a banner keep this file as it is.",
 		"// eslint-enable consistency-no-enum",
 		"const text = '// cohere-disable consistency-no-enum';",
 		"enum Reported {}",

@@ -7,19 +7,19 @@ import SwiftSyntax
  The question is narrow because `MemberImportVisibility` is on for every target we check: each file must
  import the modules whose members it uses, so a file's imports are its own and an import is used exactly when
  something written in that file resolves into the module or into a module it re-exports. An Xcode target need
- not turn it on (CapturePhone compiles in Swift 5 without it), and there a member is visible through an import
- anywhere in the module, so an import no name in the file resolves into still goes without breaking the build:
- measured 2026-11-05, 9 of 9 on a CapturePhone copy, each removed alone and all together. The index answers
- both halves. Each file's unit lists the modules the file imports; each module's records declare its symbols,
- so a symbol a file refers to is placed in the module that declares it.
+ not turn it on (an app in Swift 5 compiles without it), and there a member is visible through an import anywhere
+ in the module, so an import no name in the file resolves into still goes without breaking the build: measured
+ 2026-11-05 on a copy of one such app, each removed alone and all together. The index answers both halves. Each
+ file's unit lists the modules the file imports; each module's records declare its symbols, so a symbol a file
+ refers to is placed in the module that declares it.
 
  An import counts as used when a reference in the file:
    - resolves to a declaration of that module, or of a module it might re-export (`ModuleReexports`, read
      with `Reach.assumed`: a system module is taken to re-export everything it imports);
-   - or names that module anywhere in its signature. The index does not record every member reference: on
-     Presence, `$0.rawValue` on a MediaPipe `BlendShape` reached through a closure parameter has no occurrence
-     at all, yet the file needs MediaPipe's import for it. The closure's type is in the signature of the
-     function the file does call, and crediting every module a referenced signature names closes that gap.
+   - or names that module anywhere in its signature. The index does not record every member reference:
+     `$0.rawValue` on another module's enum, reached through a closure parameter, had no occurrence at all, yet
+     the file needs that module's import for it. The closure's type is in the signature of the function the file
+     does call, and crediting every module a referenced signature names closes that gap.
  A reference to a module that is also imported directly credits only that module, so `import AppKit` beside
  `import Foundation` is not kept alive by `URL`.
 
@@ -36,16 +36,14 @@ import SwiftSyntax
  without it.
 
  Measured before it shipped, every finding was removed on a `git archive` copy and `swift build --build-tests`
- stayed clean: 143 of 143 on ahraos-macos, 828 of 828 on Presence. Against SwiftLint 0.65.1's analyzer
- `unused_import` on ahraos-macos, 123 to this rule's 143: 112 the same and 31 this rule's alone. Of SwiftLint's
- other 11, ten break the build once removed with this rule's. Five are SwiftLint flagging every import that
- brings a module the file needs (KingdomFeedLog, KingdomFeedLogLine, RowRegistration and the two SidebarDrag
- geometries, where this rule removes the others and keeps one); five are imports the file needs outright
- (Pane, LocalPtyByteSource, ScrollHoldAssert, ServicesClientByteSource, AhraOsShellHelper). The eleventh is
- real and missed: `import Darwin` in AhraOsServices/main.swift, beside `import AppKit`, for `SIG_IGN`. That is
- the Darwin overlay's, and an overlay's top-level declarations become visible through re-exported parts of
- its Clang module in some cases (Darwin's, through ObjectiveC or Dispatch) and not in others (CoreGraphics's,
- through Foundation), so nothing here believes it.
+ stayed clean, on two large packages. Against SwiftLint 0.65.1's analyzer `unused_import` on one of them, this
+ rule makes nine in ten of SwiftLint's findings and about a quarter as many again that SwiftLint misses. Of those
+ SwiftLint alone makes, all but one break the build once removed with this rule's. Half are SwiftLint flagging
+ every import that brings a module the file needs, where this rule removes the others and keeps one; half are
+ imports the file needs outright. The last is real and missed: `import Darwin` beside `import AppKit`, for
+ `SIG_IGN`. That is the Darwin overlay's, and an overlay's top-level declarations become visible through
+ re-exported parts of its Clang module in some cases (Darwin's, through ObjectiveC or Dispatch) and not in others
+ (CoreGraphics's, through Foundation), so nothing here believes it.
  */
 struct UnusedImports {
     static let ruleName = "cohere-swift/correctness-no-unused-import"
@@ -405,7 +403,7 @@ struct UnusedImports {
             /*
              A record can be named by more than one unit, and each unit's module declares what it holds: read once,
              credited to every module whose unit names it. Crediting only the first unit read put Accelerate's
-             vDSP in another module on Presence, and `import Accelerate` read as unused where every call needs it.
+             vDSP in another module, and `import Accelerate` read as unused where every call needs it.
              */
             var modulesOfRecord: [String: (store: IndexStore, modules: Set<String>, file: String)] = [:]
             for source in units {

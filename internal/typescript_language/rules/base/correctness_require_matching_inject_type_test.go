@@ -16,7 +16,7 @@ func correctnessRequireMatchingInjectTypeCaseName(index int) string {
 
 // TestInjectTypeMatchesParameterStaysSilent covers every shape the original declines.
 //
-// One of Kirk's own rules, so there is no corpus and every case is invented, which is the situation
+// One of our own rules, so there is no corpus and every case is invented, which is the situation
 // the brief warns makes a fixture worthless as evidence: it encodes the same belief as the port. The
 // mitigation is that the original is executable. Each source below was written into
 // api-phi-health, linted through the real rule with a real program, and the verdict recorded here is

@@ -19,10 +19,10 @@ import Foundation
 
  The build's side has a gap of its own. An error at file scope fails the module's emit-module job, and the
  build then compiles none of its files one by one, so their warnings are never recorded and the build's
- side holds only what that job saw. Measured 2026-11-05 on a CapturePhone copy, where sourcekitd rightly
- reported a warning the build never reached, and on a two-file package, where neither file had a record
- and the comparison read as agreement. A file without a fresh record is one the build did not vouch for, so
- it is named, and there is no agreement while there is one.
+ side holds only what that job saw. Measured 2026-11-05 on a copy of an Xcode app, where sourcekitd rightly
+ reported a warning the build never reached, and on a two-file package, where neither file had a record and the
+ comparison read as agreement. A file without a fresh record is one the build did not vouch for, so it is named,
+ and there is no agreement while there is one.
  */
 public struct TypesOracle {
     /* One compiler diagnostic, compared by where it is, how severe, and what it says. */

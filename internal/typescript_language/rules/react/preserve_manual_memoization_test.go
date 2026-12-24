@@ -404,10 +404,10 @@ function Foo(props) {
 /*
  * A memo that builds a collection in a loop is the shape this rule reports and should not.
  *
- * Measured on the ahra tree: 287 findings against eslint-plugin-react-hooks 7.1.1's zero, on a
- * shape that is among the most common `useMemo` bodies anyone writes. The object is created inside
- * the memo, mutated only inside it, and never escapes before the memo returns, so there is nothing
- * for the compiler to refuse to preserve.
+ * Measured on a large project: hundreds of findings against eslint-plugin-react-hooks 7.1.1's zero,
+ * on a shape that is among the most common `useMemo` bodies anyone writes. The object is created
+ * inside the memo, mutated only inside it, and never escapes before the memo returns, so there is
+ * nothing for the compiler to refuse to preserve.
  *
  * # The two firing cases are checked against React's own compiler, not against a reading
  *
@@ -696,7 +696,7 @@ func TestPreserveManualMemoizationWhereTheInlinedIdsCanOverlap(test *testing.T) 
 		reported bool
 	}{
 		{
-			name:     "a `||` default feeding a second `||`, then an allocation, as www's StackIngredients",
+			name:     "a `||` default feeding a second `||`, then an allocation",
 			reported: false,
 			source: `import React from 'react';
 declare const Day: { title: string }[];

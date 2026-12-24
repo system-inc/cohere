@@ -81,8 +81,8 @@ struct TypesPhase {
     /*
      The packages to check: the root, plus each local package that holds test files of ours. The root's build
      server lists a local package's libraries but never its tests, because a dependency's test targets are not
-     part of the root's graph. Measured on Presence with builds: without these, RigSolve's, CaptureWire's and
-     VRMKit's 26 test files had no compiler record at all.
+     part of the root's graph. Measured with builds: without these, the local packages' test files had no
+     compiler record at all.
      */
     private var checks: [(root: URL, scratchPath: URL)] {
         let testTargetNames = Set(files.filter { $0.targetKind == "test" }.map(\.targetName))
@@ -701,10 +701,10 @@ struct TypesPhase {
 
             /*
              What a build left in its store beside the project's own files, the dependencies' declarations, which
-             `--unused` and the typed rules resolve references through. Measured 2026-11-06 on ahraos-macos: without
-             them, 8 files' imports went unchecked ("a reference in it resolves to no module the index declares"), and
-             MarkdownUI, NetworkImage, SwiftTerm and cmark's modules were not in the store. A file a unit newer than it
-             already describes is not indexed again, so a check after an edit indexes nothing of a dependency's.
+             `--unused` and the typed rules resolve references through. Measured 2026-11-06 on an app with several:
+             without them, some files' imports went unchecked ("a reference in it resolves to no module the index
+             declares"), and the dependencies' modules were not in the store. A file a unit newer than it already
+             describes is not indexed again, so a check after an edit indexes nothing of a dependency's.
              */
             let indexStart = Date()
             let storePath = IndexStore.storePath(layout: .check(scratchPath: session.scratchPath))
@@ -866,8 +866,8 @@ struct TypesPhase {
      the record directory that check left. A scope exists only when every edit since the last check that recorded
      every file was to an owned file, so a module outside it, and every module it imports, is as that check saw it,
      and its records stand. An edit to any module of the package, or to one it imports, puts it in the scope and
-     starts the session. Measured 2026-11-06 on ahraos-presence: an interface edit to AhraOSPresence started four
-     local packages' sessions with nothing in scope, one after another, 6.1s.
+     starts the session. Measured 2026-11-06: an interface edit to the root's own module started four local
+     packages' sessions with nothing in scope, one after another, 6.1s.
      */
     static func recordsWithoutSession(
         last: SessionRecord?,
@@ -1180,10 +1180,10 @@ struct TypesPhase {
      The scope of a check after these changes since the last check that recorded every file, files added and removed
      among them, or nil for the whole package. Only the compiler's own knowledge of what
      depends on what is safe here, and the build server's target graph holds no edge across packages (measured
-     2026-11-06 on ahraos-presence: AhraOSPresence lists none of the local packages it uses, Voice not MLX), so the
-     graph is the imports each owned file makes: a module can change what the compiler says of another only through an
-     import, and a chain of them, a re-export among them, is followed to its end. Any edit to something that is
-     neither an owned Swift file nor a C-family file or header, a manifest or a resource, checks everything.
+     2026-11-06: a module lists none of the local or remote packages it uses), so the graph is the imports each owned
+     file makes: a module can change what the compiler says of another only through an import, and a chain of them, a
+     re-export among them, is followed to its end. Any edit to something that is neither an owned Swift file nor a
+     C-family file or header, a manifest or a resource, checks everything.
      */
     func scope(of changes: BuildInputSnapshot.Changes) -> Scope? {
         let owned = Dictionary(
@@ -1642,10 +1642,9 @@ struct TypesPhase {
      The result of a check that never started (#4txsasr): a finding at the package's Package.swift in the failure's
      own words, and every file of ours without a record, so the run is incomplete and names what went unchecked and
      why, and lint still runs over every file (`Result.notStarted`). Thrown out of the run, it ended cohere-swift with
-     nothing checked, and the driver could say only that cohere-swift did not run: measured 2026-11-07 on a copy of
-     ahraos-presence at 190bfa8c, where CapturePhone/PhoneCapture names a remote package and keeps no Package.resolved,
-     so `--no-fix` cannot resolve it, and its 13 files went unnamed while the same package with its pins checks all
-     13.
+     nothing checked, and the driver could say only that cohere-swift did not run: measured 2026-11-07 on a package
+     that names a remote one and keeps no Package.resolved, so `--no-fix` cannot resolve it, and its files went unnamed
+     while the same package with its pins checks them all.
      */
     func notChecked(because failure: CheckNotStarted, start: Date) -> Result {
         let finding = FindingRecord(
@@ -1709,7 +1708,7 @@ struct TypesPhase {
                 guard name.hasSuffix(".build"), !name.contains("-product-") else { continue }
                 /*
                  Matched by the directory's exact stem, never by prefix: `cohere-swift-` is a prefix of
-                 `cohere-swift-parity-p.build`, and `AhraOsServices-` of nothing it should not be only by luck.
+                 `cohere-swift-parity-p.build`, and `ShopServices-` of nothing it should not be only by luck.
                  */
                 let stem = Self.directoryStem(name)
                 if let target = targetNames.contains(stem) ? stem : productTargets[stem], targetNames.contains(target) {
@@ -1728,8 +1727,8 @@ struct TypesPhase {
     }
 
     /*
-     The target or product a build directory belongs to: `AhraOs-p.build` and `CohereSwift-t.build` drop their
-     last dash-separated part, and a testable variant, `AhraOsServices--36C56AD10F55DF70-testable-t.build`,
+     The target or product a build directory belongs to: `Shop-p.build` and `CohereSwift-t.build` drop their
+     last dash-separated part, and a testable variant, `ShopServices--36C56AD10F55DF70-testable-t.build`,
      keeps what comes before its double dash.
      */
     static func directoryStem(_ name: String) -> String {

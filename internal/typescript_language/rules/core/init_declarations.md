@@ -3,7 +3,6 @@
 |                        |               |
 | ---------------------- | ------------- |
 | **Recommendation**     | **No**        |
-| Violations in ahra     | **476**       |
 | Plugin                 | `eslint core` |
 | Auto-fixable           | no            |
 | Needs type information | no            |
@@ -18,7 +17,7 @@ Stylistic with a cleanup cost that is not obviously worth the convention it buys
 
 ## What fixing looks like
 
-Not auto-fixable. Each site needs a human decision, which is what makes the count in the table above the real cost.
+Not auto-fixable. Each site needs a human decision, and that is the real cost of turning it on.
 
 ## Ported? No, and the reason is measured
 
@@ -27,7 +26,7 @@ already satisfied rather than outstanding.
 
 ### The algorithm is already in the tree, under the namespaced name
 
-`@typescript-eslint/init-declarations` is registered, enabled at `Cohere.jsonc:468`, and
+`@typescript-eslint/init-declarations` is registered, `off` in our sets with its reason, and
 lives at `internal/typescript_language/rules/typescript/init_declarations.go` (376 lines). It carries the whole
 algorithm inline rather than delegating, because a rule package may not import another rule
 package and there is nowhere else it could live.

@@ -139,10 +139,10 @@ func TestCollapseFamiliesHoldForRootsTheFrameworkOwns(test *testing.T) {
 
 // TestFrameworkStaticsCarryNoRepositoryTokens is the assertion that replaced a counterexample.
 //
-// `KnownStatics` used to hold `markdown-content`, one of ahra's own `@utility` blocks, in a file
-// headed with a Tailwind version, and a test here measured that leak rather than fixing it. Commit
-// 58fb982 rewired `HasUtility` onto the ported registrations and the leak closed; this commit deleted
-// the table itself.
+// `KnownStatics` used to hold a class out of one project's own `@utility` blocks, in a file headed
+// with a Tailwind version, and a test here measured that leak rather than fixing it. Commit 58fb982
+// rewired `HasUtility` onto the ported registrations and the leak closed; this commit deleted the
+// table itself.
 //
 // So the assertion inverts: the framework statics must carry none of a repository's own names. It
 // checks against the blocks the public theme declares rather than a hardcoded list, so a static

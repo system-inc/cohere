@@ -85,10 +85,10 @@ var coverageCategoryMeanings = map[coverageCategory]string{
 	// against the tree, which is why this is counted on every run rather than left to a habit.
 	coverageRanAndFoundNothing: "a clean tree and a rule that cannot see look identical here",
 	// A rule on at the top level and turned off by an override for most files read as "ran and found
-	// nothing" if any file still ran it. phi_api's twelve core rules did: its whole-tree override kept
-	// them off for every .ts and .tsx file, they ran on the .cjs files alone, and coverage said they ran
-	// (#7n4zxrb). So a quiet rule the config kept from some files is counted apart, with the files it ran
-	// on beside the files it did not.
+	// nothing" if any file still ran it. A core rule that a whole-tree override keeps off for every .ts
+	// and .tsx file runs on the .cjs files alone, and coverage would say it ran (#7n4zxrb). So a quiet
+	// rule the config kept from some files is counted apart, with the files it ran on beside the files
+	// it did not.
 	coverageRanOnPartOfTheTree: "ran and found nothing on the files it ran on, and the config turned it off or never enabled it for the rest, so its silence covers only those files",
 	// Three different rules look identical here by their numbers. A rule whose whole job is answered
 	// from the file itself does its work in Run and returns no listener

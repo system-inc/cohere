@@ -530,7 +530,7 @@ func TestNoInferrableTypesOptionsSuppressEachVisitor(test *testing.T) {
 //
 // Upstream's own corpus has parameter-property cases and none of them declares a column, so
 // `RuleTester` never compares one and every id fixture passes either way. A differential over 89
-// real files caught it: 202 of 204 findings matched exactly and both mismatches were parameter
+// real files caught it: nearly every finding matched exactly and the mismatches were parameter
 // properties differing only in column.
 func TestNoInferrableTypesAnchorsAParameterPropertyOnItsName(test *testing.T) {
 	test.Parallel()

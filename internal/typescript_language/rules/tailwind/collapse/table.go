@@ -27,7 +27,7 @@ type Table struct {
 	Namespaces []string
 	// KeysByNamespace is the set of keys in each namespace, which is what decides whether a bare
 	// value is a theme key at all. Sets rather than slices because the lookup only ever asks for
-	// membership, and the corpus has namespaces holding 558 keys.
+	// membership, and the corpus has namespaces holding hundreds of keys.
 	KeysByNamespace map[string]map[string]bool
 	// theme is the design system's resolved theme, used by the ported registration tables.
 	//
@@ -164,7 +164,7 @@ func (table *Table) bareReading(
 	}
 
 	// 5. Everything else: bare numbers, fractions, root-defined keywords that read like the
-	//    no-namespace reading. This is distinct from the axis fallback and differs from it on 20
+	//    no-namespace reading. This is distinct from the axis fallback and differs from it on some
 	//    roots in this repository.
 	if reading, found := axis.ByNamespace[namespaceNone]; found {
 		return reading

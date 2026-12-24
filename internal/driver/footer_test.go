@@ -62,7 +62,7 @@ func replaySummary(summary *runSummary) {
 	}
 }
 
-// The golden lines are Kirk's, from his final footer of 2026-10-04 12:55.
+// The golden lines are the footer's design, so a change to one is a change to what every run prints.
 func TestFooterGolden(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -614,7 +614,7 @@ func (marker *missingMarker) Error() string {
 	return "the footer does not say " + marker.marker + ": " + marker.footer
 }
 
-// TestFooterGroupsCounts is Kirk's: a count is exact, its thousands grouped, never abbreviated.
+// TestFooterGroupsCounts: a count is exact, its thousands grouped, never abbreviated.
 func TestFooterGroupsCounts(test *testing.T) {
 	test.Parallel()
 	for count, want := range map[int]string{

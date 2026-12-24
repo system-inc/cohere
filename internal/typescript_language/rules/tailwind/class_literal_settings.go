@@ -8,10 +8,10 @@ import (
 // ClassLiteralSettings is the selectors a rule reads class strings through, upstream's flat
 // `selectors` after its legacy options and settings have merged into them.
 //
-// Every surface matters, and that is not obvious. On the ahra tree the attribute surface holds 7,773
-// literals and the others hold 2,192, so a rule that reads only JSX attributes silently covers 78% of
-// the class surface while reporting a clean tree for the rest. Every rule in this package reads
-// through this type for that reason.
+// Every surface matters, and that is not obvious. On a large project the surfaces other than
+// attributes hold about one literal in five, so a rule that reads only JSX attributes silently covers
+// 78% of the class surface while reporting a clean tree for the rest. Every rule in this package
+// reads through this type for that reason.
 type ClassLiteralSettings struct {
 	Selectors []Selector
 }
