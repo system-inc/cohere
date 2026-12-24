@@ -32,6 +32,10 @@ type Mapping struct {
 	// none.
 	Digests map[string][sha256.Size]byte
 
+	// Absent are those of Files the parse found nothing at, such as a tsconfig a framework has yet to write. The
+	// mapping is what it is because they weren't there, so a cache's key says that of them.
+	Absent map[string]bool
+
 	// entries are the `paths` patterns in the order the declaring file wrote them, each with its targets as written.
 	entries []entry
 
@@ -137,7 +141,8 @@ func Read(path string) (*Mapping, error) {
 	fileName := tspath.RootedFilePath(tspath.NormalizePath(absolute))
 	// Ignored: the diagnostics, for the reason given above. A tsconfig that can't be read at all parses to nil and
 	// reads as one with no `paths`.
-	read := &unlistedFileSystem{FS: osvfs.FS(), texts: map[string]string{}, moved: map[string]bool{}}
+	read := &unlistedFileSystem{FS: osvfs.FS(), texts: map[string]string{}, absent: map[string]bool{},
+		moved: map[string]bool{}}
 	parsed, _ := tsoptions.GetParsedCommandLineOfConfigFile(
 		fileName,
 		&core.CompilerOptions{},
@@ -160,12 +165,19 @@ func Read(path string) (*Mapping, error) {
 	}
 
 	mapping.Digests = make(map[string][sha256.Size]byte, len(mapping.Files))
+	mapping.Absent = map[string]bool{}
 	for _, file := range mapping.Files {
-		if text, isRead := read.texts[file]; isRead && !read.moved[file] {
+		text, isRead := read.texts[file]
+		switch {
+		case read.moved[file]:
+		case isRead:
 			mapping.Digests[file] = sha256.Sum256([]byte(text))
+		default:
+			mapping.Absent[file] = true
 		}
 	}
-	// A file with no digest changed under the parse: the next ask parses again rather than trusting this.
+	// A file with no digest changed under the parse or wasn't there: the next ask parses again rather than trusting
+	// this.
 	if len(mapping.Digests) == len(mapping.Files) {
 		memo.mutex.Lock()
 		memo.byPath[absolute] = mapping

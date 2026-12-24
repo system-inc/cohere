@@ -166,7 +166,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	if session := invocation.runCache; session != nil {
 		summary.Cache.MissReason = session.missed
 	}
-	if caches := invocation.baseCaches(); caches != nil && caches.findings != nil {
+	if caches := invocation.baseCaches(); caches != nil && (caches.findings != nil || caches.findingsMissed != "") {
 		summary.Cache.FindingsMissReason = caches.findingsMissed
 		if summary.Cache.FindingsMissReason == "" {
 			summary.Cache.FindingsMissReason = caches.findings.Misses()

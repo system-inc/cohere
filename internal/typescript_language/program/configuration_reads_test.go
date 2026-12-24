@@ -25,6 +25,10 @@ func TestAConfigurationsDigestIsOfTheTextTheBuildRead(test *testing.T) {
 	if digestError != nil || digest != sha256.Sum256([]byte("{}")) {
 		test.Errorf("the tsconfig's digest is %x (%v), want its text's as the build read it", digest, digestError)
 	}
+	if spelled, spelledError := graph.ConfigurationDigest(`\project\tsconfig.json`); spelledError != nil ||
+		spelled != digest {
+		test.Errorf("asked by a path with backslashes, as Windows spells one: %x (%v)", spelled, spelledError)
+	}
 	for path, why := range map[string]string{
 		"/project/base.json":  "changed while the program was being built",
 		"/project/never.json": "is no config this program read",

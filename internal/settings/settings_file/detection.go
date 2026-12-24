@@ -91,6 +91,9 @@ type Detection struct {
 	// digests is of the text read of each of inputs, by path.
 	digests map[string][sha256.Size]byte
 
+	// absent are those of inputs that weren't there to read.
+	absent map[string]bool
+
 	// treeInputs are the markers and directories the Marker rows looked for, and the enclosing tsconfig chain an
 	// AliasRoot row read (TreeInputs).
 	treeInputs []string
@@ -243,6 +246,7 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 	if mapping != nil {
 		detection.TsconfigFiles = mapping.Files
 		detection.digests = maps.Clone(mapping.Digests)
+		detection.absent = mapping.Absent
 	}
 	for _, recognition := range Recognitions {
 		var found *Recognized

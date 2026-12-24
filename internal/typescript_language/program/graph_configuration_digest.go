@@ -16,10 +16,12 @@ func (graph *Graph) ConfigurationDigest(path string) ([sha256.Size]byte, error) 
 	if graph.configurationReads == nil {
 		return [sha256.Size]byte{}, fmt.Errorf("%s: this program kept no record of the configs it read", path)
 	}
-	if graph.configurationReads.moved[path] {
+	// The compiler asks by its own spelling, slashes on every platform, and a caller may have a path of the platform's.
+	asked := tspath.NormalizePath(path)
+	if graph.configurationReads.moved[asked] {
 		return [sha256.Size]byte{}, fmt.Errorf("%s changed while the program was being built", path)
 	}
-	digest, isRead := graph.configurationReads.digests[path]
+	digest, isRead := graph.configurationReads.digests[asked]
 	if !isRead {
 		return [sha256.Size]byte{}, fmt.Errorf("%s is no config this program read", path)
 	}

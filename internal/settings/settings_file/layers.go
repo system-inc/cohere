@@ -32,7 +32,7 @@ type SourceDigest struct {
 	// whose bytes the reader can't answer for, which no key may be taken from.
 	Digest [sha256.Size]byte
 	// IsAbsent is whether the source wasn't there: the settings file of a project that stands on a library of ours and
-	// keeps none.
+	// keeps none, or a tsconfig another extends, as Nuxt's is until it has run.
 	IsAbsent bool
 }
 
@@ -46,7 +46,8 @@ func SourceDigestsOfLayers(layers []Layer) []SourceDigest {
 	if len(layers) > 0 {
 		detection := layers[len(layers)-1].Detection
 		for _, input := range detection.inputs() {
-			digests = append(digests, SourceDigest{Path: input, Digest: detection.digests[input]})
+			digests = append(digests, SourceDigest{Path: input, Digest: detection.digests[input],
+				IsAbsent: detection.absent[input]})
 		}
 	}
 	return digests

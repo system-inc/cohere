@@ -1465,6 +1465,11 @@ func reuseFindings(
 	return true
 }
 
+// keptNoneForAMovedConfiguration is why a run whose configs changed under it leaves no findings and no types, its own
+// formatting of one among the changes (carryCaches).
+const keptNoneForAMovedConfiguration = "a tsconfig this run began with changed while it ran, or the run formatted " +
+	"one, so it kept no findings and no types for the next"
+
 // carryCaches gives the graph rebuilt after a fix rewrite what the graph it replaces was given: the findings
 // cache, and the shapes, recomputed only for the files whose bytes the fixer changed (#891h54d).
 //
@@ -1486,6 +1491,8 @@ func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *progra
 	rebuilt.FindingsReuse = replaced.FindingsReuse
 	if caches != nil && !caches.isKeyOf(rebuilt) {
 		caches.findings, caches.types, rebuilt.FindingsReuse = nil, nil, nil
+		// Said, since a config something rewrites before each run and cohere formats back costs the cache every time.
+		caches.findingsMissed = keptNoneForAMovedConfiguration
 	}
 	// A graph the type guard checked has its shapes, and the slot has them too (keepWhenLanded).
 	if replaced.Shapes == nil || rebuilt.Shapes != nil {
