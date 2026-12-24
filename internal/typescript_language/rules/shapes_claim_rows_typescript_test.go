@@ -77,8 +77,8 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 			"Shop.ts": "export const shop = 'corner';\nexport declare function isOpen(hour?: number): number;\n",
 		},
 	},
-	// An `any` nobody reads is left to strict-void-return where that rule reports it, which it does only while the place
-	// is declared to want nothing back. Both types here are ones no-unsafe-return reports by itself.
+	// An `any` nobody reads is left to strict-void-return where that rule reports it, which it does only while the
+	// place is declared to want nothing back. Both types here are ones no-unsafe-return reports by itself.
 	{
 		rule:           "@typescript-eslint/no-unsafe-return",
 		isBesideGuards: true,
