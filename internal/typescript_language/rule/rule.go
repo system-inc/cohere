@@ -328,7 +328,8 @@ type Rule[Options any] struct {
 	// that keep one exact are (#m9vy9pw). A repository that turns a guard off for one file withdraws the trust
 	// everywhere, so `--verbose` names each guard of each rule in the run that some linted file turns off, and where
 	// (#pcdwwnr). A rule fixtured with rule_testing.Guards that asks about a rule it doesn't name here panics, so the
-	// list can't fall behind what the rule asks.
+	// list can't fall behind what the rule asks. The findings cache's key holds where each rule named here is off, and
+	// not where any other rule is, so an answer about one left out could replay stale (Graph.RulesOffSomewhere).
 	Guards []string
 }
 

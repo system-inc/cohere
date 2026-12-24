@@ -83,6 +83,11 @@ type Graph struct {
 	// expects: without a registry every name would read as unknown.
 	RegisteredRuleNames []string
 
+	// RegisteredGuards is the rules each registered rule names among its Guards, by the asking rule's name, for the
+	// rules that name any. RulesOffSomewhere reads which rules another may ask about from it. Nil says nothing of who
+	// asks, as in a test that did not set it, so any rule may be asked about.
+	RegisteredGuards map[string][]string
+
 	// RuleAliases maps each alias a registered rule declares to that rule's name: the other spellings a
 	// directive may name it by, such as `nexus/require-await` for `require-await`. Nil declares none, so a
 	// directive names a rule only by its registered name or a key the configuration resolves onto it.

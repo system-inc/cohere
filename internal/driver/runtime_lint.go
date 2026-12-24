@@ -262,8 +262,8 @@ func lintRuntime(
 
 // configureLintFrom hands graph what lint reads from a graph, made from lintConfiguration as configureLint made the
 // first graph's: the configuration, the options anchored at directory, each nested repository's options, the
-// registry's names and aliases, and the readiness the run measures. For the graph rebuilt after a fix rewrite, and
-// for each runtime's program, which lint walks under the same settings as the base program.
+// registry's names, guards and aliases, and the readiness the run measures. For the graph rebuilt after a fix rewrite,
+// and for each runtime's program, which lint walks under the same settings as the base program.
 //
 // Mutates: graph it is handed the settings lint walks it under
 func configureLintFrom(
@@ -278,6 +278,7 @@ func configureLintFrom(
 	)
 	graph.NestedRuleOptions = nestedRuleOptions(invocation, lintConfiguration, directory)
 	graph.RegisteredRuleNames = directiveRuleNames()
+	graph.RegisteredGuards = registry.Guards()
 	graph.RuleAliases = registry.Aliases()
 	graph.Readiness = requestedReadiness(invocation)
 }

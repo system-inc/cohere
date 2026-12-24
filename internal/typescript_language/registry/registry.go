@@ -31,6 +31,17 @@ func Names() []string {
 	return names
 }
 
+// Guards maps each rule that asks the settings about others to the ones it names (rule.Traits.Guards).
+func Guards() map[string][]string {
+	guards := map[string][]string{}
+	for _, registeredRule := range All() {
+		if len(registeredRule.Guards) > 0 {
+			guards[registeredRule.Name] = registeredRule.Guards
+		}
+	}
+	return guards
+}
+
 // Aliases maps each alias a rule declares (rule.Rule.Aliases) to the registered name it answers for, the
 // spellings a disable directive may name a rule by besides its own.
 func Aliases() map[string]string {
