@@ -9,7 +9,7 @@ export default {
 } satisfies CohereConfigurationInterface;
 -- before/library/dist/index.d.ts --
 export declare const enum Level {
-    Low = 1
+    Low = 1,
 }
 -- before/library/index.ts --
 export const enum Level {
