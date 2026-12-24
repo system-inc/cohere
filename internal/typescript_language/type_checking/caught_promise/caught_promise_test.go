@@ -46,7 +46,7 @@ async function store(given: string): Promise<void> {
 async function risky(): Promise<void> { await save('a'); }
 `
 
-// caughtPromiseProbe reports what is handed to judge where nothing gets out of it.
+// caughtPromiseProbe reports what is handed to judge, under the fate of its failures.
 var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
 	Name:             "test-caught-promise",
 	NeedsTypeChecker: true,
@@ -55,11 +55,8 @@ var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
 			if !ast.IsIdentifier(node.Expression()) || node.Expression().Text() != "judge" {
 				return
 			}
-			messageId := "GetsOut"
-			if caught_promise.NothingGetsOut(ruleContext, node.Arguments()[0]) {
-				messageId = "Caught"
-			}
-			ruleContext.ReportNode(node, rule.Message{Id: messageId, Description: messageId})
+			fate := string(caught_promise.FateOf(ruleContext, node.Arguments()[0]))
+			ruleContext.ReportNode(node, rule.Message{Id: fate, Description: fate})
 		}}
 	},
 }
@@ -121,6 +118,7 @@ judge(tick);`,
 		"plain work after":               `judge(async () => { try { await save(text); } catch { show(''); } show('done'); });`,
 		"a caught wait after":            `judge(async () => { try { await save(text); } catch { show(''); } await store('done'); });`,
 		"an empty handler that says why": `judge(() => save(text).catch(() => { /* tried again in a second */ }));`,
+		"a handler that gives something": `judge(() => save(text).catch(() => null));`,
 		"an empty .finally":              `judge(() => save(text).catch(show).finally(() => {}));`,
 		"a caught wait in a finally": `judge(async () => {
 	try { await save(text); } catch { show(''); } finally { await save('').catch(show); }
@@ -129,6 +127,21 @@ judge(tick);`,
 	try { await save(text); } catch { await poll(); }
 }
 judge(poll);`,
+	})
+}
+
+// TestAnEmptyCatchAtTheEndIsUnheard: a function that would be caught, but for a `.catch` at its end that holds nothing,
+// however that is written and wherever the end is found.
+func TestAnEmptyCatchAtTheEndIsUnheard(test *testing.T) {
+	test.Parallel()
+	runCaughtPromiseRows(test, "Unheard", map[string]string{
+		"a short function":     `judge(() => save(text).catch(() => {}));`,
+		"a function":           `judge(() => save(text).catch(function () {}));`,
+		"one that takes it":    `judge(() => save(text).catch((error) => {}));`,
+		"one of ours":          `const ignore = () => {}; judge(() => save(text).catch(ignore));`,
+		"waited for":           `judge(async () => { await save(text).catch(() => {}); });`,
+		"before a .finally":    `judge(() => save(text).catch(() => {}).finally(() => show('')));`,
+		"in a function called": `const tick = () => save(text).catch(() => {}); judge(() => tick());`,
 	})
 }
 
@@ -204,9 +217,14 @@ func TestSomethingGetsOutOfTheRest(test *testing.T) {
 	show('done');
 });`,
 
-		// Caught, and nobody hears of it.
-		"an empty handler":         `judge(() => save(text).catch(() => {}));`,
-		"an empty handler of ours": `const ignore = () => {}; judge(() => save(text).catch(ignore));`,
+		// An empty `.catch` that isn't all there is to say.
+		"an empty .catch, and a parse": `judge(() => save(JSON.parse(text)).catch(() => {}));`,
+		"an empty .catch in a catch": `judge(async () => {
+	try { await save(text); } catch (error) { show(error); await report(error).catch(() => {}); }
+});`,
+		"an empty .catch of a call in a catch": `const tell = () => save(text).catch(() => {});
+judge(async () => { try { await save(text); } catch (error) { show(error); await tell(); } });`,
+		"an empty .catch that is async": `judge(() => save(text).catch(async () => {}));`,
 
 		// What can't be seen, and what isn't what it looks like.
 		"from another file":        `judge(sync);`,
