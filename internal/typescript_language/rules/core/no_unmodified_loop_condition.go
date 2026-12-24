@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -62,6 +63,11 @@ var messageUnmodifiedLoopCondition = rule.Message{
 // The second differs only in that `foo` is shadowed by a parameter, so the write is to a different
 // binding entirely and never reaches the loop's variable.
 //
+// # An object that changes in place, where cohere is quieter than ESLint
+//
+// `while (day < departure) { day.setUTCDate(day.getUTCDate() + 1); }` never assigns `day`, and it ends: `<` compares
+// what the object holds, and its own method changes that. See changesInPlace for which changes count.
+//
 // # The initializer is not a modification, except for `var`
 //
 // `isWriteReference` declines a reference marked as an initializer unless the binding is a `var`.
@@ -98,8 +104,12 @@ var NoUnmodifiedLoopCondition = rule.Rule[rule.NoOptions]{
 	// ++foo; }` and the same source without the parameter differ only in what `foo` binds to, and
 	// upstream answers them differently.
 	NeedsTypeChecker: true,
-	// Reads only this file's declarations (rule.DeclarationsIn), so its findings key on imports' shapes.
+	// Reads only this file's declarations (rule.DeclarationsIn) and the types of what a loop holds, so its findings key
+	// on imports' shapes.
 	TypeReach: rule.TypeReachShapes,
+
+	// Whether a function a loop hands its object to is the default library's (changesInPlace).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The judgment is the whole file's, made once, at the first loop that has a condition. A file
@@ -110,7 +120,7 @@ var NoUnmodifiedLoopCondition = rule.Rule[rule.NoOptions]{
 				return
 			}
 			judged = true
-			reportUnmodifiedLoopConditions(ruleContext)
+			reportUnmodifiedLoopConditions(ruleContext, ruleContext.Program)
 		}
 		return rule.Listeners{
 			ast.KindWhileStatement: judge,
@@ -125,6 +135,9 @@ type unmodifiedLoopCondition struct {
 	// identifier is the reference itself, and where the finding points.
 	identifier *ast.Node
 
+	// declaration is what the reference resolves to, the key of its binding's other references.
+	declaration *ast.Node
+
 	// loop is the loop statement whose test holds this reference.
 	loop *ast.Node
 
@@ -137,12 +150,13 @@ type unmodifiedLoopCondition struct {
 }
 
 // reportUnmodifiedLoopConditions judges every variable in the file.
-func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
+func reportUnmodifiedLoopConditions(ruleContext rule.Context, program rule.Program) {
 	// Same index the loop-function rule builds: every identifier grouped by the declaration it
 	// resolves to. Upstream reads the equivalent off eslint-scope, walking every scope and every
 	// variable in it; iterating the index's keys reaches the same set of bindings, since a binding
 	// with no reference anywhere has nothing in a loop condition either.
 	referencesByDeclaration := functionInLoopReferenceIndex(ruleContext)
+	changes := newChangesInPlace(ruleContext, program, referencesByDeclaration)
 
 	// Declarations in a stable order, because map iteration is randomised and findings are sorted
 	// by position at the end regardless. Sorting here as well keeps a group's members in source
@@ -165,6 +179,7 @@ func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
 		conditions := []*unmodifiedLoopCondition{}
 		for _, identifier := range references {
 			if condition := unmodifiedLoopConditionFor(ruleContext, identifier); condition != nil {
+				condition.declaration = declaration
 				conditions = append(conditions, condition)
 			}
 		}
@@ -205,7 +220,7 @@ func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
 
 		// A condition in a group waits for every member of that group; the rest report now.
 		for _, condition := range conditions {
-			if !condition.modified && condition.group == nil {
+			if !condition.modified && condition.group == nil && !changes.reach(condition) {
 				reported = append(reported, condition.identifier)
 			}
 		}
@@ -221,7 +236,7 @@ func reportUnmodifiedLoopConditions(ruleContext rule.Context) {
 				break
 			}
 		}
-		if !allUnmodified {
+		if !allUnmodified || slices.ContainsFunc(members, changes.reach) {
 			continue
 		}
 		for _, member := range members {
