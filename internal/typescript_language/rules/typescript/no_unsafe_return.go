@@ -7,6 +7,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
+const noUnsafeReturnName = "@typescript-eslint/no-unsafe-return"
+
 // NoUnsafeReturn flags returning a value typed `any` from a function typed as something else.
 //
 //	valid:   function foo(): unknown { return JSON.parse('') as any; }
@@ -67,6 +69,15 @@ import (
 // it changes nothing. Where a callback inside the returned chain is reported for the same `any`, the
 // return is quiet (unsafeReturnChain).
 //
+// # A value nobody reads
+//
+//	valid: button.on('press', (event) => event.data); // strict-void-return reports it
+//	valid: button.on('press', (event) => (last = event.data));
+//
+// Where `button.on` takes a function that gives back nothing, upstream reports both. Nobody reads the `any` there, so
+// this rule leaves the first to strict-void-return, where that rule reports it, and says nothing of the second, whose
+// value is kept (isUnsafeReturnUnread, #gz30c3q).
+//
 // # The `this` branch, and why no fixture in this package can produce its id
 //
 // Upstream runs this rule's whole corpus under `tsconfig.noImplicitThis.json`, and our harness pins
@@ -82,14 +93,17 @@ import (
 // a single kind test on the parent, so the checker is asked only where there is a value to judge. What
 // is promised is asked only of a `Promise<any>`, and the callbacks only where a type is.
 var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
-	Name: "@typescript-eslint/no-unsafe-return",
+	Name: noUnsafeReturnName,
 
 	// Every judgment compares the returned value's type against the function's declared one.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// The compiler options.
-	ProgramReads: rule.ReadsCompilerOptions,
+	// The compiler options, and the default library, which strict-void-return reads where this rule asks what it says.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+
+	// That rule, and the two it leaves places to in turn.
+	Guards: []string{strictVoidReturnName, strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard},
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -125,7 +139,8 @@ func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reporting
 		return
 	}
 	chain := &unsafeReturnChain{ruleContext: ruleContext, program: ruleContext.Program, readFor: returnNode}
-	if message, isUnsafe := judgeUnsafeReturn(ruleContext, returnNode, chain); isUnsafe {
+	message, isUnsafe := judgeUnsafeReturn(ruleContext, returnNode, chain)
+	if isUnsafe && !isUnsafeReturnUnread(ruleContext, returnNode, reportingNode) {
 		ruleContext.ReportNode(reportingNode, message)
 	}
 }
