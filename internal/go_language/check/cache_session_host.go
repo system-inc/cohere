@@ -325,6 +325,8 @@ func (session *CacheSession) restoreFromHost(
 		_, hit := session.hits[candidate]
 		kept := state.host.entries[candidate.ID]
 		switch {
+		// A package go list reports an error in is never restored, whatever the host kept of it: the load says the
+		// error.
 		case len(candidate.Errors) > 0:
 			changed[candidate] = true
 			continue
@@ -394,6 +396,7 @@ func (session *CacheSession) restoreFromHost(
 		if readErrors[index] != nil {
 			session.problem(fmt.Sprintf("restoring %s from the host: %v", candidate.ID, readErrors[index]))
 			state.loadDeclines[declineKeys["noEntry"]]++
+			// Its own inputs are the host's, so this only costs its importers a visit.
 			changed[candidate] = true
 			continue
 		}

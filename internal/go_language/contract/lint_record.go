@@ -156,7 +156,7 @@ type BuildRecord struct {
 	ReloadRoundsBy   map[string]int `json:"reloadRoundsBy,omitempty"`
 
 	// Untouched, additive within contract 3, counts the packages the host kept that an extra build's walk left
-	// untouched (#qbvtkfm), restored unjudged and never analyzed, since nothing they read changed in the build, and
+	// untouched (#qbvtkfm), restored unjudged and never analyzed, since nothing they import changed in the build, and
 	// handed the host's findings, and Visited those it visited, each judged, then held or declined. Their files count
 	// as the host's checked files, never as a gap. Each is written only when not 0.
 	Untouched int `json:"untouched,omitempty"`
