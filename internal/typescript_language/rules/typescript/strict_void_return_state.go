@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"sync"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
@@ -12,6 +14,7 @@ import (
 const (
 	strictVoidReturnName          = "@typescript-eslint/strict-void-return"
 	strictVoidReturnExecutorGuard = "no-promise-executor-return"
+	strictVoidReturnPromiseGuard  = "@typescript-eslint/no-misused-promises"
 )
 
 type strictVoidReturnState struct {
@@ -21,6 +24,10 @@ type strictVoidReturnState struct {
 	program rule.Program
 
 	settings StrictVoidReturnOptions
+
+	// placesLeft is placesLeftToPromiseRule, asked of the settings once for the file and only where a function gives
+	// back a value, since most files hold none that does.
+	placesLeft func() checkedVoidPlaces
 }
 
 func newStrictVoidReturnState(
@@ -28,7 +35,12 @@ func newStrictVoidReturnState(
 	program rule.Program,
 	settings StrictVoidReturnOptions,
 ) *strictVoidReturnState {
-	return &strictVoidReturnState{ruleContext: ruleContext, program: program, settings: settings}
+	return &strictVoidReturnState{
+		ruleContext: ruleContext,
+		program:     program,
+		settings:    settings,
+		placesLeft:  sync.OnceValue(func() checkedVoidPlaces { return placesLeftToPromiseRule(ruleContext) }),
+	}
 }
 
 // isVoidReturningFunctionType answers upstream's helper of the same name.
@@ -254,7 +266,14 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 	if !state.isNonVoidFunctionValue(node) {
 		return
 	}
-	allowed := state.allowedReturnFlags()
+	if state.isLeftToPromiseRule(node) {
+		// The promise is left, and it is the whole of an async function and of one that says what it gives back. Any
+		// other may give back a plain value on a line of its own, which that rule says nothing of.
+		if !strictVoidReturnIsAsync(node) && strictVoidReturnTypeAnnotation(node) == nil {
+			state.reportReturns(node, true)
+		}
+		return
+	}
 
 	isArrow := node.Kind == ast.KindArrowFunction
 	isFunctionExpression := node.Kind == ast.KindFunctionExpression
@@ -318,22 +337,54 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 	}
 
 	// Otherwise every offending return statement is reported, at its `return` keyword.
-	body := strictVoidReturnBody(node)
+	state.reportReturns(node, false)
+}
+
+// reportReturns reports each `return` of a value in the braces of function, at the keyword. arePromisesLeft passes over
+// a promise, where no-misused-promises has reported the function for it.
+func (state *strictVoidReturnState) reportReturns(function *ast.Node, arePromisesLeft bool) {
+	body := strictVoidReturnBody(function)
 	if body == nil || body.Kind != ast.KindBlock {
 		return
 	}
+	typeChecker := state.ruleContext.TypeChecker
 	for _, statement := range strictVoidReturnWalkStatements(body) {
 		argument := statement.AsReturnStatement().Expression
 		if argument == nil {
 			continue
 		}
-		returnType := state.ruleContext.TypeChecker.GetTypeAtLocation(argument)
-		if type_checking.IsTypeFlagSet(returnType, allowed) || state.isLeftToExecutorRule(node, argument) {
+		returnType := typeChecker.GetTypeAtLocation(argument)
+		if type_checking.IsTypeFlagSet(returnType, state.allowedReturnFlags()) ||
+			state.isLeftToExecutorRule(function, argument) ||
+			arePromisesLeft && type_checking.IsThenableType(typeChecker, argument, returnType) {
 			continue
 		}
 		state.ruleContext.ReportRange(scanner.GetRangeOfTokenAtPosition(state.ruleContext.SourceFile, statement.Pos()),
 			strictVoidReturnNonVoidReturnMessage())
 	}
+}
+
+// isLeftToPromiseRule is whether no-misused-promises reports node, a function where nothing should be given back, so
+// that one place has one finding. That rule says what goes wrong with a promise, and this one only that a value isn't
+// wanted. Its own judgment is asked, so a place it doesn't look at, an item of a list or what a short arrow function
+// gives back, stays this rule's.
+func (state *strictVoidReturnState) isLeftToPromiseRule(node *ast.Node) bool {
+	return voidPlaces{typeChecker: state.ruleContext.TypeChecker}.isReported(node, state.placesLeft())
+}
+
+// placesLeftToPromiseRule is the kinds of place no-misused-promises looks at in this file, by its own options, and none
+// where it is off or only warns beside an error of this rule's.
+func placesLeftToPromiseRule(ruleContext rule.Context) checkedVoidPlaces {
+	if !ruleContext.RuleAsSevereFor(strictVoidReturnPromiseGuard, strictVoidReturnName) {
+		return checkedVoidPlaces{}
+	}
+	given, isTold := rule.RuleOptionsFor(ruleContext, NoMisusedPromises)
+	if !isTold {
+		return checkedVoidPlaces{}
+	}
+	// Ignored: a rule given no options reads the zero value, whose defaults checkedVoidPlaces fills in.
+	options, _ := given.Read()
+	return options.checkedVoidPlaces()
 }
 
 // isLeftToExecutorRule is whether `no-promise-executor-return` speaks of given, a plain value function gives back as a

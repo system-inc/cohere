@@ -110,7 +110,8 @@ func runValueNobodyReadsRow(test *testing.T, name string, source string, want ..
 
 // valueNobodyReadsFindings is what subject reports of source, each as the rule's name and the text it points at. A rule
 // that crashes fails the test here, since the harness doesn't recover, so none passes for quiet. executor is how
-// no-promise-executor-return is set beside it, and empty for a rule that doesn't ask.
+// no-promise-executor-return is set beside it, and empty for a rule that doesn't ask. no-misused-promises is off, so
+// strict-void-return speaks of promises too: which of the two speaks where is TestOnePlaceHasOneFinding's.
 func valueNobodyReadsFindings[Options any](
 	test *testing.T,
 	subject rule.Rule[Options],
@@ -121,6 +122,7 @@ func valueNobodyReadsFindings[Options any](
 	guards := rule_testing.Guards{}
 	if executor != "" {
 		guards["no-promise-executor-return"] = executor
+		guards["@typescript-eslint/no-misused-promises"] = rule_testing.GuardOffHere
 	}
 	contents := valueNobodyReadsDeclarations + source
 	fileName := "file.ts"

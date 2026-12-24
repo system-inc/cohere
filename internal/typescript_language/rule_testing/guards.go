@@ -130,3 +130,19 @@ func RunTypedFilesGuardedWithOptions[Options any](
 	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{},
 		guards.forFixture(bound.Traits, subjectFileName, guardOptions))
 }
+
+// RunTypedVerbatimFilesGuarded is RunTypedVerbatimFilesBound for a rule that asks about other rules, told what guards
+// and guardOptions say of each, so an upstream corpus's rows can be run with the rules set beside one another.
+func RunTypedVerbatimFilesGuarded(
+	test *testing.T,
+	subject rule.Bound,
+	files map[string]string,
+	subjectFileName string,
+	guards Guards,
+	guardOptions GuardOptions,
+) Result {
+	test.Helper()
+	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{verbatim: true},
+		guards.forFixture(subject.Traits, subjectFileName, guardOptions))
+}
