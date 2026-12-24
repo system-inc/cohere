@@ -44,8 +44,9 @@ func writeStaleWorkspace(test *testing.T, files ...map[string]string) (string, [
 		"v1.0.0.mod":  "module example.com/dep\n\ngo 1.21\n",
 	})
 	writeModuleZip(test, filepath.Join(versions, "v1.0.0.zip"), map[string]string{
-		"example.com/dep@v1.0.0/go.mod": "module example.com/dep\n\ngo 1.21\n",
-		"example.com/dep@v1.0.0/dep.go": "package dep\n\n// Value is one.\nconst Value = 1\n",
+		"example.com/dep@v1.0.0/go.mod":              "module example.com/dep\n\ngo 1.21\n",
+		"example.com/dep@v1.0.0/dep.go":              "package dep\n\n// Value is one.\nconst Value = 1\n",
+		"example.com/dep@v1.0.0/deep/below/below.go": "package below\n",
 	})
 	environment := []string{
 		"GOPROXY=file://" + filepath.ToSlash(proxy),
