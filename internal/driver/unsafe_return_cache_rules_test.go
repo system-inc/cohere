@@ -17,11 +17,9 @@ import (
 func TestWhatAnUnsafeReturnRestsOnMovesItsVerdictOnAWarmRun(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
-	const (
-		unsafe   = "@typescript-eslint/no-unsafe-return"
-		voids    = "@typescript-eslint/strict-void-return"
-		executor = "no-promise-executor-return"
-	)
+	const unsafe = "@typescript-eslint/no-unsafe-return"
+	const voids = "@typescript-eslint/strict-void-return"
+	const executor = "no-promise-executor-return"
 	settingsWith := func(voidsSetting string, executorSetting string) string {
 		return settings_fixture.CohereTypeScript(`{"extends": ["cohere:typescript"], "rules": {"` + unsafe +
 			`": "error", "` + voids + `": ` + voidsSetting + `, "` + executor + `": ` + executorSetting + `}}`)
