@@ -37,6 +37,7 @@ type callerDataMutationActs struct {
 // outside a function of its own that the graph holds counts as run here, a callback's among it.
 type callerDataMutationActReader struct {
 	ruleContext rule.Context
+	program     rule.Program
 	markers     *type_checking.ContractMarkers
 	graph       *callerDataMutationCallGraph
 	function    *ast.Node
@@ -47,12 +48,14 @@ type callerDataMutationActReader struct {
 // it runs: its properties' own values and its constructor.
 func callerDataMutationReadActs(
 	ruleContext rule.Context,
+	program rule.Program,
 	markers *type_checking.ContractMarkers,
 	graph *callerDataMutationCallGraph,
 	function *ast.Node,
 ) callerDataMutationActs {
 	reader := &callerDataMutationActReader{
 		ruleContext: ruleContext,
+		program:     program,
 		markers:     markers,
 		graph:       graph,
 		function:    function,
@@ -188,7 +191,7 @@ func (reader *callerDataMutationActReader) isLanguageCall(callee *ast.Node) bool
 	}
 	return name.Kind == ast.KindIdentifier &&
 		rule.IsLanguageLibraryComputation(
-			reader.ruleContext.Program,
+			reader.program,
 			reader.ruleContext.TypeChecker.GetSymbolAtLocation(name),
 		)
 }
@@ -224,7 +227,7 @@ func (reader *callerDataMutationActReader) areReadable(arguments []*ast.Node) bo
 			}
 		}
 		for part := range type_checking.UnionTypePartsSequence(given) {
-			if rule.IsLanguageTypeRunningOtherCode(reader.ruleContext.Program, checker.SymbolOfType(part)) {
+			if rule.IsLanguageTypeRunningOtherCode(reader.program, checker.SymbolOfType(part)) {
 				return false
 			}
 		}
@@ -259,7 +262,7 @@ func (reader *callerDataMutationActReader) isReadableSequence(expression *ast.No
 			checker.CheckerIsArrayOrTupleType(typeChecker, part) {
 			continue
 		}
-		if !rule.IsLanguageLibraryComputation(reader.ruleContext.Program, checker.SymbolOfType(part)) {
+		if !rule.IsLanguageLibraryComputation(reader.program, checker.SymbolOfType(part)) {
 			return false
 		}
 	}
@@ -356,7 +359,7 @@ func (reader *callerDataMutationActReader) isHostMember(access *ast.Node) bool {
 		}
 	}
 	return !rule.IsDeclaredInASourceFile(member) &&
-		!rule.IsDeclaredByTheLanguage(reader.ruleContext.Program, member)
+		!rule.IsDeclaredByTheLanguage(reader.program, member)
 }
 
 // isHandedOrMade says whether whatever can be changed through an expression's value was handed to the function or made
@@ -473,7 +476,7 @@ func (reader *callerDataMutationActReader) isResultHandedOrMade(call *ast.Node, 
 	}
 	receiver := ast.SkipParentheses(callee.AsPropertyAccessExpression().Expression)
 	if receiver.Kind == ast.KindIdentifier && rule.IsDeclaredByTheLanguage(
-		reader.ruleContext.Program,
+		reader.program,
 		reader.ruleContext.TypeChecker.GetSymbolAtLocation(receiver),
 	) {
 		return true

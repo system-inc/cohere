@@ -56,7 +56,7 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); console.log(path); }
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
 //	invalid: function sign(request: { headers: Record<string, string> }) { request.headers['host'] = host; return request; }
-//	valid:  function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
+//	valid:   function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
 //	valid:   function addItem(cart: CartInterface, item: ItemInterface): void { cart.items.push(item); }
@@ -350,7 +350,7 @@ func correctnessNoCallerDataMutationCheckTarget(
 		ruleContext.Note(accessor)
 		return
 	}
-	callerDataMutationJudgeWrite(ruleContext, markers, reached, unwrapped)
+	callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, unwrapped)
 }
 
 // correctnessNoCallerDataMutationCheckCall judges a call of a mutating collection method.
@@ -380,7 +380,7 @@ func correctnessNoCallerDataMutationCheckCall(
 	if receiver.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, receiver) {
 		return
 	}
-	callerDataMutationJudgeWrite(ruleContext, markers, reached, callee)
+	callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, callee)
 }
 
 // correctnessNoCallerDataMutationExemption is what makes a change through a parameter somebody's stated intent, as the
@@ -447,7 +447,7 @@ func correctnessNoCallerDataMutationOrigin(
 	}
 	unwrapped := ast.SkipParentheses(expression)
 	if isHandedOver {
-		for _, source := range callerDataMutationHandedSource(ruleContext, unwrapped, depth) {
+		for _, source := range callerDataMutationHandedSource(ruleContext, ruleContext.Program, unwrapped, depth) {
 			if origin := next(source.expression, source.depth); origin != nil {
 				return origin
 			}

@@ -540,6 +540,21 @@ func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 			"    return 1;",
 			"}",
 		}, nil},
+		{"what `...rest` takes, which is new", []string{
+			strip,
+			flip,
+			"export function settled(entry: EntryInterface, entries: EntryInterface[]): number {",
+			"    const { child, ...rest } = entry;",
+			"    strip(rest);",
+			"    const [first, ...others] = entries;",
+			"    flip(others);",
+			"    return 1;",
+			"}",
+		}, nil},
+		{"what `...rest` takes to a helper that changes its elements", []string{
+			settleAll,
+			"export function settled(entries: EntryInterface[]): number { const [first, ...others] = entries; settleAll(others); return 1; }",
+		}, []string{"call settleAll(others)"}},
 		{"to a helper that says so by its type", []string{
 			"function strip(entry: MutatedType<EntryInterface>): void { entry.status = ''; }",
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
