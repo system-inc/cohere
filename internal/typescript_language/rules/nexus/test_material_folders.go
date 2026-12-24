@@ -122,7 +122,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		for _, reach := range importReaches[fileName] {
 			survey.imports[fileName] = append(survey.imports[fileName], reach.target)
 			importers[reach.target] = append(importers[reach.target], fileName)
-			if slices.Contains(testingRequireStaticRegistrationModules, reach.node.Text()) {
+			if reach.node.Text() == testingRequireStaticRegistrationModule {
 				survey.testModules[tspath.GetDirectoryPath(reach.target)] = true
 			}
 		}

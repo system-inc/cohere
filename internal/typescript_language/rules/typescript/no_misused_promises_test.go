@@ -821,6 +821,18 @@ const element = <Component onEvent="hello" />;
 		rule_testing.ExpectClean(test, result)
 	})
 
+	for name, braces := range map[string]string{"nothing": "{}", "a comment alone": "{/* later */}"} {
+		test.Run("an attribute with "+name+" in its braces is silent rather than fatal", func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoMisusedPromises, noMisusedPromisesTsxFile, `
+type Props = { onEvent: () => void };
+declare function Component(props: Props): null;
+const element = <Component onEvent=`+braces+` />;
+`)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+
 	test.Run("a shorthand attribute with no initializer at all is silent rather than fatal", func(test *testing.T) {
 		test.Parallel()
 		result := rule_testing.RunTyped(test, NoMisusedPromises, noMisusedPromisesTsxFile, `
@@ -835,11 +847,11 @@ const element = <Component onEvent />;
 // TestNoMisusedPromisesNamesTheHeritageTypeInTheMessage asserts the one message on this rule that
 // interpolates, on the rendered text rather than on the id.
 //
-// `voidReturnInheritedMethod` is built with Sprintf and carries the name of the extended or
-// implemented type that declared the void-returning member. An id assertion cannot see anything a
-// format string does, so a mutant replacing the interpolated type name with a constant survived all
-// two hundred and twelve imported fixtures and every span assertion. The finding count was right,
-// the id was right, the anchor was right, and the sentence a user reads named the wrong type.
+// `voidReturnInheritedMethod` carries the name of the extended or implemented type that declared the
+// void-returning member. An id assertion cannot see anything the words say, so a mutant replacing the
+// interpolated type name with a constant survived all two hundred and twelve imported fixtures and
+// every span assertion. The finding count was right, the id was right, the anchor was right, and the
+// sentence a user reads named the wrong type.
 //
 // Asserted as equality against a literal typed here rather than against the rule's own message
 // builder, because a comparison against the builder moves with the builder and asserts nothing.
@@ -865,7 +877,9 @@ class Derived implements Base {
   async method() {}
 }
 `,
-			wantMessage: "Promise-returning method provided where a void return was expected by extended/implemented type 'Base'.",
+			wantMessage: "Nothing waits for `method` when it runs, since its type in `Base` gives nothing back " +
+				"(`() => void`). If something should wait, let that type give back `Promise<void>` and `await` it " +
+				"where it's called. If not, catch any failure inside the function, because nothing else does.",
 		},
 		{
 			name: "an extends clause names the extended interface",
@@ -877,7 +891,9 @@ interface Child extends Parent {
   method(): Promise<void>;
 }
 `,
-			wantMessage: "Promise-returning method provided where a void return was expected by extended/implemented type 'Parent'.",
+			wantMessage: "Nothing waits for `method` when it runs, since its type in `Parent` gives nothing back " +
+				"(`() => void`). If something should wait, let that type give back `Promise<void>` and `await` it " +
+				"where it's called. If not, catch any failure inside the function, because nothing else does.",
 		},
 	}
 

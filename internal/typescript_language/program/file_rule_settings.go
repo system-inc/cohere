@@ -32,6 +32,21 @@ func (ruleSettings fileRuleSettings) RuleAsSevereFor(ruleName string, thanRuleNa
 	return status == settings.StatusEnabled && setting.Severity >= thanSetting.Severity
 }
 
+// RuleBoundFor answers from the file's resolution, as RuleOnFor does, with the options read as the walk reads them for
+// the rule's own run (Graph.Bind).
+func (ruleSettings fileRuleSettings) RuleBoundFor(ruleName string) rule.Bound {
+	if !ruleSettings.RuleOnFor(ruleName) {
+		return rule.Bound{}
+	}
+	// Ignored: options the rule can't take come back as the zero Bound, which reads as a rule that is off, and a run of
+	// that rule is refused for them. A rule the registry holds no entry for comes back so too.
+	bound, _ := ruleSettings.graph.ruleOptionsOf(ruleSettings.resolution).Decode(
+		ruleName,
+		ruleSettings.resolution.RawOptionsFor(ruleName),
+	)
+	return bound
+}
+
 // RuleOffSomewhere answers from every file the program lints (Graph.ruleOffSomewhere).
 func (ruleSettings fileRuleSettings) RuleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
 	if !ruleSettings.graph.registersRule("RuleOffSomewhere", ruleName) ||

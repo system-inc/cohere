@@ -31,9 +31,10 @@ statement. `ready ? start() : stop()` is the same.
 **What is still reported**
 
 - A body that does nothing: a property, a comparison, a new object, `name.trim()`.
-- A call that gives back a promise, a list of promises, as `names.map(save)` does where `save` is `async`, or what may
-  be a promise: `any`, `unknown`, a type parameter. An assignment keeps its value, so `() => (loading = load())` is
-  quiet here. `no-misused-promises` still reports it, since nobody waits for what `load` gives back.
+- A call that gives back a promise, where `no-misused-promises` doesn't report it (below).
+- A call that gives back a list of promises, as `names.map(save)` does where `save` is `async`, or what may be a
+  promise: `any`, `unknown`, a type parameter. An assignment keeps its value, so `() => (loading = load())` is quiet
+  here. `no-misused-promises` still reports it, since nobody waits for what `load` gives back.
 - A function nobody calls: `onClick={() => selectPlan(id)}`, where `selectPlan` gives back the handler. A generator
   nobody starts is the same.
 - The answer to a question: a boolean from a function of your own, `items.forEach((item) => isLate(item))`, or from a
@@ -61,6 +62,29 @@ severe as this rule.
   `scores.toSorted(compare)` pass, though they do nothing either.
 - The type says nobody reads the value, and a library written in JavaScript may read it all the same. One that stops
   when a callback gives back `false` stops at `(name) => seen.delete(name)`, and nothing reports it.
+
+## Deliberate divergence: a promise has one finding
+
+```ts
+later(async () => { await save(); }); // no-misused-promises
+later(() => names.map(save)); // this rule: a list of promises
+const jobs: (() => void)[] = [async () => { await save(); }]; // this rule: an item of a list
+```
+
+Upstream reports the first line by both rules. `no-misused-promises` says what goes wrong there, that nothing waits for
+the function when it runs, and what to do about it, so this rule leaves it the place (#f3b03hs).
+
+It leaves only what that rule really reports. This rule still speaks:
+
+- where `no-misused-promises` is off for the file, or only warns while this rule is an error;
+- of a kind of place it is told not to look at. Under `checksVoidReturn: false` that is all of them, and under
+  `checksVoidReturn: { arguments: false }` it's the arguments of a call;
+- where it never looks: an item of a list, a function that a short arrow function gives back, and a property a class
+  gives a type itself;
+- of a plain value on a line of its own, in a function that gives back a promise on another.
+
+A comment that turns `no-misused-promises` off for a line leaves the line with no finding, since this rule reads the
+settings and not the comments.
 
 ## Why this recommendation
 

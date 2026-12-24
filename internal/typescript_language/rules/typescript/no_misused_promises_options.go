@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -20,15 +21,43 @@ type NoMisusedPromisesOptions struct {
 	ChecksVoidReturnOpts         *NoMisusedPromisesChecksVoidReturnOptions `json:"-"`
 }
 
+// checkedVoidPlaces is which kinds of place no-misused-promises looks at for a function that gives back a promise,
+// `checksVoidReturn` with its defaults filled in. The zero value is none of them.
+type checkedVoidPlaces struct {
+	arguments        bool
+	attributes       bool
+	inheritedMethods bool
+	properties       bool
+	returns          bool
+	variables        bool
+}
+
+// checkedVoidPlaces is every kind but the ones the settings turn off, and none under `checksVoidReturn: false`.
+func (options NoMisusedPromisesOptions) checkedVoidPlaces() checkedVoidPlaces {
+	isOn := func(written *bool) bool { return written == nil || *written }
+	if !isOn(options.ChecksVoidReturn) {
+		return checkedVoidPlaces{}
+	}
+	each := cmp.Or(options.ChecksVoidReturnOpts, &NoMisusedPromisesChecksVoidReturnOptions{})
+	return checkedVoidPlaces{
+		arguments:        isOn(each.Arguments),
+		attributes:       isOn(each.Attributes),
+		inheritedMethods: isOn(each.InheritedMethods),
+		properties:       isOn(each.Properties),
+		returns:          isOn(each.Returns),
+		variables:        isOn(each.Variables),
+	}
+}
+
 // UnmarshalJSON reads upstream's `checksVoidReturn`, which is a boolean or an object of six booleans,
 // and its `checksConditionals`, a boolean or an object holding flagUnions.
 //
 // tsgolint split the two spellings into `ChecksVoidReturn` and `ChecksVoidReturnOpts`, and with no
 // tags the object form could only be written under a key upstream does not have,
 // `checksVoidReturnOpts`, while upstream's own `{"checksVoidReturn": {"arguments": false}}` failed
-// to decode into a boolean. The two fields stay, because `Run` reads them; this fills them from
-// upstream's one key. An object turns the check on with those sub-flags, as upstream's
-// `parseChecksVoidReturn` does, and the sub-flags it leaves out default to true in `Run`.
+// to decode into a boolean. The two fields stay, because checkedVoidPlaces reads them; this fills them
+// from upstream's one key. An object turns the check on with those sub-flags, as upstream's
+// `parseChecksVoidReturn` does, and the sub-flags it leaves out default to true in checkedVoidPlaces.
 func (options *NoMisusedPromisesOptions) UnmarshalJSON(raw []byte) error {
 	var wire struct {
 		ChecksConditionals json.RawMessage `json:"checksConditionals"`

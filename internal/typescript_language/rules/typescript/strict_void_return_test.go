@@ -1004,6 +1004,8 @@ func TestStrictVoidReturnNeedsTheTypedHarness(test *testing.T) {
 
 	rule_testing.ExpectClean(test, rule_testing.Run(test, StrictVoidReturn, strictVoidReturnFile,
 		"declare function takes(cb: () => void): void;\ntakes(() => 1);"))
+	rule_testing.ExpectClean(test, rule_testing.Run(test, StrictVoidReturn, "/repository/source/Panel.tsx",
+		"declare function Foo(props: { cb: () => void }): unknown;\nexport const panel = <Foo cb={() => 1} />;"))
 }
 
 // TestDecodeStrictVoidReturnOptions pins the decoder against its default.

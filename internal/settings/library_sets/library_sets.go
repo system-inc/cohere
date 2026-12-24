@@ -26,86 +26,33 @@ var baseChain = ConsumerChain{
 	Extends: []string{"cohere:react", "cohere:system-inc/base"},
 }
 
-// Mapping is one repository whose tsconfig maps a library into its tree, and the file that maps it, from the
-// repository's root.
-type Mapping struct {
-	Repository string
-	File       string
-}
-
-// Consumer is one chain that judges a library's code, and every repository that judges it through that chain.
-type Consumer struct {
-	Chain    ConsumerChain
-	Mappings []Mapping
-}
-
 // Libraries are the library sets, in the order they are written.
 var Libraries = []Library{
 	{
 		SetFile:            "system-inc/nexus.json",
 		Name:               "Nexus",
 		RepresentativeFile: "source/capabilities/Capability.ts",
-		Consumers: []Consumer{
-			{Chain: structureChain, Mappings: []Mapping{
-				// "@nexus/*": ["../../libraries/structure/libraries/nexus/*"]
-				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
-				// The same line, in the Structure ahra vendors.
-				{Repository: "ahra", File: "libraries/structure/TypeScript.jsonc"},
-				// "@nexus/*": ["./libraries/structure/libraries/nexus/*"]
-				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
-			}},
-			{Chain: baseChain, Mappings: []Mapping{
-				// "@nexus/*": ["../../libraries/base/libraries/nexus/*"]
-				{Repository: "api-phi-health", File: "libraries/base/TypeScript.jsonc"},
-			}},
-		},
+		Consumers:          []ConsumerChain{structureChain, baseChain},
 	},
 	{
 		SetFile:            "system-inc/nexus-project.json",
 		Name:               "Phi's nexus-project",
 		RepresentativeFile: "source/PhiIdentity.ts",
-		Consumers: []Consumer{
-			// ahra vendors no nexus-project, so it is no consumer of this one.
-			{Chain: structureChain, Mappings: []Mapping{
-				// "@nexus-project/*": ["../../libraries/nexus-project/*"]
-				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
-				// "@nexus-project/*": ["./libraries/nexus-project/*"]
-				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
-			}},
-			{Chain: baseChain, Mappings: []Mapping{
-				// "@nexus-project/*": ["../../libraries/nexus-project/*"]
-				{Repository: "api-phi-health", File: "libraries/base/TypeScript.jsonc"},
-			}},
-		},
+		Consumers:          []ConsumerChain{structureChain, baseChain},
 	},
 	{
 		SetFile:            "system-inc/base-library.json",
 		Name:               "Base",
 		RepresentativeFile: "source/foundation/module/BaseModule.ts",
-		// api-phi-health's libraries/base/Cohere.ts, which says Base's departures and the folders the time redo has
-		// cleared (#c8hbhd2).
+		Consumers:          []ConsumerChain{baseChain},
+		// Base's own file says its departures and the folders the time redo has cleared (#c8hbhd2).
 		OwnSettingsFile: "Cohere.ts",
-		Consumers: []Consumer{
-			{Chain: baseChain, Mappings: []Mapping{
-				// "@base/*": ["../../libraries/base/*"]
-				{Repository: "api-phi-health", File: "libraries/base/TypeScript.jsonc"},
-			}},
-		},
 	},
 	{
 		SetFile:            "system-inc/structure-library.json",
 		Name:               "Structure",
 		RepresentativeFile: "source/services/network/NetworkService.ts",
-		Consumers: []Consumer{
-			{Chain: structureChain, Mappings: []Mapping{
-				// "@structure/*": ["../../libraries/structure/*"]
-				{Repository: "ahra", File: "libraries/structure/TypeScript.jsonc"},
-				// The same line, in the Structure www-phi-health vendors.
-				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
-				// "@structure/*": ["./libraries/structure/*"]
-				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
-			}},
-		},
+		Consumers:          []ConsumerChain{structureChain},
 	},
 }
 
@@ -369,32 +316,15 @@ var Exceptions = []Exception{
 	},
 }
 
-// Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and
-// either the library's own code does not hold to it yet or the library holds nothing it can judge. A library keeps no
-// settings file, so what a consumer says in its own Cohere.ts is said here. The set writes the rule off with Reason
-// under `reasons`, or under `departures` where cohere:typescript writes the rule, so a run over the library reads why
-// beside the off.
+// Off is a rule some library sets turn off over the union, declared here because the consumer chains turn it on and the
+// library holds nothing it can judge. A rule the library's code doesn't hold to yet stays on here, and the library says
+// so in its own Cohere.ts, as any project does. The set writes the rule off with Reason under `reasons`, or under
+// `departures` where cohere:typescript writes the rule, so a run over the library reads why beside the off.
 type Off struct {
 	Rule string
 	// Libraries are the library sets, by `extends` name, that turn the rule off.
 	Libraries []string
 	Reason    string
-}
-
-// librariesWithoutSettingsFile is every library set by `extends` name whose library keeps no settings file of its own,
-// for an Off every such library holds. A library that keeps one says the same debt in it (Library.OwnSettingsFile).
-var librariesWithoutSettingsFile = librarySetNamesWithoutSettingsFile(Libraries)
-
-// librarySetNamesWithoutSettingsFile are the sets, by `extends` name and in order, of the libraries that keep no
-// settings file of their own.
-func librarySetNamesWithoutSettingsFile(libraries []Library) []string {
-	names := make([]string, 0, len(libraries))
-	for _, library := range libraries {
-		if library.OwnSettingsFile == "" {
-			names = append(names, library.SetName())
-		}
-	}
-	return names
 }
 
 // nexusLibrarySets are the sets of the two libraries that draw nothing, Nexus and nexus-project, by `extends`
@@ -431,23 +361,6 @@ var Offs = []Off{
 		Rule:      "better-tailwindcss/no-unknown-classes",
 		Libraries: nexusLibrarySets,
 		Reason:    noStylesheetReason,
-	},
-	{
-		Rule:      "nexus/consistency-require-boolean-name",
-		Libraries: []string{"cohere:system-inc/nexus", "cohere:system-inc/structure-library"},
-		Reason: "Off in Nexus's and Structure's sets until the boolean waves (#pwsp8vy) take each library's state " +
-			"booleans to questions, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it " +
-			"on here once the library reads 0. Not every copy of the library keeps a settings " +
-			"file, so the debt is said here; nexus-project reads 0 and has it on, and consumers have it on and " +
-			"say their own debt in their Cohere.ts.",
-	},
-	{
-		Rule:      "nexus/consistency-require-time-unit",
-		Libraries: librariesWithoutSettingsFile,
-		Reason: "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as " +
-			"a time to Durations and Instants, or to names that say their unit, and its positions named At to index " +
-			"or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so " +
-			"the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
 	},
 	{
 		Rule:      "structure/boundary-no-project-theme-value",

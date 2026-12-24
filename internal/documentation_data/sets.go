@@ -51,17 +51,10 @@ type GeneratedSet struct {
 	Rankings []GeneratedRanking `json:"rankings"`
 }
 
-// GeneratedConsumer is one chain of sets that judges a library's code, and the repositories that put it there.
+// GeneratedConsumer is one chain of sets that judges a library's code.
 type GeneratedConsumer struct {
-	Chain    string             `json:"chain"`
-	Extends  []string           `json:"extends"`
-	Mappings []GeneratedMapping `json:"mappings"`
-}
-
-// GeneratedMapping is one repository, and the file in it whose tsconfig paths map the library.
-type GeneratedMapping struct {
-	Repository string `json:"repository"`
-	File       string `json:"file"`
+	Chain   string   `json:"chain"`
+	Extends []string `json:"extends"`
 }
 
 // GeneratedRanking is one rule's ranking row: how the options its inputs set differently rank, and the allowance keys
@@ -204,16 +197,8 @@ func generatedSet(
 		Consumers:          make([]GeneratedConsumer, 0, len(library.Consumers)),
 		Rankings:           make([]GeneratedRanking, 0, len(ranked)),
 	}
-	for _, consumer := range library.Consumers {
-		mappings := make([]GeneratedMapping, 0, len(consumer.Mappings))
-		for _, mapping := range consumer.Mappings {
-			mappings = append(mappings, GeneratedMapping{Repository: mapping.Repository, File: mapping.File})
-		}
-		set.Consumers = append(set.Consumers, GeneratedConsumer{
-			Chain:    consumer.Chain.Name,
-			Extends:  consumer.Chain.Extends,
-			Mappings: mappings,
-		})
+	for _, chain := range library.Consumers {
+		set.Consumers = append(set.Consumers, GeneratedConsumer{Chain: chain.Name, Extends: chain.Extends})
 	}
 	rules := slices.Sorted(slices.Values(ranked))
 	for _, rule := range rules {

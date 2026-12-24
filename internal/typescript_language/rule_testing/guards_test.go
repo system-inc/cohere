@@ -140,12 +140,75 @@ func TestAGuardIsComparedAsSevereAsTheFixtureSaysTheOtherIs(test *testing.T) {
 			probe := guardProbe
 			probe.Guards = []string{guardProbeName, second}
 			guards := Guards{guardProbeName: row.guard, row.than: row.thanSet}
-			settings := guards.forFixture(rule.Bind(probe, rule.Given[rule.NoOptions]{}).Traits, "value.ts")
+			settings := guards.forFixture(rule.Bind(probe, rule.Given[rule.NoOptions]{}).Traits, "value.ts", nil)
 			if got := settings.RuleAsSevereFor(guardProbeName, row.than); got != row.want {
 				test.Errorf("the guard is as severe: %t, want %t", got, row.want)
 			}
 		})
 	}
+}
+
+// guardProbeTraits is what the probe declares of itself.
+var guardProbeTraits = rule.Bind(guardProbe, rule.Given[rule.NoOptions]{}).Traits
+
+// guardProbeOptions is what the guard may be told to look at.
+type guardProbeOptions struct {
+	Looks bool
+}
+
+// A rule is told the options a guard runs with in the type the guard declares, a bare severity's as none, and nothing
+// at all where the guard is off, no settings say anything, or another rule goes by its name with options of its own.
+func TestARuleIsToldTheOptionsAGuardRunsWith(test *testing.T) {
+	test.Parallel()
+	guard := rule.Rule[guardProbeOptions]{Name: guardProbeName}
+	looking := rule.Bind(guard, rule.Configured(guardProbeOptions{Looks: true}))
+	for _, row := range []struct {
+		name    string
+		setting GuardSetting
+		bound   rule.Bound
+		want    string
+	}{
+		{"options written", GuardOnEverywhere, looking, "looks: true, configured: true, told: true"},
+		{"options written, at a warning", GuardWarnsHere, looking, "looks: true, configured: true, told: true"},
+		{"a bare severity", GuardOnEverywhere, rule.Bind(guard, rule.Given[guardProbeOptions]{}),
+			"looks: false, configured: false, told: true"},
+		{"off here", GuardOffHere, looking, "looks: false, configured: false, told: false"},
+		{"options of another type", GuardOnEverywhere,
+			rule.Bind(rule.Rule[rule.NoOptions]{Name: guardProbeName}, rule.Given[rule.NoOptions]{}),
+			"looks: false, configured: false, told: false"},
+		{"no settings", "", looking, "looks: false, configured: false, told: false"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			asking := rule.Context{Asking: &guardProbeTraits}
+			if row.setting != "" {
+				asking.RuleSettings = Guards{guardProbeName: row.setting}.forFixture(guardProbeTraits, "value.ts",
+					GuardOptions{guardProbeName: row.bound})
+			}
+			given, isTold := rule.RuleOptionsFor(asking, guard)
+			options, isConfigured := given.Read()
+			got := fmt.Sprintf("looks: %t, configured: %t, told: %t", options.Looks, isConfigured, isTold)
+			if got != row.want {
+				test.Errorf("the rule was told %q, want %q", got, row.want)
+			}
+		})
+	}
+}
+
+// A guard that is on and whose options the fixture did not say panics, naming it.
+func TestAGuardWithoutTheFixturesOptionsPanics(test *testing.T) {
+	test.Parallel()
+	defer func() {
+		if recovered := fmt.Sprint(recover()); !strings.Contains(recovered, guardProbeName) {
+			test.Errorf("asking for options no fixture gave recovered %v, want a panic naming %q", recovered,
+				guardProbeName)
+		}
+	}()
+	asking := rule.Context{
+		Asking:       &guardProbeTraits,
+		RuleSettings: Guards{guardProbeName: GuardOnEverywhere}.forFixture(guardProbeTraits, "value.ts", nil),
+	}
+	rule.RuleOptionsFor(asking, rule.Rule[guardProbeOptions]{Name: guardProbeName})
 }
 
 // A guard the fixture did not set panics, naming it, so a misspelled guard fails its fixture.
@@ -181,6 +244,9 @@ func TestAGuardTheRuleDoesNotDeclarePanics(test *testing.T) {
 		},
 		"RuleOnEverywhere": func(asking rule.Context) { asking.RuleOnEverywhere(guardProbeName) },
 		"RuleOffSomewhere": func(asking rule.Context) { asking.RuleOffSomewhere(guardProbeName) },
+		"RuleOptionsFor": func(asking rule.Context) {
+			rule.RuleOptionsFor(asking, rule.Rule[guardProbeOptions]{Name: guardProbeName})
+		},
 	} {
 		undeclared := rule.Rule[rule.NoOptions]{
 			Name:       guardProbeRuleName,

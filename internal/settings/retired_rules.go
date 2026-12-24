@@ -16,6 +16,9 @@ type retirement struct {
 	renamedTo string
 }
 
+// networkServiceGraphQlWhy is why each rule about the GraphQL calls of Structure's NetworkService went.
+const networkServiceGraphQlWhy = "it judged GraphQL calls through Structure's NetworkService, which no longer has them"
+
 // retiredRules is every TypeScript rule a release of cohere since 0.2.1000 had and this one doesn't. A rule that leaves
 // the registry goes here in the same change, which the documentation's generator says when it drops the name.
 //
@@ -37,6 +40,21 @@ var retiredRules = map[string]retirement{
 	"nexus/correctness-require-json-decode": {
 		why:       "it judges `JSON.stringify` as well",
 		renamedTo: "nexus/correctness-no-raw-json",
+	},
+	"nexus/correctness-require-literal-graphql": {
+		why: "it judged the text given to Nexus's `gql`, which Nexus no longer has",
+	},
+	"structure/network-no-string-literal-query": {
+		why: networkServiceGraphQlWhy,
+	},
+	"structure/network-require-hook-options-parameter": {
+		why: networkServiceGraphQlWhy,
+	},
+	"structure/network-require-hook-request-suffix": {
+		why: networkServiceGraphQlWhy,
+	},
+	"structure/network-require-hook-variables-type": {
+		why: networkServiceGraphQlWhy,
 	},
 }
 

@@ -69,10 +69,6 @@ func TestNoRuleCrashesOnAbsentOptionalNodes(test *testing.T) {
 	}
 
 	rules := []rule.Rule[rule.NoOptions]{
-		NetworkNoStringLiteralQuery,
-		NetworkRequireHookRequestSuffix,
-		NetworkRequireHookOptionsParameter,
-		NetworkRequireHookVariablesType,
 		ReactElementNoAnchor,
 		ReactElementNoHorizontalRule,
 		ReactComponentNoForwardReference,

@@ -360,8 +360,12 @@ func staticPropertyName(property *ast.Node) (string, bool) {
 // `ctx.scoping().find_binding`. We have no such index and we have the checker instead, so the same
 // question is asked of it. An identifier the checker cannot resolve, and a symbol carrying no
 // declarations, both answer nil: `{...undefined}` is the corpus case that lands there and it is a
-// passing case, so answering nil is the behavior rather than a fallback.
+// passing case, so answering nil is the behavior rather than a fallback. With no checker nothing
+// resolves, so a spread is not followed and what an element writes itself is still judged.
 func resolvedDeclaration(ruleContext rule.Context, identifier *ast.Node) *ast.Node {
+	if ruleContext.TypeChecker == nil {
+		return nil
+	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
 	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return nil

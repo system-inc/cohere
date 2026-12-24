@@ -6,6 +6,7 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // about the guards it declares is the Context's to check (rule.Context.asksAbout).
 type guardedSettings struct {
 	guards   Guards
+	options  GuardOptions
 	subject  rule.Traits
 	fileName string
 }
@@ -26,6 +27,15 @@ func (settings guardedSettings) RuleAsSevereFor(ruleName string, thanRuleName st
 		than = own
 	}
 	return setting != GuardOffHere && severityHere(setting) >= severityHere(than)
+}
+
+// RuleBoundFor is ruleName as the fixture's options bound it, and the zero Bound where the fixture set it off for its
+// file.
+func (settings guardedSettings) RuleBoundFor(ruleName string) rule.Bound {
+	if !settings.RuleOnFor(ruleName) {
+		return rule.Bound{}
+	}
+	return settings.options.boundOf(ruleName)
 }
 
 // severityHere orders the settings by how severe the rule is for the fixture's own file: off, a warning, an error.

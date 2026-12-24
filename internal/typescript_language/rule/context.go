@@ -53,9 +53,10 @@ type Context struct {
 	RecordNote func(key string)
 
 	// RuleSettings answers what this rule may ask of the configuration about other rules. Rules call RuleOnFor,
-	// RuleAsSevereFor, RuleOnEverywhere and RuleOffSomewhere, never this itself, which read nil as every rule off, so a
-	// harness that builds a Context by hand needs none, and a rule whose trust hangs on a guard being on falls back to
-	// reporting there. Good only during Run and the listeners Run returns, as Report is: it answers for this file.
+	// RuleAsSevereFor, RuleOptionsFor, RuleOnEverywhere and RuleOffSomewhere, never this itself, which read nil as
+	// every rule off, so a harness that builds a Context by hand needs none, and a rule whose trust hangs on a guard
+	// being on falls back to reporting there. Good only during Run and the listeners Run returns, as Report is: it
+	// answers for this file.
 	RuleSettings RuleSettings
 
 	// Asking is what the rule handed this Context declares of itself, its name and its Guards, the only rules it may
@@ -80,8 +81,8 @@ type Context struct {
 }
 
 // RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it, or
-// on and as severe as a rule it stands in for, and whether another rule is on for every file the program lints, or
-// else where it is off.
+// on and as severe as a rule it stands in for, with which options, and whether another rule is on for every file the
+// program lints, or else where it is off.
 //
 // It exists for a rule whose verdict is only sound while another rule guards what it trusts: a spread of an exact
 // const is safe only where the rule that keeps the const exact is on (#m9vy9pw). The answers come from the resolved
@@ -89,8 +90,8 @@ type Context struct {
 // whole run does.
 //
 // The findings cache holds the answers, so a verdict that asks never replays under settings that would answer
-// otherwise. RuleOnFor and RuleAsSevereFor read the file's own resolution, which the fingerprint of its own
-// repository's settings fixes, each severity among them, and every cached entry holds that fingerprint
+// otherwise. RuleOnFor, RuleAsSevereFor and RuleBoundFor read the file's own resolution, which the fingerprint of its
+// own repository's settings fixes, each severity and option among them, and every cached entry holds that fingerprint
 // (program.LintCacheEntry.Settings). RuleOnEverywhere and
 // RuleOffSomewhere read every linted file's resolution, in every repository of the program, so the findings key holds
 // their whole answer about each rule another names among its Guards: whether it is off for some linted file, the first
@@ -104,6 +105,10 @@ type RuleSettings interface {
 	// RuleAsSevereFor reports whether the configuration turns ruleName on for this file and gives it a severity here
 	// no lower than thanRuleName's.
 	RuleAsSevereFor(ruleName string, thanRuleName string) bool
+
+	// RuleBoundFor is ruleName bound to the options the configuration gives it for this file, and the zero Bound where
+	// it is off here. RuleOptionsFor asks it, and hands on the options alone.
+	RuleBoundFor(ruleName string) Bound
 
 	// RuleOffSomewhere is where the configuration turns ruleName off for a file the program lints, the first such
 	// file in path order, and false when it turns ruleName on for every one.

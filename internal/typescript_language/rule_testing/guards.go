@@ -9,7 +9,8 @@ import (
 
 // GuardSetting is how a fixture's configuration has another rule, as the rule under test asks about it through
 // rule.Context.RuleOnFor, RuleAsSevereFor, RuleOnEverywhere and RuleOffSomewhere. The rule under test is at an error
-// unless the guards set it by its own name, and so is a guard that is on, unless it is GuardWarnsHere.
+// unless the guards set it by its own name, and so is a guard that is on, unless it is GuardWarnsHere. The options a
+// guard runs with are GuardOptions'.
 type GuardSetting string
 
 const (
@@ -59,9 +60,9 @@ func (guards Guards) settingOf(ruleName string) GuardSetting {
 }
 
 // forFixture is guards as the rule.RuleSettings handed to the rule under test, subject, for the fixture's file,
-// fileName.
-func (guards Guards) forFixture(subject rule.Traits, fileName string) rule.RuleSettings {
-	return guardedSettings{guards: guards, subject: subject, fileName: fileName}
+// fileName. options is what the guards run with, nil for a rule that doesn't ask.
+func (guards Guards) forFixture(subject rule.Traits, fileName string, options GuardOptions) rule.RuleSettings {
+	return guardedSettings{guards: guards, options: options, subject: subject, fileName: fileName}
 }
 
 // RunGuarded is RunGiven for a rule that asks about other rules, told what guards says of each. No case it runs is
@@ -77,7 +78,7 @@ func RunGuarded[Options any](
 ) Result {
 	test.Helper()
 	bound := rule.Bind(subject, options)
-	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName), nil)
+	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName, nil), nil)
 }
 
 // RunTypedFilesGuarded is RunTypedFilesGiven for a rule that asks about other rules, told what guards says of each.
@@ -91,8 +92,39 @@ func RunTypedFilesGuarded[Options any](
 	guards Guards,
 ) Result {
 	test.Helper()
+	return RunTypedFilesGuardedWithOptions(test, subject, files, subjectFileName, options, guards, nil)
+}
+
+// RunTypedFilesGuardedWithOptions is RunTypedFilesGuarded for a rule that also asks which options another runs with
+// (rule.RuleOptionsFor), told them by guardOptions.
+func RunTypedFilesGuardedWithOptions[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	files map[string]string,
+	subjectFileName string,
+	options rule.Given[Options],
+	guards Guards,
+	guardOptions GuardOptions,
+) Result {
+	test.Helper()
 	bound := rule.Bind(subject, options)
 	bindAt := func(string) (rule.Bound, *capturedRun) { return bound, nil }
 	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{},
-		guards.forFixture(bound.Traits, subjectFileName))
+		guards.forFixture(bound.Traits, subjectFileName, guardOptions))
+}
+
+// RunTypedVerbatimFilesGuarded is RunTypedVerbatimFilesBound for a rule that asks about other rules, told what guards
+// and guardOptions say of each, so an upstream corpus's rows can be run with the rules set beside one another.
+func RunTypedVerbatimFilesGuarded(
+	test *testing.T,
+	subject rule.Bound,
+	files map[string]string,
+	subjectFileName string,
+	guards Guards,
+	guardOptions GuardOptions,
+) Result {
+	test.Helper()
+	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{verbatim: true},
+		guards.forFixture(subject.Traits, subjectFileName, guardOptions))
 }

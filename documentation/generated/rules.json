@@ -15,7 +15,7 @@
         "typeScriptRules": "internal/documentation_data/SwiftPortVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 854,
+    "count": 849,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -11566,28 +11566,6 @@
             }
         },
         {
-            "name": "nexus/correctness-require-literal-graphql",
-            "language": "TypeScript",
-            "namespace": "nexus",
-            "origin": "own",
-            "category": "correctness",
-            "typeAware": true,
-            "messageIds": ["nonLiteralText"],
-            "sets": [
-                {
-                    "set": "cohere:system-inc/base",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
             "name": "nexus/correctness-require-narrow-catch",
             "language": "TypeScript",
             "namespace": "nexus",
@@ -18402,82 +18380,6 @@
                 "noStringLiteralInvalidateCache",
                 "noTemplateLiteralInvalidateCache"
             ],
-            "sets": [
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
-            "name": "structure/network-no-string-literal-query",
-            "language": "TypeScript",
-            "namespace": "structure",
-            "origin": "own",
-            "category": "network",
-            "typeAware": false,
-            "messageIds": ["noStringLiteralGraphQlQuery"],
-            "sets": [
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
-            "name": "structure/network-require-hook-options-parameter",
-            "language": "TypeScript",
-            "namespace": "structure",
-            "origin": "own",
-            "category": "network",
-            "typeAware": false,
-            "messageIds": [
-                "incorrectOptionsParameterType",
-                "missingOptionsParameter",
-                "optionsParameterNotPassedThrough"
-            ],
-            "sets": [
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
-            "name": "structure/network-require-hook-request-suffix",
-            "language": "TypeScript",
-            "namespace": "structure",
-            "origin": "own",
-            "category": "network",
-            "typeAware": false,
-            "messageIds": ["fileShouldEndWithRequest", "hookShouldEndWithRequest"],
-            "sets": [
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
-            "name": "structure/network-require-hook-variables-type",
-            "language": "TypeScript",
-            "namespace": "structure",
-            "origin": "own",
-            "category": "network",
-            "typeAware": true,
-            "messageIds": ["inlineVariablesType", "unnecessaryVariablesDestructuring"],
             "sets": [
                 {
                     "set": "cohere:system-inc/structure",
