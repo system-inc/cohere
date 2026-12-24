@@ -30,10 +30,8 @@ const (
 	// ReasonNextPagesRoute is the older `pages/` directory convention, loaded the same way.
 	ReasonNextPagesRoute Reason = "Next.js pages/ convention"
 
-	// ReasonNextInstrumentation is a framework hook Next.js calls by name at process start.
-	ReasonNextInstrumentation Reason = "Next.js framework hook"
-
-	// ReasonBuildConfiguration is a config file a build tool loads by name.
+	// ReasonBuildConfiguration is a config file a build tool loads by name, or a file Next.js starts by name from the
+	// project's root, `instrumentation.ts` or `middleware.ts`.
 	ReasonBuildConfiguration Reason = "build configuration, loaded by name"
 
 	// ReasonTest is a test file, which a runner loads by glob rather than by import.

@@ -301,6 +301,17 @@ func TestCorrectnessNoLoadTimeWorkLeavesEntries(test *testing.T) {
 		{name: "a Next page", subject: "app/orders/page.ts", source: noLoadTimeWorkWork},
 		{name: "a Next layout", subject: "app/layout.ts", source: noLoadTimeWorkWork},
 		{name: "a Next route", subject: "app/api/orders/route.ts", source: noLoadTimeWorkWork},
+		{name: "Next's instrumentation", subject: "instrumentation.ts", source: noLoadTimeWorkWork},
+		{name: "Next's instrumentation in src", subject: "src/instrumentation.ts", source: noLoadTimeWorkWork},
+		{name: "Next's middleware", subject: "middleware.ts", source: noLoadTimeWorkWork},
+		{name: "Next's proxy", subject: "src/proxy.ts", source: noLoadTimeWorkWork},
+		{name: "Next's entry in the browser", subject: "instrumentation-client.ts", source: noLoadTimeWorkWork},
+		{name: "a file named instrumentation deeper in the project", subject: "source/orders/instrumentation.ts",
+			source: noLoadTimeWorkWork, wantIds: refused},
+		{name: "a file named middleware deeper in src", subject: "src/orders/middleware.ts",
+			source: noLoadTimeWorkWork, wantIds: refused},
+		{name: "a file whose name only opens as Next's does", subject: "instrumentation.orders.ts",
+			source: noLoadTimeWorkWork, wantIds: refused},
 		{name: "a file named page outside app", subject: "source/orders/page.ts", source: noLoadTimeWorkWork,
 			wantIds: refused},
 		{name: "a test file", subject: "source/orders/Orders.Test.ts", source: noLoadTimeWorkWork},
@@ -398,6 +409,11 @@ func TestCorrectnessNoLoadTimeWorkLeavesWhatAnEntryImportsBare(test *testing.T) 
 			files: map[string]string{noLoadTimeWorkTestModule: "await import(" +
 				"'@nexus/source/environment/EnterTestEnvironment');\n" +
 				"export const Test = {};\n"}},
+		{name: "a module Next's instrumentation loads as it registers", subject: environment,
+			source: noLoadTimeWorkWork, files: map[string]string{
+				"instrumentation.ts": "export async function register(): Promise<void> {\n" +
+					"    await import('@nexus/source/environment/EnterTestEnvironment');\n}\n",
+			}},
 		{name: "a module loaded with import() by a module that is no entry", subject: environment,
 			source: noLoadTimeWorkWork, files: map[string]string{"source/orders/Reader.ts": "export const Read = " +
 				"await import('@nexus/source/environment/EnterTestEnvironment');\n"}, wantIds: refused},
