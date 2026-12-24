@@ -74,11 +74,18 @@ type Fingerprints struct {
 	// asked for (onDisk).
 	ofDiskOnce sync.Once
 	ofDisk     *Fingerprints
+
+	// afterward is the last reading made of what these were read of, once a listing behind them had ended, and began
+	// when its first read did, under its lock, which a reading holds until it is whole (readsAgain).
+	afterwardLock  sync.Mutex
+	afterward      *Fingerprints
+	afterwardBegan *readMoment
 }
 
-// fingerprintedDirectory is one directory's fingerprint, read once.
+// fingerprintedDirectory is one directory's fingerprint, read once, and when its read was done.
 type fingerprintedDirectory struct {
 	once   sync.Once
+	done   readMoment
 	digest [sha256.Size]byte
 	whole  bool
 }
@@ -117,16 +124,39 @@ func NewFingerprints() *Fingerprints {
 	}
 }
 
-// onDisk are what the run's builds share of the disk's fingerprints, read with nothing held: every build that keeps
-// what go list answered asks whether the disk agrees with the bytes the run holds (storedList), and at cohere's root
-// each reading the whole tree for itself cost nine builds 5 CPU-s (#xx48xca). Nil for a nil fingerprints, which shares
-// nothing.
+// onDisk are what the run's builds share of the disk's fingerprints, read with nothing held: go list reads the disk
+// and none of the bytes the run holds, so every build that keeps what it answered reads the disk's ahead of it
+// (listBehind), and at cohere's root each reading the whole tree for itself cost nine builds 5 CPU-s (#xx48xca). Nil
+// for a nil fingerprints, which shares nothing.
 func (fingerprints *Fingerprints) onDisk() *Fingerprints {
 	if fingerprints == nil {
 		return nil
 	}
 	fingerprints.ofDiskOnce.Do(func() { fingerprints.ofDisk = NewFingerprints() })
 	return fingerprints.ofDisk
+}
+
+// readsAgain reports whether fingerprint, kept's as these read it ahead of a listing that ended at ended, is what
+// kept's inputs read now, each file held holds from its held bytes: a file changed as the listing read it, and put back
+// before the next run, leaves the two readings ahead of both runs alike, and the listing of neither (#ybe1md5).
+//
+// The builds of a run share a reading: one whose first read began once a listing had ended answers for it too. A
+// reading is made under the lock, so the listings that end while one is made wait for it and take the next between
+// them.
+func (fingerprints *Fingerprints) readsAgain(
+	kept keptListing,
+	fingerprint [sha256.Size]byte,
+	held Held,
+	ended *readMoment,
+) bool {
+	fingerprints.afterwardLock.Lock()
+	defer fingerprints.afterwardLock.Unlock()
+	if fingerprints.afterward == nil || !ended.isBefore(fingerprints.afterwardBegan) {
+		fingerprints.afterward, fingerprints.afterwardBegan = NewFingerprints(), &readMoment{}
+		fingerprints.afterwardBegan.came()
+	}
+	again, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, fingerprints.afterward)
+	return certain && again == fingerprint
 }
 
 // DirectoriesFingerprinted is how many directories fingerprints holds and how many times one was fingerprinted, which
@@ -228,6 +258,20 @@ func (fingerprints *Fingerprints) directory(directory string, held Held) ([sha25
 	read.once.Do(func() {
 		fingerprints.computed.Add(1)
 		read.digest, read.whole = directoryFingerprint(directory, held)
+		read.done.came()
 	})
 	return read.digest, read.whole
+}
+
+// readBefore reports whether directory's fingerprint was done being read before shared began to read the directory,
+// true of one shared hasn't read and for a nil shared, whose listing reads the disk itself once it lists.
+func (fingerprints *Fingerprints) readBefore(shared *SharedReads, directory string) bool {
+	fingerprints.mutex.Lock()
+	read := fingerprints.directories[directory]
+	fingerprints.mutex.Unlock()
+	if read == nil {
+		return false
+	}
+	began := shared.directoryBegan(directory)
+	return began == nil || read.done.isBefore(began)
 }

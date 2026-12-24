@@ -140,15 +140,14 @@ func TestSharedHooksImportEveryDirectoryAsGoBuildsOwn(test *testing.T) {
 }
 
 // Every extra build's listing is the one it makes with nothing shared, its kept answer and that answer's fingerprint
-// included, as cohere-go lists them (#5jpss95): the host's through the run's reads alone, then each extra build's
-// through the reads, the builds' fingerprints and the builds' walks (#tb538na), a first time, keeping its answer, and
-// in the next run, under fingerprints and walks of its own as each run has, a second, reading it kept: under the
-// first run's, each would be answered from what that run remembers (#32594zm), and nothing would be read kept. A
-// fingerprint read once for every build is each build's own, since a directory's
-// fingerprint is of its entries and headers, which no build changes, and so is a walk, which reads only entries. It
-// holds on a module of targeted files, on cohere-go's cgo fixture, on a module whose builds' kept listings name other
-// directories, and on a go.work root of two modules, whose kept listings name two roots and two go.mod files, each
-// root's walk and each module file its own (#qqyq61s).
+// included, as cohere-go lists them (#5jpss95): the host's, then each extra build's, through the run's reads,
+// fingerprints and walks (#tb538na), a first time, keeping its answer, and in the next run, under tables of its own as
+// each run has, a second, reading it kept: under the first run's, each would be answered from what that run remembers
+// (#32594zm), and nothing would be read kept. A fingerprint read once for every build is each build's own, since a
+// directory's fingerprint is of its entries and headers, which no build changes, and so is a walk, which reads only
+// entries. It holds on a module of targeted files, on cohere-go's cgo fixture, on a module whose builds' kept listings
+// name other directories, and on a go.work root of two modules, whose kept listings name two roots and two go.mod
+// files, each root's walk and each module file its own (#qqyq61s).
 func TestEveryBuildsListingIsItsOwnWithTheRunsTablesShared(test *testing.T) {
 	test.Parallel()
 	targeted := test.TempDir()
@@ -181,19 +180,19 @@ func TestEveryBuildsListingIsItsOwnWithTheRunsTablesShared(test *testing.T) {
 		{directory: twoModules, patterns: []string{"./...", "example.com/second/..."}, roots: 2},
 	} {
 		directory := fixture.directory
-		shared := NewSharedReads()
 		ownListings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
 		sharedListings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
 		patterns := fixture.patterns
 		hostEnvironment := goEnvironmentOf(test, directory, append(slices.Clone(fixture.environment),
 			sharedListingTargets[0]...))
-		if _, _, listError := cachedList(hostEnvironment, patterns, sharedListings, nil, shared, nil, nil,
-			nil); listError != nil {
-			test.Fatalf("%s: the host's listing: %v", directory, listError)
-		}
 		for round := range 2 {
+			shared := NewSharedReads()
 			fingerprints := NewFingerprints()
 			walks := NewPackageWalks()
+			if _, _, listError := cachedList(hostEnvironment, patterns, sharedListings, nil, shared, fingerprints,
+				walks, nil); listError != nil {
+				test.Fatalf("%s: the host's listing: %v", directory, listError)
+			}
 			for _, target := range sharedListingTargets[1:] {
 				goEnvironment := goEnvironmentOf(test, directory, append(slices.Clone(fixture.environment), target...))
 				alone, aloneKept, aloneError := cachedList(goEnvironment, patterns, ownListings, nil, nil, nil, nil,
@@ -638,8 +637,9 @@ func TestAnUnreadableRewritableModuleFileIsADoubt(test *testing.T) {
 		}
 	}
 	listed := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{}}
-	if kept, keepable := keepListing(&GoEnvironment{workspace: directory}, listed, nil,
-		NewFingerprints()); keepable {
+	goEnvironment := &GoEnvironment{workspace: directory}
+	ahead := readAhead(goEnvironment, nil, keptListing{}, nil, nil, NewFingerprints())
+	if kept, keepable := keepListing(goEnvironment, listed, ahead); keepable {
 		test.Errorf("a listing naming an unreadable go.work.sum was kept, over module files %v", kept.ModuleFiles)
 	}
 }

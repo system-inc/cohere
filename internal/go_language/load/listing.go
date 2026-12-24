@@ -84,8 +84,12 @@ type listing struct {
 	// testOnly are the packages listed for no reason but that a root's tests import them.
 	testOnly map[string]bool
 
+	// patterns are what was asked for, which name where a package could be added that isn't there to be listed. A
+	// listing read kept holds none.
+	patterns []string
+
 	// inProcess is set when the listing was read in this process, and goListReason, when it was not, says why go list
-	// answered instead (see listInProcess). goVersionsDiffer is set beside goListReason when the go command's version
+	// answered instead (see listBehind). goVersionsDiffer is set beside goListReason when the go command's version
 	// was why (#10jd42n).
 	inProcess        bool
 	goListReason     string
@@ -97,7 +101,7 @@ type listing struct {
 // go list itself, which reads the disk, when it has any doubt. The lister walks each pattern through walks, which a nil
 // one walks again (PackageWalks). The go commands either runs add their CPU to collector, and so do the lister's
 // goroutines. go list's own answer is the early batch's when it listed the same patterns under the answer and nothing
-// it read has moved since, by the fingerprint read through fingerprints, nil for none (earlyListing.answering).
+// it read has moved since, by the fingerprint read through fingerprints, nil for none (earlyListing.taken).
 func list(
 	goEnvironment *GoEnvironment,
 	patterns []string,
@@ -107,24 +111,72 @@ func list(
 	walks *PackageWalks,
 	collector *timing.Collector,
 ) (*listing, error) {
-	listed, doubt := listInProcess(goEnvironment, patterns, held, shared, walks, collector)
+	listed, _, listError := listBehind(goEnvironment, patterns, nil, held, shared, fingerprints, walks, collector)
+	return listed, listError
+}
+
+// listBehind is list for an answer that may be kept, behind what it could be kept under: whichever lister answers,
+// everything the answer can be expected to name is read before it lists (readAhead), from the bytes it reads itself,
+// and given with the listing. earlier is what the store kept last under the same key, and nil reads nothing ahead, as
+// for a listing nobody keeps.
+//
+// go list reads the disk, where an editor's save holds a buffer the disk doesn't have yet. Its answer is kept under
+// the disk's fingerprint, so the run after the buffer is saved lists the import it added (#xx48xca).
+func listBehind(
+	goEnvironment *GoEnvironment,
+	patterns []string,
+	earlier *keptListing,
+	held Held,
+	shared *SharedReads,
+	fingerprints *Fingerprints,
+	walks *PackageWalks,
+	collector *timing.Collector,
+) (*listing, *listingAhead, error) {
+	var ahead *listingAhead
+	var listed *listing
+	// Made before anything is read ahead, so a workspace the lister's state or a module file leaves to go list costs no
+	// reads here. Of the workspace it reads the module files alone, which goEnvironment read ahead of it
+	// (moduleFilesMoved).
+	lister, doubt := newInProcessLister(goEnvironment, held, shared, collector)
 	if doubt == "" {
+		if earlier != nil {
+			ahead = readAhead(goEnvironment, patterns, *earlier, held, shared, fingerprints)
+		}
+		lister.walks = walks
+		listed, doubt = lister.list(patterns)
+	}
+	if doubt == "" {
+		if ahead != nil {
+			ahead.ended.came()
+		}
+		packagesListedHooks.called(goEnvironment.workspace)
 		listed.inProcess = true
-		return listed, nil
+		return listed, ahead, nil
 	}
 	// What the early batch's go list of the same patterns under the same answer printed, when it ran one, is what each
 	// go list this runs would print, started before the heap grew (ListEarly), and decoded here as this decodes its
 	// own.
-	goList := goEnvironment.early.answering(goListPrinter(goEnvironment.guard, goEnvironment.workspace,
-		goEnvironment.fullEnvironment, collector), held, fingerprints)
+	goList := goListPrinter(goEnvironment.guard, goEnvironment.workspace, goEnvironment.fullEnvironment, collector)
+	isTaken := goEnvironment.early.taken(patterns, held, fingerprints)
+	if isTaken {
+		goList = goEnvironment.early.answering(goList)
+		ahead = goEnvironment.early.ahead
+	} else if earlier != nil {
+		ahead = readAhead(goEnvironment, patterns, *earlier, nil, nil, fingerprints.onDisk())
+	}
 	listed, listError := listPrinted(goEnvironment.workspace, patterns, goList)
 	if listError != nil {
-		return nil, listError
+		return nil, nil, listError
 	}
+	if ahead != nil && !isTaken {
+		// The batch's own ended in the batch (ListEarly).
+		ahead.ended.came()
+	}
+	packagesListedHooks.called(goEnvironment.workspace)
 	listed.goListReason = doubt
 	// The versions are readGoState's first doubt, so when they differ they are the one the lister declined for.
 	listed.goVersionsDiffer = goVersionsDiffer(goEnvironment)
-	return listed, nil
+	return listed, ahead, nil
 }
 
 // listWithGoList is list by `go list -deps -json -e` alone, the one go command a runner of prebuilt tests answers,
@@ -167,7 +219,8 @@ func listPrinted(workspace string, patterns []string, goList printList) (*listin
 	if listError != nil {
 		return nil, listError
 	}
-	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{}}
+	result := &listing{byPath: map[string]*listedPackage{}, roots: map[string]bool{}, testOnly: map[string]bool{},
+		patterns: slices.Clone(patterns)}
 	result.add(listed)
 	for _, listedPackage := range result.packages {
 		if !listedPackage.DepOnly {
@@ -222,6 +275,11 @@ func (listing *listing) add(listed []*listedPackage) {
 		listing.packages = append(listing.packages, listedPackage)
 		listing.byPath[listedPackage.ImportPath] = listedPackage
 	}
+}
+
+// hasError reports whether a package of the listing has an error.
+func (listing *listing) hasError() bool {
+	return slices.ContainsFunc(listing.packages, func(listed *listedPackage) bool { return listed.Error != nil })
 }
 
 // runList runs go list once beside guard's copy of the go.work and returns what it printed, adding go list's CPU to
