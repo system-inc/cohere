@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -499,6 +500,89 @@ func TestDecodeNoImplicitGlobalsOptions(test *testing.T) {
 		rule_testing.ExpectFindings(test, rule_testing.Run(test, NoImplicitGlobals,
 			implicitGlobalsFile, "var a = 1;"), "globalNonLexicalBinding")
 	})
+}
+
+// A `var` in a script is global however deep it is written, until a function, a class's static block or a namespace
+// holds it. Any other declaration belongs to its block, so it is global only where it has none but the file. Each row's
+// answer and span is ESLint 10.8.1's, asked with lexicalBindings on, but for the span of a name in a pattern, where
+// ESLint points at the whole declarator.
+func TestNoImplicitGlobalsReadsTheScopeADeclarationLandsIn(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		sourceText string
+		// reported is the text of each finding, none where the rule stays silent
+		reported []string
+	}{
+		{"if (1) { var foo; }", []string{"foo"}},
+		{"if (1) var foo;", []string{"foo"}},
+		{"if (1) {} else { var foo; }", []string{"foo"}},
+		{"{ { var foo; } }", []string{"foo"}},
+		{"for (var foo in {});", []string{"foo"}},
+		{"for (var foo of []);", []string{"foo"}},
+		{"for (var foo = 0;;);", []string{"foo = 0"}},
+		{"for (;;) { var foo; }", []string{"foo"}},
+		{"while (1) { var foo; }", []string{"foo"}},
+		{"do { var foo; } while (1);", []string{"foo"}},
+		{"try { var a; } catch { var b; } finally { var c; }", []string{"a", "b", "c"}},
+		{"try {} catch (foo) { var foo; }", []string{"foo"}},
+		{"switch (1) { case 1: var a; default: var b; }", []string{"a", "b"}},
+		{"x: { var foo; }", []string{"foo"}},
+		{"if (1) { var { foo, bar: [baz] } = {}; }", []string{"foo", "baz"}},
+		{"var foo; if (1) { var foo = 1; }", []string{"foo", "foo = 1"}},
+		{"if (1) function foo() {}", []string{"function foo() {}"}},
+		{"x: function foo() {}", []string{"function foo() {}"}},
+
+		{"{ let foo; const bar = 1; class Baz {} }", nil},
+		{"for (let foo of []);", nil},
+		{"{ using foo = null; }", nil},
+		{"for (using foo of []);", nil},
+		{"try {} catch (foo) {}", nil},
+		{"{ function foo() {} }", nil},
+		{"switch (1) { case 1: function foo() {} }", nil},
+		{"(function () { if (1) { var foo; } })();", nil},
+		{"(() => { for (var foo of []); })();", nil},
+		{"({ foo() { var foo; }, get bar() { var bar; return bar; } });", nil},
+		{"(class { static { if (1) { var foo; } } });", nil},
+		{"(class { foo = () => { var foo; }; });", nil},
+		{"if (1) { var foo; } export {};", nil},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.sourceText, func(test *testing.T) {
+			test.Parallel()
+			result := runImplicitGlobalsAsAScript(test, implicitGlobalsScript, testCase.sourceText,
+				implicitGlobalsOptions(test, true))
+			expectImplicitGlobalsReported(test, result, testCase.reported)
+		})
+	}
+
+	// A namespace is TypeScript's own, so these two are asked of a TypeScript script.
+	for _, sourceText := range []string{"namespace N { var foo = 1; }", "namespace N { if (1) { var foo = 1; } }"} {
+		test.Run(sourceText, func(test *testing.T) {
+			test.Parallel()
+			result := runImplicitGlobalsAsAScript(test, implicitGlobalsFile, sourceText,
+				implicitGlobalsOptions(test, true))
+			expectImplicitGlobalsReported(test, result, nil)
+		})
+	}
+}
+
+// expectImplicitGlobalsReported holds a run's findings to the text each points at, in order, all of them for a `var` or
+// a function that lands in the global scope.
+func expectImplicitGlobalsReported(test *testing.T, result rule_testing.Result, reported []string) {
+	test.Helper()
+	source := result.SourceFile.Text()
+	found := []string{}
+	for _, finding := range result.Diagnostics {
+		if finding.Message.Id != "globalNonLexicalBinding" {
+			test.Errorf("reported %s", finding.Message.Id)
+		}
+		found = append(found, source[finding.Range.Pos():finding.Range.End()])
+	}
+	if !slices.Equal(found, reported) {
+		test.Errorf("reported %q, want %q", found, reported)
+	}
 }
 
 // The finding points at the declared name, not at the whole statement.
