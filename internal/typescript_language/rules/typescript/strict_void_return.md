@@ -12,6 +12,48 @@
 
 Disallow passing a value-returning function in a position accepting a void function
 
+## Deliberate divergence: a value nobody reads
+
+```ts
+process.on('exit', () => save()); // quiet, where `save` gives back a number
+items.forEach((item) => queue.push(item)); // quiet
+items.forEach((item) => item.valid); // reported
+```
+
+Upstream reports all three. Where the type says nobody reads what a callback gives back, a short body is a statement in
+fewer characters, so cohere judges it as it judges that statement (#f3b03hs). `queue.push(item);` is fine on a line of
+its own. `item.valid;` does nothing, and is most likely a `filter` that was written as a `forEach`. A function given by
+name, `process.on('exit', save)`, is judged as the call `save()`.
+
+**What is still reported**
+
+- A body that does nothing: a property, a comparison, a new object, `name.trim()`.
+- A promise, or what may be one: `any`, `unknown`, a type parameter.
+- A function nobody calls: `onClick={() => selectPlan(id)}`, where `selectPlan` gives back the handler. A generator
+  nobody starts is the same.
+- The answer to a question: a boolean from a function of your own, `items.forEach((item) => isLate(item))`, or from a
+  library's method that only asks, as `has`, `test`, `includes` and names that begin with `is`, `has` or `can` do.
+  `emitter.emit()`, `response.write()` and `seen.delete()` do something and say how it went by the way, so they are
+  quiet.
+- A value written out with `return`.
+
+**What to do.** Read the value, or use the function that does: `filter` for `forEach`. Where it really isn't wanted, put
+the call in braces, `() => { save(); }`.
+
+In the function a `new Promise` runs, `no-promise-executor-return` speaks of a plain value instead, where it's on and as
+severe as this rule.
+
+**Known limits**
+
+- `() => save()` is reported where a `save` of your own gives back whether it worked. From outside it looks like
+  `isLate()`.
+- `items.forEach((item) => find(item))` passes where `find` gives back an object or `undefined`, and so does a `save`
+  that gives back `{ error }`.
+- `() => seen.has(name)` is reported, and `Math.max(...)`, `JSON.stringify(...)` and `names.filter(...)` pass, though
+  they do nothing either.
+- The type says nobody reads the value, and a library written in JavaScript may read it all the same. One that stops
+  when a callback gives back `false` stops at `(name) => seen.delete(name)`, and nothing reports it.
+
 ## Why this recommendation
 
 Catches a defect rather than a preference. The cleanup is real but bounded.

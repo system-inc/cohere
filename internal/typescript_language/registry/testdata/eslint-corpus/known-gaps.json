@@ -1046,8 +1046,12 @@
         "d5dd2ec95b87": "extra"
     },
     "no-promise-executor-return": {
+        "2590027932e6": "missing",
         "367f83fd7029": "extra",
-        "a9a8265b4c03": "globals"
+        "447fbadb5c7b": "missing",
+        "a9a8265b4c03": "globals",
+        "c51cd9d879c4": "missing",
+        "d45742748176": "missing"
     },
     "no-prototype-builtins": {
         "0892348422ef": "span",
