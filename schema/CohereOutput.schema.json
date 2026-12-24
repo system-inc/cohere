@@ -1614,6 +1614,11 @@
                             "items": { "type": "string" },
                             "description": "Each file, by its path from the root, that holds a type TypeScript's checker gave up on in a run that linted, one the project expects with `@ts-expect-error` among them. The checker answers `any` for it from then on, so a rule that read it may have missed something. The run is incomplete. Absent when there are none."
                         },
+                        "unparsed": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Each file, by its path from the root, that doesn't parse and that the run reports nothing on: one the settings ignore, an installed package's, or one outside the named paths. TypeScript stops at such a file and checks no types. cohere checks the rest without it, so what it exports may read as `any`, or as missing where a file imports it. The run is incomplete, and doesn't fail for it. Absent when there are none."
+                        },
                         "compilationUndecided": {
                             "type": "array",
                             "items": {

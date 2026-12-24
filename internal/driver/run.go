@@ -1575,7 +1575,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runEnd{}, runtimesError
 		}
 		runtimeChecks = checkedRuntimes
-		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, check, graph, location,
+		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, backgroundContext, check, graph, location,
 			typesSettings, projectFiles, lintScope.importedAmong(graph.ImportedFiles()), runtimeChecks.held)
 		// The check's own time plus what finishing it took, rather than the wait here. The checking the fix phase's
 		// walk did is the walk's (program.FusedCheck), so the phase line can add up to more than the run, and says by

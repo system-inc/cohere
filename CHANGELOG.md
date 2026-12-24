@@ -14,6 +14,14 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+A file that doesn't parse no longer turns off the type check with no word (#gxf5j6t). TypeScript stops at a syntax error
+anywhere in the program and checks no types. Where the file was one cohere says nothing of, because your settings ignore
+it, an installed package holds it, or you named other paths, the run dropped that error and read every type error of the
+project as none, and exited 0. It now checks the rest, and names each such file once: on the footer, under `--verbose`,
+and as `unparsed` in `--json`, since what it exports may read as `any`, or as missing in a file that imports it. The run
+doesn't fail for that file alone. A file that doesn't parse and that the run does report on still stops the check there,
+as in `tsc`.
+
 cohere reports the type errors of every file a project imports, as `tsc` does, and not only of those its tsconfig names
 (#g5ktq4v). A project whose tsconfig includes `src` and that imports `../outside/Caller` read green over an error in
 `outside/Caller.ts`, and one imported file that doesn't parse, a JSON module included, hid every other type error of the

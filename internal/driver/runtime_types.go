@@ -275,7 +275,8 @@ func checkRuntimes(
 				}
 			}
 			reported, _ = typeCheckedFiles(reported, configuration)
-			diagnostics := finishTypeCheck(check, reported)
+			diagnostics, unparsed := finishTypeCheck(callerContext, check, reported, reported)
+			noteUnparsed(invocation, unparsed, location.Root)
 			replayed := 0
 			if check.replayed > 0 {
 				replayed = check.reuse.ReplayedAmong(reported)

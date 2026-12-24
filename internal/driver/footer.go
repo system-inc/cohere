@@ -398,6 +398,10 @@ func uncheckedMarkers(summary runSummary) []string {
 		markers = append(markers, "⚠ "+
 			counted(len(gaps.RulesStopped), "rule stopped on a file", "rules stopped on a file"))
 	}
+	if len(gaps.Unparsed) > 0 {
+		markers = append(markers, "⚠ checked without "+
+			counted(len(gaps.Unparsed), "file that doesn't parse", "files that don't parse"))
+	}
 	if len(gaps.TypesRanOut) > 0 {
 		markers = append(markers, "⚠ types ran out in "+counted(len(gaps.TypesRanOut), "file", "files"))
 	}

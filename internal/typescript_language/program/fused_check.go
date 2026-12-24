@@ -283,7 +283,12 @@ func (check *FusedCheck) DiagnosticParts(callerContext context.Context, graph *G
 	if len(syntactic) > 0 {
 		return TypeDiagnosticParts{Syntactic: syntactic, Global: check.globalDiagnostics(callerContext, graph)}
 	}
+	return check.partsPastSyntax(callerContext, graph)
+}
 
+// partsPastSyntax is DiagnosticParts whether or not every file parses, with no word of one that doesn't. The walk's
+// workers check each file all the same.
+func (check *FusedCheck) partsPastSyntax(callerContext context.Context, graph *Graph) TypeDiagnosticParts {
 	programFiles := graph.Program.GetSourceFiles()
 	if check.plan != nil {
 		programFiles = check.plan.toCheck

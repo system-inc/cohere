@@ -31,6 +31,10 @@ type typeCheck struct {
 	// stoppedAtSyntax is whether some file didn't parse, so checked is the syntax errors alone and says nothing of any
 	// file's types.
 	stoppedAtSyntax bool
+	// past is what the check says of the types once it is asked to go on past the files that don't parse
+	// (goPastSyntax), and isPast whether it was.
+	past   []*ast.Diagnostic
+	isPast bool
 
 	// reuse is the types section of the run cache's table, nil when this run is not recorded. replayed is
 	// how many files' semantic diagnostics the check took from it rather than checking.
@@ -112,9 +116,61 @@ func (check *typeCheck) wait() {
 	<-check.done
 }
 
-// finishTypeCheck waits for the check and returns the diagnostics that belong to files, plus the program's own.
-func finishTypeCheck(check *typeCheck, files []*ast.SourceFile) []*ast.Diagnostic {
+// goPastSyntax is what a check that stopped at a file that doesn't parse says of the types of the others, made once.
+// The first to ask has to ask before any rule asks the graph's checkers anything, or be a check its walk made
+// (program.Graph.PartsPastSyntax).
+func (check *typeCheck) goPastSyntax(callerContext context.Context) []*ast.Diagnostic {
+	if !check.isPast {
+		started := time.Now()
+		parts, isReplay := check.graph.PartsPastSyntax(callerContext, check.reuse)
+		check.past, check.isPast, check.isReplay = parts.All(), true, isReplay
+		check.globals, check.globalsClean = parts.Global, parts.GlobalsClean()
+		if isReplay {
+			check.replayed = check.reuse.Replayed()
+		}
+		check.elapsed += time.Since(started)
+	}
+	return check.past
+}
+
+// unparsedBeside is the files a check stopped at, by name, when none is among judged, the files the run answers for,
+// and nil when one is or the check stopped at none. tsc stops at a syntax error anywhere, and so does a run at one it
+// reports. One in a file it says nothing of, which the settings ignore or an installed package holds say, would end the
+// check with nobody told, so there the check goes on (#gxf5j6t).
+func (check *typeCheck) unparsedBeside(judged []*ast.SourceFile) []string {
+	if !check.stoppedAtSyntax {
+		return nil
+	}
+	isJudged := make(map[*ast.SourceFile]bool, len(judged))
+	for _, sourceFile := range judged {
+		isJudged[sourceFile] = true
+	}
+	var unparsed []string
+	for _, diagnostic := range check.checked {
+		if diagnostic.File() == nil || isJudged[diagnostic.File()] {
+			return nil
+		}
+		unparsed = append(unparsed, diagnostic.File().FileName().AsString())
+	}
+	slices.Sort(unparsed)
+	return slices.Compact(unparsed)
+}
+
+// finishTypeCheck waits for the check and returns the diagnostics that belong to files, plus the program's own, and the
+// names of the files that don't parse where the check went on past them (unparsedBeside). judged is the files the run
+// answers for, files among them.
+func finishTypeCheck(
+	callerContext context.Context,
+	check *typeCheck,
+	files []*ast.SourceFile,
+	judged []*ast.SourceFile,
+) ([]*ast.Diagnostic, []string) {
 	check.wait()
+	checked := check.checked
+	unparsed := check.unparsedBeside(judged)
+	if len(unparsed) > 0 {
+		checked = check.goPastSyntax(callerContext)
+	}
 
 	ours := make(map[*ast.SourceFile]struct{}, len(files))
 	for _, sourceFile := range files {
@@ -124,7 +180,7 @@ func finishTypeCheck(check *typeCheck, files []*ast.SourceFile) []*ast.Diagnosti
 	if check.reuse != nil {
 		check.reuse.FinishGlobals(check.globalsClean)
 	}
-	for _, diagnostic := range check.checked {
+	for _, diagnostic := range checked {
 		// A diagnostic with no file is about the program rather than about any one file, so it is ours
 		// by default: dropping it would hide exactly the configuration errors that matter most.
 		if sourceFile := diagnostic.File(); sourceFile != nil {
@@ -134,7 +190,7 @@ func finishTypeCheck(check *typeCheck, files []*ast.SourceFile) []*ast.Diagnosti
 		}
 		diagnostics = append(diagnostics, diagnostic)
 	}
-	return diagnostics
+	return diagnostics, unparsed
 }
 
 // finishScopedTypeCheck finishes the check over the files the settings leave type-checked, and returns them with
@@ -157,6 +213,7 @@ func finishTypeCheck(check *typeCheck, files []*ast.SourceFile) []*ast.Diagnosti
 // Mutates: invocation the files the type check judged are the run's summary counts
 func finishScopedTypeCheck(
 	invocation *cohereInvocation,
+	callerContext context.Context,
 	check *typeCheck,
 	graph *program.Graph,
 	location projectLocation,
@@ -183,7 +240,28 @@ func finishScopedTypeCheck(
 			}
 		}
 	}
-	return typeChecked, finishTypeCheck(check, reported)
+	diagnostics, unparsed := finishTypeCheck(callerContext, check, reported, typeChecked)
+	noteUnparsed(invocation, unparsed, location.Root)
+	return typeChecked, diagnostics
+}
+
+// noteUnparsed names each of files, ones that don't parse and that the run says nothing else of, once in the run
+// however many programs hold it. What a rule or the check was told of a type from one is what the parser could make of
+// it.
+//
+// Mutates: invocation the files are among its summary's gaps
+func noteUnparsed(invocation *cohereInvocation, files []string, root string) {
+	gaps := &invocation.summary.Gaps
+	for _, fileName := range files {
+		named := namedFrom(root, fileName)
+		if slices.Contains(gaps.Unparsed, named) {
+			continue
+		}
+		gaps.Unparsed = append(gaps.Unparsed, named)
+		fmt.Fprintf(accountOutput(invocation, invocation.streams.output),
+			"  checked without %s, which doesn't parse, so what it exports may read as `any` or as missing\n", named)
+	}
+	slices.Sort(gaps.Unparsed)
 }
 
 // typesPhaseSettings is the settings the types phase reads, which say which files a plain ignore keeps out of every
