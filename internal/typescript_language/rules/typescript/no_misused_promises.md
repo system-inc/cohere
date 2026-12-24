@@ -51,22 +51,29 @@ them in the one file:
    only calls a function that does. React's `useCallback` is looked through.
 2. **It has no answer to give.** One that gives back `Promise<boolean>` is reported, since the answer is what gets lost.
 3. **A library calls it:** a timer, a server, a listener, a DOM or a React handler. Nobody there could have waited. A
-   function or a component of your own could, so those are reported, and so is `forEach`, where the code after it runs
-   too early.
+   function or a component of your own could, so those are reported, whoever's type they take, and so is `forEach`,
+   where the code after it runs too early. A `ref.current`, a state, a `Map` and a list only hold the function, and it's
+   your code that calls it, so those are reported too.
 
 **What still counts as getting out**
 
 - A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches.
 - A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
-- `return load()` in a `try` with no `await`, which the `catch` never sees, and `void load()`.
+- A promise made inside and not awaited there, however it's kept: `save();`, `void save()`, `return save()`,
+  `const answer = load()`, `jobs.push(save())`. The function goes on, and the `catch` never sees it fail. Of two started
+  together and awaited in turn, the second is lost where the first fails. Await each as you make it, or all of them at
+  once with `await Promise.all([one(), two()])`. A call that gives `any` is taken for one, since it may be.
+- `.catch(options.onError)` where `onError` may be left out, or is `any`. `.catch(undefined)` catches nothing. Write
+  `.catch((error) => options.onError?.(error))`, or `.catch(options.onError ?? report)` if the failure should be heard
+  of either way.
 - `.catch(() => {})`, unless a comment in it says why. `no-empty` says the same of `catch {}`. Where that is all that's
   wrong, the finding says so: "Nothing hears of a failure in this function: the `.catch` at its end is empty."
 - Whatever can't be seen: a function from another file, a parameter, a method, one out of a hook's result.
 
 **What others have to say**
 
-- `try { save(); } catch { ... }` lets a promise go inside the function. `no-floating-promises` reports it, and where
-  that rule is off, nothing does.
+- `no-floating-promises` reports a promise let go in a statement of its own, `save();`, at that line. It says nothing of
+  one that is kept, or of `void save()`.
 - `catch {}` is quiet here and reported by `no-empty`. Where that is off, a failure can be lost with no word from
   anyone.
 
@@ -75,6 +82,7 @@ them in the one file:
 - Work that catches everything may still be waited for by somebody. A stream's `'data'` listener is followed by `'end'`
   before its work is done, and what `process.on('exit')` starts never finishes. Both are a library's, so both are quiet.
 - A function that throws by another name than `JSON.parse` and `new URL` is taken for an ordinary call.
+- Without `strictNullChecks` a type doesn't say that a handler may be left out, so `.catch(options.onError)` is quiet.
 
 ## Who speaks where
 
