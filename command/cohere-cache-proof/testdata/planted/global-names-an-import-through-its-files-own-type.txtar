@@ -14,6 +14,15 @@ declare global {
 -- before/Keys.ts --
 export type Kind = number;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts"]
+}
 -- after/Keys.ts --
 export type Kind = string;
