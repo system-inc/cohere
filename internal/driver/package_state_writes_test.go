@@ -44,6 +44,8 @@ var invocationStateLeftOut = map[string]string{
 	"environmentLock":           "the lock capture and restore hold over environment, which holds nothing to restore",
 	"stdinCheckers": "set by a batch on the invocations of its records alone, which no test's in-process run is, and " +
 		"each of those is made afresh",
+	"listener": "watched only for a request that hands StopUnheard, which main's alone does, and settled only by a " +
+		"run handed a verdict descriptor, which a test hands an invocation it makes afresh",
 	"stdinShared": "set by a batch on the invocations of its records alone, which no test's in-process run is",
 	"tableWaits": "how long the run waited for its cache directories' locks, and no in-process run of " +
 		"testInvocation's waits for one: a test that holds a lock runs an invocation of its own",

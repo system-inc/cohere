@@ -25,8 +25,8 @@ func startProfile(invocation *cohereInvocation, path string) error {
 	}
 	invocation.profileFile = file
 	// A profiled run never returns early: the profile is something the caller reads, and it is complete
-	// only once this process stops and closes it, after the verdict would have gone. Closing the
-	// descriptor unanswered tells the dispatcher to wait for this process instead. See sendVerdict.
+	// only once this process stops and closes it, after the verdict would have gone. A descriptor that is never
+	// answered has the dispatcher wait for this process instead. See dropVerdict.
 	dropVerdict(invocation)
 	return nil
 }

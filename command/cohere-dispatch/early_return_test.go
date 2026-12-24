@@ -88,7 +88,7 @@ func requireReturningEarlyChangesNothing(
 	}
 	run := func(wait bool) outcome {
 		root := writeEarlyReturnProject(test, scenario.files)
-		command := earlyReturnCommand(dispatcher, cohere, root, scenario.arguments...)
+		command := earlyReturnCommand(test, dispatcher, cohere, root, scenario.arguments...)
 		if wait {
 			command.Env = append(command.Env, "COHERE_WAIT=1")
 		}
@@ -160,6 +160,18 @@ func requireReturningEarlyChangesNothing(
 	); statError == nil {
 		test.Error("cohere left a note after returning, so something it did in the background failed")
 	}
+	// The crash file is where cohere's stderr goes once its caller has the verdict (process_boundary's
+	// releaseStandardFiles), so it is there, and empty when nothing in the background crashed.
+	crash, readError := os.ReadFile(filepath.Join(early.root, ".cache", "cohere", "crash-after-return.txt"))
+	if readError != nil {
+		test.Errorf(
+			"cohere kept its caller's stderr after returning, which a caller capturing it waits on: %v",
+			readError,
+		)
+	}
+	if len(crash) > 0 {
+		test.Errorf("cohere crashed after returning: %s", crash)
+	}
 }
 
 // buildDispatcherAndCohere returns this dispatcher and the cohere it runs, built from the working tree. The cohere is
@@ -206,12 +218,59 @@ func writeEarlyReturnProject(test *testing.T, extra map[string]string) string {
 }
 
 // earlyReturnCommand runs the dispatcher on root the way a terminal would, returning early unless the
-// caller adds COHERE_WAIT.
-func earlyReturnCommand(dispatcher string, cohere string, root string, arguments ...string) *exec.Cmd {
+// caller adds COHERE_WAIT. The test doesn't end before the cohere it started has, which writes in root after its caller
+// has its answer and would otherwise be writing there as the test's folder is removed.
+func earlyReturnCommand(
+	test *testing.T,
+	dispatcher string,
+	cohere string,
+	root string,
+	arguments ...string,
+) *exec.Cmd {
+	test.Helper()
 	command := exec.Command(dispatcher, arguments...)
 	command.Dir = root
+	// Never read, and held by cohere until it exits, so a write to it fails once cohere is gone.
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	command.Stdin = reader
+	test.Cleanup(func() {
+		_ = reader.Close()   // Ignored: this process's own copy, never read.
+		defer writer.Close() // Ignored: whatever is left in it is for nobody.
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, writeError := writer.Write([]byte{0}); writeError != nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		test.Error("cohere was still running 30 s after its test")
+	})
 	command.Env = append(os.Environ(), "COHERE_BINARY="+cohere, "CI=", "COHERE_WAIT=")
 	return command
+}
+
+// A run that is waited for answers nobody on a descriptor, so one the variable already named is not its listener, and
+// that one's other end being gone stops nothing: handed on, cohere would end with 143 and say nothing.
+func TestAWaitedRunIsDeafToAVerdictDescriptorItWasNotGiven(test *testing.T) {
+	test.Parallel()
+	dispatcher, cohere := buildDispatcherAndCohere(test)
+	root := writeEarlyReturnProject(test, map[string]string{"Clean.ts": "export const clean = 1;\n"})
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	// Ignored: never read, and gone before the run starts is the case.
+	_ = reader.Close()
+	defer writer.Close() // Ignored: never written.
+	command := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix")
+	command.Env = append(command.Env, "COHERE_WAIT=1", verdictVariable+"=3")
+	command.ExtraFiles = []*os.File{writer}
+	if output, runError := command.CombinedOutput(); runError != nil || !strings.Contains(string(output), "✓") {
+		test.Errorf("a waited run handed another's descriptor ended with %v, saying %q", runError, output)
+	}
 }
 
 // A profiled run does not return early. The profile is something the caller reads, so the moment the
@@ -230,7 +289,7 @@ func TestAProfiledRunIsWholeWhenTheCallerHasItsAnswer(test *testing.T) {
 		if createError != nil {
 			test.Fatal(createError)
 		}
-		command := earlyReturnCommand(dispatcher, cohere, root, "--no-fix", "--profile", profilePath)
+		command := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix", "--profile", profilePath)
 		command.Stdout, command.Stderr = output, output
 		runError := command.Run()
 		closeError := output.Close()
@@ -289,6 +348,7 @@ func TestARunWaitsForAWriterStillHoldingTheTable(test *testing.T) {
 		map[string]string{"Clean.ts": "export const clean = 1;\n", ".gitignore": ".cache/\n"},
 	)
 	if output, outputError := earlyReturnCommand(
+		test,
 		dispatcher,
 		cohere,
 		root,
@@ -308,7 +368,7 @@ func TestARunWaitsForAWriterStillHoldingTheTable(test *testing.T) {
 		test.Fatal(flockError)
 	}
 
-	second := earlyReturnCommand(dispatcher, cohere, root, "--no-fix")
+	second := earlyReturnCommand(test, dispatcher, cohere, root, "--no-fix")
 	var output bytes.Buffer
 	second.Stdout, second.Stderr = &output, &output
 	if startError := second.Start(); startError != nil {

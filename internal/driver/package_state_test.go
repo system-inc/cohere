@@ -50,6 +50,8 @@ type packageState struct {
 	verdictSent                bool
 	lastRunNotes               []string
 	verdictFile                *os.File
+	releaseStandardFiles       func(crashPath string)
+	crashPath                  string
 	workingDirectory           string
 	workingDirectoryError      error
 	arguments                  []string
@@ -118,6 +120,8 @@ func capturePackageState() packageState {
 		verdictSent:                testInvocation.verdictSent,
 		lastRunNotes:               testInvocation.lastRunNotes,
 		verdictFile:                testInvocation.verdictFile,
+		releaseStandardFiles:       testInvocation.releaseStandardFiles,
+		crashPath:                  testInvocation.crashPath,
 		workingDirectory:           testInvocation.workingDirectory,
 		workingDirectoryError:      testInvocation.workingDirectoryError,
 		arguments:                  testInvocation.arguments,
@@ -174,6 +178,8 @@ func (state packageState) restore() {
 	testInvocation.verdictSent = state.verdictSent
 	testInvocation.lastRunNotes = state.lastRunNotes
 	testInvocation.verdictFile = state.verdictFile
+	testInvocation.releaseStandardFiles = state.releaseStandardFiles
+	testInvocation.crashPath = state.crashPath
 	testInvocation.workingDirectory = state.workingDirectory
 	testInvocation.workingDirectoryError = state.workingDirectoryError
 	testInvocation.arguments = state.arguments

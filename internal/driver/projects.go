@@ -620,6 +620,7 @@ func runProjects(
 
 	children := forwardSignalsToChildren()
 	defer children.stop()
+	defer invocation.listener.tellChild(children.signals)()
 
 	runs := make([]projectRun, len(found.Projects))
 	labels := runLabels(found.Projects)
