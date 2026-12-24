@@ -21,6 +21,39 @@ const (
 // structureFingerprintRows are the rows of Structure's derived rules.
 var structureFingerprintRows = []fingerprintRow{
 	{
+		rule:   "structure/react-element-no-anchor",
+		data:   "whether the project can import what the finding names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		judged: "source/Case.tsx",
+		source: "export const page = <a href=\"/about\">About</a>;\n",
+		edit:   writing("libraries/structure/source/components/navigation/Link.tsx", "export {};\n"),
+	},
+	{
+		rule:   "structure/react-element-no-horizontal-rule",
+		data:   "whether the project can import what the finding names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		judged: "source/Case.tsx",
+		source: "export const page = <hr />;\n",
+		edit:   writing("libraries/structure/source/components/layout/HorizontalRule.tsx", "export {};\n"),
+	},
+	{
+		rule:   "structure/storage-no-direct-local-storage",
+		data:   "whether the project can import what the finding names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		judged: "source/Case.ts",
+		source: "export const kept = localStorage.getItem('kept');\n",
+		edit:   writing("libraries/structure/source/services/local-storage/LocalStorageService.ts", "export {};\n"),
+	},
+	{
+		rule:   "structure/network-no-direct-fetch",
+		data:   "whether the project can import what the finding names",
+		files:  map[string]string{fingerprintRowNetwork: "export const NetworkService = 1;\n"},
+		judged: "source/Case.ts",
+		source: "export const load = () => fetch('/orders');\n",
+		edit:   writing("libraries/nexus/source/protocols/Http.ts", "export {};\n"),
+		option: `{"networkServiceModule": "@structure/source/services/network/NetworkService"}`,
+	},
+	{
 		rule: "structure/boundary-no-project-theme-value",
 		data: "a value of a theme interface",
 		files: map[string]string{

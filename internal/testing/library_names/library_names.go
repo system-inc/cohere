@@ -27,14 +27,6 @@ var libraryAlias = regexp.MustCompile(`"@(nexus|structure)/`)
 var namedAnyway = map[string]string{
 	"nexus/import-require-path-alias": "it writes a file the import already reaches by the name the project's own " +
 		"`paths` give it, whether or not a fixture holds that file",
-
-	// These name a library in our own sets alone, and don't ask yet.
-	"nexus/import-no-forbidden-source":           "it is in no set a project without Structure gets",
-	"nexus/import-no-node-builtin":               "it asks for one of nexus's modules and names others",
-	"structure/network-no-direct-fetch":          "it asks for one of Structure's modules and names nexus's Http too",
-	"structure/react-element-no-anchor":          "it is in no set a project without Structure gets",
-	"structure/react-element-no-horizontal-rule": "it is in no set a project without Structure gets",
-	"structure/storage-no-direct-local-storage":  "it is in no set a project without Structure gets",
 }
 
 // OutOfReach is a sentence for each library module diagnostics name that program can't import, in order. A module the

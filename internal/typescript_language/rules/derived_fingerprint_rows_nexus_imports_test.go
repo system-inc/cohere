@@ -41,10 +41,10 @@ func fingerprintRowNodeProject(files map[string]string) map[string]string {
 	return installed
 }
 
-// fingerprintRowOwnSourceAlone is a project that maps nexus and lists its own source alone, so a nexus file written
-// beside it is on disk and in no program.
+// fingerprintRowOwnSourceAlone is a project that maps nexus and Structure and lists its own source alone, so a file of
+// theirs written beside it is on disk and in no program.
 var fingerprintRowOwnSourceAlone = strings.Replace(fingerprintRowConfiguration, `"include": ["**/*.ts", "**/*.tsx"]`,
-	`"include": ["source/**/*.ts"]`, 1)
+	`"include": ["source/**/*.ts", "source/**/*.tsx"]`, 1)
 
 // nexusImportFingerprintRows are the rows of nexus's derived rules that judge what a file imports, or what imports it.
 var nexusImportFingerprintRows = []fingerprintRow{
@@ -83,6 +83,30 @@ var nexusImportFingerprintRows = []fingerprintRow{
 		judged: "source/Case.ts",
 		source: "export const day = new Date().toISOString().slice(0, 10);\n",
 		edit:   writing("libraries/nexus/source/time/TimeZone.ts", "export {};\n"),
+	},
+	{
+		rule:   "nexus/import-no-forbidden-source",
+		data:   "whether the project can import what the finding names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		judged: "source/Case.tsx",
+		source: "import Link from 'next/link';\nexport { Link };\n",
+		edit:   writing("libraries/structure/source/components/navigation/Link.tsx", "export {};\n"),
+	},
+	{
+		rule:   "nexus/import-no-forbidden-source",
+		data:   "whether the project can import what the finding of a require in TypeScript names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		judged: "source/Case.ts",
+		source: "declare const require: (name: string) => unknown;\nexport const Link = require('next/link');\n",
+		edit:   writing("libraries/structure/source/components/navigation/Link.tsx", "export {};\n"),
+	},
+	{
+		rule:   "nexus/import-no-node-builtin",
+		data:   "whether the project can import what the finding names",
+		files:  map[string]string{fingerprintRowNexusFile: "export const File = 1;\n"},
+		judged: "source/Case.ts",
+		source: "import * as NodePath from 'node:path';\nvoid NodePath;\n",
+		edit:   writing("libraries/nexus/source/file-system/Path.ts", "export {};\n"),
 	},
 	{
 		rule:   "nexus/import-no-forbidden-source",
