@@ -1820,7 +1820,9 @@ func attachRuntimeFindingsCache(
 	runtime projectRuntime,
 	slot *programCaches,
 ) {
-	if slot == nil || invocation.runCache == nil {
+	// Without the base program's own findings the settings fingerprints an entry is keyed on may never have been kept.
+	// One kept with none would replay under any settings whose fingerprint could not be had either.
+	if slot == nil || invocation.runCache == nil || invocation.runCache.caches == nil {
 		return
 	}
 	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, runtime.runtime.Configuration,

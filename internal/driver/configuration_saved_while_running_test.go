@@ -297,3 +297,27 @@ func TestASettingsFingerprintIsOfWhatWasLoaded(test *testing.T) {
 		})
 	}
 }
+
+// A runtime keeps no findings when the project's own program keeps none: its settings' fingerprints may be what could
+// not be had, and a finding kept with none would replay under other settings.
+func TestARuntimeKeepsNoFindingsWhenTheProjectKeepsNone(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test, `{}`, map[string]string{"source/tools/Script.ts": "export const script = 1;\n"})
+	location := projectLocation{Root: root, ConfigurationFileName: filepath.Join(root, "tsconfig.node.json")}
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: location.ConfigurationFileName, CurrentDirectory: root,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	node := projectRuntime{runtime: settings.Runtime{Name: "Node", Configuration: location.ConfigurationFileName}}
+	for name, caches := range map[string]*programCaches{"none": nil, "its own": {}} {
+		invocation := isolatedInvocation()
+		invocation.runCache = &runCacheSession{recorder: program.NewInputRecorder(), caches: caches}
+		slot := &programCaches{table: program.NewCacheTable()}
+		attachRuntimeFindingsCache(invocation, graph, location, node, slot)
+		if isKept := slot.findings != nil; isKept != (caches != nil) {
+			test.Errorf("the project keeps %s, and the runtime keeping findings is %t", name, isKept)
+		}
+	}
+}
