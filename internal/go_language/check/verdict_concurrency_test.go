@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -16,7 +17,7 @@ import (
 // genericPrefix is the path every package of the generic fixture is under, by its directory's name.
 const genericPrefix = "example.com/generic/"
 
-// genericFiles are a fixture whose types the dependence walk reaches through generic instances: gen declares generic
+// genericFiles are a fixture whose types a verdict reaches through generic instances: gen declares generic
 // types, with methods on generic receivers and a recursive field, and use instantiates them in signatures, fields,
 // map values and embedded fields, nested in one another. Nothing expands an instance's methods or fields until a walk
 // asks, since go/types expands a Named instance lazily (golang/go#81122 is a race in that unpacking).
@@ -81,18 +82,6 @@ func genericHost(test *testing.T) (map[string]*types.Package, *ReadsBuild) {
 // and syntax, as the run records them.
 func genericRestoring(test *testing.T, host map[string]*types.Package, user string) Restoring {
 	test.Helper()
-	return genericRestoringInto(test, host, user, &build_reads.Reads{})
-}
-
-// genericRestoringInto is genericRestoring with its reads recorded into reads, which a test may have asked of before
-// they were recorded, as a build asks of a package whose walk is still running.
-func genericRestoringInto(
-	test *testing.T,
-	host map[string]*types.Package,
-	user string,
-	reads *build_reads.Reads,
-) Restoring {
-	test.Helper()
 
 	fileSet := token.NewFileSet()
 	file, parseError := parser.ParseFile(fileSet, "user.go", "package user\n\n"+genericUsers[user],
@@ -118,6 +107,7 @@ func genericRestoringInto(
 	if checkError != nil {
 		test.Fatalf("type-checking the %s user: %v", user, checkError)
 	}
+	reads := &build_reads.Reads{}
 	reads.RecordTypes(checked, typeInformation, []*ast.File{file})
 	imports := make([]string, 0, len(checked.Imports()))
 	for _, imported := range checked.Imports() {
@@ -126,12 +116,11 @@ func genericRestoringInto(
 	return Restoring{Path: checked.Path(), Imports: imports, Reads: reads}
 }
 
-// Every extra build computes its candidates' dependence sets at once over the one host memo they share (#pkn84vs),
-// walking the host's types after its check, generic instances among them, which go/types expands lazily. Here eight
-// goroutines per user, each user's twice over, ask a fresh memo for the same packages' sets and different ones at
-// once, and every set of one package is the same set: run under -race through steward, a walk that writes what
-// another reads without the memo's lock is a failure.
-func TestDependenceSetsComputedAtOnceOverOneHostAgree(test *testing.T) {
+// Every extra build judges its candidates at once over the one host memo they share (#pkn84vs), walking the host's
+// types after its check, generic instances among them, which go/types expands lazily. Here eight builds, each a memo of
+// its own, judge every user at once over a fresh host memo, and each verdict holds, since nothing changed: run under
+// -race through steward, a walk that writes what another reads without the memo's lock is a failure.
+func TestVerdictsAtOnceOverOneHostsGenericTypesHold(test *testing.T) {
 	test.Parallel()
 
 	host, memo := genericHost(test)
@@ -139,38 +128,28 @@ func TestDependenceSetsComputedAtOnceOverOneHostAgree(test *testing.T) {
 	for user := range genericUsers {
 		restorings[user] = genericRestoring(test, host, user)
 	}
-	const asksPerUser = 8
-	var setsLock sync.Mutex
-	sets := map[string][]DependenceSet{}
+	const builds = 8
+	whys := make([]map[string]string, builds)
 	var group sync.WaitGroup
 	start := make(chan struct{})
-	for user, restoring := range restorings {
-		for range asksPerUser {
-			group.Go(func() {
-				// Every ask waits for the rest, so the walks overlap rather than run one after another.
-				<-start
-				set := memo.Dependence(restoring)
-				setsLock.Lock()
-				sets[user] = append(sets[user], set)
-				setsLock.Unlock()
-			})
-		}
+	for build := range builds {
+		whys[build] = map[string]string{}
+		built, builtMemo := genericHost(test)
+		group.Go(func() {
+			// Every build waits for the rest, so the verdicts overlap rather than run one after another.
+			<-start
+			for user, restoring := range restorings {
+				if holds, why := TypesHold(restoring, maps.Clone(built), nil, memo, builtMemo); !holds {
+					whys[build][user] = why
+				}
+			}
+		})
 	}
 	close(start)
 	group.Wait()
-	for user, got := range sets {
-		if len(got) != asksPerUser {
-			test.Errorf("%s: %d sets came back, want %d", user, len(got), asksPerUser)
-			continue
-		}
-		first := dependenceNames(got[0])
-		for _, again := range got[1:] {
-			if names := dependenceNames(again); fmt.Sprint(names) != fmt.Sprint(first) {
-				test.Errorf("%s: one ask's set is %v and another's %v, want one set", user, first, names)
-			}
-		}
-		if len(first) == 0 {
-			test.Errorf("%s: the set is empty, want the generic packages its reads reach", user)
+	for build, declined := range whys {
+		if len(declined) > 0 {
+			test.Errorf("build %d declined %v, want every user held, nothing having changed", build, declined)
 		}
 	}
 }

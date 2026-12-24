@@ -102,8 +102,8 @@ func rootTypes(object types.Object) []types.Type {
 // closureStep is what one step of a closure walk finds in some types before it stops at each named type: the type
 // names they name (directTypeNames), and a line for each field whose type the walk does not enter, rendered by what
 // an importer can observe of it (type_predicates.Observe), with the type each line observes, by the same index. A
-// dependence set reads those types whole (dependenceReach), since a line's properties, a size or a lock, are computed
-// from all of its type.
+// reader of the aliases a line writes reads those types whole (withObserved), since a line's properties, a size or a
+// lock, are computed from all of its type.
 type closureStep struct {
 	typeNames     []*types.TypeName
 	observed      []string
@@ -125,9 +125,8 @@ func directTypeNames(roots []types.Type, sizes types.Sizes) closureStep {
 	return closureWalkStep(roots, sizes, true)
 }
 
-// closureWalkStep is directTypeNames' step, with each observed field's line written when rendered: a dependence set
-// reads only which fields are observed and their types (dependenceReach), and computing every property of a field's
-// type for a line nothing reads would cost the set more than the rest of it.
+// closureWalkStep is directTypeNames' step, with each observed field's line written when rendered: a walk of a type for
+// what it names alone (withObserved) reads no line, and every property of a field's type is costly to compute.
 func closureWalkStep(roots []types.Type, sizes types.Sizes, rendered bool) closureStep {
 	seen := map[*types.TypeName]bool{}
 	var step closureStep
