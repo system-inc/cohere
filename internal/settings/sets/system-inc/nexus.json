@@ -98,7 +98,7 @@
         "nexus/correctness-no-instant-operator": "error",
         "nexus/correctness-no-load-time-import-meta-path": "error",
         "nexus/correctness-no-load-time-work": "error",
-        "nexus/correctness-no-raw-json": "off",
+        "nexus/correctness-no-raw-json": "error",
         "nexus/correctness-no-time-round-trip": "error",
         "nexus/correctness-no-unitless-instant-number": "error",
         "nexus/correctness-no-write-only-collection": "error",
@@ -315,7 +315,6 @@
         "better-tailwindcss/no-unknown-classes": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
         "nexus/consistency-require-boolean-name": "Off in Nexus's and Structure's sets until the boolean waves (#pwsp8vy) take each library's state booleans to questions, its options to plain names, and its should, did and was to 0. #pwsp8vy turns it on here once the library reads 0. Not every copy of the library keeps a settings file, so the debt is said here; nexus-project reads 0 and has it on, and consumers have it on and say their own debt in their Cohere.ts.",
         "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "nexus/correctness-no-raw-json": "Off in Nexus's and Structure's sets until phi's serialize waves (#9keatdg) move each library's raw `JSON.stringify` and `JSON.parse` onto Nexus's Json: each still holds some, in its source and its tests. #9keatdg turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; Phi's nexus-project reads 0 and has it on, and Base says its own debt in its Cohere.ts.",
         "structure/boundary-no-project-theme-value": "The rule judges only files inside Structure, so in Nexus and in nexus-project it has nothing to judge (#jtg95bh).",
         "structure/tailwind-no-physical-direction": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
     },

@@ -1,7 +1,7 @@
 {
     "rule": "nexus/consistency-no-hand-rolled-delay",
     "firing": {
-        "file": "/repository/source/ConsistencyNoHandRolledDelay.ts",
+        "file": "source/Case.ts",
         "source": "const turn = new Promise((resolve) => setTimeout(resolve, 500));\n",
         "findings": [
             {
@@ -15,7 +15,7 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/ConsistencyNoHandRolledDelay.ts",
+        "file": "source/Case.ts",
         "source": "const done = new Promise(startTimer);\n"
     },
     "assertedMessageIds": ["handRolledDelay"]
