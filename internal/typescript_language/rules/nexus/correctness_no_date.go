@@ -181,8 +181,7 @@ var noDateWaysOut = func() map[string]map[noDateWay]policy.MessageOption {
 // So a program on a nexus without either reads 0, and that 0 says nothing about its Dates. Where such a nexus has an
 // Instant module all the same, each file is counted as skipped, with why. cohere:system-inc/base and
 // cohere:system-inc/structure turn the rule on at error. A project that still holds a Date turns it off in its own
-// Cohere.ts for the files that do, with why. The library sets turn it off with why (library_sets.Offs) until the
-// library's code reads 0, since a library keeps no settings file to say its own debt in.
+// Cohere.ts for the files that do, with why.
 //
 // # Which files
 //
