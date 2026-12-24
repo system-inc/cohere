@@ -10475,7 +10475,7 @@
             "origin": "own",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["duration", "instant", "position", "unitOrDuration"],
+            "messageIds": ["duration", "instant", "instantOrDuration", "position", "unitOrDuration"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
