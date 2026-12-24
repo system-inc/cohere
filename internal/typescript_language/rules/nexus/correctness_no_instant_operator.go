@@ -80,7 +80,7 @@ var instantOperatorIds = map[ast.Kind]string{
 }
 
 // CorrectnessNoInstantOperator reports two time values compared, subtracted or added by an operator. nexus's six time
-// classes, Instant, Duration, CalendarDate, CalendarMonth, CalendarDateTime and CalendarTimeOfDay, hold their value
+// classes, Instant, Duration, CalendarDate, CalendarMonth, CalendarDateTime and TimeOfDay, hold their value
 // privately and turn into no number, so `<` orders two of them by the text `[object Object]`, `-` answers NaN, and
 // `===` asks whether they are one object, so two of the same value read as different. Two Dates order by the numbers
 // they turn into, a unit the line leaves unsaid, and compare by object too. Each class says what each asks: `equals`
@@ -137,11 +137,12 @@ var instantOperatorIds = map[ast.Kind]string{
 // # Which programs
 //
 // Each class is judged in a program whose `paths` map its nexus module to a file in the program that exports it:
-// `@nexus/source/time/Duration`, `CalendarDate`, `CalendarMonth`, `CalendarDateTime` and `CalendarTimeOfDay` beside it,
-// and Instant at `@nexus/source/time/Instant`. A Date is judged in a program whose nexus has the Instant class, or an
-// Instant module exporting a value named `Instant` and a type named `InstantType`. The gate asks nothing of any class's
-// members. Those files, and everything they import, are the rule's program fingerprint. A class is read as its module
-// exports it, so one declared in another file and exported through the module is judged too.
+// `@nexus/source/time/Duration`, `CalendarDate`, `CalendarMonth`, `CalendarDateTime` and `TimeOfDay` beside it, and
+// Instant at `@nexus/source/time/Instant`. A nexus that names TimeOfDay `CalendarTimeOfDay` is judged by that name. A
+// Date is judged in a program whose nexus has the Instant class, or an Instant module exporting a value named `Instant`
+// and a type named `InstantType`. The gate asks nothing of any class's members. Those files, and everything they
+// import, are the rule's program fingerprint. A class is read as its module exports it, so one declared in another file
+// and exported through the module is judged too.
 //
 // An Instant module that exports neither is a nexus the rule can't read, never one with no instants: a note says
 // Instant isn't judged, and each file is counted as skipped where the program has none of the other classes either.

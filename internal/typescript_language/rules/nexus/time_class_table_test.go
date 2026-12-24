@@ -67,8 +67,8 @@ func orderedTimeClasses(test *testing.T, files map[string]string) []string {
 }
 
 // TestTheTimeClassesAreEachOneNexusOrders: timeClasses names every class of nexus's time folder, as the fixtures have
-// it, whose values have both `equals` and `compare`, and no other. The fixtures are written from nexus, so this holds
-// the table to what they say, and can't tell of a class nexus has gained since.
+// it, whose values have both `equals` and `compare`, and no other, TimeOfDay by its older name too. The fixtures are
+// written from nexus, so this holds the table to what they say, and can't tell of a class nexus has gained since.
 func TestTheTimeClassesAreEachOneNexusOrders(test *testing.T) {
 	test.Parallel()
 	named := []string{}
@@ -76,7 +76,9 @@ func TestTheTimeClassesAreEachOneNexusOrders(test *testing.T) {
 		named = append(named, class.name)
 	}
 	slices.Sort(named)
-	if found := orderedTimeClasses(test, timeFolderFiles()); !slices.Equal(found, named) {
+	files := timeFolderFiles()
+	files[timeFolder+"CalendarTimeOfDay.ts"] = calendarClassFixture("CalendarTimeOfDay")
+	if found := orderedTimeClasses(test, files); !slices.Equal(found, named) {
 		test.Fatalf("the time folder's ordered classes are %q, and timeClasses names %q", found, named)
 	}
 }
@@ -94,7 +96,7 @@ func TestCorrectnessNoInstantOperatorJudgesTheClassesItNames(test *testing.T) {
 		module  string
 		wantIds []string
 	}{
-		{"a CalendarTimeOfDay", "CalendarTimeOfDay", "", "@nexus/source/time/CalendarTimeOfDay",
+		{"a TimeOfDay", "TimeOfDay", "", "@nexus/source/time/TimeOfDay",
 			[]string{instantOrderId, instantIdentityId}},
 		{"a seventh class", "CalendarWeek", timeFolder + "CalendarWeek.ts", "@nexus/source/time/CalendarWeek", nil},
 		{"a TimeInterval, which has no order", "TimeInterval", "", "@nexus/source/time/TimeInterval", nil},
@@ -118,6 +120,37 @@ func TestCorrectnessNoInstantOperatorJudgesTheClassesItNames(test *testing.T) {
 			if row.name == "a seventh class" && !slices.Contains(orderedTimeClasses(test, files), row.class) {
 				test.Fatal("the seventh class has not what the six have, so its silence says nothing of the table")
 			}
+		})
+	}
+}
+
+// TestCorrectnessNoInstantOperatorJudgesATimeOfDayByEitherName: a nexus has TimeOfDay or, an older one,
+// CalendarTimeOfDay. Each is judged where it's the only one, the message says that name and its module and never the
+// other's, and the class's own module is left alone.
+func TestCorrectnessNoInstantOperatorJudgesATimeOfDayByEitherName(test *testing.T) {
+	test.Parallel()
+	for class, otherClass := range map[string]string{
+		"TimeOfDay": "CalendarTimeOfDay", "CalendarTimeOfDay": "TimeOfDay",
+	} {
+		test.Run(class, func(test *testing.T) {
+			test.Parallel()
+			judge := "export const judge = (left: " + class + ", right: " + class + "): boolean => left < right;\n"
+			module := "@nexus/source/time/" + class
+			classFile := timeFolder + class + ".ts"
+			files := timeFolderFiles()
+			delete(files, timeOfDayFile)
+			files[classFile] = calendarClassFixture(class)
+			files[instantSubject] = "import type { " + class + " } from '" + module + "';\n" + judge
+			result := rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files, instantSubject)
+			rule_testing.ExpectFindings(test, result, instantOrderId)
+			if len(result.Diagnostics) == 1 {
+				expectMessage(test, result.Diagnostics[0].Message.Description,
+					[]string{"`" + class + "` values", "'" + module + "'"},
+					[]string{"`" + otherClass + "`", "time/" + otherClass})
+			}
+			files[classFile] += judge
+			own := rule_testing.RunTypedFiles(test, CorrectnessNoInstantOperator, files, classFile)
+			rule_testing.ExpectClean(test, own)
 		})
 	}
 }
