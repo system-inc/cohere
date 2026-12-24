@@ -44,10 +44,10 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	// it, and so does a finding there. A site where the wider type loosens a generic function's bound is left to
 	// invariant-mutable while that rule is on for the file and at least as severe as this one there, since a warning
 	// mustn't stand in for this rule's error. It's left whole, whatever this rule finds there (loosensAClosedBound),
-	// and once the bound is mended the rest is reported. Anywhere else what this rule's walk finds is reported. A comment that disables that rule on a line silences this one at the same site
-	// too: whoever wrote it said the widening there is meant. That rule reports a bound inside a class instance only
-	// where it takes the pair over from nominal-class, so this rule asks about that guard as that rule does
-	// (invariantMutableSitesOf).
+	// and once the bound is mended the rest is reported. Anywhere else what this rule's walk finds is reported. A
+	// comment that disables that rule on a line silences this one at the same site too: whoever wrote it said the
+	// widening there is meant. That rule reports a bound inside a class instance only where it takes the pair over from
+	// nominal-class, so this rule asks about that guard as that rule does (invariantMutableSitesOf).
 	Guards: []string{noIndexedAccessWriteGuard, noIndexedAccessWriteBoundGuard, invariantMutableClassGuard},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
