@@ -115,14 +115,22 @@ const performancePathLine = `export PATH="$goroot/bin:` + sharedBoxSystemPath + 
 // timed performanceColdRounds and performanceReferenceRounds times, and the warm row, at the reference,
 // performanceWarmRounds times. The warm row's second fill finishes its first: a run that writes the project store's
 // records can't vouch for them in the packs it writes beside them (cache.ShardStamps), so the next run reads each one
-// from the store and writes the packs again, 11 to 20% more instructions than the runs after it. Every row has more
-// than one round, since a row of one is a range of one point, which any change moves.
+// from the store and writes the packs again, 11 to 20% more instructions than the runs after it. It can only once the
+// records are two seconds old, so the script waits before it (performanceStoreSettleLine). Every row has more than one
+// round, since a row of one is a range of one point, which any change moves.
 const (
 	performanceFills           = 2
 	performanceColdRounds      = 3
 	performanceReferenceRounds = 2
 	performanceWarmRounds      = 3
 )
+
+// performanceStoreSettleLine is the script's wait between the warm row's two fills. A run trusts no part of the store
+// that was written in the two seconds before it reads it (cache.ShardStamps' racyStampWindow), and a warm run takes
+// about one, so with no wait the second fill and the round or two after it each read every record from the store, 12%
+// more instructions, and how many rounds did so moved with how fast the Mac was. It is a line of its own so a test
+// replaces it and never waits.
+const performanceStoreSettleLine = `settleStore() { sleep 2.5; }`
 
 // performanceBuild is how the script builds the binary it times: a release's Go build, without cohere-swift. The
 // record's tools say it whole.
@@ -207,9 +215,10 @@ const performanceCpuSampleLine = `cpuSample() {
 //   - It waits for the box's CPU to settle (performanceSettleBlock), saying when it gave up, says its load before,
 //     makes an empty system store for this binary, and runs cohere each time with the kit's clean environment under
 //     /usr/bin/time -l: at the root two untimed fills and the cold rounds, at the reference two fills and its rounds,
-//     two untimed warm runs there and the warm rounds, and at the root one timeline run. Each run says what it checked
-//     in cohere's own words, its lint record's files walked and its summary's findings, and refuses without them. Then
-//     it says the timeline's record, the box's idle share sampled across the runs, and its load after.
+//     two untimed warm runs there, a wait between them, and the warm rounds, and at the root one timeline run. Each
+//     run says what it checked in cohere's own words, its lint record's files walked and its summary's findings, and
+//     refuses without them. Then it says the timeline's record, the box's idle share sampled across the runs, and its
+//     load after.
 //   - It writes the TypeScript project before the box settles, and times it after the timeline run, over stores of its
 //     own, saying what stopped it if anything did (performance_typescript.go).
 //
@@ -459,11 +468,18 @@ $(counted "instructions retired") $(counted "cycles elapsed")"
       while IFS= read -r record; do say "finding $runMode $runTree $runRound $record"; done
   fi
 }
-# rounds runs the row $1 at the tree $2, $3 untimed fills and then $4 timed rounds, with the flags after.
+# settleStore waits until the store the run before it wrote is old enough for the next to trust.
+` + performanceStoreSettleLine + `
+# rounds runs the row $1 at the tree $2, $3 untimed fills and then $4 timed rounds, with the flags after. The warm row
+# waits for its store to settle after its first fill.
 rounds() {
   roundsMode=$1; roundsTree=$2; roundsFills=$3; roundsTimed=$4; shift 4
   round=1
-  while [ "$round" -le "$roundsFills" ]; do run "$roundsMode" "$roundsTree" fill "$@"; round=$((round + 1)); done
+  while [ "$round" -le "$roundsFills" ]; do
+    run "$roundsMode" "$roundsTree" fill "$@"
+    if [ "$roundsMode" = warm ] && [ "$round" = 1 ]; then settleStore; fi
+    round=$((round + 1))
+  done
   round=1
   while [ "$round" -le "$roundsTimed" ]; do run "$roundsMode" "$roundsTree" "$round" "$@"; round=$((round + 1)); done
   phase "$roundsMode-$(named "$roundsTree")"
@@ -738,11 +754,11 @@ var performanceRows = []struct {
 	level, cycles    float64
 	row              func(checks *performanceChecks) performanceRow
 }{
-	{"cold.root", "cold", "root", performanceColdLevelPercent, performanceColdCyclesPercent,
+	{"cold.root", "cold", "root", performanceColdLevelPercent, performanceCyclesPercent,
 		func(checks *performanceChecks) performanceRow { return checks.Cold.Root }},
-	{"cold.reference", "cold", performanceReferenceTree, performanceColdLevelPercent, performanceColdCyclesPercent,
+	{"cold.reference", "cold", performanceReferenceTree, performanceColdLevelPercent, performanceCyclesPercent,
 		func(checks *performanceChecks) performanceRow { return checks.Cold.Reference }},
-	{"warm.reference", "warm", performanceReferenceTree, performanceWarmLevelPercent, performanceWarmCyclesPercent,
+	{"warm.reference", "warm", performanceReferenceTree, performanceWarmLevelPercent, performanceCyclesPercent,
 		func(checks *performanceChecks) performanceRow { return checks.Warm.Reference }},
 	{"typescript.cold", "cold", performanceTypeScriptTree, performanceTypeScriptLevelPercent,
 		performanceTypeScriptCyclesPercent, performanceTypeScriptRow(

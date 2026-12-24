@@ -1204,8 +1204,9 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 
 // The warm row runs at the reference, after its cold rounds, over the project store its own fills left there and no
 // other: its first fill finds none, in a second landing's measurement as in the first, every run after it finds that
-// one, and no other row finds or leaves any. An environment that names a folder for cohere's project cache, as a job
-// started inside another run's may, moves none of it: nothing is read or written there.
+// one, and no other row finds or leaves any. The script waits for that store to settle once, right after its first
+// fill. An environment that names a folder for cohere's project cache, as a job started inside another run's may, moves
+// none of it: nothing is read or written there.
 func TestTheWarmRowReadsOnlyTheStoreItsOwnFillsLeft(test *testing.T) {
 	test.Parallel()
 	fixture := newPerformanceScriptFixture(test)
@@ -1214,6 +1215,9 @@ func TestTheWarmRowReadsOnlyTheStoreItsOwnFillsLeft(test *testing.T) {
 	reference := filepath.Join(fixture.scratch, performanceReferenceTree)
 	for _, landing := range []string{"the first landing", "the next landing"} {
 		if removeError := os.Remove(fixture.runs); removeError != nil && !os.IsNotExist(removeError) {
+			test.Fatal(removeError)
+		}
+		if removeError := os.Remove(fixture.settles); removeError != nil && !os.IsNotExist(removeError) {
 			test.Fatal(removeError)
 		}
 		output, measurement, problem := fixture.read("COHERE_CACHE_DIRECTORY=" + named)
@@ -1230,6 +1234,11 @@ func TestTheWarmRowReadsOnlyTheStoreItsOwnFillsLeft(test *testing.T) {
 			"timeline root 1"}
 		if !slices.Equal(order, want) {
 			test.Fatalf("%s's runs were\n%s\nwant\n%s", landing, strings.Join(order, "\n"), strings.Join(want, "\n"))
+		}
+		firstFill := slices.Index(want, "warm reference fill") + 1
+		if settled := string(readMaybeMissing(test, fixture.settles)); settled != fmt.Sprintf("%d\n", firstFill) {
+			test.Errorf("%s waited for the store to settle after %q runs, want once, after %d", landing, settled,
+				firstFill)
 		}
 		ran := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, fixture.runs))), "\n")
 		if len(ran) != len(want) {

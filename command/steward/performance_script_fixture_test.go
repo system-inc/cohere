@@ -24,9 +24,10 @@ type performanceScriptFixture struct {
 	directory                   string
 	environment                 []string
 	commit, reference, pin, tag string
-	builds, modules, runs       string
-	binaryScript, script        string
-	home, scratch               string
+	// settles holds a line for each wait for the warm row's store, how many runs came before it.
+	builds, modules, runs, settles string
+	binaryScript, script           string
+	home, scratch                  string
 }
 
 // standInMemory is what standInCohere's types record says of its memory: a limit of 16 GB, half of the 32 GB free.
@@ -145,6 +146,7 @@ func newPerformanceScriptFixture(test *testing.T) *performanceScriptFixture {
 		builds:       filepath.Join(directory, "builds"),
 		modules:      filepath.Join(directory, "modules"),
 		runs:         filepath.Join(directory, "runs"),
+		settles:      filepath.Join(directory, "settles"),
 		binaryScript: strings.Replace(standInCohere, "RUNS", filepath.Join(directory, "runs"), 1),
 		home:         filepath.Join(directory, "home"),
 		scratch:      filepath.Join(directory, "home", "scratch", "system_cohere_tools", "performance"),
@@ -200,10 +202,14 @@ func newPerformanceScriptFixture(test *testing.T) *performanceScriptFixture {
 	// a second, so the samples are read whatever this box is doing.
 	script = strings.Replace(script, performanceCpuSampleLine, `cpuSample() { sleep 0.1; echo "3 7 90 1.0 1.0 1.0"; }`,
 		1)
+	// Her store settles at once, saying how many runs came before it.
+	script = strings.Replace(script, performanceStoreSettleLine, `settleStore() { grep -c . '`+fixture.runs+`' >> '`+
+		fixture.settles+`'; }`, 1)
 	if strings.Count(script, mirrors) != 1 ||
+		!strings.Contains(script, fixture.settles) ||
 		strings.Count(script, goroot) != 1 ||
 		strings.Contains(script, "iostat -n") {
-		test.Fatal("the script's mirror line, toolchain or cpu sample was not found to replace")
+		test.Fatal("the script's mirror line, toolchain, cpu sample or store's wait was not found to replace")
 	}
 	fixture.script = script
 	return fixture

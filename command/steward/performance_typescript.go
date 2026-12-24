@@ -41,7 +41,7 @@ const (
 	performanceTypeScriptEditRounds = 4
 )
 
-// The bounds of the project's rows, as performanceColdLevelPercent and performanceColdCyclesPercent are the Go cold
+// The bounds of the project's rows, as performanceColdLevelPercent and performanceCyclesPercent are the Go cold
 // rows'. They come from this script run whole four times on one house Mac, an M5 no landing runs on, over one project,
 // with nothing changed in cohere but steward's own files.
 //
