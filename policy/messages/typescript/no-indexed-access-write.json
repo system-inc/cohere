@@ -1,8 +1,15 @@
 {
     "rules": { "TypeScript": "adamic/no-indexed-access-write" },
+    "phrases": {
+        "trust": {
+            "held": "",
+            "withdrawn": " Outside generic code this is left to {{guard}} while that rule is on for every linted file, but the settings turn it off for {{where}}.",
+            "warned": " Outside generic code this is left to {{guard}} while that rule is as severe as this one, but the settings only warn with it in this file."
+        }
+    },
     "messages": {
         "indexedAccessWrite": {
-            "text": "The generic slot {{slot}} cannot receive {{source}}: tsc accepts it through the constraint {{constraint}}, but a caller may instantiate a narrower type. Use a value whose own type is {{slot}}, read from the type parameter."
+            "text": "The generic slot {{slot}} cannot receive {{source}}: tsc accepts it through the constraint {{constraint}}, but a caller may instantiate a narrower type. Use a value whose own type is {{slot}}, read from the type parameter.<<trust>>"
         }
     }
 }
