@@ -14,6 +14,10 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+`adamic/no-optional-widening` names the right fault when a value is wrong as every type of a union (#tdx1vhq): it named
+the first type and gave the fault of the last. The same places are reported, each now with the fault, and the message
+id, of the type it names.
+
 A `tsconfig.json` saved while cohere is starting no longer hides errors from the runs after it (#fnxg0d6). cohere read
 the file once to check your code and again to name what it kept of the answers, so a save between the two left the old
 options' answers under the new ones: turning `strict` on just as a run began could leave every cached run saying there
