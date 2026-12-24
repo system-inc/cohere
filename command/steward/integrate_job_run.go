@@ -1652,6 +1652,9 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
 	if scriptError == nil {
+		script, scriptError = replacedOnce(script, macBoxPartsLine, macBoxPartsSetting())
+	}
+	if scriptError == nil {
 		var taggedLine string
 		if taggedLine, scriptError = taggedJobsLine(job.tree); scriptError == nil {
 			script, scriptError = replacedOnce(script, macBoxTaggedLine, taggedLine)

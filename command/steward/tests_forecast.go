@@ -84,12 +84,12 @@ func (forecast testsForecast) setting() string {
 	return "besideAsked=off"
 }
 
-// said is how the account names the forecast's way.
+// said is how the account names the forecast's way. How many then run at a time is the stage's to say (partsWaySaid).
 func (forecast testsForecast) said() string {
 	if forecast.beside {
 		return "beside"
 	}
-	return "in series"
+	return "not all at once"
 }
 
 // forecastReruns forecasts the test parts from last, the tree the last job tested, and now, the copied tree, each

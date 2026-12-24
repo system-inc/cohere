@@ -98,6 +98,9 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	}
 	// Each part's own CPU, and how many of the box's cores they kept busy (#ca09g8n), on the script's road, whose
 	// output says them; its cores are the ones the job handed the script (macBoxCoresSetting).
+	if way := partsWaySaid(tests.output); way != "" {
+		job.say("tests parts: %s", way)
+	}
 	for _, line := range partsCpuLines(tests.output, macBoxCores()) {
 		job.say("tests %s", line)
 	}
