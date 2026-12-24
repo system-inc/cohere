@@ -1,7 +1,7 @@
 {
     "rule": "structure/react-element-no-horizontal-rule",
     "firing": {
-        "file": "/repository/source/components/Page.tsx",
+        "file": "source/components/Page.tsx",
         "source": "export function Page() {\n    return <div><hr /></div>;\n}\n",
         "findings": [
             {
@@ -15,7 +15,7 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/components/layout/HorizontalRule.tsx",
+        "file": "source/components/layout/HorizontalRule.tsx",
         "source": "export function HorizontalRule() {\n    return <hr />;\n}\n"
     },
     "assertedMessageIds": ["noHrElement"]
