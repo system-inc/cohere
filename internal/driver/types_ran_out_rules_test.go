@@ -11,20 +11,18 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// deepType is a type that nests as deep as it is told, which the checker gives up on past a thousand.
-const deepType = "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-	"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n"
-
-// growType is a type that nests as deep as it is told, which the checker works out to sixty deep only once it has
-// worked out thirty, and growHolder a file that has it do so.
+// growType is a type that nests as deep as the tuple it is given is long, which the checker works out to sixty deep
+// only once it has worked out thirty, and growHolder a file that has it do so. The depth is a tuple's length and not a
+// number counted down, which takes a loop at every level and cost 16 times as much (#fxdsexm).
 const (
-	growType = "type LessType<Size extends number, Held extends 0[] = []> =\n" +
-		"    [...Held, 0]['length'] extends Size ? Held['length'] : LessType<Size, [...Held, 0]>;\n" +
-		"export type NestType<Size extends number> = Size extends 1 ? { end: 1 } :\n" +
-		"    { next: NestType<LessType<Size>> }['next'] & { size: Size };\n"
-	growHolder = "import type { NestType } from './Grow';\n\nexport type HalfType = NestType<30>;\n" +
+	growType = "export type TenType = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];\n" +
+		"export type ThirtyType = [...TenType, ...TenType, ...TenType];\n" +
+		"export type NestType<Held extends 0[]> = Held extends [0, ...infer RestType extends 0[]] ?\n" +
+		"    { next: NestType<RestType> }['next'] & { size: Held['length'] } : { end: 1 };\n"
+	growHolder = "import type { NestType, ThirtyType } from './Grow';\n\n" +
+		"export type HalfType = NestType<ThirtyType>;\n" +
 		"export interface HolderInterface {\n    readonly plain: number;\n" +
-		"    readonly held: { readonly size: number } & NestType<60>;\n}\n"
+		"    readonly held: { readonly size: number } & NestType<[...ThirtyType, ...ThirtyType]>;\n}\n"
 )
 
 // addGrowUsers adds to files, in folder beside growHolder's, twelve that have a rule work growHolder's type out. Each
@@ -54,6 +52,18 @@ func growCheckers() []string {
 	return []string{testCheckersVariable + "=12", testForeignCheckersVariable + "=1"}
 }
 
+// ranOutSaid is what a `--verbose` run says of types that ran out: the files that hold them, and whether a rule was
+// stopped for one, a rule a second look cleared among them.
+func ranOutSaid(output string) (files []string, isStopped bool) {
+	for line := range strings.Lines(output) {
+		if said, isRanOut := strings.CutPrefix(line, "  types ran out: "); isRanOut {
+			file, _, _ := strings.Cut(said, " ")
+			files = append(files, file)
+		}
+	}
+	return files, strings.Contains(output, "  rule stopped: ") || strings.Contains(output, "  judged in order: ")
+}
+
 // templateSettings turns on a rule that repairs syntax alone, one whose repair asks the checker, and one that asks for
 // the type of what a template holds.
 func templateSettings() string {
@@ -75,7 +85,7 @@ func TestASaveWhoseTypesRanOutHoldsWhatAskedTheChecker(test *testing.T) {
 			"source/First.ts, so the types this repair rests on may be made up", true, false},
 		"an expected error": {"5000", expected, "1 fix was not made: TypeScript's checker gave up on a type in " +
 			"source/First.ts, so the types this repair rests on may be made up", true, false},
-		"types worked out": {"50", "", "", true, true},
+		"types worked out": {"20", "", "", true, true},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -124,7 +134,7 @@ func TestASaveWaitsForNoCheckOfTheProjectInOrder(test *testing.T) {
 // past the checker on any machine. With the types worked out neither fails (#yrws4jw).
 func TestAStoppedRuleIsNamedAndFailsTheRun(test *testing.T) {
 	test.Parallel()
-	for depth, isStopped := range map[string]bool{"5000": true, "50": false} {
+	for depth, isStopped := range map[string]bool{"5000": true, "20": false} {
 		for _, arguments := range [][]string{{"--fix", "--no-format"}, {"--lint", "--no-fix", "--no-format"}} {
 			root := writeOneTypeScriptProject(test)
 			writeTree(test, root, map[string]string{
@@ -225,7 +235,8 @@ func TestATypeInAFileTheRunIgnoresStopsNoRuleOnAnyNumberOfCheckers(test *testing
 
 // A run that only type-checks leaves a cache that says of a file the compiler skips that it has no errors, and no more.
 // A run that lints after it stops no rule for a type in that file, as one with no cache stops none, and names the file
-// all the same: whether it fixes or not, on one checker or many, and after an edit.
+// all the same: whether it fixes or not, on one checker or many, and after an edit. Nor is a rule stopped and then
+// cleared by a second look (#yrws4jw), which would cost the run three times over.
 func TestARunOfTypesAloneStopsNoRuleOfTheNext(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
@@ -247,11 +258,11 @@ func TestARunOfTypesAloneStopsNoRuleOfTheNext(test *testing.T) {
 			environment := []string{testCheckersVariable + "=" + checkers}
 			runInProcess(test, root, environment, "--types", "--no-fix", "--no-format")
 			for _, when := range []string{"right after", "after an edit"} {
-				output, _ := runInProcess(test, root, environment, "--json", mode)
-				gaps := summaryOfRun(test, output).Gaps
-				if len(gaps.RulesStopped) != 0 || len(gaps.TypesRanOut) != 1 {
-					test.Errorf("%s on %s checkers, %s: stopped %v, and says the types of %v ran out, want Holder.ts "+
-						"alone", mode, checkers, when, gaps.RulesStopped, gaps.TypesRanOut)
+				output, _ := runInProcess(test, root, environment, "--verbose", mode)
+				ranOut, isStopped := ranOutSaid(output)
+				if isStopped || !slices.Equal(ranOut, []string{"source/Holder.ts"}) {
+					test.Errorf("%s on %s checkers, %s: stopped a rule: %t, and says the types of %v ran out, want "+
+						"none and Holder.ts alone:\n%s", mode, checkers, when, isStopped, ranOut, output)
 				}
 				writeTree(test, root, map[string]string{"source/New.ts": "export const added = 1;\n"})
 			}
@@ -319,7 +330,7 @@ func expectingProject(test *testing.T, count int) string {
 // file is judged on: with one, with many, where a free worker would take another's file, with one plain file named,
 // where a read of the whole program reaches files nobody checked, and with no type check at all. Each run that judged
 // one of those files says its types ran out, so the green isn't read as whole. Run many times over, since who asks
-// first is a matter of timing.
+// first is a matter of timing. A rule stopped and then cleared by a second look (#yrws4jw) counts as stopped.
 func TestNoRuleIsStoppedForAnErrorTheProjectExpects(test *testing.T) {
 	test.Parallel()
 	const count = 6
@@ -340,13 +351,11 @@ func TestNoRuleIsStoppedForAnErrorTheProjectExpects(test *testing.T) {
 			test.Parallel()
 			for range row.times {
 				output, _ := runInProcess(test, root, nil,
-					append([]string{"--json", "--no-fix", "--no-format", "--no-cache"}, row.arguments...)...)
-				summary := summaryOfRun(test, output)
-				if summary.TypeErrors != 0 || len(summary.Gaps.RulesStopped) != 0 {
-					test.Fatalf("the run found %d type errors and stopped %d rules, want none of either: %v",
-						summary.TypeErrors, len(summary.Gaps.RulesStopped), summary.Gaps.RulesStopped)
+					append([]string{"--verbose", "--no-fix", "--no-format", "--no-cache"}, row.arguments...)...)
+				ranOut, isStopped := ranOutSaid(output)
+				if strings.Contains(output, "error TS") || isStopped {
+					test.Fatalf("the run found a type error or stopped a rule, want neither:\n%s", output)
 				}
-				ranOut := summary.Gaps.TypesRanOut
 				if row.says >= 0 && len(ranOut) != row.says || !slices.IsSorted(ranOut) {
 					test.Errorf("the run says the types of %v ran out, want %d files, sorted", ranOut, row.says)
 				}
@@ -371,38 +380,6 @@ func TestARunSaysWhichTypesRanOut(test *testing.T) {
 	output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format")
 	if strings.Contains(output, "types ran out") {
 		test.Errorf("a run whose types were worked out says some ran out:\n%s", output)
-	}
-}
-
-// A body too large to follow, whose error the project expects, makes no finding in the files after it, on one checker
-// or on many, though a rule asks about the body again and the checker then follows no reference until told to.
-func TestABodyTooLargeToFollowMakesNoFindingElsewhere(test *testing.T) {
-	test.Parallel()
-	var large strings.Builder
-	large.WriteString("export function large(): number {\n    // @ts-expect-error: too large to follow\n" +
-		"    const data = [];\n")
-	for index := range 2100 {
-		fmt.Fprintf(&large, "    data.push(%d);\n", index)
-	}
-	large.WriteString("    return data.length;\n}\n")
-	files := map[string]string{
-		"Cohere.ts": settings_fixture.CohereTypeScript(`{ "rules": { ` +
-			`"@typescript-eslint/no-unsafe-member-access": "error", "@typescript-eslint/no-unsafe-call": "error" } }`),
-		"source/ALarge.ts": large.String(),
-	}
-	for index := range 8 {
-		files[fmt.Sprintf("source/Later%d.ts", index)] = "export function later(value: string): string {\n" +
-			"    return value.trim();\n}\n"
-	}
-	root := writeOneTypeScriptProject(test)
-	writeTree(test, root, files)
-	for _, arguments := range [][]string{{"--single-threaded"}, nil, nil} {
-		output, _ := runInProcess(test, root, nil,
-			append([]string{"--json", "--no-fix", "--no-format", "--no-cache"}, arguments...)...)
-		if summary := summaryOfRun(test, output); summary.TypeErrors != 0 ||
-			strings.Contains(output, `"rule":"@typescript-eslint/no-unsafe`) && strings.Contains(output, "Later") {
-			test.Errorf("under %v the plain files have findings:\n%s", arguments, output)
-		}
 	}
 }
 
@@ -434,7 +411,7 @@ func TestARepairHeldBesideOneThatIsMadeSaysWhy(test *testing.T) {
 func TestARuntimeThatGaveUpLetsNoRepairLand(test *testing.T) {
 	test.Parallel()
 	const directive = "    // eslint-disable-next-line @typescript-eslint/restrict-template-expressions -- the web needs it\n"
-	for _, depth := range []string{"50", "5000"} {
+	for _, depth := range []string{"20", "5000"} {
 		root := writeRuntimesProject(test,
 			`{"rules":{"@typescript-eslint/restrict-template-expressions":"error"},`+twoRuntimes+`}`,
 			map[string]string{

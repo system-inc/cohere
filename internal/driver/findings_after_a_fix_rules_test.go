@@ -343,7 +343,7 @@ func TestAFixAfterTheCheckerGaveUpHandsOnNothing(test *testing.T) {
 		"source/Silent.ts": "// @ts-nocheck\nimport type { Deep } from './Deep';\n" +
 			"import type { Runs } from './Runs';\n\n" +
 			"interface TextInterface {\n    run: (value: string) => number;\n}\nexport interface SilentInterface {\n" +
-			"    readonly held: Deep<TextInterface extends typeof Runs ? 50 : 5000>;\n}\n",
+			"    readonly held: Deep<TextInterface extends typeof Runs ? 20 : 5000>;\n}\n",
 		"source/Sees.ts": "import type { SilentInterface } from './Silent';\n\n" +
 			"export type SeesType = SilentInterface;\n",
 		// The compiler checks no declaration file here, so only a rule asks how deep this type is.

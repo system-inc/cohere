@@ -34,7 +34,7 @@ func newUnheardRuns(test *testing.T, depth int) *unheardRuns {
 	files := map[string]string{
 		"tsconfig.json": minimalConfiguration,
 		"base.ts": "export type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n",
+			"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]> & { deep: Size };\n",
 		"holder.ts": fmt.Sprintf("// @ts-nocheck\nimport type { Deep } from './base';\n"+
 			"export interface Holder {\n    readonly held: Deep<%d>;\n}\n", depth),
 	}
@@ -133,7 +133,7 @@ func TestAFileOnlyTypeCheckedIsStillWorkedOutBeforeRules(test *testing.T) {
 // type-checks between them included, until something it can see changes.
 func TestAFileWorkedOutOnceIsNotWorkedOutAgain(test *testing.T) {
 	test.Parallel()
-	runs := newUnheardRuns(test, 50)
+	runs := newUnheardRuns(test, 20)
 	runs.run(4, false, nil)
 	for _, step := range []struct {
 		when   string
@@ -163,7 +163,7 @@ func TestAFileWorkedOutOnceIsNotWorkedOutAgain(test *testing.T) {
 // on what the panic left half done.
 func TestAPanicOnAFileTheCompilerSkipsIsNamedAndNothingIsKept(test *testing.T) {
 	test.Parallel()
-	runs := newUnheardRuns(test, 50)
+	runs := newUnheardRuns(test, 20)
 	for _, when := range []string{"the first run", "the next"} {
 		calls := 0
 		stopped, checked := runs.run(4, true, func() {
@@ -192,7 +192,7 @@ func TestAPanicOnAFileTheCompilerSkipsIsNamedAndNothingIsKept(test *testing.T) {
 // to it. One file the project hears of that reaches it, through another even, is enough.
 func TestAnUnheardFileOnlyOthersLikeItSeeIsNotChecked(test *testing.T) {
 	test.Parallel()
-	runs := newUnheardRuns(test, 50)
+	runs := newUnheardRuns(test, 20)
 	runs.write("between.ts", "// @ts-nocheck\nexport type { Holder } from './holder';\n")
 	runs.write("base.ts", "// @ts-nocheck\nexport type Deep<Size> = [Size];\n")
 	unheard := "// @ts-nocheck\nimport type { Holder } from './between';\nexport type Uses = Holder;\n"
@@ -233,7 +233,7 @@ func TestAnUnheardFileEveryFileSeesIsChecked(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			runs := newUnheardRuns(test, 50)
+			runs := newUnheardRuns(test, 20)
 			for index := range 8 {
 				runs.write(fmt.Sprintf("uses%02d.ts", index),
 					"export const one = 1;\nexport function uses(held: string): string {\n    return held;\n}\n")

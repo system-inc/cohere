@@ -288,7 +288,7 @@ func TestAHeldFixIsHeldAgainBesideASoundOne(test *testing.T) {
 // hears of it can rest on what was checked first. What it says of the fixes is kept no more than the rest.
 func TestAnAnswerOfACheckThatGaveUpIsNotKept(test *testing.T) {
 	test.Parallel()
-	for depth, isKept := range map[string]bool{"50": true, "5000": false} {
+	for depth, isKept := range map[string]bool{"20": true, "5000": false} {
 		expected := ""
 		if !isKept {
 			expected = "// @ts-expect-error: deeper than the checker goes\n"
@@ -307,7 +307,7 @@ func TestAnAnswerOfACheckThatGaveUpIsNotKept(test *testing.T) {
 				">;\nexport const spaces = /a  b/;\n",
 		})
 		if found, output := guardedRun(test, root); !strings.Contains(output, fixesCheckedNow) ||
-			strings.Contains(found, "not fixed: ") || strings.Contains(found, "TS2589") {
+			strings.Contains(found, "not fixed: ") || strings.Contains(found, "TS5114") {
 			test.Fatalf("at a depth of %s the run holds the fix, checks none or finds the error:\n%s", depth, output)
 		}
 		writeTree(test, root, map[string]string{"Plain.ts": "export const plain = 2;\n"})

@@ -19,10 +19,9 @@ import (
 // waits.
 func TestARunWhoseTypesRanOutWaitsForNobodyToSaveNothing(test *testing.T) {
 	test.Parallel()
-	for depth, isKept := range map[string]bool{"5000": false, "50": true} {
+	for depth, isKept := range map[string]bool{"5000": false, "20": true} {
 		graph, root := buildNarrowFixtureGraph(test, map[string]string{
-			"Deep.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-				"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" +
+			"Deep.ts": deepType +
 				"export type Depth = Deep<" + depth + ">;\n",
 		})
 		anchor := program.NewPathAnchor(root)

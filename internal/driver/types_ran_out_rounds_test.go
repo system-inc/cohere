@@ -67,13 +67,12 @@ func roundsRules(test *testing.T, depthOf func(over *checker.Checker)) []rule.En
 // Not parallel: it runs the fix phase on testInvocation, which other tests swap the output and summary of
 func TestTypesThatRunOutInALaterRoundStopTheFixing(test *testing.T) {
 	restorePackageStateAfter(test)
-	for depth, isAnswered := range map[string]bool{"5000": false, "50": true} {
+	for depth, isAnswered := range map[string]bool{"5000": false, "20": true} {
 		directory := test.TempDir()
 		writeTree(test, directory, map[string]string{
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"skipLibCheck":true,"target":"es2022",` +
 				`"module":"esnext","moduleResolution":"bundler","types":[]},"include":["*.ts"]}`,
-			"Depth.d.ts": "type Deep<Size extends number, Held extends unknown[] = []> =\n" +
-				"    Held['length'] extends Size ? Held : Deep<Size, [...Held, 0]>;\n" +
+			"Depth.d.ts": deepType +
 				"export type Depth = Deep<" + depth + ">;\n",
 			// No file uses Depth, or the type check would be the first to ask for it.
 			"First.ts":  "export const later = 1;\n",
