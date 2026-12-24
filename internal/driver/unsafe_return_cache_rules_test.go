@@ -54,7 +54,10 @@ func TestWhatAnUnsafeReturnRestsOnMovesItsVerdictOnAWarmRun(test *testing.T) {
 			[]string{unsafe}, []string{voids}, "",
 		},
 		{"the place wants nothing", "void", "", `"error"`, `"off"`, []string{voids}, []string{voids}, ""},
-		{"strict-void-return warns", "void", "", `"warn"`, `"off"`, []string{unsafe, voids}, []string{unsafe, voids}, ""},
+		{
+			"strict-void-return warns", "void", "", `"warn"`, `"off"`,
+			[]string{unsafe, voids}, []string{unsafe, voids}, "",
+		},
 		{"strict-void-return is off", "void", "", `"off"`, `"off"`, []string{unsafe}, []string{unsafe}, ""},
 		{
 			"strict-void-return lets any pass", "void", "", `["error", {"allowReturnAny": true}]`, `"off"`,
