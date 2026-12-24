@@ -26,7 +26,7 @@ import (
 const stdinFilesDefaultJobs = 4
 
 // defineStdinFilesFlags defines `--stdin-files` and `--jobs` on a run's flags, beside the other flags a run defines
-// before its own (newRunFlags), since run.go is at the file length limit; runStdinFiles reads them.
+// before its own (newRunFlags); runStdinFiles reads them.
 func defineStdinFilesFlags(commandLine *flag.FlagSet) {
 	commandLine.Bool("stdin-files", false,
 		"with --fix, read framed records of working directory, path and text from stdin and answer each, in order, "+

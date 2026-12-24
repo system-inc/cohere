@@ -129,9 +129,10 @@ var (
  *
  * The answer is read from the settings, never from the files a run walks. The findings cache's key holds the rules
  * some linted file has off, in every repository of the program, each with the first file it is off for and the
- * override or nested settings file that turns it off there (findingsCacheKey in internal/driver/run_cache.go,
- * #r1wsj43). So turning any guard off anywhere, moving where it is off, or adding a file where one is off runs this
- * rule again on every file, and the file and override a finding names are current.
+ * override or nested settings file that turns it off there (findingsCacheKey in
+ * internal/driver/program_cache_keys.go, #r1wsj43). So turning any guard off anywhere, moving where it is off, or
+ * adding a file where one is off runs this rule again on every file, and the file and override a finding names are
+ * current.
  *
  * exactConst reads an imported const's initializer in the file that declares it, which that file's shape holds.
  *
