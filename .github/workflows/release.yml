@@ -1411,11 +1411,11 @@ jobs:
               # the publish job. The script stamps the version and checks the .vsix it made.
               run: bash .github/scripts/package-vscode-extension.sh "${{ needs.plan.outputs.version }}" dist
 
-            - name: Write the release's notes, what its rule sets changed since the release before
-              # A release has no CHANGELOG.md section of its own: its series' section says what changed outside
-              # the sets, and these notes, the GitHub release's, say what each set changed since the newest release
-              # below this one, generated from the sets by the changelog tool (#xf57an5). They ride the tar to the
-              # publish job. A prerelease is diffed as the release it leads to.
+            - name: Write the release's notes, what changed since the release before
+              # A release has no CHANGELOG.md section of its own. These notes, the GitHub release's, say what changed
+              # since the newest release below this one: the entries of documentation/changelog it doesn't hold, and what
+              # each rule set changed, both by the changelog tool (#xf57an5, #9en2kz6). They ride the tar to the publish
+              # job. A prerelease is diffed as the release it leads to.
               env:
                   VERSION: ${{ needs.plan.outputs.version }}
               run: |
@@ -1429,7 +1429,7 @@ jobs:
                   fi
                   {
                       echo
-                      echo "Install with \`npm install --save-dev @system-inc/cohere@$VERSION\`. What changed outside the rule sets is in CHANGELOG.md, and how to verify what you installed is under \"Verifying a release\" in README.md."
+                      echo "Install with \`npm install --save-dev @system-inc/cohere@$VERSION\`. Every earlier change is in documentation/changelog, and how to verify what you installed is under \"Verifying a release\" in README.md."
                   } >> dist/release-notes.md
                   cat dist/release-notes.md
 

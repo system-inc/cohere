@@ -7,6 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/bench_results"
 	"github.com/system-inc/cohere/internal/go_language"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/release/changelog"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
@@ -57,6 +58,9 @@ func SourceInputs(root string) (Inputs, error) {
 	}
 	if inputs.Changelog, readError = os.ReadFile(filepath.Join(root, "CHANGELOG.md")); readError != nil {
 		return inputs, readError
+	}
+	if entriesError := changelog.RequireEntries(root); entriesError != nil {
+		return inputs, entriesError
 	}
 	if inputs.Benchmarks, readError = bench_results.Read(
 		filepath.Join(root, bench_results.Directory),

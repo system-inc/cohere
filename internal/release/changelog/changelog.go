@@ -1,13 +1,12 @@
-// Package changelog writes a release's section of CHANGELOG.md from what changed in the rule sets cohere
-// carries, and says the smallest version that change allows.
+// Package changelog writes a release's notes from what changed in cohere, each change written down in a file of its own
+// (EntryDirectory), and in the rule sets it carries, and says the smallest version that change of the sets allows.
 //
-// The versioning policy Kirk approved (#ed2dp27), from 0.1.0 by his ruling of 2026-11-03: cohere is
-// semver. From 1.0.0, turning a rule on in a set is a minor version, because a project that passed before
-// can fail after it, which is a change a person opts into by taking a minor, and a major version is for
-// breaking the configuration format or the command line. Below 1.0.0, semver moves both of those into the
-// minor, so a patch only relaxes or fixes and anything that can fail a project or break a configuration
-// takes the next minor. The sets are the part of a release a diff can read exactly, so their entries are generated;
-// what changed in cohere itself is written by a person under the same heading.
+// The versioning policy Kirk approved (#ed2dp27), from 0.1.0 by his ruling of 2026-11-03: cohere is semver. From 1.0.0,
+// turning a rule on in a set is a minor version, because a project that passed before can fail after it, which is a
+// change a person opts into by taking a minor, and a major version is for breaking the configuration format or the
+// command line. Below 1.0.0, semver moves both of those into the minor, so a patch only relaxes or fixes and anything
+// that can fail a project or break a configuration takes the next minor. The sets are the part of a release a diff can
+// read exactly, so what changed in them is generated.
 package changelog
 
 import (
@@ -407,13 +406,22 @@ func git(directory string, arguments ...string) ([]byte, error) {
 	return output, nil
 }
 
-// Render writes a release's section: its heading, then one subsection per set that changed, in name
-// order, with every change named. The section for the first release, which has nothing to compare
-// with, lists each set and how many rules it turns on, and refuses a set it cannot read, since nothing
-// read those sets before.
-func Render(version string, date string, changed map[string]SetChanges, first map[string][]byte) (string, error) {
+// Render writes a release's section: its heading, then what changed in cohere, as entries hold it, then one subsection
+// per set that changed, in name order, with every change named. The section for the first release, which has nothing to
+// compare with, lists each set and how many rules it turns on, and refuses a set it cannot read, since nothing read
+// those sets before.
+func Render(
+	version string,
+	date string,
+	entries []string,
+	changed map[string]SetChanges,
+	first map[string][]byte,
+) (string, error) {
 	var section strings.Builder
 	fmt.Fprintf(&section, "## %s (%s)\n\n", version, date)
+	for _, entry := range entries {
+		section.WriteString(entry + "\n\n")
+	}
 	if first != nil {
 		section.WriteString("The first release. It carries these rule sets:\n\n")
 		for _, name := range slices.Sorted(maps.Keys(first)) {

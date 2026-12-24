@@ -437,13 +437,7 @@ var productDataFiles = []productDataFile{
 			"repository, read by the collapse rules, generated against the framework's design systems, which a Go " +
 			"build does not have.",
 	},
-	{
-		path:             "documentation/generated/changelog.json",
-		ceilingKilobytes: 120,
-		reason: "CHANGELOG.md rendered for the documentation site, regenerated from it by documentation_data's " +
-			"generator and held current by TestTheRenderedFilesAreCurrent. It holds every line of every entry since " +
-			"the changelog was last cut, so it grows with each change's.",
-	},
+
 	{
 		path:             "schema/CohereOutput.schema.json",
 		ceilingKilobytes: 128,

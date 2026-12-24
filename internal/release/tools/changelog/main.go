@@ -1,13 +1,12 @@
-// Command changelog prints a release's section of CHANGELOG.md from what changed in the rule sets, and
-// refuses a version smaller than that change allows.
+// Command changelog prints a release's notes, what changed in cohere and in its rule sets since the release before, and
+// refuses a version smaller than the sets' change allows.
 //
 //	go run ./internal/release/tools/changelog --version 0.2.0 --previous 0.1.0
 //	go run ./internal/release/tools/changelog --version 0.1.0
 //
-// The sets are compared between the previous release's tag, v<previous>, or the commit --from names, and
-// `HEAD`. With no previous version it writes the first release's section, which lists the sets. The section
-// goes to stdout for a person to paste above the last one and to add, under the same heading, what
-// changed in cohere itself, which no diff of the sets can say. The policy is the changelog package's.
+// Both are compared between the previous release's tag, v<previous>, or the commit --from names, and `HEAD`: an entry
+// of documentation/changelog is this release's when the one before has no such file. With no previous version it writes
+// the first release's section, which lists the sets. The notes go to stdout. The policy is the changelog package's.
 package main
 
 import (
@@ -44,7 +43,7 @@ func run() error {
 		return setsAtError
 	}
 	if *previous == "" {
-		section, renderError := changelog.Render(*version, *date, nil, after)
+		section, renderError := changelog.Render(*version, *date, nil, nil, after)
 		if renderError != nil {
 			return renderError
 		}
@@ -66,7 +65,11 @@ func run() error {
 	if requireBumpError := changelog.RequireBump(*previous, *version, bump); requireBumpError != nil {
 		return requireBumpError
 	}
-	section, renderError := changelog.Render(*version, *date, changed, nil)
+	entries, entriesError := changelog.EntriesBetween(*module, *from, *to)
+	if entriesError != nil {
+		return fmt.Errorf("reading what changed in cohere: %w", entriesError)
+	}
+	section, renderError := changelog.Render(*version, *date, entries, changed, nil)
 	if renderError != nil {
 		return renderError
 	}

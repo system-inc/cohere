@@ -502,6 +502,11 @@ func TestTheChangelogParsesEveryRelease(test *testing.T) {
 	if _, parseChangelogError := parseChangelog([]byte("# Changelog\n\n## Notes\n")); parseChangelogError == nil {
 		test.Error("a second-level heading that is not a release parsed")
 	}
+	_, crowdedError := parseChangelog([]byte("# Changelog\n\n## 0.2\n\nBuilt with go1.27.4.\n\n" +
+		"A change (#aaaaaaa).\n\n## 0.1.1 (2026-11-03)\n\nNo rule set changed.\n"))
+	if crowdedError == nil || !strings.Contains(crowdedError.Error(), "-aaaaaaa.md:\n\nA change (#aaaaaaa).") {
+		test.Errorf("an entry in a series' section gave %v, want a refusal with its file and its words", crowdedError)
+	}
 	series, parseSeriesError := parseChangelog([]byte("# Changelog\n\n## 0.2\n\nBuilt with go1.27.4.\n\n" +
 		"## 0.1.1 (2026-11-03)\n\nNo rule set changed.\n"))
 	if parseSeriesError != nil {

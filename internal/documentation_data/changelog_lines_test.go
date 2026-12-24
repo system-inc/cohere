@@ -8,10 +8,8 @@ import (
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
 )
 
-// seriesSection is a series' Markdown, with entries in two parts and one that runs onto a second line.
-const seriesSection = `Built with go1.27.5.
-
-### Added
+// releaseSection is a release's Markdown, in two parts, with a line that runs onto a second.
+const releaseSection = `### Added
 
 - The first entry added, which runs past one line of the file and so onto a
   second, "quoted" (#aaaaaaa).
@@ -23,11 +21,10 @@ const seriesSection = `Built with go1.27.5.
 - The second entry fixed (#ddddddd).`
 
 // Every line of a section in CHANGELOG.md is a line of its own in the generated data, in the same order and each
-// ending in a comma, the section's last line among them. So an entry added anywhere adds lines to the data and changes
-// none, and git merges two changes to the data wherever it merges them in CHANGELOG.md (#46578e4).
+// ending in a comma, the section's last line among them, so a diff of the data reads as the file's own does (#46578e4).
 func TestEachLineOfAChangelogSectionIsALineOfTheGeneratedData(test *testing.T) {
 	test.Parallel()
-	entries, parseError := parseChangelog([]byte("# Changelog\n\n## 0.2\n\n" + seriesSection +
+	entries, parseError := parseChangelog([]byte("# Changelog\n\n## 0.1.2 (2026-11-05)\n\n" + releaseSection +
 		"\n\n## 0.1.1 (2026-11-03)\n\nNo rule set changed.\n"))
 	if parseError != nil {
 		test.Fatal(parseError)
@@ -37,7 +34,7 @@ func TestEachLineOfAChangelogSectionIsALineOfTheGeneratedData(test *testing.T) {
 		test.Fatal(encodeError)
 	}
 	want := "        \"lines\": [\n"
-	for _, line := range strings.Split(seriesSection, "\n") {
+	for _, line := range strings.Split(releaseSection, "\n") {
 		quoted, quoteError := json.Marshal(line)
 		if quoteError != nil {
 			test.Fatal(quoteError)
