@@ -91,7 +91,8 @@ const noUnsafeReturnName = "@typescript-eslint/no-unsafe-return"
 //
 // Two anchors. A return statement with no argument returns immediately, and a concise arrow body is
 // a single kind test on the parent, so the checker is asked only where there is a value to judge. What
-// is promised is asked only of a `Promise<any>`, and the callbacks only where a type is.
+// is promised is asked only of a `Promise<any>`, and the callbacks only where a type is. strict-void-return is asked
+// only of a return this rule would report, and of the place around it once, however many returns it holds.
 var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unsafe-return",
 
@@ -106,6 +107,7 @@ var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 	Guards: []string{strictVoidReturnName, strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard},
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		unwanted := newUnwantedReturns(ruleContext)
 		return rule.Listeners{
 			ast.KindReturnStatement: func(node *ast.Node) {
 				argument := node.AsReturnStatement().Expression
@@ -115,7 +117,7 @@ var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 				// The finding points at the whole return statement while the type comes from its
 				// argument. Upstream passes both, and collapsing them would underline `1 as any`
 				// where upstream underlines `return 1 as any;`.
-				checkUnsafeReturn(ruleContext, argument, node)
+				checkUnsafeReturn(ruleContext, unwanted, argument, node)
 			},
 			ast.KindArrowFunction: func(node *ast.Node) {
 				body := node.AsArrowFunction().Body
@@ -124,7 +126,7 @@ var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 					// selector says the same thing with `:not(BlockStatement).body`.
 					return
 				}
-				checkUnsafeReturn(ruleContext, body, body)
+				checkUnsafeReturn(ruleContext, unwanted, body, body)
 			},
 		}
 	},
@@ -134,13 +136,20 @@ var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 //
 // `returnNode` is the value being returned and `reportingNode` is where the finding points. They
 // are the same node for a concise arrow body and they differ for a return statement.
-func checkUnsafeReturn(ruleContext rule.Context, returnNode *ast.Node, reportingNode *ast.Node) {
+//
+// Mutates: unwanted hears the places around the function an `any` is given back from
+func checkUnsafeReturn(
+	ruleContext rule.Context,
+	unwanted *unwantedReturns,
+	returnNode *ast.Node,
+	reportingNode *ast.Node,
+) {
 	if ruleContext.TypeChecker == nil {
 		return
 	}
 	chain := &unsafeReturnChain{ruleContext: ruleContext, program: ruleContext.Program, readFor: returnNode}
 	message, isUnsafe := judgeUnsafeReturn(ruleContext, returnNode, chain)
-	if isUnsafe && !isUnsafeReturnUnread(ruleContext, returnNode, reportingNode) {
+	if isUnsafe && !isUnsafeReturnUnread(ruleContext, unwanted, returnNode, reportingNode) {
 		ruleContext.ReportNode(reportingNode, message)
 	}
 }
