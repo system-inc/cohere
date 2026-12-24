@@ -29,9 +29,9 @@ type shapesClaimRow struct {
 	option string
 	// worker is the file a Cloudflare worker of the project starts from, empty for a project with none.
 	worker string
-	// isBesideGuards is whether every rule this one asks about (rule.Traits.Guards) is on beside it at an error, with no
-	// options. A row without it runs the rule alone, where each of them reads as off, so what a rule does only while
-	// another is on is never reached there.
+	// isBesideGuards is whether every rule this one asks about (rule.Traits.Guards) is on beside it at an error, with
+	// no options. A row without it runs the rule alone, where each of them reads as off, so what a rule does only
+	// while another is on is never reached there.
 	isBesideGuards bool
 	// stylesheets are the files of the design system a Tailwind rule reads, by name, nil for a row whose finding needs
 	// none. Tailwind reads them off the disk, where no fixture is, so they are written to a folder of their own, which
