@@ -729,9 +729,11 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
 Only the newest main is released (#11a9qdr). The workflow is one concurrency group: while a release runs, the next push
 waits as the one pending run, and a newer push replaces it before it checks anything out, so merges B, C and D arriving
 during A's release build D alone. D carries B's and C's changes, since the gate compares with the last release tag. A
-run in progress is never cancelled. A download that hangs is cut at five minutes and tried once more, and a run that
-lost a machine, or never got one, is run again by `release-retry.yml` (#1pc6gwf). There is no button and no rehearsal
-(#cxm3z2q, Kirk's ruling): a change to `release.yml` is proven by the first release after it lands.
+run in progress is never cancelled for a newer one. A download that hangs is cut at five minutes and tried once more,
+and a run that lost a machine, or never got one, is run again by `release-retry.yml` (#1pc6gwf). A dead machine can't
+end its own job, so the `lost-machine` job watches from outside and ends the run once a download has stood open for
+eight minutes (#qzzyqpd). There is no button and no rehearsal (#cxm3z2q, Kirk's ruling): a change to `release.yml` is
+proven by the first release after it lands.
 
 When GitHub has no Apple silicon Mac to give, the arm64 package can be built, signed and notarized on an Intel one
 (#wb3mv9z): `gh variable set ARM64_ON_INTEL --body true -R system-inc/cohere`, and `--body false` to go back. An Intel
