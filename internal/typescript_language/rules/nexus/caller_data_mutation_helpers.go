@@ -414,7 +414,7 @@ func callerDataMutationTakenFrom(
 }
 
 // callerDataMutationElementsHandedTo is the collection whose elements a callback's parameter takes, nil for any other
-// parameter.
+// parameter. A `reduce` with nothing to start from starts from the first element, so there its running value is one too.
 func callerDataMutationElementsHandedTo(
 	program rule.Program,
 	typeChecker *checker.Checker,
@@ -431,10 +431,10 @@ func callerDataMutationElementsHandedTo(
 		return nil
 	}
 	access := callee.AsPropertyAccessExpression()
-	if !slices.Contains(
-		callerDataMutationElementCallbacks[access.Name().Text()],
-		slices.Index(function.Parameters(), parameter),
-	) || !rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(access.Name())) {
+	method, place := access.Name().Text(), slices.Index(function.Parameters(), parameter)
+	isStart := (method == "reduce" || method == "reduceRight") && place == 0 && len(call.Arguments()) == 1
+	if !isStart && !slices.Contains(callerDataMutationElementCallbacks[method], place) ||
+		!rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(access.Name())) {
 		return nil
 	}
 	return access.Expression
@@ -475,7 +475,8 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 	return handed
 }
 
-// callerDataMutationGivesNothingBack says whether a function gives back nothing, or a promise of nothing.
+// callerDataMutationGivesNothingBack says whether a function gives back nothing, or a promise of nothing. One that
+// asserts, `asserts value is ParcelType` or `asserts value`, returns nothing and still gives its caller an answer.
 func callerDataMutationGivesNothingBack(
 	program rule.Program,
 	typeChecker *checker.Checker,
@@ -483,7 +484,8 @@ func callerDataMutationGivesNothingBack(
 ) bool {
 	signature := typeChecker.GetSignatureFromDeclaration(function)
 	return signature != nil &&
-		callerDataMutationIsNothing(program, typeChecker, typeChecker.GetReturnTypeOfSignature(signature))
+		callerDataMutationIsNothing(program, typeChecker, typeChecker.GetReturnTypeOfSignature(signature)) &&
+		typeChecker.GetTypePredicateOfSignature(signature) == nil
 }
 
 // callerDataMutationIsNothing says whether a type is `void`, `undefined`, a promise of either, or a union of only
