@@ -311,14 +311,14 @@
         "structure/tailwind-no-physical-direction": "off"
     },
     "reasons": {
-        "better-tailwindcss/enforce-canonical-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
-        "better-tailwindcss/enforce-consistent-class-order": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
-        "better-tailwindcss/enforce-consistent-variant-order": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
-        "better-tailwindcss/no-conflicting-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
-        "better-tailwindcss/no-unknown-classes": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-canonical-classes": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-consistent-class-order": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/enforce-consistent-variant-order": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/no-conflicting-classes": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
+        "better-tailwindcss/no-unknown-classes": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh).",
         "nexus/consistency-require-time-unit": "Off in the library sets until the time-unit wave (#ne3h3z8) takes each library's numbers named as a time to Durations and Instants, or to names that say their unit, and its positions named At to index or position. #ne3h3z8 turns it on here once the library reads 0. The library keeps no settings file, so the debt is said here; consumers have it on and say their own debt in their Cohere.ts.",
-        "structure/boundary-no-project-theme-value": "The rule judges only files inside Structure, so in Nexus, and in Phi's nexus-project, it has nothing to judge (#jtg95bh).",
-        "structure/tailwind-no-physical-direction": "Nexus draws nothing, and neither does Phi's nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
+        "structure/boundary-no-project-theme-value": "The rule judges only files inside Structure, so in Nexus and in nexus-project it has nothing to judge (#jtg95bh).",
+        "structure/tailwind-no-physical-direction": "Nexus draws nothing, and neither does nexus-project, so this rule has no stylesheet to read there and would skip every file. Turn these on with the library's first stylesheet (#jtg95bh)."
     },
     "overrides": [
         {

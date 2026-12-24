@@ -290,7 +290,10 @@ cohere implements 556 rules. `cohere --rules` lists them for your project's lang
 `cohere --rules-enabled` lists the ones your settings turn on.
 
 A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off
-and whichever linter it comes from, and nothing is checked until you correct it or take it out.
+and whichever linter it comes from, and nothing is checked until you correct it or take it out. A rule
+cohere has retired since 0.2.1000 is the exception: your settings load without it, and each line that
+names it is an error, which `cohere --fix` takes out of a `Cohere.ts` unless the rule has another
+name now.
 
 A disable comment may name another linter's rule, one of ESLint's own or a plugin's: that name silences
 nothing here, and `--verbose` counts it. Any other name cohere doesn't have is reported on the comment.
