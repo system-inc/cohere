@@ -103,7 +103,9 @@ func TestEveryNameTheLanguageDeclaresIsSorted(test *testing.T) {
 			FileName: fileName,
 			PathKey:  tspath.PathKey(fileName.AsString()),
 		}, text, core.ScriptKindTS)
-		collectLibraryNames(test, libraryName, file.Statements.Nodes, "", declared)
+		for _, name := range libraryNamesDeclaredBy(test, libraryName, file.Statements.Nodes, "") {
+			declared[name] = true
+		}
 	}
 	if languageFiles < 90 || len(declared) < 200 {
 		test.Fatalf("only %d files and %d names were read, so this proves nothing", languageFiles, len(declared))
@@ -132,39 +134,36 @@ func TestEveryNameTheLanguageDeclaresIsSorted(test *testing.T) {
 	}
 }
 
-// collectLibraryNames adds the name of everything statements declare that isn't only a type alias, and of what the
-// namespaces among them hold.
-func collectLibraryNames(
-	test *testing.T,
-	libraryName string,
-	statements []*ast.Node,
-	path string,
-	declared map[string]bool,
-) {
+// libraryNamesDeclaredBy is the name, by its path, of everything statements declare that isn't only a type alias, and
+// of what the namespaces among them hold.
+func libraryNamesDeclaredBy(test *testing.T, libraryName string, statements []*ast.Node, path string) []string {
 	test.Helper()
+	var names []string
 	for _, statement := range statements {
 		switch statement.Kind {
 		case ast.KindInterfaceDeclaration, ast.KindClassDeclaration, ast.KindFunctionDeclaration:
-			declared[path+statement.Name().Text()] = true
+			names = append(names, path+statement.Name().Text())
 		case ast.KindVariableStatement:
 			list := statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList()
 			for _, variable := range list.Declarations.Nodes {
-				declared[path+variable.Name().Text()] = true
+				names = append(names, path+variable.Name().Text())
 			}
 		case ast.KindModuleDeclaration:
 			inside := path
 			if !ast.IsGlobalScopeAugmentation(statement) {
-				declared[path+statement.Name().Text()] = true
+				names = append(names, path+statement.Name().Text())
 				inside = path + statement.Name().Text() + "."
 			}
 			body := statement.Body()
 			if body == nil || body.Kind != ast.KindModuleBlock {
 				test.Fatalf("%s: a namespace this test doesn't read", libraryName)
 			}
-			collectLibraryNames(test, libraryName, body.AsModuleBlock().Statements.Nodes, inside, declared)
+			names = append(names,
+				libraryNamesDeclaredBy(test, libraryName, body.AsModuleBlock().Statements.Nodes, inside)...)
 		case ast.KindTypeAliasDeclaration, ast.KindExportDeclaration:
 		default:
 			test.Fatalf("%s: a %s, which this test doesn't read", libraryName, statement.Kind)
 		}
 	}
+	return names
 }
