@@ -213,7 +213,7 @@ func TestATypeWithGenericMethodsIsReadOnce(test *testing.T) {
 		"func (Option[Value]) Map[Changed any](func(Value) Changed) (option Option[Changed]) { return }\n\n" +
 		"func (Option[Value]) Group[Changed any](func(Value) Changed) (option Option[[]Changed]) { return }\n\n" +
 		"type Holder struct{ Option[int] }\n"
-	stopped := time.AfterFunc(10*time.Second, func() { panic("reading a type with generic methods doesn't end") })
+	stopped := time.AfterFunc(30*time.Second, func() { panic("reading a type with generic methods doesn't end") })
 	defer stopped.Stop()
 	for _, name := range []string{"Option", "Holder"} {
 		for _, kind := range []build_reads.UseKind{build_reads.UseName, build_reads.UseDeclared, build_reads.UseWhole} {

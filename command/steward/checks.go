@@ -128,9 +128,10 @@ type checkSaying struct {
 	errors      io.Writer
 }
 
-// documentationBound is how long the documentation check may run before its go is killed and it is refused: about
-// 110 s on Shackler with its key missed, so the bound is there only for a run that hangs.
-const documentationBound = 15 * time.Minute
+// documentationBound is how long the documentation check may run before its go is killed and it is refused. With its
+// key missed on Shackler it takes about 110 s, and 337 s beside the tests (J-wn8qr88), longer again the more of them
+// run at once, so the bound is many times that and there only for a run that hangs.
+const documentationBound = 45 * time.Minute
 
 // checkDocumentationSaying is checkDocumentation saying through saying. It is never interrupted, beside the steps
 // either: go run ignores an interrupt once its program runs (cmd/go's RunStdin), so stopping it would kill the go

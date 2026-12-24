@@ -185,6 +185,7 @@ else
     shardThreads=$((boxCores / shardCount))
     [ "$shardThreads" -ge 2 ] || shardThreads=2
     shardThreadsWhy="the box's $boxCores cores shared while the parts run in series"
+    [ -z "${inTurns:-}" ] || shardThreadsWhy="the box's $boxCores cores shared as though they had it alone"
   fi
   echo "` + boxShardThreadsMarker + `$sharded's $shardCount${raceFlag:+ $raceFlag} shards run on" \
     "$shardThreads threads each, $shardThreadsWhy"

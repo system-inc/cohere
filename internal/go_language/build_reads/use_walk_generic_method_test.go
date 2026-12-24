@@ -45,7 +45,7 @@ func TestTheRecordersWalksEndOnAMethodWithTypeParametersOfItsOwn(test *testing.T
 		test.Run(walk, func(test *testing.T) {
 			test.Parallel()
 
-			stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of " + walk + " doesn't end") })
+			stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of " + walk + " doesn't end") })
 			defer stopped.Stop()
 			var got []string
 			for use := range readsOver(test, optionDependency, "package user\n\nimport \""+unplacedDependency+"\"\n\n"+

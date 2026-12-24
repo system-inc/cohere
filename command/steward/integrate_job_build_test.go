@@ -26,8 +26,8 @@ const integrateJobFixtureBuilt = "2 compiled, 0 up to date, 1 test mains; -race 
 
 // The build is the tests' own script, handed the tests' own arguments, but for its build mode, so it runs in their
 // environment and their compiles are its (#kyrtfvq), and the account says what it built. The tests' script alone says
-// the forecast's way for their parts (macBoxBesideLine), the box's cores (macBoxCoresLine) and the gates its Tests run
-// opens (macBoxTestsGatesLine), which the build ends before reading.
+// the forecast's way for their parts (macBoxBesideLine), how many run at a time (macBoxPartsLine), the box's cores
+// (macBoxCoresLine) and the gates its Tests run opens (macBoxTestsGatesLine), which the build ends before reading.
 func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -41,6 +41,11 @@ func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	for _, setting := range []testsForecast{{beside: true}, {beside: false}} {
 		script = strings.Replace(script, "\n"+setting.setting()+"\n", "\n"+macBoxBesideLine+"\n", 1)
 	}
+	// How many of the tests' parts run at a time (#nen0by5), and the build runs none.
+	if !strings.Contains(script, "\n"+macBoxPartsSetting()+"\n") {
+		test.Errorf("the tests' script isn't handed how many parts run at a time, %q", macBoxPartsSetting())
+	}
+	script = strings.Replace(script, "\n"+macBoxPartsSetting()+"\n", "\n"+macBoxPartsLine+"\n", 1)
 	// The tagged jobs' rows, which the tests read from the tree and the build never reads.
 	if start := strings.Index(script, "\ntaggedJobs='"); start >= 0 {
 		end := strings.Index(script[start+1:], "'\n") + start + 2

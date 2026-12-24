@@ -52,7 +52,7 @@ func TestATypeThatHoldsALargerInstanceOfItselfIsEnteredOnce(test *testing.T) {
 				source = "package user\n\nimport \"" + unplacedDependency + "\"\n\n" + user.source
 			}
 			checked, typeInformation, file := refusedPackage(test, unplacedUser, source, dependency)
-			stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of " + name + " doesn't end") })
+			stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of " + name + " doesn't end") })
 			defer stopped.Stop()
 			var got []string
 			for use := range collectTypeReads(checked, typeInformation, []*ast.File{file}, false).uses {

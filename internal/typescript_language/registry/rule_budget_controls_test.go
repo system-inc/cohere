@@ -111,7 +111,7 @@ func TestRuleBudgetBoundsANonReturningListener(test *testing.T) {
 		binary,
 		"-test.run=^TestRuleBudgetBoundsANonReturningListener$",
 		"-test.v",
-		"-test.timeout=5s",
+		"-test.timeout=60s",
 	)
 	command.Env = append(os.Environ(), helper+"=1")
 	output, outputError := command.CombinedOutput()

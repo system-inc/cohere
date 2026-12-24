@@ -19,7 +19,7 @@ const testChildVariable = "COHERE_DISPATCH_TEST_CHILD"
 
 // compilerLifetime bounds a stand-in compiler. It is the only cleanup a compiler that outlived its signal gets, since a
 // test signals no process it did not start itself, and it is far longer than a test waits for one to end.
-const compilerLifetime = 45 * time.Second
+const compilerLifetime = 5 * time.Minute
 
 // TestMain runs the tests, or, run by the name git, the replayed git (recorded_git_test.go), or, started with
 // testChildVariable set, the child that role names. The tests run with none of the machine's Go configuration, which

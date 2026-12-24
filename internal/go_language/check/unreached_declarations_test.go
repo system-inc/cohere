@@ -47,9 +47,9 @@ func unreachedFiles(importsCgo bool) map[string]string {
 
 // handedOn runs rules over analyzed under Declarations, with reads, the load's, and returns the ID of every package
 // declarations was handed, in the order handed, once the type-read walks have ended. Each hand-on of a package whose
-// reads are marked never waits, ten seconds at most, until a second such hand-on has started, so the walks no action
+// reads are marked never waits, a minute at most, until a second such hand-on has started, so the walks no action
 // reached run two at once wherever the run's walks have two slots free, rather than one after another as their little
-// work would end them, and the test fails when one waited out its ten seconds.
+// work would end them, and the test fails when one waited out its minute.
 func handedOn(
 	test *testing.T,
 	analyzed []*packages.Package,
@@ -58,7 +58,7 @@ func handedOn(
 ) []string {
 	test.Helper()
 	// The walks run as many at once as there are processors (check.Run's NewWalks), so on one they can never run two
-	// at once, and the test says so at once rather than after a hand-on's ten seconds: only a real loss of
+	// at once, and the test says so at once rather than after a hand-on's minute: only a real loss of
 	// concurrency then reaches the wait's end.
 	if processors := runtime.GOMAXPROCS(0); processors < 2 {
 		test.Fatalf("the walks of the packages no action reached run one at a time on %d processor, so this run "+
@@ -87,7 +87,7 @@ func handedOn(
 		// Bounded, so a run whose walks have one slot hands on one after another, as it would, and still ends.
 		select {
 		case <-secondNever:
-		case <-time.After(10 * time.Second):
+		case <-time.After(time.Minute):
 			lock.Lock()
 			waitedOut = true
 			lock.Unlock()
@@ -101,11 +101,11 @@ func handedOn(
 	result.ReadWalks.Wait()
 	lock.Lock()
 	// A run where a hand-on gave up waiting for a second ran the walks one after another, the next only once the
-	// first's ten seconds were out, so it passed without the walks no action reached ever running at once, which is
+	// first's minute was out, so it passed without the walks no action reached ever running at once, which is
 	// what its claims say it drives (#tncmrsh). It fails rather than skips: a test that may skip never counts toward a
 	// site's claims.
 	if waitedOut {
-		test.Errorf("a walk of a package no action reached waited out its ten seconds for a second (GOMAXPROCS %d), "+
+		test.Errorf("a walk of a package no action reached waited out its minute for a second (GOMAXPROCS %d), "+
 			"so this run never had two at once", runtime.GOMAXPROCS(0))
 	}
 	defer lock.Unlock()

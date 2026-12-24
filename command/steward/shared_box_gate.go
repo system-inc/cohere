@@ -145,7 +145,7 @@ const boxWorkUnmovedMarker = "steward-gate: work unmoved "
 // sharedBoxTestTimeout is how long one package's tests may run on a shared box, past go test's default of 10 minutes:
 // there every package builds and runs on an empty cache beside every other, and internal/go_language alone took 484s on
 // an idle Sun2, so in the whole run it crossed 600s and failed a landing that changed none of it (#er5mbvc, Nov 16).
-// The gap's own bound, gateGapBound, still ends a run that hangs.
+// It also ends a test binary that hangs. It bounds each package's binary alone, never the whole stage.
 const sharedBoxTestTimeout = "30m"
 
 // sharedBoxSystemPath is the system's own directories on the tests' path, after the pinned toolchain and node: the
@@ -673,6 +673,7 @@ done
 step before-parts
 beside=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-beside.XXXXXX")
 besideStarted=$(date +%s)
+inTurns=""
 besideAtOnce=""
 if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
   echo "` + boxSeriesMarker + `a core budget of ${` + boxCoreBudgetVariable + `} cores runs the test jobs" \
@@ -680,18 +681,22 @@ if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
 elif [ "${besideAsked:-}" = on ]; then
   besideAtOnce=1
 elif [ "${besideAsked:-}" = off ]; then
-  echo "` + boxSeriesMarker + `the test jobs run one after another, as the integrate job's forecast asks"
+` + boxPartsTurnsChosen + `
 elif [ "${` + boxBesideVariable + `:-}" = on ]; then
   besideAtOnce=1
 else
   echo "` + boxSeriesMarker + `the test jobs run one after another, since ` + boxBesideVariable + ` is not on"
 fi
-besideJobs=""
-# besideJob keeps a job's pid and its name, and run one after another waits for it before the next starts, a red
-# stopping every job after it (stoppedBefore).
+# Set when parts run beside others at all, every one at once or a few in turn, so each step is marked and the stage's
+# wall is said once.
+partsBeside="$besideAtOnce$inTurns"
+besideJobs=""; partNames=""
+# besideJob keeps a job's pid, its name and the name its step is said by, and run one after another waits for it before
+# the next starts, a red stopping every job after it (stoppedBefore). In turns it waits for nothing: each job waits for
+# its own turn (stoppedBefore, boxPartsTurns).
 besideJob() {
-  besideJobs="$besideJobs $1:$2"
-  if [ -z "$besideAtOnce" ]; then
+  besideJobs="$besideJobs $1:$2"; partNames="$partNames $2=${3:-$2}"
+  if [ -z "$besideAtOnce$inTurns" ]; then
     wait "$1" || true
     [ -z "${integrateJob:-}" ] || ! redSeen || touch "$beside/stop"
   fi
@@ -702,14 +707,19 @@ besideJob() {
 # go tests, their test binaries and their filters alone. times writes to a file and is read back by redirection, never
 # through a command substitution, whose own subshell would count none of the job's children. An end whose CPU didn't
 # read says none, and the job is printed as before.
-` + boxCpuSeconds + `ended() {
+` + boxCpuSeconds + `# endSaid writes $2, the end of the job $1, beside its name and
+# moves it there whole: the shell empties a file before it writes it, so an end written in its place could be read empty
+# by a stage looking for it, and a job that passed taken for one that failed. Its name is no other writer's, so what
+# stops this one never stops another job's fallback from writing its end.
+endSaid() { echo "$2" > "$beside/$1.said" && mv "$beside/$1.said" "$beside/$1.end"; }
+ended() {
   local said cpuShell cpuUser cpuSystem
   said="$1 $(($(date +%s) - $2))"
   if times > "$beside/$3.times" && { read -r cpuShell && read -r cpuUser cpuSystem; } < "$beside/$3.times" &&
     cpuUser=$(cpuSeconds "$cpuUser") && cpuSystem=$(cpuSeconds "$cpuSystem"); then
     said="$said $cpuUser $cpuSystem"
   fi
-  echo "$said" > "$beside/$3.end"
+  endSaid "$3" "$said"
 }
 # An integrate job's stage stops at the first red package (#1j7qd09, lever 3). besideFiltered passes a job's go test
 # -json on, its start, run, pause and cont events left out, and writes the first package-level fail it passes, a fail
@@ -722,9 +732,15 @@ besideFiltered() {
     !seen && /"Action":"fail"/ && !/"Test":/ { print > red; close(red); seen = 1 }'
 }
 redSeen() { for red in "$beside"/red-*; do [ ! -s "$red" ] || return 0; done; return 1; }
-# stoppedBefore is each job's first line: run one after another, a job that would start after a red writes its end as
-# stopped and starts nothing.
-stoppedBefore() { [ -e "$beside/stop" ] || return 1; echo "stopped 0" > "$beside/$1.end"; }
+# stoppedBefore is each job's first line: in turns it waits there for its turn, before its clock starts, and ends if the
+# stage's folder goes. One after another or in turns, a job that would start after a red writes its end as stopped and
+# starts nothing.
+stoppedBefore() {
+  if [ -n "$inTurns" ]; then
+    while [ ! -e "$beside/turn-$1" ]; do [ -d "$beside" ] || exit 0; sleep 0.5; done
+  fi
+  [ -e "$beside/stop" ] || return 1; endSaid "$1" "stopped 0"
+}
 ` + taggedMarkerFunction + `
 # In the whole tree readers' run alone (macBoxWholeTreeOnlyLine) the module's run never starts, and is never printed.
 if [ -z "${wholeTreeOnly:-}" ]; then
@@ -796,7 +812,7 @@ while read -r sharded shardsAsked shardPins; do
     trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
 ` + sharedBoxShards + `    ended "$testsFailed" "$started" "sharded-$shardJob"
   ) < /dev/null > "$beside/sharded-$shardJob" 2>&1 &
-  besideJob "$!" "sharded-$shardJob"
+  besideJob "$!" "sharded-$shardJob" "sharded:$sharded"
   shardJobs="$shardJobs $shardJob:$sharded"
 done < <(printf '%s\n' "$shardTable")
 # Each tagged package's tests run in a go test of their own with the tag (taggedTests): its tagged binary, whose -run
@@ -822,7 +838,7 @@ while read -r taggedDirectory taggedTag taggedRun taggedRaceRun; do
       "$taggedPackage" | besideFiltered "tagged-$taggedJob" || failed=1
     ended "$failed" "$started" "tagged-$taggedJob"
   ) < /dev/null > "$beside/tagged-$taggedJob" 2>&1 &
-  besideJob "$!" "tagged-$taggedJob"
+  besideJob "$!" "tagged-$taggedJob" "tagged:$taggedDirectory:$taggedTag"
   taggedJobList="$taggedJobList $taggedJob:$taggedDirectory:$taggedTag"
 done < <(printf '%s\n' "${taggedJobs:-}")
 # In the whole tree readers' run alone no race token runs: its -race runs are the due readers' own, after the marker.
@@ -856,7 +872,7 @@ if [ -n "$races" ]; then
       trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
 ` + sharedBoxShards + `      ended "$testsFailed" "$started" "race-sharded-$raceShardJob"
     ) < /dev/null > "$beside/race-sharded-$raceShardJob" 2>&1 &
-    besideJob "$!" "race-sharded-$raceShardJob"
+    besideJob "$!" "race-sharded-$raceShardJob" "race-sharded:${raceRow%% *}"
     raceShardJobs="$raceShardJobs $raceShardJob:${raceRow%% *}"
   done
   (
@@ -903,7 +919,7 @@ if [ -n "$races" ]; then
         "$taggedPackage" | besideFiltered "race-tagged-$raceTaggedJob" || failed=1
       ended "$failed" "$started" "race-tagged-$raceTaggedJob"
     ) < /dev/null > "$beside/race-tagged-$raceTaggedJob" 2>&1 &
-    besideJob "$!" "race-tagged-$raceTaggedJob"
+    besideJob "$!" "race-tagged-$raceTaggedJob" "race-tagged:$taggedDirectory:$taggedTag"
     raceTaggedJobList="$raceTaggedJobList $raceTaggedJob:$taggedDirectory:$taggedTag"
   done < <(printf '%s\n' "${taggedJobs:-}")
   # Printed as it is said, before any job's output, so it names no job's (testParts).
@@ -914,7 +930,7 @@ fi
 # and at the first stops waiting: the jobs still running are named stopped and never printed, and the integrate job,
 # which started this script in a process group of its own, stops what they left once it exits (stopLeftInGroup).
 stoppedJobs=" "; firstRed=""
-if [ -n "$besideAtOnce" ] && [ -n "${integrateJob:-}" ]; then
+` + boxPartsTurns + `if [ -n "$besideAtOnce" ] && [ -n "${integrateJob:-}" ]; then
   while :; do
     unended=""
     for besideJob in $besideJobs; do [ -e "$beside/${besideJob#*:}.end" ] || unended="$unended ${besideJob#*:}"; done
@@ -965,7 +981,7 @@ printJob() {
       # Named once already, after the wait, and printed never.
       jobFailed=0
     fi
-    echo "` + boxStepMarker + `${2:-$1} $jobSeconds${besideAtOnce:+ ` + boxStepBeside + `}"
+    echo "` + boxStepMarker + `${2:-$1} $jobSeconds${partsBeside:+ ` + boxStepBeside + `}"
     return ;;
   esac
   cat "$beside/$1"
@@ -989,7 +1005,7 @@ printJob() {
   *) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;;
   esac
   # Marked beside only when the jobs ran at once: run one after another, each job's seconds are the stage's, summed.
-  echo "` + boxStepMarker + `${2:-$1} $jobSeconds${besideAtOnce:+ ` + boxStepBeside + `}"
+  echo "` + boxStepMarker + `${2:-$1} $jobSeconds${partsBeside:+ ` + boxStepBeside + `}"
 }
 testsFailed=0
 # In the whole tree readers' run alone there is no module's run to print.
@@ -1007,7 +1023,7 @@ if [ -n "$wholeTreeJob" ]; then
   echo "` + boxApartMarker + `"; printJob whole-tree; [ "$jobFailed" = 0 ] || testsFailed=1
 fi
 # The stage's wall, counted once, is said only of jobs that ran beside each other: in series their own steps add to it.
-if [ -n "$besideAtOnce" ]; then stepStarted=$besideStarted; step beside; fi
+if [ -n "$partsBeside" ]; then stepStarted=$besideStarted; step beside; fi
 [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
 [ "$testsFailed" = 0 ] || exit 1
 if [ -n "$races" ] || [ -n "$wholeTreeRaceJob" ]; then

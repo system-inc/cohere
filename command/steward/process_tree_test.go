@@ -390,8 +390,9 @@ func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	// Timing: the blocked copy starts first and never ends while the hung process lives, so the bound only needs the
-	// sampler to have read it once, which a loaded box does in well under three seconds.
-	bounded, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// sampler to have read it once, which a loaded box does in well under three seconds. The run always lasts its whole
+	// bound, so ten seconds is room for a slower box and no more.
+	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	hung := exec.CommandContext(bounded, os.Args[0], "-test.run=^TestProcessTreeHelper$")
 	hung.Env = append(os.Environ(), processTreeHungVariable+"="+runner)
@@ -454,8 +455,8 @@ func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
 func TestARunPastItsBoundListsTheTestsItStartedAndNeverEnded(test *testing.T) {
 	test.Parallel()
 	// Timing: the stand-in prints its lines as it starts, which a box at a load of 100 does in a few seconds, well
-	// inside ten.
-	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// inside thirty. The run always lasts its whole bound.
+	bounded, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	swift := exec.CommandContext(bounded, os.Args[0], "-test.run=^TestProcessTreeHelper$")
 	swift.Env = append(os.Environ(), processTreeSwiftVariable+"=1")
@@ -489,9 +490,9 @@ func TestARunPastItsBoundListsTheTestsItStartedAndNeverEnded(test *testing.T) {
 	}
 	// Ignored: the pattern holds a number alone.
 	seconds, _ := strconv.ParseFloat(listed[0][1], 64)
-	if seconds <= 0 || seconds > 10 {
+	if seconds <= 0 || seconds > 30 {
 		test.Errorf("aHangingTest() is listed %ss from its start line to the bound, want more than 0 and no more "+
-			"than the bound's 10:\n%s", listed[0][1], written)
+			"than the bound's 30:\n%s", listed[0][1], written)
 	}
 }
 

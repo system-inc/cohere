@@ -56,7 +56,7 @@ func TestAWalkEndsHoweverAMethodWritesItsOwnTypeParameter(test *testing.T) {
 			if refused != 0 {
 				test.Fatalf("go/types finds %d errors in code it should take", refused)
 			}
-			stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of " + name + " doesn't end") })
+			stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of " + name + " doesn't end") })
 			defer stopped.Stop()
 			ExpandInstances(instances, false)
 			ExpandFrom(checked, map[types.Type]bool{}, StopNever)
@@ -77,7 +77,7 @@ func TestAWalkEndsOnAMethodWithTypeParametersOfItsOwn(test *testing.T) {
 			if refused != 0 {
 				test.Fatalf("go/types finds %d errors in code it should take", refused)
 			}
-			stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of " + name + " doesn't end") })
+			stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of " + name + " doesn't end") })
 			defer stopped.Stop()
 			ExpandInstances(instances, false)
 			ExpandFrom(checked, map[types.Type]bool{}, StopNever)
@@ -114,7 +114,7 @@ func TestExpandInstancesEndsOnATypeThatHoldsALargerInstanceOfItself(test *testin
 				test.Fatalf("want the source refused with its instances recorded, got %d errors and %d instances",
 					refused, len(instances))
 			}
-			stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of " + name + " doesn't end") })
+			stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of " + name + " doesn't end") })
 			defer stopped.Stop()
 			ExpandInstances(instances, true)
 		})
@@ -212,7 +212,7 @@ func TestAnotherPackagesGrowingGenericIsKnownByItsDeclaration(test *testing.T) {
 			if len(growing) != 1 {
 				test.Errorf("%d generics grow, want Ref alone", len(growing))
 			}
-			stopped := time.AfterFunc(10*time.Second, func() { panic("the walk of " + name + " doesn't end") })
+			stopped := time.AfterFunc(30*time.Second, func() { panic("the walk of " + name + " doesn't end") })
 			defer stopped.Stop()
 			ExpandInstances(instances, true)
 		})
