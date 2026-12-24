@@ -32,7 +32,18 @@ export const enum Level {
     }
 }
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./library"}]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "isolatedModules": true
+    },
+    "include": ["*.ts"],
+    "references": [{ "path": "./library" }]
+}
 -- removed/library/away.json --
 -- after/library/tsconfig.json --
 {

@@ -30,5 +30,16 @@ export const other = 1;
     "include": ["*.ts"]
 }
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler","isolatedModules":true},"include":["*.ts"],"references":[{"path":"./library"}]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "isolatedModules": true
+    },
+    "include": ["*.ts"],
+    "references": [{ "path": "./library" }]
+}
 -- removed/library/index.ts --

@@ -28,6 +28,15 @@ export declare class Shared {
 -- before/node_modules/two/package.json --
 {"name":"two","version":"1.0.0","types":"index.d.ts"}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts"]
+}
 -- after/node_modules/two/node_modules/shared/package.json --
 {"name":"shared","version":"2.0.0","types":"index.d.ts"}

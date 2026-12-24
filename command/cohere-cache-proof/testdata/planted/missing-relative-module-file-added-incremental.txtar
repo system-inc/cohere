@@ -11,6 +11,16 @@ export const used: unknown = late;
 -- before/package.json --
 {"type":"module"}
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16","incremental":true},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16",
+        "incremental": true
+    },
+    "include": ["*.ts"]
+}
 -- after/late.ts --
 export const late = 1;

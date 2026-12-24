@@ -20,7 +20,16 @@ export const mike = { alpha: 1 };
 -- before/Zulu.ts --
 export const zulu = { beta: 'one' };
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler"
+    },
+    "include": ["*.ts"]
+}
 -- after/Aardvark.ts --
 import { zulu } from './Zulu';
 

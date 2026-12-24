@@ -8,6 +8,15 @@ export const used = foo;
 -- before/source/foo.ts --
 export const foo = 1;
 -- before/tsconfig.json --
-{"compilerOptions":{"target":"ES2022","strict":true,"noEmit":true,"module":"node16","moduleResolution":"node16"},"include":["*.ts"]}
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        "module": "node16",
+        "moduleResolution": "node16"
+    },
+    "include": ["*.ts"]
+}
 -- after/package.json --
 {"name":"app","version":"1.0.0","type":"module","exports":{"./*":"./source/*"}}
