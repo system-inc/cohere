@@ -17,7 +17,8 @@ import (
 )
 
 // FindingsReuse is one run's use of the findings cache: what the last run recorded, and what this
-// one records for the next.
+// one records for the next. A run whose fixes made its program again has one for each program, the later reading what
+// the walks before it found (After).
 //
 // The walk consults it per file. A file whose bytes, key and applied cacheable rules all match an
 // entry is walked with only its uncacheable rules, and the cacheable rules' findings and coverage
@@ -38,16 +39,21 @@ type FindingsReuse struct {
 	// design-system rules' findings may replay; zero when it does not, or there was none.
 	designFingerprint [sha256.Size]byte
 
-	mutex    sync.Mutex
-	next     map[string]LintCacheEntry
+	// previousGrounds is the ground of each entry of previous this run made, by path, and saved the earlier run's
+	// entries, for a file whose entry in previous can't serve. reached is the path of each entry a walk of this run
+	// made or replayed, which this run records though no later walk asks for the file. All nil but for After's.
+	previousGrounds map[string]typesGround
+	saved           *LintCache
+	reached         map[string]bool
+
+	mutex sync.Mutex
+	next  map[string]LintCacheEntry
+	// grounds is the ground of each entry of next that this run made, by path.
+	grounds  map[string]typesGround
 	replayed atomic.Int64
 
-	// missingEntries, changedEntries and unmeasuredEntries count the files looked up and not replayed, by why:
-	// no entry for the file, an entry at other bytes or under another rule list, or one taken by a run that
-	// did not measure readiness. See Misses.
-	missingEntries    atomic.Int64
-	changedEntries    atomic.Int64
-	unmeasuredEntries atomic.Int64
+	// missed counts the files looked up and not replayed, over every walk of the run.
+	missed *missedLookups
 
 	// designReads and designLoaded are what this run's design system read, gathered from each walk. See
 	// NoteDesignSystem.
@@ -203,7 +209,14 @@ func NewFindingsReuse(key [sha256.Size]byte, previous *LintCache, anchor PathAnc
 	if usable != nil && usable.Key != key {
 		usable = nil
 	}
-	reuse := &FindingsReuse{key: key, previous: usable, anchor: anchor, next: map[string]LintCacheEntry{}}
+	reuse := &FindingsReuse{
+		key:      key,
+		previous: usable,
+		anchor:   anchor,
+		next:     map[string]LintCacheEntry{},
+		grounds:  map[string]typesGround{},
+		missed:   &missedLookups{},
+	}
 	if usable != nil {
 		usable.ensureIndex()
 		// Checked once, here, by re-hashing what the design system read last time: a few stats and small reads,
@@ -213,6 +226,39 @@ func NewFindingsReuse(key [sha256.Size]byte, previous *LintCache, anchor PathAnc
 		}
 	}
 	return reuse
+}
+
+// After is the findings cache for the walks of the program a fix made, which read what this run's walks have found so
+// far as they would what an earlier run saved: under each entry's own keys, and a file they have none for under the
+// earlier run's. key is worked out from that program once the fixes are written. A fix can move it, by dropping the
+// last import of a page Next serves from a `tests` folder or by formatting the tsconfig, and then nothing under this
+// one's key holds, and only what saved has under the new one serves. No walk may be under way.
+func (reuse *FindingsReuse) After(key [sha256.Size]byte, saved *LintCache) *FindingsReuse {
+	var after *FindingsReuse
+	if key == reuse.key {
+		after = NewFindingsReuse(key, reuse.gathered(func(string) bool { return true }), reuse.anchor)
+		after.previous.PartsKeys = nil
+		after.previousGrounds, after.reached = maps.Clone(reuse.previousGrounds), maps.Clone(reuse.reached)
+		after.saved = reuse.saved
+		if after.previousGrounds == nil {
+			after.previousGrounds, after.reached = map[string]typesGround{}, map[string]bool{}
+			after.saved = reuse.previous
+		}
+		for path := range reuse.next {
+			after.previousGrounds[path], after.reached[path] = reuse.grounds[path], true
+		}
+		for index, entry := range after.previous.Entries {
+			if after.previousGrounds[entry.Path] != groundOfAnEarlierRun {
+				// The questions these answer were kept by a walk of this run, and those read are the last run's.
+				after.previous.Entries[index].Answers = nil
+			}
+		}
+	} else {
+		after = NewFindingsReuse(key, saved, reuse.anchor)
+	}
+	after.loadParts, after.walkedGraphs = reuse.loadParts, reuse.walkedGraphs
+	after.readiness, after.missed = reuse.readiness, reuse.missed
+	return after
 }
 
 // DeclareDesignSystem notes on recorder every path the previous run's design system read, when this run may replay
@@ -247,13 +293,13 @@ func (reuse *FindingsReuse) Misses() string {
 		return ""
 	}
 	var reasons []string
-	if count := reuse.missingEntries.Load(); count > 0 {
+	if count := reuse.missed.missing.Load(); count > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d with no entry", count))
 	}
-	if count := reuse.changedEntries.Load(); count > 0 {
+	if count := reuse.missed.changed.Load(); count > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d whose bytes, rules or settings changed", count))
 	}
-	if count := reuse.unmeasuredEntries.Load(); count > 0 {
+	if count := reuse.missed.unmeasured.Load(); count > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d taken without measuring readiness", count))
 	}
 	if len(reasons) == 0 {
@@ -271,7 +317,9 @@ func (reuse *FindingsReuse) Replayed() int {
 }
 
 // Recorded is what this run leaves for the next: every file it served or walked eligibly, under
-// this run's key. Files this run did not reach are dropped, so the cache never outgrows the tree.
+// this run's key. Files this run did not reach are dropped, so the cache never outgrows the tree. One an earlier walk
+// of this run reached is kept as that walk left it when no later one asked for it, as in a run a type error stops
+// before it lints.
 //
 // The design system is settled here, once the walks are done. Entries whose design-system rules ran this run
 // carry a zero fingerprint until now; they take this run's, and so does an entry replayed under the previous one, which
@@ -279,17 +327,37 @@ func (reuse *FindingsReuse) Replayed() int {
 // design-system findings are dropped from replay, since which design system they saw can no longer be told
 // (untoldDesignSystem).
 func (reuse *FindingsReuse) Recorded() *LintCache {
+	return reuse.gathered(func(path string) bool { return reuse.reached[path] })
+}
+
+// gathered is every entry this run's walks made or served since the last program, and each of the entries before them,
+// for a file they have none of, whose path holds accepts. Recorded says how each one's design system is settled.
+func (reuse *FindingsReuse) gathered(holds func(path string) bool) *LintCache {
 	reuse.mutex.Lock()
 	defer reuse.mutex.Unlock()
 	design, keepReplayed := reuse.settleDesignSystem()
+	entries := make([]LintCacheEntry, 0, len(reuse.next))
+	for _, entry := range reuse.next {
+		entries = append(entries, entry)
+	}
+	if reuse.previous != nil {
+		for _, entry := range reuse.previous.Entries {
+			if _, isFound := reuse.next[entry.Path]; !isFound && holds(entry.Path) {
+				entries = append(entries, entry)
+			}
+		}
+	}
 	cache := &LintCache{
 		Version:      lintCacheVersion,
 		Key:          reuse.key,
-		Entries:      make([]LintCacheEntry, 0, len(reuse.next)),
+		Entries:      make([]LintCacheEntry, 0, len(entries)),
 		DesignSystem: design,
-		PartsKeys:    reuse.partsKeys(),
 	}
-	for _, entry := range reuse.next {
+	if len(entries) == len(reuse.next) {
+		// An older entry's answers weren't given under this program's keys.
+		cache.PartsKeys = reuse.partsKeys()
+	}
+	for _, entry := range entries {
 		switch {
 		case entry.DesignFingerprint == [sha256.Size]byte{} && design != nil:
 			entry.DesignFingerprint = design.Fingerprint
@@ -365,26 +433,32 @@ func ShapeClasses(typeAware []rule.Entry) (shaped []rule.Entry, typed []rule.Ent
 // An entry whose withheld findings do not fit the file's directives as they read now, a directive index out of
 // range, one that cannot silence the rule it is said to have silenced, or a rule the entry did not run, is not
 // replayed: it is a miss, never repaired. text is the file's bytes, which a pure hit has already proven are the
-// entry's.
+// entry's. Where the entry this run made is of other bytes, or was made on other ground than the file has now
+// (typesGround), the one an earlier run saved is looked up instead.
 func (reuse *FindingsReuse) lookup(
 	path string,
 	keys cacheKeys,
 	text string,
 	spelling suppression.Spelling,
 ) (entry LintCacheEntry, hits classHits) {
+	ground := reuse.previousGrounds[path]
 	entry, pureHit := reuse.previous.Lookup(path, keys.contentHash, reuse.key, keys.pure)
+	if !pureHit || !ground.serves(keys.ground) {
+		ground = groundOfAnEarlierRun
+		entry, pureHit = reuse.saved.Lookup(path, keys.contentHash, reuse.key, keys.pure)
+	}
 	// The settings that govern the file are its own repository's (LintCacheEntry.Settings), checked here as the
 	// bytes are, so an edit to another repository's settings replays this file and one to its own does not.
 	if pureHit && (entry.Settings != keys.settings || !withheldFits(entry, text, spelling)) {
 		pureHit = false
 	}
 	switch {
-	case !pureHit && reuse.previous.holds(path):
-		reuse.changedEntries.Add(1)
+	case !pureHit && (reuse.previous.holds(path) || reuse.saved.holds(path)):
+		reuse.missed.changed.Add(1)
 	case !pureHit:
-		reuse.missingEntries.Add(1)
+		reuse.missed.missing.Add(1)
 	case reuse.readiness && entry.Adamic == nil:
-		reuse.unmeasuredEntries.Add(1)
+		reuse.missed.unmeasured.Add(1)
 	}
 	if !pureHit || reuse.readiness && entry.Adamic == nil {
 		return LintCacheEntry{}, classHits{}
@@ -397,6 +471,7 @@ func (reuse *FindingsReuse) lookup(
 		design: equalStrings(entry.DesignRules, keys.design) && (len(keys.design) == 0 ||
 			reuse.designFingerprint != [sha256.Size]byte{} && entry.DesignFingerprint == reuse.designFingerprint &&
 				keys.designTypes.typesHold(entry, keys)),
+		isThisRuns: ground != groundOfAnEarlierRun,
 	}.withDerived(entry, keys)
 	// Kept as it is in case the file's rules run again and leave nothing to record (refreshClasses), but for the
 	// answers that don't hold: under PartsKeys an entry's answers are all this run's, and these aren't. Its own answers
@@ -405,7 +480,7 @@ func (reuse *FindingsReuse) lookup(
 	kept.Answers = slices.DeleteFunc(slices.Clone(entry.Answers), func(answer LintCacheAnswer) bool {
 		return !slices.Contains(hits.derivedReplays, answer.Rule)
 	})
-	reuse.keep(kept)
+	reuse.keep(kept, ground)
 	return entry, hits
 }
 
@@ -445,11 +520,12 @@ func withheldFits(entry LintCacheEntry, text string, spelling suppression.Spelli
 // this the file is judged again on each run, which costs less.
 const keptEditsMost = 256 << 10
 
-// keep records entry for the next run, unless its edits take more than keptEditsMost, or one of its findings' words
-// names a path under the project root. An entry is keyed on nothing that says where the tree sits (#cqzwpnc), and its
-// words replay as written, so such a finding would replay in a copy of the tree naming the original's files. A fix can
-// name it where the source does, as one that rewrites a joined path as a template.
-func (reuse *FindingsReuse) keep(entry LintCacheEntry) {
+// keep records entry, whose rules were asked on ground, for the next run, unless its edits take more than
+// keptEditsMost, or one of its findings' words names a path under the project root. An entry is keyed on nothing that
+// says where the tree sits (#cqzwpnc), and its words replay as written, so such a finding would replay in a copy of the
+// tree naming the original's files. A fix can name it where the source does, as one that rewrites a joined path as a
+// template.
+func (reuse *FindingsReuse) keep(entry LintCacheEntry, ground typesGround) {
 	edits := 0
 	for _, finding := range entry.Findings {
 		if edits += finding.editSize(); edits > keptEditsMost {
@@ -462,7 +538,7 @@ func (reuse *FindingsReuse) keep(entry LintCacheEntry) {
 		}
 	}
 	reuse.mutex.Lock()
-	reuse.next[entry.Path] = entry
+	reuse.next[entry.Path], reuse.grounds[entry.Path] = entry, ground
 	reuse.mutex.Unlock()
 }
 

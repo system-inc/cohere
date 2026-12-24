@@ -14,9 +14,9 @@ import (
 // Such a run asks every rule about every file to learn what to fix. The runs people make all day have already recorded
 // those answers, so it replays the ones that still hold by the same keys any run looks one up by, and walks the rest.
 //
-// It records none, and the run cache neither replays nor records it whole. A run that records findings type-checks each
-// file before a rule runs on it, so what a rule asks a checker is always asked of one that has checked the file
-// (program.FusedCheck). `--fix` alone checks nothing first, so what it found is not something a later run may trust.
+// It records none, and the run cache neither replays nor records it whole. `--fix` alone asks its first walk's rules
+// before any file's types are checked, and what a rule is told can depend on that (program.typesGround), so what it
+// found is not something a later run may trust.
 func readsSavedFindings(invocation *cohereInvocation) bool {
 	if invocation.cacheOff || invocation.runCache != nil {
 		return false
