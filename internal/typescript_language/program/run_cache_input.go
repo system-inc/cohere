@@ -87,9 +87,9 @@ func (input RunCacheInput) stillMatches(snapshot *StatSnapshot) error {
 
 // signatureMatches compares the stat of a present input against its recorded signature.
 func (input RunCacheInput) signatureMatches(information os.FileInfo) error {
-	// A directory's size is filesystem bookkeeping and moves with its entries on some filesystems,
-	// so only its modification time decides. A file needs both.
-	if !input.Directory && information.Size() != input.Size {
+	// A directory's size as well as a file's: macOS can clone a whole folder into another in one call, and that moves
+	// the size of the one it lands in and neither of its times (#ajc7hxw).
+	if information.Size() != input.Size {
 		return fmt.Errorf("%w: %s changed size", ErrorRunCacheMiss, input.Path)
 	}
 	if information.ModTime().UnixNano() != input.ModifiedNanoseconds {

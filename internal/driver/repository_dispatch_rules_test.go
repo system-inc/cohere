@@ -3,14 +3,12 @@
 package driver
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
 )
 
 // findingAt reports whether output holds a finding at line and column of the file at relative below root.
@@ -192,15 +190,7 @@ func TestASubmodulesOwnSettingsAreReadForItsFilesAlone(test *testing.T) {
 		"library/design/brand.css": `@import "tailwindcss";`,
 		"library/Thing.ts":         calls,
 	})
-	if createDirectoryError := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); createDirectoryError != nil {
-		test.Fatal(createDirectoryError)
-	}
-	if symlinkError := os.Symlink(
-		vendored.TailwindPackageRootForTest(test),
-		filepath.Join(root, "node_modules", "tailwindcss"),
-	); symlinkError != nil {
-		test.Fatal(symlinkError)
-	}
+	installTailwind(test, root)
 	output, _ := runCohereInProcess(test, root, "--no-fix", "--lint", "--no-cache")
 	if strings.Contains(output, `writes settings["better-tailwindcss"]`) ||
 		!strings.Contains(output, "library sets: ") ||

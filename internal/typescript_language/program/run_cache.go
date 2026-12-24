@@ -37,7 +37,8 @@ import (
 // is an input the recorded list has never heard of, and re-statting the old list finds nothing wrong.
 //
 // Directories close that gap. Adding or removing an entry changes the mtime of the directory that
-// holds it, so the manifest records every directory the program draws from and re-stats those too.
+// holds it, or on a Mac at least its size (#ajc7hxw), so the manifest records every directory the
+// program draws from and re-stats those too.
 // Every directory, not the include roots: verified on macOS, a file added in a subdirectory changes
 // that subdirectory's mtime and leaves its parent's alone, so watching only the roots would miss
 // anything added one level down. On the ahra tree that is 1,725 directories beside 10,360 files, and
@@ -318,7 +319,7 @@ func RecordRunCacheWithin(
 			present = append(present, file)
 		}
 	}
-	inputs, signaturesOfError := signaturesOf(present)
+	inputs, linked, signaturesOfError := signaturesOf(present)
 	if signaturesOfError != nil {
 		return nil, signaturesOfError
 	}
@@ -356,11 +357,12 @@ func RecordRunCacheWithin(
 		}
 	}
 	sort.Strings(directories)
-	directoryInputs, signaturesOfError := signaturesOf(directories)
+	directoryInputs, linkedDirectories, signaturesOfError := signaturesOf(directories)
 	if signaturesOfError != nil {
 		return nil, signaturesOfError
 	}
 	cache.Inputs = append(inputs, directoryInputs...)
+	linked = append(linked, linkedDirectories...)
 
 	// A directory only probed, holding nothing the run read and named by no caller, is kept for its existence.
 	probedSet := make(map[string]struct{}, len(probed))
@@ -394,6 +396,9 @@ func RecordRunCacheWithin(
 				)
 			}
 		}
+		if movedError := inputsMovedSince(cache.Inputs, linked, readSince); movedError != nil {
+			return nil, movedError
+		}
 	}
 
 	for _, path := range absent {
@@ -407,6 +412,49 @@ func RecordRunCacheWithin(
 	}
 
 	return cache, nil
+}
+
+// inputsMovedSince reports the first input whose path led elsewhere when the run began reading: a link on the way to it
+// was pointed at another folder, or a folder was moved into place. Its signature is of what the path leads to now,
+// which may be older than the run and never read by it, so the clock each signature is held to sees nothing. A
+// directory the run only asked about is held to it too, since where it really is may have been asked, and that answer
+// names files.
+//
+// Called once every signature is taken: a path moved after its signature and before this is refused here, and one moved
+// after this has another signature by the next run.
+func inputsMovedSince(inputs []RunCacheInput, linked []bool, readSince time.Time) error {
+	paths := make([]string, 0, len(inputs))
+	holding := map[string]struct{}{}
+	// A folder's signature was held to the clock already, and one replaced since it was taken has another by the next
+	// run. One recorded for its existence alone was held to nothing, so the walk reads it.
+	known := map[string]struct{}{}
+	for index, input := range inputs {
+		if input.Directory && !input.ExistenceOnly && !linked[index] {
+			known[input.Path] = struct{}{}
+		}
+		// The folder holding an input says it of every input beside it. The input's own last step is told by its
+		// signature, but a link's signature is its target's, and one recorded for its existence alone was held to
+		// nothing: a link the run asked about may be a real folder by now.
+		path := input.Path
+		if !linked[index] && !input.ExistenceOnly {
+			path = filepath.Dir(input.Path)
+		}
+		if _, isHeld := holding[path]; !isHeld {
+			holding[path] = struct{}{}
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	for index, placed := range stepsPlacedSince(paths, readSince.UnixNano(), known) {
+		if placed != "" {
+			return fmt.Errorf(
+				"%s was put there after the run began reading, so what the run found by way of %s is not known",
+				placed,
+				paths[index],
+			)
+		}
+	}
+	return nil
 }
 
 // withinAny reports whether directory is one of roots or lies inside one. It walks up from directory, so a set of
@@ -424,9 +472,11 @@ func withinAny(directory string, roots map[string]bool) bool {
 
 // signaturesOf stats every path in parallel, as Check does, each into its own slot, so the order and the
 // first error are the ones a serial pass would give. About 17,000 stats on ahra: 64 to 79ms one at a time,
-// under 20ms across workers (#a66sfmh), on the path between the report printing and the process exiting.
-func signaturesOf(paths []string) ([]RunCacheInput, error) {
-	inputs := make([]RunCacheInput, len(paths))
+// under 20ms across workers (#a66sfmh), on the path between the report printing and the process exiting. linked says
+// which of the paths is itself a link.
+func signaturesOf(paths []string) (inputs []RunCacheInput, linked []bool, signatureError error) {
+	inputs = make([]RunCacheInput, len(paths))
+	linked = make([]bool, len(paths))
 	failures := make([]error, len(paths))
 	workers := min(runtime.NumCPU(), 8)
 	var group sync.WaitGroup
@@ -435,26 +485,31 @@ func signaturesOf(paths []string) ([]RunCacheInput, error) {
 		go func() {
 			defer group.Done()
 			for index := worker; index < len(paths); index += workers {
-				inputs[index], failures[index] = signatureOf(paths[index])
+				inputs[index], linked[index], failures[index] = signatureOf(paths[index])
 			}
 		}()
 	}
 	group.Wait()
 	for _, failure := range failures {
 		if failure != nil {
-			return nil, failure
+			return nil, nil, failure
 		}
 	}
-	return inputs, nil
+	return inputs, linked, nil
 }
 
 // signatureOf stats one input. A path that vanished between the run and the record is an error rather
 // than an absent entry: recording it as absent would make the next run's absence look like a match,
-// and the run that just finished did read it.
-func signatureOf(path string) (RunCacheInput, error) {
-	information, statError := os.Stat(path)
+// and the run that just finished did read it. A link's signature is that of what it leads to, as the check's stat reads
+// it, and isLink says it is one.
+func signatureOf(path string) (input RunCacheInput, isLink bool, signatureError error) {
+	information, statError := os.Lstat(path)
+	if statError == nil && information.Mode()&os.ModeSymlink != 0 {
+		isLink = true
+		information, statError = os.Stat(path)
+	}
 	if statError != nil {
-		return RunCacheInput{}, fmt.Errorf("recording %s: %w", path, statError)
+		return RunCacheInput{}, false, fmt.Errorf("recording %s: %w", path, statError)
 	}
 	changed, inode := changeTimeAndInode(path, information)
 	return RunCacheInput{
@@ -465,7 +520,7 @@ func signatureOf(path string) (RunCacheInput, error) {
 		ModifiedNanoseconds: information.ModTime().UnixNano(),
 		ChangedNanoseconds:  changed,
 		Inode:               inode,
-	}, nil
+	}, isLink, nil
 }
 
 // Check reports whether a stored run can be replayed, returning nil only on a provable hit.

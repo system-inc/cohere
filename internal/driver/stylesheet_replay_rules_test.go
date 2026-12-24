@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
 )
 
 // An edit to a stylesheet is noticed though the run before it loaded none (#0rat3hy). That run replayed the Tailwind
@@ -40,16 +39,7 @@ func TestAStylesheetEditIsNoticedAfterARunThatLoadedNone(test *testing.T) {
 			} {
 				fixture.write(path, contents)
 			}
-			modules := filepath.Join(fixture.root, "node_modules")
-			if createDirectoryError := os.MkdirAll(modules, 0o755); createDirectoryError != nil {
-				test.Fatal(createDirectoryError)
-			}
-			if symlinkError := os.Symlink(
-				vendored.TailwindPackageRootForTest(test),
-				filepath.Join(modules, "tailwindcss"),
-			); symlinkError != nil {
-				test.Fatal(symlinkError)
-			}
+			installTailwind(test, fixture.root)
 			fixture.commit()
 			replayedOnce(test, fixture)
 

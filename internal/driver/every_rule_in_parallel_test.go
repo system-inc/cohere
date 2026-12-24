@@ -14,7 +14,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
 )
 
 // mixedTreeFiles is a tree of several kinds of file, each shaped to give a different set of rules something to say:
@@ -106,16 +105,7 @@ func writeMixedTree(test *testing.T) string {
 		}
 	}
 
-	// tailwindcss linked into the tree's node_modules from the vendored snapshot, as the zero-config Tailwind tests do.
-	if createError := os.MkdirAll(filepath.Join(directory, "node_modules"), 0o755); createError != nil {
-		test.Fatal(createError)
-	}
-	if linkError := os.Symlink(
-		vendored.TailwindPackageRootForTest(test),
-		filepath.Join(directory, "node_modules", "tailwindcss"),
-	); linkError != nil {
-		test.Fatal(linkError)
-	}
+	installTailwind(test, directory)
 	return directory
 }
 
