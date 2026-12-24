@@ -25,33 +25,28 @@ import (
 // still vouches for its binary (baselineBinary), and has no counts to compare by.
 const performanceBaselineOnlySchema = 4
 
-// The change in a row's instructions, in percent, under which it reads level. performanceColdLevelPercent is the cold
-// rows', about three times the 0.3% that instructions spread over 48 runs of one tree on Shackler.
+// The change in a row's instructions, in percent, under which it reads level. Both come from the 50 landings of Dec 23
+// after the compiler's profile was trained, 27 on one Mac and 23 on the other. Each was another cohere, so a spread
+// here holds what those changes did as well as what the Mac did. Left out are the cold rows of a Mac short of memory,
+// which are never compared, and one warm row whose store hadn't settled (performanceStoreSettleLine).
 //
-// performanceWarmLevelPercent is the warm row's, a run of a tenth of their work. It comes from 12 timed warm runs on
-// one busy Mac, four sessions of three, of one binary over the reference, each session filling stores of its own: their
-// medians were 33.0, 33.2, 33.5 and 34.1 billion, 3.4% apart. It is a limit on what we can see, not on what we'll
-// accept: a warm run slowed by less is slower, and this can't tell it from the spread. The first landings on each Mac
-// should tighten it.
+// performanceColdLevelPercent is the cold rows'. At the reference, whose tree never changes, they lay at most 0.7%
+// apart over the day.
+//
+// performanceWarmLevelPercent is the warm row's, a run of a tenth of their work. It lay 0.8% apart on one Mac and 1.0%
+// on the other. It is a limit on what we can see, not on what we'll accept: a warm run slowed by less is slower, and
+// this can't tell it from the spread.
 const (
 	performanceColdLevelPercent = 1.0
-	performanceWarmLevelPercent = 5.0
+	performanceWarmLevelPercent = 1.5
 )
 
-// The change in a row's cycles, in percent, past which they can decide it (performanceRowJudged): the same instructions
-// taking more cycles each, as a worse use of memory does, or more of them finishing in fewer. The first landings on
-// each Mac should tighten both.
-//
-// performanceColdCyclesPercent is the cold rows'. How far their medians spread is unmeasured: all there is are four
-// single cold runs at the reference on one busy Mac, 3.8% apart.
-//
-// performanceWarmCyclesPercent is the warm row's. The four sessions on one busy Mac that set its level had medians of
-// 13.6, 14.4, 14.9 and 15.0 billion cycles, 9.8% apart and their ranges often clear of each other, so a bound of 5%
-// called one binary slower or faster than itself.
-const (
-	performanceColdCyclesPercent = 5.0
-	performanceWarmCyclesPercent = 15.0
-)
+// performanceCyclesPercent is the change in a row's cycles, in percent, past which they can decide it
+// (performanceRowJudged): the same instructions taking more cycles each, as a worse use of memory does, or more of them
+// finishing in fewer. They move with the Mac far more than instructions do: over those same landings the cold row at
+// the reference lay 6.9% apart on one Mac, and the warm row 4.8%, with their instructions level. A bound of 5% called
+// one landing faster and none was.
+const performanceCyclesPercent = 10.0
 
 // performanceDoubtPercent is the rise in user plus system time, in percent, past which a row that doesn't read slower
 // is doubted. It is above what a warm Mac does to CPU time, and not measured finely.
