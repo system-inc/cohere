@@ -20,6 +20,8 @@ type savedConfiguration struct {
 	clean   string
 	erring  string
 	program string
+	// isReferencing is whether the project references another.
+	isReferencing bool
 }
 
 // savedConfigurations is every kind: the project's own tsconfig, one it extends, one of a project it references, what
@@ -66,14 +68,14 @@ func savedConfigurations() map[string]savedConfiguration {
 			clean: fmt.Sprintf(base, loose), erring: fmt.Sprintf(base, strict),
 		},
 		"a project it references": {
-			files: with(referencing), path: "library/tsconfig.json", program: "tsconfig.json",
+			files: with(referencing), path: "library/tsconfig.json", program: "tsconfig.json", isReferencing: true,
 			clean: fmt.Sprintf(library, "", ","+kept), erring: fmt.Sprintf(library, "", ""),
 		},
 		"a file a project it references extends": {
 			files: with(referencing, map[string]string{
 				"library/tsconfig.json": fmt.Sprintf(library, `"extends":"./base.json",`, ""),
 			}),
-			path: "library/base.json", program: "tsconfig.json",
+			path: "library/base.json", program: "tsconfig.json", isReferencing: true,
 			clean: fmt.Sprintf(base, kept), erring: fmt.Sprintf(base, ""),
 		},
 		"a runtime's own": {
@@ -111,9 +113,13 @@ func TestAConfigurationSavedWhileARunIsGoingLeavesNoOldAnswers(test *testing.T) 
 					writeTree(test, root, map[string]string{saved.path: texts[0]})
 					typeErrors := func(run inProcessRun, arguments ...string) int {
 						test.Helper()
-						// The project alone is named, so the one it references is no run of its own.
-						output, _ := runInProcessAs(test, run, root, nil,
-							append([]string{"--tsconfig", "tsconfig.json", "--json"}, arguments...)...)
+						// The run cache records no run given --tsconfig, so only a project with a reference is named by
+						// it, which keeps the one it references from being a run of its own.
+						given := []string{"--json"}
+						if saved.isReferencing {
+							given = append(given, "--tsconfig", "tsconfig.json")
+						}
+						output, _ := runInProcessAs(test, run, root, nil, append(given, arguments...)...)
 						return len(typeErrorsIn(test, root, output))
 					}
 					isSaved := false
