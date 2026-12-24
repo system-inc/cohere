@@ -1428,20 +1428,56 @@ func reuseFindings(
 	return true
 }
 
-// carryCaches gives the graph rebuilt after a fix rewrite what the graph it replaces was given: the findings
-// cache, and the shapes, recomputed only for the files whose bytes the fixer changed (#891h54d).
+// handOnFindings gives the graph rebuilt after a fix rewrite what the walks of this run found of the graph it replaces,
+// to replay as the next run would (FindingsReuse.After). Without it a run that fixed one file judged every other one
+// again.
 //
-// The rebuild used to leave both off. With no shapes the types section cannot replay, so a run whose fixer
-// rewrote one file full-checked the whole program, 380 to 1,270ms on ahra against 42 to 72ms replayed; with
-// no findings cache, lint walked every rule over every file. Shapes are keyed per file on its bytes
-// (Graph.FileShapes), so starting from the replaced graph's recomputes exactly the rewritten files, and the
-// findings cache is per file on bytes and fingerprints, so the one cache serves both graphs.
+// The findings' key is worked out again from the rebuilt graph, since a fix can move it. Without one nothing can be
+// proven unchanged, so nothing is replayed or recorded from here on, and the run says so.
 //
-// Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
+// Mutates: rebuilt its walks consult the findings so far
+//
+// Mutates: invocation the base program's slot holds the rebuilt graph's findings, which are what the run records
+func handOnFindings(
+	invocation *cohereInvocation,
+	location projectLocation,
+	replaced *program.Graph,
+	rebuilt *program.Graph,
+) {
+	caches := invocation.baseCaches()
+	if caches == nil || caches.findings == nil || replaced.FindingsReuse != caches.findings {
+		return
+	}
+	parts, keyError := findingsCacheKey(invocation, rebuilt, location.Root, location.ConfigurationFileName)
+	if keyError != nil {
+		caches.findings = nil
+		cacheNote(invocation, caches.directory, fmt.Sprintf("no findings cache after a fix, so every file is walked: "+
+			"its key could not be read: %v", firstLine(keyError.Error())))
+		return
+	}
+	key, saved := sha256.Sum256([]byte(parts.Key())), caches.table.Findings
+	if parts != caches.findingsKeyParts && (saved == nil || saved.Key != key) {
+		caches.findingsMissed = "a fix moved what findings are kept under: " + parts.Changed(caches.findingsKeyParts)
+	}
+	caches.findingsKeyParts = parts
+	caches.findings = replaced.FindingsReuse.After(key, saved)
+	if session := invocation.runCache; session != nil {
+		caches.findings.DeclareDesignSystem(session.recorder)
+	}
+	rebuilt.FindingsReuse = caches.findings
+}
+
+// carryCaches gives the graph rebuilt after a fix rewrite the shapes of the graph it replaces, recomputed only for the
+// files whose bytes the fixer changed (#891h54d).
+//
+// With no shapes the types section cannot replay, so a run whose fixer rewrote one file would check the whole program
+// again. Shapes are keyed per file on its bytes (Graph.FileShapes), so starting from the replaced graph's recomputes
+// exactly the rewritten files.
+//
+// Mutates: rebuilt the graph the caller lints after the fix is handed the shapes the replaced graph had
 //
 // Mutates: caches the slot's shapes are the rebuilt graph's, which are what the run records
 func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
-	rebuilt.FindingsReuse = replaced.FindingsReuse
 	// A graph the type guard checked has its shapes, and the slot has them too (keepWhenLanded).
 	if replaced.Shapes == nil || rebuilt.Shapes != nil {
 		return
