@@ -461,9 +461,8 @@ var Offs = []Off{
 	{
 		Rule:      "structure/boundary-no-project-theme-value",
 		Libraries: nexusLibrarySets,
-		Reason: "The rule holds the components Structure draws to the values of Structure's own theme. Nexus draws " +
-			"nothing, and neither does Phi's nexus-project, so it has nothing to judge there. Turn it on with the " +
-			"library's first component (#jtg95bh).",
+		Reason: "The rule judges only files inside Structure, so in Nexus, and in Phi's nexus-project, it has " +
+			"nothing to judge (#jtg95bh).",
 	},
 	{
 		Rule:      "structure/tailwind-no-physical-direction",
