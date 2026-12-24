@@ -134,6 +134,12 @@ const interfaceNameSuffix = "Interface"
 // letting `Custom` through takes reading the property's declared type, to see that the library wrote it there. This
 // rule asks the checker what a tag names and never its type, which would cost every file it judges.
 //
+// A key another of the library's files adds to a theme's interface by `declare module` is reported for the same reason:
+// the names are the theme files' own.
+//
+// Two theme files of one name give one set between them, and each of their components may use the other's values. A
+// theme is known by its component's name, which can't tell the two apart.
+//
 // # Only inside the library
 //
 // A project using its own values is the system working. The boundary is one-directional: the

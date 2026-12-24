@@ -477,3 +477,44 @@ func TestAThemeFileMayHoldElements(test *testing.T) {
 		themed: "import { Lamp } from './Lamp';\n" + list + "export const wrong = <Lamp variant=\"Neon\" />;\n",
 	}), themed, []string{"Neon"}, []string{})
 }
+
+// A project adds a name of its own to an interface the component's property takes beside the list, and the compiler
+// accepts it everywhere from then on. It's the project's name all the same: reported inside the library and quiet in
+// the project. A name the library's own file adds that way is reported too, which is a known choice.
+func TestANameAddedToAnOpenInterfaceIsReportedInTheLibrary(test *testing.T) {
+	test.Parallel()
+	const lampExtrasPath = "/repository/libraries/structure/source/components/lamps/LampExtras.ts"
+	adding := func(specifier string, key string) string {
+		return "import '" + specifier + "';\ndeclare module '" + specifier + "' {\n" +
+			"    interface LampExtrasInterface {\n        " + key + ": '" + key + "';\n    }\n}\n"
+	}
+	files := withLamps(map[string]string{
+		lampThemePath: "export const LampVariants = ['Amber'] as const;\nexport interface LampExtrasInterface {}\n" +
+			"export type LampVariantType = (typeof LampVariants)[number] | keyof LampExtrasInterface;\n",
+		lampComponentPath: "import type { LampVariantType } from './LampTheme';\n" +
+			"export declare function Lamp(properties: { variant?: LampVariantType }): unknown;\n",
+		"/repository/app/LampTheme.ts": adding("../libraries/structure/source/components/lamps/LampTheme", "Neon"),
+		lampExtrasPath:                 adding("./LampTheme", "Dotted"),
+		lampLibraryPath:                useLamp + "export const added = <Lamp variant=\"Dotted\" />;\n",
+		lampProjectPath:                useLampInProject,
+	})
+	expectThemeJudgment(test, files, lampLibraryPath, []string{"Neon", "Dotted"}, []string{})
+	expectThemeJudgment(test, files, lampProjectPath, []string{}, []string{})
+}
+
+// Two theme files of one name give one set between them, so each of their components may use the other's values, a
+// known miss, and neither may use a third.
+func TestTwoThemesOfOneNameAcceptEachOthersValues(test *testing.T) {
+	test.Parallel()
+	const porch = "/repository/libraries/structure/source/components/porch/"
+	files := withLamps(map[string]string{
+		lampThemePath:      "export const LampVariants = ['Amber'] as const;\n",
+		otherLampThemePath: "export const LampVariants = ['Dim'] as const;\n",
+		porch + "Lamp.tsx": componentImporting("Lamp", "./LampTheme"),
+		lampLibraryPath:    useLamp + "export const other = <Lamp variant=\"Dim\" />;\n",
+		porch + "UseLamp.tsx": "import { Lamp } from './Lamp';\nexport const own = <Lamp variant=\"Dim\" />;\n" +
+			"export const other = <Lamp variant=\"Amber\" />;\nexport const wrong = <Lamp variant=\"Neon\" />;\n",
+	})
+	expectThemeJudgment(test, files, lampLibraryPath, []string{"Neon"}, []string{})
+	expectThemeJudgment(test, files, porch+"UseLamp.tsx", []string{"Neon"}, []string{})
+}
