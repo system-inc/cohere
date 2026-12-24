@@ -101,6 +101,18 @@ function step(): void { day.setDate(day.getDate() + 1); }`},
 while(box < limit) { log(Object.assign(box, { size: box.size + 1 })); }`},
 		{"a library function that hands it on", `while(day < end) { advance.call(null, day); }`},
 		{"a library function that hands it on in a list", `while(day < end) { Reflect.apply(advance, null, [day]); }`},
+		{"a library function that hands it on beside a function", `
+while(day < end) { nights.forEach(function(this: Date) { this.setDate(4); }, day); }`},
+		{"a method of this file that changes it and answers", `
+const calendar = { step(date: Date) { return date.setDate(date.getDate() + 1); } };
+while(day < end) { log(calendar.step(day)); }`},
+		{"a field holding a function that changes it and answers", `
+const calendar = { step: (date: Date) => date.setDate(date.getDate() + 1) };
+while(day < end) { log(calendar.step(day)); }`},
+		{"a class's field holding a function that changes it and answers", `
+class Calendar { step = (date: Date) => date.setDate(date.getDate() + 1); }
+const calendar = new Calendar();
+while(day < end) { log(calendar.step(day)); }`},
 		{"a console of the file's own", `
 {
     const console = { log(date: Date): void { date.setDate(date.getDate() + 1); } };
