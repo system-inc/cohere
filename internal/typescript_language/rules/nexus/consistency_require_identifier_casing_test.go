@@ -216,7 +216,10 @@ func TestConsistencyRequireIdentifierCasingStaysSilent(test *testing.T) {
 		// UpperCamelCase rest, and a brand inside a name is ordinary UpperCamelCase.
 		{
 			"types opening on a listed brand",
-			"export class iMessageCommandLineInterface {}\nexport interface iMessage {}\nexport type SendIMessage = { text: string };\n",
+			"export class iMessageCommandLineInterface {}\nexport interface iMessage {}\n" +
+				"export type SendIMessage = { text: string };\nexport class iPhoneModel {}\n" +
+				"export interface iPadLayoutInterface {}\nexport class iCloudAccount {}\n" +
+				"export type iTunesReceiptType = { id: string };\n",
 		},
 		// A module's own constant is consistency-require-constant-casing's, whose casing there signals reach.
 		{

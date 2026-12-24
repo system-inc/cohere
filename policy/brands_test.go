@@ -67,11 +67,23 @@ func TestBrandsLoaderRefusesWhatWouldReadAsSomethingElse(test *testing.T) {
 	}
 }
 
-// The embedded file loads, which the package's init already proves by not panicking, and holds iMessage, the brand
-// the list was opened for, so a file trimmed by mistake is caught here rather than as a finding come back.
-func TestBrandsHoldsIMessage(test *testing.T) {
+// The embedded file loads, which the package's init already proves by not panicking, and holds each brand we write, so
+// a file trimmed by mistake is caught here rather than as a finding come back.
+func TestBrandsHoldsEachBrandWeWrite(test *testing.T) {
 	test.Parallel()
-	if brand, found := Brands.LeadingBrand("iMessageCommandLineInterface"); !found || brand != "iMessage" {
-		test.Errorf("the embedded vocabulary reads iMessageCommandLineInterface as opening with %q", brand)
+	for name, want := range map[string]string{
+		"iMessageCommandLineInterface": "iMessage",
+		"iPhoneModelType":              "iPhone",
+		"iPadLayoutInterface":          "iPad",
+		"iCloudAccountInterface":       "iCloud",
+		"iTunesReceiptType":            "iTunes",
+		"iCalEventInterface":           "iCal",
+		"iMacModelType":                "iMac",
+		"iPodTrackInterface":           "iPod",
+		"iRobotVacuumInterface":        "iRobot",
+	} {
+		if brand, found := Brands.LeadingBrand(name); !found || brand != want {
+			test.Errorf("the embedded vocabulary reads %s as opening with %q, want %q", name, brand, want)
+		}
 	}
 }
