@@ -664,9 +664,10 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   of it outside a test is a new finding, `nativeDateImport`.
 - `nexus/correctness-no-date` asks the place a Date goes to, and no longer how a library spelled its type (#2vs583n).
   A Date made for a library, by `libraryDateFromInstant` or `toDate`, is left alone in a place typed by the library's
-  alias of Date, by a union told apart by its tag, or by a column's type an ORM works out, and in a list, a function
-  that gives one, a choice, `input.Expires = ...`, or a list of values typed `any`. One handed to a function that would
-  take anything, `useState(day)`, is still reported.
+  alias of Date, by a union told apart by its tag, or by a column's type an ORM works out, and in a list, a spread, a
+  function that gives one, a choice, a SQL tag, `input.Expires = ...`, or a list of values typed `any`. In a test it
+  may go to any function of a package. One handed to a place that takes whatever it's given, `useState(day)` or a
+  cache we typed `any`, is still reported.
 - `nexus/correctness-no-instant-operator` knows nexus's `TimeOfDay` by that name, at `@nexus/source/time/TimeOfDay`
   (#kp0njhn). A nexus that still calls it `CalendarTimeOfDay` is judged as before, and the message says the name yours
   has.

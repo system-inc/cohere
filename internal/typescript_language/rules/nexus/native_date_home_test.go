@@ -202,10 +202,12 @@ func TestCorrectnessNoDateNamesTheHomesFunction(test *testing.T) {
 	test.Parallel()
 	source := nativeDateHeader + "import { NativeDate } from '@nexus/source/time/NativeDate';\n" +
 		"export function day(stamp: Date): unknown {\n" +
-		"    return [new Date(0), stamp, libraryDateFromInstant(at), NativeDate];\n}\n"
+		"    return [new Date(0), stamp, libraryDateFromInstant(at), NativeDate,\n" +
+		"        [at].map(libraryDateFromInstant)];\n}\n"
 	files := nativeDateFiles(noDateSubject, source)
 	result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
-	rule_testing.ExpectFindings(test, result, noDateHomeImport, noDateType, noDateValue, noDateHeld, noDateToDateKept)
+	rule_testing.ExpectFindings(test, result, noDateHomeImport, noDateType, noDateValue, noDateHeld, noDateToDateKept,
+		noDateToDateKept)
 	wayOut := "`libraryDateFromInstant(instant)` from '" + nativeDateModule + "'"
 	for _, diagnostic := range result.Diagnostics {
 		description := diagnostic.Message.Description

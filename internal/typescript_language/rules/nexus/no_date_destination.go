@@ -18,7 +18,8 @@ import (
 //   - Is it a library that asks? The value is followed outward through what is written around it to the library's
 //     property it fills, or to a call of a function a package declares. A place the library writes as a type
 //     parameter of the function called, `keep<Value>(value: Value)`, would take anything, so nobody asks for a Date
-//     there, `useState(day)` included, unless the library bounds the parameter by Date.
+//     there, `useState(day)` included, unless the library bounds the parameter by Date. In a test, a package's function
+//     is asked nothing: what a library should have been given is written there as its matcher takes it.
 
 // dateAsker is who asks for a value.
 type dateAsker int
@@ -28,28 +29,77 @@ const (
 	writtenDateAsker                      // A property a library writes a Date for.
 	packageAsker                          // A function a package declares, handed the value or what holds it.
 	libraryPropertyAsker                  // A property a library declares.
-	carriedAsker                          // Either of them, given what a function of the language made of the value.
+	narrowAsker                           // Either of them, where a Date counts and `any` doesn't.
+	testAsker                             // A function a package declares, called in a test, where any place will do.
 )
 
-// isLibraryDateDestination says whether a Date's value goes to a library that asks for a Date. A place typed `any`
-// asks for one only of the value itself, as a database's list of values does: `JSON.stringify` takes `any` too, and
-// what it makes of a Date is no Date.
-func (judgment *noDateJudgment) isLibraryDateDestination(node *ast.Node) bool {
-	asker := judgment.askerOf(node)
-	if asker == noDateAsker || asker == writtenDateAsker {
-		return asker == writtenDateAsker
+// propertyOwnership is who declares the property a literal's key fills.
+type propertyOwnership int
+
+const (
+	literalProperty propertyOwnership = iota // Nothing declares it but a literal, as an ORM's table is written.
+	ourProperty                              // A type of ours declares it.
+	libraryProperty                          // Only libraries declare it.
+)
+
+// placeStep is one step from a place into what is written in it.
+type placeStep struct {
+	kind placeStepKind
+	// name is the property a propertyStep takes.
+	name string
+}
+
+// placeStepKind is what a step takes of the place around it.
+type placeStepKind int
+
+const (
+	propertyStep placeStepKind = iota // The property of that name.
+	heldStep                          // What a list, or a promise, holds.
+	returnedStep                      // What a function returns.
+	awaitedStep                       // What a promise holds, or the place itself where it is none.
+)
+
+// placeWriting is how a library wrote the place a value stands in.
+type placeWriting int
+
+const (
+	settledPlace   placeWriting = iota // As a type that says what it takes.
+	parameterPlace                     // As the type parameter of a type, which whoever made a value of it chose.
+	anyonesPlace                       // As a type parameter the call itself takes from the value, so anything will do.
+)
+
+// noDateDestination is one Date's value while who asks for it is followed outward from it.
+type noDateDestination struct {
+	judgment *noDateJudgment
+	// steps lead from the value out to where the search is.
+	steps []placeStep
+	// found is a library's property that asks, held while the search goes on for the call that says what it holds.
+	found dateAsker
+}
+
+// isAsked says whether the Date node gives goes to a library that asks for one. A place typed `any`
+// asks for one where the library wrote `any` itself, as a database's list of values is: `useRef<any>(null)` is `any`
+// by our choice, and what is read back from it is `any` too, so nothing later would show the Date kept.
+func (destination *noDateDestination) isAsked(node *ast.Node) bool {
+	asker := destination.askerOf(node)
+	switch asker {
+	case noDateAsker:
+		return false
+	case writtenDateAsker, testAsker:
+		return true
 	}
-	contextual := judgment.ruleContext.TypeChecker.GetContextualType(outermost(node), checker.ContextFlagsNone)
-	return judgment.takesDate(contextual, asker != carriedAsker, map[*checker.Type]bool{})
+	typeChecker := destination.judgment.ruleContext.TypeChecker
+	contextual := typeChecker.GetContextualType(outermost(node), checker.ContextFlagsNone)
+	return destination.takesDate(contextual, asker != narrowAsker, map[*checker.Type]bool{})
 }
 
 // isWrittenDate says whether a library writes a Date for one of a property's declarations. It holds where a type
 // around the property rebuilds what it takes, as an assertion's readonly copy of a value's type rebuilds a Date's.
-func (judgment *noDateJudgment) isWrittenDate(declarations []*ast.Node) bool {
+func (destination *noDateDestination) isWrittenDate(declarations []*ast.Node) bool {
 	return slices.ContainsFunc(declarations, func(declaration *ast.Node) bool {
 		written := declaration.Type()
-		return written != nil && judgment.takesDate(
-			judgment.ruleContext.TypeChecker.GetTypeAtLocation(written), false, map[*checker.Type]bool{})
+		return written != nil && destination.takesDate(
+			destination.judgment.ruleContext.TypeChecker.GetTypeAtLocation(written), false, map[*checker.Type]bool{})
 	})
 }
 
@@ -57,7 +107,7 @@ func (judgment *noDateJudgment) isWrittenDate(declarations []*ast.Node) bool {
 // is asked for: `instants.map((instant) => ({ date: value }))` returned as a library's `Item[]`, or
 // `Promise.resolve({ date: value })` as its `Promise<Item>`. The checker types those literals by the call and not by
 // what it's returned as, so the member of the list or the promise is read here.
-func (judgment *noDateJudgment) fillsMemberOf(call *ast.Node, value *ast.Node) bool {
+func (destination *noDateDestination) fillsMemberOf(call *ast.Node, value *ast.Node) bool {
 	assignment := chosenInto(value).Parent
 	if assignment == nil || assignment.Kind != ast.KindPropertyAssignment {
 		return false
@@ -73,13 +123,21 @@ func (judgment *noDateJudgment) fillsMemberOf(call *ast.Node, value *ast.Node) b
 	if !isNamed || member != call {
 		return false
 	}
-	typeChecker := judgment.ruleContext.TypeChecker
+	typeChecker := destination.judgment.ruleContext.TypeChecker
 	contextual := typeChecker.GetContextualType(call, checker.ContextFlagsNone)
+	if spread := chosenInto(call).Parent; spread != nil && spread.Kind == ast.KindSpreadElement &&
+		ast.IsCallOrNewExpression(spread.Parent) {
+		// The checker gives a list spread over arguments no type of its own: it's the rest parameter's list.
+		if signature := destination.signatureTaking(spread.Parent, spread); signature != nil {
+			contextual = typeChecker.GetTypeOfSymbol(parameterTaking(spread.Parent, spread, signature))
+		}
+	}
 	for _, alternative := range type_checking.ContextualUnionAlternatives(typeChecker, contextual) {
-		for _, held := range judgment.heldBy(alternative) {
+		for _, held := range destination.heldBy(alternative) {
 			for _, each := range type_checking.ContextualUnionAlternatives(typeChecker, held) {
 				property := typeChecker.GetPropertyOfType(each, text)
-				if judgment.ownerOf(property) == libraryProperty && judgment.isWrittenDate(property.Declarations()) {
+				if destination.ownerOf(property) == libraryProperty &&
+					destination.isWrittenDate(property.Declarations()) {
 					return true
 				}
 			}
@@ -91,7 +149,11 @@ func (judgment *noDateJudgment) fillsMemberOf(call *ast.Node, value *ast.Node) b
 // takesDate says whether a place of type contextual takes a Date: the global Date, an alternative of a union, or a
 // type parameter bounded by it. takesAny says whether `any` counts.
 // Mutates: seen holds the types already read, so a type reached through itself is read once
-func (judgment *noDateJudgment) takesDate(contextual *checker.Type, takesAny bool, seen map[*checker.Type]bool) bool {
+func (destination *noDateDestination) takesDate(
+	contextual *checker.Type,
+	takesAny bool,
+	seen map[*checker.Type]bool,
+) bool {
 	if contextual == nil || seen[contextual] {
 		return false
 	}
@@ -99,118 +161,229 @@ func (judgment *noDateJudgment) takesDate(contextual *checker.Type, takesAny boo
 	if contextual.Flags()&checker.TypeFlagsAny != 0 {
 		return takesAny
 	}
-	if read := type_checking.ContextualReading(judgment.ruleContext.TypeChecker, contextual); read != contextual {
-		return judgment.takesDate(read, takesAny, seen)
+	read := type_checking.ContextualReading(destination.judgment.ruleContext.TypeChecker, contextual)
+	if read != contextual {
+		return destination.takesDate(read, takesAny, seen)
 	}
 	if contextual.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
 		for _, member := range contextual.Types() {
-			if judgment.takesDate(member, takesAny, seen) {
+			if destination.takesDate(member, takesAny, seen) {
 				return true
 			}
 		}
 		return false
 	}
-	return judgment.date.isType(contextual)
+	return destination.judgment.date.isType(contextual)
 }
 
 // askerOf is who asks for a value, followed outward from it through the choices, literals, spreads and functions it is
 // written in, and through a call of the language's own that hands it on, `instants.map(...)` or `Promise.resolve(...)`.
-func (judgment *noDateJudgment) askerOf(value *ast.Node) dateAsker {
-	isCarried := false
-	var steps []placeStep
-	asked := func(asker dateAsker, declarations []*ast.Node) dateAsker {
-		if asker == libraryPropertyAsker && len(steps) == 0 && judgment.isWrittenDate(declarations) {
-			return writtenDateAsker
-		}
-		if judgment.takesAnything(declarations, steps) {
-			return noDateAsker
-		}
-		if isCarried {
-			return carriedAsker
-		}
-		return asker
-	}
+func (destination *noDateDestination) askerOf(value *ast.Node) dateAsker {
 	for current := value; current != nil; {
 		outer := chosenInto(current)
 		parent := outer.Parent
 		if parent == nil {
-			return noDateAsker
+			return destination.found
+		}
+		if parent.Kind == ast.KindSpreadElement && ast.IsCallOrNewExpression(parent.Parent) {
+			outer, parent = parent, parent.Parent
 		}
 		switch parent.Kind {
 		case ast.KindCallExpression, ast.KindNewExpression:
-			signature := judgment.signatureTaking(parent, outer)
-			if signature == nil || judgment.isDatesOwnSignature(signature) {
-				return noDateAsker
+			signature := destination.signatureTaking(parent, outer)
+			if signature == nil || destination.judgment.isDatesOwnSignature(signature) {
+				return destination.found
 			}
-			switch {
-			case judgment.isInPackage(signature.Declaration()):
-				parameter := parameterTaking(parent, outer, signature)
-				if isRestParameter(parameter) && outer.Kind != ast.KindSpreadElement {
-					steps = append(steps, placeStep{kind: heldStep})
-				}
-				return asked(packageAsker, parameter.Declarations())
-			case !judgment.isInDefaultLibrary(signature.Declaration()):
-				return noDateAsker
-			case outer == chosenInto(value) && judgment.isLibraryDateParameter(parent, outer, signature):
+			if destination.isInPackage(signature.Declaration()) {
+				return destination.askedByCall(parent, signature, parameterTaking(parent, outer, signature),
+					outer.Kind == ast.KindSpreadElement)
+			}
+			if destination.found != noDateAsker || !destination.isInDefaultLibrary(signature.Declaration()) {
+				return destination.found
+			}
+			if outer == chosenInto(value) && destination.isLibraryDateParameter(parent, outer, signature) {
 				return packageAsker
 			}
-			if judgment.fillsMemberOf(parent, value) {
+			if destination.fillsMemberOf(parent, value) {
 				return writtenDateAsker
 			}
-			isCarried = true
-			steps = []placeStep{{kind: heldStep}}
-			current = parent
-		case ast.KindPropertyAssignment:
-			owner, declarations := judgment.propertyOwner(parent.Parent, parent.Name())
-			if owner != literalProperty {
-				return askerOfOwner(owner, declarations, asked)
-			}
-			text, _ := propertyNameText(parent.Name())
-			steps = append(steps, placeStep{kind: propertyStep, name: text})
-			current = parent.Parent
-		case ast.KindSpreadAssignment:
-			current = parent.Parent
-		case ast.KindArrayLiteralExpression:
-			steps = append(steps, placeStep{kind: heldStep})
-			current = parent
-		case ast.KindJsxExpression:
-			attribute := parent.Parent
-			if attribute == nil || attribute.Kind != ast.KindJsxAttribute {
+			made := destination.judgment.ruleContext.TypeChecker.GetTypeAtLocation(parent)
+			if made.Flags()&checker.TypeFlagsPrimitive != 0 {
+				// A number, a text or nothing: whatever became of the Date, it isn't handed on.
 				return noDateAsker
 			}
-			owner, declarations := judgment.propertyOwner(attribute.Parent, attribute.Name())
-			return askerOfOwner(owner, declarations, asked)
+			destination.steps = []placeStep{{kind: heldStep}}
+			current = parent
+		case ast.KindPropertyAccessExpression:
+			next := destination.chainedCall(parent, outer)
+			if next == nil {
+				return destination.found
+			}
+			current = next
+		case ast.KindTemplateSpan:
+			tagged := parent.Parent.Parent
+			if tagged == nil || tagged.Kind != ast.KindTaggedTemplateExpression {
+				return destination.found
+			}
+			signature := destination.judgment.ruleContext.TypeChecker.GetResolvedSignature(tagged)
+			if signature == nil || signature.Declaration() == nil || !destination.isInPackage(signature.Declaration()) {
+				return destination.found
+			}
+			// The tag's first parameter takes the text around the values.
+			position := 1 + slices.Index(tagged.AsTaggedTemplateExpression().Template.AsTemplateExpression().
+				TemplateSpans.Nodes, parent)
+			return destination.askedByCall(tagged, signature, parameterAt(signature, position), false)
+		case ast.KindPropertyAssignment:
+			text, isNamed := propertyNameText(parent.Name())
+			if destination.isSettledBy(destination.propertyOwner(parent.Parent, text, isNamed)) {
+				return destination.found
+			}
+			destination.steps = append(destination.steps, placeStep{kind: propertyStep, name: text})
+			current = parent.Parent
+		case ast.KindSpreadAssignment, ast.KindSpreadElement:
+			current = parent.Parent
+		case ast.KindArrayLiteralExpression:
+			destination.steps = append(destination.steps, placeStep{kind: heldStep})
+			current = parent
+		case ast.KindJsxExpression:
+			attributes, text, isNamed := jsxPropertyFilledBy(parent)
+			if attributes == nil {
+				return destination.found
+			}
+			if destination.isSettledBy(destination.propertyOwner(attributes, text, isNamed)) {
+				return destination.found
+			}
+			destination.steps = append(destination.steps, placeStep{kind: propertyStep, name: text})
+			signature := destination.judgment.ruleContext.TypeChecker.GetResolvedSignature(attributes.Parent)
+			if signature == nil || signature.Declaration() == nil || !destination.isInPackage(signature.Declaration()) {
+				return destination.found
+			}
+			return destination.askedByCall(attributes.Parent, signature, parameterAt(signature, 0), false)
 		case ast.KindArrowFunction:
-			steps = append(steps, placeStep{kind: returnedStep})
+			destination.returnedFrom(parent)
 			current = parent
 		case ast.KindReturnStatement:
 			made := ast.GetContainingFunction(parent)
 			if made == nil {
-				return noDateAsker
+				return destination.found
 			}
-			steps = append(steps, placeStep{kind: returnedStep})
+			destination.returnedFrom(made)
 			if made.Kind == ast.KindMethodDeclaration && made.Parent.Kind == ast.KindObjectLiteralExpression {
-				owner, declarations := judgment.propertyOwner(made.Parent, made.Name())
-				if owner != literalProperty {
-					return askerOfOwner(owner, declarations, asked)
+				text, isNamed := propertyNameText(made.Name())
+				if destination.isSettledBy(destination.propertyOwner(made.Parent, text, isNamed)) {
+					return destination.found
 				}
-				text, _ := propertyNameText(made.Name())
-				steps = append(steps, placeStep{kind: propertyStep, name: text})
+				destination.steps = append(destination.steps, placeStep{kind: propertyStep, name: text})
 				made = made.Parent
 			} else if made.Kind != ast.KindFunctionExpression && made.Kind != ast.KindArrowFunction {
-				return noDateAsker
+				return destination.found
 			}
 			current = made
+		case ast.KindVariableDeclaration:
+			destination.isSettledBy(destination.functionTypeOwner(parent, outer))
+			return destination.found
 		case ast.KindBinaryExpression:
-			if judgment.isLibraryPropertySet(parent, outer) {
-				return asked(libraryPropertyAsker, nil)
-			}
-			return noDateAsker
+			destination.isSettledBy(destination.setPropertyOwner(parent, outer))
+			return destination.found
 		default:
-			return noDateAsker
+			return destination.found
 		}
 	}
-	return noDateAsker
+	return destination.found
+}
+
+// isSettledBy says whether a property's owner answers who asks, which found then holds. A property a library writes as
+// its own type's parameter, `initialState: State`, is found and not settled, since the call around it may take
+// State from the value itself.
+func (destination *noDateDestination) isSettledBy(owner propertyOwnership, declarations []*ast.Node) bool {
+	if destination.found != noDateAsker {
+		return false
+	}
+	if owner != libraryProperty {
+		return owner == ourProperty
+	}
+	if len(destination.steps) == 0 && destination.isWrittenDate(declarations) {
+		destination.found = writtenDateAsker
+		return true
+	}
+	if destination.writtenPlace(declarations, destination.steps, nil) != settledPlace {
+		destination.found = narrowAsker
+		return false
+	}
+	destination.found = libraryPropertyAsker
+	return true
+}
+
+// askedByCall is who asks for a value a call of a package's function takes in parameter.
+func (destination *noDateDestination) askedByCall(
+	call *ast.Node,
+	signature *checker.Signature,
+	parameter *ast.Symbol,
+	isSpread bool,
+) dateAsker {
+	if destination.judgment.isTest {
+		return testAsker
+	}
+	steps := destination.steps
+	if isRestParameter(parameter) && !isSpread {
+		steps = append(slices.Clone(steps), placeStep{kind: heldStep})
+	}
+	var constructed *ast.Node
+	if call.Kind == ast.KindNewExpression {
+		constructed = signature.Declaration().Parent
+	}
+	place := destination.writtenPlace(parameter.Declarations(), steps, constructed)
+	switch {
+	case place == anyonesPlace:
+		return noDateAsker
+	case destination.found != noDateAsker:
+		return destination.found
+	case place == parameterPlace:
+		return narrowAsker
+	}
+	return packageAsker
+}
+
+// returnedFrom notes that the value is what a function returns, in a promise where the function is async.
+func (destination *noDateDestination) returnedFrom(function *ast.Node) {
+	if ast.HasSyntacticModifier(function, ast.ModifierFlagsAsync) {
+		destination.steps = append(destination.steps, placeStep{kind: awaitedStep})
+	}
+	destination.steps = append(destination.steps, placeStep{kind: returnedStep})
+}
+
+// chainedCall is the call of the language's own that list is the receiver of and that gives a list of the same type,
+// `days.slice(0, 3)`, and nil for any other. `days.map((day) => day.getTime())` reads the Dates and hands on numbers.
+func (destination *noDateDestination) chainedCall(access *ast.Node, list *ast.Node) *ast.Node {
+	callee := outermost(access)
+	call := callee.Parent
+	if access.Expression() != list || call == nil || call.Kind != ast.KindCallExpression ||
+		call.Expression() != callee {
+		return nil
+	}
+	typeChecker := destination.judgment.ruleContext.TypeChecker
+	signature := typeChecker.GetResolvedSignature(call)
+	if signature == nil || signature.Declaration() == nil || !destination.isInDefaultLibrary(signature.Declaration()) ||
+		typeChecker.GetTypeAtLocation(call) != typeChecker.GetTypeAtLocation(list) {
+		return nil
+	}
+	return call
+}
+
+// jsxPropertyFilledBy is the property an expression in braces fills, by its element's attributes and its name:
+// `month={day}`, or `children` for one written between the element's tags. It is nil where the element has no
+// attributes to ask, as a fragment.
+func jsxPropertyFilledBy(expression *ast.Node) (*ast.Node, string, bool) {
+	parent := expression.Parent
+	switch {
+	case parent == nil:
+	case parent.Kind == ast.KindJsxAttribute:
+		text, isNamed := propertyNameText(parent.Name())
+		return parent.Parent, text, isNamed
+	case parent.Kind == ast.KindJsxElement:
+		return parent.AsJsxElement().OpeningElement.Attributes(), "children", true
+	}
+	return nil, "", false
 }
 
 // chosenInto is an expression with whatever passes its value on as it is around it: parentheses, assertions of its
@@ -248,59 +421,27 @@ func chosenInto(node *ast.Node) *ast.Node {
 
 // signatureTaking is the signature of a call or a `new` that argument is one of the arguments of, and nil where it is
 // the callee or nothing says which signature is called.
-func (judgment *noDateJudgment) signatureTaking(call *ast.Node, argument *ast.Node) *checker.Signature {
+func (destination *noDateDestination) signatureTaking(call *ast.Node, argument *ast.Node) *checker.Signature {
 	if call.Expression() == argument {
 		return nil
 	}
-	signature := judgment.ruleContext.TypeChecker.GetResolvedSignature(call)
+	signature := destination.judgment.ruleContext.TypeChecker.GetResolvedSignature(call)
 	if signature == nil || signature.Declaration() == nil {
 		return nil
 	}
 	return signature
 }
 
-// propertyOwnership is who declares the property a literal's key fills.
-type propertyOwnership int
-
-const (
-	literalProperty propertyOwnership = iota // Nothing declares it but a literal, as an ORM's table is written.
-	ourProperty                              // A type of ours declares it.
-	libraryProperty                          // Only libraries declare it.
-)
-
-// askerOfOwner is who asks for the value of a property whose owner is known, with the libraries' declarations of it.
-func askerOfOwner(
-	owner propertyOwnership,
+// writtenPlace is how a library wrote the place a value stands in. declarations are the library's of the parameter or
+// the property around the value, steps lead from the value out to it, and constructed is the class a `new` around it
+// makes, whose type parameters that `new` takes from the value as a function takes its own.
+func (destination *noDateDestination) writtenPlace(
 	declarations []*ast.Node,
-	asked func(asker dateAsker, declarations []*ast.Node) dateAsker,
-) dateAsker {
-	if owner == libraryProperty {
-		return asked(libraryPropertyAsker, declarations)
-	}
-	return noDateAsker
-}
-
-// placeStep is one step from a place into what is written in it.
-type placeStep struct {
-	kind placeStepKind
-	// name is the property a propertyStep takes.
-	name string
-}
-
-// placeStepKind is what a step takes of the place around it.
-type placeStepKind int
-
-const (
-	propertyStep placeStepKind = iota // The property of that name.
-	heldStep                          // What a list, or a promise, holds.
-	returnedStep                      // What a function returns.
-)
-
-// takesAnything says whether the place a value stands in is written as a type parameter of a function's own that
-// nothing bounds by Date, so the value types its place and not the other way round. declarations are the library's of
-// the parameter or the property around the value, and steps lead from the value out to it.
-func (judgment *noDateJudgment) takesAnything(declarations []*ast.Node, steps []placeStep) bool {
-	typeChecker := judgment.ruleContext.TypeChecker
+	steps []placeStep,
+	constructed *ast.Node,
+) placeWriting {
+	typeChecker := destination.judgment.ruleContext.TypeChecker
+	written := settledPlace
 	for _, declaration := range declarations {
 		if declaration.Type() == nil {
 			continue
@@ -315,46 +456,52 @@ func (judgment *noDateJudgment) takesAnything(declarations []*ast.Node, steps []
 					alternatives = append(alternatives, place)
 				}
 			}
-			if slices.ContainsFunc(alternatives, judgment.isFreeTypeParameter) {
-				return true
+			for _, alternative := range alternatives {
+				written = max(written, destination.parameterWriting(alternative, constructed))
 			}
 			if left == 0 {
 				break
 			}
 			places = nil
 			for _, alternative := range alternatives {
-				places = append(places, judgment.stepInto(alternative, steps[left-1])...)
+				places = append(places, destination.stepInto(alternative, steps[left-1])...)
 			}
 		}
 	}
-	return false
+	return written
 }
 
-// isFreeTypeParameter says whether a type is a function's own type parameter that nothing bounds by Date. A class's or
-// an interface's is settled where a value of it was made, so it says what it takes.
-func (judgment *noDateJudgment) isFreeTypeParameter(candidate *checker.Type) bool {
+// parameterWriting is how a place written as candidate alone is written, settled where candidate is no type parameter
+// or one the library bounds by Date.
+func (destination *noDateDestination) parameterWriting(candidate *checker.Type, constructed *ast.Node) placeWriting {
 	if candidate.Flags()&checker.TypeFlagsTypeParameter == 0 || candidate.Symbol() == nil ||
-		judgment.takesDate(candidate, false, map[*checker.Type]bool{}) {
-		return false
+		destination.takesDate(candidate, false, map[*checker.Type]bool{}) {
+		return settledPlace
 	}
 	for _, declaration := range candidate.Symbol().Declarations() {
-		if declaration.Parent != nil && ast.IsFunctionLike(declaration.Parent) {
-			return true
+		if declaration.Parent != nil &&
+			(ast.IsFunctionLike(declaration.Parent) || declaration.Parent == constructed) {
+			return anyonesPlace
 		}
 	}
-	return false
+	return parameterPlace
 }
 
 // stepInto are the types one step into a place, none where the place has no such step.
-func (judgment *noDateJudgment) stepInto(place *checker.Type, step placeStep) []*checker.Type {
-	typeChecker := judgment.ruleContext.TypeChecker
+func (destination *noDateDestination) stepInto(place *checker.Type, step placeStep) []*checker.Type {
+	typeChecker := destination.judgment.ruleContext.TypeChecker
 	switch step.kind {
 	case propertyStep:
 		if property := typeChecker.GetPropertyOfType(place, step.name); property != nil {
 			return []*checker.Type{typeChecker.GetTypeOfSymbol(property)}
 		}
 	case heldStep:
-		return judgment.heldBy(place)
+		return destination.heldBy(place)
+	case awaitedStep:
+		if symbol := place.Symbol(); symbol != nil && (symbol.Name() == "Promise" || symbol.Name() == "PromiseLike") {
+			return destination.heldBy(place)
+		}
+		return []*checker.Type{place}
 	case returnedStep:
 		var returned []*checker.Type
 		for _, signature := range typeChecker.GetSignaturesOfType(place, checker.SignatureKindCall) {
@@ -366,11 +513,11 @@ func (judgment *noDateJudgment) stepInto(place *checker.Type, step placeStep) []
 }
 
 // heldBy are what a type is written over, `Item` for a list or a promise of items.
-func (judgment *noDateJudgment) heldBy(holder *checker.Type) []*checker.Type {
+func (destination *noDateDestination) heldBy(holder *checker.Type) []*checker.Type {
 	if checker.ObjectFlagsOfType(holder)&checker.ObjectFlagsReference == 0 {
 		return nil
 	}
-	return judgment.ruleContext.TypeChecker.GetTypeArguments(holder)
+	return destination.judgment.ruleContext.TypeChecker.GetTypeArguments(holder)
 }
 
 // isRestParameter says whether a parameter takes every argument past the others.
@@ -380,22 +527,25 @@ func isRestParameter(parameter *ast.Symbol) bool {
 	})
 }
 
-// propertyOwner is who declares the property name fills in an object literal or an element's attributes, looked for in
+// propertyOwner is who declares the property text names in an object literal or an element's attributes, looked for in
 // each type a union of what the place takes offers. R2 takes its metadata as an object or as `Headers`, so their union
 // has no such property and the object has. One of ours among them makes it ours. With a library's come its
 // declarations.
-func (judgment *noDateJudgment) propertyOwner(literal *ast.Node, name *ast.Node) (propertyOwnership, []*ast.Node) {
-	text, isNamed := propertyNameText(name)
+func (destination *noDateDestination) propertyOwner(
+	literal *ast.Node,
+	text string,
+	isNamed bool,
+) (propertyOwnership, []*ast.Node) {
 	if !isNamed {
 		return literalProperty, nil
 	}
-	typeChecker := judgment.ruleContext.TypeChecker
+	typeChecker := destination.judgment.ruleContext.TypeChecker
 	contextual := typeChecker.GetContextualType(literal, checker.ContextFlagsNone)
 	owner := literalProperty
 	var declarations []*ast.Node
 	for _, alternative := range type_checking.ContextualUnionAlternatives(typeChecker, contextual) {
 		property := typeChecker.GetPropertyOfType(alternative, text)
-		switch judgment.ownerOf(property) {
+		switch destination.ownerOf(property) {
 		case ourProperty:
 			return ourProperty, nil
 		case libraryProperty:
@@ -408,14 +558,14 @@ func (judgment *noDateJudgment) propertyOwner(literal *ast.Node, name *ast.Node)
 
 // ownerOf is who declares a property. A key of a literal of ours declares nothing, so a type a library works out from
 // one, as an ORM works a row out from the table we wrote, is not ours.
-func (judgment *noDateJudgment) ownerOf(property *ast.Symbol) propertyOwnership {
+func (destination *noDateDestination) ownerOf(property *ast.Symbol) propertyOwnership {
 	if property == nil {
 		return literalProperty
 	}
 	owner := literalProperty
 	for _, declaration := range property.Declarations() {
 		switch {
-		case judgment.isInPackage(declaration) || judgment.isInDefaultLibrary(declaration):
+		case destination.isInPackage(declaration) || destination.isInDefaultLibrary(declaration):
 			owner = libraryProperty
 		case ast.IsObjectLiteralElement(declaration):
 		default:
@@ -425,47 +575,94 @@ func (judgment *noDateJudgment) ownerOf(property *ast.Symbol) propertyOwnership 
 	return owner
 }
 
-// isLibraryPropertySet says whether an assignment sets a property only libraries declare, `input.Expires = value`, and
-// value is what it is set to or the property itself.
-func (judgment *noDateJudgment) isLibraryPropertySet(assignment *ast.Node, value *ast.Node) bool {
+// functionTypeOwner is who declares what the function a variable is given returns, where the variable is written with a
+// library's function type: `const getNow: CalendarProps['getNow'] = () => day`. The type is the library's word on what
+// the function gives, so its signatures are the declarations.
+func (destination *noDateDestination) functionTypeOwner(
+	variable *ast.Node,
+	initializer *ast.Node,
+) (propertyOwnership, []*ast.Node) {
+	made := ast.SkipParentheses(initializer)
+	if variable.Type() == nil || (made.Kind != ast.KindArrowFunction && made.Kind != ast.KindFunctionExpression) {
+		return literalProperty, nil
+	}
+	typeChecker := destination.judgment.ruleContext.TypeChecker
+	contextual := typeChecker.GetContextualType(made, checker.ContextFlagsNone)
+	var declarations []*ast.Node
+	for _, alternative := range type_checking.ContextualUnionAlternatives(typeChecker, contextual) {
+		for _, signature := range typeChecker.GetSignaturesOfType(alternative, checker.SignatureKindCall) {
+			if signature.Declaration() == nil || !destination.isInPackage(signature.Declaration()) {
+				return ourProperty, nil
+			}
+			declarations = append(declarations, signature.Declaration())
+		}
+	}
+	if len(declarations) == 0 {
+		return literalProperty, nil
+	}
+	return libraryProperty, declarations
+}
+
+// setPropertyOwner is who declares the property an assignment sets, `input.Expires = value`, or the record it sets an
+// element of, `writer.row['paid_at'] = value`, where value is what it is set to or the target itself.
+func (destination *noDateDestination) setPropertyOwner(
+	assignment *ast.Node,
+	value *ast.Node,
+) (propertyOwnership, []*ast.Node) {
 	if assignment.Kind != ast.KindBinaryExpression {
-		return false
+		return literalProperty, nil
 	}
 	binary := assignment.AsBinaryExpression()
 	if binary.OperatorToken.Kind != ast.KindEqualsToken || (binary.Left != value && binary.Right != value) {
-		return false
+		return literalProperty, nil
 	}
 	target := ast.SkipParentheses(binary.Left)
-	if target.Kind != ast.KindPropertyAccessExpression {
-		return false
+	isElement := target.Kind == ast.KindElementAccessExpression
+	if isElement {
+		target = ast.SkipParentheses(target.Expression())
 	}
-	return judgment.ownerOf(judgment.ruleContext.TypeChecker.GetSymbolAtLocation(target.Name())) == libraryProperty
+	if target.Kind != ast.KindPropertyAccessExpression {
+		return literalProperty, nil
+	}
+	property := destination.judgment.ruleContext.TypeChecker.GetSymbolAtLocation(target.Name())
+	owner := destination.ownerOf(property)
+	if owner != libraryProperty {
+		return owner, nil
+	}
+	if isElement && destination.writtenPlace(property.Declarations(), nil, nil) != settledPlace {
+		// `reference.current['a']`: the record is one of ours that a library keeps.
+		return ourProperty, nil
+	}
+	return owner, property.Declarations()
 }
 
 // isInPackage says whether a declaration sits in a file the compiler found by searching node_modules.
-func (judgment *noDateJudgment) isInPackage(declaration *ast.Node) bool {
+func (destination *noDateDestination) isInPackage(declaration *ast.Node) bool {
 	file := ast.GetSourceFileOfNode(declaration)
-	return file != nil && judgment.program.IsSourceFileFromExternalLibrary(file)
+	return file != nil && destination.judgment.program.IsSourceFileFromExternalLibrary(file)
 }
 
 // isInDefaultLibrary says whether a declaration sits in the language's own library.
-func (judgment *noDateJudgment) isInDefaultLibrary(declaration *ast.Node) bool {
+func (destination *noDateDestination) isInDefaultLibrary(declaration *ast.Node) bool {
 	file := ast.GetSourceFileOfNode(declaration)
-	return file != nil && rule.IsSourceFileDefaultLibrary(judgment.program, file)
+	return file != nil && rule.IsSourceFileDefaultLibrary(destination.judgment.program, file)
 }
 
-// parameterTaking is the parameter of a call's signature that takes argument, a rest one for each argument past the
-// others, and the empty symbol where none does.
+// parameterTaking is the parameter of a call's signature that takes argument, and the empty symbol where none does.
 func parameterTaking(call *ast.Node, argument *ast.Node, signature *checker.Signature) *ast.Symbol {
+	return parameterAt(signature, slices.Index(call.Arguments(), argument))
+}
+
+// parameterAt is the parameter that takes the argument at position, a rest one for each argument past the others, and
+// the empty symbol where none does.
+func parameterAt(signature *checker.Signature, position int) *ast.Symbol {
 	parameters := signature.Parameters()
-	for position, each := range call.Arguments() {
-		switch {
-		case each != argument:
-		case position < len(parameters):
-			return parameters[position]
-		case signature.HasRestParameter():
-			return parameters[len(parameters)-1]
-		}
+	switch {
+	case position < 0:
+	case position < len(parameters):
+		return parameters[position]
+	case signature.HasRestParameter():
+		return parameters[len(parameters)-1]
 	}
 	return &ast.Symbol{}
 }
@@ -473,14 +670,14 @@ func parameterTaking(call *ast.Node, argument *ast.Node, signature *checker.Sign
 // isLibraryDateParameter says whether the parameter of the language's own function that argument is handed to is
 // written with the global Date, as Intl's `format` is. A list's `push` is written with its type parameter, so
 // `ourDates.push(day)` is none though ours are Dates.
-func (judgment *noDateJudgment) isLibraryDateParameter(
+func (destination *noDateDestination) isLibraryDateParameter(
 	call *ast.Node,
 	argument *ast.Node,
 	signature *checker.Signature,
 ) bool {
 	declarations := parameterTaking(call, argument, signature).Declarations()
 	for _, declaration := range declarations {
-		if !judgment.namesDate(declaration.Type()) {
+		if !destination.judgment.namesDate(declaration.Type()) {
 			return false
 		}
 	}

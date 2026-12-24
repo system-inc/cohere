@@ -5,7 +5,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
@@ -29,6 +28,8 @@ const testTripwiresModule = "@nexus/source/test/TestTripwires"
 type nativeDateHome struct {
 	ruleContext rule.Context
 	program     rule.Program
+	// isTest is whether the file is a test or stands beside one.
+	isTest bool
 	// paths are where the program's `paths` map the home, each without an extension.
 	paths []string
 	// isThere is whether the program has the home, and makesLibraryDates whether it exports nativeDateForLibrary.
@@ -38,9 +39,9 @@ type nativeDateHome struct {
 
 // newNativeDateHome is the home for one file. A rule making one declares ReadsCompilerOptions, ReadsOtherFiles and
 // ReadsModuleResolution, and keeps nativeDateModule's content in its program fingerprint.
-func newNativeDateHome(ruleContext rule.Context, program rule.Program) *nativeDateHome {
+func newNativeDateHome(ruleContext rule.Context, program rule.Program, isTest bool) *nativeDateHome {
 	paths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), nativeDateModule)
-	home := &nativeDateHome{ruleContext: ruleContext, program: program, paths: paths}
+	home := &nativeDateHome{ruleContext: ruleContext, program: program, isTest: isTest, paths: paths}
 	home.isThere = len(mapped_module.Files(program, paths)) > 0
 	home.makesLibraryDates = home.isThere && mapped_module.Export(program, ruleContext.TypeChecker, nativeDateModule,
 		nativeDateForLibrary, ast.SymbolFlagsValue) != nil
@@ -86,8 +87,7 @@ func (home *nativeDateHome) isLibraryDateFunction(name *ast.Node) bool {
 // for its effect alone takes nothing.
 func (home *nativeDateHome) importsForTests() []*ast.Node {
 	sourceFile := home.ruleContext.SourceFile
-	if !home.isThere || test_material.IsTestMaterial(sourceFile.FileName().AsString(),
-		home.ruleContext.FilePathFromRoot(), home.program.TestsRoutes()) ||
+	if !home.isThere || home.isTest ||
 		isModuleFile(home.program, []string{testTripwiresModule}, sourceFile.FileName().AsString()) {
 		return nil
 	}

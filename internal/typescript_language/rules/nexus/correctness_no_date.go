@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
@@ -147,12 +148,13 @@ var noDateWaysOut = func() map[string]map[noDateWay]policy.MessageOption {
 //     libraryDateFromInstant, known by the module it is declared in, going to a library that asks for a Date
 //     (no_date_destination.go). It is followed outward through what is written around it, a `?:`, `??`, `||` or `&&`
 //     that picks it, a literal, a list, a function that gives it and a call of the language's own that hands it on,
-//     `instants.map(...)`, to a call of a package's function or a property a library declares, set there or filled.
-//     A place that would take anything, `useState(day)` or `keep(day)`, asks for no Date, and neither does
-//     `ourDates.push(day)`, nor the global Date's own signatures, since `new Date(at.toDate())` is no edge. A
-//     `toDate` anywhere else, returned from our function or bound to our variable, is reported as kept (toDateKept),
-//     and so is libraryDateFromInstant handed by name to a function of the language's own,
-//     `instants.map(libraryDateFromInstant)`, where no library is given the list.
+//     `instants.map(...)`, to a call or a tag of a package's, or to a property a library declares, set there or
+//     filled. A place that takes whatever it's given asks for no Date: `useState(day)`, the first state of a store,
+//     and `useRef<any>(null)`, whose `any` is ours. Neither does `ourDates.push(day)`, nor the global Date's own
+//     signatures, since `new Date(at.toDate())` is no edge. In a test, any call of a package's function will do,
+//     since that is where what a library was given is checked. A `toDate` anywhere else, returned from our function
+//     or bound to our variable, is reported as kept (toDateKept), and so is libraryDateFromInstant handed by name to
+//     a function of the language's own, `instants.map(libraryDateFromInstant)`, where no library is given the list.
 //
 // Each edge is a member of Instant's, asked of the checker by name off the type of the value Instant's module exports
 // and off the type of an instant, at the call. Where the program's Instant has no fromDate, or no toDate, that edge
@@ -222,7 +224,8 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 		if isModuleFile(program, noDateHomes, ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
-		judgment := newNoDateJudgment(ruleContext, program)
+		judgment := newNoDateJudgment(ruleContext, program, test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot(), ruleContext.TestsRoutes()))
 		if !judgment.instants.judgesProgram() {
 			return nil
 		}

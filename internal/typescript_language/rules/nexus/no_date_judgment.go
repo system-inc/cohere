@@ -25,18 +25,21 @@ type noDateJudgment struct {
 	// readsWallClock is whether the file is the clock's adapter, where the platform's wall-clock read is the clock's
 	// own edge (isWallClockRead).
 	readsWallClock bool
+	// isTest is whether the file is a test, where a Date handed to a package's function is what a library is held to.
+	isTest bool
 }
 
 // newNoDateJudgment is a file's judgment, reading the program's Instant modules by its `paths`.
-func newNoDateJudgment(ruleContext rule.Context, program rule.Program) *noDateJudgment {
+func newNoDateJudgment(ruleContext rule.Context, program rule.Program, isTest bool) *noDateJudgment {
 	date := newGlobalDate(ruleContext)
 	return &noDateJudgment{
 		ruleContext: ruleContext,
 		program:     program,
 		instants:    newTimeValueJudgment(ruleContext, program, timeKindInstant),
 		date:        date,
-		home:        newNativeDateHome(ruleContext, program),
+		home:        newNativeDateHome(ruleContext, program, isTest),
 		asked:       newAskedDate(ruleContext, date),
+		isTest:      isTest,
 	}
 }
 
@@ -98,9 +101,10 @@ func (judgment *noDateJudgment) isHandedToKeep(name *ast.Node) bool {
 	if call == nil || call.Kind != ast.KindCallExpression {
 		return false
 	}
-	signature := judgment.signatureTaking(call, outer)
-	return signature != nil && judgment.isInDefaultLibrary(signature.Declaration()) &&
-		judgment.askerOf(name) == noDateAsker
+	destination := noDateDestination{judgment: judgment}
+	signature := destination.signatureTaking(call, outer)
+	return signature != nil && destination.isInDefaultLibrary(signature.Declaration()) &&
+		destination.askerOf(name) == noDateAsker
 }
 
 // isWallClockRead says whether the global Date's name, known by its symbol already, is read as the platform's wall
@@ -187,12 +191,15 @@ func (judgment *noDateJudgment) checkValue(node *ast.Node) {
 		return
 	}
 	// A library's property is written there and not read, and what it is set to is judged by itself.
-	if node.Parent != nil && judgment.isLibraryPropertySet(node.Parent, node) &&
+	destination := noDateDestination{judgment: judgment}
+	if node.Parent != nil && node.Parent.Kind == ast.KindBinaryExpression &&
 		node.Parent.AsBinaryExpression().Left == node {
-		return
+		if owner, _ := destination.setPropertyOwner(node.Parent, node); owner == libraryProperty {
+			return
+		}
 	}
 	if judgment.home.isLibraryDateCall(node) || judgment.isMemberCall(node, noDateToDate) {
-		if judgment.isLibraryDateDestination(node) {
+		if destination.isAsked(node) {
 			return
 		}
 		judgment.report(node, noDateToDateKept)
@@ -322,7 +329,8 @@ func (judgment *noDateJudgment) report(node *ast.Node, id string) {
 	}
 	values := map[string]string{"module": instantCapabilityModule, "held": held}
 	// A Date kept is named by the call that made it, and every other message by the way the program has.
-	if judgment.home.makesLibraryDates && (id != noDateToDateKept || judgment.home.isLibraryDateCall(node)) {
+	if judgment.home.makesLibraryDates && (id != noDateToDateKept ||
+		judgment.home.isLibraryDateCall(node) || judgment.home.isLibraryDateFunction(node)) {
 		way, toDate, hasToDate = noDateHomeWay, nativeDateForLibrary+"("+operand+")", true
 	}
 	options := []policy.MessageOption{}

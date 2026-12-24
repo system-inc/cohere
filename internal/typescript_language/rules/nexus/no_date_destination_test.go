@@ -10,12 +10,15 @@ import (
 
 // noDatePlacesLibrary is a package whose places take a Date the ways real ones write them: through an alias, a union
 // told apart by its tag, a type parameter it bounds by Date, a column's type an ORM works out, a function that gives
-// one, and a list of any values.
+// one, and a list of any values. Its stores hold whatever we give them, by a type parameter of theirs.
 const noDatePlacesLibrary = `
 declare global {
     namespace JSX {
         interface Element {
             readonly element: true;
+        }
+        interface ElementChildrenAttribute {
+            children: unknown;
         }
     }
 }
@@ -42,6 +45,22 @@ export declare function send<Data>(name: string, data: Data): void;
 export declare function sendAll<Data>(data: Data[]): void;
 export declare function sendEach<Data>(...data: Data[]): void;
 export declare function useState<S>(initial: S | (() => S)): [S, (next: S) => void];
+export declare function onEach(...days: Date[]): void;
+export declare function sql(text: TemplateStringsArray, ...values: any[]): void;
+export declare function note<Value>(text: TemplateStringsArray, ...values: Value[]): void;
+export declare function Ago(properties: { children: Date }): JSX.Element;
+export interface HolderProps<Value> { value: Value }
+export declare function Holder<Value>(properties: HolderProps<Value>): JSX.Element;
+export declare class Cache<Value> { set(key: string, value: Value): void }
+export declare class Subject<Value> { constructor(value: Value); getValue(): Value }
+export interface Reference<Value> { current: Value }
+export declare function useRef<Value>(value: Value): Reference<Value>;
+export interface SliceOptions<State> { name: string; initialState: State }
+export declare function createSlice<State>(options: SliceOptions<State>): void;
+export declare function wrap<Value>(make: () => Promise<Value>): Promise<Value>;
+export declare function each(work: () => void): void;
+export interface Writer { row: Record<string, string | Date>; items: Item[] }
+export declare function matches(expected: unknown): void;
 export interface ColumnBuilder<Data> { readonly build: Data }
 export declare function text(name: string): ColumnBuilder<string>;
 export declare function timestamp(name: string): ColumnBuilder<Date>;
@@ -61,12 +80,12 @@ export declare function findMany<T extends FindArguments>(given: Subset<T, FindA
 // noDatePlacesHeader is what each case below may use.
 const noDatePlacesHeader = "import { Instant } from '@nexus/source/time/Instant';\n" +
 	"import { libraryDateFromInstant } from '@nexus/source/time/NativeDate';\n" +
-	"import * as places from 'places';\nimport type { Item, PutInput, Schedule } from 'places';\n" +
+	"import * as places from 'places';\nimport type { Item, PutInput, Schedule, Writer } from 'places';\n" +
 	"declare const at: Instant;\ndeclare const flag: boolean;\ndeclare const maybe: Instant | undefined;\n" +
-	"declare const instants: readonly Instant[];\ndeclare const input: PutInput;\n" +
+	"declare const instants: readonly Instant[];\ndeclare const input: PutInput;\ndeclare const writer: Writer;\n" +
 	"const orders = places.table({ id: places.text('id'), paidAt: places.timestamp('paid_at') });\n" +
 	"export type UsedType = [Item, Schedule];\n" +
-	"export const used = [Instant, libraryDateFromInstant, at, flag, maybe, instants, input, orders];\n"
+	"export const used = [Instant, libraryDateFromInstant, at, flag, maybe, instants, input, writer, orders];\n"
 
 // TestCorrectnessNoDateAsksThePlaceAndNotItsSpelling: a Date made for a library is left alone wherever a library asks
 // for one, however it wrote the type, and is kept where a function would take anything, where our own type or
@@ -111,7 +130,58 @@ func TestCorrectnessNoDateAsksThePlaceAndNotItsSpelling(test *testing.T) {
 			"        return { title: 'a', date: libraryDateFromInstant(instant) };\n    });\n}\n"},
 		{name: "a promise of a library's object", source: "export function item(): Promise<Item> {\n" +
 			"    return Promise.resolve({ title: 'a', date: libraryDateFromInstant(at) });\n}\n"},
+		{name: "a value in a query's text", source: "places.sql`paid_at > ${libraryDateFromInstant(at)}`;\n"},
+		{name: "a list spread over arguments",
+			source: "places.onEach(...instants.map((instant) => libraryDateFromInstant(instant)));\n"},
+		{name: "a list spread over arguments by the function's name",
+			source: "places.onEach(...instants.map(libraryDateFromInstant));\n"},
+		{name: "a list spread into one written there",
+			source: "places.onDays([...instants.map(libraryDateFromInstant), libraryDateFromInstant(at)]);\n"},
+		{name: "a library's objects spread onto its own list", source: "writer.items.push(...instants.map(" +
+			"(instant) => ({ title: 'a', date: libraryDateFromInstant(instant) })));\n"},
+		{name: "a part of a list made there",
+			source: "places.onDays(instants.map((instant) => libraryDateFromInstant(instant)).slice(0, 3));\n"},
+		{name: "an element's child", subject: noDateViewSubject,
+			source: "export const view = <places.Ago>{libraryDateFromInstant(at)}</places.Ago>;\n"},
+		{name: "a function written with the library's type",
+			source: "export const nextRun: Schedule['nextRun'] = () => libraryDateFromInstant(at);\n"},
+		{name: "an element of a library's record set", source: "writer.row['a'] = libraryDateFromInstant(at);\n"},
+		{name: "what a test expects of a library", subject: "source/orders/tests/Orders.Test.ts",
+			source: "places.matches({ Expires: libraryDateFromInstant(at) });\n"},
 
+		{name: "what a file that is no test hands the same function",
+			source: "places.matches({ Expires: libraryDateFromInstant(at) });\n", wantIds: kept},
+		{name: "a value in the text of a tag that takes anything",
+			source: "places.note`${libraryDateFromInstant(at)}`;\n", wantIds: kept},
+		{name: "a value in plain text",
+			source: "export const label = `${libraryDateFromInstant(at)}`;\n", wantIds: kept},
+		{name: "a prop of anything", subject: noDateViewSubject,
+			source:  "export const view = <places.Holder value={libraryDateFromInstant(at)} />;\n",
+			wantIds: kept},
+		{name: "a store we typed as any", source: "new places.Cache<any>().set('a', libraryDateFromInstant(at));\n",
+			wantIds: kept},
+		{name: "a reference we typed as any",
+			source: "places.useRef<any>(null).current = libraryDateFromInstant(at);\n", wantIds: kept},
+		{name: "an element of our record a library keeps",
+			source: "places.useRef<Record<string, PutInput['Expires']>>({}).current['a'] =" +
+				" libraryDateFromInstant(at);\n", wantIds: []string{noDateHeld, noDateToDateKept}},
+		{name: "our object a library's class holds",
+			source: "new places.Subject({ at: libraryDateFromInstant(at) });\n", wantIds: kept},
+		{name: "our object a library's options hold",
+			source:  "places.createSlice({ name: 'a', initialState: { at: libraryDateFromInstant(at) } });\n",
+			wantIds: kept},
+		{name: "our object an async function gives",
+			source: "places.wrap(async () => ({ at: libraryDateFromInstant(at) }));\n", wantIds: kept},
+		{name: "one an async function gives", source: "places.wrap(async () => libraryDateFromInstant(at));\n",
+			wantIds: kept},
+		{name: "one put in our list by a library's callback", source: "const days: PutInput['Expires'][] = [];\n" +
+			"places.each(() => days.push(libraryDateFromInstant(at)));\nexport const count = days.length;\n",
+			wantIds: kept},
+		{name: "a list read there", source: "places.query('insert', instants.map((instant) => " +
+			"libraryDateFromInstant(instant)).map(String));\n", wantIds: kept},
+		{name: "a function of our own type",
+			source:  "export const make: () => PutInput['Expires'] = () => libraryDateFromInstant(at);\n",
+			wantIds: kept},
 		{name: "a function that takes anything", source: "places.send('a', libraryDateFromInstant(at));\n",
 			wantIds: kept},
 		{name: "an object of anything", source: "places.send('a', { at: libraryDateFromInstant(at) });\n",
