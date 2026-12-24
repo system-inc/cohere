@@ -23,6 +23,9 @@ type unheardRuns struct {
 	test  *testing.T
 	root  string
 	types *program.TypesSection
+	// crashed is what the last walk said crashed, and keepsFindings whether its findings are kept.
+	crashed       []program.FileCrash
+	keepsFindings bool
 }
 
 // newUnheardRuns writes the project, whose holder.ts holds a type nested depth deep that eight files import.
@@ -66,12 +69,21 @@ func (runs *unheardRuns) run(checkers int, walks bool, before func()) (stopped i
 				before()
 			}
 		})
-		_, stopped = walkOnce(runs.test, graph, graph.ProjectFiles(), func(ruleContext rule.Context) {
+		graph.FindingsReuse = program.NewFindingsReuse([sha256.Size]byte{}, nil, graph.Anchor)
+		var result program.Result
+		result, stopped = walkOnce(runs.test, graph, graph.ProjectFiles(), func(ruleContext rule.Context) {
 			if path.Base(ruleContext.SourceFile.FileName().AsString())[:4] == "uses" {
 				parameter := ruleContext.SourceFile.Statements.Nodes[1].AsFunctionDeclaration().Parameters.Nodes[0]
 				askForProperties(ruleContext.TypeChecker, parameter.Name())
 			}
 		})
+		runs.crashed, runs.keepsFindings = result.Coverage.FilesCrashed, !graph.FindingsReuse.IsRefused()
+		if again, _ := walkOnce(runs.test, graph, graph.ProjectFiles(), func(rule.Context) {
+			// It asks nothing: what crashed is said of every walk of the graph.
+		}); len(again.Coverage.FilesCrashed) != len(runs.crashed) {
+			runs.test.Errorf("a second walk says %v crashed, and the first %v", again.Coverage.FilesCrashed,
+				runs.crashed)
+		}
 		parts = graph.FusedCheck.DiagnosticParts(context.Background(), graph)
 		if !graph.FusedCheck.Reused() {
 			graph.RecordFull(context.Background(), reuse, parts)
@@ -146,9 +158,10 @@ func TestAFileWorkedOutOnceIsNotWorkedOutAgain(test *testing.T) {
 	}
 }
 
-// The compiler never checks such a file, so a checker that panics on one is nothing the project could have known. The
-// walk goes on, no other checker is sent to it, and it isn't taken for worked out.
-func TestAPanicOnAFileTheCompilerSkipsEndsNothing(test *testing.T) {
+// The compiler never checks such a file, so a checker can panic on one that tsc passes. The walk goes on and no other
+// checker is sent to it, and it names the file as crashed and keeps nothing, since that checker's next answers may rest
+// on what the panic left half done.
+func TestAPanicOnAFileTheCompilerSkipsIsNamedAndNothingIsKept(test *testing.T) {
 	test.Parallel()
 	runs := newUnheardRuns(test, 50)
 	for _, when := range []string{"the first run", "the next"} {
@@ -161,6 +174,17 @@ func TestAPanicOnAFileTheCompilerSkipsEndsNothing(test *testing.T) {
 			test.Errorf("%s stopped the rule on %d files and sent %d checkers to %v, want none and one", when, stopped,
 				calls, checked)
 		}
+		if len(runs.crashed) != 1 || path.Base(runs.crashed[0].FileName) != "holder.ts" || !runs.crashed[0].InChecker {
+			test.Errorf("%s says %v crashed, want holder.ts, in the checker", when, runs.crashed)
+		}
+		if runs.types != nil || runs.keepsFindings {
+			test.Errorf("%s kept type errors %t and findings %t, want neither", when, runs.types != nil,
+				runs.keepsFindings)
+		}
+	}
+	if runs.run(4, true, nil); runs.types == nil || !runs.keepsFindings || len(runs.crashed) != 0 {
+		test.Errorf("with no panic the run says %v crashed, and kept type errors %t and findings %t", runs.crashed,
+			runs.types != nil, runs.keepsFindings)
 	}
 }
 
@@ -182,5 +206,42 @@ func TestAnUnheardFileOnlyOthersLikeItSeeIsNotChecked(test *testing.T) {
 	_, checked := runs.run(4, true, nil)
 	if want := []string{"base.ts", "between.ts", "holder.ts"}; !slices.Equal(checked, want) {
 		test.Errorf("with one that reaches three of them, %v were checked, want %v", checked, want)
+	}
+}
+
+// Every file sees what a silenced one declares for all, with no import of it: a script, a module that declares a
+// global, and whatever either imports. With files the project hears of beside them, each is checked.
+func TestAnUnheardFileEveryFileSeesIsChecked(test *testing.T) {
+	test.Parallel()
+	const imports = "import type { Holder } from './holder';\n"
+	for name, row := range map[string]struct {
+		declares string
+		want     []string
+	}{
+		"a module that declares a global": {
+			imports + "declare global {\n    interface Shared {\n        held: Holder;\n    }\n}\n",
+			[]string{"holder.ts", "shared.ts"},
+		},
+		"a module that adds to another": {
+			imports + "declare module './base' {\n    interface Added {\n        held: Holder;\n    }\n}\n",
+			[]string{"holder.ts", "shared.ts"},
+		},
+		"a script, and what it imports the type of": {
+			"interface Shared {\n    held: import('./holder').Holder;\n}\n", []string{"holder.ts", "shared.ts"},
+		},
+		"a module of its own": {imports + "export type Shared = Holder;\n", nil},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			runs := newUnheardRuns(test, 50)
+			for index := range 8 {
+				runs.write(fmt.Sprintf("uses%02d.ts", index),
+					"export const one = 1;\nexport function uses(held: string): string {\n    return held;\n}\n")
+			}
+			runs.write("shared.ts", "// @ts-nocheck\n"+row.declares)
+			if _, checked := runs.run(4, true, nil); !slices.Equal(checked, row.want) {
+				test.Errorf("%v were checked, want %v", checked, row.want)
+			}
+		})
 	}
 }

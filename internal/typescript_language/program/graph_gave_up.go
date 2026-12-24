@@ -22,6 +22,21 @@ func (graph *Graph) GaveUp(callerContext context.Context) bool {
 	return len(graph.givenUpErrors(callerContext)) > 0
 }
 
+// CheckerCrashedOn is the first file a checker of the graph panicked on ahead of the rules (FileCrash.InChecker), and
+// empty when none did.
+func (graph *Graph) CheckerCrashedOn() string {
+	if crashes := graph.unheard.crashed(); len(crashes) > 0 {
+		return crashes[0].FileName
+	}
+	return ""
+}
+
+// keepsNothing is whether some answer of a checker's can't be trusted, so no error or finding is kept for the next run:
+// one gave up on a question, for the reason GaveUp gives, or panicked.
+func (graph *Graph) keepsNothing(callerContext context.Context) bool {
+	return graph.CheckerCrashedOn() != "" || graph.GaveUp(callerContext)
+}
+
 // GaveUpIn is the files a checker gave up on a question in, by name and sorted: where the error of each one is, which
 // for a rule's question about a type of its own choosing is the file the rule was judging.
 func (graph *Graph) GaveUpIn(callerContext context.Context) []string {

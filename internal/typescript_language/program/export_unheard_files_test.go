@@ -16,6 +16,6 @@ func BeforeUnheardChecks(graph *Graph, before func(sourceFile *ast.SourceFile)) 
 		sourceFile *ast.SourceFile,
 	) {
 		before(sourceFile)
-		workOut(callerContext, typeChecker, sourceFile)
+		graph.unheard.workOut(callerContext, typeChecker, sourceFile)
 	}
 }

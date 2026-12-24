@@ -184,6 +184,12 @@ func stdinProposals(
 	if walkError != nil {
 		return nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
 	}
+	for _, crash := range crashesFrom(walk.Coverage) {
+		if crash.InChecker {
+			fmt.Fprintf(invocation.streams.errors, "cohere: %s: %s\n", crash.Path, crash.message())
+			showWarning(invocation)
+		}
+	}
 	madeUp := repairsOnMadeUpTypes(callerContext, graph)
 	typed := typedRules(rules)
 	isHeld := func(ruleName string) bool { return madeUp != (fixHeld{}) && restsOnTypes(ruleName, typed) }

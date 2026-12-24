@@ -13,6 +13,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
+// testCheckerCrashVariable names a file for a checker to panic on, in a test (program.Graph.CheckerCrashesOn).
+const testCheckerCrashVariable = "COHERE_TEST_CHECKER_CRASH"
+
 // isStopped is whether crash is a rule the walk stopped when its types ran out, not one that crashed.
 func isStopped(crash program.RuleCrash) bool {
 	return crash.Cause.Error() == rule.ErrorTypesRanOut.Error()
@@ -57,10 +60,13 @@ func nameStoppedRules(invocation *cohereInvocation, out *bufio.Writer, coverage 
 
 // declineRunCacheOnTypesThatRanOut keeps a run that stopped a rule when its types ran out from the run cache, as a
 // pattern's timeout does: which question the checker gives up on rests on what it had worked out before, so it is one
-// run's accident too, and the next may judge the file whole.
+// run's accident too, and the next may judge the file whole. A run whose checker crashed is kept from it the same way.
 func declineRunCacheOnTypesThatRanOut(invocation *cohereInvocation, coverage program.Coverage) {
 	if didTypesRunOut(coverage) {
 		declineRunCache(invocation, "a rule's types ran out")
+	}
+	if slices.ContainsFunc(coverage.FilesCrashed, func(crash program.FileCrash) bool { return crash.InChecker }) {
+		declineRunCache(invocation, "TypeScript's checker crashed")
 	}
 }
 
@@ -86,16 +92,28 @@ func namedFrom(root string, fileName string) string {
 	return filepath.ToSlash(relative)
 }
 
+// whyTypesAreUntrusted says what makes the answers of graph's checkers no proof, once a walk or a check of it is done:
+// one crashed or gave up, and where, named from root. Empty when none did.
+func whyTypesAreUntrusted(callerContext context.Context, graph *program.Graph, root string) string {
+	if fileName := graph.CheckerCrashedOn(); fileName != "" {
+		return "TypeScript's checker crashed on " + namedFrom(root, fileName)
+	}
+	if graph.GaveUp(callerContext) {
+		return whereTypesRanOut(graph.GaveUpIn(callerContext), root)
+	}
+	return ""
+}
+
 // repairsOnMadeUpTypes is why a repair that rests on types is held over graph, once a walk of it is done: its checker
 // gave up on a type, which the project may expect, and hands every rule after the answer it made up with no word. The
 // zero value where it gave up on none. A repair of syntax alone goes on, or a project that expects such an error would
 // never be fixed.
 func repairsOnMadeUpTypes(callerContext context.Context, graph *program.Graph) fixHeld {
-	if !graph.GaveUp(callerContext) {
+	why := whyTypesAreUntrusted(callerContext, graph, graph.Anchor.Root())
+	if why == "" {
 		return fixHeld{}
 	}
-	return fixHeld{Reason: whereTypesRanOut(graph.GaveUpIn(callerContext), graph.Anchor.Root()) +
-		", so the types this repair rests on may be made up"}
+	return fixHeld{Reason: why + ", so the types this repair rests on may be made up"}
 }
 
 // restsOnTypes is whether a repair of ruleName's may rest on what the checker answered: a rule that reads types, by
@@ -114,11 +132,15 @@ func sayNothingIsKept(
 	graph *program.Graph,
 	root string,
 ) {
-	if report.cacheOff || graph == nil || graph.IsLetGo() || !graph.GaveUp(callerContext) {
+	if report.cacheOff || graph == nil || graph.IsLetGo() {
+		return
+	}
+	why := whyTypesAreUntrusted(callerContext, graph, root)
+	if why == "" {
 		return
 	}
 	// Said of the runs to come too, since a project that expects the error is judged whole after each edit.
-	invocation.summary.Cache.NotKeptReason = whereTypesRanOut(graph.GaveUpIn(callerContext), root) +
+	invocation.summary.Cache.NotKeptReason = why +
 		", and while it does, a run after any edit judges every file again"
 }
 

@@ -28,6 +28,9 @@ type runCrash struct {
 	// Fixing is whether the rule crashed on the text its file's fixes leave rather than on the file. What is missing is
 	// then the fixes it would have made next, and not its verdict on the file. Kept out of `--json`, as Language is.
 	Fixing bool `json:"-"`
+	// InChecker is whether it was TypeScript's checker that crashed on the file, ahead of the rules
+	// (program.FileCrash.InChecker). Rule is then empty. Kept out of `--json`, as Language is.
+	InChecker bool `json:"-"`
 	// Formatting is whether it was the formatter that failed on the file, not a rule. Rule is then formatterRuleName.
 	// Kept out of `--json`, as Language is.
 	Formatting bool `json:"-"`
@@ -56,6 +59,11 @@ func (crash runCrash) message() string {
 	if crash.Rule == "" {
 		what = fmt.Sprintf("cohere crashed on this file (%s). This is a bug in cohere, not in your code: "+
 			"nothing in this file was checked.", crash.Cause)
+	}
+	if crash.InChecker {
+		what = fmt.Sprintf("TypeScript's checker crashed on this file (%s). This is a bug in the checker, not in your "+
+			"code: what it told the rules of any type after that can't be trusted, in this file or another, so a "+
+			"finding may be missing.", crash.Cause)
 	}
 	if crash.Formatting {
 		return fmt.Sprintf("cohere's formatter failed on this file (%s). This is a bug in cohere, not in your code: "+

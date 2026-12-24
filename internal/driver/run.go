@@ -884,6 +884,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		// A test instrument: every file walked on a checker other than its own. See program.walkQueue.
 		graph.WalkOnForeignCheckers = invocation.environmentValue("COHERE_TEST_FOREIGN_CHECKERS") != ""
+		// Another: a checker that panics on the file named. See program.Graph.CheckerCrashesOn.
+		graph.CheckerCrashesOn = invocation.environmentValue(testCheckerCrashVariable)
 
 		// The checkers are created now, alongside the work before the walk, rather than by the walk's first
 		// lookup: 74 to 95ms on ahra that otherwise sits on the path to the first worker (#zqsdzbq, lever B).

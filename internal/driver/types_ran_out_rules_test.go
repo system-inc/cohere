@@ -165,6 +165,44 @@ func TestARunOfTypesAloneStopsNoRuleOfTheNext(test *testing.T) {
 	}
 }
 
+// A checker that panics on a file whose errors nobody hears ends no process and passes no run. Each mode names the file
+// and exits 1, holds what a rule that asks the checker would repair, and leaves the next run nothing: that one, whose
+// checker doesn't panic, is a project with nothing wrong.
+func TestACheckersCrashIsNamedAndFailsTheRun(test *testing.T) {
+	test.Parallel()
+	for _, arguments := range [][]string{{}, {"--no-fix"}, {"--fix"}, {"--lint"}} {
+		test.Run(strings.Join(arguments, " "), func(test *testing.T) {
+			test.Parallel()
+			root := writeOneTypeScriptProject(test)
+			writeTree(test, root, map[string]string{
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{ "rules": { "prefer-const": "error",
+					"@typescript-eslint/ban-ts-comment": "off" } }`),
+				"source/Silent.ts": "// @ts-nocheck\nexport interface SilentInterface {\n" +
+					"    readonly plain: number;\n}\n",
+				"source/Uses.ts": "import type { SilentInterface } from './Silent';\n\n" +
+					"export function uses(held: SilentInterface): number {\n    let plain = held.plain;\n" +
+					"    return plain;\n}\n",
+			})
+			output, exitCode := runInProcess(test, root, []string{testCheckerCrashVariable + "=Silent.ts"},
+				append([]string{"--verbose", "--no-format"}, arguments...)...)
+			named := strings.Count(output,
+				"TypeScript's checker crashed on this file (a checker crash a test asked for)")
+			if exitCode != 1 || named == 0 || !strings.Contains(output, "source/Silent.ts") {
+				test.Errorf("the run exited %d and named the crash %d times:\n%s", exitCode, named, output)
+			}
+			if !strings.Contains(readForTest(test, root+"/source/Uses.ts"), "let plain") {
+				test.Error("a repair that rests on types was made beside a crash of the checker")
+			}
+			next, _ := runInProcess(test, root, nil, "--json", "--no-fix", "--no-format")
+			summary := summaryOfRun(test, next)
+			if summary.Gaps.CrashedFiles != 0 || summary.Cache.TypesReplayed != 0 || summary.Cache.FilesReplayed != 0 {
+				test.Errorf("the next run says %d files crashed, and replayed %d files' types and %d files' findings",
+					summary.Gaps.CrashedFiles, summary.Cache.TypesReplayed, summary.Cache.FilesReplayed)
+			}
+		})
+	}
+}
+
 // expectingProject writes a project tsc passes: each of its files that use a type too deep for the checker expects the
 // error, and as many plain files hold a spread the copy rule reads the whole program for.
 func expectingProject(test *testing.T, count int) string {

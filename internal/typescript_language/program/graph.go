@@ -149,6 +149,10 @@ type Graph struct {
 	// stolen file's findings and type diagnostics to its home checker's. See walkQueue.
 	WalkOnForeignCheckers bool
 
+	// CheckerCrashesOn is the name of a file whose type errors nobody hears that a checker panics on: a test
+	// instrument, for what a run says of a crash of the compiler's own. See unheardFiles.
+	CheckerCrashesOn string
+
 	// FusedCheck, when set, has the next Walk type-check each file it visits, just before the file's rules run,
 	// and the types phase read the result rather than check the program itself. Nil walks without checking.
 	FusedCheck *FusedCheck
@@ -671,12 +675,12 @@ func (graph *Graph) finishTypesReuse(
 	//
 	// Nothing is recorded where a checker gave up, for the reason GaveUp gives: a file's clean list may rest on the
 	// error another was told of.
-	gaveUp := graph.GaveUp(callerContext)
+	keepsNothing := graph.keepsNothing(callerContext)
 	reuse.mutex.Lock()
 	if !graph.Retired() {
 		reuse.replayed, reuse.replayedFiles = len(replayedFiles), replayedFiles
 	}
-	if callerContext.Err() == nil && !graph.Retired() && !gaveUp {
+	if callerContext.Err() == nil && !graph.Retired() && !keepsNothing {
 		reuse.recorded = &TypesSection{Version: typesSectionVersion, Key: reuse.key, Entries: entries}
 	}
 	reuse.mutex.Unlock()
@@ -687,7 +691,8 @@ func (graph *Graph) finishTypesReuse(
 //
 // Mutates: reuse records the section to save for the next run, unless the graph was retired
 func (graph *Graph) RecordFull(callerContext context.Context, reuse *TypeDiagnosticsReuse, parts TypeDiagnosticParts) {
-	if len(parts.Syntactic) > 0 || graph.Shapes == nil || callerContext.Err() != nil || graph.GaveUp(callerContext) {
+	if len(parts.Syntactic) > 0 || graph.Shapes == nil || callerContext.Err() != nil ||
+		graph.keepsNothing(callerContext) {
 		return
 	}
 	fingerprints := graph.OwnShapeFingerprints()
@@ -1355,7 +1360,8 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	}
 	waitGroup.Wait()
 	graph.keptParts.settle()
-	if graph.FindingsReuse != nil && needsCheckers && graph.GaveUp(callerContext) {
+	fileCrashes = append(fileCrashes, unheard.crashed()...)
+	if graph.FindingsReuse != nil && needsCheckers && graph.keepsNothing(callerContext) {
 		graph.FindingsReuse.refuse()
 	}
 	timings.closeAccount(processStart, processKnown)

@@ -17,7 +17,8 @@ const reportBugsAt = "https://github.com/system-inc/cohere/issues"
 func crashesFrom(coverage program.Coverage) []runCrash {
 	crashes := make([]runCrash, 0, len(coverage.FilesCrashed)+len(coverage.RulesCrashed))
 	for _, crash := range coverage.FilesCrashed {
-		crashes = append(crashes, runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause)})
+		crashes = append(crashes,
+			runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause), InChecker: crash.InChecker})
 	}
 	for _, crash := range rulesThatCrashed(coverage) {
 		crashes = append(crashes, runCrash{Path: crash.FileName, Rule: crash.RuleName, Cause: fmt.Sprint(crash.Cause)})

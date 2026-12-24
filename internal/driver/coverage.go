@@ -262,7 +262,8 @@ func classifyTypeScriptCoverage(
 	// A crashed file produced no findings, and a run that lost a file to a panic must not read as a run
 	// that found nothing in it. Named rather than counted, because the panic message is the defect.
 	for _, crash := range coverage.FilesCrashed {
-		summary.Crashes = append(summary.Crashes, runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause)})
+		summary.Crashes = append(summary.Crashes,
+			runCrash{Path: crash.FileName, Cause: fmt.Sprint(crash.Cause), InChecker: crash.InChecker})
 	}
 	for _, crash := range rulesThatCrashed(coverage) {
 		summary.RuleCrashes = append(
