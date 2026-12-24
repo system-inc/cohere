@@ -1,0 +1,528 @@
+package nexus
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// callerDataMutationRow is a subject's lines and the text each finding covers in source order, a call that hands on its
+// caller's data named with `call ` before it.
+type callerDataMutationRow struct {
+	name  string
+	lines []string
+	want  []string
+}
+
+// callerDataMutationRunRows runs each row, its lines as they are written, after the shapes every row can use.
+func callerDataMutationRunRows(test *testing.T, rows []callerDataMutationRow) {
+	test.Helper()
+	for _, row := range rows {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRunMarked(test,
+				correctnessNoCallerDataMutationHelperSource(append([]string{
+					"interface CartInterface { items: EntryInterface[]; owner: { name: string } }",
+				}, row.lines...)...))
+			correctnessNoCallerDataMutationExpect(test, result, row.want...)
+			if len(row.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+			}
+		})
+	}
+}
+
+// A function that gives nothing back and only changes what it was handed is quiet, whatever it works out on the way.
+// Each row changes its parameter, which the note it's counted under proves, so a row is never silent for want of a
+// write.
+func TestAHelperThatOnlyChangesWhatItWasHandedIsQuiet(test *testing.T) {
+	test.Parallel()
+
+	for _, row := range []struct {
+		name   string
+		lines  []string
+		writes int
+	}{
+		{"it finds a line, changes it, or adds one", []string{
+			"export function addItem(cart: CartInterface, item: EntryInterface): void {",
+			"    const existing = cart.items.find((entry) => entry.status === item.status);",
+			"    if(existing) { existing.position += 1; return; }",
+			"    cart.items.push({ ...item });",
+			"}",
+		}, 2},
+		{"it gives a promise of nothing, and waits for one it was handed", []string{
+			"export async function settle(entry: EntryInterface, ready: Promise<void>): Promise<void> {",
+			"    await ready;",
+			"    entry.status = 'done';",
+			"}",
+		}, 1},
+		{"its return type is worked out, and one way out gives a promise", []string{
+			"const wait = (entry: EntryInterface, ready: Promise<void>) => {",
+			"    entry.status = 'done';",
+			"    if(entry.child) return ready;",
+			"    return;",
+			"};",
+		}, 1},
+		{"it throws, and reads a table of the module's", []string{
+			"const limits: Record<string, number> = { a: 1 };",
+			"export function clamp(entry: EntryInterface): void {",
+			"    if(entry.position < 0) throw new RangeError('below the first');",
+			"    entry.position = Math.min(entry.position, limits[entry.status] ?? 1);",
+			"}",
+		}, 1},
+		{"it counts into a Map", []string{
+			"export function count(names: string[], tally: Map<string, number>): void {",
+			"    for(const name of new Set(names)) tally.set(name, (tally.get(name) ?? 0) + 1);",
+			"}",
+		}, 1},
+		{"it keeps a set of its own on the way", []string{
+			"export function rank(entries: EntryInterface[]): void {",
+			"    const seen = new Set<string>();",
+			"    for(const entry of entries) { if(seen.has(entry.status)) entry.position = 0; seen.add(entry.status); }",
+			"}",
+		}, 1},
+		{"it changes elements through callbacks and sorts what it was handed", []string{
+			"function byPosition(first: EntryInterface, second: EntryInterface): number { return first.position - second.position; }",
+			"export function order(entries: EntryInterface[]): void {",
+			"    entries.forEach((entry) => { entry.status = entry.status.trim(); });",
+			"    entries.sort(byPosition);",
+			"}",
+		}, 1},
+		{"it makes what it didn't find", []string{
+			"export function bump(entries: EntryInterface[], status: string): void {",
+			"    let line = entries.find((entry) => entry.status === status);",
+			"    if(!line) { line = { status, position: 0 }; entries.push(line); }",
+			"    line.position++;",
+			"}",
+		}, 1},
+		{"it asks a function of the file that only works something out", []string{
+			"function next(position: number): number { return position + 1; }",
+			"export function step(entry: EntryInterface): void { entry.position = next(entry.position); }",
+		}, 1},
+		{"it calls itself", []string{
+			"export function settle(entry: EntryInterface): void {",
+			"    entry.status = 'done';",
+			"    if(entry.child) settle(entry.child);",
+			"}",
+		}, 1},
+		{"it goes through a record's entries and empties a list", []string{
+			"export function move(from: Record<string, EntryInterface>, into: EntryInterface[]): void {",
+			"    into.length = 0;",
+			"    for(const [key, entry] of Object.entries(from)) { entry.status = key; into.push(entry); }",
+			"}",
+		}, 1},
+		{"it hands its own data to a helper inside it", []string{
+			"export function settleAll(entries: EntryInterface[]): void {",
+			"    const settle = (entry: EntryInterface): void => { entry.status = 'done'; };",
+			"    for(const entry of entries) settle(entry);",
+			"}",
+		}, 1},
+		{"it is a method", []string{
+			"export class Shelf { settle(entry: EntryInterface): void { entry.status = 'done'; } }",
+		}, 1},
+		{"its own default is new each time", []string{
+			"export function add(entry: EntryInterface, entries: EntryInterface[] = []): void { entries.push(entry); }",
+		}, 1},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRunMarked(test,
+				correctnessNoCallerDataMutationHelperSource(append([]string{
+					"interface CartInterface { items: EntryInterface[]; owner: { name: string } }",
+				}, row.lines...)...))
+			rule_testing.ExpectClean(test, result)
+			counted := 0
+			for note, count := range result.Notes {
+				if strings.HasPrefix(note, "helper ") {
+					counted += count
+				}
+			}
+			if counted != row.writes {
+				test.Errorf("want %d writes counted under a helper, got notes %v", row.writes, result.Notes)
+			}
+		})
+	}
+}
+
+// A helper that also does something more may be there for that, so its change is reported where it's written. Each row
+// puts one line, or one parameter, into a helper that is quiet without it, which the first row is.
+func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
+	test.Parallel()
+
+	declared := []string{
+		"interface GaugeSourceInterface { level: number }",
+		"class GaugeClass implements GaugeSourceInterface {",
+		"    #level = 0;",
+		"    get total(): number { return this.#level; }",
+		"    get level(): number { return this.#level; }",
+		"    set level(next: number) { this.#level = next; }",
+		"}",
+		"class ReceiptClass { constructor(entry: EntryInterface) { use(entry); } }",
+		"const shared: EntryInterface = { status: '', position: 0 };",
+		"const cache = new Map<string, EntryInterface>();",
+		"const registry: EntryInterface[] = [];",
+		"const counts: Record<string, number> = {};",
+		"let lastStatus = '';",
+		"function show(name: string): void { use(name); }",
+		"function log(entry: EntryInterface): void { show(entry.status); }",
+		"function bump(entry: EntryInterface): void { entry.position++; }",
+		"function pick(): EntryInterface { return shared; }",
+	}
+	for _, row := range []struct {
+		name       string
+		parameters string
+		line       string
+		// quiet says the row's line is nothing more, so the helper stays quiet.
+		quiet bool
+	}{
+		{"nothing more", "entry: EntryInterface", "", true},
+		{"a function declared somewhere else", "entry: EntryInterface", "use(entry);", false},
+		{"a function it was handed", "entry: EntryInterface, run: () => void", "run();", false},
+		{"a method reached by brackets", "entry: EntryInterface, names: string[]", "names['includes']('a');", false},
+		{"an iterator's next step", "entry: EntryInterface, steps: Iterator<string>", "steps.next();", false},
+		{"a promise-like's `then`", "entry: EntryInterface, later: PromiseLike<number>", "later.then(() => 1);", false},
+		{"a function of the file that calls one of those", "entry: EntryInterface", "log(entry);", false},
+		{"a function of the file, handed on to run", "entry: EntryInterface, names: string[]", "names.forEach(show);", false},
+		{"a function it was handed, handed on to run", "entry: EntryInterface, names: string[], label: (name: string) => string",
+			"names.map(label);", false},
+		{"a callback that calls one of those", "entry: EntryInterface, names: string[]",
+			"names.forEach((name) => { use(name); });", false},
+		{"a function of the language's, handed on to run", "entry: EntryInterface, names: string[]", "names.map(String);", true},
+		{"a class of the project's", "entry: EntryInterface", "new ReceiptClass(entry);", false},
+		{"a class written inside", "entry: EntryInterface", "class Inner { name = ''; }", false},
+		{"a module loaded", "entry: EntryInterface", "import('./Markers');", false},
+		{"a tagged template", "entry: EntryInterface", "String.raw`a`;", false},
+		{"`using`", "entry: EntryInterface, open: { close(): void }", "using door = open;", false},
+		{"a getter read", "entry: EntryInterface, gauge: GaugeClass", "entry.child = { status: '', position: gauge.total };", false},
+		{"a getter read by a pattern", "entry: EntryInterface, gauge: GaugeClass", "const { total } = gauge;", false},
+		{"a plain property read by a pattern", "entry: EntryInterface", "const { status } = entry;", true},
+		{"a setter written", "entry: EntryInterface, gauge: GaugeClass", "gauge.level = 1;", false},
+		{"a loop over a sequence made as it goes", "entry: EntryInterface, source: Iterable<string>",
+			"for(const name of source) { entry.position += name.length; }", false},
+		{"a spread of one", "entry: EntryInterface, source: Iterable<string>", "const names = [...source];", false},
+		{"a collection made from one", "entry: EntryInterface, source: Iterable<string>", "new Set(source);", false},
+		{"a loop over a Map", "entry: EntryInterface, names: Map<string, number>",
+			"for(const [name] of names) { entry.position += name.length; }", true},
+
+		{"a variable of the module's written", "entry: EntryInterface", "lastStatus = entry.status;", false},
+		{"one written by a pattern", "entry: EntryInterface, names: [string]", "[lastStatus] = names;", false},
+		{"a Map of the module's", "entry: EntryInterface", "cache.set('a', entry);", false},
+		{"what a Map of the module's holds", "entry: EntryInterface",
+			"const held = cache.get('a'); if(held) held.position++;", false},
+		{"a value of the module's through a list made here", "entry: EntryInterface",
+			"const all = [shared]; all[0]!.position++;", false},
+		{"a value of the module's through a copy's inside", "entry: EntryInterface",
+			"const copy = { ...shared }; copy.child!.position++;", false},
+		{"a variable that also holds one of the module's", "entry: EntryInterface",
+			"let held = entry; held = shared; held.position++;", false},
+		{"an element of a list of the module's, in a callback", "entry: EntryInterface",
+			"registry.forEach((each) => { each.position++; });", false},
+		{"what a function of the file gives back", "entry: EntryInterface", "pick().position++;", false},
+		{"a key of a record of the module's deleted", "entry: EntryInterface", "delete counts['a'];", false},
+		{"a value of the module's handed to another helper", "entry: EntryInterface", "bump(shared);", false},
+		{"its own data handed to another helper", "entry: EntryInterface", "bump(entry);", true},
+		{"a parameter whose default is the module's", "entry: EntryInterface = shared", "", false},
+		{"a property a host declares", "entry: EntryInterface, element: HostElementInterface",
+			"element.style.color = 'red';", false},
+		{"a list a host declares", "entry: EntryInterface, element: HostElementInterface",
+			"element.classNames.push('open');", false},
+		{"a value typed `any`", "entry: EntryInterface, loose: any", "loose.title = 'a';", false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationHelperSource(
+				strings.Join(declared, "\n"),
+				"export function settle("+row.parameters+"): void {",
+				"    entry.status = 'done';",
+				"    "+row.line,
+				"}",
+			))
+			text := result.SourceFile.Text()
+			reported := false
+			for _, diagnostic := range result.Diagnostics {
+				covered := text[diagnostic.Range.Pos():diagnostic.Range.End()]
+				reported = reported ||
+					covered == "entry.status" && diagnostic.Message.Id == correctnessNoCallerDataMutationId
+			}
+			if reported == row.quiet {
+				test.Errorf("the write to entry.status is reported: %t, want %t", reported, !row.quiet)
+			}
+		})
+	}
+}
+
+// Each shape that keeps a function from being a quiet helper by what it is rather than by what it does: it gives an
+// answer, an asynchronous loop waits on somebody's sequence, or its `this` is written.
+func TestAFunctionThatIsNoHelperReports(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"it gives an answer", []string{
+			"export function settle(entry: EntryInterface): boolean { entry.status = 'done'; return true; }",
+		}, []string{"entry.status"}},
+		{"it gives a promise of an answer", []string{
+			"export async function settle(entry: EntryInterface): Promise<number> { entry.status = 'done'; return 1; }",
+		}, []string{"entry.status"}},
+		{"it gives an answer on one way out", []string{
+			"export function settle(entry: EntryInterface): string | undefined {",
+			"    entry.status = 'done';",
+			"    return entry.child?.status;",
+			"}",
+		}, []string{"entry.status"}},
+		{"it waits on a sequence", []string{
+			"export async function settle(entry: EntryInterface, source: AsyncIterable<string>): Promise<void> {",
+			"    for await(const name of source) entry.status = name;",
+			"}",
+		}, []string{"entry.status"}},
+		{"it writes its own object as well", []string{
+			"export class Shelf {",
+			"    count = 0;",
+			"    settle(entry: EntryInterface): void { entry.status = 'done'; this.count++; }",
+			"}",
+		}, []string{"entry.status"}},
+		{"it is a constructor", []string{
+			"export class Shelf { constructor(entry: EntryInterface) { entry.status = 'done'; } }",
+		}, []string{"entry.status"}},
+		{"it is a setter", []string{
+			"export class Shelf { set first(entry: EntryInterface) { entry.status = 'done'; } }",
+		}, []string{"entry.status"}},
+		{"it is kept in a `let`", []string{
+			"let settle = (entry: EntryInterface): void => { entry.status = 'done'; };",
+		}, []string{"entry.status"}},
+	})
+}
+
+// A helper another file can import is quiet however its export is spelled. One handed on as a value is called where
+// nothing shows whose data it gets, so its write stays reported however that is spelled.
+func TestAHelperHandedOnReportsAndAnExportedOneDoesNot(test *testing.T) {
+	test.Parallel()
+
+	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"exported where it's declared", []string{"export " + strip}, nil},
+		{"exported in a list", []string{strip, "export { strip };"}, nil},
+		{"exported in a list under another name", []string{strip, "export { strip as clean };"}, nil},
+		{"exported as the default", []string{strip, "export default strip;"}, nil},
+		{"exported where it's declared, as an arrow", []string{
+			"export const strip = (entry: EntryInterface): void => { entry.status = ''; };",
+		}, nil},
+
+		{"handed on in an object", []string{strip, "export const tools = { strip };"}, []string{"entry.status"}},
+		{"handed on in an object under another name", []string{strip, "export const tools = { clean: strip };"},
+			[]string{"entry.status"}},
+		{"written in an object", []string{
+			"export const tools = { strip(entry: EntryInterface): void { entry.status = ''; } };",
+		}, []string{"entry.status"}},
+		{"given another name", []string{strip, "export const clean = strip;"}, []string{"entry.status"}},
+		{"handed to a method that runs it", []string{
+			strip,
+			"export function toPublic(entries: EntryInterface[]): EntryInterface[] { entries.forEach(strip); return entries; }",
+		}, []string{"entry.status"}},
+		{"run through a method of its own", []string{
+			strip,
+			"export function toPublic(entry: EntryInterface): EntryInterface { strip.call(null, entry); return entry; }",
+		}, []string{"entry.status"}},
+	})
+}
+
+// A call that hands a quiet helper its own caller's data makes the change itself, and is judged as the write would be:
+// quiet in a helper, and reported in anything else, at the first call that is.
+func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
+	test.Parallel()
+
+	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
+	const settleAll = "function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }"
+	const flip = "function flip(entries: EntryInterface[]): void { entries.reverse(); }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"straight on", []string{
+			strip,
+			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
+		}, []string{"call strip(entry)"}},
+		{"in a function that prints", []string{
+			flip,
+			"export function print(entries: EntryInterface[]): void { flip(entries); use(entries); }",
+		}, []string{"call flip(entries)"}},
+		{"through two helpers, at the first call that isn't in one", []string{
+			strip,
+			"function clean(entry: EntryInterface): void { strip(entry); entry.position = 0; }",
+			"export function toPublic(entry: EntryInterface): EntryInterface { clean(entry); return entry; }",
+		}, []string{"call clean(entry)"}},
+		{"through a helper that only calls another", []string{
+			strip,
+			"function clean(entry: EntryInterface): void { strip(entry); }",
+			"export function toPublic(entry: EntryInterface): EntryInterface { clean(entry); return entry; }",
+		}, []string{"call clean(entry)"}},
+		{"into a recursion", []string{
+			"function settle(entry: EntryInterface): void { entry.status = ''; if(entry.child) settle(entry.child); }",
+			"export function toPublic(entry: EntryInterface): EntryInterface { settle(entry); return entry; }",
+		}, []string{"call settle(entry)"}},
+		{"to an arrow", []string{
+			"const strip = (entry: EntryInterface): void => { entry.status = ''; };",
+			"export const toPublic = (entry: EntryInterface): EntryInterface => { strip(entry); return entry; };",
+		}, []string{"call strip(entry)"}},
+		{"to a method, private or not", []string{
+			"export class Shelf {",
+			"    #strip(entry: EntryInterface): void { entry.status = ''; }",
+			"    clear(entry: EntryInterface): void { entry.position = 0; }",
+			"    toPublic(entry: EntryInterface): EntryInterface { this.#strip(entry); this.clear(entry); return entry; }",
+			"}",
+		}, []string{"call this.#strip(entry)", "call this.clear(entry)"}},
+		{"to an exported helper", []string{
+			"export " + strip,
+			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
+		}, []string{"call strip(entry)"}},
+		{"a part of it", []string{
+			strip,
+			"export function first(cart: CartInterface): CartInterface { strip(cart.items[0]!); return cart; }",
+		}, []string{"call strip(cart.items[0]!)"}},
+		{"by another name", []string{
+			strip,
+			"export function first(cart: CartInterface): string { const line = cart.items[0]!; strip(line); return line.status; }",
+		}, []string{"call strip(line)"}},
+		{"in one helper for two parameters, once", []string{
+			"function swap(first: EntryInterface, second: EntryInterface): void { first.position = 0; second.position = 1; }",
+			"export function both(entry: EntryInterface): EntryInterface { swap(entry, entry); return entry; }",
+		}, []string{"call swap(entry, entry)"}},
+		{"to a rest parameter", []string{
+			"function settleThese(...entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
+			"export function both(first: EntryInterface): EntryInterface { settleThese({ status: '', position: 0 }, first); return first; }",
+		}, []string{"call settleThese({ status: '', position: 0 }, first)"}},
+		{"past a `this` that nobody hands over", []string{
+			"function strip(this: void, entry: EntryInterface): void { entry.status = ''; }",
+			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
+		}, []string{"call strip(entry)"}},
+		{"to a helper that takes its parameter apart", []string{
+			"function strip({ items }: CartInterface): void { items.length = 0; items.push({ status: '', position: 0 }); }",
+			"export function clear(cart: CartInterface): CartInterface { strip(cart); return cart; }",
+		}, []string{"call strip(cart)"}},
+
+		{"an element, in a callback", []string{
+			strip,
+			"export function toPublic(entries: EntryInterface[]): EntryInterface[] {",
+			"    entries.forEach((entry) => strip(entry));",
+			"    return entries;",
+			"}",
+		}, []string{"call strip(entry)"}},
+		{"an element, in a callback on a Map", []string{
+			strip,
+			"export function toPublic(entries: Map<string, EntryInterface>): number {",
+			"    entries.forEach((entry) => strip(entry));",
+			"    return entries.size;",
+			"}",
+		}, []string{"call strip(entry)"}},
+		{"an element a pattern names, in a loop and in a callback", []string{
+			strip,
+			"export function toPublic(entries: Map<string, EntryInterface>, pairs: { entry: EntryInterface }[]): number {",
+			"    for(const [, entry] of entries) strip(entry);",
+			"    pairs.forEach(({ entry }) => strip(entry));",
+			"    return entries.size;",
+			"}",
+		}, []string{"call strip(entry)", "call strip(entry)"}},
+		{"a name taken from a pattern", []string{
+			strip,
+			"export function toPublic(entry: EntryInterface): EntryInterface { const { child } = entry; if(child) strip(child); return entry; }",
+		}, []string{"call strip(child)"}},
+		{"what a Map holds, or an object's values", []string{
+			strip,
+			"export function toPublic(byName: Map<string, EntryInterface>, byKey: Record<string, EntryInterface>): number {",
+			"    strip(byName.get('a')!);",
+			"    for(const entry of Object.values(byKey)) strip(entry);",
+			"    return byName.size;",
+			"}",
+		}, []string{"call strip(byName.get('a')!)", "call strip(entry)"}},
+		{"through a cast, or one of two", []string{
+			strip,
+			"export function toPublic(entry: EntryInterface, spare: EntryInterface): EntryInterface {",
+			"    strip(entry as EntryInterface);",
+			"    strip(entry.child ?? spare);",
+			"    strip(entry.position > 0 ? { ...entry } : spare);",
+			"    return entry;",
+			"}",
+		}, []string{
+			"call strip(entry as EntryInterface)", "call strip(entry.child ?? spare)",
+			"call strip(entry.position > 0 ? { ...entry } : spare)",
+		}},
+
+		{"a copy, which is the caller's no more", []string{
+			strip,
+			"export function toPublic(entry: EntryInterface): EntryInterface { const copy = { ...entry }; strip(copy); return copy; }",
+		}, nil},
+		{"a list's copy to a helper that turns the list around", []string{
+			flip,
+			"export function newest(entries: EntryInterface[]): EntryInterface[] { const copy = [...entries]; flip(copy); return copy; }",
+		}, nil},
+		{"a list's copy to a helper that changes its elements", []string{
+			settleAll,
+			"export function settled(entries: EntryInterface[]): EntryInterface[] { const copy = [...entries]; settleAll(copy); return copy; }",
+		}, []string{"call settleAll(copy)"}},
+		{"a list of copies to a helper that changes its elements", []string{
+			settleAll,
+			"export function settled(entries: EntryInterface[]): EntryInterface[] {",
+			"    const copies = entries.map((entry) => ({ ...entry }));",
+			"    settleAll(copies);",
+			"    return copies;",
+			"}",
+		}, nil},
+		{"what the function made, and what the module owns", []string{
+			strip,
+			"const shared: EntryInterface = { status: '', position: 0 };",
+			"export function make(): EntryInterface { const entry = { status: 'a', position: 0 }; strip(entry); strip(shared); return entry; }",
+			"strip(shared);",
+		}, nil},
+		{"one of the parameters the helper leaves alone", []string{
+			"function copyStatus(into: EntryInterface, from: EntryInterface): void { into.status = from.status; }",
+			"export function copied(entry: EntryInterface): EntryInterface {",
+			"    const copy = { status: '', position: 0 };",
+			"    copyStatus(copy, entry);",
+			"    return copy;",
+			"}",
+		}, nil},
+		{"in a spread or after one, which hides where each argument lands", []string{
+			"function copyStatus(into: EntryInterface, from: EntryInterface): void { from.status = into.status; }",
+			"export function pair(both: [EntryInterface, EntryInterface]): number { copyStatus(...both); return 1; }",
+			"export function last(one: EntryInterface): number {",
+			"    const made: [EntryInterface] = [{ status: '', position: 0 }];",
+			"    copyStatus(...made, one);",
+			"    copyStatus(...made, { status: '', position: 0 });",
+			"    return 1;",
+			"}",
+		}, []string{"call copyStatus(...both)", "call copyStatus(...made, one)"}},
+		{"to a helper that says so by its type", []string{
+			"function strip(entry: MutatedType<EntryInterface>): void { entry.status = ''; }",
+			"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
+		}, nil},
+		{"from a function that says so by its type", []string{
+			strip,
+			"export function toPublic(entry: MutatedType<EntryInterface>): EntryInterface { strip(entry); return entry; }",
+		}, nil},
+	})
+}
+
+// The finding at a call names the helper that makes the change and says what to do about it.
+func TestTheFindingAtACallNamesTheHelper(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationHelperSource(
+		"function strip(entry: EntryInterface): void { entry.status = ''; }",
+		"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
+	))
+	correctnessNoCallerDataMutationExpect(test, result, "call strip(entry)")
+	want := "This hands `strip` data that this function's own caller passed in, and `strip` changes it."
+	if got := result.Diagnostics[0].Message.Description; !strings.HasPrefix(got, want) {
+		test.Errorf("the finding reads %q, want it to start %q", got, want)
+	}
+}
+
+// A property an object-relational mapper's decorator gives a setter runs that setter when it's written, so a helper
+// that writes one does something more.
+func TestAHelperThatWritesThroughAnInstalledAccessorReports(test *testing.T) {
+	test.Parallel()
+
+	quiet := correctnessNoCallerDataMutationRunEntity(test,
+		"export function settle(order: Order): void { order.plain = 'yes'; }")
+	rule_testing.ExpectClean(test, quiet)
+	result := correctnessNoCallerDataMutationRunEntity(test,
+		"export function settle(order: Order): void { order.status = 'settled'; order.plain = 'yes'; }")
+	correctnessNoCallerDataMutationExpect(test, result, "order.plain")
+}

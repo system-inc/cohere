@@ -99,7 +99,7 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 			"export type HubType = ProcessStateType<HubInterface>;\n" +
 			"export interface PlainInterface { count: number }\n" +
 			"export function touch(hub: HubType): void { hub.count += 1; hub.names.push('x'); }\n" +
-			"export function plain(state: PlainInterface): void { state.count = 1; }\n",
+			"export function plain(state: PlainInterface): PlainInterface { state.count = 1; return state; }\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
@@ -157,8 +157,9 @@ func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 			"}\n",
 		"job.ts": "import { RecordInterface, ScheduledExecutable } from './base';\n" +
 			"export class Job extends ScheduledExecutable {\n" +
+			"    private ran = 0;\n" +
 			"    protected run(job: RecordInterface, context: RecordInterface): void { job.status = 'done'; " +
-			"job.log.push('done'); context.status = 'x'; }\n" +
+			"job.log.push('done'); context.status = 'x'; this.ran++; }\n" +
 			"}\n",
 	})
 	graph, buildError := program.Build(

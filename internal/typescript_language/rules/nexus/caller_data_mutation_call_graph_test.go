@@ -115,7 +115,9 @@ func TestTheCallGraphsHoldTheFunctionsTheyAreAskedFor(test *testing.T) {
 				test.Parallel()
 				probe := callerDataMutationGraphProbe(asked.graphOf)
 				result := rule_testing.RunTypedFiles(test, probe, map[string]string{
-					correctnessNoCallerDataMutationFile:     correctnessNoCallerDataMutationSource(testCase.lines...),
+					correctnessNoCallerDataMutationFile: correctnessNoCallerDataMutationHelperSource(
+						testCase.lines...,
+					),
 					correctnessNoCallerDataMutationHostFile: correctnessNoCallerDataMutationHost,
 				}, correctnessNoCallerDataMutationFile)
 				got := result.MessageIds()
