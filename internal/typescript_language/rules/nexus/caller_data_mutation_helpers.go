@@ -20,7 +20,8 @@ import (
 
 // callerDataMutationHelpers is what the rule has worked out about a file's helpers, kept while the file is judged.
 type callerDataMutationHelpers struct {
-	graph *callerDataMutationCallGraph
+	program rule.Program
+	graph   *callerDataMutationCallGraph
 	// acts are what each function read so far does in its own body.
 	acts map[*ast.Node]callerDataMutationActs
 	// walked are the changes whose callers have been judged, and reported the calls found among them.
@@ -36,10 +37,11 @@ type callerDataMutationChange struct {
 }
 
 // callerDataMutationHelpersOf is the file's helpers, made on the first change that asks.
-func callerDataMutationHelpersOf(ruleContext rule.Context) *callerDataMutationHelpers {
+func callerDataMutationHelpersOf(ruleContext rule.Context, program rule.Program) *callerDataMutationHelpers {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
 		func() *callerDataMutationHelpers {
 			return &callerDataMutationHelpers{
+				program:  program,
 				graph:    callerDataMutationHelperGraphOf(ruleContext),
 				acts:     map[*ast.Node]callerDataMutationActs{},
 				walked:   map[callerDataMutationChange]bool{},
@@ -52,6 +54,7 @@ func callerDataMutationHelpersOf(ruleContext rule.Context) *callerDataMutationHe
 // whose callers are judged instead, or reported where it's written.
 func callerDataMutationJudgeWrite(
 	ruleContext rule.Context,
+	program rule.Program,
 	markers *type_checking.ContractMarkers,
 	reached *callerDataMutationReached,
 	written *ast.Node,
@@ -60,7 +63,7 @@ func callerDataMutationJudgeWrite(
 		ruleContext.Note(note)
 		return
 	}
-	helpers := callerDataMutationHelpersOf(ruleContext)
+	helpers := callerDataMutationHelpersOf(ruleContext, program)
 	change, quiet := helpers.quietChange(ruleContext, markers, reached)
 	if !quiet {
 		ruleContext.ReportNode(written, correctnessNoCallerDataMutationMessage())
@@ -135,7 +138,7 @@ func (helpers *callerDataMutationHelpers) isQuiet(
 		!helpers.graph.escapes[function] &&
 		function.Parent.Kind != ast.KindObjectLiteralExpression &&
 		!ast.HasDecorators(function) &&
-		callerDataMutationGivesNothingBack(ruleContext, function) &&
+		callerDataMutationGivesNothingBack(helpers.program, ruleContext.TypeChecker, function) &&
 		!helpers.doesMore(ruleContext, markers, function)
 }
 
@@ -170,7 +173,7 @@ func (helpers *callerDataMutationHelpers) anyReached(
 		pending = pending[:len(pending)-1]
 		acts, read := helpers.acts[current]
 		if !read {
-			acts = callerDataMutationReadActs(ruleContext, markers, helpers.graph, current)
+			acts = callerDataMutationReadActs(ruleContext, helpers.program, markers, helpers.graph, current)
 			helpers.acts[current] = acts
 		}
 		if isAskedFor(acts) {
@@ -248,6 +251,7 @@ type callerDataMutationHanded struct {
 // expression that is none of these.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
+	program rule.Program,
 	expression *ast.Node,
 	depth int,
 ) []callerDataMutationHanded {
@@ -269,25 +273,27 @@ func callerDataMutationHandedSource(
 			}
 		}
 	case ast.KindCallExpression:
-		return callerDataMutationHeldBy(ruleContext, expression, depth)
+		return callerDataMutationHeldBy(program, ruleContext.TypeChecker, expression, depth)
 	case ast.KindIdentifier:
-		return callerDataMutationTakenFrom(ruleContext, expression, depth)
+		return callerDataMutationTakenFrom(ruleContext, program, expression, depth)
 	}
 	return nil
 }
 
 // callerDataMutationHeldBy is the collection a call of the language's takes a value out of: `members.get(id)`, or
 // `members.values()` and `Object.values(members)`, whose elements are the collection's own.
-func callerDataMutationHeldBy(ruleContext rule.Context, call *ast.Node, depth int) []callerDataMutationHanded {
+func callerDataMutationHeldBy(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	call *ast.Node,
+	depth int,
+) []callerDataMutationHanded {
 	callee := ast.SkipParentheses(call.Expression())
 	if callee.Kind != ast.KindPropertyAccessExpression {
 		return nil
 	}
 	access := callee.AsPropertyAccessExpression()
-	if !rule.IsLanguageLibraryComputation(
-		ruleContext.Program,
-		ruleContext.TypeChecker.GetSymbolAtLocation(access.Name()),
-	) {
+	if !rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(access.Name())) {
 		return nil
 	}
 	receiver := ast.SkipParentheses(access.Expression)
@@ -313,10 +319,20 @@ var callerDataMutationElementCallbacks = map[string][]int{
 
 // callerDataMutationTakenFrom is what a name takes its value from, for a callback's parameter and for a variable a
 // pattern declares. An element of an array pattern lies one deeper in what is taken apart. A name that is written
-// again, `row = { ...row }`, may hold a copy by then, so it's followed no further, as a write through it isn't.
-func callerDataMutationTakenFrom(ruleContext rule.Context, name *ast.Node, depth int) []callerDataMutationHanded {
+// again, `row = { ...row }`, may hold a copy by then, so it's followed no further, as a write through it isn't. Nor is
+// the value `...rest` takes itself, which is new, whatever is inside it.
+func callerDataMutationTakenFrom(
+	ruleContext rule.Context,
+	program rule.Program,
+	name *ast.Node,
+	depth int,
+) []callerDataMutationHanded {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+		if depth == 0 && declaration.Kind == ast.KindBindingElement &&
+			declaration.AsBindingElement().DotDotDotToken != nil {
+			continue
+		}
 		holder, arrays := callerDataMutationPatternHolder(declaration)
 		taken := depth + arrays
 		function := ast.FindAncestor(holder, ast.IsFunctionLike)
@@ -324,7 +340,7 @@ func callerDataMutationTakenFrom(ruleContext rule.Context, name *ast.Node, depth
 			continue
 		}
 		if holder.Kind == ast.KindParameter {
-			if collection := callerDataMutationElementsHandedTo(ruleContext, holder); collection != nil {
+			if collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder); collection != nil {
 				return []callerDataMutationHanded{{expression: collection, depth: taken + 1}}
 			}
 			continue
@@ -344,7 +360,11 @@ func callerDataMutationTakenFrom(ruleContext rule.Context, name *ast.Node, depth
 
 // callerDataMutationElementsHandedTo is the collection whose elements a callback's parameter takes, nil for any other
 // parameter.
-func callerDataMutationElementsHandedTo(ruleContext rule.Context, parameter *ast.Node) *ast.Node {
+func callerDataMutationElementsHandedTo(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	parameter *ast.Node,
+) *ast.Node {
 	function := parameter.Parent
 	call := ast.WalkUpParenthesizedExpressions(function.Parent)
 	if call == nil || call.Kind != ast.KindCallExpression || len(call.Arguments()) == 0 ||
@@ -359,10 +379,7 @@ func callerDataMutationElementsHandedTo(ruleContext rule.Context, parameter *ast
 	if !slices.Contains(
 		callerDataMutationElementCallbacks[access.Name().Text()],
 		slices.Index(function.Parameters(), parameter),
-	) || !rule.IsLanguageLibraryComputation(
-		ruleContext.Program,
-		ruleContext.TypeChecker.GetSymbolAtLocation(access.Name()),
-	) {
+	) || !rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(access.Name())) {
 		return nil
 	}
 	return access.Expression
@@ -404,15 +421,19 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 }
 
 // callerDataMutationGivesNothingBack says whether a function gives back nothing, or a promise of nothing.
-func callerDataMutationGivesNothingBack(ruleContext rule.Context, function *ast.Node) bool {
-	signature := ruleContext.TypeChecker.GetSignatureFromDeclaration(function)
+func callerDataMutationGivesNothingBack(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	function *ast.Node,
+) bool {
+	signature := typeChecker.GetSignatureFromDeclaration(function)
 	return signature != nil &&
-		callerDataMutationIsNothing(ruleContext, ruleContext.TypeChecker.GetReturnTypeOfSignature(signature))
+		callerDataMutationIsNothing(program, typeChecker, typeChecker.GetReturnTypeOfSignature(signature))
 }
 
 // callerDataMutationIsNothing says whether a type is `void`, `undefined`, a promise of either, or a union of only
 // those.
-func callerDataMutationIsNothing(ruleContext rule.Context, given *checker.Type) bool {
+func callerDataMutationIsNothing(program rule.Program, typeChecker *checker.Checker, given *checker.Type) bool {
 	if given == nil {
 		return false
 	}
@@ -420,8 +441,8 @@ func callerDataMutationIsNothing(ruleContext rule.Context, given *checker.Type) 
 		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsVoidLike) {
 			continue
 		}
-		if !type_checking.IsPromiseLike(ruleContext.Program, ruleContext.TypeChecker, part) ||
-			!callerDataMutationIsNothing(ruleContext, ruleContext.TypeChecker.GetPromisedTypeOfPromise(part)) {
+		if !type_checking.IsPromiseLike(program, typeChecker, part) ||
+			!callerDataMutationIsNothing(program, typeChecker, typeChecker.GetPromisedTypeOfPromise(part)) {
 			return false
 		}
 	}
