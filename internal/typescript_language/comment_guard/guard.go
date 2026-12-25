@@ -74,9 +74,15 @@ func (guard *Guard) deletedBy(fixes []rule.Fix, diagnostic rule.Diagnostic) []st
 	}
 	var touched []comment_ranges.Range
 	for index := range rewrites {
-		var within []comment_ranges.Range
-		rewrites[index], within = guard.touchedBy(rewrites[index].narrowed(source))
-		touched = append(touched, within...)
+		if len(guard.touchedBy(rewrites[index])) == 0 {
+			// Nothing to compare the old and new text for, which costs their length.
+			continue
+		}
+		rewrites[index] = rewrites[index].narrowed(source)
+		if within := guard.touchedBy(rewrites[index]); len(within) > 0 {
+			rewrites[index] = rewrites[index].widened(source, within)
+			touched = append(touched, within...)
+		}
 	}
 	touched = slices.DeleteFunc(touched, func(comment comment_ranges.Range) bool {
 		return slices.ContainsFunc(diagnostic.TakesOut, func(taken core.TextRange) bool {
@@ -119,29 +125,18 @@ func (guard *Guard) read() []comment_ranges.Range {
 	return guard.comments
 }
 
-// touchedBy is the comments changed changes, and changed widened to hold each of them whole.
-//
-// It touches one it shares a byte with. It touches a `//` comment that ends where it starts as well, because the line
-// ending behind such a comment is what keeps the code below out of it.
-func (guard *Guard) touchedBy(changed rewrite) (rewrite, []comment_ranges.Range) {
+// touchedBy is the comments changed changes: each it shares a byte with, and a `//` one that ends where it starts, since
+// the line ending behind such a comment is what keeps the code below out of it.
+func (guard *Guard) touchedBy(changed rewrite) []comment_ranges.Range {
 	first, _ := slices.BinarySearchFunc(guard.comments, changed.start,
 		func(comment comment_ranges.Range, start int) int { return comment.End - start })
 	last := first
 	for last < len(guard.comments) && guard.comments[last].Start < changed.end {
 		last++
 	}
-	within := guard.comments[first:last]
-	if len(within) > 0 && within[0].IsBlock && within[0].End == changed.start {
-		within = within[1:]
+	touched := guard.comments[first:last]
+	if len(touched) > 0 && touched[0].IsBlock && touched[0].End == changed.start {
+		return touched[1:]
 	}
-	if len(within) == 0 {
-		return changed, nil
-	}
-	source := guard.sourceFile.Text()
-	start, end := min(changed.start, within[0].Start), max(changed.end, within[len(within)-1].End)
-	return rewrite{
-		start: start,
-		end:   end,
-		text:  source[start:changed.start] + changed.text + source[changed.end:end],
-	}, within
+	return touched
 }

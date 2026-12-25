@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -53,8 +54,8 @@ func rewritesOf(source string, fixes []rule.Fix) ([]rewrite, bool) {
 	return rewrites, true
 }
 
-// blockLength is how much text narrowed compares at once, since going byte by byte through a large function costs as much
-// as the rest of its rule.
+// blockLength is how much text narrowed compares at once. Byte by byte, a large function that every fix writes back
+// whole takes as long to compare as its rule takes to judge it.
 const blockLength = 256
 
 // narrowed is changed without what its old and new text share at their start and their end, since a fix may write a
@@ -84,6 +85,17 @@ func (changed rewrite) narrowed(source string) rewrite {
 		start: changed.start + before,
 		end:   changed.end - after,
 		text:  written[before : len(written)-after],
+	}
+}
+
+// widened is changed grown to hold each of comments whole, the ones it touches in source order.
+func (changed rewrite) widened(source string, comments []comment_ranges.Range) rewrite {
+	start := min(changed.start, comments[0].Start)
+	end := max(changed.end, comments[len(comments)-1].End)
+	return rewrite{
+		start: start,
+		end:   end,
+		text:  source[start:changed.start] + changed.text + source[changed.end:end],
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/system-inc/cohere/internal/typescript_language/comment_guard"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -84,6 +85,44 @@ func TestAWrongVerdictOfTheGuardIsSaid(test *testing.T) {
 			test.Parallel()
 			if got := isJudgedRight(row.deleted, row.said); got != row.want {
 				test.Errorf("judged right: %t, want %t", got, row.want)
+			}
+		})
+	}
+}
+
+// The guard reads the text a fix writes, so a comment written into a string looks kept to it. The harness parses that
+// text, and says the guard let a comment go.
+func TestACommentWrittenIntoAStringIsCaughtByAParse(test *testing.T) {
+	test.Parallel()
+
+	const source = "use(/* why */ 1);\n"
+	const old = "/* why */ 1"
+	start := strings.Index(source, old)
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: "/repository/source/Thing.ts",
+		PathKey:  "/repository/source/Thing.ts",
+	}, source, core.ScriptKindTS)
+	for _, row := range []struct {
+		name, written string
+		isCaught      bool
+	}{
+		{"a string", "'/* why */ 1'", true},
+		{"a template", "`/* why */ 1`", true},
+		{"code", "/* why */ 2", false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			reported := rule.Diagnostic{
+				Message: rule.Message{Id: "planted"},
+				Fixes:   []rule.Fix{rule.ReplaceRange(core.NewTextRange(start, start+len(old)), row.written)},
+			}
+			guard := comment_guard.For(sourceFile)
+			judged := guard.Judge(reported)
+			if len(judged.WouldDelete) > 0 {
+				test.Fatalf("the guard held it for %q, so there is nothing for the parse to catch", judged.WouldDelete)
+			}
+			if said := guardDisagreement(sourceFile, reported, judged); (said != "") != row.isCaught {
+				test.Errorf("the harness said %q", said)
 			}
 		})
 	}
