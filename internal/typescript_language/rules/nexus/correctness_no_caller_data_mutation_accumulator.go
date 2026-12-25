@@ -28,7 +28,11 @@ import (
 //     with one. A call that leaves the argument out takes the parameter's default, which must be such a value.
 //     Where callers can't all be seen, a function exported or handed on as a value, or a method that is neither
 //     `private` nor `#`, the parameter's own fresh default is what makes the value fresh, as the ruling has it.
-func correctnessNoCallerDataMutationAccumulatorOf(ruleContext rule.Context, parameter *ast.Symbol) (string, bool) {
+func correctnessNoCallerDataMutationAccumulatorOf(
+	ruleContext rule.Context,
+	program rule.Program,
+	parameter *ast.Symbol,
+) (string, bool) {
 	declaration := correctnessNoCallerDataMutationParameterOf(ruleContext, parameter)
 	if declaration == nil || declaration.Kind != ast.KindParameter || declaration.Parent == nil ||
 		!callerDataMutationIsNamedFunction(declaration.Parent) {
@@ -36,7 +40,7 @@ func correctnessNoCallerDataMutationAccumulatorOf(ruleContext rule.Context, para
 	}
 	function := declaration.Parent
 	position := slices.Index(function.Parameters(), declaration)
-	graph := callerDataMutationCallGraphOf(ruleContext)
+	graph := callerDataMutationCallGraphOf(ruleContext, program)
 	members := graph.cycle(function)
 	if members == nil {
 		return "", false
