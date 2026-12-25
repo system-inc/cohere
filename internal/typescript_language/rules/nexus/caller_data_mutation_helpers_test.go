@@ -787,6 +787,150 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 	})
 }
 
+// A name written again holds the caller's data where every value it's given is the caller's. One value of the
+// function's own among them, and which it holds at the call isn't known, so nothing is said.
+func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T) {
+	test.Parallel()
+
+	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
+	const rename = "function rename(cart: CartInterface): void { cart.owner.name = ''; }"
+	// inFunction is a function that gives an answer, handed an entry and a list of them.
+	inFunction := func(lines ...string) string {
+		return "export function changed(entry: EntryInterface, entries: EntryInterface[]): number {\n" +
+			strings.Join(lines, "\n") + "\nreturn 1; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a walk down a chain", []string{strip, inFunction(
+			"let stop: EntryInterface | undefined = entry;",
+			"while(stop) { strip(stop); stop = stop.child; }",
+		)}, []string{"call strip(stop)"}},
+		{"a walk down a chain in a loop's head", []string{strip, inFunction(
+			"for(let stop: EntryInterface | undefined = entry; stop; stop = stop.child) strip(stop);",
+		)}, []string{"call strip(stop)"}},
+		{"a walk down a chain by a second name", []string{strip, inFunction(
+			"let stop: EntryInterface | undefined = entry;",
+			"let next: EntryInterface | undefined;",
+			"while(stop) { next = stop.child; strip(stop); stop = next; }",
+		)}, []string{"call strip(stop)"}},
+		{"a walk down a chain by the parameter itself", []string{strip,
+			"export function changed(entry: EntryInterface): number {",
+			"    strip(entry);",
+			"    while(entry.child) { entry = entry.child; strip(entry); }",
+			"    return 1;",
+			"}",
+		}, []string{"call strip(entry)", "call strip(entry)"}},
+		{"one kept by a loop, with no first value", []string{strip, inFunction(
+			"let first: EntryInterface | undefined;",
+			"for(const each of entries) if(!first || each.position < first.position) first = each;",
+			"if(first) strip(first);",
+		)}, []string{"call strip(first)"}},
+		{"one kept by a loop, from `null` or `undefined`", []string{strip, inFunction(
+			"let first: EntryInterface | null = null;",
+			"let last: EntryInterface | undefined = undefined;",
+			"for(const each of entries) { first = first ?? each; last = each; }",
+			"if(first) strip(first);",
+			"if(last) strip(last);",
+		)}, []string{"call strip(first)", "call strip(last)"}},
+		{"one kept by a callback", []string{strip, inFunction(
+			"let last: EntryInterface | undefined;",
+			"entries.forEach((each) => { last = each; });",
+			"strip(last!);",
+		)}, []string{"call strip(last!)"}},
+		{"two names written from each other", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = entries[0]!;",
+			"one = other;",
+			"other = one;",
+			"strip(other);",
+		)}, []string{"call strip(other)"}},
+		{"a list narrowed again and again", []string{
+			"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
+			inFunction(
+				"let left = entries.slice();",
+				"left = left.filter((each) => each.position > 0);",
+				"settleAll(left);",
+			),
+		}, []string{"copy settleAll(left)"}},
+		{"a loop's own name, a callback's and a pattern's", []string{strip, inFunction(
+			"for(let each of entries) { each = each.child!; strip(each); }",
+			"entries.forEach((each) => { each = each.child!; strip(each); });",
+			"let { child } = entry;",
+			"child = child!.child;",
+			"strip(child!);",
+		)}, []string{"call strip(each)", "call strip(each)", "call strip(child!)"}},
+		{"what a copy of itself still shares", []string{rename,
+			"export function renamed(cart: CartInterface): number { cart = { ...cart }; rename(cart); return 1; }",
+		}, []string{"call rename(cart)"}},
+
+		{"a copy of itself", []string{strip,
+			"export function toPublic(entry: EntryInterface): number { entry = { ...entry }; strip(entry); return 1; }",
+			inFunction("let row = entries[0]!;", "row = { ...row };", "strip(row);"),
+		}, nil},
+		{"a copy of itself with an object of its own there", []string{rename,
+			"export function renamed(cart: CartInterface): number { cart = { ...cart, owner: { name: '' } }; rename(cart); return 1; }",
+		}, nil},
+		{"a copy of itself, given an object of its own afterwards", []string{rename,
+			"export function renamed(cart: CartInterface): number {",
+			"    cart = { ...cart };",
+			"    cart.owner = { ...cart.owner };",
+			"    rename(cart);",
+			"    return 1;",
+			"}",
+		}, nil},
+		{"a new one where it found none", []string{strip, inFunction(
+			"let line = entries.find((each) => each.position === 0);",
+			"if(!line) line = { status: '', position: 0 };",
+			"strip(line);",
+		)}, nil},
+		{"one that starts with a new one", []string{strip, inFunction(
+			"let last: EntryInterface = { status: '', position: 0 };",
+			"for(const each of entries) last = each;",
+			"strip(last);",
+		)}, nil},
+		{"one written only from itself", []string{strip, inFunction(
+			"let one: EntryInterface | undefined;",
+			"one = one?.child;",
+			"if(one) strip(one);",
+		)}, nil},
+		{"one written from a name that holds a new one", []string{strip, inFunction(
+			"let other = entries[0]!;",
+			"other = { ...other };",
+			"let one = entry;",
+			"one = other;",
+			"strip(one);",
+		)}, nil},
+		{"one written from a name that is written only from itself", []string{strip, inFunction(
+			"let other: EntryInterface | undefined;",
+			"other = other?.child;",
+			"let one: EntryInterface | undefined = entry;",
+			"one = other;",
+			"strip(one!);",
+		)}, nil},
+		{"one written by a pattern or by `??=`", []string{strip, inFunction(
+			"let one: EntryInterface | undefined;",
+			"[one] = entries;",
+			"let other: EntryInterface | undefined;",
+			"other ??= entries[0]!;",
+			"strip(one!);",
+			"strip(other);",
+		)}, nil},
+		{"one an inner function keeps what it's handed in", []string{strip, inFunction(
+			"let last: EntryInterface | undefined;",
+			"const keep = (each: EntryInterface): void => { last = each; };",
+			"keep({ status: '', position: entry.position });",
+			"strip(last!);",
+		)}, nil},
+		{"one the module holds", []string{strip,
+			"let last: EntryInterface | undefined;",
+			"export function changed(entry: EntryInterface): number { last = entry; strip(last); return 1; }",
+		}, nil},
+		{"a direct write through one, which isn't followed", []string{inFunction(
+			"let stop: EntryInterface | undefined = entry;",
+			"while(stop) { stop.status = ''; stop = stop.child; }",
+		)}, nil},
+	})
+}
+
 // A helper that puts a value of its own under a property and then writes into it changes what it was handed, and nothing
 // inside that. A copy handed to it is safe, and the caller's own isn't. What it still shares, or may, is reported.
 func TestAHelperThatWritesIntoWhatItHasPutThere(test *testing.T) {

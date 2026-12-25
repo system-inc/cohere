@@ -444,36 +444,34 @@ func correctnessNoCallerDataMutationReach(
 	expression *ast.Node,
 	depth int,
 ) *callerDataMutationReached {
-	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", false, map[*ast.Node]bool{})
+	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", callerDataMutationNewWalk(false))
 }
 
 // correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, by way of
 // property where that is named, or nil. Asked of an argument handed to a helper, it also follows the ways
-// callerDataMutationHandedSource knows.
+// callerDataMutationHandedSource knows, and a name that is written again.
 //
-// Mutates: seen the recursion marks each expression on the way down and unmarks it on the way back, so one set
-// bounds a whole walk's cycles
+// Mutates: walk the recursion marks each expression on the way down and unmarks it on the way back, so one walk
+// bounds its own cycles
 func correctnessNoCallerDataMutationOrigin(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
 	property string,
-	isHandedOver bool,
-	seen map[*ast.Node]bool,
+	walk *callerDataMutationWalk,
 ) *callerDataMutationReached {
-	if expression == nil || seen[expression] {
+	if expression == nil || walk.expressions[expression] {
 		return nil
 	}
-	seen[expression] = true
-	defer delete(seen, expression)
+	walk.expressions[expression] = true
+	defer delete(walk.expressions, expression)
 	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
 		return from.through(correctnessNoCallerDataMutationOrigin(
 			ruleContext,
 			from.expression,
 			from.depth,
 			from.property,
-			isHandedOver,
-			seen,
+			walk,
 		))
 	}
 	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
@@ -491,7 +489,13 @@ func correctnessNoCallerDataMutationOrigin(
 		return follow(callerDataMutationCopyOf(node, depth, property))
 	}
 	unwrapped := ast.SkipParentheses(expression)
-	if isHandedOver {
+	if walk.isHandedOver {
+		if unwrapped.Kind == ast.KindIdentifier {
+			symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
+			if symbol != nil && correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				return walk.originOfWrittenAgain(ruleContext, unwrapped, symbol, depth, property)
+			}
+		}
 		sources := callerDataMutationHandedSource(ruleContext, ruleContext.Program, unwrapped, depth, property)
 		for _, source := range sources {
 			if origin := follow(source); origin != nil {
@@ -623,7 +627,7 @@ func correctnessNoCallerDataMutationOrigin(
 				)
 			}
 			if initializer := declaration.Initializer(); initializer != nil {
-				if isHandedOver && correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
+				if walk.isHandedOver && correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
 					return nil
 				}
 				return next(initializer, depth)
