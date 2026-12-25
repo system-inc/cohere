@@ -836,13 +836,17 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 		)}, []string{"entry.status"}},
 		{"a table", []string{hooks,
 			"function reset(counts: Record<string, number>): void { counts['a'] = 0; }",
-			inComponent("const [counts, setCounts] = useState<Record<string, number>>({});", "reset(counts);", "setCounts(counts);"),
+			inComponent(
+				"const [counts, setCounts] = useState<Record<string, number>>({});",
+				"reset(counts);", "setCounts(counts);",
+			),
 		}, []string{"counts['a']"}},
 		{"what a pattern takes from it", []string{hooks, strip, start, inComponent(
 			"const [{ items }, setCart] = useState<CartInterface>(start);", "strip(items[0]!);", "setCart(start);",
 		)}, []string{"entry.status"}},
 		{"a `let` that only holds parts of it", []string{hooks, strip, start, inComponent(
-			held, "let last = cart.items[0];", "for(const each of cart.items) last = each;", "if(last) strip(last);", "setCart(cart);",
+			held, "let last = cart.items[0];", "for(const each of cart.items) last = each;",
+			"if(last) strip(last);", "setCart(cart);",
 		)}, []string{"entry.status"}},
 		{"through another helper", []string{hooks, add, item, start,
 			"function addTwice(cart: CartInterface, item: EntryInterface): void { add(cart, item); add(cart, { ...item }); }",
@@ -863,11 +867,16 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 		{"an object of a class", []string{hooks,
 			"class ClientClass { names: string[] = []; }",
 			"function keep(client: ClientClass, name: string): void { client.names.push(name); }",
-			inComponent("const [client, setClient] = useState(() => new ClientClass());", "keep(client, 'a');", "setClient(client);"),
+			inComponent(
+				"const [client, setClient] = useState(() => new ClientClass());",
+				"keep(client, 'a');", "setClient(client);",
+			),
 		}, nil},
 		{"a Map", []string{hooks,
 			"function keep(names: Map<string, number>): void { names.set('a', 1); }",
-			inComponent("const [names, setNames] = useState(new Map<string, number>());", "keep(names);", "setNames(names);"),
+			inComponent(
+				"const [names, setNames] = useState(new Map<string, number>());", "keep(names);", "setNames(names);",
+			),
 		}, nil},
 		{"what a ref holds", []string{hooks, add, item, start, inComponent(
 			"const cart = useRef<CartInterface>(start);", "add(cart.current, item);",
@@ -879,11 +888,16 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 		)}, nil},
 		{"a copy, to a helper that changes the copy itself", []string{hooks, start,
 			"function empty(cart: CartInterface): void { cart.items = []; }",
-			inComponent(held, "setCart((current) => { const next = { ...current }; empty(next); return next; });", "use(cart);"),
+			inComponent(
+				held, "setCart((current) => { const next = { ...current }; empty(next); return next; });", "use(cart);",
+			),
 		}, nil},
 		{"one of the parameters the helper leaves alone", []string{hooks, start,
 			"function copyOwner(into: CartInterface, from: CartInterface): void { into.owner = { ...from.owner }; }",
-			inComponent(held, "const next: CartInterface = { items: [], owner: { name: '' } };", "copyOwner(next, cart);", "setCart(next);"),
+			inComponent(
+				held, "const next: CartInterface = { items: [], owner: { name: '' } };",
+				"copyOwner(next, cart);", "setCart(next);",
+			),
 		}, nil},
 		{"what `useState` of the file's gives back", []string{add, item, start,
 			"function useState(initial: CartInterface): [CartInterface, (next: CartInterface) => void] { return [{ ...initial }, use]; }",
@@ -962,6 +976,17 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"other = one;",
 			"strip(other);",
 		)}, []string{"call strip(other)"}},
+		{"each of several written from each other", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = entries[0]!;",
+			"let third: EntryInterface | undefined;",
+			"one = other;",
+			"other = third ?? one;",
+			"third = one;",
+			"strip(one);",
+			"strip(other);",
+			"strip(third);",
+		)}, []string{"call strip(one)", "call strip(other)", "call strip(third)"}},
 		{"a list narrowed again and again", []string{
 			"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 			inFunction(
@@ -1018,6 +1043,33 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"one = other;",
 			"strip(one);",
 		)}, nil},
+		{"one written from a name that holds it and then a new one", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = one;",
+			"other = { ...other };",
+			"one = other;",
+			"strip(one);",
+		)}, nil},
+		{"two names written from each other, the first given a new one at last", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = entries[0]!;",
+			"one = other;",
+			"other = one;",
+			"one = { status: '', position: 0 };",
+			"strip(one);",
+			"strip(other);",
+		)}, nil},
+		{"each of several written from each other, where one holds a new one", []string{strip, inFunction(
+			"let one = entry;",
+			"let other = entries[0]!;",
+			"let third: EntryInterface = { status: '', position: 0 };",
+			"one = other;",
+			"other = third;",
+			"third = one;",
+			"strip(one);",
+			"strip(other);",
+			"strip(third);",
+		)}, nil},
 		{"one written from a name that is written only from itself", []string{strip, inFunction(
 			"let other: EntryInterface | undefined;",
 			"other = other?.child;",
@@ -1050,8 +1102,9 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 	})
 }
 
-// A helper that puts a value of its own under a property and then writes into it changes what it was handed, and nothing
-// inside that. A copy handed to it is safe, and the caller's own isn't. What it still shares, or may, is reported.
+// A helper that puts a value of its own under a property and then writes into it changes what it was handed, and
+// nothing inside that. A copy handed to it is safe, and the caller's own isn't. What it still shares, or may, is
+// reported.
 func TestAHelperThatWritesIntoWhatItHasPutThere(test *testing.T) {
 	test.Parallel()
 
@@ -1170,7 +1223,8 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 			[]string{"copy settleAll(entries.toSpliced(0, 1))"}},
 		{"what toSpliced puts in a new list", []string{
 			settleAll, fresh,
-			inFunction("const made = [fresh]; settleAll(made.toSpliced(0, 0, cart.items[0]!)); settleAll(made.toSpliced(0, 0, ...entries));"),
+			inFunction("const made = [fresh]; settleAll(made.toSpliced(0, 0, cart.items[0]!)); " +
+				"settleAll(made.toSpliced(0, 0, ...entries));"),
 		}, []string{
 			"call settleAll(made.toSpliced(0, 0, cart.items[0]!))", "copy settleAll(made.toSpliced(0, 0, ...entries))",
 		}},

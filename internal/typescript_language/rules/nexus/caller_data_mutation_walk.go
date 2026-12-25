@@ -12,8 +12,8 @@ import (
 // what it has passed on the way.
 type callerDataMutationWalk struct {
 	program rule.Program
-	// isHandedOver says the value is handed to a helper, so it's also followed by the ways callerDataMutationHandedSource
-	// knows, and through a name that is written again.
+	// isHandedOver says the value is handed to a helper, so it's also followed by the ways
+	// callerDataMutationHandedSource knows, and through a name that is written again.
 	isHandedOver bool
 	// isStateAsked says the walk ends at React's state (callerDataMutationIsStateCall) and not at a parameter. It asks
 	// only of a value that is handed over.
@@ -24,20 +24,24 @@ type callerDataMutationWalk struct {
 	// the value asked about last.
 	names map[*ast.Symbol]bool
 	met   map[*ast.Symbol]bool
-	// answers are what was found of each such name, so one that many others are written from is asked about once.
-	answers map[callerDataMutationAskedName]callerDataMutationNameAnswer
+	// answers are what was found of each such name on this walk, so one that many others are written from is asked
+	// about once, and hasNobodys whether one of them holds something that isn't the caller's.
+	answers    map[callerDataMutationAskedName]callerDataMutationNameAnswer
+	hasNobodys bool
 }
 
 // callerDataMutationAskedName is a name written again and the place in its value a change lies, as
-// callerDataMutationReached has it.
+// callerDataMutationReached has it, and which of the two a walk ends at was asked.
 type callerDataMutationAskedName struct {
-	symbol   *ast.Symbol
-	depth    int
-	property string
+	symbol       *ast.Symbol
+	depth        int
+	property     string
+	isStateAsked bool
 }
 
-// callerDataMutationNameAnswer is whose data a name written again holds, nil for nobody's, and the names still being
-// asked about that the answer leaves open.
+// callerDataMutationNameAnswer is whose data a name written again holds, nil for none that is known, and the names
+// still being asked about that the answer rests on. A nil that rests on some is open, and one that rests on none says
+// the name may hold something that isn't the caller's.
 type callerDataMutationNameAnswer struct {
 	origin *callerDataMutationReached
 	met    map[*ast.Symbol]bool
@@ -61,6 +65,10 @@ func callerDataMutationNewWalk(program rule.Program, isHandedOver bool) *callerD
 //
 // A name written from itself, `stop = stop.next`, is asked about while it's being asked about. That value adds nothing
 // either way, so the others answer for it.
+//
+// What no longer rests on a name being asked about is kept for the file, since a function that hands on many such names
+// would walk through all of them for each. That is every answer of a walk that has come back to where it started with
+// nothing but the caller's data on the way.
 func (walk *callerDataMutationWalk) originOfWrittenAgain(
 	ruleContext rule.Context,
 	name *ast.Node,
@@ -72,7 +80,15 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 		walk.met[symbol] = true
 		return nil
 	}
-	asked := callerDataMutationAskedName{symbol, depth, property}
+	settled := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-again",
+		func() map[callerDataMutationAskedName]*callerDataMutationReached {
+			return map[callerDataMutationAskedName]*callerDataMutationReached{}
+		})
+	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked}
+	if origin, known := settled[asked]; known {
+		walk.hasNobodys = walk.hasNobodys || origin == nil
+		return origin
+	}
 	if answer, known := walk.answers[asked]; known {
 		maps.Copy(walk.met, answer.met)
 		return answer.origin
@@ -80,37 +96,52 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 	metBefore := walk.met
 	walk.met = map[*ast.Symbol]bool{}
 	walk.names[symbol] = true
-	origin := walk.originOfEveryValue(ruleContext, name, symbol, depth, property)
+	origin, isNobodys := walk.originOfEveryValue(ruleContext, name, symbol, depth, property)
 	delete(walk.names, symbol)
 	delete(walk.met, symbol)
+	if isNobodys {
+		clear(walk.met)
+	}
 	walk.answers[asked] = callerDataMutationNameAnswer{origin, walk.met}
+	if len(walk.met) == 0 {
+		settled[asked] = origin
+		walk.hasNobodys = walk.hasNobodys || origin == nil
+	}
+	if len(walk.names) == 0 && !walk.hasNobodys {
+		for passed, answer := range walk.answers {
+			if answer.origin != nil {
+				settled[passed] = answer.origin
+			}
+		}
+	}
 	maps.Copy(metBefore, walk.met)
 	walk.met = metBefore
 	return origin
 }
 
-// originOfEveryValue is the caller's data that every value a name is given holds, the one it's declared with first, or
-// nil where one of them holds none. `null`, `undefined` and no value at all have nothing in them to change.
+// originOfEveryValue is the caller's data that every value a name is given holds, the one it's declared with first.
+// isNobodys says one of them holds something else, or isn't known. `null`, `undefined` and no value at all have nothing
+// in them to change.
 func (walk *callerDataMutationWalk) originOfEveryValue(
 	ruleContext rule.Context,
 	name *ast.Node,
 	symbol *ast.Symbol,
 	depth int,
 	property string,
-) *callerDataMutationReached {
+) (origin *callerDataMutationReached, isNobodys bool) {
 	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
 	if len(declarations) != 1 || correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
-		return nil
+		return nil, true
 	}
 	origin, values, isKnown := callerDataMutationDeclaredWith(ruleContext, walk.program, name, symbol, depth, property)
 	if !isKnown || origin != nil && walk.isStateAsked {
-		return nil
+		return nil, true
 	}
 	for _, written := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
 		assigned := type_checking.AssignedValue(written)
 		if assigned == nil {
 			// A pattern, a loop's head or `??=`, which doesn't show the value.
-			return nil
+			return nil, true
 		}
 		values = append(values, callerDataMutationOneOf(depth, property, assigned)...)
 	}
@@ -128,21 +159,21 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 			if isOpen {
 				continue
 			}
-			return nil
+			return nil, true
 		}
 		// The name outlives a parameter of a function it isn't declared in, so what it holds at the call may be from
 		// another call of that function: `const keep = (row: RowType) => { last = row; }`, or a module's `last`.
 		if !walk.isStateAsked {
 			function := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter).Parent
 			if ast.FindAncestor(declarations[0], func(around *ast.Node) bool { return around == function }) == nil {
-				return nil
+				return nil, true
 			}
 		}
 		if origin == nil {
 			origin = reached
 		}
 	}
-	return origin
+	return origin, false
 }
 
 // callerDataMutationDeclaredWith is what a name written again holds before anything is written to it: the parameter it
@@ -171,7 +202,7 @@ func callerDataMutationDeclaredWith(
 		return nil, nil, false
 	case list.Parent.Kind == ast.KindForOfStatement:
 		elements := list.Parent.AsForInOrOfStatement().Expression
-		return nil, []callerDataMutationHanded{{elements, depth + 1, "", callerDataMutationTaken}}, true
+		return nil, []callerDataMutationHanded{callerDataMutationPartOf(elements, depth+1, "")}, true
 	case declaration.Initializer() != nil:
 		return nil, callerDataMutationOneOf(depth, property, declaration.Initializer()), true
 	}

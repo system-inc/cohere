@@ -28,7 +28,8 @@ type callerDataMutationHelpers struct {
 	// walked are the changes whose callers have been judged, and reported the calls found among them.
 	walked   map[callerDataMutationChange]bool
 	reported map[*ast.Node]bool
-	// mayHoldState says the file may hold React's state, and changesState whether each change asked about is made to it.
+	// mayHoldState says the file may hold React's state, and changesState whether each change asked about is made to
+	// it.
 	mayHoldState bool
 	changesState map[callerDataMutationChange]bool
 }
@@ -74,7 +75,8 @@ func callerDataMutationJudgeWrite(
 	helpers := callerDataMutationHelpersOf(ruleContext, program)
 	change, quiet := helpers.quietChange(ruleContext, markers, reached)
 	if quiet && callerDataMutationIsInItsOwn(ruleContext, program, reached, written) {
-		change, quiet = helpers.quietChange(ruleContext, markers, &callerDataMutationReached{parameter: reached.parameter})
+		itself := &callerDataMutationReached{parameter: reached.parameter}
+		change, quiet = helpers.quietChange(ruleContext, markers, itself)
 	}
 	if !quiet || helpers.isMadeToState(ruleContext, markers, change) {
 		ruleContext.ReportNode(written, correctnessNoCallerDataMutationMessage())
@@ -289,10 +291,10 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 	}
 }
 
-// isMadeToState says whether a change a quiet helper makes is ever made to React's state: a call of it in the file hands
-// the state over in the changed parameter's place, or a call that hands on its own caller's data stands in a helper
-// whose change is. It follows the roads judgeCalls does and stops where that does, and it's asked before that says
-// anything, so a write is reported where it stands or at its calls and never both.
+// isMadeToState says whether a change a quiet helper makes is ever made to React's state: a call of it in the file
+// hands the state over in the changed parameter's place, or a call that hands on its own caller's data stands in a
+// helper whose change is. It follows the roads judgeCalls does and stops where that does, and it's asked before that
+// says anything, so a write is reported where it stands or at its calls and never both.
 func (helpers *callerDataMutationHelpers) isMadeToState(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
@@ -304,34 +306,50 @@ func (helpers *callerDataMutationHelpers) isMadeToState(
 	if found, asked := helpers.changesState[change]; asked {
 		return found
 	}
-	seen := map[callerDataMutationChange]bool{change: true}
+	// The changes the roads pass, each by the one it was come to from, and the first by itself.
+	cameFrom := map[callerDataMutationChange]callerDataMutationChange{change: change}
+	foundAt := func(last callerDataMutationChange) bool {
+		for passed := last; ; passed = cameFrom[passed] {
+			helpers.changesState[passed] = true
+			if passed == change {
+				return true
+			}
+		}
+	}
 	pending := []callerDataMutationChange{change}
 	for len(pending) > 0 {
 		current := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
+		if found, asked := helpers.changesState[current]; asked {
+			if found {
+				return foundAt(current)
+			}
+			continue
+		}
 		for _, call := range helpers.graph.callers[current.helper] {
 			for _, handed := range callerDataMutationHandedOver(call, current) {
 				toState := callerDataMutationNewWalk(helpers.program, true)
 				toState.isStateAsked = true
 				if handed.origin(ruleContext, toState) != nil {
-					helpers.changesState[change] = true
-					return true
+					return foundAt(current)
 				}
 				reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
 				if reached == nil {
 					continue
 				}
-				if _, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter); exempt {
+				_, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter)
+				if exempt {
 					continue
 				}
-				if outer, quiet := helpers.quietChange(ruleContext, markers, reached); quiet && !seen[outer] {
-					seen[outer] = true
+				outer, quiet := helpers.quietChange(ruleContext, markers, reached)
+				if _, passed := cameFrom[outer]; quiet && !passed {
+					cameFrom[outer] = current
 					pending = append(pending, outer)
 				}
 			}
 		}
 	}
-	for passed := range seen {
+	for passed := range cameFrom {
 		helpers.changesState[passed] = false
 	}
 	return false
@@ -358,60 +376,11 @@ func callerDataMutationHandedMessage(helper *ast.Node, reached *callerDataMutati
 	}
 }
 
-// callerDataMutationHanded is an expression a changed value comes from, and where in it the change lies, as
-// callerDataMutationReached has it. step is how the value comes from it.
-type callerDataMutationHanded struct {
-	expression *ast.Node
-	depth      int
-	property   string
-	step       callerDataMutationStep
-}
-
-// callerDataMutationStep is how a value comes from the expression it's followed to.
-type callerDataMutationStep int
-
-const (
-	// callerDataMutationSame is the value itself, under another name or put in something new.
-	callerDataMutationSame callerDataMutationStep = iota
-	// callerDataMutationTaken is a part taken out of what the expression holds: a property, an element.
-	callerDataMutationTaken
-	// callerDataMutationCopied is a copy one level deep, which shares what lies in the place the change does.
-	callerDataMutationCopied
-)
-
-// origin is what the value is reached from, by a walk that goes on through its expression.
-func (from callerDataMutationHanded) origin(
-	ruleContext rule.Context,
-	walk *callerDataMutationWalk,
-) *callerDataMutationReached {
-	return from.through(
-		correctnessNoCallerDataMutationOrigin(ruleContext, from.expression, from.depth, from.property, walk),
-	)
-}
-
-// through is what a value is reached from, told apart by this last step to it: a copy is handed on as one until a part
-// is taken out of it, which is the caller's own again. Of a copy of a copy, the first one made says what is shared.
-func (from callerDataMutationHanded) through(reached *callerDataMutationReached) *callerDataMutationReached {
-	if reached == nil {
-		return nil
-	}
-	arrived := *reached
-	switch from.step {
-	case callerDataMutationTaken:
-		arrived.isCopy, arrived.shared = false, ""
-	case callerDataMutationCopied:
-		if !arrived.isCopy {
-			arrived.isCopy, arrived.shared = true, from.property
-		}
-	}
-	return &arrived
-}
-
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
 // the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a
 // name taken from a pattern, a cast, a choice between two, what a Map or `Object.values` gives back, a copy made by a
-// call, and what an object literal holds or spreads. The write in the helper would be reported if nothing were quiet, so a way left out here is
-// a change nobody hears of. Empty for an expression that is none of these.
+// call, and what an object literal holds or spreads. The write in the helper would be reported if nothing were quiet,
+// so a way left out here is a change nobody hears of. Empty for an expression that is none of these.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -438,20 +407,6 @@ func callerDataMutationHandedSource(
 		return callerDataMutationTakenFrom(ruleContext, program, expression, depth, property)
 	}
 	return nil
-}
-
-// callerDataMutationOneOf is a value that is one of those written, with the change where it was.
-func callerDataMutationOneOf(depth int, property string, written ...*ast.Node) []callerDataMutationHanded {
-	var held []callerDataMutationHanded
-	for _, value := range written {
-		held = append(held, callerDataMutationHanded{expression: value, depth: depth, property: property})
-	}
-	return held
-}
-
-// callerDataMutationCopyOf is a value that is a copy one level deep of the one written.
-func callerDataMutationCopyOf(written *ast.Node, depth int, property string) callerDataMutationHanded {
-	return callerDataMutationHanded{written, depth, property, callerDataMutationCopied}
 }
 
 // callerDataMutationPutUnder is what an object literal may hold under property: what it's written with there, or what
@@ -523,7 +478,7 @@ func callerDataMutationAssignedOnto(
 			break
 		}
 		if copied.Kind == ast.KindSpreadElement {
-			held = append(held, callerDataMutationHanded{copied.Expression(), depth + 1, "", callerDataMutationTaken})
+			held = append(held, callerDataMutationPartOf(copied.Expression(), depth+1, ""))
 			continue
 		}
 		mayBring, alwaysBrings := callerDataMutationBrings(typeChecker, copied, property)
@@ -588,7 +543,7 @@ func callerDataMutationHeldBy(
 		// `toSpliced(start, count, ...elements)`.
 		return callerDataMutationListHolding(receiver, arguments[min(2, len(arguments)):], depth)
 	case name == "get" && !isObject:
-		return []callerDataMutationHanded{{receiver, depth + 1, "", callerDataMutationTaken}}
+		return []callerDataMutationHanded{callerDataMutationPartOf(receiver, depth+1, "")}
 	case (name == "values" || name == "entries") && isObject && len(call.Arguments()) == 1:
 		return []callerDataMutationHanded{{expression: call.Arguments()[0], depth: max(depth, 1)}}
 	case (name == "values" || name == "entries") && !isObject:
@@ -627,11 +582,11 @@ func callerDataMutationTakenFrom(
 		if holder.Kind == ast.KindParameter {
 			collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder)
 			if collection != nil {
-				return []callerDataMutationHanded{{collection, taken + 1, "", callerDataMutationTaken}}
+				return []callerDataMutationHanded{callerDataMutationPartOf(collection, taken+1, "")}
 			}
 			if hook := callerDataMutationStateUpdated(ruleContext, holder); hook != nil {
 				// The state is the first of the two that `useState` gives back.
-				return []callerDataMutationHanded{{hook, taken + 1, "", callerDataMutationTaken}}
+				return []callerDataMutationHanded{callerDataMutationPartOf(hook, taken+1, "")}
 			}
 			continue
 		}
@@ -647,7 +602,7 @@ func callerDataMutationTakenFrom(
 		}
 		if loop := holder.Parent.Parent; loop != nil && loop.Kind == ast.KindForOfStatement {
 			return []callerDataMutationHanded{
-				{loop.AsForInOrOfStatement().Expression, taken + 1, "", callerDataMutationTaken},
+				callerDataMutationPartOf(loop.AsForInOrOfStatement().Expression, taken+1, ""),
 			}
 		}
 	}
@@ -655,7 +610,7 @@ func callerDataMutationTakenFrom(
 }
 
 // callerDataMutationElementsHandedTo is the collection whose elements a callback's parameter takes, nil for any other
-// parameter. A `reduce` with nothing to start from starts from the first element, so there its running value is one too.
+// parameter. A `reduce` with nothing to start from starts from the first element, so its running value is one too.
 func callerDataMutationElementsHandedTo(
 	program rule.Program,
 	typeChecker *checker.Checker,
@@ -705,7 +660,7 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 	for index, argument := range call.Arguments() {
 		if argument.Kind == ast.KindSpreadElement && (index <= place || isRest || isPlaceHidden) {
 			isPlaceHidden = true
-			handed = append(handed, callerDataMutationHanded{argument.Expression(), depth + 1, "", callerDataMutationTaken})
+			handed = append(handed, callerDataMutationPartOf(argument.Expression(), depth+1, ""))
 		} else if index == place || isRest && index > place || isPlaceHidden {
 			handed = append(handed, callerDataMutationOneOf(depth, change.property, argument)...)
 		}

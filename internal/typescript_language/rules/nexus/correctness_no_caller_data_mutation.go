@@ -477,7 +477,7 @@ func correctnessNoCallerDataMutationOrigin(
 			return follow(callerDataMutationHanded{expression: node, depth: depth, property: property})
 		}
 		if nodeDepth > depth {
-			return follow(callerDataMutationHanded{node, nodeDepth, "", callerDataMutationTaken})
+			return follow(callerDataMutationPartOf(node, nodeDepth, ""))
 		}
 		return follow(callerDataMutationHanded{expression: node, depth: nodeDepth})
 	}
@@ -512,7 +512,7 @@ func correctnessNoCallerDataMutationOrigin(
 		// project data merely because its new receiver is an identifier.
 		if correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
 			access := unwrapped.AsPropertyAccessExpression()
-			return follow(callerDataMutationHanded{access.Expression, depth, access.Name().Text(), callerDataMutationTaken})
+			return follow(callerDataMutationPartOf(access.Expression, depth, access.Name().Text()))
 		}
 	case ast.KindElementAccessExpression:
 		access := unwrapped.AsElementAccessExpression()
@@ -628,7 +628,8 @@ func correctnessNoCallerDataMutationOrigin(
 				)
 			}
 			if initializer := declaration.Initializer(); initializer != nil {
-				if walk.isHandedOver && correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
+				if walk.isHandedOver &&
+					correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
 					return nil
 				}
 				return next(initializer, depth)
