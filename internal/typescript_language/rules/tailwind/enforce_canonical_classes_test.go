@@ -29,7 +29,7 @@ import (
 //
 // The fixture stylesheet declares no tokens of its own. Unlike `no-unknown-classes`, whose whole
 // subject is what a repository adds, this rule's subject is the collapse families, and those are
-// framework facts: 44 on ahra and 44 on www-connected-app, with none on either side alone.
+// framework facts: 44 on each of two projects, with none on either side alone.
 func runCanonicalFixture(test *testing.T, fileName string, source string) rule_testing.Result {
 	test.Helper()
 	return runCanonicalFixtureWithOptions(test, fileName, source, nil)

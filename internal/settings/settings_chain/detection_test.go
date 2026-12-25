@@ -486,7 +486,7 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	}
 }
 
-// `paths` reached through the tsconfig's own `extends` chain, as ahra's come from Structure's
+// `paths` reached through the tsconfig's own `extends` chain, as a Structure project's come from Structure's
 // TypeScriptConfiguration.jsonc, lead to the library, and every tsconfig of the chain is a source.
 func TestPathsFromATsconfigsExtendsChainReachTheLibrary(test *testing.T) {
 	test.Parallel()

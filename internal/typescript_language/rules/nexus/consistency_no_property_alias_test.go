@@ -344,7 +344,7 @@ func TestConsistencyNoPropertyAliasStaysSilent(test *testing.T) {
 			"interface Holder {\n    inner?: { value: number };\n}\nexport function run(holder: Holder, queue: (callback: () => void) => void) {\n    if(holder.inner) {\n        const value = holder.inner.value;\n        queue(() => use(value));\n    }\n}\ndeclare function use(value: unknown): void;\n",
 		},
 		// The narrowing comes after the declaration, on the local, and a closure keeps it (#55sfn9q).
-		// api's sites, where tsgo refuses the reach: a truthiness check, and a throw on its negation.
+		// A server's sites, where tsgo refuses the reach: a truthiness check, and a throw on its negation.
 		{
 			"narrowed after the declaration by if, read in a callback",
 			"interface Input {\n    attributeToUpsert: { key: string } | null;\n}\nexport function run(input: Input, attributes: { key: string }[]) {\n    const attributeToUpsert = input.attributeToUpsert;\n    if(attributeToUpsert) {\n        return attributes.find((attribute) => attribute.key === attributeToUpsert.key);\n    }\n    return undefined;\n}\n",

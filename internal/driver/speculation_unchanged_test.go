@@ -19,7 +19,7 @@ import (
 // program read through a real pack:
 //
 // An unchanged file's kept result is the program's text itself, the same bytes in the same memory, so it was
-// never read again. Rereading every file to compare it with the program's was 51 MB on a cold ahra run.
+// never read again. Rereading every file to compare it with the program's was 51 MB on a cold run of a large project.
 //
 // A file edited after the program read it, the walk's read, is read from the disk, its result is of the new
 // bytes, and keepable discards it, since those are not the bytes the walk's findings are about. The edit is

@@ -340,7 +340,8 @@ func noExtraneousClassEmptyIsLoadBearing(ruleContext rule.Context, exportHolder 
 // constructor slots is the same load-bearing token. A `let` needs no rule of its own: reassigning it is a
 // use that wants no constructor, so a reassigned one is reported, and one never reassigned is a const. Any other class
 // expression has no binding to follow, so its own position decides: `{ target: class Target {} }` in a property typed
-// as a constructor. Found by api's Base pass, where such tokens came back after the declaration form landed.
+// as a constructor. Found by a pass over a project built on Base, where such tokens came back after the declaration
+// form landed.
 func noExtraneousClassEmptyClassIsLoadBearing(ruleContext rule.Context, classNode *ast.Node, name *ast.Node) bool {
 	if ruleContext.TypeChecker == nil {
 		return false
@@ -386,8 +387,8 @@ func noExtraneousClassIsConstructorSlot(ruleContext rule.Context, reference *ast
 	// A generic parameter's contextual type is inferred from the argument itself, so `<T>(o: T)` hands
 	// back the class's own constructor type and would read as a slot whatever the function wants. A
 	// contextual type identical to the reference's own type proves nothing, so it doesn't count. A
-	// generic constrained to a constructor is reported too, which is the safe direction. Found by api's
-	// Base pass: Object.defineProperty(token, 'name', ...) read as a constructor slot.
+	// generic constrained to a constructor is reported too, which is the safe direction. Found by a pass over a project
+	// built on Base: Object.defineProperty(token, 'name', ...) read as a constructor slot.
 	if contextual == nil || contextual == ruleContext.TypeChecker.GetTypeAtLocation(reference) {
 		return false
 	}

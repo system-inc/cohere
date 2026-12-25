@@ -1,9 +1,9 @@
 {
     "extends": "cohere:typescript",
     "departures": {
-        "no-control-regex": "Generated as the strictest reading of the consumer chains that judge the code of Phi's nexus-project, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
-        "no-implicit-globals": "Generated as the strictest reading of the consumer chains that judge the code of Phi's nexus-project, the Structure chain and the Base chain (#c8hbhd2): the Base chain turns it on as written here and the Structure chain turns it off, and off is looser, so it is on, at error.",
-        "no-restricted-globals": "Generated as the strictest reading of the consumer chains that judge the code of Phi's nexus-project, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
+        "no-control-regex": "Generated as the strictest reading of the consumer chains that judge the code of nexus-project, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
+        "no-implicit-globals": "Generated as the strictest reading of the consumer chains that judge the code of nexus-project, the Structure chain and the Base chain (#c8hbhd2): the Base chain turns it on as written here and the Structure chain turns it off, and off is looser, so it is on, at error.",
+        "no-restricted-globals": "Generated as the strictest reading of the consumer chains that judge the code of nexus-project, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
     },
     "rules": {
         "@next/next/google-font-display": "error",

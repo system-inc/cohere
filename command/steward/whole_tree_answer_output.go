@@ -12,7 +12,7 @@ type wholeTreeAnswerOutput struct {
 }
 
 // wholeTreeAnswerMost is the most bytes of root's answer the job reads, the bound root keeps its own copy of the
-// command's output to (loom-node's whole-tree verb).
+// command's output to.
 const wholeTreeAnswerMost = 64 << 20
 
 // Write keeps what of data fits under wholeTreeAnswerMost and notes whether any didn't. It takes all of data, so the

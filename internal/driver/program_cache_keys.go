@@ -25,7 +25,7 @@ import (
 // Every path the key and the entries hold is named from the root (program.PathAnchor), and each path outside the
 // root by the whole path with its bytes, so a moved project whose tsconfig extends a file outside it that changed
 // still misses. No finding holds where the tree sits but by its file's path, which the table stores from the root and
-// a replay spells as this run does: a census of www, ahra and loom, each checked cold at two paths, found every
+// a replay spells as this run does: a census of three projects, each checked cold at two paths, found every
 // finding identical once the root was normalized.
 //
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the parse.

@@ -95,7 +95,7 @@ func resolveOwnership(found *discovery) (ownership, error) {
 	if typeScript == 1 {
 		// One program shares nothing, so only a reference can change what runs: a solution root, or a
 		// tsconfig that points at one discovery's walk did not find. Reading a tsconfig is milliseconds, and
-		// a byte search keeps ahra's run from paying even that.
+		// a byte search keeps a one-project run from paying even that.
 		for _, project := range found.Projects {
 			if project.Kind == projectKindTypeScriptProgram && !mentionsReferences(found.configurationPath(project)) {
 				return decided, nil

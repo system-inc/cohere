@@ -419,8 +419,8 @@ const CompilationUndecidedNotePrefix = "compilation undecided: "
 //
 // The first token's start is read with scanner.GetTokenPosOfNode, the compiler's own trivia skip. It used to
 // come from scanner.GetRangeOfTokenAtPosition, which builds a scanner on every call: 252 MB and 1.5M objects of
-// a cold ahra run, for a position a trivia skip gives directly (#9xfg09f). The text is read inside the compiler
-// rather than with sourceFile.Text() here, since the shape-keyed rules' guard cannot tell this file from an
+// a cold run of a large project, for a position a trivia skip gives directly (#9xfg09f). The text is read inside the
+// compiler rather than with sourceFile.Text() here, since the shape-keyed rules' guard cannot tell this file from an
 // imported declaration's (TestRulesClaimShapesOnlyWhereTheScanAllowsIt).
 //
 // GetTokenPosOfNode is a plain trivia skip, the scanner's answer, except for four shapes it reads on purpose

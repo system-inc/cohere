@@ -112,8 +112,8 @@ var (
 // (version 7.1.1, the rule at lines 54935-55400), and the original TypeScript was fetched from
 // `facebook/react`, `packages/eslint-plugin-react-hooks/src/rules/RulesOfHooks.ts`. Both are
 // executable here, so every claim in this comment is a measurement rather than a reading: ESLint's
-// Linter API runs from `~/Projects/ahra`, and the release oxlint binary is at
-// `~/Projects/system/oxc/target/release/oxlint`.
+// Linter API runs from an installed copy, and the release oxlint binary is at
+// oxc's own `target/release/oxlint`.
 //
 // # The three measured divergences between oxc `HEAD` and ESLint 7.1.1
 //

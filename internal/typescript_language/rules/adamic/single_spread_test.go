@@ -61,7 +61,7 @@ func TestSingleSpreadStaysCleanOnTheOneSafeForm(test *testing.T) {
 	}
 }
 
-// looseConfiguration is a project as api and Base write theirs: strict and with JSX, but without
+// looseConfiguration is a project as Base and a project built on it write theirs: strict and with JSX, but without
 // exactOptionalPropertyTypes, so a spread after fields is accepted only through its slot (#ac555w4).
 const looseConfiguration = `{
 	"compilerOptions": {

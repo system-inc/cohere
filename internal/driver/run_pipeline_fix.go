@@ -51,8 +51,8 @@ func (pipeline *runPipeline) fix(
 		fixing.record = formatRecordOff(invocation, "the cache is off (--no-cache)")
 	case formatter != nil:
 		// The record lives with the repository the run writes, because saving it prunes every entry
-		// outside the universe it was saved with: a run inside a library keeping ahra's record would
-		// drop all of ahra's entries.
+		// outside the universe it was saved with: a run inside a library keeping the project's record would
+		// drop all of the project's entries.
 		fixing.record = loadFormatRecord(invocation, pipeline.repositoryRoot)
 	}
 

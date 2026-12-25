@@ -94,7 +94,7 @@ export const C = () => <Head><title>x</title></Head>;`,
 }
 
 // The rule hands next_js the file's path from the project root (#cqzwpnc): IsInApplicationDirectory tests for
-// `app/`, which a checkout folder named like www-connected-app holds, and a planted root there must judge as the
+// `app/`, which a checkout folder named like www-example-app holds, and a planted root there must judge as the
 // plain root does.
 func TestNoHeadElementJudgesTheSameWhereverTheProjectSits(test *testing.T) {
 	test.Parallel()
@@ -102,7 +102,7 @@ func TestNoHeadElementJudgesTheSameWhereverTheProjectSits(test *testing.T) {
 	rule_testing.ExpectTheSameWhereverTheProjectSits(
 		test,
 		NoHeadElement,
-		[]string{"/work/www-connected-app", "/work/app/project"},
+		[]string{"/work/www-example-app", "/work/app/project"},
 		"/pages/Index.tsx",
 		"export const C = () => <head><title>x</title></head>;\n",
 		rule.Given[rule.NoOptions]{},
@@ -111,7 +111,7 @@ func TestNoHeadElementJudgesTheSameWhereverTheProjectSits(test *testing.T) {
 	rule_testing.ExpectTheSameWhereverTheProjectSits(
 		test,
 		NoHeadElement,
-		[]string{"/work/www-connected-app", "/work/app/project"},
+		[]string{"/work/www-example-app", "/work/app/project"},
 		"/app/Layout.tsx",
 		"export const C = () => <head><title>x</title></head>;\n",
 		rule.Given[rule.NoOptions]{},

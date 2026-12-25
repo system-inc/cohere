@@ -17,8 +17,8 @@ import Synchronization
  - `workspace/buildTargets` lists the package manifest too, tagged `not-buildable`, and a test target as its product
    (`FeatureTests-product`), so targets are named by the module their arguments compile;
  - `textDocument/sourceKitOptions` answers one file's arguments, and every Swift file of a target shares them but for
-   the trailing `-index-unit-output-path`, so one file per target and language is enough (the probe asked all 415 of
-   ahraos-macos's and found the same). A C file's arguments name the file itself, and come with `-fsyntax-only`, an
+   the trailing `-index-unit-output-path`, so one file per target and language is enough (the probe asked all 415 of one
+   project's and found the same). A C file's arguments name the file itself, and come with `-fsyntax-only`, an
    `-o` and the build's index flags;
  - the Swift arguments' `-working-directory` is the folder holding the package's root, a C file's the root itself;
    every path in them is absolute, so neither changes what is checked;
@@ -50,7 +50,7 @@ final class BuildServerClient {
 
     /*
      How long each request may go unanswered. Prepare compiles every dependency's interface, which took 70s cold on
-     ahraos-presence (#nkk91tv's probe), so it has its own, longer bound.
+     a large project (#nkk91tv's probe), so it has its own, longer bound.
      */
     struct Timeouts {
         var request: TimeInterval = 300
@@ -155,7 +155,7 @@ final class BuildServerClient {
     /*
      One host tool prepare linked, named as its `Link <tool> (<architecture>)` log message names it, and the seconds
      from the first log message naming it to that link, which covers its own compile though not every dependency's.
-     Measured 2026-11-06 on ahraos-presence: mlx-swift's `CudaBuild` plugin links `encuda`, after partial links of
+     Measured 2026-11-06 on a large project: mlx-swift's `CudaBuild` plugin links `encuda`, after partial links of
      ArgumentParser's objects (`Link ArgumentParser.o`), which are part of the same tool and not counted apart.
      */
     struct ToolBuilt: Equatable, Sendable {
@@ -256,7 +256,7 @@ final class BuildServerClient {
     /*
      The server's environment: this process's, less what differs between two runs of the same check. SwiftPM hashes
      every variable into the key of each build-tool plugin's compile (`DefaultPluginScriptRunner` in 6.4.2), so one
-     that changes every run compiles every such plugin again every run. Measured 2026-11-06 on ahraos-presence:
+     that changes every run compiles every such plugin again every run. Measured 2026-11-06 on a large project:
      mlx-swift's `CudaBuild` was compiled again on each check, 1.8s, though nothing had changed, because the driver's
      `COHERE_PROJECT_YIELD` (a fresh file each run) and `COHERE_SWIFT_RESOLVED_BY` (its pid) had. Cohere's own
      variables speak to cohere's processes and SwiftPM reads none of them; `OLDPWD` says only where a shell was
@@ -378,7 +378,7 @@ final class BuildServerClient {
      required when automatic dependency resolution is disabled" on standard error.
 
      A description that failed once is generated again by the server itself, so the request is asked again after
-     waiting for it, up to `attempts` times in all. Measured 2026-11-06 on ahraos-presence: right after a file was
+     waiting for it, up to `attempts` times in all. Measured 2026-11-06 on a large project: right after a file was
      removed, the first description failed ("Error generating build description: No such file or directory (2)"),
      `workspace/buildTargets` answered -32001, and the description generated next was whole.
      */
@@ -689,7 +689,7 @@ final class BuildServerClient {
     /*
      What the reading thread has framed, held for the thread that asked: responses by identifier, the server's log
      messages with when each arrived, and whether its output has ended. Each arrival signals, and the asker looks again.
-     A session's log is a few thousand short lines (4,864 for a cold prepare of ahraos-presence), kept whole so prepare
+     A session's log is a few thousand short lines (4,864 for a cold prepare of a large project), kept whole so prepare
      can say what it built.
      */
     private final class Inbox: Sendable {

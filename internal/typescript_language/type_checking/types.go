@@ -58,8 +58,8 @@ func UnionTypeParts(subjectType *checker.Type) []*checker.Type {
 //
 // UnionTypeParts builds a one-element slice for every type that is not a union, and that slice
 // reaches the heap: the function is over the inlining budget (cost 88 of 80, the call to Types alone
-// is most of it), so the compiler cannot see the caller drop it. That was 1.05M objects on a cold ahra
-// run, three quarters of them from strict-void-return (#rwsffzm). This one is small enough to inline,
+// is most of it), so the compiler cannot see the caller drop it. That was 1.05M objects on a cold run of a large
+// project, three quarters of them from strict-void-return (#rwsffzm). This one is small enough to inline,
 // so a range loop over it allocates nothing, which TestUnionTypePartsSeqAllocatesNothing holds.
 func UnionTypePartsSequence(subjectType *checker.Type) iter.Seq[*checker.Type] {
 	return func(yield func(*checker.Type) bool) {

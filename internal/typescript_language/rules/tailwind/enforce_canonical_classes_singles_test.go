@@ -20,7 +20,7 @@ func TestCanonicalSinglesReportInUpstreamsWords(test *testing.T) {
 		wantFixed   string
 	}{
 		{
-			// deprecatedUtilities, one of the #3dpwm9b sites on ahra.
+			// deprecatedUtilities, one of the #3dpwm9b sites.
 			name:        "logical inset rename",
 			source:      `const element = <div className="absolute end-0" />;`,
 			wantMessage: `The class: "end-0" can be simplified to "inset-e-0".`,

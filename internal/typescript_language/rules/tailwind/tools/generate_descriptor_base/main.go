@@ -29,7 +29,7 @@
 //
 // # The seam, measured across three design systems
 //
-// Generating against ~/Projects/ahra and ~/Projects/connected/www-connected-app produces
+// Generating against two of our own projects produces
 // byte-identical `roots` arrays, which is the observation already on the record. It is not evidence
 // of framework invariance: those two repositories share the Structure submodule, so they share its
 // `@theme` and its `@utility` blocks, and the agreement is a shared dependency rather than a

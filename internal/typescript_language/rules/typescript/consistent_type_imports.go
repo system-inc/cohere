@@ -177,7 +177,7 @@ func consistentTypeImportsSomeAreOnlyTypes(names []string) rule.Message {
 // identifier, none under the automatic runtime (`react-jsx`, `react-jsxdev`), and `React` otherwise.
 // In a file without JSX, or with no pragma, it is judged like any other name, so
 // `import React from 'react'` used only as `React.FC` reports. This was a skip by local name, taken
-// from oxc, until phi web found the gap; see `consistentTypeImportsJsxValueNames`.
+// from oxc, until a project's own run found the gap; see `consistentTypeImportsJsxValueNames`.
 //
 // # The repair is upstream's, delivered as one edit
 //
@@ -263,7 +263,7 @@ type consistentTypeImportsFacts struct {
 // gatherFacts is set.
 //
 // One walk rather than four. Each of those questions used to walk the whole file on its own, and
-// together they made this rule 153ms of rule CPU on a cold ahra run, among the costliest rules that
+// together they made this rule 153ms of rule CPU on a cold run of a large project, among the costliest rules that
 // visit once per file (#fcac58b). The questions are independent per node, so one visit answers all
 // of them.
 //
@@ -512,7 +512,7 @@ func reportConsistentTypeImportsWithFix(
 //
 // This replaced a skip by local name, which was oxc's: a default or namespace import spelled `React`
 // was never judged at all, so `import React from 'react'` used only in types in a file with no JSX
-// was silent where ESLint reports it, a parity gap phi web found. The binding is a value use exactly
+// was silent where ESLint reports it, a parity gap a project's own run found. The binding is a value use exactly
 // when the file has JSX, under any import form, and a renamed import is not the pragma.
 //
 // hasJsx and hasFragment are whether the file holds any JSX element or fragment, and any fragment,
@@ -541,12 +541,12 @@ func consistentTypeImportsJsxValueNames(ruleContext rule.Context, hasJsx bool, h
 // `import type` is never judged, so its names are left out.
 //
 // The scan indexes identifiers by text rather than walking the file per imported name, because the
-// naive shape re-walks the whole tree for every specifier in every import statement: measured on the
-// ahra tree at 3,407 files, the per-name walk cost 667ms and 2.9% of all rule time. Keyed by text
+// naive shape re-walks the whole tree for every specifier in every import statement: measured on a project of 3,407
+// files, the per-name walk cost 667ms and 2.9% of all rule time. Keyed by text
 // because an identifier spelled differently cannot resolve to this import, so the text is an exact
 // pre-filter on a question that would otherwise cost a checker call per identifier; symbol identity
 // below already implies it. Only these texts are kept: indexing every identifier cost 37 MB in 477K
-// objects on a cold ahra run (#942rdnn), nearly all of it slices for names no import binds.
+// objects on a cold run of a large project (#942rdnn), nearly all of it slices for names no import binds.
 func consistentTypeImportsLocalNames(declarations []*ast.Node) map[string]bool {
 	names := map[string]bool{}
 	for _, statement := range declarations {

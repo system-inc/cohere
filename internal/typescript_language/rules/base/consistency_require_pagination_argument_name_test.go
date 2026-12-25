@@ -60,7 +60,7 @@ func TestPaginationDecoratorFires(test *testing.T) {
 			"class C { @GraphQlQuery(() => X, { parameters: [undefined, GraphQlArgument(() => PaginationInput)] }) m(pagination: string, wrong: PaginationInput) {} }"},
 		// A destructured parameter has no name of its own, but the decorator's literal names the
 		// argument a client sends, which is what is judged. Base's ESLint rule reported the thunk
-		// form, where cohere was silent, found by phi_api's parity check (#n2nb03e). It missed the
+		// form, where cohere was silent, found by a parity check (#n2nb03e). It missed the
 		// annotation form, since it read an annotation only off an identifier: a true positive
 		// cohere reports in its favour.
 		{"a destructured parameter named by a literal, recognized by its thunk",
@@ -220,8 +220,8 @@ func TestPaginationDecoratorMatchesTheTypeSuffix(test *testing.T) {
 // above either matches at the end or does not contain the word at all. The distinguishing shapes are
 // a name carrying the word in the middle and one carrying it at the start, and both of them report.
 //
-// Measured against the original rule rather than reasoned about, on a seeded file inside
-// api-phi-health's tsconfig: it reports all three of these at the same columns this port does.
+// Measured against the original rule rather than reasoned about, on a seeded file inside the tsconfig of a project
+// built on Base: it reports all three of these at the same columns this port does.
 // `pagination` exactly and a name ending in `Pagination` are the only two accepted spellings.
 func TestPaginationDecoratorAnchorsTheNameSuffix(test *testing.T) {
 	test.Parallel()
@@ -264,8 +264,8 @@ func TestPaginationDecoratorAnchorsTheNameSuffix(test *testing.T) {
 // Written for a surviving mutant, and the mutant is the reason this is here at all: no fixture above
 // reached the guard, because none of them wrote a qualified annotation. Two things had to be
 // established separately. That the shape is reachable, which a probe showed. And that declining is
-// correct rather than merely safe, which the original settles: measured on a seeded file inside
-// api-phi-health's tsconfig, it reports the bare annotation and stays silent on the qualified one.
+// correct rather than merely safe, which the original settles: measured on a seeded file inside that same tsconfig,
+// it reports the bare annotation and stays silent on the qualified one.
 //
 // So the guard is load bearing twice over, and a message-id fixture is the wrong instrument for half
 // of it: no ExpectFindings assertion can see a panic. The clean assertion here is what would fail,

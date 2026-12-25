@@ -86,7 +86,7 @@ func TestNoDuplicateEnumValuesFires(test *testing.T) {
 }
 
 // The cases from here down are not upstream's. Each one pins a behavior measured against the release
-// oxlint binary at ~/Projects/system/oxc/target/release/oxlint, with a firing control alongside every
+// oxlint binary, oxc's own `target/release/oxlint`, with a firing control alongside every
 // silent verdict, and each names the command's answer at the line. They exist because the imported
 // corpus cannot separate the readings: its longest fail case has one repeat of one value, so every
 // question below has at least two answers that agree on all four fail inputs.

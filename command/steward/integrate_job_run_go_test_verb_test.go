@@ -34,7 +34,7 @@ const verbMeet = `meet() {
 }
 `
 
-// verbRunner stands in for loom-job-runner's go-test verb (loom-node job_wrapper/go_test_client.go): it appends each
+// verbRunner stands in for loom-job-runner's go-test verb: it appends each
 // call's arguments and the end it was handed to VERB_CALLS, fails a call made while another runs, as root's verb
 // answers GoTestBusy, refuses any flag but -race and a joined -run=, as root does, and refuses in the word
 // VERB_REFUSES names, when it names one, as the client says root's refusal: every call, or only one whose arguments

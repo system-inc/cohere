@@ -29,7 +29,7 @@ var emptyDoc Doc = doc.Text("")
 
 // internedTexts are the texts the printer writes most, each made a Doc once. A computed string becomes a
 // Doc by boxing it, which allocates every time; boxing the same punctuation over and over was 7.6M of the
-// printer's allocations on ahra (#fyw36kf). A constant needs none of this, since doc.Text of a constant is
+// printer's allocations on a large project (#fyw36kf). A constant needs none of this, since doc.Text of a constant is
 // static data. A text missing here is boxed.
 var internedTexts = func() map[string]Doc {
 	texts := map[string]Doc{}

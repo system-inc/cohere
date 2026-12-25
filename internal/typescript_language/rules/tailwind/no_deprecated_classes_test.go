@@ -344,7 +344,7 @@ func TestNoDeprecatedClassesFixMatchesUpstream(test *testing.T) {
 
 // TestNoDeprecatedClassesInTemplateRuns pins where a template's findings land and which are fixed.
 //
-// Measured against eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-06, with ahra's
+// Measured against eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-06, with a project's
 // theme: each class is reported at its own range and renamed in place.
 //
 //	`self-start rounded px-2 ${tone ?? ''}`               rounded, fixed to rounded-sm
@@ -552,7 +552,7 @@ func TestImportanceIsStrippedBeforeMatching(test *testing.T) {
 //
 // TestParseTailwindVersionReadsTwoFieldsWithoutAllocating pins what the version parse answers and that
 // it answers without allocating, since it runs for every deprecation entry against every class the
-// rule reads (#smshtp5: 670K objects a cold ahra run when it split the string each time).
+// rule reads (#smshtp5: 670K objects a cold run of a large project when it split the string each time).
 func TestParseTailwindVersionReadsTwoFieldsWithoutAllocating(test *testing.T) {
 	testCases := []struct {
 		version      string

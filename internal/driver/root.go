@@ -31,8 +31,8 @@ const projectMarker = "tsconfig.json"
 //
 // Discovery looks for both markers at each directory on the way up, and the nearest directory holding
 // either wins, for the reason projectMarker gives: the nearer project is the one the caller is
-// standing in. From inside `projects/ahraos-macos` that is its Package.swift, never ahra's tsconfig
-// above it, which would check a program that excludes `projects/` and print a green about Swift code
+// standing in. From inside a Swift package under `projects/` that is its Package.swift, never the tsconfig above it,
+// which would check a program that excludes `projects/` and print a green about Swift code
 // nothing looked at.
 //
 // For one language's run, a directory holding both is TypeScript's. A run from the root checks both: discovery

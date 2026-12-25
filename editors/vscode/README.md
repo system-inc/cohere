@@ -70,7 +70,7 @@ it (macOS, VS Code in `/Applications`; it opens windows while it runs):
 
 ```sh
 bash ../../.github/scripts/package-vscode-extension.sh 1.0.0 /tmp/vsix
-node test-vscode/run.js /tmp/vsix/cohere-1.0.0.vsix ~/Projects/ahra "$(command -v cohere)"
+node test-vscode/run.js /tmp/vsix/cohere-1.0.0.vsix path/to/a/project "$(command -v cohere)"
 ```
 
 It saves a misformatted file in the project and requires the bytes on disk to equal what

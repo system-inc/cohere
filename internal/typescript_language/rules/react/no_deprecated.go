@@ -13,7 +13,7 @@ import (
 const defaultPragma = "React"
 
 // defaultPragmaDeprecations is the table for the default pragma, built once rather than per file.
-// Rebuilding it was most of this rule's time: 230ms of 296ms over ahra's 3,787 files. It is only
+// Rebuilding it was most of this rule's time: 230ms of 296ms over a project of 3,787 files. It is only
 // read, so every file's walk can share it.
 var defaultPragmaDeprecations = deprecationsForPragma(defaultPragma)
 

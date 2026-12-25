@@ -249,7 +249,7 @@ func (printer *stableTypePrinter) anonymous(subjectType *checker.Type, depth int
 //
 // Own is where the declaration sits, not its place in the source (#ncz8caa). A borrowed sibling can sit in a literal
 // nested inside this one, inside its range but not among its members, and then whether it read as own was the
-// checker's history again, as a spread of a nested literal's member was on www-phi-health. memberHome is exact for
+// checker's history again, as a spread of a nested literal's member was in a large project. memberHome is exact for
 // every container measured there: object literals, type literals, a class's static side, namespaces and files.
 func (printer *stableTypePrinter) members(subjectType *checker.Type) []*ast.Symbol {
 	properties := slices.Clone(printer.typeChecker.GetPropertiesOfType(subjectType))

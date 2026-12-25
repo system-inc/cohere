@@ -178,7 +178,7 @@ func ViewProgramUnder(program Program, subject Traits) Program {
 //
 // A path under the current directory is named by slicing off the directory and its separator, which
 // allocates nothing. tspath's general answer splits both paths into components and joins them again, and
-// a fingerprint names every file of the program, once per computation: on an edit run of ahra that was
+// a fingerprint names every file of the program, once per computation: on an edit run of a large project that was
 // 1.6 GB (#9prvp67). The slice is the string tspath gives for a descendant, which
 // TestFingerprintPathSlicesWhatTspathWouldJoin holds over a written tree of every shape a repository's
 // names take, both ways a host can treat case. On a case-insensitive host a program's paths are canonical,

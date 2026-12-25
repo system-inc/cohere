@@ -10,7 +10,7 @@ import (
 //
 // `CollapseFamilies` and `FrameworkVariantRegistrations` are both generated once and linted against
 // three repositories, so each is a claim that no repository can move it. Both claims were once
-// verified by generating against ~/Projects/ahra and ~/Projects/connected/www-connected-app and
+// verified by generating against two of our own projects and
 // diffing to zero, and that instrument could not support them: both vendor the Structure submodule
 // and import its `global.css`, so they share its `@theme` and `@utility` blocks and are one
 // observation wearing two names. Two design systems that cannot differ cannot detect a table that

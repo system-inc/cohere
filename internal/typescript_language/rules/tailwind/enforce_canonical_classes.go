@@ -400,7 +400,7 @@ func collapsesIn(
 // reportTemplateCanonical judges the static runs of a template with holes, each run on its own.
 //
 // Upstream 4.9.1 reads each piece of a template as a literal, so a collapse pairs classes within one
-// piece and never across a hole: measured under ESLint with ahra's theme, `px-4 py-4 ${x}` and
+// piece and never across a hole: measured under ESLint with a real project's theme, `px-4 py-4 ${x}` and
 // `w-8 h-8 ${x}` report, `px-4 ${x} py-4` is silent. A class glued to a hole is judged as written,
 // so `z-[1]${x}` reports and `px-4 py-4${x}` collapses.
 //

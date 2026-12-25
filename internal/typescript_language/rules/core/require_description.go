@@ -58,7 +58,7 @@ type RequireDescriptionOptions struct {
 // eslint-community/eslint-plugin-eslint-comments at de11b0e (`lib/rules/require-description.js`,
 // `lib/internal/get-all-directive-comments.js`, `lib/internal/utils.js`) and measuring every verdict
 // in the test file against that rule driven through the installed ESLint 10.8.1 Linter API. The
-// plugin is not installed in the ahra tree, so the oracle loads the cloned rule directly.
+// plugin is not installed in our projects, so the oracle loads the cloned rule directly.
 //
 // # Two parsers, one verdict per comment
 //

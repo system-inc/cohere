@@ -388,7 +388,7 @@ Five things, each of which caught a defect the others could not. They are ordere
 and what they find, not by importance.
 
 **Read the upstream corpus first.** oxc ships its pass and fail cases inline in every rule file, sixty
-to eighty per rule, at `~/Projects/system/oxc/crates/oxc_linter/src/rules/`. Reading them costs two
+to eighty per rule, in oxc's `crates/oxc_linter/src/rules/`. Reading them costs two
 minutes. They encode the cases a porter does not think of, **by definition**: a porter who had thought
 of them would have written them. A rule shipped past a twenty-case fixture pair and a three-guard
 mutation sweep, and oxc's own passing case found the false positive in ten minutes.
@@ -632,14 +632,15 @@ darwin/arm64 alone with `GOARM64=v8.4`, which every Apple silicon Mac meets. Tog
 reproduces, and it is never made by hand. `internal/release/tools/train_profile.sh` makes it in four parts from one
 commit of cohere, built with no profile. Adamic's Go, Loom's Go and Loom's TypeScript each train in a Loom job, at the
 commits the script names, and Loom's TypeScript runs are the ones a person waits on, each after a line is added to one
-file. ahra's TypeScript trains cold on the one Mac it lives on and never leaves, read in place. A merge weighs Go
-and TypeScript the same, writes `command/cohere/default.pgo` as the calls Go's compiler reads and nothing else, and prints the digest, and the profile lands in a commit of
-its own that quotes what the script printed. Make it again when packages move, since it names functions by package path.
-It never trains on a tree its gain is read from, since that would write a fitted gain into the record: not cohere's
-root, which the bar row and bench/ measure, not the reference, the tag `steward/Measure.jsonc` names, which every
-landing's performance record times, and not www-phi-health or api-phi-health. bench/ also reads ahra, so what it reads
-there is partly fitted. A checkout without the file builds with `-pgo=off` and its summary says so, and `cohere --version`
-names the profile by its sha256 prefix, or says `none`.
+file. A private project's TypeScript trains cold on the one Mac it lives on and never leaves, read in place. A merge
+weighs Go and TypeScript the same, writes `command/cohere/default.pgo` as the calls Go's compiler reads and nothing
+else, and prints the digest, and the profile lands in a commit of its own that quotes what the script printed. Make it
+again when packages move, since it names functions by package path. It never trains on a tree its gain is read from,
+since that would write a fitted gain into the record: not cohere's root, which the bar row and bench/ measure, not the
+reference, the tag `steward/Measure.jsonc` names, which every landing's performance record times, and not the other two
+projects TypeScript's gain is read from. bench/ also reads that private project, so what it reads there is partly
+fitted. A checkout without the file builds with `-pgo=off` and its summary says so, and `cohere --version` names the
+profile by its sha256 prefix, or says `none`.
 
 The launcher is Node rather than Go, which is the one surprising choice. A Go dispatcher would have
 to be cross-compiled per platform, making it a seventh platform package and defeating the point of

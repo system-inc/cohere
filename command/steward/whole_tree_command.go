@@ -28,7 +28,7 @@ const testExecFdVariable = "LOOM_TEST_EXEC_FD"
 
 // wholeTreeThroughRunner is the exec prefix --through-runner sets (wholeTreeStage.execPrefix): the runner's test-exec,
 // at its fixed root-owned path, so it hashes the same on every machine, which runs a reader's keyed binary as another
-// account. The flag rests on a contract with loom-node's test-exec, agreed with its owner on #stewverb, each side
+// account. The flag rests on a contract with the runner's test-exec (#stewverb), each side
 // holding its half.
 //
 // Steward's half: it hands each reader's wrapper test-exec's end at descriptor 8 (testExecEndInScript), named in
@@ -41,7 +41,7 @@ const testExecFdVariable = "LOOM_TEST_EXEC_FD"
 // gated reader's gate at 1, `-test.testlogfile` first and a gated reader's `-test.run` last. Every key holds those
 // settings (wholeTreeValue), so the binary must run with exactly them.
 //
-// loom-node's half, its test-exec: it takes a binary from the stage's build folder and a working directory inside the
+// The runner's half: test-exec takes a binary from the stage's build folder and a working directory inside the
 // checkout; it keeps that working directory, the variables above and no other the wrapper was handed, the arguments in
 // their order with `-test.run` last, and the binary's exit; it copies the log the binary wrote back to the path
 // `-test.testlogfile` asked for, and never hands the binary a log named testlog.txt, go's own name, since a reader's
@@ -49,10 +49,9 @@ const testExecFdVariable = "LOOM_TEST_EXEC_FD"
 // them; and it unsets testExecFdVariable and closes that descriptor before it starts the
 // binary as the other account, so the binary, the merge's own code, never holds the end.
 //
-// Until loom-node's half ships, every reader run through the flag is refused and comes out red, and the command exits
-// 1, never green: today's test-exec takes only a binary go built under its own gotmp/ and a directory inside the
-// go-test verb's copy, so it refuses each run, and a run it refused, or one whose log it left elsewhere, leaves no log
-// where the wrapper asked, which the proof holds unproven (unloggedRefusal).
+// Until the runner's half ships, every reader run through the flag is refused and comes out red, and the command exits
+// 1, never green: a run it refused, or one whose log it left elsewhere, leaves no log where the wrapper asked,
+// which the proof holds unproven (unloggedRefusal).
 var wholeTreeThroughRunner = []string{"/usr/local/sbin/loom-job-runner", "test-exec"}
 
 // wholeCommit is a whole lowercase sha, of git's sha1 or sha256 form.

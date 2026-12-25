@@ -16,7 +16,7 @@ type Options struct {
 
 	// ExpectedLength is about how long the printed text will be, in bytes: the length of the text the doc
 	// was printed from, for a formatter. The output starts with room for it rather than growing from empty,
-	// which was 97 MB of a cold run on ahra (#wcgw0n4). Zero starts empty. It never changes the output.
+	// which was 97 MB of a cold run on a large project (#wcgw0n4). Zero starts empty. It never changes the output.
 	ExpectedLength int
 }
 
@@ -212,7 +212,7 @@ func (*fillProgress) isDoc() {}
 //
 // Upstream keeps the text it measured, for a trim to remove trailing whitespace from. Only the count of that
 // trailing whitespace is ever read, so it is kept instead of the text: the builder was 1.7M of the
-// JavaScript printer's allocations on ahra (#fyw36kf). The command stack comes from a pool for the same
+// JavaScript printer's allocations on a large project (#fyw36kf). The command stack comes from a pool for the same
 // reason.
 func fits(
 	next command,

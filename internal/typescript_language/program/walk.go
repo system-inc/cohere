@@ -310,7 +310,7 @@ func namesOnlyUnrunRules(directive *suppression.Directive, ranRule map[string]bo
 //
 // Such a directive silences nothing whether or not cohere ports the rules, because a rule that is off
 // cannot report, so it is dead rather than waiting on a port. The excuse is for a rule the config
-// would run if this binary had it. ESLint flagged `no-await-in-loop` directives in ahra as unused and
+// would run if this binary had it. ESLint flagged `no-await-in-loop` directives in a project as unused and
 // was right, while cohere excused them as unported (#ezhwsbc). One named rule the config would run
 // keeps the excuse, because the directive may be load-bearing for that one.
 //

@@ -13,7 +13,7 @@ import Synchronization
    exclusivity violations and Swift 6's sending data races, all of which a build reports. `-emit-sib` and
    `-emit-sil` take the same path through those passes and differ only in what they write after (the frontend's
    `performCompileStepsPostSILGen`, which has no action that runs them and writes nothing), and `-emit-sil` printed
-   every primary's whole `SIL` as text: measured 2026-11-06 on ahraos-macos's 170 files, the same jobs took 4.6 to
+   every primary's whole `SIL` as text: measured 2026-11-06 on a project of 170 files, the same jobs took 4.6 to
    5.3s of wall time and 10.8 to 14.7s of system time with `-emit-sil`, 2.6 to 4.0s and 1.9 to 3.0s with `-emit-sib`;
  - each primary gets its own `-serialize-diagnostics-path`, laid out as a build lays its records out
    (`<root>/<Module>.build/Objects-normal/check/<File>.dia`), so `CompilerRecords` reads them unchanged;
@@ -189,7 +189,7 @@ struct FrontendCheck {
      modules checked together by their files, `files` in all, so the pool is full without a small module paying for a
      job per file: every job loads every module its module imports. Measured 2026-11-06: at batches of 25 alone,
      cohere's package ran 12 jobs for 224 files in 65s, the pool mostly idle (68s of user time in 128s); with a pool's
-     width for every module, ahraos-presence's four test modules took 55 jobs, and a check after an interface edit
+     width for every module, a large project's four test modules took 55 jobs, and a check after an interface edit
      spent 194s of system time loading modules in 85 jobs.
      */
     func plan(_ module: Module, ofFiles files: Int? = nil) throws(Failure) -> [Job] {

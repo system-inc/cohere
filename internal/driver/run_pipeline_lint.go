@@ -31,8 +31,8 @@ func (pipeline *runPipeline) lint(
 	// Reuse the fix phase's walk when it is still valid, rather than walking the same graph with
 	// the same rules a second time.
 	//
-	// Two walks over one graph was the largest single cost in a default run: measured on the ahra
-	// tree, roughly 0.9s fixed plus 1.1s per walk, and the fix phase's own comment described its
+	// Two walks over one graph was the largest single cost in a default run: measured on a large
+	// project, roughly 0.9s fixed plus 1.1s per walk, and the fix phase's own comment described its
 	// walk as cheap on the assumption that a reporting walk had already happened. It had not.
 	// Fix is phase 2 and this runs after phase 3, so the fix walk was the first and this was the
 	// repeat.

@@ -20,7 +20,7 @@ func TestRuleReferencesNameEveryRuleEveryDirectiveWrote(test *testing.T) {
 		"// eslint-disable-next-line",
 		"const text = '// eslint-disable-next-line inside-a-string';",
 		// Not directives: a file-scope disable or an enable counts only as a block comment, ESLint's
-		// grammar (directives.isLineComment). The phi web sentence is verbatim.
+		// grammar (directives.isLineComment). The banner sentence is one a project wrote.
 		"// eslint-disable + a banner keep this file as it is.",
 		"// eslint-enable no-such-rule",
 	}

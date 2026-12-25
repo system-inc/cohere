@@ -108,7 +108,7 @@ func TestEnforceShorthandClassesReports(test *testing.T) {
 
 // TestEnforceShorthandClassesInTemplateRuns reads the static runs of a template with holes (#j9yk44e).
 //
-// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with ahra's theme.
+// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with a project's theme.
 // Each piece of a template is judged as a literal, so longhands pair within one piece and never
 // across a hole, and a class glued to a hole is judged as written:
 //

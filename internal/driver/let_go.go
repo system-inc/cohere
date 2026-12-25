@@ -24,8 +24,9 @@ const longestLetGoPause = 50 * time.Millisecond
 //
 // The collection is asked for because nothing else would start one: a run's collector is off up to its ceiling
 // (ApplyMemoryPolicy). It runs beside what comes next, and costs little, since what is left to mark is small: on a cold
-// run over ahra that fixed one file, the peak was 22 GiB with it and 33 without, for the same CPU (#a29cv84). Where
-// the policy set nothing, for a host or an environment that chose its own collector, that collector decides.
+// run over a large project that fixed one file, the peak was 22 GiB with it and 33 without, for the same CPU
+// (#a29cv84). Where the policy set nothing, for a host or an environment that chose its own collector, that collector
+// decides.
 //
 // Under the COHERE_TEST_LET_GO instrument it waits for that collection, or makes one where the run asked for none, and
 // says whether the program is gone and whose collection it was, so a test can tell that nothing the run keeps still

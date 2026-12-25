@@ -67,7 +67,7 @@ func (reader *ClassLiteralReader) ClassLiteralsIn(node *ast.Node) []ClassLiteral
 //
 // A template literal is a surface only to a tag selector with a name, which most settings have none of,
 // and every rule asks about every template. Its empty answer costs nothing to give again, so it is not
-// remembered: 3.7 MB over ahra's files was the memo growing for nothing.
+// remembered: 3.7 MB over a large project's files was the memo growing for nothing.
 func (reader *ClassLiteralReader) classValuesIn(node *ast.Node) classValues {
 	if reader.values == nil {
 		return reader.readClassValues(node)

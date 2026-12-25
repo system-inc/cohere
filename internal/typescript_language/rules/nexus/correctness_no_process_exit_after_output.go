@@ -214,7 +214,7 @@ func correctnessNoProcessExitAfterOutputScanFile(ruleContext rule.Context, sourc
 
 	// Two passes, exits first. Most files never call process.exit, and a call's callee is resolved
 	// only inside a root that holds an exit: asking the checker for every call's signature in every
-	// file took the rule's run on ahra from 2.5s to 4.2s.
+	// file took the rule's run on a large project from 2.5s to 4.2s.
 	var findExits func(node *ast.Node) bool
 	findExits = func(node *ast.Node) bool {
 		if node.Kind == ast.KindCallExpression && correctnessNoProcessExitAfterOutputIsExit(ruleContext, node) {

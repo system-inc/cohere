@@ -5,7 +5,7 @@ import Synchronization
 /*
  What the rules said last time about each file, kept in cohere-swift's scratch so a run after a one-file edit walks
  the one file rather than every file to learn that nothing else moved. Lint was the floor of a body edit on
- ahraos-presence (#da5fx6d, 2026-11-06): 2.45s of a 3.6s run, for 1,340 files of which one had changed.
+ a large project (#da5fx6d, 2026-11-06): 2.45s of a 3.6s run, for 1,340 files of which one had changed.
 
  A verdict is what a rule returned for one file, and it is replayed only when everything that answer read still
  holds. What each rule reads was taken from every registered rule (the census on #da5fx6d), and falls in two classes

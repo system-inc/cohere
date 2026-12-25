@@ -37,7 +37,7 @@ import (
 // impliedEvalAmbientGlobals is the program shape for a case whose root name upstream declared.
 //
 // It stands in for `lib.dom.d.ts`, which the fixture harness does not load: `rule_testing` pins
-// `lib: ["ES2022"]` with no DOM, while the ahra tree's own tsconfig carries
+// `lib: ["ES2022"]` with no DOM, while a web project's own tsconfig carries
 // `lib: ["dom", "dom.iterable", "esnext"]` and therefore has all of these. Supplying them through an
 // ambient declaration file is the same mechanism a real lib file uses rather than an arrangement
 // made for the test.
@@ -422,7 +422,7 @@ func TestNoImpliedEvalDivergesFromUpstreamOnStaticValues(test *testing.T) {
 // ES2020, which would be inventing a gate rather than porting one, and it would misfire on any file
 // whose target is low while the runtime is modern. The divergence is left in place and pinned here.
 //
-// It costs nothing on this tree: `globalThis` appears in no eval-like call anywhere in ahra, and
+// It costs nothing on a large project: `globalThis` appears in no eval-like call anywhere in it, and
 // both shapes are ones upstream itself reports at any current ecma version, which is every version
 // this codebase compiles under.
 func TestNoImpliedEvalReportsGlobalThisUpstreamGatesByEcmaVersion(test *testing.T) {

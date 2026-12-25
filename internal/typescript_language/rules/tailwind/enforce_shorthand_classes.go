@@ -188,7 +188,7 @@ var shorthandGroups = [][]shorthandRule{
 // The table is patterns, and a pattern can build a class Tailwind never had. `w-screen h-screen`
 // matches `w-(.*) h-(.*)` and suggests `size-screen`, which does not exist: `w-screen` is `100vw`
 // and `h-screen` is `100vh`, so no one class sets both. Found when nested literals reached two of
-// them in ahra (#1hmzh0z), and the author following the finding would have deleted a working pair
+// them in a project (#1hmzh0z), and the author following the finding would have deleted a working pair
 // for a class that does nothing. `no-unknown-classes` did catch it, one edit too late.
 //
 // So the design system is asked when there is one. Without a program (a syntactic fixture) or

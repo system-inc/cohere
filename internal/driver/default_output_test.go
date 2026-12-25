@@ -14,7 +14,7 @@ import (
 // just thrown away prints its footer and nothing else. Notes are --verbose's, so the line that says the
 // table was discarded, and the one that says .gitignore does not ignore the cache, print only there.
 //
-// This is the run ahra saw after a cache format bump: two `note: cache table discarded` lines above the
+// This is the run a project saw after a cache format bump: two `note: cache table discarded` lines above the
 // footer. A table from another format and a table that is not one take the same path and print the same
 // note, so the table here is overwritten rather than written by an older build. Both halves are held: the
 // default run read the table and rewrote it, so the note had something to say, and --verbose says it.

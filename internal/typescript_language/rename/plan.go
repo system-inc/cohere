@@ -100,7 +100,7 @@ func Build(callerContext context.Context, graph *program.Graph, at Position, new
 //
 // This is the whole mechanism behind the out-of-project refusal, and it is exact rather than
 // heuristic: `ProjectFiles` is already the distinction between our code and the declarations the
-// compiler pulled in, measured at roughly 3,400 files out of 9,530 on the ahra tree. A path check
+// compiler pulled in, measured at roughly 3,400 files out of 9,530 on a large project. A path check
 // for `node_modules` would have been the obvious implementation and would be wrong in both
 // directions: it would miss a linked dependency outside that directory, and it would refuse a
 // legitimately vendored path that happens to contain the string.

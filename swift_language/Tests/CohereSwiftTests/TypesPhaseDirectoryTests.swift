@@ -4,7 +4,7 @@ import Testing
 
 /*
  Which target a build directory's records belong to. The names are the ones measured in real scratches:
- ahraos-macos for the testable variant, cohere-swift's own package for an executable named for its product.
+ an app's package for the testable variant, cohere-swift's own package for an executable named for its product.
  A prefix match read `cohere-swift-parity-p.build` as `cohere-swift`'s and left the parity target's files
  without a record.
  */

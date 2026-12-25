@@ -270,7 +270,7 @@ func main() {
 		// Ignored: the rest of the same message, and the same exit code says it either way.
 		fmt.Fprintln(
 			os.Stderr,
-			"  example: go run ./internal/typescript_language/rules/tailwind/tools/generate_framework_variants -package-root ~/Projects/ahra/node_modules/tailwindcss",
+			"  example: go run ./internal/typescript_language/rules/tailwind/tools/generate_framework_variants -package-root <project>/node_modules/tailwindcss",
 		)
 		os.Exit(2)
 	}

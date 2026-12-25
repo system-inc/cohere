@@ -126,7 +126,7 @@ func correctnessNoNullishStrippingAssertionFingerprint(
 //     neither has a present case to lie about.
 //   - **`as never` declines.** It erases the whole type to get past an assignment, the escape hatch
 //     `as any` is, and says nothing about presence in particular. `no-unsafe-type-assertion` owns it.
-//     ahra's three are left to that rule.
+//     Such sites are left to that rule.
 //   - **`void` is not counted, on either side.** A `void` constituent says the result is to be ignored,
 //     not that it is absent, and `fn() as Promise<void>` over `void | Promise<void>` is a different
 //     question. On the asserted side `void` is treated as possibly nullish, so an assertion to it declines.

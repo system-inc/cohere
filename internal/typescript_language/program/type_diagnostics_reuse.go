@@ -10,7 +10,7 @@ import (
 
 // The types phase's cache: each project file's semantic diagnostics, replayed while the file's shape
 // fingerprint is unchanged, so an edit re-checks only the edited file and the files its shape change
-// reaches (#zqsdzbq, from test's benchmark e932bc1a: a one-file comment edit on ahra re-checked all 3,862
+// reaches (#zqsdzbq, from test's benchmark e932bc1a: a one-file comment edit on a large project re-checked all 3,862
 // files, 2.05s, nearly all of an edit run).
 //
 // # Why the shape fingerprint is the right key

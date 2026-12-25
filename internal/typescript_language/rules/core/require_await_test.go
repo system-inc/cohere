@@ -338,7 +338,7 @@ func TestRequireAwaitFindsAsyncPastOtherModifiers(test *testing.T) {
 // This is the arm the imported corpus was blind to. `rule_testing` compares message ids, so all 48
 // rows passed while five of these eleven shapes reported on the wrong column: the span started at
 // the `async` keyword where upstream starts at the property that owns the function. The differential
-// against the installed rule over the ahra tree agreed on every line and disagreed on about two
+// against the installed rule over a large project agreed on every line and disagreed on about two
 // columns in three, which is what a line-only comparison reports as perfect agreement.
 //
 // The branch order is the substance. Upstream tests the parent before the arrow case, so a property

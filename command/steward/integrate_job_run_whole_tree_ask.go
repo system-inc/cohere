@@ -25,7 +25,7 @@ import (
 const wholeTreeAskWord = "whole-tree"
 
 // wholeTreeAskRefusedMarker opens the line the runner's client says on its standard error when the ask didn't run:
-// refused, unanswered, or answered short of the command's exit (loom-node's whole-tree client).
+// refused, unanswered, or answered short of the command's exit.
 const wholeTreeAskRefusedMarker = "loom-job-runner: whole-tree:"
 
 // wholeTreeAskEndAt is the descriptor the runner is handed the verb's end at, the first after its standard streams.

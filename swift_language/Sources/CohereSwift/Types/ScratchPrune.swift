@@ -11,7 +11,7 @@ import Foundation
    points the file's unit at it, so every edit that changes what a file declares or references leaves the old
    record behind, named by no unit. The store reaches a record only through a unit, so a record no unit names is
    one nothing can read. Measured on the proving-ground worktrees after a day of edits: 226 of 2,969 records
-   (6.9 MB of 38 MB) on ahraos-macos and 300 of 6,747 (12.9 MB of 93 MB) on Presence; fresh copies have none. A
+   (6.9 MB of 38 MB) on a small project and 300 of 6,747 (12.9 MB of 93 MB) on a large one; fresh copies have none. A
    record written within the hour stays, and if any unit is written after the plan was made, a build is running
    against the store and nothing is removed.
  - A local package's scratch (`local/<package>`), built for that package's tests. It is kept while the package
@@ -179,8 +179,8 @@ struct ScratchPrune {
      The whole prune for one run: each scratch's index records, and the root scratch's stale local package
      scratches. Called only after every build of the run succeeded, so no build of this run is in flight. At most
      once an hour per scratch, recorded by the stamp's time: nothing becomes removable sooner than an hour after
-     its last use, and reading every unit of every store costs 0.4s after a build on ahraos-macos and 3.4s on
-     Presence, measured.
+     its last use, and reading every unit of every store costs 0.4s after a build on a small project and 3.4s on a large
+     one, measured.
      */
     static func run(
         stores: [(store: IndexStore, storePath: URL)],

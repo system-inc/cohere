@@ -10,7 +10,7 @@ import (
 // and the file-cache key it binds under.
 //
 // The settings depend on the configuration and never on the file, yet every rule used to build them
-// on every file it read, the defaults and then their key: on an ahra cold run 17 MB in 193K objects
+// on every file it read, the defaults and then their key: on a cold run of a large project 17 MB in 193K objects
 // for the defaults and 24 MB in 263K for the keys (#y2nj5ex). Now a rule's decoder compiles them once
 // per configuration selection, and a rule reads a pointer.
 type ClassLiteralSurfaces struct {
@@ -23,7 +23,7 @@ type ClassLiteralSurfaces struct {
 //
 // Thirteen rules listen on the same kinds, so before this each class surface was read thirteen
 // times per file, and each rule compiled its own copy of the variable patterns on every file:
-// 13 × 3,978 files × 2 patterns in ahra, about 0.08s of CPU spent recompiling two regular
+// 13 × 3,978 files × 2 patterns in one project, about 0.08s of CPU spent recompiling two regular
 // expressions. Reading is a pure function of the node and the settings, so one reading serves them
 // all. A rule configured with different surfaces gets its own reader, keyed apart.
 //

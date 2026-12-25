@@ -176,7 +176,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// The formatter, built here rather than in the fix phase, so a bare run can start the format walk now,
-	// beside the graph build, instead of after it: the walk reads only the disk, and on ahra it was about
+	// beside the graph build, instead of after it: the walk reads only the disk, and on a large project it was about
 	// 100ms between the graph and the fix phase on a cold run (#679s763). A formatter that cannot load is
 	// reported where it always was. See startFormatWalkAhead.
 	var formatter fileFormatter
@@ -188,7 +188,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		)
 	}
 	// And the repository the run may write: the project's, or, for a run started inside a library that is a
-	// repository of its own (libraries/structure in ahra), that library's. Writes stay inside one
+	// repository of its own (a project's libraries/structure), that library's. Writes stay inside one
 	// repository (@system_cohere, 2026-10-03), so the run there formats and fixes the library, and its
 	// check still reads the whole program. See nested_repository.go. Computed once, here, since the format
 	// walk ahead and the early format pass read the tree it names before the fix phase does.

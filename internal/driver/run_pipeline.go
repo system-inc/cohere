@@ -143,7 +143,7 @@ func (pipeline *runPipeline) build(
 		setTestInstruments(invocation, pipeline.graph)
 
 		// The checkers are created now, alongside the work before the walk, rather than by the walk's first
-		// lookup: 74 to 95ms on ahra that otherwise sits on the path to the first worker (#zqsdzbq, lever B).
+		// lookup: 74 to 95ms on a large project that is otherwise on the path to the first worker (#zqsdzbq, lever B).
 		// Upstream's pool creates them once, whoever asks first, so the walk and the types check just find
 		// them. Any phase that runs reads them.
 		if builtFiles := pipeline.graph.ProjectFiles(); len(builtFiles) > 0 && (options.runFix || options.runTypes ||

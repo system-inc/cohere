@@ -7,8 +7,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// Every expectation here was measured against eslint-plugin-better-tailwindcss 4.7.0 on the ahra
-// tree rather than read off its source.
+// Every expectation here was measured against eslint-plugin-better-tailwindcss 4.7.0 on a large project rather
+// than read off its source.
 //
 // These fixtures use `rule_testing.Run` rather than the class-order suite's program harness, and that
 // is a claim about the rule rather than a shortcut: the marker's position is a property of the
@@ -81,7 +81,7 @@ func TestEnforceConsistentImportantPositionReports(test *testing.T) {
 
 // TestEnforceConsistentImportantPositionInTemplateRuns reads the static runs of a template with holes.
 //
-// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with ahra's theme:
+// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with a project's theme:
 // each piece of a template is judged as a literal, the class glued to a hole included, and each
 // finding lands on its own class.
 //

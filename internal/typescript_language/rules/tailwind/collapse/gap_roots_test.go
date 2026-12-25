@@ -8,7 +8,7 @@ import (
 
 // gapRootResolutionCases is what Tailwind answers for each class, measured rather than reasoned.
 //
-// Every entry came from `designSystem.candidatesToCss([class])` on ahra's live design system, where
+// Every entry came from `designSystem.candidatesToCss([class])` on a real project's live design system, where
 // `null` is Tailwind refusing to compile the class at all. All 120 were measured again the same way on
 // testdata/public_theme and Tailwind answers each one identically there (#f598zk0), so the map holds
 // for both, and the test runs on both. That is the question `no-unknown-classes`

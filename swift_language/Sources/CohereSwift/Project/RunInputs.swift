@@ -79,7 +79,8 @@ struct RunInputs {
         /*
          A scripts-only root has no build to walk the inputs of: each script is checked alone, from its own bytes, which
          `owned` names, and the file set's listings name every directory whose contents decide which files are scripts.
-         Walked whole, the root of a repository like ahra would name every file under it, `node_modules` included.
+         Walked whole, the root of a repository that also holds TypeScript would name every file under it,
+         `node_modules` included.
          */
         let walkedRoots =
             package.projectKind == .scripts

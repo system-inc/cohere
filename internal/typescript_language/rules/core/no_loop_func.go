@@ -737,7 +737,7 @@ func functionInLoopDeclarationFor(ruleContext rule.Context, identifier *ast.Node
 // This replaces `variable.references`, which eslint-scope maintains and we do not have. Built once
 // per file, because the alternative is resolving the whole file again for every function in it, and
 // shared through the file cache with no-unmodified-loop-condition, which reads the same index. Two
-// rules each building it cost 29 MB in 394K objects on a cold ahra run (#942rdnn). Neither rule
+// rules each building it cost 29 MB in 394K objects on a cold run of a large project (#942rdnn). Neither rule
 // writes to it.
 func functionInLoopReferenceIndex(ruleContext rule.Context) map[*ast.Node][]*ast.Node {
 	return rule.Cached(ruleContext.FileCache, "core.functionInLoopReferenceIndex", func() map[*ast.Node][]*ast.Node {

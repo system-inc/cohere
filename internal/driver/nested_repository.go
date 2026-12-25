@@ -67,8 +67,8 @@ func writeRepositoryRoot(start string, projectRoot string) string {
 // runWriteRepositoryRoot is the repository this run may write (writeRepositoryRoot), started from where the run
 // began. A project's run that discovery started (runDepthVariable) stands in its project's directory, and the
 // directory the person ran cohere in arrives by startedInVariable instead. Read from the child's own directory, a run
-// started in ahra's nexus, whose root also holds Swift and so runs each project as a child, would write ahra and
-// never nexus, and its fix run would read green over nexus's unformatted files (#wzmrf71).
+// started in a project's nexus, where the root also holds Swift and so runs each project as a child, would write the
+// project and never nexus, and its fix run would read green over nexus's unformatted files (#wzmrf71).
 func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocation) string {
 	start := location.ArgumentBase
 	if startedIn := invocation.environmentValue(startedInVariable); startedIn != "" &&
@@ -267,7 +267,7 @@ func nestedFormatRecord(invocation *cohereInvocation, repositoryRoot string) *fo
 //
 // The nested check reads each library's own format record, and only where its cache exists, so a library
 // nobody had run cohere in kept no record, and every check formatted every one of its files: 2,074 files and
-// 0.44 CPU-s of each edit run on an ahra clone, for every fresh clone, CI machine and new laptop, every run
+// 0.44 CPU-s of each edit run on a large project's clone, for every fresh clone, CI machine and new laptop, every run
 // (#v0etgwx). Made here, before the run cache starts its clock and before discovery lists the tree, a
 // directory created moves no root a recorded run has read.
 //

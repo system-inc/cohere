@@ -154,7 +154,7 @@ func (fixing *fixPhase) rebuild(invocation *cohereInvocation, options *runOption
 	// walk across it would reintroduce it one level up while looking like an optimisation.
 	//
 	// When nothing changed, the graph is provably the same object the walk ran against, so the
-	// result is exactly what a second walk would produce. Measured on the ahra tree: a run costs
+	// result is exactly what a second walk would produce. Measured on a large project: a run costs
 	// about 0.9s fixed plus 1.1s per walk, so this removes roughly a third of a default run.
 	//
 	// With no program file in scope the fix phase did not walk at all, and its empty result is not a

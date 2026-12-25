@@ -7,7 +7,7 @@ import Foundation
  Each native target that owns a file of ours is built through the scheme Xcode makes for it, named for the
  target, for the generic device of the platform its `SDKROOT` names: `build`, or `build-for-testing` for a test
  bundle, whose files compile only for testing. Every write goes to cohere-swift's scratch, measured 2026-11-05 on
- copies of ahraos-presence: `-derivedDataPath` holds the build, its records and its index, and
+ copies of a large project: `-derivedDataPath` holds the build, its records and its index, and
  `-clonedSourcePackagesDirPath` the packages it fetched. Two other ways of asking wrote into
  `~/Library/Developer/Xcode/DerivedData` (`-list`, and `-target` with `SYMROOT` and `OBJROOT`), which is why the
  schemes are named rather than listed. The device platform, never the simulator: a generic simulator build adds

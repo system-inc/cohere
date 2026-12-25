@@ -55,7 +55,7 @@ var consistencyNoPropertyAliasText = policy.MessageOf("nexus/consistency-no-prop
 // These walks resolve references to the local's binding when a checker is available, as the hook
 // and closure exemptions do. A shadowing binding of the same name does not count.
 //
-// Four more are locals the function makes, which Reach Over Alias allows, ruled on api's report
+// Four more are locals the function makes, which Reach Over Alias allows, ruled on a report
 // for #zh8mpvp and ported in #r28b8he. Three of them ask the checker, which is why the rule declares
 // it; without one they cannot be told apart from an alias, and it reports.
 //
@@ -195,7 +195,7 @@ var ConsistencyNoPropertyAlias = rule.Rule[rule.NoOptions]{
 // The whole chain is tested rather than the outermost link, because the token sits wherever the
 // author wrote the question mark. `account.data?.profile.displayName` carries it two links in, so a
 // check on the outer access alone finds nothing and reports the alias. Measured: the outer-only
-// version left exactly one false finding on the ahra tree, and it was that shape.
+// version left exactly one false finding on a large project, and it was that shape.
 func chainContainsOptional(expression *ast.Node) bool {
 	for current := expression; current != nil; {
 		switch current.Kind {

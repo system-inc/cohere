@@ -26,8 +26,8 @@ import (
 // since cohere last looked rather than what git says changed since the last commit.
 //
 // The scope used to be git's answer: working tree, staged and untracked, asked of every submodule in
-// turn. That was a dozen subprocesses on ahra and the largest single cost outside the phases, and it
-// answered a neighbouring question. A file committed unformatted was never in it, so it was never
+// turn. That was a dozen subprocesses on a project with nested submodules and the largest single cost outside the
+// phases, and it answered a neighbouring question. A file committed unformatted was never in it, so it was never
 // formatted and never reported, and a file edited and committed between two runs was never formatted
 // either. The record answers the question the format phase actually has: are these bytes already known
 // to be formatted?
@@ -371,8 +371,8 @@ type formatWalkAhead struct {
 // between the two, since nothing writes before the fix phase does.
 //
 // listing, when not nil, is directory listings discovery already read, and a child that can walk from them
-// does (#g3046x5): the walk then finishes in tens of milliseconds instead of about 370ms on a cold ahra run,
-// and the early format pass that waits on it starts that much sooner. The listings are a moment older than a
+// does (#g3046x5): the walk then finishes in tens of milliseconds instead of about 370ms on a cold run of a large
+// project, and the early format pass that waits on it starts that much sooner. The listings are a moment older than a
 // walk of the disk would be, which the run cache's clock already covers, since it starts before discovery
 // lists anything (see startRunCacheClock).
 //

@@ -233,7 +233,7 @@ func TestNoOptionalWideningStaysCleanWhereTheKeysAreKnown(test *testing.T) {
 func TestNoOptionalWideningSkipsAKeyTypedUnknownOnAnInexactSource(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
-		// phi_api's repro on #835xbe4.
+		// The case reported on #835xbe4.
 		"a plain object seen with an unknown key": `interface EntryInterface { url?: unknown; }
 export function readUrl(entry: object): unknown {
 	const view: EntryInterface = entry;

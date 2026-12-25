@@ -67,8 +67,7 @@ const unknownFixtureStylesheet = `@import "tailwindcss";
 }`
 
 // unknownFixturePackageRoot is the installed tailwindcss the fixture stylesheet imports: the vendored
-// snapshot, so the fixtures run on any machine (#sycrdr6). It used to be found by walking up from ahra's
-// checkout, which only one laptop has.
+// snapshot, so the fixtures run on any machine (#sycrdr6) and need no project's checkout.
 func unknownFixturePackageRoot(test *testing.T) string {
 	test.Helper()
 	return vendored.TailwindPackageRootForTest(test)
@@ -323,7 +322,7 @@ func TestNoUnknownClassesStaysSilent(test *testing.T) {
 
 // TestNoUnknownClassesAtHolesAndConcatenation is the one place the glued edges change a verdict.
 //
-// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with ahra's theme.
+// Measured on eslint-plugin-better-tailwindcss 4.9.1 under ESLint on 2026-11-07, with a project's theme.
 // Each piece of a template is judged as a literal, and a class a hole or a `+` touches with no
 // whitespace between is skipped, since the value beside it completes it:
 //
