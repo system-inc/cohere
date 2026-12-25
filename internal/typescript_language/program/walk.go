@@ -89,7 +89,6 @@ func ResultForFiles(result Result, keep func(fileName string) bool) Result {
 		}
 	}
 	kept.Notes = keepFiles(result.Notes, keep)
-	kept.Silenced = keepFiles(result.Silenced, keep)
 	kept.Adamic = keepFiles(result.Adamic, keep)
 	kept.ReplayedFiles = keepFiles(result.ReplayedFiles, keep)
 	kept.FilesReplayed = len(kept.ReplayedFiles)

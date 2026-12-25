@@ -68,8 +68,6 @@ type fixRound struct {
 	// fileNames is the files the round goes over, sorted, each under one name, and aliases the other names of them.
 	fileNames []string
 	aliases   map[string]string
-	// silenced is the code the round's formatting may not part from its comment.
-	silenced *silencedCode
 	// judged is the files a rule fixed, which wait for the guard, and results what became of each of fileNames.
 	judged  *judgedFiles
 	results []edit.FileResult

@@ -63,8 +63,6 @@ type typeGuard struct {
 	rules         []rule.Entry
 	crashed       func(crash program.RuleCrash)
 	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose
-	// silenced is the round's, which each relinter tells what it finds.
-	silenced *silencedCode
 
 	// before is each file's errors in the program before the fixes, by signature, nil until it is asked for.
 	before map[tspath.PathKey]map[string]int
@@ -150,9 +148,7 @@ func (guard *typeGuard) settleAgainWith(
 	rules []rule.Entry,
 	crashed func(crash program.RuleCrash),
 	proposeAfresh func(fileName string, relint edit.Propose) edit.Propose,
-	silenced *silencedCode,
 ) {
-	guard.silenced = silenced
 	guard.rules, guard.crashed, guard.proposeAfresh = rules, crashed, proposeAfresh
 }
 
