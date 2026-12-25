@@ -53,7 +53,8 @@ them in the one file:
    React's `useCallback` is looked through.
 2. **It has no answer to give.** One that gives back `Promise<boolean>` is reported, since the answer is what gets lost.
    `return response.end('done')` is no answer. That method hands back the `response` it was called on, and nobody asked
-   for it. It's taken for one where the function's type is written out, as `Promise<ServerResponse>`.
+   for it. Where the function's type is written out, `Promise<ServerResponse>`, it is an answer, since somebody asked for
+   it, and the function is reported.
 3. **A library calls it:** a timer, a server, a listener, a DOM or a React handler. Nobody there could have waited. A
    function or a component of your own could, so those are reported, whoever's type they take, and so is `forEach`,
    where the code after it runs too early. A `ref.current`, a state, a context's `value`, a `Map` and a list only hold
