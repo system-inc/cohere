@@ -60,8 +60,10 @@ func messageImportsNotOrganized() rule.Message {
 // One statement per module: a module's imports merge into one, type-only names inline,
 // `import { AnimatedButton, type AnimatedButtonProperties }`, where the language allows it (planMerges).
 //
-// A `'use client'` or `'use server'` directive, when it is the first statement, is re-emitted with a
-// fixed trailing comment and a blank line under it, above every group header.
+// A `'use client'` or `'use server'` directive, when it is the first statement and an import is the second, is
+// re-emitted with a fixed trailing comment and a blank line under it, above every group header. The comments between
+// the two stay there, as they were written. With another directive or any code between, nothing above the imports is
+// part of the section.
 //
 // # A side-effect import is a barrier
 //
@@ -116,12 +118,12 @@ func messageImportsNotOrganized() rule.Message {
 //	a statement written between two imports is moved below both, which changes evaluation order.
 //
 // Here a trailing comment travels with the import it trails, a next-line suppression written directly
-// above the first import travels with that import, and any other comment above the first import is
+// above an import travels with that import, and any other comment above the first import is
 // outside the replaced span. Three shapes are reported without a fix, because no rewrite of
 // them keeps what the file means: a statement between two imports has no correct home once the
-// imports around it are reordered, any other suppression above the section would end up
-// silencing a group header, and a suppression carried by a statement that merges would come to cover
-// the merged one. A reader reorders those by hand.
+// imports around it are reordered, a suppression can end up covering something else (movesASuppression),
+// and a suppression carried by a statement that merges would come to cover the merged one. A reader
+// reorders those by hand.
 //
 // # It reads the program's compiler options
 //
@@ -150,12 +152,18 @@ var ConsistencyRequireOrganizedImports = rule.Rule[rule.NoOptions]{
 // against.
 type organizedImportSection struct {
 	importDeclarations []*ast.Node
-	sectionStart       int
-	sectionEnd         int
+	// classified is what the rendering made of each of importDeclarations, in the same order.
+	classified   []classifiedImport
+	sectionStart int
+	sectionEnd   int
+	// importsStart is where the imports begin: at sectionStart, or below it when the section opens with directiveNode,
+	// with the preamble between (importsUnderDirective).
+	importsStart  int
+	directiveNode *ast.Node
+	preamble      []comments.Comment
 	// rendering is the canonical text of the span from sectionStart to sectionEnd, which is also what
 	// the fix writes there.
-	rendering   string
-	interleaved []string
+	rendering string
 	// fixable is false when the rendering merges a statement it cannot write back safely (planMerges).
 	fixable bool
 }
@@ -181,17 +189,18 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * verdict that produced it, and a rule that reports one thing and writes another is worse than
 	 * one that only reports.
 	 *
-	 * `canRenderSafely` is what makes this shippable. Two of the original fixer's three defects are
+	 * `losesAStatement` is what makes this shippable. Two of the original fixer's three defects are
 	 * repaired at the rendering (a trailing comment now travels with the import it trails, and a
 	 * comment above the section is either the first import's own next-line suppression, which travels
 	 * with it, or outside the replaced span), and the third cannot be: a statement written between two
 	 * imports has no correct home in a section whose imports are being reordered. Those files are
 	 * reported without a fix, and so is the one other shape whose fix would change what the file
-	 * means, a suppression above the section. A side-effect import needs no check here, because the
-	 * rendering never moves one (canonicalBlocks).
+	 * means, a suppression that would come to cover something else. A side-effect import needs no
+	 * check here, because the rendering never moves one (canonicalBlocks).
 	 */
-	if !canRenderSafely(section.interleaved) || !section.fixable ||
-		suppressionPrecedesSection(sourceText, comments.ForFile(ruleContext), section.sectionStart) {
+	if losesAStatement(ruleContext.SourceFile, section) || !section.fixable ||
+		losesAComment(ruleContext.SourceFile, comments.ForFile(ruleContext), section) ||
+		movesASuppression(ruleContext.SourceFile, comments.ForFile(ruleContext), section) {
 		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
 		return
 	}
@@ -233,10 +242,18 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		fileComments,
 		importDeclarations[0],
 		comments.LeadingRunFor(ruleContext, importDeclarations[0]),
-		directiveNode,
 	)
-
-	descriptionBlock := fileDescriptionBlock(sourceFileNode, fileComments, importDeclarations[0], directiveNode)
+	importsStart := sectionStart
+	var preamble []comments.Comment
+	if directiveNode != nil {
+		sectionStart = tokenStart(sourceFileNode, directiveNode)
+		preamble, importsStart = importsUnderDirective(
+			sourceFileNode,
+			fileComments,
+			importDeclarations[0],
+			directiveNode,
+		)
+	}
 
 	pathAliases := imports.PathAliasesFor(ruleContext)
 	classified := classifyDeclarations(
@@ -244,8 +261,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		sourceText,
 		fileComments,
 		importDeclarations,
-		sectionStart,
-		descriptionBlock,
+		importsStart,
 		pathAliases,
 	)
 
@@ -264,10 +280,13 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 	blocks, fixable := canonicalBlocks(classified, pathAliases.Headings())
 	return organizedImportSection{
 		importDeclarations: importDeclarations,
+		classified:         classified,
 		sectionStart:       sectionStart,
 		sectionEnd:         sectionEnd,
-		rendering:          renderSection(directive, descriptionBlock, blocks, interleaved),
-		interleaved:        interleaved,
+		importsStart:       importsStart,
+		directiveNode:      directiveNode,
+		preamble:           preamble,
+		rendering:          renderSection(directive, preambleText(sourceText, preamble), blocks, interleaved),
 		fixable:            fixable,
 	}, true
 }

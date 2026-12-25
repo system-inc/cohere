@@ -1,6 +1,7 @@
 package structure
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -52,7 +53,7 @@ func readMergeShape(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
 	declaration *ast.Node,
-	carried []string,
+	carried []comments.Comment,
 ) importMerge {
 	sourceText := sourceFile.Text()
 	merge := importMerge{shape: mergeKept}
@@ -63,7 +64,7 @@ func readMergeShape(
 		}
 	}
 	for _, carriedComment := range carried {
-		if isSuppressionComment(carriedComment) {
+		if isSuppressionComment(sourceFile, carriedComment) {
 			merge.carriesSuppression = true
 		}
 	}
@@ -110,15 +111,18 @@ func readMergeShape(
 	return merge
 }
 
-// isSuppressionComment reports a comment, given as its text with its delimiters, that silences a check: a lint
-// disable in any spelling cohere honors (directives.OpensWithDisable), or a TypeScript `@ts-` directive.
-func isSuppressionComment(commentText string) bool {
-	inner := strings.TrimPrefix(commentText, "//")
-	if strings.HasPrefix(commentText, "/*") {
-		inner = strings.TrimSuffix(strings.TrimPrefix(commentText, "/*"), "*/")
+// isSuppressionComment reports a comment that silences a check, by the readers that make it silence one: a lint
+// disable by directives.ParseDisable, as the suppression index reads it, and a `@ts-ignore` or `@ts-expect-error` by
+// the list the compiler kept of its own. A reading of the comment's text here would miss a shape either one honors, and
+// the fix would then move an import out from under its comment.
+func isSuppressionComment(sourceFile *ast.SourceFile, comment comments.Comment) bool {
+	if _, isDisable := directives.ParseDisable(comment.Text); isDisable {
+		return true
 	}
-	inner = strings.TrimLeft(inner, " \t*")
-	return directives.OpensWithDisable(inner) || strings.HasPrefix(inner, "@ts-")
+	// The compiler keeps the last line of a comment over several, so its place is somewhere in the comment's.
+	return slices.ContainsFunc(sourceFile.CommentDirectives, func(directive ast.CommentDirective) bool {
+		return directive.Loc.Pos() >= comment.Range.Pos() && directive.Loc.End() <= comment.Range.End()
+	})
 }
 
 // mergePlan is the section's statements of one module merged into one: for each import a merged statement renders
@@ -272,7 +276,7 @@ func renderedText(plan mergePlan, classified []classifiedImport, index int) stri
 	}
 	lines := []string{}
 	for _, member := range group {
-		lines = append(lines, classified[member].carried...)
+		lines = append(lines, commentTexts(classified[member].carried)...)
 	}
 	return strings.Join(append(lines, mergedStatement(classified, index, group)), "\n")
 }

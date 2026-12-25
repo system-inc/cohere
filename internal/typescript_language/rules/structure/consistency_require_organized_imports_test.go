@@ -679,18 +679,6 @@ var organizedImportsUnfixableCases = []struct {
 		name:   "a next-line suppression trailing code above the section",
 		source: "export const before = 1; // eslint-disable-next-line no-explicit-any\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
 	},
-	{
-		name:   "a range disable directly above the first import",
-		source: "/* cohere-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
-	},
-	{
-		name:   "an oxlint range disable directly above the first import",
-		source: "/* oxlint-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
-	},
-	{
-		name:   "a file-wide disable at the top of the file",
-		source: "/* eslint-disable */\n\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
-	},
 	// The rest are merges a fix cannot write without changing what a comment covers. The
 	// first is a next-line disable above each of `next/image`'s two statements.
 	{
