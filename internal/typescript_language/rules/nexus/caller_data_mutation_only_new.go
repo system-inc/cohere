@@ -54,7 +54,7 @@ func callerDataMutationIsOnlyHandedNew(
 	helpers *callerDataMutationHelpers,
 	change callerDataMutationChange,
 ) bool {
-	if change.depth != 0 || change.property != "" {
+	if !callerDataMutationIsToTheValueItself(change) {
 		return false
 	}
 	if found, asked := helpers.onlyHandedNew[change]; asked {
@@ -68,6 +68,12 @@ func callerDataMutationIsOnlyHandedNew(
 	helpers.onlyHandedNew[change] = only.givesItBack(change, map[callerDataMutationChange]bool{}) &&
 		only.isEveryCallNew() && !helpers.doesMore(ruleContext, markers, change.helper)
 	return helpers.onlyHandedNew[change]
+}
+
+// callerDataMutationIsToTheValueItself says whether a change is to the very value a helper is handed, and not to an
+// element or a property's object inside it.
+func callerDataMutationIsToTheValueItself(change callerDataMutationChange) bool {
+	return change == callerDataMutationChange{helper: change.helper, position: change.position}
 }
 
 // givesItBack says whether a function of the cycle gives back the value it was handed and changed, wherever it gives
@@ -171,7 +177,7 @@ func (only callerDataMutationOnlyNew) isEveryCallNew() bool {
 				}
 				outer, isRead := only.helpers.changeOf(only.ruleContext, reached)
 				if !isRead || !slices.Contains(only.cycle, outer.helper) ||
-					outer.depth != 0 || outer.property != "" {
+					!callerDataMutationIsToTheValueItself(outer) {
 					return false
 				}
 				if !seen[outer] {

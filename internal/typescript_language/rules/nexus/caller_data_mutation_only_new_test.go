@@ -66,6 +66,19 @@ func TestAHelperHandedAValueMadeInTheCallIsQuiet(test *testing.T) {
 		{"one of two, the other the caller's", of("isNew ? [...entries] : entries"), false},
 		{"one of two, the first the caller's", of("isNew ? entries : [...entries]"), false},
 		{"the caller's or a new one", of("entries ?? []"), false},
+		{"one of two, the first what the module holds", []string{
+			"const held = [1];", callerDataMutationDealing("return turn(isNew ? held : [2]);"),
+		}, false},
+		{"one of two, the other what the module holds", []string{
+			"const held = [1];", callerDataMutationDealing("return turn(isNew ? [2] : held);"),
+		}, false},
+		{"what the module holds or a new one", []string{
+			"declare const held: number[] | undefined;", callerDataMutationDealing("return turn(held ?? [2]);"),
+		}, false},
+		{"a new one or what the module holds", []string{
+			"const held = [1];",
+			callerDataMutationDealing("return turn((entries.map(String) as unknown as number[] | undefined) ?? held);"),
+		}, false},
 		{"what it was given back for the caller's", of("turn(turn(entries))"), false},
 		{"what a list holds, which the walk can't place", []string{
 			"const held: EntryInterface[][] = [];",
@@ -260,6 +273,16 @@ func TestARecursiveHelperIsJudgedByTheCallsFromOutside(test *testing.T) {
 			"const clear = (tree: TreeInterface): TreeInterface => { tree.name = ''; if(tree.child) clear(tree.child); return tree; };",
 			"export function cleared(tree: TreeInterface): TreeInterface { return clear({ ...tree }); }",
 		}, []string{"tree.name"}},
+		{"it hands itself a part of what it was handed, which the module holds", []string{
+			"interface TreeInterface { name: string; child?: TreeInterface }",
+			"const held: TreeInterface = { name: 'a' };",
+			"const clear = (tree: TreeInterface): TreeInterface => { tree.name = ''; if(tree.child) clear(tree.child); return tree; };",
+			"use(clear({ name: 'b', child: held }));",
+		}, []string{"tree.name"}},
+		{"a function that hands on what it was handed, though that is new", []string{
+			callerDataMutationTurn,
+			"function deal(items: number[]): number[] { return turn(items); }", "use(deal([1]));",
+		}, []string{"items.reverse"}},
 		{"another helper hands on what it was handed", []string{
 			callerDataMutationTurn,
 			"function twice(items: number[]): number[] { return turn(turn(items)); }", "use(twice([1]));",
@@ -317,6 +340,11 @@ func TestAHelperThatGivesBackWhatItChanged(test *testing.T) {
 			"function add(cart: CartInterface, item: EntryInterface): CartInterface { cart.items.push(item); return cart; }",
 			"export function added(cart: CartInterface, item: EntryInterface): CartInterface { return add({ ...cart }, item); }",
 		}, []string{"cart.items.push"}},
+		{"what lies in the object, which it gives back and the module holds", []string{
+			"const held = { name: 'a' };",
+			"function rename(cart: CartInterface): { name: string } { cart.owner.name = ''; return cart.owner; }",
+			"use(rename({ items: [], owner: held }));",
+		}, []string{"cart.owner.name"}},
 		{"it prints", []string{
 			"function turn(items: number[]): number[] { items.reverse(); use(items); return items; }",
 			"use(turn([1]));",
