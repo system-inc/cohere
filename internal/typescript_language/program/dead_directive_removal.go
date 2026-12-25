@@ -47,7 +47,10 @@ func (removal *deadDirectiveRemoval) fixOf(directiveIndex int) (fixes []rule.Fix
 	}
 	line := removal.index.LineOf(start)
 	from := start
-	for aboveIndex := directiveIndex - 1; aboveIndex >= 0 && directives[aboveIndex].Line >= line-1; aboveIndex-- {
+	for aboveIndex := directiveIndex - 1; aboveIndex >= 0; aboveIndex-- {
+		if removal.index.LineOf(directives[aboveIndex].End) < line-1 {
+			break
+		}
 		if directives[aboveIndex].Kind != suppression.KindNextLine {
 			continue
 		}

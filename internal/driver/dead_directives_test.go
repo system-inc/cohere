@@ -42,6 +42,12 @@ func TestFixRelintRemovesOnlyDeadDisableNames(test *testing.T) {
 			[]rule.Entry{rule_testing.EntryOf(test, core.NoDebugger)},
 		},
 		{
+			"live over several lines",
+			"/* cohere-disable-next-line no-debugger --\n * the stop is wanted here */\ndebugger;\n",
+			"/* cohere-disable-next-line no-debugger --\n * the stop is wanted here */\ndebugger;\n",
+			[]rule.Entry{rule_testing.EntryOf(test, core.NoDebugger)},
+		},
+		{
 			"blanket with skipped type-aware rule",
 			"/* cohere-disable */\nconst a = 1;\n",
 			"/* cohere-disable */\nconst a = 1;\n",
