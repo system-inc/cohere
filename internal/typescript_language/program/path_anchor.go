@@ -4,6 +4,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
 )
 
 // PathAnchor names paths relative to a project root, so that what the caches store and hash does not depend
@@ -19,23 +22,30 @@ import (
 // A path under the root, reached through either the spelling this run was given or the root's resolved
 // target, is stored as "root:" and its path below the root, slash separated. Any other path is stored as it
 // is. The compiler names files by a key that is lowercased on a case-insensitive file system, so both roots
-// are matched in that form too. Reading back, a stored path is joined to the root as this run spells it, so
+// are matched in that form too, there and nowhere else: on a disk that tells names apart by case, the lowercase
+// form is another folder's path. Reading back, a stored path is joined to the root as this run spells it, so
 // everything in memory, and everything printed, stays in the caller's spelling.
 type PathAnchor struct {
 	spelled  string
 	resolved string
 
 	// prefixes are the roots a path below one starts with, each ending in its separator: both roots, as
-	// spelled and in the compiler's lowercased slash form. Computed once, since fingerprints ask per file.
+	// spelled and, where the compiler lowercases its keys, in that slash form. Computed once, since
+	// fingerprints ask per file.
 	prefixes []string
 }
 
 // stablePrefix marks a path stored relative to the root.
 const stablePrefix = "root:"
 
-// NewPathAnchor anchors paths at root, as this run spells it. A root whose target cannot be resolved is
-// anchored at its spelling alone, which is what every run did before.
+// NewPathAnchor anchors paths at root, as this run spells it, on this machine's disk. A root whose target cannot be
+// resolved is anchored at its spelling alone.
 func NewPathAnchor(root string) PathAnchor {
+	return NewPathAnchorOn(root, osvfs.FS().CaseSensitivity())
+}
+
+// NewPathAnchorOn is NewPathAnchor on a file system of caseSensitivity, as the compiler asks it of the one it reads.
+func NewPathAnchorOn(root string, caseSensitivity tspath.CaseSensitivity) PathAnchor {
 	anchor := PathAnchor{spelled: filepath.Clean(root)}
 	if resolved, resolveSymlinksError := filepath.EvalSymlinks(root); resolveSymlinksError == nil {
 		anchor.resolved = filepath.Clean(resolved)
@@ -45,11 +55,11 @@ func NewPathAnchor(root string) PathAnchor {
 		if candidate == "" {
 			continue
 		}
-		for _, form := range []string{
-			candidate,
-			filepath.ToSlash(candidate),
-			strings.ToLower(filepath.ToSlash(candidate)),
-		} {
+		forms := []string{candidate, filepath.ToSlash(candidate)}
+		if caseSensitivity == tspath.CaseInsensitive {
+			forms = append(forms, strings.ToLower(filepath.ToSlash(candidate)))
+		}
+		for _, form := range forms {
 			for _, separator := range []string{string(filepath.Separator), "/"} {
 				prefix := strings.TrimSuffix(form, separator) + separator
 				if !seen[prefix] {
@@ -75,7 +85,8 @@ func (anchor PathAnchor) Resolved() string {
 }
 
 // Stable is path as the caches store and hash it: below the root, "root:" and its slash path from there, by
-// either spelling of the root in either case; anywhere else, unchanged. The zero anchor changes nothing.
+// either spelling of the root, or its lowercase form where the compiler names files by one; anywhere else, unchanged.
+// The zero anchor changes nothing.
 func (anchor PathAnchor) Stable(path string) string {
 	for _, prefix := range anchor.prefixes {
 		if below, found := strings.CutPrefix(path, prefix); found {

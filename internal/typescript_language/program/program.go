@@ -664,7 +664,7 @@ func buildOnce(options Options) (*Graph, error) {
 		Program:               builtProgram,
 		Configuration:         parsedCommandLine,
 		ConfigurationFileName: configurationFileName,
-		Anchor:                NewPathAnchor(currentDirectory),
+		Anchor:                NewPathAnchorOn(currentDirectory, parsedCommandLine.CaseSensitivity()),
 		namedRoots:            namedRoots,
 		emptyProject:          emptyProject,
 		contentPack:           options.ContentPack,
