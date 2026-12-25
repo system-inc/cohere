@@ -14,8 +14,7 @@ type callerDataMutationMeeting struct {
 }
 
 // Where a helper is handed something new, what a pattern takes is judged as its dotted form is as well: a part of a
-// copy is still the caller's own, and what `...rest` makes is a new value itself, whoever takes it from there. A name
-// for the caller's part that takes a helper's answer back, `stops = turn(stops)`, may hold either, and nothing is said.
+// copy is still the caller's own, and what `...rest` makes is a new value itself, whoever takes it from there.
 func TestAPatternWhereAValueIsNew(test *testing.T) {
 	test.Parallel()
 
@@ -65,7 +64,7 @@ func TestAPatternWhereAValueIsNew(test *testing.T) {
 			settleList("const kept = other.kept ?? items; held = kept;"), nil},
 
 		{"the caller's part, taken back", turned("let { stops } = route; stops = turn(stops); return stops;"),
-			turned("let stops = route.stops; stops = turn(stops); return stops;"), nil},
+			turned("let stops = route.stops; stops = turn(stops); return stops;"), []string{"call turn(stops)"}},
 		{"one that may be the caller's", turned("const { maybe = [] } = route; return turn(maybe);"),
 			turned("const maybe = route.maybe ?? []; return turn(maybe);"), []string{"call turn(maybe)"}},
 		{"a copy's part", turned("const copy = { ...route }; const { stops } = copy; return turn(stops);"),

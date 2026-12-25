@@ -21,6 +21,9 @@ type callerDataMutationWalk struct {
 	// isStateAsked says the walk ends at React's state (callerDataMutationIsStateCall) and not at a parameter. It asks
 	// only of a value that is handed over.
 	isStateAsked bool
+	// takenBack is the value being assigned that the call asked about stands in, `expand(lines)` in `lines =
+	// expand(lines)`, and nil where it stands in none. A name still holds what it held before when the call runs.
+	takenBack *ast.Node
 	// expressions are the ones between the value and where the walk is, which bounds its cycles.
 	expressions map[*ast.Node]bool
 	// names are the names written again that are being asked about, and met those of them that came up once more since
@@ -33,12 +36,13 @@ type callerDataMutationWalk struct {
 }
 
 // callerDataMutationAskedName is a name written again and the place in its value a change lies, as
-// callerDataMutationReached has it, and which of the two a walk ends at was asked.
+// callerDataMutationReached has it, which of the two a walk ends at was asked, and the value it passes over.
 type callerDataMutationAskedName struct {
 	symbol       *ast.Symbol
 	depth        int
 	property     string
 	isStateAsked bool
+	takenBack    *ast.Node
 }
 
 // callerDataMutationNameAnswer is whose data a name written again holds, nil for none that is known, and the names
@@ -66,6 +70,18 @@ func callerDataMutationNewWalk(
 	}
 }
 
+// callerDataMutationTakenBack is the value being assigned that a call stands in, in the same function, nil for none.
+func callerDataMutationTakenBack(call *ast.Node) *ast.Node {
+	for node := call; node.Parent != nil && !ast.IsFunctionLike(node); node = node.Parent {
+		if around := node.Parent; around.Kind == ast.KindBinaryExpression &&
+			around.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken &&
+			around.AsBinaryExpression().Right == node {
+			return node
+		}
+	}
+	return nil
+}
+
 // isOutParameter says whether a callback's parameter is annotated MutatedType, `rows.forEach((row:
 // MutatedType<RowType>) => strip(row))`. The callback is there to change what it takes then, so the walk goes no
 // further back. React's state is never a callback's to change, whatever its updater says of it.
@@ -79,7 +95,8 @@ func (walk *callerDataMutationWalk) isOutParameter(parameter *ast.Node) bool {
 
 // originOfWrittenAgain is the caller's data a name that is written again holds, where every value it's ever given is
 // the caller's: `let stop = first; while(stop) { visit(stop); stop = stop.next; }`. Where one of them is something
-// else, `row = { ...row }`, which of them it holds at the call isn't known, so it's nobody's.
+// else, `row = { ...row }`, which of them it holds at the call isn't known, so it's nobody's. What the very call asked
+// about is to give it, `lines = expand(lines)`, it doesn't hold yet, and that value is passed over (takenBack).
 //
 // A name written from itself, `stop = stop.next`, is asked about while it's being asked about. That value adds nothing
 // either way, so the others answer for it.
@@ -101,7 +118,7 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 		func() map[callerDataMutationAskedName]*callerDataMutationReached {
 			return map[callerDataMutationAskedName]*callerDataMutationReached{}
 		})
-	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked}
+	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked, walk.takenBack}
 	if origin, known := settled[asked]; known {
 		return origin
 	}
@@ -160,6 +177,9 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 	for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
 		if given.value == nil {
 			return nil, true
+		}
+		if given.value == walk.takenBack {
+			continue
 		}
 		values = append(values, callerDataMutationOneOf(depth, property, given.value)...)
 	}
