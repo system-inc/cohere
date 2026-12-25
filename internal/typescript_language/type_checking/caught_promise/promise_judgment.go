@@ -204,10 +204,12 @@ func (judgment *promiseJudgment) isQuiet(code *ast.Node, waits waiting) bool {
 			// `await using file = open()` waits for the closing as the function ends.
 			return node.Flags&ast.NodeFlagsAwaitUsing == ast.NodeFlagsAwaitUsing
 		case ast.KindCallExpression:
-			// A call that never comes back throws, as `fail(error)` does, unless it ends the program.
-			return isParse(node) || type_checking.IsTypeFlagSet(
-				judgment.ruleContext.TypeChecker.GetTypeAtLocation(node), checker.TypeFlagsNever) &&
-				!judgment.endsTheProgram(node)
+			// A call that never comes back throws, as `fail(error)` does, unless it ends the program. Nothing comes
+			// after that, so nobody is left to hear of a failure.
+			typeChecker := judgment.ruleContext.TypeChecker
+			return isParse(node) ||
+				type_checking.IsTypeFlagSet(typeChecker.GetTypeAtLocation(node), checker.TypeFlagsNever) &&
+					!type_checking.EndsTheProgram(typeChecker, node.Expression())
 		case ast.KindNewExpression:
 			return ast.IsIdentifier(node.Expression()) && node.Expression().Text() == "URL"
 		}
@@ -223,22 +225,6 @@ func isParse(call *ast.Node) bool {
 	callee := call.Expression()
 	return ast.IsPropertyAccessExpression(callee) && callee.Name().Text() == "parse" &&
 		ast.IsIdentifier(callee.Expression()) && callee.Expression().Text() == "JSON"
-}
-
-// endsTheProgram is whether call is Node's own `process.exit()` or `process.abort()`, by who declares it. Nothing comes
-// after one, so nobody is left to hear of a failure. An `exit` of the project's may throw, as any call may that never
-// comes back.
-func (judgment *promiseJudgment) endsTheProgram(call *ast.Node) bool {
-	callee := call.Expression()
-	if !ast.IsPropertyAccessExpression(callee) ||
-		callee.Name().Text() != "exit" && callee.Name().Text() != "abort" {
-		return false
-	}
-	method := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(callee.Name())
-	if !rule.IsDeclaredOnlyInDeclarationFiles(method) || method.Parent() == nil || method.Parent().Parent() == nil {
-		return false
-	}
-	return method.Parent().Name() == "Process" && method.Parent().Parent().Name() == "NodeJS"
 }
 
 // makesLoosePromise is whether code makes a promise that nothing waits for and that isn't caught itself. taken is what

@@ -28,6 +28,11 @@ describe('a cart', () => {
 A test inside another test is still reported, `context.test(...)` as well as an imported one: Node 22 and before cancel
 it when the test around it ends. So is one in a function that's called from somewhere else (#qfr228d).
 
+And so is every test of a file that calls Node's own `process.exit()` or `process.abort()` anywhere, hands one to a call,
+as `setTimeout(process.exit, 100)` does, or imports it by itself. The process may end with 0 before a test is done, and
+nothing says that it never was. `process.exitCode = 1` ends nothing, so it changes nothing here. A call of `exit` in
+another file isn't seen.
+
 ## Deliberate divergence: the words for a call that catches everything itself
 
 ```ts

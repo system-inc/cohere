@@ -129,9 +129,9 @@ func buildFloatingVoidMessage() rule.Message {
 //	valid:   test('a price', async () => {});   // node:test's own, at the top of a file
 //	invalid: pay();                             // floatingCaught, where pay catches everything itself
 //
-// Node's runner waits for the first and reports its failure, so it's quiet (unwaitedCalls.losesNothing). The second is
-// reported in words of its own, since a `.catch` there would hear nothing (unwaitedCallWords). They offer `void`, so a
-// project that sets ignoreVoid to false gets upstream's.
+// Node's runner waits for the first and reports its failure, so it's quiet, unless the file may end its own process
+// (unwaitedCalls.losesNothing). The second is reported in words of its own, since a `.catch` there would hear nothing
+// (unwaitedCallWords). They offer `void`, so a project that sets ignoreVoid to false gets upstream's.
 //
 // Upstream's algorithm is left as it is, and asked first. Only a statement it would report is then asked about as a
 // whole (#qfr228d), so what it says of any other is untouched.

@@ -379,6 +379,23 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 				"export declare function test(name: string, run: () => void): Promise<void>;\n",
 		},
 	},
+	// So is whether the `exit` a file of tests calls is Node's.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"node.d.ts": "declare module 'node:test' {\n" +
+				"\texport function test(name: string, run: () => void): Promise<void>;\n}\n" +
+				"declare namespace NodeJS {\n\tinterface Process {\n\t\texit(code?: number): never;\n\t}\n}\n" +
+				"declare var process: NodeJS.Process;\ndeclare module 'node:process' {\n\texport = process;\n}\n",
+			"Leave.ts": "export const shop = 'corner';\n// How every program ends.\nexport { exit } from 'node:process';\n",
+			"Caller.ts": "import { test } from 'node:test';\nimport { exit } from './Leave';\n" +
+				"test('a', () => {});\nexit();\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Leave.ts": "export const shop = 'corner';\nexport declare function exit(): void;\n",
+		},
+	},
 	// Whether the callback lands in a rest parameter is read off the parameter's dots.
 	{
 		rule: "@typescript-eslint/no-misused-promises",

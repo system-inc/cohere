@@ -2,15 +2,17 @@ package typescript
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/caught_promise"
 )
 
-// nodeTestForms are the forms that `test`, `it`, `describe` and `suite` each have, as `test.skip`. Node's runner waits for
-// them where it waits for the plain ones.
+// nodeTestForms are the forms that `test`, `it`, `describe` and `suite` each have, as `test.skip`. Node's runner waits
+// for them where it waits for the plain ones.
 var nodeTestForms = []string{"skip", "only", "todo"}
 
 // unwaitedCalls tells of a call that stands as a statement, with nothing to wait for its promise, whether anything is
@@ -19,13 +21,37 @@ type unwaitedCalls struct {
 	ruleContext rule.Context
 }
 
-// losesNothing is whether statement is a call that needs nobody to wait for it, since Node's test runner does.
+// losesNothing is whether statement is a call that needs nobody to wait for it, since Node's test runner does. Where
+// the file may end its own process, the runner may be gone before a test is done, with nothing to say so.
 func (calls unwaitedCalls) losesNothing(statement *ast.Node) bool {
 	call := ast.SkipParentheses(statement.Expression())
 	if !ast.IsCallExpression(call) {
 		return false
 	}
-	return calls.isWaitedForByNode(call, type_checking.GetParentFunctionNode(call))
+	return calls.isWaitedForByNode(call, type_checking.GetParentFunctionNode(call)) && !calls.mayEndTheProcess()
+}
+
+// mayEndTheProcess is whether the file calls Node's own `process.exit` or `process.abort` anywhere, hands it to a call,
+// as `setTimeout(process.exit, 100)` does, or imports it by itself. The answer is one for the whole file, so the file
+// is looked through once, however many tests ask, and not at all where its text holds neither name.
+func (calls unwaitedCalls) mayEndTheProcess() bool {
+	return rule.Cached(calls.ruleContext.FileCache, "typescript.mayEndTheProcess", func() bool {
+		return slices.ContainsFunc([]string{"exit", "abort"}, func(name string) bool {
+			return strings.Contains(calls.ruleContext.SourceFile.Text(), name) &&
+				slices.ContainsFunc(reference.IdentifiersNamed(calls.ruleContext, name), calls.isEndOfTheProcess)
+		})
+	})
+}
+
+// isEndOfTheProcess is whether identifier names what ends the process (mayEndTheProcess) where it's called, handed to a
+// call or imported. One that's only read or written over, as a test does that puts its own in its place, ends nothing.
+func (calls unwaitedCalls) isEndOfTheProcess(identifier *ast.Node) bool {
+	function := identifier
+	if ast.IsPropertyAccessExpression(function.Parent) && function.Parent.Name() == function {
+		function = function.Parent
+	}
+	return (ast.IsCallExpression(function.Parent) || ast.IsImportSpecifier(function.Parent)) &&
+		type_checking.EndsTheProgram(calls.ruleContext.TypeChecker, function)
 }
 
 // isCaughtInside is whether statement is a call of a function that is seen to catch every failure itself and to have no
