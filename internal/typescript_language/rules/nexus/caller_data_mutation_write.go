@@ -1,0 +1,256 @@
+package nexus
+
+import (
+	"slices"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+)
+
+// callerDataMutationWrite is the change a node makes where it stands. It's the one answer to what a node writes to, for
+// everything in nexus/correctness-no-caller-data-mutation that asks: the rule, the reader of what a helper does, and
+// whether a copy was given a member of its own. Two lists of the ways to write would come to disagree.
+type callerDataMutationWrite struct {
+	// at is what a finding points at.
+	at *ast.Node
+	// holder is the expression whose value is changed: the object a property is written in, the list that is pushed to.
+	holder *ast.Node
+	// method is the name of the library's method that makes the change, nil for a property or an element written by the
+	// language itself. Whether it is the library's is isMade's to say.
+	method *ast.Node
+	// copied are the values `Object.assign` copies onto holder, and isAssign says that it's what makes the change.
+	copied   []*ast.Node
+	isAssign bool
+}
+
+// callerDataMutationWriteAt is the change a node makes, read from how it's written alone, and whether it makes one:
+//
+//   - a property or an element that is assigned by any operator, stepped by `++` or `--`, deleted, or a target in a
+//     pattern or in a loop's head, `[lines[0], lines[1]] = [lines[1], lines[0]]`;
+//   - a call of a method that changes the collection it's called on, `lines.push(line)`;
+//   - `Object.assign(order, patch)`, which changes its first argument.
+//
+// A call is one only where isMade says so too, which asks the checker.
+func callerDataMutationWriteAt(node *ast.Node) (callerDataMutationWrite, bool) {
+	switch node.Kind {
+	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+		if type_checking.IsWriteTarget(node) || callerDataMutationIsDeleted(node) {
+			return callerDataMutationWrite{at: node, holder: node.Expression()}, true
+		}
+	case ast.KindCallExpression:
+		callee := ast.SkipParentheses(node.Expression())
+		if callee.Kind != ast.KindPropertyAccessExpression {
+			break
+		}
+		method := callee.Name()
+		if method.Kind != ast.KindIdentifier || !correctnessNoCallerDataMutationWriterNames[method.Text()] {
+			break
+		}
+		if method.Text() != "assign" {
+			return callerDataMutationWrite{at: callee, holder: callee.Expression(), method: method}, true
+		}
+		if arguments := node.Arguments(); len(arguments) != 0 {
+			return callerDataMutationWrite{
+				at:       arguments[0],
+				holder:   arguments[0],
+				method:   method,
+				copied:   arguments[1:],
+				isAssign: true,
+			}, true
+		}
+	}
+	return callerDataMutationWrite{}, false
+}
+
+// callerDataMutationIsDeleted says whether an expression is what a `delete` takes away.
+func callerDataMutationIsDeleted(expression *ast.Node) bool {
+	return ast.WalkUpParenthesizedExpressions(expression.Parent).Kind == ast.KindDeleteExpression
+}
+
+// isMade says whether the change is made at all: a call only looks like one until its method is the library's own.
+func (write callerDataMutationWrite) isMade(ruleContext rule.Context) bool {
+	return write.method == nil || correctnessNoCallerDataMutationIsWriter(ruleContext, write.method)
+}
+
+// members are what the change writes in its holder: the property the holder's type declares, or nil for one it doesn't,
+// an element, a key of a `Record`, or a name `Object.assign` adds. Empty for a call that changes a collection, whose
+// elements are the collection's own, and for an `Object.assign` that copies nothing.
+func (write callerDataMutationWrite) members(ruleContext rule.Context) []*ast.Symbol {
+	typeChecker := ruleContext.TypeChecker
+	if write.method == nil {
+		return []*ast.Symbol{callerDataMutationMemberOf(typeChecker, write.at)}
+	}
+	var members []*ast.Symbol
+	if len(write.copied) == 0 || write.holder.Kind == ast.KindSpreadElement {
+		// `Object.assign(...both)` doesn't show which value is changed.
+		return members
+	}
+	holder := typeChecker.GetTypeAtLocation(write.holder)
+	for _, copied := range write.copied {
+		names, isOpen := callerDataMutationNamesIn(typeChecker, copied)
+		for _, name := range names {
+			for part := range type_checking.UnionTypePartsSequence(holder) {
+				members = append(members, checker.CheckerGetPropertyOfType(typeChecker, part, name))
+			}
+		}
+		if isOpen {
+			members = append(members, nil)
+		}
+	}
+	return members
+}
+
+// callerDataMutationNamesIn is the names of the properties a value has, by its type, which `Object.assign` copies.
+// isOpen says it may have others: one with keys worked out as it runs, an `any`, a type parameter's, and a list spread
+// over the arguments, `Object.assign(order, ...patches)`.
+func callerDataMutationNamesIn(typeChecker *checker.Checker, copied *ast.Node) (names []string, isOpen bool) {
+	if copied.Kind == ast.KindSpreadElement {
+		return nil, true
+	}
+	if literal := ast.SkipParentheses(copied); literal.Kind == ast.KindObjectLiteralExpression &&
+		len(literal.Properties()) == 0 {
+		return nil, false
+	}
+	for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeAtLocation(copied)) {
+		if type_checking.IsTypeFlagSet(part, checker.TypeFlagsPrimitive) {
+			continue
+		}
+		properties := typeChecker.GetPropertiesOfType(part)
+		for _, property := range properties {
+			names = append(names, property.Name())
+		}
+		isOpen = isOpen || len(properties) == 0 || len(typeChecker.GetIndexInfosOfType(part)) != 0 ||
+			type_checking.IsTypeFlagSet(part, checker.TypeFlagsInstantiable)
+	}
+	return names, isOpen
+}
+
+// landsInData says whether the change lands in data the project declares, rather than in a host's object
+// (correctnessNoCallerDataMutationWritesData). One made through an accessor a decorator installs doesn't, and accessor
+// is then the note key that is counted under. An `Object.assign` lands there when any property it copies does.
+func (write callerDataMutationWrite) landsInData(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+) (isData bool, accessor string) {
+	switch {
+	case write.method == nil:
+		if !correctnessNoCallerDataMutationWritesData(ruleContext, write.at) {
+			return false, ""
+		}
+		note, isInstalled := write.installedAccessorOn(
+			ruleContext,
+			markers,
+			callerDataMutationMemberOf(ruleContext.TypeChecker, write.at),
+		)
+		return !isInstalled, note
+	case !write.isAssign:
+		// The collection is the parameter itself, or data reached from it.
+		receiver := ast.SkipParentheses(write.holder)
+		return receiver.Kind == ast.KindIdentifier ||
+			correctnessNoCallerDataMutationWritesData(ruleContext, receiver), ""
+	}
+	for _, member := range write.members(ruleContext) {
+		if member == nil || len(member.Declarations()) == 0 {
+			if write.takesNewMembers(ruleContext) {
+				return true, ""
+			}
+			continue
+		}
+		if !correctnessNoCallerDataMutationIsDataProperty(member) {
+			continue
+		}
+		note, isInstalled := write.installedAccessorOn(ruleContext, markers, member)
+		if !isInstalled {
+			return true, ""
+		}
+		accessor = note
+	}
+	return false, accessor
+}
+
+// takesNewMembers says whether a property the holder's type doesn't declare is data once it's put there. In a function
+// it's not: `Object.assign(run, { label })` gives a function something to carry, which is how one gets a property.
+func (write callerDataMutationWrite) takesNewMembers(ruleContext rule.Context) bool {
+	holder := ruleContext.TypeChecker.GetTypeAtLocation(write.holder)
+	for part := range type_checking.UnionTypePartsSequence(holder) {
+		if len(type_checking.GetCallSignatures(ruleContext.TypeChecker, part)) != 0 ||
+			len(type_checking.GetConstructSignatures(ruleContext.TypeChecker, part)) != 0 {
+			return false
+		}
+	}
+	return correctnessNoCallerDataMutationHoldsData(ruleContext, write.holder)
+}
+
+// installedAccessorOn is correctnessNoCallerDataMutationInstalledAccessorOf for one member the change writes. A
+// `delete` removes the accessor itself, and no setter runs.
+func (write callerDataMutationWrite) installedAccessorOn(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	member *ast.Symbol,
+) (string, bool) {
+	if member == nil || write.method == nil && callerDataMutationIsDeleted(write.at) {
+		return "", false
+	}
+	return correctnessNoCallerDataMutationInstalledAccessorOf(ruleContext, markers, member)
+}
+
+// callerDataMutationGift is a member that is given a value the code shows: the name of the property, or
+// callerDataMutationAnyKey for one named by a key in brackets, and the value.
+type callerDataMutationGift struct {
+	property string
+	value    *ast.Node
+}
+
+// gives are the members the change gives a value in its holder: by a plain `=`, or by a literal handed to
+// `Object.assign`, `Object.assign(copy, { address: { ...copy.address } })`. What a value that isn't written out brings
+// isn't known to be new, and it may take the place of what a literal before it gave, so only what comes after the last
+// of those counts.
+func (write callerDataMutationWrite) gives() []callerDataMutationGift {
+	if write.method == nil {
+		value := type_checking.AssignedValue(write.at)
+		switch {
+		case value == nil:
+			return nil
+		case write.at.Kind == ast.KindElementAccessExpression:
+			return []callerDataMutationGift{{callerDataMutationAnyKey, value}}
+		}
+		return []callerDataMutationGift{{write.at.Name().Text(), value}}
+	}
+	var gifts []callerDataMutationGift
+	for _, copied := range slices.Backward(write.copied) {
+		literal := ast.SkipParentheses(copied)
+		if literal.Kind != ast.KindObjectLiteralExpression {
+			return gifts
+		}
+		for _, member := range slices.Backward(literal.Properties()) {
+			if member.Kind == ast.KindSpreadAssignment {
+				return gifts
+			}
+			property, isNamed := ast.TryGetTextOfPropertyName(member.Name())
+			if !isNamed {
+				property = callerDataMutationAnyKey
+			}
+			switch member.Kind {
+			case ast.KindPropertyAssignment:
+				gifts = append(gifts, callerDataMutationGift{property, member.Initializer()})
+			case ast.KindShorthandPropertyAssignment:
+				gifts = append(gifts, callerDataMutationGift{property, member.Name()})
+			}
+		}
+	}
+	return gifts
+}
+
+// callerDataMutationMemberOf is the property an access names, nil for an element reached by a computed key. Only a name
+// or a literal key names one: `buffer[offset]` asked about `offset` answers with the variable.
+func callerDataMutationMemberOf(typeChecker *checker.Checker, access *ast.Node) *ast.Symbol {
+	if access.Kind == ast.KindPropertyAccessExpression {
+		return typeChecker.GetSymbolAtLocation(access.Name())
+	}
+	if key := access.AsElementAccessExpression().ArgumentExpression; ast.IsStringOrNumericLiteralLike(key) {
+		return typeChecker.GetSymbolAtLocation(key)
+	}
+	return nil
+}

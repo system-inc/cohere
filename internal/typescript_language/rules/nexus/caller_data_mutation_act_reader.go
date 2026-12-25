@@ -111,21 +111,13 @@ func (reader *callerDataMutationActReader) isSomethingMore(node *ast.Node) bool 
 		return loop.AwaitModifier != nil || !reader.isReadableSequence(loop.Expression)
 	case ast.KindSpreadElement:
 		return !reader.isReadableSequence(node.AsSpreadElement().Expression)
-	case ast.KindDeleteExpression:
-		reader.acts.changes = true
-		return !reader.isWriteInside(ast.SkipParentheses(node.AsDeleteExpression().Expression))
 	case ast.KindBindingElement:
 		return reader.readsAccessorByPattern(node)
 	case ast.KindIdentifier:
 		return type_checking.IsWriteTarget(node) && !reader.isLocalBinding(node)
 	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
-		if type_checking.IsWriteTarget(node) {
-			reader.acts.changes = true
-			if !reader.isWriteInside(node) {
-				return true
-			}
-		}
-		return callerDataMutationIsProjectAccessor(reader.memberOf(node))
+		return !reader.isChangeInside(node) ||
+			callerDataMutationIsProjectAccessor(callerDataMutationMemberOf(reader.ruleContext.TypeChecker, node))
 	}
 	return false
 }
@@ -142,19 +134,7 @@ func (reader *callerDataMutationActReader) isReadableCall(call *ast.Node) bool {
 		// The only class read that extends anything extends an error of the language's (isBaseReadable).
 		return reader.areReadable(call.Arguments())
 	}
-	if !reader.isLanguageCall(callee) || !reader.areReadable(call.Arguments()) {
-		return false
-	}
-	if callee.Kind != ast.KindPropertyAccessExpression {
-		return true
-	}
-	access := callee.AsPropertyAccessExpression()
-	if !correctnessNoCallerDataMutationWriterNames[access.Name().Text()] ||
-		!correctnessNoCallerDataMutationIsWriter(reader.ruleContext, access.Name()) {
-		return true
-	}
-	reader.acts.changes = true
-	return reader.isHandedOrMade(access.Expression, map[*ast.Node]bool{})
+	return reader.isLanguageCall(callee) && reader.areReadable(call.Arguments()) && reader.isChangeInside(call)
 }
 
 // runs notes a function of the file, or a class, that a call or a `new` runs with arguments, and whether it's lent one
@@ -286,17 +266,6 @@ func (reader *callerDataMutationActReader) isReadableSequence(expression *ast.No
 	return true
 }
 
-// memberOf is the property an access names, nil for an element reached by a computed key.
-func (reader *callerDataMutationActReader) memberOf(access *ast.Node) *ast.Symbol {
-	if access.Kind == ast.KindPropertyAccessExpression {
-		return reader.ruleContext.TypeChecker.GetSymbolAtLocation(access.AsPropertyAccessExpression().Name())
-	}
-	if key := access.AsElementAccessExpression().ArgumentExpression; ast.IsStringOrNumericLiteralLike(key) {
-		return reader.ruleContext.TypeChecker.GetSymbolAtLocation(key)
-	}
-	return nil
-}
-
 // callerDataMutationIsProjectAccessor says whether a property is a getter or a setter the project wrote, whose code
 // runs where the property is read or written.
 func callerDataMutationIsProjectAccessor(property *ast.Symbol) bool {
@@ -340,43 +309,51 @@ func (reader *callerDataMutationActReader) isInside(declaration *ast.Node) bool 
 	return ast.FindAncestor(declaration.Parent, func(node *ast.Node) bool { return node == reader.function }) != nil
 }
 
-// isWriteInside says whether a written property or element is the project's or the language's own, and belongs to
-// something the function was handed or made.
-func (reader *callerDataMutationActReader) isWriteInside(target *ast.Node) bool {
-	if target.Kind != ast.KindPropertyAccessExpression && target.Kind != ast.KindElementAccessExpression {
-		return false
+// isChangeInside notes the change a node makes, and says whether everything it writes is the project's or the
+// language's own, runs no setter, and belongs to something the function was handed or made. True for a node that
+// changes nothing.
+func (reader *callerDataMutationActReader) isChangeInside(node *ast.Node) bool {
+	write, isWritten := callerDataMutationWriteAt(node)
+	if !isWritten || !write.isMade(reader.ruleContext) {
+		return true
 	}
-	if _, throughAccessor := correctnessNoCallerDataMutationInstalledAccessorOf(
-		reader.ruleContext,
-		reader.markers,
-		target,
-	); throughAccessor {
-		return false
+	reader.acts.changes = true
+	for _, member := range write.members(reader.ruleContext) {
+		_, throughAccessor := write.installedAccessorOn(reader.ruleContext, reader.markers, member)
+		if throughAccessor || callerDataMutationIsProjectAccessor(member) ||
+			reader.isHostsOwn(member, write.holder) {
+			return false
+		}
 	}
-	return !reader.isHostMember(target) && reader.isHandedOrMade(target.Expression(), map[*ast.Node]bool{})
+	return reader.isHandedOrMade(write.holder, map[*ast.Node]bool{})
 }
 
 // isHostMember says whether a property or an element is one a browser, a runtime or a package declares, or one of a
 // value typed `any`, which may be anybody's.
 func (reader *callerDataMutationActReader) isHostMember(access *ast.Node) bool {
-	member := reader.memberOf(access)
-	if member == nil || len(member.Declarations()) == 0 {
+	return reader.isHostsOwn(callerDataMutationMemberOf(reader.ruleContext.TypeChecker, access), access.Expression())
+}
+
+// isHostsOwn is isHostMember's answer for a member of what an expression holds, nil for one its type doesn't declare.
+func (reader *callerDataMutationActReader) isHostsOwn(member *ast.Symbol, holder *ast.Node) bool {
+	declared := member
+	if declared == nil || len(declared.Declarations()) == 0 {
 		// An element, or a key of an index signature, is its holder's.
 		typeChecker := reader.ruleContext.TypeChecker
-		holder := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeAtLocation(access.Expression()))
-		if type_checking.IsTypeAnyType(holder) {
+		holding := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeAtLocation(holder))
+		if type_checking.IsTypeAnyType(holding) {
 			return true
 		}
-		if checker.CheckerIsArrayOrTupleType(typeChecker, holder) {
+		if checker.CheckerIsArrayOrTupleType(typeChecker, holding) {
 			return false
 		}
-		member = checker.SymbolOfType(holder)
-		if member == nil || len(member.Declarations()) == 0 {
+		declared = checker.SymbolOfType(holding)
+		if declared == nil || len(declared.Declarations()) == 0 {
 			return false
 		}
 	}
-	return !rule.IsDeclaredInASourceFile(member) &&
-		!rule.IsDeclaredByTheLanguage(reader.program, member)
+	return !rule.IsDeclaredInASourceFile(declared) &&
+		!rule.IsDeclaredByTheLanguage(reader.program, declared)
 }
 
 // isHandedOrMade says whether whatever can be changed through an expression's value was handed to the function or made
@@ -585,9 +562,8 @@ func (reader *callerDataMutationActReader) isCallbackOnHandedOrMade(
 //
 // Mutates: seen as isHandedOrMade does, whose recursion this is part of
 func (reader *callerDataMutationActReader) areWritesHandedOrMade(symbol *ast.Symbol, seen map[*ast.Node]bool) bool {
-	for _, name := range correctnessNoCallerDataMutationWritesTo(reader.ruleContext, symbol, "") {
-		assigned := type_checking.AssignedValue(name)
-		if assigned == nil || !reader.isHandedOrMade(assigned, seen) {
+	for _, given := range correctnessNoCallerDataMutationWritesTo(reader.ruleContext, symbol, "") {
+		if given.value == nil || !reader.isHandedOrMade(given.value, seen) {
 			return false
 		}
 	}
