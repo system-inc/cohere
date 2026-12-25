@@ -3,12 +3,41 @@
 package driver
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
+
+// setsWithFloatingPromises is every set cohere carries that turns no-floating-promises on for a source file. The ones
+// that don't are named, so that a set that stops turning it on is seen here, and isn't passed over.
+func setsWithFloatingPromises(test *testing.T) []string {
+	test.Helper()
+	names, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
+	var with, without []string
+	for _, name := range names {
+		set, loadError := settings.LoadFor(name, "", "", registeredRuleNames())
+		if loadError != nil {
+			test.Fatal(loadError)
+		}
+		if set.Resolve("source/OpenShop.ts").Enabled("@typescript-eslint/no-floating-promises") {
+			with = append(with, name)
+		} else {
+			without = append(without, name)
+		}
+	}
+	if want := []string{"cohere:adamic", "cohere:style"}; !slices.Equal(without, want) {
+		test.Fatalf("the sets that leave no-floating-promises off are %v, want %v", without, want)
+	}
+	return with
+}
 
 // no-floating-promises tells whoever has thought of what can go wrong to write `void pay();`, and to write
 // `await pay();` where that can be (#qfr228d). Whoever does is done: no rule reports either line, in any set that has
@@ -37,10 +66,7 @@ export async function closeShop(): Promise<void> {
 	lineOf := func(written string) int {
 		return strings.Count(contents[:strings.Index(contents, written)], "\n") + 1
 	}
-	for _, set := range []string{
-		"cohere:next", "cohere:react", "cohere:system-inc/base", "cohere:system-inc/structure", "cohere:tailwind",
-		"cohere:typescript",
-	} {
+	for _, set := range setsWithFloatingPromises(test) {
 		test.Run(set, func(test *testing.T) {
 			test.Parallel()
 			fixture := newRunCacheFixture(test)
