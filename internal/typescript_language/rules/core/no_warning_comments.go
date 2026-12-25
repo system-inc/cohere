@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -319,7 +320,7 @@ func checkNoWarningComments(ruleContext rule.Context, compiled noWarningComments
 				// no-warning-comments: "error" */` does not report itself. Upstream tests the
 				// directive shape and the rule's own name together, and both halves matter: an
 				// ordinary comment mentioning the rule name is not exempt.
-				if noWarningCommentsIsSelfDirective(value) {
+				if noWarningCommentsIsSelfDirective(comment.Text, value) {
 					break
 				}
 				selfDirectiveChecked = true
@@ -370,10 +371,14 @@ var noWarningCommentsDirectivePrefixes = []string{
 //
 // Both halves are required, which is upstream's `isDirectiveComment(node) && selfConfigRegEx`. A
 // comment that merely mentions the rule name in prose is not a directive and is not exempt, and a
-// directive for a different rule is not exempt either.
-func noWarningCommentsIsSelfDirective(value string) bool {
+// directive for a different rule is not exempt either. Upstream knows the `eslint` words alone; a
+// disable comment in any other spelling cohere honors counts here too.
+func noWarningCommentsIsSelfDirective(commentText string, value string) bool {
 	if !noWarningCommentsSelfDirective.MatchString(value) {
 		return false
+	}
+	if directives.IsWritten(commentText) {
+		return true
 	}
 	trimmed := text.TrimWhitespace(value)
 	for _, prefix := range noWarningCommentsDirectivePrefixes {

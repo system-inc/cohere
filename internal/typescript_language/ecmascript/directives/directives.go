@@ -251,6 +251,17 @@ func Recognize(commentText string) (scopeWord string, honored bool) {
 	return "", false
 }
 
+// IsWritten reports whether a comment, by its full source text, is written as a directive in any honored spelling: one
+// Recognize accepts, or a range in a line comment, which does nothing and is still no prose (LineCommentRange). A rule
+// about ordinary comments asks this to leave directives alone.
+func IsWritten(commentText string) bool {
+	if _, isHonored := Recognize(commentText); isHonored {
+		return true
+	}
+	_, isLineCommentRange := ParseLineCommentRange(commentText)
+	return isLineCommentRange
+}
+
 // splitDirective finds an honored directive word at the start of the comment body.
 //
 // Anchored at the start on purpose. A directive has to be the first thing in its comment to count,
