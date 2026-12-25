@@ -7,7 +7,8 @@
 // The archive is checked against its digest below, so another version is a reviewed change to this file and to the
 // lists together, never a silent one.
 //
-// A word is kept when it is lowercase ASCII letters alone, so a phrase (`check_out`), a name and `x-ray` drop.
+// A word is kept when it is two or more lowercase ASCII letters and nothing else, so a phrase (`check_out`), a name,
+// `x-ray` and a letter alone drop.
 //
 // A word is no verb when WordNet has it as a noun, an adjective or an adverb and never as a verb, Words.txt holds it,
 // since a word no spelling list holds is one nobody writes, and Words.txt lacks its `-ing` form. The last is a second
@@ -153,9 +154,9 @@ func wordsOf(index string) map[string]bool {
 	return words
 }
 
-// isPlainWord reports whether word is one or more lowercase ASCII letters and nothing else.
+// isPlainWord reports whether word is two or more lowercase ASCII letters and nothing else.
 func isPlainWord(word string) bool {
-	return word != "" && strings.Trim(word, "abcdefghijklmnopqrstuvwxyz") == ""
+	return len(word) > 1 && strings.Trim(word, "abcdefghijklmnopqrstuvwxyz") == ""
 }
 
 // verbLinesOf is Verbs.txt's lines: each verb, its uses and its irregular forms, the most used first and then by

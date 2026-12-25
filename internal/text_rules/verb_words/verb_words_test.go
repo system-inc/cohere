@@ -60,6 +60,7 @@ func TestReadJudgesAWordByWhatShowsItIsNoVerb(test *testing.T) {
 		}},
 		{"a slip of three letters", "snd", Reading{Kind: Misspelled, Words: []string{"send", "sand"}}},
 		{"two letters one slip from a verb, as likely initials", "bq", Reading{Kind: MayBeVerb}},
+		{"a letter alone, which is a noun to WordNet", "b", Reading{Kind: MayBeVerb}},
 		{"a word near only a rare verb", "forkk", Reading{Kind: Misspelled}},
 		{"a word near nothing", "xyzzyx", Reading{Kind: MayBeVerb}},
 	} {

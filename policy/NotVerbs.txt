@@ -4,7 +4,6 @@
 # From Princeton WordNet 3.1, https://wordnet.princeton.edu:
 #     WordNet 3.1 Copyright 2011 by Princeton University.  All rights reserved.
 # The license's text is in policy/Verbs.NOTICE.
-a
 aa
 aaa
 aachen
@@ -3841,7 +3840,6 @@ aztec
 aztecan
 azurite
 azygous
-b
 ba
 baal
 baas
@@ -6655,7 +6653,6 @@ byword
 byzantine
 byzantinism
 byzantium
-c
 ca
 caaba
 cabala
@@ -16157,7 +16154,6 @@ eysenck
 ezechiel
 ezekiel
 ezra
-f
 fa
 faa
 fab
@@ -18068,7 +18064,6 @@ fuzee
 fuzzed
 fuzziness
 fuzzy
-g
 ga
 gabardine
 gabbro
@@ -21697,7 +21692,6 @@ hysterically
 hysterics
 hysterotomy
 hz
-i
 ia
 iaea
 iago
@@ -23886,7 +23880,6 @@ izanami
 izar
 izmir
 izzard
-j
 jabalpur
 jabberer
 jabbering
@@ -29538,7 +29531,6 @@ myxoma
 myxomatosis
 myxomycete
 myxomycetes
-n
 na
 naan
 nablus
@@ -30812,7 +30804,6 @@ nyse
 nystagmus
 nystatin
 nyx
-o
 oaf
 oafish
 oahu
@@ -36061,7 +36052,6 @@ pyx
 pyxidium
 pyxie
 pyxis
-q
 qabalah
 qaddafi
 qadhafi
@@ -46319,7 +46309,6 @@ tzar
 tzarina
 tzarist
 tzetze
-u
 ubermensch
 ubiety
 ubiquitous
@@ -48145,7 +48134,6 @@ uxoriousness
 uzbek
 uzbekistan
 uzi
-v
 va
 vac
 vacancy
@@ -50123,7 +50111,6 @@ wyoming
 wyomingite
 wysiwyg
 wyvern
-x
 xanthate
 xanthine
 xanthoma
@@ -50192,7 +50179,6 @@ xylol
 xylophone
 xylophonist
 xylose
-y
 yachting
 yachtsman
 yachtswoman
