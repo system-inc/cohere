@@ -30,8 +30,11 @@ it when the test around it ends. So is one in a function that's called from some
 
 And so is every test of a file that calls Node's own `process.exit()` or `process.abort()` anywhere, hands one to a call,
 as `setTimeout(process.exit, 100)` does, or imports it by itself. The process may end with 0 before a test is done, and
-nothing says that it never was. `process.exitCode = 1` ends nothing, so it changes nothing here. A call of `exit` in
-another file isn't seen.
+nothing says that it never was. `process.exitCode = 1` ends nothing, so it changes nothing here.
+
+Some ways to end the process aren't seen, and the tests of such a file are quiet: a call of `exit` in another file,
+`process['exit']()`, `(process.exit)()`, and one kept under a name first, by `const { exit } = process` or
+`const leave = process.exit`.
 
 ## Deliberate divergence: the words for a call that catches everything itself
 
