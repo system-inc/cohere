@@ -7,7 +7,7 @@ import (
 
 // An -overlay on a test run's command line, in every spelling, reaches go test as `GOFLAGS=-overlay=<absolute
 // path>` joined to the caller's `GOFLAGS`, and never as a flag, which builds the test binary and stops there, and its
-// absolute path is returned for guard.OverlayVariable, or the one the caller's `GOFLAGS` names, or "". What would drop
+// absolute path is returned for guard_overlay.Variable, or the one the caller's `GOFLAGS` names, or "". What would drop
 // one of two overlays, or carry a path `GOFLAGS` cannot, is refused.
 func TestAnOverlayOnTheCommandLineIsCarriedInGoFlags(test *testing.T) {
 	test.Parallel()

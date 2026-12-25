@@ -57,7 +57,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/cohere/internal/testing/guard"
+	"github.com/system-inc/cohere/internal/testing/guard_overlay"
 	"github.com/system-inc/steward-go/source/steward"
 )
 
@@ -334,7 +334,7 @@ func run(verb string, arguments []string) int {
 		}
 	}
 	if overlay != "" {
-		if setError := os.Setenv(guard.OverlayVariable, overlay); setError != nil {
+		if setError := os.Setenv(guard_overlay.Variable, overlay); setError != nil {
 			fmt.Fprintf(streams.Errors, "steward: naming the overlay for the guards: %v\n", setError)
 			return 1
 		}

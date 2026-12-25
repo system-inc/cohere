@@ -12,14 +12,14 @@ var overlayFlags = []string{"-overlay", "--overlay"}
 
 // overlayIntoGoFlags moves a test run's -overlay from its command line into `GOFLAGS`, and returns the arguments
 // for go test without it, the `GOFLAGS` the run is to carry, goFlags with `-overlay=<absolute path>` joined on, and
-// the overlay's path, which the run names in guard.OverlayVariable too: the command line's made absolute, else the one
+// the overlay's path, which the run names in guard_overlay.Variable too: the command line's made absolute, else the one
 // goFlags already names, else "".
 //
 // `go test -overlay x.json` builds the test binary through the overlay and stops there: nothing in the binary
 // can see it, so a test that reads source itself, as internal/testing/guard's do through go_types, checked the
 // working tree while the command line said it checked the overlay, and two wrong "dispatch green" claims went
 // through on it. `GOFLAGS` builds the test binary through the overlay, and the guards read it from
-// guard.OverlayVariable, since their TestMain seals the machine's `GOFLAGS` away (own_go_cache.Seal), so moving the
+// guard_overlay.Variable, since their TestMain seals the machine's `GOFLAGS` away (own_go_cache.Seal), so moving the
 // flag makes the command line's claim true. The guard used to ask `ps` for its
 // parent's command line to refuse the spelling; this is the one road the hook lets a test run take, so the
 // judgment lives here, on the arguments it was handed.

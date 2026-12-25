@@ -13,29 +13,30 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/guard_overlay"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// guardOverlay is the overlay the guards here read the rule packages through: the file OverlayVariable names, as file
-// path to contents, or nil when it names none.
+// guardOverlay is the overlay the guards here read the rule packages through: the file guard_overlay.Variable names, as
+// file path to contents, or nil when it names none.
 //
-// The guards load the rule packages with internal/testing/go_types, which runs `go list` and then parses every
-// file itself, from disk. `go test -overlay x.json` reaches neither: the flag builds the test binary and
-// stops there, and nothing in the binary can see it (measured: no build setting records it, and the
-// environment is untouched). So a guard run that way checked the working tree while the command line
-// said it checked the overlay, and two wrong "dispatch green" claims went through on it. `steward test`, the road a
-// test run takes, carries an -overlay on its command line in `GOFLAGS` for the build and names it in
-// OverlayVariable for the guards (command/steward/overlay.go); this hands its contents to the loader's own parser,
-// which keeps the flag out of the go commands it runs, since go list only answers for the files the loader reads
-// anyway and a runner of prebuilt tests refuses it. A run whose `GOFLAGS` names an overlay the variable doesn't is
-// refused in TestMain (overlayNamedOnlyInGoFlags), so the spelling that can't reach the guards never fails quietly.
+// The guards load the rule packages with internal/testing/go_types, which runs `go list` and then parses every file
+// itself, from disk. `go test -overlay x.json` reaches neither: the flag builds the test binary and stops there, and
+// nothing in the binary can see it (measured: no build setting records it, and the environment is untouched). So a
+// guard run that way checked the working tree while the command line said it checked the overlay, and two wrong
+// "dispatch green" claims went through on it. `steward test`, the road a test run takes, carries an -overlay on its
+// command line in `GOFLAGS` for the build and names it in guard_overlay.Variable for the guards
+// (command/steward/overlay.go); this hands its contents to the loader's own parser, which keeps the flag out of the go
+// commands it runs, since go list only answers for the files the loader reads anyway and a runner of prebuilt tests
+// refuses it. A run whose `GOFLAGS` names an overlay the variable doesn't is refused in TestMain
+// (overlayNamedOnlyInGoFlags), so the spelling that can't reach the guards never fails quietly.
 func guardOverlay(test *testing.T) map[string][]byte {
 	test.Helper()
-	return guardOverlayFrom(test, os.Getenv(OverlayVariable))
+	return guardOverlayFrom(test, os.Getenv(guard_overlay.Variable))
 }
 
-// guardOverlayFrom is guardOverlay reading overlayFile in place of OverlayVariable, so the tests that prove a named
-// overlay is what the guards read can name one without test.Setenv, and run in parallel (#nxgt2ca).
+// guardOverlayFrom is guardOverlay reading overlayFile in place of guard_overlay.Variable, so the tests that prove a
+// named overlay is what the guards read can name one without test.Setenv, and run in parallel (#nxgt2ca).
 func guardOverlayFrom(test *testing.T, overlayFile string) map[string][]byte {
 	test.Helper()
 	if overlayFile == "" {
@@ -43,13 +44,13 @@ func guardOverlayFrom(test *testing.T, overlayFile string) map[string][]byte {
 	}
 	overlay, readOverlayError := readOverlay(overlayFile)
 	if readOverlayError != nil {
-		test.Fatalf("%s names the overlay %s, and the guards cannot read it: %v", OverlayVariable, overlayFile,
+		test.Fatalf("%s names the overlay %s, and the guards cannot read it: %v", guard_overlay.Variable, overlayFile,
 			readOverlayError)
 	}
 	return overlay
 }
 
-// overlayNamedOnlyInGoFlags is the overlay goFlags, a run's `GOFLAGS`, names when overlay, what OverlayVariable
+// overlayNamedOnlyInGoFlags is the overlay goFlags, a run's `GOFLAGS`, names when overlay, what guard_overlay.Variable
 // names, isn't it, or nothing: such a run built its test binary through an overlay its guards would never read.
 func overlayNamedOnlyInGoFlags(goFlags string, overlay string) string {
 	for _, flag := range strings.Fields(goFlags) {
@@ -515,8 +516,9 @@ func TestAClaimUnlikeTheRegistrysIsSaid(test *testing.T) {
 	}
 }
 
-// A run whose `GOFLAGS` names an overlay OverlayVariable doesn't is told so, in every spelling, since the seal drops
-// `GOFLAGS` and the guards would check the working tree; one the variable names too, or a run with no overlay, isn't.
+// A run whose `GOFLAGS` names an overlay guard_overlay.Variable doesn't is told so, in every spelling, since the seal
+// drops `GOFLAGS` and the guards would check the working tree; one the variable names too, or a run with no overlay,
+// isn't.
 func TestAnOverlayNamedOnlyInGoFlagsIsFound(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
@@ -532,7 +534,7 @@ func TestAnOverlayNamedOnlyInGoFlagsIsFound(test *testing.T) {
 		{"", "/tmp/x.json", ""},
 	} {
 		if got := overlayNamedOnlyInGoFlags(testCase.goFlags, testCase.overlay); got != testCase.want {
-			test.Errorf("GOFLAGS %q with %s=%q: found %q, want %q", testCase.goFlags, OverlayVariable,
+			test.Errorf("GOFLAGS %q with %s=%q: found %q, want %q", testCase.goFlags, guard_overlay.Variable,
 				testCase.overlay, got, testCase.want)
 		}
 	}
