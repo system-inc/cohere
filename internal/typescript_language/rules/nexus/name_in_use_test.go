@@ -309,6 +309,12 @@ func TestTheInitialismRuleSuggestsNoInheritedName(test *testing.T) {
 			taken, `implements "Lending"`},
 		{"an interface that extends one", shelf + "export interface Loan extends Lending { dueURL: string }\n", taken,
 			`Its interface extends "Lending", which already has a "dueUrl" that this one would be taken for`},
+		{"an implemented interface with a type argument", "interface Rack<Row> { dueUrl: Row }\n" +
+			"export class Book implements Rack<string> { dueURL = ''; }\n", taken,
+			`Its class implements "Rack", which already has a "dueUrl" that this one would be taken for`},
+		{"an interface that extends one with a type argument", "interface Rack<Row> { dueUrl: Row }\n" +
+			"export interface Loan extends Rack<string> { dueURL: string }\n", taken,
+			`Its interface extends "Rack", which already has a "dueUrl" that this one would be taken for`},
 		{"a base that doesn't resolve", "import { Rack } from './Gone';\n" +
 			"export class Book extends Rack { constructor(private rowID: number) { super(); } }\n", free,
 			`Use "rowId"`},
