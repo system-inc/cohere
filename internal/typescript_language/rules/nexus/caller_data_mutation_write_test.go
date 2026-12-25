@@ -126,6 +126,10 @@ func TestAnObjectAssignOntoTheCallersDataReports(test *testing.T) {
 		{"by a key worked out as it runs", []string{
 			callerDataMutationChanging("Object.assign(entry, { [entry.status]: 1 });"),
 		}, []string{"entry"}},
+		{"by a worked out key beside a property of the host's own", []string{
+			"interface OwnElementInterface extends HostElementInterface { label: string }",
+			"export function named(element: OwnElementInterface, key: string): string { Object.assign(element, { classNames: [], [key]: [] }); return element.label; }",
+		}, []string{"element"}},
 		{"onto a list", []string{callerDataMutationChanging("Object.assign(entries, [entry]);")}, []string{"entries"}},
 		{"onto one of several kinds", []string{
 			"interface CardInterface { kind: 'card'; limit: number }",
@@ -313,6 +317,12 @@ func TestAChangeByAnotherOfTheLibrarysFunctions(test *testing.T) {
 			"    " + callerDataMutationChanging("Reflect.set(entry, 'position', 0);"),
 			"}",
 		}, nil},
+		{"a `Map` that a module declares for itself, whose `set` may do anything", []string{
+			"export namespace Own {",
+			"    interface Map { set(key: string, value: number): void }",
+			"    export function noted(notes: Map): number { notes.set('a', 1); return 1; }",
+			"}",
+		}, nil},
 	})
 }
 
@@ -343,6 +353,10 @@ func TestWhatAnObjectAssignGivesBackIsItsFirstArgument(test *testing.T) {
 		{"a copy", []string{
 			strip,
 			callerDataMutationChanging("const next = Object.assign({}, entry); next.position = 0; strip(next);"),
+		}, nil},
+		{"an object a copy still shares, written directly, which isn't followed as after a spread", []string{
+			callerDataMutationChanging("const next = Object.assign({}, entry); next.child!.position = 0; " +
+				"const other = { ...entry }; other.child!.position = 0;"),
 		}, nil},
 	})
 }
