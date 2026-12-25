@@ -63,14 +63,20 @@ func TestJavaScriptIsNeverReadAsTyped(test *testing.T) {
 	}
 }
 
-// Types a JavaScript file really holds are refused as the file's own fault, and so is a typed call in a Flow file,
-// which would be another program as two comparisons.
+// Types a JavaScript file really holds are refused as the file's own fault. So is a typed call in a Flow file, or in
+// one no JavaScript parser reads, since as two comparisons it would be another program.
 func TestJavaScriptWithTypesIsRefused(test *testing.T) {
 	test.Parallel()
 	for _, input := range []string{
 		"const a: number = f(b<c, d>(e));\n",
 		"// @flow\nf<string>(a);\n",
 		"#!/usr/bin/env node\n/* @noflow */\nf<string>(a);\n",
+		// No JavaScript, though no type is written out in them, so the call may well be a typed one.
+		"import type { T } from 't';\nf<T>(a);\n",
+		"import { type T } from 't';\nf<T>(a);\n",
+		"class A {\n    private b = f<string>(a);\n}\n",
+		"abstract class A {}\nf<string>(a);\n",
+		"function g(b?) {\n    return f<string>(b);\n}\n",
 	} {
 		formatted, formatError := FormatJavaScript("a.js", input, format_testing.StandardForPrinterTests(), nil)
 		if !printing.IsSyntax(formatError) {

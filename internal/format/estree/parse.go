@@ -158,7 +158,9 @@ func ParseJavaScript(fileName string, text string, nodes *Arena) (*Node, []*Node
 // what JSDoc comments say, and it takes those to be the comments that open with two stars. So it's handed the text with
 // each one's second star blanked, which moves nothing, and the caller's comments keep theirs. Two readings that find
 // different comments don't agree on what is code, and then neither is trusted. In a Flow file `f<string>(value)` is the
-// typed call it looks like, so that is refused as it was, never printed as comparisons.
+// typed call it looks like, so that is refused as it was, never printed as comparisons. So is one in a file that holds
+// what only TypeScript or Flow has, `import type` or `private`, which the parser lists for a file it's told is
+// JavaScript.
 func parseComparisons(read *ast.SourceFile, fileName string, comments []*Node, nodes *Arena) (*Node, bool) {
 	if isFlowFile(read, comments) {
 		return nil, false
@@ -171,8 +173,11 @@ func parseComparisons(read *ast.SourceFile, fileName string, comments []*Node, n
 	}
 	// Collected again, since looking for casts merges comments that touch, in place.
 	castEnds := typeCastCommentEndsOf(collectComments(read))
-	program, found, convertError := convert(
-		parseAs(fileName, string(unstarred), core.ScriptKindJS, false), castEnds, nodes)
+	asJavaScript := parseAs(fileName, string(unstarred), core.ScriptKindJS, false)
+	if len(asJavaScript.JSDiagnostics()) > 0 {
+		return nil, false
+	}
+	program, found, convertError := convert(asJavaScript, castEnds, nodes)
 	if convertError != nil || findTypeScriptNode(program) != nil {
 		return nil, false
 	}
