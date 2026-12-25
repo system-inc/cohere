@@ -52,6 +52,55 @@ func TestCommentsBesideASlashTheTextReaderMisreads(test *testing.T) {
 	}
 }
 
+// A range ends at its enable, on one line too, with a slash the text reader misreads before either comment.
+func TestARangeBesideASlashTheTextReaderMisreads(test *testing.T) {
+	test.Parallel()
+	const opens = disableDebugger
+	const ends = enableDebugger
+	const quote = "if(a) /'/.test(b); "
+	for _, row := range []struct {
+		name, source string
+		reported     []string
+	}{
+		{"behind an expression", quote + opens + " debugger; " + ends + " debugger;\n",
+			[]string{"1:95 no-debugger"}},
+		{"code before it too", "debugger; " + quote + opens + " debugger; " + ends + " debugger;\n",
+			[]string{"1:1 no-debugger", "1:105 no-debugger"}},
+		{"an expression inside it", opens + " debugger; " + quote + ends + " debugger;\n",
+			[]string{"1:95 no-debugger"}},
+		{"an expression before an enable on a later line",
+			opens + "\ndebugger; " + quote + ends + " debugger;\n", []string{"2:62 no-debugger"}},
+		{"under an expression that holds a backtick",
+			"if(a) /[`]/.test(b);\n" + opens + " debugger; " + ends + " debugger;\n",
+			[]string{"2:76 no-debugger"}},
+		{"behind a division", "const c = a! / 2; const d = '/'; " + opens + " debugger; " + ends + " debugger;\n",
+			[]string{"1:109 no-debugger"}},
+		{"around several lines, opened behind an expression",
+			quote + "/* cohere-disable no-debugger */\ndebugger;\nb();\n/* cohere-enable no-debugger */\ndebugger;\n",
+			[]string{"5:1 no-debugger"}},
+		{"around several lines, an expression among them",
+			"/* cohere-disable no-debugger */\ndebugger;\nif(a) /[`']/.test(b);\n" +
+				"/* cohere-enable no-debugger */\ndebugger;\n",
+			[]string{"5:1 no-debugger"}},
+		{"an enable that is text", quote + opens + " debugger; b('" + ends + "'); debugger;\n", []string{}},
+	} {
+		byText := stillReported(indexOf(row.source, scanComments(row.source)), row.source)
+		if slices.Equal(byText, row.reported) {
+			test.Errorf("%s: the text reader reports %v too, so this row shows nothing", row.name, byText)
+		}
+		for _, fileName := range []string{"/repository/Code.ts", "/repository/View.tsx"} {
+			sourceFile := parseNamed(fileName, row.source)
+			if len(sourceFile.Diagnostics()) != 0 {
+				test.Errorf("%s: %q doesn't parse as %s", row.name, row.source, fileName)
+			}
+			if reported := stillReported(Build(sourceFile), row.source); !slices.Equal(reported, row.reported) {
+				test.Errorf("%s: %q in %s reports %v, want %v", row.name, row.source, fileName, reported,
+					row.reported)
+			}
+		}
+	}
+}
+
 // A script's first line is no code, so a quote or two slashes on it hide no directive.
 func TestDirectivesUnderAScriptsFirstLine(test *testing.T) {
 	test.Parallel()
