@@ -98,23 +98,41 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 	{
 		"a copy that shares a property",
 		`export function closed(order: OrderInterface) { blank({ ...order }); return 1; }`,
-		"`blank` changes `lines`, which the copy it's handed still shares with this function's caller: copy " +
-			"`lines` as well. If the change is meant, hand over the value itself and mark its parameter " +
-			"`MutatedType<...>`.",
+		"`blank` changes `lines`, which a copy still shares with this function's caller: copy `lines` as well. If " +
+			"the change is meant, keep the copy and mark the parameter it came from `MutatedType<...>`.",
 		[]string{
 			`export function closed(order: OrderInterface) { blank({ ...order, lines: [...order.lines] }); return 1; }`,
-			`export function closed(order: MutatedType<OrderInterface>) { blank(order); return 1; }`,
+			`export function closed(order: MutatedType<OrderInterface>) { blank({ ...order }); return 1; }`,
 		},
 	},
 	{
-		"a copy that shares its elements",
-		`export function closed(lines: LineInterface[]) { clear([...lines]); return 1; }`,
-		"`clear` changes the elements of the copy it's handed, and those are still the ones this function's " +
-			"caller has: copy each one as well. If the change is meant, hand over the value itself and mark its " +
-			"parameter `MutatedType<...>`.",
+		"a part of a list, which shares its elements",
+		`export function closed(lines: LineInterface[]) { const top = lines.slice(0, 2); clear(top); return top; }`,
+		"`clear` changes the elements of a copy, and those are still the ones this function's caller has: copy " +
+			"each one as well. If the change is meant, keep the copy and mark the parameter it came from " +
+			"`MutatedType<...>`.",
 		[]string{
-			`export function closed(lines: LineInterface[]) { clear(lines.map((line) => ({ ...line }))); return 1; }`,
-			`export function closed(lines: MutatedType<LineInterface[]>) { clear(lines); return 1; }`,
+			`export function closed(lines: LineInterface[]) {
+				const top = lines.slice(0, 2).map((line) => ({ ...line })); clear(top); return top;
+			}`,
+			`export function closed(lines: MutatedType<LineInterface[]>) {
+				const top = lines.slice(0, 2); clear(top); return top;
+			}`,
+		},
+	},
+	{
+		"a table's values, which are its own",
+		`export function closed(table: Record<string, LineInterface>) { clear(Object.values(table)); return 1; }`,
+		"`clear` changes the elements of a copy, and those are still the ones this function's caller has: copy " +
+			"each one as well. If the change is meant, keep the copy and mark the parameter it came from " +
+			"`MutatedType<...>`.",
+		[]string{
+			`export function closed(table: Record<string, LineInterface>) {
+				clear(Object.values(table).map((line) => ({ ...line }))); return 1;
+			}`,
+			`export function closed(table: MutatedType<Record<string, LineInterface>>) {
+				clear(Object.values(table)); return 1;
+			}`,
 		},
 	},
 }
@@ -127,8 +145,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 			const [lines, setLines] = useState<string[]>([]);
 			return <b onClick={() => { add(lines, ''); setLines(lines); }}>{lines.length}</b>;
 		}`,
-		"`add` changes `lines`, which React holds as state, so nothing is drawn again: hand `add` a copy, and " +
-			"give the copy to the setter.",
+		"`add` changes `lines`, which React holds as state: the old state changes too, so React may see nothing to " +
+			"draw again. Hand `add` a copy, and give the copy to the setter.",
 		[]string{`export function Page() {
 			const [lines, setLines] = useState<string[]>([]);
 			return <b onClick={() => { const all = [...lines]; add(all, ''); setLines(all); }}>{lines.length}</b>;
@@ -141,8 +159,7 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 			const close = () => { const next = { ...order }; blank(next); setOrder(next); };
 			return <b onClick={close}>{order.lines.length}</b>;
 		}`,
-		"`blank` changes `lines`, which the copy it's handed still shares with the state React holds: copy " +
-			"`lines` as well.",
+		"`blank` changes `lines`, which a copy still shares with the state React holds: copy `lines` as well.",
 		[]string{`export function Page() {
 			const [order, setOrder] = useState<OrderInterface>({ lines: [] });
 			const close = () => { const next = { ...order, lines: [...order.lines] }; blank(next); setOrder(next); };
@@ -156,8 +173,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 			const close = () => { const next = [...lines]; clear(next); setLines(next); };
 			return <b onClick={close}>{lines.length}</b>;
 		}`,
-		"`clear` changes the elements of the copy it's handed, and those are still the ones in the state React " +
-			"holds: copy each one as well.",
+		"`clear` changes the elements of a copy, and those are still the ones in the state React holds: copy each " +
+			"one as well.",
 		[]string{`export function Page() {
 			const [lines, setLines] = useState<LineInterface[]>([]);
 			const close = () => { const next = lines.map((line) => ({ ...line })); clear(next); setLines(next); };
@@ -192,8 +209,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 	{
 		"a copy that shares a property with a component's",
 		`export function Lines(properties: OrderInterface) { blank({ ...properties }); return <b />; }`,
-		"`blank` changes `lines`, which the copy it's handed still shares with the component that rendered this " +
-			"one: copy `lines` as well.",
+		"`blank` changes `lines`, which a copy still shares with the component that rendered this one: copy " +
+			"`lines` as well.",
 		[]string{`export function Lines(properties: OrderInterface) {
 			blank({ ...properties, lines: [...properties.lines] }); return <b />;
 		}`},
@@ -201,8 +218,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 	{
 		"a copy that shares its elements with a component's",
 		`export function Lines({ lines }: { lines: LineInterface[] }) { clear([...lines]); return <b />; }`,
-		"`clear` changes the elements of the copy it's handed, and those are still the ones the component that " +
-			"rendered this one has: copy each one as well.",
+		"`clear` changes the elements of a copy, and those are still the ones the component that rendered this one " +
+			"has: copy each one as well.",
 		[]string{`export function Lines({ lines }: { lines: LineInterface[] }) {
 			clear(lines.map((line) => ({ ...line }))); return <b />;
 		}`},

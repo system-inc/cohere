@@ -207,8 +207,8 @@ new list.
 
 ### React's state and a component's properties
 
-What React holds as state is React's to change, by its setter. A helper that changes it leaves nothing redrawn, so the
-call that hands it over is reported, once for each state:
+What React holds as state is React's to change, by its setter. Where a helper changes it, the old state changes too, and
+React may see nothing to draw again. So the call that hands it over is reported, once for each state:
 
 ```tsx
 function addItem(cart: CartType, item: ItemType): void {
@@ -276,7 +276,8 @@ calls are judged.
 
 `MutatedType` (below) goes on the parameter of the function that makes the call, `member: MutatedType<MemberType>` in
 `toPublicProfile`, or in the type of the pattern that takes the value. That answers for every call and every write of that
-parameter. On the helper's own parameter it says more: every call of that helper is silent. A helper needs none
+parameter, a copy that still shares something with it among them: `const top = cards.slice(0, 3); see(top);` keeps its
+copy, and `cards` is marked. On the helper's own parameter it says more: every call of that helper is silent. A helper needs none
 otherwise. Each quiet write is counted in `--coverage` under its helper.
 
 `takeLine(words)` uses up a list line by line and gives an answer besides. It's quiet over a list the calling function
