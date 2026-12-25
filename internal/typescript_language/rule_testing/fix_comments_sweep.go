@@ -127,7 +127,7 @@ func crashOf(run func() Result) (result Result, crash string) {
 			crash = fmt.Sprint(recovered)
 			for line := range strings.Lines(string(debug.Stack())) {
 				if strings.Contains(line, "/typescript_language/rules/") && len(crash) < 1000 {
-					crash += "\n" + strings.TrimSpace(line)
+					crash += "\n" + strings.Trim(line, "\t\n ")
 				}
 			}
 		}

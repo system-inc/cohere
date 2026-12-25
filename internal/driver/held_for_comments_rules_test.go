@@ -38,9 +38,6 @@ func commentsProject(test *testing.T, text string) string {
 	test.Helper()
 	return roundsProject(test, map[string]string{
 		"Source.ts": text,
-		// Without it a page is a type error, and lint doesn't run beside one.
-		"Page.d.ts": "declare namespace JSX {\n    interface Element {}\n    interface IntrinsicElements {\n" +
-			"        [name: string]: object;\n    }\n}\n",
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
 			`"moduleResolution":"bundler","jsx":"preserve","lib":["ES2022"],"types":[]},` +
 			`"include":["*.ts","*.tsx"],"exclude":["Cohere.ts"]}`,
@@ -67,7 +64,12 @@ func TestARunWithFixesKeepsACommentAndSaysWhy(test *testing.T) {
 			test.Run(name+" "+strings.Join(append([]string{"cohere"}, arguments...), " "), func(test *testing.T) {
 				test.Parallel()
 				root := commentsProject(test, settledText)
-				writeTree(test, root, map[string]string{row.file: row.text})
+				writeTree(test, root, map[string]string{
+					row.file: row.text,
+					// Without it a page is a type error, and lint doesn't run beside one.
+					"Page.d.ts": "declare namespace JSX {\n    interface Element {}\n    interface IntrinsicElements {\n" +
+						"        [name: string]: object;\n    }\n}\n",
+				})
 				output, exitCode := runCohereInProcess(test, root, arguments...)
 				if got := readForTest(test, filepath.Join(root, row.file)); got != row.fixed {
 					test.Errorf("the run left\n%s\nwant\n%s", got, row.fixed)

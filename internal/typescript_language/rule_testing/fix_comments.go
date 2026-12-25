@@ -5,12 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -82,14 +82,14 @@ func withFixes(source string, fixes []rule.Fix) (string, bool) {
 	return rewritten, true
 }
 
-// withoutSpacing is text with every whitespace character taken out.
-func withoutSpacing(text string) string {
+// withoutSpacing is words with every whitespace character taken out.
+func withoutSpacing(words string) string {
 	return strings.Map(func(character rune) rune {
-		if unicode.IsSpace(character) {
+		if text.IsWhitespace(character) {
 			return -1
 		}
 		return character
-	}, text)
+	}, words)
 }
 
 // expectTheGuardIsRight fails the test for each repair comment_guard judged wrongly: a fix it let through that deletes

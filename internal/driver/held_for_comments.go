@@ -34,7 +34,7 @@ func commentExcerpt(comment string) string {
 	if len(words) <= commentExcerptLength {
 		return words
 	}
-	return strings.TrimSpace(text.Shorten(words, commentExcerptLength)) + "…"
+	return strings.TrimSuffix(text.Shorten(words, commentExcerptLength), " ") + "…"
 }
 
 // sayingItDeletes is a suggestion's message with a sentence after it for the comments it deletes, as it is when it
