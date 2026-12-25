@@ -273,7 +273,7 @@ func TestADirectiveNamingAnOffRuleIsReportedUnused(test *testing.T) {
 		{
 			name:     "a rule an override turns off for this file",
 			source:   "// eslint-disable-next-line test-overridden-off -- stale\ndebugger;\n",
-			fixed:    "\ndebugger;\n",
+			fixed:    "debugger;\n",
 			offNames: "test-overridden-off",
 		},
 		{
@@ -284,7 +284,7 @@ func TestADirectiveNamingAnOffRuleIsReportedUnused(test *testing.T) {
 			name: "an off rule cohere does not register, the reproduction",
 			source: "// eslint-disable-next-line no-restricted-properties -- should be reported unused\n" +
 				"export const parsed: unknown = JSON.parse('{}');\n",
-			fixed:    "\nexport const parsed: unknown = JSON.parse('{}');\n",
+			fixed:    "export const parsed: unknown = JSON.parse('{}');\n",
 			offNames: "no-restricted-properties",
 		},
 		{
@@ -298,7 +298,7 @@ func TestADirectiveNamingAnOffRuleIsReportedUnused(test *testing.T) {
 		{
 			name:     "an off rule cohere registers",
 			source:   "// eslint-disable-next-line test-registered-off -- stale\ndebugger;\n",
-			fixed:    "\ndebugger;\n",
+			fixed:    "debugger;\n",
 			offNames: "test-registered-off",
 		},
 		{
