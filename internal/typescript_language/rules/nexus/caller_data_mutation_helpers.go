@@ -10,52 +10,36 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// A helper that gives nothing back and only changes what it was handed, `addItem(cart, item)` or `turn(game, heading)`,
-// can be there for nothing but the change, so whoever calls it by name asked for it, and
-// nexus/correctness-no-caller-data-mutation is quiet about its writes. The question moves to its callers: one in the
-// same file that hands the helper data of its own caller's has changed that data as surely as if it had written it
-// itself, and is judged the same way, at the call.
+// A helper is a function that only its own file calls, by its name or, for a private method, by a dot. What it does to
+// what it's handed is judged by nexus/correctness-no-caller-data-mutation at its calls and nowhere else, whatever else
+// it does and whether it gives something back. There one thing is asked: did what it changes come in from outside the
+// function that makes the call? A parameter of that function did, and so did what a copy of one still shares, and
+// React's state. Everything else is that function's own to have changed: what it made, what the module holds, what
+// another call gave it.
 //
-// One that also prints, sends, saves or gives an answer back may be there for that, and its change may be a slip, so
-// its writes stay reported. What counts as doing something more is callerDataMutationActReader's to say. Whatever a
-// helper does, it's quiet where nobody outside it can see the change (callerDataMutationOnlyNew).
+// A call that hands such data on makes the change itself, so where its function is a helper too, the question goes on
+// to that one's calls. An exported function, or a method that others can call, is asked for its change by whoever calls
+// it where it gives nothing back and does nothing more, `addItem(cart, item)`, and is quiet. What counts as doing
+// something more is callerDataMutationActReader's to say.
 
 // callerDataMutationHelpers is what the rule has worked out about a file's helpers, kept while the file is judged.
 type callerDataMutationHelpers struct {
-	program rule.Program
 	markers *type_checking.ContractMarkers
 	graph   *callerDataMutationCallGraph
-	// acts are what each function read so far does in its own body.
-	acts map[*ast.Node]callerDataMutationActs
+	// acts are what each function read so far does in its own body, and doingMore and changing whether it or any
+	// function it reaches does something more, and whether any changes anything.
+	acts      map[*ast.Node]callerDataMutationActs
+	doingMore map[*ast.Node]bool
+	changing  map[*ast.Node]bool
 	// walked are the changes whose callers have been judged, and reported the calls found among them.
 	walked   map[callerDataMutationChange]bool
 	reported map[*ast.Node]bool
-	// mayHoldState says the file may hold React's state, and changesState whether each change asked about is made to
-	// it.
+	// mayHoldState says the file may hold React's state.
 	mayHoldState bool
-	changesState map[callerDataMutationChange]bool
-	// onlyHandedNew says of each change asked about whether it's only ever made to something new
-	// (callerDataMutationIsOnlyHandedNew).
-	onlyHandedNew map[callerDataMutationChange]bool
-	// leavings are what has been followed of the value a function takes by a parameter, uses what of them is still to
-	// be asked about, and holders the parameters whose value each name may hold (callerDataMutationFollow).
-	leavings map[callerDataMutationChange]*callerDataMutationLeaving
-	uses     []callerDataMutationUse
-	holders  map[*ast.Symbol][]*ast.Node
-	// rings are the functions that call each other round in a ring with each function asked about, and handings what
-	// the calls of one hand over.
-	rings    map[*ast.Node]map[*ast.Node]bool
-	handings map[callerDataMutationChange]callerDataMutationHandings
-	// isExposed says of a change that the value it's made to may be one that code elsewhere handed in, or that others
-	// see. mentions are the places that read a name, and questions what is known of whether an answer or a name's
-	// values are new.
-	isExposed map[callerDataMutationChange]bool
-	mentions  map[*ast.Symbol]*callerDataMutationMentions
-	questions callerDataMutationQuestions
 }
 
-// callerDataMutationChange is a change a quiet helper makes: to the parameter at a position, depth elements down in it
-// and by way of property where one is the first step, as callerDataMutationReached has them.
+// callerDataMutationChange is a change a function makes: to the parameter at a position, depth elements down in it and
+// by way of property where one is the first step, as callerDataMutationReached has them.
 type callerDataMutationChange struct {
 	helper   *ast.Node
 	position int
@@ -63,44 +47,36 @@ type callerDataMutationChange struct {
 	property string
 }
 
+// callerDataMutationDeepest is the depth a change is followed at when it's deeper. A walk down a tree hands on an
+// element of what it was handed, so its own call puts the change one deeper each time round, without end. Only a list
+// written inside a list inside a list, `strip([[[[entry]]]])`, tells depths past the first apart.
+const callerDataMutationDeepest = 4
+
 // callerDataMutationHelpersOf is the file's helpers, made on the first change that asks.
 func callerDataMutationHelpersOf(
 	ruleContext rule.Context,
-	program rule.Program,
 	markers *type_checking.ContractMarkers,
 ) *callerDataMutationHelpers {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
 		func() *callerDataMutationHelpers {
 			return &callerDataMutationHelpers{
-				program:       program,
-				markers:       markers,
-				graph:         callerDataMutationHelperGraphOf(ruleContext),
-				acts:          map[*ast.Node]callerDataMutationActs{},
-				walked:        map[callerDataMutationChange]bool{},
-				reported:      map[*ast.Node]bool{},
-				mayHoldState:  callerDataMutationMayHoldState(ruleContext),
-				changesState:  map[callerDataMutationChange]bool{},
-				onlyHandedNew: map[callerDataMutationChange]bool{},
-				leavings:      map[callerDataMutationChange]*callerDataMutationLeaving{},
-				holders:       map[*ast.Symbol][]*ast.Node{},
-				rings:         map[*ast.Node]map[*ast.Node]bool{},
-				handings:      map[callerDataMutationChange]callerDataMutationHandings{},
-				isExposed:     map[callerDataMutationChange]bool{},
-				mentions:      map[*ast.Symbol]*callerDataMutationMentions{},
-				questions: callerDataMutationQuestions{
-					settled: map[callerDataMutationNewness]callerDataMutationSettled{},
-					open:    map[callerDataMutationNewness]callerDataMutationOpen{},
-				},
+				markers:      markers,
+				graph:        callerDataMutationHelperGraphOf(ruleContext),
+				acts:         map[*ast.Node]callerDataMutationActs{},
+				doingMore:    map[*ast.Node]bool{},
+				changing:     map[*ast.Node]bool{},
+				walked:       map[callerDataMutationChange]bool{},
+				reported:     map[*ast.Node]bool{},
+				mayHoldState: callerDataMutationMayHoldState(ruleContext),
 			}
 		})
 }
 
-// callerDataMutationJudgeWrite judges a write through a parameter: exempt by what somebody stated, quiet in a helper
-// whose callers are judged instead or whose every call hands over something new, or reported where it's written, as one
-// is that changes React's state.
+// callerDataMutationJudgeWrite judges a write through a parameter: exempt by what somebody stated, left to the calls of
+// its function, or reported where it's written. Elements that only change places in their lists are never reported
+// there, though a call that hands over its caller's list to have them changed is.
 func callerDataMutationJudgeWrite(
 	ruleContext rule.Context,
-	program rule.Program,
 	markers *type_checking.ContractMarkers,
 	reached *callerDataMutationReached,
 	write callerDataMutationWrite,
@@ -109,25 +85,99 @@ func callerDataMutationJudgeWrite(
 		ruleContext.Note(note)
 		return
 	}
-	helpers := callerDataMutationHelpersOf(ruleContext, program, markers)
-	change, isRead := helpers.changeOf(ruleContext, reached)
-	isInItsOwn := isRead && callerDataMutationIsInItsOwn(ruleContext, helpers, reached, write)
-	if isInItsOwn {
-		change, isRead = helpers.changeOf(ruleContext, &callerDataMutationReached{parameter: reached.parameter})
+	helpers := callerDataMutationHelpersOf(ruleContext, markers)
+	changed := reached
+	if callerDataMutationIsInItsOwn(ruleContext, helpers, reached, write) {
+		changed = &callerDataMutationReached{parameter: reached.parameter}
 	}
-	isQuiet := isRead && helpers.isQuiet(ruleContext, markers, change.helper)
-	// What the helper put under a property may leave it where the parameter's own value doesn't, `held = cart.items`,
-	// and callerDataMutationLeaving follows the parameter's alone.
-	isOnlyHandedNew := isRead && !isQuiet && callerDataMutationIsOnlyHandedNew(ruleContext, helpers, change) &&
-		!(isInItsOwn && helpers.doesMore(ruleContext, markers, change.helper))
-	if isQuiet && helpers.isMadeToState(ruleContext, markers, change) || !isQuiet && !isOnlyHandedNew {
+	switch {
+	case helpers.isLeftToCalls(ruleContext, changed):
+		function := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter).Parent
+		ruleContext.Note("helper " + callerDataMutationHelperName(function) + " in " +
+			ruleContext.SourceFile.FileName().AsString())
+	case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
 		ruleContext.ReportNode(write.at, correctnessNoCallerDataMutationMessage())
+	}
+}
+
+// isLeftToCalls says whether a change made through a parameter isn't its function's to answer for where it stands, and
+// judges the calls that are to answer for it:
+//
+//   - the function is a helper, or whoever calls it asked for the change (isThereForTheChange), so each of its calls in
+//     the file is judged;
+//   - it's kept in a list or a record of the file's own, `const steps = [addTax, addShipping]`, whose calls can't be
+//     followed.
+//
+// A function that is handed on is called where nothing here shows whose data it gets, `members.forEach(strip)`, and so
+// is a method written in an object, which goes wherever the object does. A decorator can put any other function in a
+// method's place. None of those is a helper.
+func (helpers *callerDataMutationHelpers) isLeftToCalls(
+	ruleContext rule.Context,
+	reached *callerDataMutationReached,
+) bool {
+	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
+	function := parameter.Parent
+	if !helpers.graph.holds(function) || helpers.graph.escapes[function] || ast.HasDecorators(function) ||
+		function.Parent.Kind == ast.KindObjectLiteralExpression ||
+		!helpers.graph.isKeptInFile(ruleContext, function) && !helpers.isThereForTheChange(ruleContext, function) {
+		return callerDataMutationIsInKeptRecord(ruleContext, function)
+	}
+	// A name taken from an array pattern, `function strip([entry]: EntryInterface[])`, is an element of what the
+	// parameter was handed.
+	depth, property := reached.depth, reached.property
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, reached.parameter) {
+		_, depth, property = callerDataMutationPatternHolder(declaration, depth, property)
+	}
+	helpers.judgeCalls(ruleContext, callerDataMutationChange{
+		helper:   function,
+		position: slices.Index(function.Parameters(), parameter),
+		depth:    min(depth, callerDataMutationDeepest),
+		property: property,
+	})
+	return true
+}
+
+// judgeCalls judges every call of a function in the file by what it hands over in the changed parameter's place. A call
+// that hands on its own caller's data makes the change itself: it is exempt as a write would be, left to the calls of
+// the function it stands in, or reported. React's state is nobody's to change, whatever function hands it over.
+func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, change callerDataMutationChange) {
+	if helpers.walked[change] {
 		return
 	}
-	ruleContext.Note("helper " + callerDataMutationHelperName(change.helper) + " in " +
-		ruleContext.SourceFile.FileName().AsString())
-	if isQuiet {
-		helpers.judgeCalls(ruleContext, markers, change)
+	helpers.walked[change] = true
+	for _, call := range helpers.graph.callers[change.helper] {
+		for _, handed := range callerDataMutationHandedOver(call, change) {
+			var reached *callerDataMutationReached
+			if helpers.mayHoldState {
+				toState := callerDataMutationNewWalk(ruleContext.Program, helpers.markers, true)
+				toState.isStateAsked = true
+				reached = handed.origin(ruleContext, toState)
+			}
+			if reached == nil {
+				reached = handed.origin(
+					ruleContext,
+					callerDataMutationNewWalk(ruleContext.Program, helpers.markers, true),
+				)
+				if reached == nil {
+					continue
+				}
+				if note, exempt := correctnessNoCallerDataMutationExemption(
+					ruleContext,
+					helpers.markers,
+					reached.parameter,
+				); exempt {
+					ruleContext.Note(note)
+					continue
+				}
+				if helpers.isLeftToCalls(ruleContext, reached) {
+					continue
+				}
+			}
+			if !helpers.reported[call] {
+				helpers.reported[call] = true
+				ruleContext.ReportNode(call, callerDataMutationHandedMessage(change.helper, reached))
+			}
+		}
 	}
 }
 
@@ -163,7 +213,7 @@ func callerDataMutationIsInItsOwn(
 			given.value,
 			0,
 			"",
-			callerDataMutationNewWalk(helpers.program, helpers.markers, true),
+			callerDataMutationNewWalk(ruleContext.Program, helpers.markers, true),
 		) != nil {
 			return false
 		}
@@ -181,51 +231,6 @@ func callerDataMutationHelperName(helper *ast.Node) string {
 		return name.Text()
 	}
 	return "default"
-}
-
-// callerDataMutationDeepest is the depth a change is followed at when it's deeper. A walk down a tree hands on an
-// element of what it was handed, so its own call puts the change one deeper each time round, without end. Only a list
-// written inside a list inside a list, `strip([[[[entry]]]])`, tells depths past the first apart.
-const callerDataMutationDeepest = 4
-
-// quietChange is the change a write through a parameter makes, and whether the function that makes it is a quiet
-// helper.
-func (helpers *callerDataMutationHelpers) quietChange(
-	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
-	reached *callerDataMutationReached,
-) (callerDataMutationChange, bool) {
-	change, isRead := helpers.changeOf(ruleContext, reached)
-	return change, isRead && helpers.isQuiet(ruleContext, markers, change.helper)
-}
-
-// changeOf is the change a write through a parameter makes, and whether the calls of the function that makes it can be
-// read from the file. They show whose data it gets: one handed on as a value, `members.forEach(strip)` or `{ strip }`,
-// is called where nothing does, and so is a method written in an object, which goes wherever the object does. A
-// decorator can put any other function in a method's place, so a decorated one can't be read.
-//
-// A name taken from an array pattern, `function strip([entry]: EntryInterface[])`, is an element of what the parameter
-// was handed.
-func (helpers *callerDataMutationHelpers) changeOf(
-	ruleContext rule.Context,
-	reached *callerDataMutationReached,
-) (callerDataMutationChange, bool) {
-	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
-	if parameter == nil || parameter.Parent == nil || !helpers.graph.holds(parameter.Parent) ||
-		helpers.graph.escapes[parameter.Parent] || ast.HasDecorators(parameter.Parent) ||
-		parameter.Parent.Parent.Kind == ast.KindObjectLiteralExpression {
-		return callerDataMutationChange{}, false
-	}
-	depth, property := reached.depth, reached.property
-	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, reached.parameter) {
-		_, depth, property = callerDataMutationPatternHolder(declaration, depth, property)
-	}
-	return callerDataMutationChange{
-		helper:   parameter.Parent,
-		position: slices.Index(parameter.Parent.Parameters(), parameter),
-		depth:    min(depth, callerDataMutationDeepest),
-		property: property,
-	}, true
 }
 
 // callerDataMutationPatternHolder is the parameter or the variable whose pattern a name is declared in, and where in
@@ -248,166 +253,65 @@ func callerDataMutationPatternHolder(declaration *ast.Node, depth int, property 
 	return holder, depthInHolder, firstStep
 }
 
-// isQuiet says whether a function whose calls can be read (changeOf) is a helper whose changes its callers answer for.
-// An exported one counts by the calls in this file.
-func (helpers *callerDataMutationHelpers) isQuiet(
-	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
-	function *ast.Node,
-) bool {
-	return callerDataMutationGivesNothingBack(helpers.program, ruleContext.TypeChecker, function) &&
-		!helpers.doesMore(ruleContext, markers, function)
-}
-
-// doesMore says whether a function, or any function of the file it reaches, does something more than work out values
-// and change what it was handed. Lending a function a value that isn't its own to change, a table of the module's, is
-// something more only where that function, or one it reaches, changes anything.
-func (helpers *callerDataMutationHelpers) doesMore(
-	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
-	function *ast.Node,
-) bool {
-	return helpers.anyReached(ruleContext, markers, function, func(acts callerDataMutationActs) bool {
-		return acts.more || slices.ContainsFunc(acts.lends, func(borrower *ast.Node) bool {
-			return helpers.anyReached(ruleContext, markers, borrower, func(borrowed callerDataMutationActs) bool {
-				return borrowed.changes
+// isThereForTheChange says whether a function gives nothing back and does nothing more than work out values and change
+// what it was handed, so whoever calls it asked for the change. Neither it nor any function of the file it reaches may
+// do more. Lending a function a value that isn't its own to change, a table of the module's, is something more only
+// where that function, or one it reaches, changes anything.
+func (helpers *callerDataMutationHelpers) isThereForTheChange(ruleContext rule.Context, function *ast.Node) bool {
+	changes := func(acts callerDataMutationActs) bool { return acts.changes }
+	return callerDataMutationGivesNothingBack(ruleContext.Program, ruleContext.TypeChecker, function) &&
+		!helpers.anyReached(ruleContext, helpers.doingMore, function, func(acts callerDataMutationActs) bool {
+			return acts.more || slices.ContainsFunc(acts.lends, func(borrower *ast.Node) bool {
+				return helpers.anyReached(ruleContext, helpers.changing, borrower, changes)
 			})
 		})
-	})
 }
 
-// anyReached says whether the acts of a function, or of any function of the file it reaches, are what is asked for.
+// anyReached says whether the acts of a function, or of any function of the file it reaches, are what is asked for. The
+// answer is kept in known for every function it holds for, since a file whose functions call each other in a long line
+// asks about each of them in turn.
+//
+// Mutates: known what is found is kept there for the file
 func (helpers *callerDataMutationHelpers) anyReached(
 	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
+	known map[*ast.Node]bool,
 	function *ast.Node,
 	isAskedFor func(acts callerDataMutationActs) bool,
 ) bool {
-	seen := map[*ast.Node]bool{function: true}
+	// Each function the road passes, by the one it was come to from, and the first by itself.
+	cameFrom := map[*ast.Node]*ast.Node{function: function}
 	pending := []*ast.Node{function}
 	for len(pending) > 0 {
 		current := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		acts, read := helpers.acts[current]
-		if !read {
-			acts = callerDataMutationReadActs(ruleContext, helpers.program, markers, helpers.graph, current)
+		answer, isKnown := known[current]
+		if isKnown && !answer {
+			continue
+		}
+		acts, isRead := helpers.acts[current]
+		if !isRead {
+			acts = callerDataMutationReadActs(
+				ruleContext, ruleContext.Program, helpers.markers, helpers.graph, current,
+			)
 			helpers.acts[current] = acts
 		}
-		if isAskedFor(acts) {
-			return true
+		if answer || isAskedFor(acts) {
+			for passed := current; ; passed = cameFrom[passed] {
+				known[passed] = true
+				if passed == function {
+					return true
+				}
+			}
 		}
 		for _, reached := range acts.reaches {
-			if !seen[reached] {
-				seen[reached] = true
+			if cameFrom[reached] == nil {
+				cameFrom[reached] = current
 				pending = append(pending, reached)
 			}
 		}
 	}
-	return false
-}
-
-// judgeCalls judges every call of a quiet helper in the file by what it hands over in the changed parameter's place. A
-// call that hands on its own caller's data makes the change itself: it is exempt as a write would be, or quiet in a
-// helper of its own, whose callers are judged in turn, or in one that is only ever handed something new, or reported.
-func (helpers *callerDataMutationHelpers) judgeCalls(
-	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
-	change callerDataMutationChange,
-) {
-	if helpers.walked[change] {
-		return
-	}
-	helpers.walked[change] = true
-	for _, call := range helpers.graph.callers[change.helper] {
-		for _, handed := range callerDataMutationHandedOver(call, change) {
-			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, markers, true))
-			if reached == nil {
-				continue
-			}
-			if note, exempt := correctnessNoCallerDataMutationExemption(
-				ruleContext,
-				markers,
-				reached.parameter,
-			); exempt {
-				ruleContext.Note(note)
-				continue
-			}
-			outer, isRead := helpers.changeOf(ruleContext, reached)
-			if isRead && helpers.isQuiet(ruleContext, markers, outer.helper) {
-				helpers.judgeCalls(ruleContext, markers, outer)
-				continue
-			}
-			if isRead && callerDataMutationIsOnlyHandedNew(ruleContext, helpers, outer) {
-				continue
-			}
-			if !helpers.reported[call] {
-				helpers.reported[call] = true
-				ruleContext.ReportNode(call, callerDataMutationHandedMessage(change.helper, reached))
-			}
-		}
-	}
-}
-
-// isMadeToState says whether a change a quiet helper makes is ever made to React's state: a call of it in the file
-// hands the state over in the changed parameter's place, or a call that hands on its own caller's data stands in a
-// helper whose change is. It follows the roads judgeCalls does and stops where that does, and it's asked before that
-// says anything, so a write is reported where it stands or at its calls and never both.
-func (helpers *callerDataMutationHelpers) isMadeToState(
-	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
-	change callerDataMutationChange,
-) bool {
-	if !helpers.mayHoldState {
-		return false
-	}
-	if found, asked := helpers.changesState[change]; asked {
-		return found
-	}
-	// The changes the roads pass, each by the one it was come to from, and the first by itself.
-	cameFrom := map[callerDataMutationChange]callerDataMutationChange{change: change}
-	foundAt := func(last callerDataMutationChange) bool {
-		for passed := last; ; passed = cameFrom[passed] {
-			helpers.changesState[passed] = true
-			if passed == change {
-				return true
-			}
-		}
-	}
-	pending := []callerDataMutationChange{change}
-	for len(pending) > 0 {
-		current := pending[len(pending)-1]
-		pending = pending[:len(pending)-1]
-		if found, asked := helpers.changesState[current]; asked {
-			if found {
-				return foundAt(current)
-			}
-			continue
-		}
-		for _, call := range helpers.graph.callers[current.helper] {
-			for _, handed := range callerDataMutationHandedOver(call, current) {
-				toState := callerDataMutationNewWalk(helpers.program, markers, true)
-				toState.isStateAsked = true
-				if handed.origin(ruleContext, toState) != nil {
-					return foundAt(current)
-				}
-				reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, markers, true))
-				if reached == nil {
-					continue
-				}
-				_, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter)
-				if exempt {
-					continue
-				}
-				outer, quiet := helpers.quietChange(ruleContext, markers, reached)
-				if _, passed := cameFrom[outer]; quiet && !passed {
-					cameFrom[outer] = current
-					pending = append(pending, outer)
-				}
-			}
-		}
-	}
 	for passed := range cameFrom {
-		helpers.changesState[passed] = false
+		known[passed] = false
 	}
 	return false
 }
@@ -712,8 +616,9 @@ func callerDataMutationElementsHandedTo(
 
 // callerDataMutationHandedOver are the arguments a call gives a changed parameter: the one at its place, or for a rest
 // parameter each from its place on, whose array is the helper's own while the elements are what was handed. A spread at
-// or before the place hides where it and everything after it land, so each of those may be the one. None where the call
-// leaves the argument out.
+// or before the place hides where it and everything after it land, so each of those may be the one. A call that
+// leaves the argument out hands over the parameter's default, which may be another thing it was handed, `into = rows`,
+// and nothing where there is none.
 func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChange) []callerDataMutationHanded {
 	parameters := change.helper.Parameters()
 	place := change.position
@@ -738,6 +643,9 @@ func callerDataMutationHandedOver(call *ast.Node, change callerDataMutationChang
 		} else if index == place || isRest && index > place || isPlaceHidden {
 			handed = append(handed, callerDataMutationOneOf(depth, change.property, argument)...)
 		}
+	}
+	if usual := parameters[change.position].Initializer(); usual != nil && len(handed) == 0 {
+		return callerDataMutationOneOf(depth, change.property, usual)
 	}
 	return handed
 }

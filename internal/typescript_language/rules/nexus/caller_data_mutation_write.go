@@ -112,10 +112,19 @@ func callerDataMutationIsDeleted(expression *ast.Node) bool {
 	return ast.WalkUpParenthesizedExpressions(expression.Parent).Kind == ast.KindDeleteExpression
 }
 
+// callerDataMutationOutermost is an expression with the parentheses and the casts around it.
+func callerDataMutationOutermost(expression *ast.Node) *ast.Node {
+	outermost := expression
+	for ast.IsOuterExpression(outermost.Parent, ast.OEKParentheses|ast.OEKAssertions) {
+		outermost = outermost.Parent
+	}
+	return outermost
+}
+
 // callerDataMutationOnlyChangesPlaces says whether what is written to is an element of a list, in an assignment that
 // gives elements of lists each other's places and does nothing else, `[cards[0], cards[1]] = [cards[1]!, cards[0]!]`:
-// each target is one of the values, and each value one of the targets. The rule doesn't judge such a write by itself.
-// Everything else that asks what a node writes to still sees it.
+// each target is one of the values, and each value one of the targets. The rule doesn't report such a write where it
+// stands. Everything else that asks what a node writes to still sees it.
 func callerDataMutationOnlyChangesPlaces(typeChecker *checker.Checker, target *ast.Node) bool {
 	pattern := callerDataMutationOutermost(target).Parent
 	if pattern.Kind != ast.KindArrayLiteralExpression || pattern.Parent.Kind != ast.KindBinaryExpression {
@@ -197,20 +206,6 @@ func (write callerDataMutationWrite) isMade(ruleContext rule.Context) bool {
 		writers = callerDataMutationHandedWriters
 	}
 	return write.method == nil || correctnessNoCallerDataMutationIsWriter(ruleContext, write.method, writers)
-}
-
-// mayAddAccessor says whether the change may put a getter or a setter in its holder, by defining a property or by
-// giving it a prototype, `box.__proto__ = base` among the ways. What's written to the holder afterwards may run code.
-func (write callerDataMutationWrite) mayAddAccessor() bool {
-	if write.method == nil {
-		name := ast.GetElementOrPropertyAccessName(write.at)
-		return name != nil && name.Text() == "__proto__"
-	}
-	switch write.method.Text() {
-	case "defineProperty", "defineProperties", "setPrototypeOf":
-		return true
-	}
-	return false
 }
 
 // members are what the change writes in its holder: the property the holder's type declares, or nil for one it doesn't,

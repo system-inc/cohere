@@ -43,15 +43,17 @@ var correctnessNoCallerDataMutationPrelude = strings.Join([]string{
 }, "\n")
 
 // correctnessNoCallerDataMutationHelperSource is the prelude and lines as they are written, for a row about helpers: a
-// function that gives nothing back and only changes what it was handed is quiet, and its callers are judged.
+// function that only its file calls, or that gives nothing back and only changes what it was handed, is quiet, and its
+// calls are judged.
 func correctnessNoCallerDataMutationHelperSource(lines ...string) string {
 	return correctnessNoCallerDataMutationPrelude + strings.Join(lines, "\n") + "\n"
 }
 
 // correctnessNoCallerDataMutationSource is the prelude and lines, for a row about which writes count. Every block that
 // follows a parenthesis, so every function that gives nothing back, starts with a call of `use`, which can't be read.
-// None of them is then a quiet helper, and a row that stays silent does so for the reason it names. A block that starts
-// by giving an answer is left as it's written, since its function is no helper and may be a callback read by its shape.
+// None of them is then there for the change alone, and a row that exports its functions and stays silent does so for
+// the reason it names. A block that starts by giving an answer is left as it's written, since its function isn't there
+// for the change either and may be a callback read by its shape.
 func correctnessNoCallerDataMutationSource(lines ...string) string {
 	return correctnessNoCallerDataMutationPrelude + strings.NewReplacer(
 		") { return ", ") { return ",
@@ -287,14 +289,6 @@ func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 			"    panel.label = 'Panel';",
 			"}",
 		}, []string{"panel.label"}},
-		{"a local helper's parameter", []string{
-			"export function count(rows: string[]): Record<string, number> {",
-			"    const totals: Record<string, number> = {};",
-			"    const note = function(bucket: Record<string, number>, key: string) { bucket[key] = (bucket[key] ?? 0) + 1; };",
-			"    for(const row of rows) note(totals, row);",
-			"    return totals;",
-			"}",
-		}, []string{"bucket[key]"}},
 		{"a mutating call whose result is used", []string{
 			"export function append(diffs: DiffInterface[]): number {",
 			"    return diffs.push({ path: '' });",
@@ -319,6 +313,14 @@ func TestCorrectnessNoCallerDataMutationStaysSilent(test *testing.T) {
 		name  string
 		lines []string
 	}{
+		{"a local helper's parameter, handed the function's own table", []string{
+			"export function count(rows: string[]): Record<string, number> {",
+			"    const totals: Record<string, number> = {};",
+			"    const note = function(bucket: Record<string, number>, key: string) { bucket[key] = (bucket[key] ?? 0) + 1; };",
+			"    for(const row of rows) note(totals, row);",
+			"    return totals;",
+			"}",
+		}},
 		{"a host object's property, declared in a declaration file", []string{
 			"export function paint(context: CanvasContextInterface, port: PortInterface): void {",
 			"    context.fillStyle = 'red';",
@@ -586,7 +588,9 @@ func TestCorrectnessNoCallerDataMutationHonorsAContractOfAMethodNamedInBrackets(
 			[]string{keyed, "export const shelf = { [key]" + written + " };"}, "[ key ](entry)"},
 		{"by a text, in an object",
 			[]string{"export const shelf = { ['close']" + written + " };"}, "[ 'close' ](entry)"},
-		{"by a private name", []string{"export class Shelf { #close" + written + " }"}, "Shelf.#close(entry)"},
+		{"by a private name, handed on", []string{
+			"export class Shelf { #close" + written + " closer(): unknown { return this.#close; } }",
+		}, "Shelf.#close(entry)"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -617,14 +621,14 @@ func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testin
 		want  []string
 	}{
 		{"the marked function", []string{
-			"function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
+			"export function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
 		}, nil},
 		{"the same function unmarked", []string{
-			"function fill(into: number[]): void { into[0] = 1; }",
+			"export function fill(into: number[]): void { into[0] = 1; }",
 		}, []string{"into[0]"}},
 		{"an unmarked function beside a marked one", []string{
-			"function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
-			"function clear(into: number[]): void { into[0] = 0; }",
+			"export function fill(into: MutatedType<number[]>): void { into[0] = 1; }",
+			"export function clear(into: number[]): void { into[0] = 0; }",
 		}, []string{"into[0]"}},
 		{"the marked function's other parameter", []string{
 			"export function add(into: MutatedType<CirculationInterface>, from: CirculationInterface): void {",
@@ -653,9 +657,10 @@ func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testin
 // written root's own parameter, so the function the write sits in does not matter. Each shape runs
 // unmarked first, where the write reports, then with the parameter's annotation, written as annotation,
 // marked. A nested function's own parameter that shares the marked name is a different parameter, and
-// the outer marker does not reach it. The last two are the shapes real callers write: a counter bumped
-// on an element found inside a filter callback, and a ledger written by a nested worker draining a
-// queue of the parameter's elements (#ww5zhq2).
+// the outer marker does not reach it, here in one that is handed on and so is judged where it writes.
+// The last two are the shapes real callers write: a counter bumped on an element found inside a filter
+// callback, and a ledger written by a nested worker draining a queue of the parameter's elements
+// (#ww5zhq2).
 func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.T) {
 	test.Parallel()
 
@@ -668,32 +673,32 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 		markedWant []string
 	}{
 		{"an arrow passed to forEach", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    names.forEach((name) => { into.count += name.length; });",
 			"}",
 		}, []string{"into.count"}, nil},
 		{"a nested function declaration", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function note(name: string): void { into.log.push(name); into.count++; }",
 			"    for(const name of names) note(name);",
 			"}",
 		}, []string{"into.log.push", "into.count"}, nil},
 		{"an object literal's method", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    const tally = { add(name: string) { into.count += name.length; } };",
 			"    for(const name of names) tally.add(name);",
 			"}",
 		}, []string{"into.count"}, nil},
 		{"a nested function's own parameter of the marked name", "into", "TallyInterface", []string{
-			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function reset(into: TallyInterface): void { into.count = 0; }",
 			"    const made = { count: 1, log: [] };",
 			"    reset(made);",
-			"    use([names, made, into]);",
+			"    use([names, made, into, reset]);",
 			"}",
 		}, []string{"into.count"}, []string{"into.count"}},
 		{"an element found inside a filter callback", "exclusions", "TallyInterface[]", []string{
-			"function withoutExcluded(sentences: string[], exclusions: TallyInterface[]): string[] {",
+			"export function withoutExcluded(sentences: string[], exclusions: TallyInterface[]): string[] {",
 			"    return sentences.filter(function(sentence) {",
 			"        const exclusion = exclusions.find((entry) => sentence.includes(entry.log[0] ?? ''));",
 			"        if(exclusion === undefined) return true;",
@@ -703,7 +708,7 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 			"}",
 		}, []string{"exclusion.count"}, nil},
 		{"a nested worker draining the parameter's elements", "state", "{ tallies: TallyInterface[] }", []string{
-			"async function runAll(state: { tallies: TallyInterface[] }, execute: () => Promise<number>): Promise<void> {",
+			"export async function runAll(state: { tallies: TallyInterface[] }, execute: () => Promise<number>): Promise<void> {",
 			"    const queue = state.tallies.filter((tally) => tally.count === 0);",
 			"    async function worker(): Promise<void> {",
 			"        for(let tally = queue.shift(); tally !== undefined; tally = queue.shift()) {",

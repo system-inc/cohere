@@ -86,8 +86,8 @@ func TestAWriteByAPatternOrALoopReports(test *testing.T) {
 	})
 }
 
-// An assignment that only gives elements of lists each other's places isn't judged by itself. Whatever else is written
-// in one, or beside one, is.
+// An assignment that only gives elements of lists each other's places isn't reported where it stands. Whatever else is
+// written in one, or beside one, is, and so is a call that hands a helper the caller's list to have them changed.
 func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
 	test.Parallel()
 
@@ -125,7 +125,20 @@ func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
 			"function swap(names: string[], one: number, other: number): void { " +
 				"[names[one], names[other]] = [names[other]!, names[one]!]; }",
 			"export function turned(names: string[]): number { swap(names, 0, 1); return names.length; }",
+		}, []string{"call swap(names, 0, 1)"}},
+		{"in a helper that is handed a new list", []string{
+			"function swap(names: string[], one: number, other: number): void { " +
+				"[names[one], names[other]] = [names[other]!, names[one]!]; }",
+			"export function turned(names: string[]): string[] { const made = [...names]; swap(made, 0, 1); return made; }",
 		}, nil},
+		{"in an exported function that answers and calls itself", []string{
+			"export function turned(names: string[], left: number): string[] { " +
+				"[names[left], names[0]] = [names[0]!, names[left]!]; return left > 0 ? turned(names, left - 1) : names; }",
+		}, nil},
+		{"in an exported function that gives nothing back, and is handed the caller's list", []string{
+			"export function swap(names: string[]): void { [names[0], names[1]] = [names[1]!, names[0]!]; }",
+			"export function turned(names: string[]): number { swap(names); return names.length; }",
+		}, []string{"call swap(names)"}},
 		{"a quicksort", []string{
 			"export function sorted(list: number[], low = 0, high = list.length - 1): number[] {",
 			"    if(low >= high) return list;",
@@ -706,8 +719,8 @@ func TestACopyGivenAMemberByObjectAssign(test *testing.T) {
 	})
 }
 
-// A helper that some call hands React's state is reported where it writes, whichever way it does.
-func TestAHelperHandedReactsStateReportsHoweverItWrites(test *testing.T) {
+// A call that hands a helper React's state is reported, whichever way the helper writes.
+func TestACallThatHandsOnReactsStateReportsHoweverTheHelperWrites(test *testing.T) {
 	test.Parallel()
 
 	page := func(change string) []string {
@@ -723,9 +736,11 @@ func TestAHelperHandedReactsStateReportsHoweverItWrites(test *testing.T) {
 		}
 	}
 	callerDataMutationRunRows(test, []callerDataMutationRow{
-		{"by `Object.assign`", page("Object.assign(entries[0]!, { position: 0 });"), []string{"entries[0]!"}},
+		{"by `Object.assign`", page("Object.assign(entries[0]!, { position: 0 });"), []string{"call change(entries)"}},
 		{"by a pattern", page("[entries[0], entries[1]] = [entries[1]!, entries[1]!];"),
-			[]string{"entries[0]", "entries[1]"}},
+			[]string{"call change(entries)"}},
+		{"by a pattern that only changes places", page("[entries[0], entries[1]] = [entries[1]!, entries[0]!];"),
+			[]string{"call change(entries)"}},
 	})
 }
 
