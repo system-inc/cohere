@@ -278,8 +278,8 @@ func preferFunctionTypeFix(
 	// The colon that opens the return annotation becomes the arrow. It is the first token behind the parameters, since
 	// a comment on either side of it can hold a colon of its own. The parser gives no return type to a signature whose
 	// parameters aren't closed, and takes an arrow for the colon with an error.
-	parametersEnd, _ := positionAfterList(source, member.ParameterList(), ')')
-	colonOffset := scanner.SkipTrivia(source, parametersEnd) - memberRange.Pos()
+	parametersCloser := scanner.SkipTrivia(source, member.ParameterList().End())
+	colonOffset := scanner.SkipTrivia(source, parametersCloser+1) - memberRange.Pos()
 	if memberText[colonOffset] != ':' {
 		return rule.Fix{}, false
 	}
@@ -318,11 +318,12 @@ func preferFunctionTypeFix(
 		declaration := node.AsInterfaceDeclaration()
 		kept = rule.TokenRange(ruleContext.SourceFile, declaration.Name())
 		if declaration.TypeParameters != nil {
-			end, isClosed := positionAfterList(source, declaration.TypeParameters, '>')
-			if !isClosed {
+			// The list ends behind its last parameter, or the comma after that, and its bracket can be lines below.
+			closer := scanner.SkipTrivia(source, declaration.TypeParameters.End())
+			if source[closer] != '>' {
 				return rule.Fix{}, false
 			}
-			kept = core.NewTextRange(kept.Pos(), end)
+			kept = core.NewTextRange(kept.Pos(), closer+1)
 		}
 		suggestion = "type " + source[kept.Pos():kept.End()] + " = " + suggestion + lastCharacter
 	}
@@ -358,16 +359,6 @@ func preferFunctionTypeFix(
 	suggestion = commentText + suggestion
 
 	return rule.ReplaceRange(core.NewTextRange(nodeRange.Pos(), nodeRange.End()), suggestion), true
-}
-
-// positionAfterList is the position behind the token that closes a list, past any trivia and a trailing comma, and
-// whether it is there: the list's own end is that of its last node.
-func positionAfterList(source string, list *ast.NodeList, closer byte) (int, bool) {
-	position := scanner.SkipTrivia(source, list.End())
-	if position < len(source) && source[position] == ',' {
-		position = scanner.SkipTrivia(source, position+1)
-	}
-	return position + 1, position < len(source) && source[position] == closer
 }
 
 // preferFunctionTypeCommentsFor collects the comments upstream moves with the member.
