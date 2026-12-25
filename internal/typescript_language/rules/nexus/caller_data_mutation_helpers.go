@@ -105,7 +105,7 @@ func callerDataMutationJudgeWrite(
 		ruleContext.Note("helper " + callerDataMutationHelperName(parameter.Parent) + " in " +
 			ruleContext.SourceFile.FileName().AsString())
 	case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
-		findings.add(parameter, write.at, correctnessNoCallerDataMutationMessage())
+		findings.add(parameter, write.at, callerDataMutationWrittenMessage(ruleContext, reached))
 	}
 }
 
@@ -191,7 +191,8 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 			if owner == nil {
 				owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
 			}
-			helpers.findings.add(owner, call, callerDataMutationHandedMessage(change.helper, reached))
+			message := callerDataMutationHandedMessage(ruleContext, change.helper, handed.expression, reached)
+			helpers.findings.add(owner, call, message)
 		}
 	}
 }
@@ -329,27 +330,6 @@ func (helpers *callerDataMutationHelpers) anyReached(
 		known[passed] = false
 	}
 	return false
-}
-
-// callerDataMutationHandedMessage is what's said at a call that hands a helper its own caller's data. One that hands
-// over a copy has done half of what the plain words ask for, so it's told what the copy still shares.
-func callerDataMutationHandedMessage(helper *ast.Node, reached *callerDataMutationReached) rule.Message {
-	values := map[string]string{"helper": callerDataMutationHelperName(helper)}
-	if !reached.isCopy {
-		return rule.Message{
-			Id:          correctnessNoCallerDataMutationHandedOn.Id,
-			Description: correctnessNoCallerDataMutationHandedOn.Render(values),
-		}
-	}
-	shared := correctnessNoCallerDataMutationSharedElements
-	if reached.shared != "" {
-		shared = correctnessNoCallerDataMutationSharedProperty
-		values["property"] = reached.shared
-	}
-	return rule.Message{
-		Id:          correctnessNoCallerDataMutationSharedInsideCopy.Id,
-		Description: correctnessNoCallerDataMutationSharedInsideCopy.Render(values, shared),
-	}
 }
 
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by

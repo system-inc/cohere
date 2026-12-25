@@ -1428,7 +1428,7 @@ func TestADefaultInAProjectWithoutStrictNullChecks(test *testing.T) {
 		{"never", "const made: TableInterface = {}; fill(made); fill({ b: 1 });", nil},
 		{"never, under what a loop's pattern leaves",
 			"for(const { b, ...rest } of [{ a: 1, b: 2 }]) { fill(rest); if(b > 5) break; }", nil},
-		{"never, since it's the caller's", "fill(given);", []string{correctnessNoCallerDataMutationHandedOn.Id}},
+		{"never, since it's the caller's", "fill(given);", []string{callerDataMutationHandedOn.Id}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -1619,7 +1619,7 @@ func TestAHelperInAScriptMayBeCalledFromAnotherFile(test *testing.T) {
 		test.Errorf("want the module quiet, got %v", module.MessageIds())
 	}
 	script := rule_testing.RunTypedScript(test, CorrectnessNoCallerDataMutation, file, written)
-	if ids := script.MessageIds(); !slices.Equal(ids, []string{correctnessNoCallerDataMutationId}) {
+	if ids := script.MessageIds(); !slices.Equal(ids, []string{callerDataMutationWritten.Id}) {
 		test.Errorf("want the one write reported in the script, got %v", ids)
 	}
 }
