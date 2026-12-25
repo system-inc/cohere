@@ -258,6 +258,72 @@ func TestAReducerIsJudgedByWhatItAnswers(test *testing.T) {
 	})
 }
 
+// A value that a reduce starts from is followed into its reducer, so a reducer may go on through a tree with the total
+// it was handed. What the reduce gives back may be that value.
+func TestATotalThatAnotherReduceStartsFrom(test *testing.T) {
+	test.Parallel()
+
+	// folded is a tree and a reducer that goes on through it by a statement, beside a function that starts from start.
+	folded := func(statement string, start string) []string {
+		return []string{
+			"interface TreeInterface { name: string; children: TreeInterface[] }",
+			"let last: string[] = [];",
+			"function put(others: string[], tree: TreeInterface): string[] { return [...others, tree.name]; }",
+			"function hold(others: string[], tree: TreeInterface): string[] { last = others; return others; }",
+			"function collect(names: string[], tree: TreeInterface): string[] {",
+			"    names.push(tree.name);",
+			"    " + statement,
+			"}",
+			"export function named(trees: TreeInterface[], kept: string[]): unknown { " +
+				"use([last, put, hold]); return trees.reduce(collect, " + start + "); }",
+		}
+	}
+	written := []string{"names.push"}
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"by itself", folded("return tree.children.reduce(collect, names);", "[]"), nil},
+		{"by itself, for what it does alone", folded("tree.children.reduce(collect, names); return names;", "[]"), nil},
+		{"by another that only reads it", folded("return tree.children.reduce(put, names);", "[]"), nil},
+		{"by one written in the call", folded(
+			"return tree.children.reduce((all, child) => collect(all, child), names);", "[]"), nil},
+
+		{"by itself, from the caller's own", folded("return tree.children.reduce(collect, names);", "kept"), written},
+		{"by one that keeps it", folded("return tree.children.reduce(hold, names);", "[]"), written},
+		{"by one written in the call that keeps it", folded(
+			"return tree.children.reduce((all, child) => { last = all; return all; }, names);", "[]"), written},
+		{"which is kept once it's given back", folded(
+			"last = tree.children.reduce(put, names); return names;", "[]"), written},
+	})
+}
+
+// Two reducers may each start the other from the total they were handed. The question about either comes back to
+// itself, and the calls from outside answer it, whichever is written first.
+func TestReducersThatStartEachOther(test *testing.T) {
+	test.Parallel()
+
+	const tree = "interface TreeInterface { name: string; left: TreeInterface[]; right: TreeInterface[] }"
+	const left = "function left(names: string[], tree: TreeInterface): string[] " +
+		"{ names.push(tree.name); return tree.right.reduce(right, names); }"
+	const right = "function right(others: string[], tree: TreeInterface): string[] " +
+		"{ others.push(tree.name); return tree.left.reduce(left, others); }"
+	const made = "export function named(trees: TreeInterface[]): unknown { return trees.reduce(left, []); }"
+	const handed = "export function named(trees: TreeInterface[], kept: string[]): unknown { return trees.reduce(left, kept); }"
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"from a new list", []string{tree, left, right, made}, nil},
+		{"from a new list, the other first", []string{tree, right, left, made}, nil},
+		{"from the caller's list", []string{tree, left, right, handed}, []string{"names.push", "others.push"}},
+		{"from the caller's list, the other first", []string{tree, right, left, handed},
+			[]string{"others.push", "names.push"}},
+		{"by a call one way and a reduce the other", []string{
+			tree,
+			"function left(names: string[], tree: TreeInterface): string[] " +
+				"{ names.push(tree.name); tree.right.reduce(right, names); return right(names, tree); }",
+			"function right(others: string[], tree: TreeInterface): string[] { return tree.left.reduce(left, others); }",
+			"export function named(trees: TreeInterface[]): unknown { " +
+				"const all: string[] = []; use(left(all, trees[0]!)); return trees.reduce(right, []); }",
+		}, nil},
+	})
+}
+
 // A function that makes the reducer is read as it is without a reduce: the reducer inside it has no name to be seen by.
 func TestAFunctionThatMakesAReducerReports(test *testing.T) {
 	test.Parallel()

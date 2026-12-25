@@ -370,6 +370,12 @@ func (leaving *callerDataMutationLeaving) isHandedInside(call *ast.Node, whole *
 		leaving.follow(call)
 		return true
 	}
+	if reducer := callerDataMutationReducerOf(leaving.ruleContext, leaving.helpers.graph, call); reducer != nil &&
+		callerDataMutationStartOf(leaving.ruleContext, leaving.helpers.program, call) == whole {
+		// A `reduce` hands its start to its reducer, and gives it back where the list is empty.
+		leaving.follow(call)
+		return ast.GetFunctionFlags(reducer) == ast.FunctionFlagsNormal && leaving.isHandedToFunction(reducer, call, 0)
+	}
 	callee := ast.SkipParentheses(call.Expression())
 	switch callee.Kind {
 	case ast.KindIdentifier:

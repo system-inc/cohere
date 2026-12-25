@@ -53,6 +53,8 @@ type callerDataMutationOnlyNew struct {
 	// isAnswering says that a function's answer is asked about, with what one call hands it taken to be new
 	// (isAnswerTo).
 	isAnswering bool
+	// isInAnswer says that the question is on the way to what a function answers (isAnswerNew).
+	isInAnswer bool
 	// ground is what the answer turns out to rest on (settle).
 	ground *callerDataMutationGround
 }
@@ -136,25 +138,38 @@ func (only callerDataMutationOnlyNew) isEverythingHandedNew(
 ) bool {
 	return !slices.ContainsFunc(handings.handed, func(handed callerDataMutationHandedIn) bool {
 		return !only.isNew(handed.expression, handed.place, map[*ast.Node]bool{})
-	}) && (!handings.isAnswered || only.isNextTotalNew(taking))
+	}) && (!handings.isAnswered || only.isNextTotalNew(taking, map[*ast.Node]bool{}))
 }
 
 // isNextTotalNew says whether what a reducer answers is new where the running total it's handed is.
-func (only callerDataMutationOnlyNew) isNextTotalNew(taking callerDataMutationChange) bool {
+//
+// It's a question of its own, going by the total, where the total is handed over. A reducer that is met on the way to
+// what a function answers is read as a part of that answer, each once. If every one of them opened a question and read
+// all the others afresh, a file whose reducers all answer with each other's would be walked road by road.
+//
+// Mutates: seen the total and the reducer are asked about from here on, so two that answer with each other's end
+func (only callerDataMutationOnlyNew) isNextTotalNew(taking callerDataMutationChange, seen map[*ast.Node]bool) bool {
 	total := callerDataMutationParameterOf(taking)
-	question := callerDataMutationNewness{declared: taking.helper, places: 1, isAnswering: only.isAnswering}
-	return only.settle(question, nil, nil, func(asking callerDataMutationOnlyNew, _ map[*ast.Node]bool) bool {
+	seen[total] = true
+	ask := func(asking callerDataMutationOnlyNew, seen map[*ast.Node]bool) bool {
 		asking.taken = maps.Clone(asking.taken)
 		asking.taken[total] = true
-		return asking.isAnswerNew(taking.helper, map[*ast.Node]bool{total: true})
-	})
+		return asking.isAnswerNew(taking.helper, seen)
+	}
+	if only.isInAnswer {
+		return ask(only, seen)
+	}
+	question := callerDataMutationNewness{declared: total, places: 1, isAnswering: only.isAnswering}
+	return only.settle(question, nil, seen, ask)
 }
 
-// isTotalNew says whether the running total a reducer takes is new each time, for a parameter that takes one.
+// isTotalNew says whether the running total a reducer takes is new each time, for a parameter that takes one. It's
+// asked where a value is handed over. On the way to what a function answers a total counts only where it's taken to be
+// new, as any other parameter does.
 //
 // Mutates: seen the total is asked about from here on, as isNameNew's names are
 func (only callerDataMutationOnlyNew) isTotalNew(parameter *ast.Node, seen map[*ast.Node]bool) bool {
-	if !callerDataMutationIsTotal(only.ruleContext, only.helpers.graph, parameter) {
+	if only.isInAnswer || !callerDataMutationIsTotal(only.ruleContext, only.helpers.graph, parameter) {
 		return false
 	}
 	taking := callerDataMutationChange{
@@ -193,7 +208,7 @@ func (only callerDataMutationOnlyNew) isReducedNew(
 	}
 	taking := callerDataMutationChange{helper: reducer, position: slices.Index(reducer.Parameters(), total)}
 	return !callerDataMutationFollow(only.ruleContext, only.helpers, taking) && only.isNew(start, call, seen) &&
-		only.isNextTotalNew(taking)
+		only.isNextTotalNew(taking, seen)
 }
 
 // givenBackBy is what a call of the library's changes and gives back, `items` in `items.sort(byName)` and `notices` in
@@ -373,6 +388,7 @@ func (only callerDataMutationOnlyNew) isAnswerNew(function *ast.Node, seen map[*
 		return true
 	}
 	seen[function] = true
+	only.isInAnswer = true
 	if !callerDataMutationRunsAsWritten(function) || ast.GetFunctionFlags(function) != ast.FunctionFlagsNormal {
 		return false
 	}
@@ -429,7 +445,11 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 	}
 	// The values are asked about first. Among those of a name that holds what a parameter took is the parameter, which
 	// the answer then rests on.
-	question := callerDataMutationNewness{declared: declared, isAnswering: only.isAnswering}
+	question := callerDataMutationNewness{
+		declared:    declared,
+		isAnswering: only.isAnswering,
+		isInAnswer:  only.isInAnswer,
+	}
 	asked, isOpen := only.helpers.questions.open[question]
 	if isOpen && asked.place == call && only.ground.place == call {
 		// Whoever asked first asks after its other uses there, once its values are known.

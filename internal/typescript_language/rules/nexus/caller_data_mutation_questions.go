@@ -24,6 +24,9 @@ type callerDataMutationNewness struct {
 	declared    *ast.Node
 	places      uint64
 	isAnswering bool
+	// isInAnswer says that it's asked on the way to what a function answers, where another's running total isn't asked
+	// about (callerDataMutationOnlyNew.isTotalNew).
+	isInAnswer bool
 }
 
 // callerDataMutationOpen is a question while it's being asked: how many were open before it, and where the value it
