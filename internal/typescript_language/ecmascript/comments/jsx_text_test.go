@@ -1,6 +1,7 @@
 package comments
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func TestAllCommentsLeavesJsxTextAlone(test *testing.T) {
 		{"in braces after an expression", "const a = <p>{b /* two */}// one</p>;\n", "/* two */"},
 		{"in the tag", "const a = <p /* two */>// one</p>;\n", "/* two */"},
 		{"after the element", "const a = <p>// one</p>; // two\n", "// two"},
+		{"between return and its semicolon", "function a() { return /* two */; }\n", "/* two */"},
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
 			test.Parallel()
@@ -80,5 +82,18 @@ func TestNoTwoCommentsOverlap(test *testing.T) {
 		for _, page := range broken {
 			check(page, word, true)
 		}
+	}
+}
+
+// A comment reads the same, its kind and its lines with it, whether or not its file may hold JSX.
+func TestAllReadsTheSameCommentsOfAJsxFile(test *testing.T) {
+	test.Parallel()
+	source := "// one\nconst a = 1; /* two\n   lines */ // three\r\n/** four */\nfunction b() {\n    // é five\n    c(); // six\n}\n"
+	want := All(parseSourceForTestAs(test, source, core.ScriptKindTS))
+	if len(want) != 6 {
+		test.Fatalf("%d comments, want 6", len(want))
+	}
+	if got := All(parseSourceForTestAs(test, source, core.ScriptKindTSX)); !slices.Equal(got, want) {
+		test.Errorf("a JSX file gives %+v, want %+v", got, want)
 	}
 }
