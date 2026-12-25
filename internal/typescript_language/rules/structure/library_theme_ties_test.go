@@ -247,6 +247,7 @@ func TestAComponentIsTiedToItsThemeByItsNameAndItsImport(test *testing.T) {
 // component comes loose beside others that hold, its theme file carries a note.
 func TestALibraryWhoseComponentsAreTiedToNoThemeSaysSo(test *testing.T) {
 	test.Parallel()
+	const looseTag = "names no component takes: Tag"
 	loose := "export declare function Tag(properties: { variant?: string }): unknown;\n"
 	project := "/repository/app/Page.tsx"
 	files := func(more map[string]string) map[string]string {
@@ -279,8 +280,16 @@ func TestALibraryWhoseComponentsAreTiedToNoThemeSaysSo(test *testing.T) {
 		test.Parallel()
 		alone := files(nil)
 		delete(alone, tagFolder+"Tag.tsx")
-		left := []string{tagFolder + "TagTheme.ts", dayFolder + "Day.tsx", project}
-		everyFile(test, alone, left, []string{}, []string{})
+		everyFile(test, alone, []string{dayFolder + "Day.tsx", project}, []string{}, []string{})
+		expectThemeJudgment(test, alone, tagFolder+"TagTheme.ts", []string{}, []string{looseTag})
+	})
+	test.Run("the only component under another name", func(test *testing.T) {
+		test.Parallel()
+		inner := files(map[string]string{tagFolder + "Tag.tsx": "import './TagTheme';\nfunction InnerTag(properties: " +
+			"{ variant?: string }) {}\nexport { InnerTag as Tag };\n"})
+		others := []string{tagFolder + "Tag.tsx", dayFolder + "Day.tsx", project}
+		everyFile(test, inner, others, []string{}, []string{})
+		expectThemeJudgment(test, inner, tagFolder+"TagTheme.ts", []string{}, []string{looseTag})
 	})
 	test.Run("one loose beside one that holds", func(test *testing.T) {
 		test.Parallel()
@@ -288,7 +297,7 @@ func TestALibraryWhoseComponentsAreTiedToNoThemeSaysSo(test *testing.T) {
 			tagFolder + "Tag.tsx": loose, lampThemePath: "export const LampVariants = ['Amber'] as const;\n",
 			lampLibraryPath: useLamp,
 		}))
-		expectThemeJudgment(test, mixed, tagFolder+"TagTheme.ts", []string{}, []string{"names no component takes: Tag"})
+		expectThemeJudgment(test, mixed, tagFolder+"TagTheme.ts", []string{}, []string{looseTag})
 		expectThemeJudgment(test, mixed, lampThemePath, []string{}, []string{})
 		expectThemeJudgment(test, mixed, dayFolder+"Row.tsx", []string{}, []string{})
 		expectThemeJudgment(test, mixed, lampLibraryPath, []string{"Neon"}, []string{})
@@ -332,34 +341,10 @@ func TestJudgingADottedTagSettlesNoType(test *testing.T) {
 		"export const box = <Box render={() => {\n" +
 		"    return pipe(Promise.resolve({ Tag: part, live: true }), (slot) => {\n" +
 		"        const element = <slot.Tag variant=\"Brand\" />;\n        return { live: slot.live };\n    });\n}} />;\n"
-	// Each run is of a text of its own, since the harness keeps a fixture's program, and a checker that was asked
-	// once answers the next run from what it settled.
 	typesAfter := func(run string, first func(ruleContext rule.Context, element *ast.Node)) string {
-		var said []string
-		probe := BoundaryNoProjectThemeValue
-		probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-			said = nil
-			var names []*ast.Node
-			var visit func(node *ast.Node) bool
-			visit = func(node *ast.Node) bool {
-				if node.Kind == ast.KindIdentifier {
-					names = append(names, node)
-				}
-				if node.Kind == ast.KindJsxSelfClosingElement {
-					first(ruleContext, node)
-				}
-				return node.ForEachChild(visit)
-			}
-			ruleContext.SourceFile.AsNode().ForEachChild(visit)
-			for _, name := range names {
-				asked := ruleContext.TypeChecker.GetTypeAtLocation(name)
-				said = append(said, name.Text()+": "+ruleContext.TypeChecker.TypeToString(asked))
-			}
-			return nil
-		}
-		rule_testing.RunTypedFiles(test, probe,
-			tagLibrary(map[string]string{dayFolder + "Row.tsx": source + "// " + run + "\n"}), dayFolder+"Row.tsx")
-		return strings.Join(said, "\n")
+		return typesHeardAfter(test, tagLibrary(map[string]string{
+			dayFolder + "Row.tsx": source + "// " + run + "\n",
+		}), first)
 	}
 	unasked := typesAfter("nothing asked first", func(rule.Context, *ast.Node) {
 		// Nothing, which is what the other runs are held to.
@@ -368,11 +353,7 @@ func TestJudgingADottedTagSettlesNoType(test *testing.T) {
 		test.Fatalf("nothing in the callback is unknown, so there is nothing to lose:\n%s", unasked)
 	}
 	judged := typesAfter("the rule first", func(ruleContext rule.Context, element *ast.Node) {
-		listeners := BoundaryNoProjectThemeValue.Run(ruleContext, rule.Given[rule.NoOptions]{})
-		if listeners[ast.KindJsxSelfClosingElement] == nil {
-			test.Fatal("the rule listens to no element here, so it judged nothing")
-		}
-		listeners[ast.KindJsxSelfClosingElement](element)
+		judgeSelfClosing(test, ruleContext, element)
 	})
 	if judged != unasked {
 		test.Errorf("after the rule judged the tag the types are\n%s\nand without it\n%s", judged, unasked)
@@ -383,4 +364,49 @@ func TestJudgingADottedTagSettlesNoType(test *testing.T) {
 	if askedWhole == unasked {
 		test.Error("asking for the whole tag changes no type here, so this shape proves nothing")
 	}
+}
+
+// typesHeardAfter is the type of each name in the days' Row.tsx, asked in the order they stand, first being called at
+// each self-closing element on the way. Each call wants a text of its own there, since the harness keeps a fixture's
+// program, and a checker that was asked once answers the next run from what it settled.
+func typesHeardAfter(
+	test *testing.T,
+	files map[string]string,
+	first func(ruleContext rule.Context, element *ast.Node),
+) string {
+	test.Helper()
+	var said []string
+	probe := BoundaryNoProjectThemeValue
+	probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		said = nil
+		var names []*ast.Node
+		var visit func(node *ast.Node) bool
+		visit = func(node *ast.Node) bool {
+			if node.Kind == ast.KindIdentifier {
+				names = append(names, node)
+			}
+			if node.Kind == ast.KindJsxSelfClosingElement {
+				first(ruleContext, node)
+			}
+			return node.ForEachChild(visit)
+		}
+		ruleContext.SourceFile.AsNode().ForEachChild(visit)
+		for _, name := range names {
+			asked := ruleContext.TypeChecker.GetTypeAtLocation(name)
+			said = append(said, name.Text()+": "+ruleContext.TypeChecker.TypeToString(asked))
+		}
+		return nil
+	}
+	rule_testing.RunTypedFiles(test, probe, files, dayFolder+"Row.tsx")
+	return strings.Join(said, "\n")
+}
+
+// judgeSelfClosing has the rule judge one self-closing element, and fails where it listens to none.
+func judgeSelfClosing(test *testing.T, ruleContext rule.Context, element *ast.Node) {
+	test.Helper()
+	listeners := BoundaryNoProjectThemeValue.Run(ruleContext, rule.Given[rule.NoOptions]{})
+	if listeners[ast.KindJsxSelfClosingElement] == nil {
+		test.Fatal("the rule listens to no element here, so it judged nothing")
+	}
+	listeners[ast.KindJsxSelfClosingElement](element)
 }

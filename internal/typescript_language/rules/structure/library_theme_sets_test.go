@@ -221,9 +221,9 @@ func TestAThemeSetTheFileKeepsToItselfDecidesNothing(test *testing.T) {
 	}
 }
 
-// A value the library writes into a component's own property type, beside the list's type, is reported, in either
-// shape. That's a known choice, and the rule's comment says what it would take to change.
-func TestAValueBesideTheListsTypeIsReported(test *testing.T) {
+// A value the library writes into a component's own property type, beside the list's type, is let through, in either
+// shape, and one nobody wrote is reported beside it.
+func TestAValueBesideTheListsTypeIsLetThrough(test *testing.T) {
 	test.Parallel()
 	for name, theme := range map[string]string{
 		"a list": "export const LampVariants = ['Amber'] as const;\n" +
@@ -238,8 +238,9 @@ func TestAValueBesideTheListsTypeIsReported(test *testing.T) {
 				lampComponentPath: "import type { LampVariantType } from './LampTheme';\n" +
 					"export declare function Lamp(properties: { variant?: LampVariantType | 'Custom' }): unknown;\n",
 				lampLibraryPath: "import { Lamp } from './Lamp';\n" +
-					"export const listed = <Lamp variant=\"Amber\" />;\nexport const custom = <Lamp variant=\"Custom\" />;\n",
-			}, lampLibraryPath, []string{"Custom"}, []string{})
+					"export const listed = <Lamp variant=\"Amber\" />;\n" +
+					"export const custom = <Lamp variant=\"Custom\" />;\nexport const unwritten = <Lamp variant=\"Neon\" />;\n",
+			}, lampLibraryPath, []string{"Neon"}, []string{})
 		})
 	}
 }
@@ -517,4 +518,20 @@ func TestTwoThemesOfOneNameAcceptEachOthersValues(test *testing.T) {
 	})
 	expectThemeJudgment(test, files, lampLibraryPath, []string{"Neon"}, []string{})
 	expectThemeJudgment(test, files, porch+"UseLamp.tsx", []string{"Neon"}, []string{})
+}
+
+// Every file of the library is judged, wherever under its folder it sits, though the names and the components that take
+// them come from its source alone: a theme file elsewhere adds none.
+func TestALibraryFileOutsideItsSourceIsJudged(test *testing.T) {
+	test.Parallel()
+	const library = "/repository/libraries/structure/"
+	use := "export const listed = <Lamp variant=\"Amber\" />;\nexport const unlisted = <Lamp variant=\"Neon\" />;\n"
+	files := withLamps(map[string]string{
+		lampThemePath:                  "export const LampVariants = ['Amber'] as const;\n",
+		library + "pages/LampTheme.ts": "export const LampVariants = ['Neon'] as const;\n",
+		library + "pages/Page.tsx":     "import { Lamp } from '../source/components/lamps/Lamp';\n" + use,
+		library + "Page.tsx":           "import { Lamp } from './source/components/lamps/Lamp';\n" + use,
+	})
+	expectThemeJudgment(test, files, library+"pages/Page.tsx", []string{"Neon"}, []string{})
+	expectThemeJudgment(test, files, library+"Page.tsx", []string{"Neon"}, []string{})
 }

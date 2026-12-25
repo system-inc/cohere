@@ -12,6 +12,9 @@ import (
 //
 // Anything else would take evaluating, and guessing is how a boundary rule starts reporting on correct code. That goes
 // for `isOn && 'Ghost'` too, whose string is only half of what the property can be given.
+//
+// An empty text on the left of `||` never gets through, however deep it stands there, so it isn't handed on. On the
+// right of `||`, and on either side of `??` alone, it does get through.
 func eachWrittenValue(initializer *ast.Node, visit func(written *ast.Node, value string)) {
 	if initializer == nil {
 		return
@@ -35,7 +38,14 @@ func eachWrittenValue(initializer *ast.Node, visit func(written *ast.Node, value
 	case ast.KindBinaryExpression:
 		choice := initializer.AsBinaryExpression()
 		switch choice.OperatorToken.Kind {
-		case ast.KindBarBarToken, ast.KindQuestionQuestionToken:
+		case ast.KindBarBarToken:
+			eachWrittenValue(choice.Left, func(written *ast.Node, value string) {
+				if value != "" {
+					visit(written, value)
+				}
+			})
+			eachWrittenValue(choice.Right, visit)
+		case ast.KindQuestionQuestionToken:
 			eachWrittenValue(choice.Left, visit)
 			eachWrittenValue(choice.Right, visit)
 		}

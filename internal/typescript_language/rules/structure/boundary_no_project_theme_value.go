@@ -106,18 +106,18 @@ const interfaceNameSuffix = "Interface"
 //   - Theme files that give no names at all: every file the rule is offered is skipped, whether or not it's the
 //     library's, since no file can be judged. The run's last line then counts the rule among those that skipped
 //     every file.
-//   - A library with no theme file: the library's files are skipped, which the coverage says.
+//   - A library with no theme file: the files of its source are skipped, which the coverage says.
 //   - Components under the themes' names, and none that imports its theme: every file is skipped, since the rule can
 //     tie no component to its names. A program that holds the themes and none of their components, as a project's does
-//     that imports a theme's type alone, has nothing wrong with it and hears nothing.
+//     that imports a theme's type alone, has nothing wrong with it and isn't skipped.
 //   - One set of names that can't be read whole: the theme file that holds it is skipped, a note names the set, and
 //     the set is judged nowhere.
 //
 // Each reason is one sentence for every file, since a run counts the files a rule skipped by reason, and says a rule
 // skipped every file only where one reason covers them all.
 //
-// A program without the library is one the rule isn't about, and it says nothing there. Where some components are tied
-// to their themes, a theme file whose names no component takes gets a note, which `--coverage` shows.
+// A program without the library is one the rule isn't about, and it says nothing there. A theme file whose names no
+// component takes gets a note, which `--coverage` shows, unless every file is skipped because nothing is tied.
 //
 // **The two mechanisms were measured against each other rather than assumed equivalent.** The
 // program holds one more file whose name ends in `Theme.ts` than the filesystem walk finds, a
@@ -128,19 +128,22 @@ const interfaceNameSuffix = "Interface"
 //
 // # A value the library writes into a property's own type
 //
-// A component may take more than its list, `variant?: ButtonVariantType | 'Custom'`. `Custom` used in the library is
-// reported though the compiler accepts it, and that's a known choice: a value the library takes belongs in the
-// component's list, which is what the message asks for. The compiler accepts a name the project adds just as well, so
-// letting `Custom` through takes reading the property's declared type, to see that the library wrote it there. This
-// rule asks the checker what a tag names and never its type, which would cost every file it judges.
+// A component may take more than its theme's names, `variant?: ButtonVariantType | 'Custom'`, or give a property a
+// type that has nothing to do with the theme it imports. `Custom` is the library's own there, so it's let through
+// (libraryWritesValue). The compiler accepts a name the project adds just as well, so it isn't enough that the type
+// allows a value: the library has to have written that string. Only a value about to be reported is asked about, so a
+// file with nothing to report costs no types.
 //
-// A key another of the library's files adds to a theme's interface by `declare module` is reported for the same reason:
-// the names are the theme files' own.
+// A key another of the library's files adds to a theme's interface by `declare module` is reported, a known choice. A
+// type that takes an interface's keys doesn't say who wrote each.
 //
 // Two theme files of one name give one set between them, and each of their components may use the other's values. A
 // theme is known by its component's name, which can't tell the two apart.
 //
 // # Only inside the library
+//
+// Every file under `libraries/structure/` is judged. The names, and the components that take them, come from its
+// `source/` alone.
 //
 // A project using its own values is the system working. The boundary is one-directional: the
 // library may not reach into the project, and the project may extend the library freely.
@@ -151,12 +154,15 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 	// among them.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles | rule.ReadsModuleResolution,
 	// A file's verdict reads its own bytes and path, what the library's themes say and which components are tied to
-	// them, which is the fingerprint (#kdee854), and where its tags lead, which its types are. See themeFingerprint.
+	// them, which is the fingerprint (#kdee854), and where its tags lead and what those components take, which its
+	// types are. See themeFingerprint.
 	ProgramFingerprint: themeFingerprint,
 
 	NeedsTypeChecker: true,
 	// Of the files between a tag and its declaration it reads which file that is, the declaration's name, and whether
-	// it stands at the top of the file. A shape holds all three.
+	// it stands at the top of the file. Of a property's type it reads which file writes it, and the strings and the
+	// aliases written there. A shape holds all of a file but its plain comments and spacing, so it holds these, and a
+	// file that adds a property by `declare module` is among those the types are keyed on.
 	TypeReach: rule.TypeReachShapes,
 
 	// A project's own files, and a program without the library, are declined whole.
@@ -169,8 +175,12 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 		fileName := ruleContext.SourceFile.FileName().AsString()
 		fromRoot := ruleContext.FilePathFromRoot()
 		themes := libraryThemesForProgram(ruleContext.Program)
-		for _, component := range themes.untaken[fileName] {
-			ruleContext.Note("names no component takes: " + component)
+		// Components under the themes' names and none that imports its theme: said on every file, as a skip.
+		isNothingTied := themes.declaresThemed && len(themes.ties) == 0
+		if !isNothingTied {
+			for _, component := range themes.untaken[fileName] {
+				ruleContext.Note("names no component takes: " + component)
+			}
 		}
 		switch {
 		case !themes.holdsThemeFile:
@@ -181,7 +191,7 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 		case !themes.holdsNames:
 			ruleContext.Skip("Structure's theme files give no names this rule can read")
 			return nil
-		case themes.declaresThemed && len(themes.ties) == 0:
+		case isNothingTied:
 			ruleContext.Skip("no component in the library imports the theme file its names are in")
 			return nil
 		case len(themes.unread[fileName]) > 0:
@@ -198,6 +208,11 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
+		isLibraryFile := func(sourceFile *ast.SourceFile) bool {
+			path := sourceFile.FileName().AsString()
+			pathFromRoot := rule.PathFromRoot(rule.ProjectRoot(ruleContext.Program), path)
+			return FileContextFor(path, pathFromRoot).IsInLibrariesStructure
+		}
 		judge := func(element *ast.Node) {
 			tagName, attributes := jsx.ElementParts(element)
 			if isIntrinsicTagName(tagName) {
@@ -205,6 +220,7 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 			}
 			// Asked once for the element, and only where one of its properties writes a value to judge.
 			component, isAsked := "", false
+			var declared *ast.Symbol
 			for _, property := range attributeNodes(attributes) {
 				propertyName, isPlain := jsx.AttributeName(property)
 				suffix, isThemeProperty := themePropertySuffixes[propertyName]
@@ -213,11 +229,12 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 				}
 				eachWrittenValue(property.AsJsxAttribute().Initializer, func(written *ast.Node, value string) {
 					if !isAsked {
-						component = themedComponentNamedBy(themes.ties, ruleContext.TypeChecker, tagName)
+						component, declared = themedComponentNamedBy(themes.ties, ruleContext.TypeChecker, tagName)
 						isAsked = true
 					}
 					allowed := themes.names[component][suffix]
-					if len(allowed) == 0 || slices.Contains(allowed, value) {
+					if len(allowed) == 0 || slices.Contains(allowed, value) ||
+						libraryWritesValue(ruleContext.TypeChecker, declared, propertyName, value, isLibraryFile) {
 						return
 					}
 					ruleContext.ReportNode(written,
@@ -254,8 +271,7 @@ type libraryThemes struct {
 	// declaresThemed is whether a library file declares a component under a theme's name, tied to it or not.
 	declaresThemed bool
 
-	// untaken are the components a theme file names and no tie takes the names of, by theme file, and none where
-	// nothing is tied.
+	// untaken are the components a theme file names and no tie takes the names of, by theme file.
 	untaken map[string][]string
 }
 

@@ -79,13 +79,9 @@ func themeTiesOf(
 	return ties, declaresThemed
 }
 
-// untakenThemesOf is the components each theme file names whose names no tie takes, sorted, and none where nothing is
-// tied: a program can hold a theme for its types alone.
+// untakenThemesOf is the components each theme file names whose names no tie takes, sorted.
 func untakenThemesOf(ties map[string]map[string]string, givenBy map[string]map[string]bool) map[string][]string {
 	untaken := map[string][]string{}
-	if len(ties) == 0 {
-		return untaken
-	}
 	taken := map[string]bool{}
 	for _, tied := range ties {
 		for _, component := range tied {
@@ -155,21 +151,22 @@ func importsAnyOf(imported map[string]bool, files map[string]bool) bool {
 	return false
 }
 
-// themedComponentNamedBy is the component whose names bind the element tagName opens, by ties (themeTiesOf), and empty
-// where the tag leads to no component tied to a theme, or can't be followed.
+// themedComponentNamedBy is the component whose names bind the element tagName opens, by ties (themeTiesOf), and the
+// symbol of the component the tag leads to, which is another where that one is an alias. Both are empty where the tag
+// leads to no component tied to a theme, or can't be followed.
 func themedComponentNamedBy(
 	ties map[string]map[string]string,
 	typeChecker *checker.Checker,
 	tagName *ast.Node,
-) string {
-	symbol := symbolNamedBy(typeChecker, tagName)
+) (component string, symbol *ast.Symbol) {
+	symbol = symbolNamedBy(typeChecker, tagName)
 	if symbol == nil {
-		return ""
+		return "", nil
 	}
 	// The value of the name, which a type or an interface may share.
 	declaration := symbol.ValueDeclaration()
 	if declaration == nil {
-		return ""
+		return "", nil
 	}
 	var container *ast.Node
 	switch declaration.Kind {
@@ -183,15 +180,15 @@ func themedComponentNamedBy(
 	// A property, a parameter or an inner scope's name is some other component's.
 	if container == nil || container.Kind != ast.KindSourceFile || declaration.Name() == nil ||
 		declaration.Name().Kind != ast.KindIdentifier {
-		return ""
+		return "", nil
 	}
 	// A name two files declare together can't be told to be either's.
 	for _, other := range symbol.Declarations() {
 		if ast.GetSourceFileOfNode(other) != container.AsSourceFile() {
-			return ""
+			return "", nil
 		}
 	}
-	return ties[container.AsSourceFile().FileName().AsString()][declaration.Name().Text()]
+	return ties[container.AsSourceFile().FileName().AsString()][declaration.Name().Text()], symbol
 }
 
 // symbolNamedBy is the symbol a tag names, followed through imports and re-exports to the end, and nil when it can't

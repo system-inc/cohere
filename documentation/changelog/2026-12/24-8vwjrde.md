@@ -20,7 +20,13 @@ theme's name and its file imports the theme. If no component does, the run says 
 a theme whose names no component takes.
 
 A value written in braces is judged too: a string, a template with no hole, both arms of a condition and both sides of
-`||` and `??`, through parentheses, `as` and `satisfies`. The finding is at the string that's wrong.
+`||` and `??`, through parentheses, `as` and `satisfies`. The finding is at the string that's wrong. An empty text on
+the left of `||` never gets through, so it's left alone.
+
+A value the library writes in the component's own property is let through: `Pulse` of
+`variant?: 'Pulse' | ButtonVariant`, written there or in an alias the library declares. It was reported before. A name
+the property only gets from an interface's keys is still reported if no theme file lists it, since a project can add
+one.
 
 A theme may be a `.tsx` file, and its names may be exported in a clause, `export type { ButtonVariantsInterface }`. An
 interface with no keys beside a list that reads is the project's to fill, so the list is judged. Alone it leaves its set

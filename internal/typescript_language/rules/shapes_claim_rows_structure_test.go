@@ -21,6 +21,23 @@ var structureShapesClaimRows = []shapesClaimRow{
 				"function Day(properties: { variant: string }): void {}\nexport { Day as Tag };\n",
 		},
 	},
+	// A value is let through when the library writes it in the property's type, here in an alias two files away.
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		files: map[string]string{
+			"tsconfig.json":        fingerprintRowConfiguration,
+			fingerprintRowTagTheme: "export const shop = 'corner';\n// How a tag may look.\n" + fingerprintRowTagNames,
+			fingerprintRowTagKinds: "// What a tag takes of its own.\nexport type Kind = 'Bold' | 'Brand';\n",
+			fingerprintRowTag: fingerprintRowTagImports + "import type { Kind } from './Kinds';\n" +
+				"// A word on a card.\nexport function Tag(properties: { variant: Kind }): void {}\n",
+			"libraries/structure/source/components/days/UseTag.tsx": "import { Tag } from '../tags/Tag';\n" +
+				fingerprintRowTagUsed,
+		},
+		judged: "libraries/structure/source/components/days/UseTag.tsx",
+		edited: map[string]string{
+			fingerprintRowTagKinds: "// What a tag takes of its own.\nexport type Kind = 'Bold';\n",
+		},
+	},
 	// A call shows a notification when the member it names is the one Structure's provider declares.
 	{
 		rule: "structure/localization-no-literal-text",

@@ -1,0 +1,63 @@
+`Kinds.ts` no longer writes `Pulse`, the button's own value beside its theme's, so the unchanged `variant` in `Example.tsx`, two files away, should be reported.
+-- before/Cohere.ts --
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
+    extends: [],
+    rules: {
+        '@next/next/no-html-link-for-pages': 'error',
+        'adamic/no-optional-widening': [
+            'error',
+            { uncheckedMembers: [{ package: 'sqlish', version: '1.0.0', declaration: 'Wrapper.omitParens' }] },
+        ],
+        'adamic/no-unchecked-cast': 'error',
+        'base/boundary-no-module-worker-import': 'error',
+        'nexus/consistency-require-constant-casing': 'error',
+        'nexus/correctness-no-node-global-on-workerd': 'error',
+        'nexus/correctness-require-environment-variable': 'error',
+        'nexus/localization-no-untranslated-value': 'error',
+        'structure/boundary-no-project-theme-value': 'error',
+    },
+} satisfies CohereConfigurationInterface;
+-- before/libraries/structure/source/components/buttons/Button.tsx --
+import type { ButtonVariantsInterface } from './ButtonTheme';
+import type { Kind } from './Kinds';
+
+export declare const buttonVariants: ButtonVariantsInterface;
+
+export declare function Button(properties: { variant: keyof ButtonVariantsInterface | Kind }): JSX.Element;
+-- before/libraries/structure/source/components/buttons/ButtonTheme.ts --
+export interface ButtonVariantsInterface {
+    Ghost: string;
+    Outline: string;
+}
+-- before/libraries/structure/source/components/buttons/Example.tsx --
+import { Button } from './Button';
+
+export const Example = <Button variant="Pulse" />;
+-- before/libraries/structure/source/components/buttons/Kinds.ts --
+export type Kind = 'Pulse' | 'Still';
+-- before/tsconfig.json --
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022"],
+        "types": [],
+        "strict": true,
+        "noEmit": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "moduleDetection": "force",
+        "jsx": "preserve"
+    },
+    "include": ["**/*.ts", "**/*.tsx"],
+    "exclude": ["node_modules"]
+}
+-- before/types/jsx.d.ts --
+declare namespace JSX {
+    interface Element {
+        key: string;
+    }
+}
+-- after/libraries/structure/source/components/buttons/Kinds.ts --
+export type Kind = 'Still';

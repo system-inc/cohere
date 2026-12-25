@@ -5,6 +5,7 @@ package rules
 const (
 	fingerprintRowTagTheme         = "libraries/structure/source/components/tags/TagTheme.ts"
 	fingerprintRowTag              = "libraries/structure/source/components/tags/Tag.tsx"
+	fingerprintRowTagKinds         = "libraries/structure/source/components/tags/Kinds.ts"
 	fingerprintRowTagNames         = "export const TagVariants = ['Solid'] as const;\n"
 	fingerprintRowTagImports       = "import type * as Theme from './TagTheme';\n"
 	fingerprintRowTagDeclared      = "export function Tag(properties: { variant: string }): void {}\n"
@@ -221,7 +222,38 @@ var structureFingerprintRows = []fingerprintRow{
 		edit: writing(fingerprintRowTag,
 			fingerprintRowTagImports+"function Day(): void {}\nexport { Day as Tag };\n"),
 		movesTypes: true,
+	}, {
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a string in the type of a component's property",
+		files: map[string]string{
+			"tsconfig.json":        fingerprintRowConfiguration,
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTagKinds: "export type Kind = 'Brand';\n",
+			fingerprintRowTag: fingerprintRowTagImports + "import type { Kind } from './Kinds';\n" +
+				"export function Tag(properties: { variant: Kind }): void {}\n",
+		},
+		judged:     "libraries/structure/source/components/days/Row.tsx",
+		source:     "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit:       writing(fingerprintRowTagKinds, "export type Kind = 'Bold';\n"),
+		movesTypes: true,
 	},
+	{
+		rule: "structure/boundary-no-project-theme-value",
+		data: "a property a library file nobody imports adds to a component",
+		files: map[string]string{
+			"tsconfig.json":        fingerprintRowConfiguration,
+			fingerprintRowTagTheme: fingerprintRowTagNames,
+			fingerprintRowTag: fingerprintRowTagImports + "export interface TagProperties {\n    label?: string;\n}\n" +
+				"export function Tag(properties: TagProperties): void {}\n",
+		},
+		judged: "libraries/structure/source/components/days/Row.tsx",
+		source: "import { Tag } from '../tags/Tag';\n" + fingerprintRowTagUsed,
+		edit: writing("libraries/structure/source/components/tags/TagExtras.ts",
+			"import './Tag';\ndeclare module './Tag' {\n    interface TagProperties {\n        variant?: 'Brand';\n"+
+				"    }\n}\n"),
+		movesTypes: true,
+	},
+
 	{
 		rule: "structure/boundary-no-project-theme-value",
 		data: "a second component at the path it imports",
