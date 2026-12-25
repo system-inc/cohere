@@ -227,7 +227,8 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 	case ast.KindObjectLiteralExpression:
 		return !slices.ContainsFunc(value.Properties(), callerDataMutationMayBringAccessor)
 	case ast.KindNewExpression:
-		return callerDataMutationIsCollection(only.ruleContext, only.helpers.program, value.Expression())
+		return callerDataMutationIsCollection(only.ruleContext, only.helpers.program, value.Expression()) ||
+			callerDataMutationMakesItsOwn(only.ruleContext, value.Expression())
 	case ast.KindConditionalExpression:
 		conditional := value.AsConditionalExpression()
 		return only.isNew(conditional.WhenTrue, call, seen) && only.isNew(conditional.WhenFalse, call, seen)
@@ -249,14 +250,15 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 	return false
 }
 
-// callerDataMutationMayBringAccessor says whether a member of an object literal is a getter or a setter, or the
-// object's prototype, which may have one. What's written to such an object runs code that may change anything. Only
-// `__proto__: base` gives a prototype, and a key in brackets or a name alone makes a plain property.
+// callerDataMutationMayBringAccessor says whether a member of an object literal or of a class is a getter or a setter,
+// or the object's prototype, which may have one. What's written to such an object runs code that may change anything.
+// Only `__proto__: base` gives a prototype, and a key in brackets or a name alone makes a plain property. In a class
+// it's `__proto__ = base`, where fields are assigned and not defined.
 func callerDataMutationMayBringAccessor(member *ast.Node) bool {
 	switch member.Kind {
 	case ast.KindGetAccessor, ast.KindSetAccessor:
 		return true
-	case ast.KindPropertyAssignment:
+	case ast.KindPropertyAssignment, ast.KindPropertyDeclaration:
 		return ast.IsPropertyNameLiteral(member.Name()) && member.Name().Text() == "__proto__"
 	}
 	return false

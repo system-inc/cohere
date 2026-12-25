@@ -462,6 +462,144 @@ func TestAHelperHandedACollectionANewMakes(test *testing.T) {
 	})
 }
 
+// An object of a class the file declares is new where a `new` makes it, unless the class may let its object out or run
+// code when it's written to.
+func TestAHelperHandedAnObjectOfAClass(test *testing.T) {
+	test.Parallel()
+
+	// dial is a class with members in it, and grow a helper that writes to one, which is handed value.
+	written := func(class []string, write string, value string) []string {
+		return append([]string{
+			"interface DialInterface { size: number }",
+			"const all: unknown[] = []; let held: unknown;",
+			"function add(value: unknown): number { all.push(value); return 1; }",
+			"function mark(value: unknown, ...more: unknown[]): void { use([value, more]); }",
+			"function grow(box: DialInterface): number { " + write + " return 1; }",
+			"export function grown(): unknown { " + value + " }",
+		}, class...)
+	}
+	dial := func(members string) []string {
+		return written([]string{"class Dial { " + members + " }"}, "box.size = 9;", "return grow(new Dial());")
+	}
+	const plain = "class Dial { size = 1; }"
+	changed := []string{"box.size"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a field", dial("size = 1;"), nil},
+		{"by `Object.assign`", written(
+			[]string{plain}, "Object.assign(box, { size: 9 });", "return grow(new Dial());"), nil},
+		{"by a pattern", written([]string{plain}, "[box.size] = [9];", "return grow(new Dial());"), nil},
+		{"by `Reflect.set`", written([]string{plain}, "Reflect.set(box, 'size', 9);", "return grow(new Dial());"), nil},
+		{"under a name", written([]string{plain}, "box.size = 9;", "const box = new Dial(); return grow(box);"), nil},
+		{"under a name, filled first", written(
+			[]string{plain}, "box.size = 9;", "const box = new Dial(); box.size = 2; return grow(box);"), nil},
+		{"a constructor that sets fields from its parameters", written(
+			[]string{"class Dial { size: number; #at: number; constructor(size: number, at = 1) { " +
+				"this.size = size; this.#at = at; this.#at += this.size; } }"},
+			"box.size = 9;", "return grow(new Dial(1));"), nil},
+		{"parameters that are fields", written(
+			[]string{"class Dial { constructor(public size: number, private readonly at = 1) { use(at); } }"},
+			"box.size = 9;", "return grow(new Dial(1));"), nil},
+		{"methods, an interface and a type parameter", written(
+			[]string{"class Dial<Kind> implements DialInterface { size = 1; kind?: Kind; " +
+				"start(): void { all.push(this); } }"},
+			"box.size = 9;", "return grow(new Dial<string>());"), nil},
+		{"a list of its own that's filled as it's made", dial(
+			"size = 1; names: string[] = []; constructor() { this.names.push('a'); }"), nil},
+		{"a function that doesn't mention it", dial("size = 1; run = (at: number) => at + 1;"), nil},
+		{"a field of the class that keeps the class", dial("static self: unknown = [this]; size = 1;"), nil},
+		{"a way out of the constructor with nothing", dial(
+			"size = 1; constructor() { if(all.length > 9) return; }"), nil},
+		{"a field that the constructor hands on", dial("size = 1; constructor() { use(this.size); }"), nil},
+		{"a constructor with several signatures", written(
+			[]string{"class Dial { size = 1; constructor(at: number); constructor(at: string); " +
+				"constructor(at: unknown) { use(at); } }"},
+			"box.size = 9;", "return grow(new Dial(1));"), nil},
+
+		{"read again after the call", written(
+			[]string{plain}, "box.size = 9;", "const box = new Dial(); grow(box); return box;"), changed},
+		{"put in a list by the constructor", dial("size = 1; constructor() { all.push(this); }"), changed},
+		{"put in a variable by the constructor", dial("size = 1; constructor() { held = this; }"), changed},
+		{"handed on by a field", dial("size = 1; registry = add(this);"), changed},
+		{"kept under another name", dial("size = 1; constructor() { const self = this; all.push(self); }"), changed},
+		{"a method of its own run by the constructor", dial(
+			"size = 1; constructor() { this.start(); } start(): void { all.push(this); }"), changed},
+		{"a method of its own run in parentheses", dial(
+			"size = 1; constructor() { (this.start)!(); } start(): void { all.push(this); }"), changed},
+		{"a method of its own run by a field", dial(
+			"size = 1; at = this.start(); start(): number { return all.push(this); }"), changed},
+		{"a method of its own run by its name in quotes", dial(
+			"size = 1; constructor() { this['start'](); } start(): void { all.push(this); }"), changed},
+		{"a method of its own run as a tag", dial(
+			"size = 1; constructor() { this.start`a`; } start(parts: unknown): void { all.push([this, parts]); }"),
+			changed},
+		{"an arrow in the constructor that keeps it", dial(
+			"size = 1; constructor() { all.push(() => this.size); }"), changed},
+		{"an arrow in a field that keeps it", dial("size = 1; run = () => this.size;"), changed},
+		{"a function in the constructor that mentions its own", dial(
+			"size = 1; constructor() { all.push(function (this: Dial) { return this.size; }); }"), changed},
+		{"a constructor that gives back what the module holds", []string{
+			"const shared = { size: 1 };",
+			"class Dial { size = 1; constructor() { return shared; } }",
+			"function grow(box: Dial): number { box.size = 9; return 1; }",
+			"export function grown(): number { return grow(new Dial()); }",
+		}, changed},
+		{"a setter", written(
+			[]string{"class Dial { at = 1; get size() { return 1; } set size(value: number) { held = value; } }"},
+			"Object.assign(box, { size: 9 });", "return grow(new Dial());"), []string{"box"}},
+		{"a getter", dial("at = 1; get size() { return 1; }"), changed},
+		{"an `accessor` field", dial("accessor size = 1;"), changed},
+		{"a prototype given by a field", dial("size = 1; __proto__ = { at: 1 };"), changed},
+		{"a base class", written(
+			[]string{"class Base { constructor() { all.push(this); } }", "class Dial extends Base { size = 1; }"},
+			"box.size = 9;", "return grow(new Dial());"), changed},
+		{"a decorator on the class", written(
+			[]string{"@mark class Dial { size = 1; }"}, "box.size = 9;", "return grow(new Dial());"), changed},
+		{"a decorator on a field", dial("@mark size = 1;"), changed},
+		{"a decorator on a parameter", written(
+			[]string{"class Dial { constructor(@mark public size: number) {} }"},
+			"box.size = 9;", "return grow(new Dial(1));"), changed},
+		{"a class that is an interface as well", written(
+			[]string{plain, "interface Dial { at?: number }"}, "box.size = 9;", "return grow(new Dial());"), changed},
+		{"a class that is only declared", written(
+			[]string{"declare class Dial { size: number; }"}, "box.size = 9;", "return grow(new Dial());"), changed},
+		{"a class that is handed in", []string{
+			"interface DialInterface { size: number }",
+			"function grow(box: DialInterface): number { box.size = 9; return 1; }",
+			"export function grown(Dial: new () => DialInterface): number { return grow(new Dial()); }",
+		}, changed},
+		{"a class that an object holds", written(
+			[]string{"const kinds = { Dial: class { size = 1; constructor() { all.push(this); } } };"},
+			"box.size = 9;", "return grow(new kinds.Dial());"), changed},
+		{"a class in a namespace", written(
+			[]string{"namespace Own { export class Dial { size = 1; } }"},
+			"box.size = 9;", "return grow(new Own.Dial());"), changed},
+	})
+}
+
+// A class that another file adds to isn't whole in its own.
+func TestAHelperHandedAnObjectOfAClassThatAnotherFileAddsTo(test *testing.T) {
+	test.Parallel()
+
+	const subject = "export class Dial { size = 1; }\n" +
+		"function grow(box: Dial): number { box.size = 9; return 1; }\n" +
+		"export function grown(): number { return grow(new Dial()); }\n"
+	const beside = "/repository/source/Beside.ts"
+	for text, want := range map[string][]string{
+		"import { Dial } from './CorrectnessNoCallerDataMutation';\nexport const dial = new Dial();\n": nil,
+		"export {};\ndeclare module './CorrectnessNoCallerDataMutation' { interface Dial { at?: number } }\n": {
+			"box.size",
+		},
+	} {
+		result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, map[string]string{
+			correctnessNoCallerDataMutationFile: subject, beside: text,
+		}, correctnessNoCallerDataMutationFile)
+		correctnessNoCallerDataMutationExpect(test, result, want...)
+		if len(want) == 0 {
+			rule_testing.ExpectClean(test, result)
+		}
+	}
+}
+
 // What's written to an object with an accessor runs the project's code, and that may change anything. An object with a
 // prototype of the project's may have one from there.
 func TestAHelperHandedAnObjectWithAnAccessor(test *testing.T) {

@@ -262,9 +262,10 @@ Nobody can see the change when all three hold:
   `private` is taken at its word there.
 - **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
   `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
-  `withJoker(freshDeck())`. A name counts where the call is the only thing that reads it, or where it takes the answer
-  back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a statement of its own, isn't reading
-  it. These are reported:
+  `withJoker(freshDeck())`. So does `new Dial()` where the file declares the class with no base class, decorator or
+  accessor, and nothing in it hands on `this` as the object is made. A name counts where the call is the only thing that
+  reads it, or where it takes the answer back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a
+  statement of its own, isn't reading it. These are reported:
     - a call in a loop, with the list made outside it or kept in a `var`, which hands over a changed list on the second
       turn;
     - `try { deck = withJoker(deck); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may still be
