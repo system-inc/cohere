@@ -374,6 +374,21 @@ var productDataFiles = []productDataFile{
 			"dictionaries with AddedWords.txt.",
 	},
 	{
+		path:             "policy/NotVerbs.txt",
+		ceilingKilobytes: 480,
+		reason: "The words WordNet knows and never as a verb, embedded by policy/verbs.go. The rule on an Api's keys " +
+			"refuses a first word only on evidence, so it has to know the words that are no verb, and a file of its " +
+			"own keeps WordNet's license off Words.txt. Its generator, `go run ./policy/tools/generate_verbs`, reads " +
+			"one release of WordNet, pinned by its digest, so it has no reason to grow.",
+	},
+	{
+		path:             "policy/Verbs.txt",
+		ceilingKilobytes: 105,
+		reason: "WordNet's verbs, how often each is used, their forms and the words joined to them, embedded by " +
+			"policy/verbs.go: what the rule on an Api's keys passes a first word by and suggests in its place. " +
+			"NotVerbs.txt's generator writes it from the same pinned release, so it has no reason to grow.",
+	},
+	{
 		path:             "internal/typescript_language/option_schema/schemas.json",
 		ceilingKilobytes: 1330,
 		reason: "Every ported rule's upstream options schema, embedded by option_schema/compiler.go and validated " +
