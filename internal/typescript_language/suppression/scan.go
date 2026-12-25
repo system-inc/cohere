@@ -14,18 +14,18 @@ type commentSpan struct {
 
 // commentsOf finds the comments of a file that may hold a directive.
 //
-// In a file parsed as JSX they come from its tree, because only a parse can tell the text of an element from code: an
-// apostrophe there opens no string, `//` no comment, and the slash of `</p>` no regular expression. Text that holds no
-// directive's word anywhere has none in a comment, so its tree isn't walked.
+// They come from its tree, because only a parse can tell what a character is. The quote in `if(a) /'/.test(b);` opens
+// no string, and in the text of a JSX element an apostrophe doesn't either. Text that holds no directive's word
+// anywhere has none in a comment, so its tree isn't walked.
 //
-// Everywhere else scanComments reads the text, and so it does in a JSX file that didn't parse, whose tree can end an
-// element's text far from where its writer did.
+// The tree of a file that didn't parse can end a string or an element's text far from where its writer did, so there
+// scanComments reads the text.
 func commentsOf(sourceFile *ast.SourceFile) []commentSpan {
-	if !comment_ranges.NeedsTree(sourceFile) {
-		return scanComments(sourceFile.Text())
-	}
 	if !directives.MayHold(sourceFile.Text()) {
 		return nil
+	}
+	if len(sourceFile.Diagnostics()) > 0 {
+		return scanComments(sourceFile.Text())
 	}
 	ranges := comment_ranges.Of(sourceFile)
 	comments := make([]commentSpan, len(ranges))
@@ -35,7 +35,8 @@ func commentsOf(sourceFile *ast.SourceFile) []commentSpan {
 	return comments
 }
 
-// scanComments finds every comment in a text with no JSX, skipping the ones that are not comments.
+// scanComments finds the comments in a text that doesn't parse, skipping the ones that are not comments. It guesses
+// where a regular expression starts (opensRegularExpression), and what follows a wrong guess can be misread.
 //
 // The naive version of this (search the text for the directive) is wrong in a way that is
 // invisible when it fires. This codebase contains, in two build scripts, the literal string
@@ -243,9 +244,7 @@ func skipRegularExpression(text string, index int) int {
 //
 // After a value (an identifier, a literal, a closing bracket) a slash divides. After an operator,
 // a comma, or an opening bracket, it opens a pattern. This is the standard heuristic and it is
-// wrong in the same rare places every JavaScript lexer is wrong; getting it wrong here costs a
-// misread comment boundary in a file that contains both a regex and a suppression, which the
-// fixtures cover.
+// wrong where every lexer without a parser is, as in `if(a) /'/.test(b);`. A file that parses is never read this way.
 func opensRegularExpression(previousToken byte) bool {
 	switch previousToken {
 	case 0, '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '~', '^', '<', '>', '%':
