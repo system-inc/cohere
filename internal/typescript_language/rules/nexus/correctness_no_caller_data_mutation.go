@@ -119,7 +119,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //  4. Not in a helper. A function that gives nothing back and only changes what it was handed can be there for
 //     nothing but the change, so its writes are quiet, and a call that hands it the data of the calling
 //     function's own caller is judged in their place (caller_data_mutation_helpers.go, and
-//     caller_data_mutation_act_reader.go for what counts as doing something more).
+//     caller_data_mutation_act_reader.go for what counts as doing something more). A write that some call makes to
+//     React's state is reported where it stands (caller_data_mutation_react_state.go).
 //
 // # What it declines
 //
@@ -444,12 +445,14 @@ func correctnessNoCallerDataMutationReach(
 	expression *ast.Node,
 	depth int,
 ) *callerDataMutationReached {
-	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", callerDataMutationNewWalk(false))
+	walk := callerDataMutationNewWalk(ruleContext.Program, false)
+	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", walk)
 }
 
 // correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, by way of
 // property where that is named, or nil. Asked of an argument handed to a helper, it also follows the ways
-// callerDataMutationHandedSource knows, and a name that is written again.
+// callerDataMutationHandedSource knows, and a name that is written again. A walk that asks after React's state ends
+// there instead, with no parameter in what it gives back.
 //
 // Mutates: walk the recursion marks each expression on the way down and unmarks it on the way back, so one walk
 // bounds its own cycles
@@ -466,13 +469,7 @@ func correctnessNoCallerDataMutationOrigin(
 	walk.expressions[expression] = true
 	defer delete(walk.expressions, expression)
 	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
-		return from.through(correctnessNoCallerDataMutationOrigin(
-			ruleContext,
-			from.expression,
-			from.depth,
-			from.property,
-			walk,
-		))
+		return from.origin(ruleContext, walk)
 	}
 	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
 	next := func(node *ast.Node, nodeDepth int) *callerDataMutationReached {
@@ -496,7 +493,11 @@ func correctnessNoCallerDataMutationOrigin(
 				return walk.originOfWrittenAgain(ruleContext, unwrapped, symbol, depth, property)
 			}
 		}
-		sources := callerDataMutationHandedSource(ruleContext, ruleContext.Program, unwrapped, depth, property)
+		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
+			callerDataMutationIsStateCall(ruleContext, unwrapped) {
+			return &callerDataMutationReached{depth: depth, property: property}
+		}
+		sources := callerDataMutationHandedSource(ruleContext, walk.program, unwrapped, depth, property)
 		for _, source := range sources {
 			if origin := follow(source); origin != nil {
 				return origin
@@ -599,7 +600,7 @@ func correctnessNoCallerDataMutationOrigin(
 		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			function := parameter.Parent
-			if function != nil && !correctnessNoCallerDataMutationIsCallback(function) &&
+			if function != nil && !walk.isStateAsked && !correctnessNoCallerDataMutationIsCallback(function) &&
 				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
