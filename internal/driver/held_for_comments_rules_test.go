@@ -38,6 +38,9 @@ func commentsProject(test *testing.T, text string) string {
 	test.Helper()
 	return roundsProject(test, map[string]string{
 		"Source.ts": text,
+		// Without it a page is a type error, and lint doesn't run beside one.
+		"Page.d.ts": "declare namespace JSX {\n    interface Element {}\n    interface IntrinsicElements {\n" +
+			"        [name: string]: object;\n    }\n}\n",
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
 			`"moduleResolution":"bundler","jsx":"preserve","lib":["ES2022"],"types":[]},` +
 			`"include":["*.ts","*.tsx"],"exclude":["Cohere.ts"]}`,
