@@ -352,9 +352,12 @@ func callerDataMutationHandedSource(
 		conditional := expression.AsConditionalExpression()
 		return callerDataMutationOneOf(depth, property, conditional.WhenTrue, conditional.WhenFalse)
 	case ast.KindBinaryExpression:
-		binary := expression.AsBinaryExpression()
-		if ast.IsLogicalOrCoalescingBinaryOperator(binary.OperatorToken.Kind) {
+		switch binary := expression.AsBinaryExpression(); binary.OperatorToken.Kind {
+		case ast.KindBarBarToken, ast.KindQuestionQuestionToken:
 			return callerDataMutationOneOf(depth, property, binary.Left, binary.Right)
+		case ast.KindAmpersandAmpersandToken:
+			// `isNew && lines` gives its left side only where that is false, null or the like, which nothing changes.
+			return callerDataMutationOneOf(depth, property, binary.Right)
 		}
 	case ast.KindCallExpression:
 		return callerDataMutationHeldBy(program, ruleContext.TypeChecker, expression, depth, property)
