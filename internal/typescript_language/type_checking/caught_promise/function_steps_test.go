@@ -148,7 +148,7 @@ func TestOneStepLetsSomethingOut(test *testing.T) {
 		"a wait between turns":            `for (let now = text; now; now = await load()) { try { await save(now); } catch { show(''); } }`,
 		"a file a loop closes":            `for (await using file = open(); ready; ) { try { await save(text); } catch { show(file); } }`,
 
-		// One of the bodies. What catches stands ahead of it, so that nothing but the body tells such a function from one
+		// One of the bodies. What catches stands ahead of it, so nothing but the body tells such a function from one
 		// that's caught.
 		"a wait in the other branch":  `await store(''); if (ready) { show('a'); } else { await save('b'); }`,
 		"a wait in the first branch":  `await store(''); if (ready) { await save('a'); } else { show('b'); }`,

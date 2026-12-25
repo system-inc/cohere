@@ -19,7 +19,7 @@ const (
 	// waitsForNothing is what a call is handed, the promise a `.catch` stands on, and a handler that isn't `async`.
 	waitsForNothing waiting = "Nothing"
 
-	// waitsForTheCaught is the plain work of a function's steps (functionSteps), in a `catch` and a `finally` too, which
+	// waitsForTheCaught is the plain work of a function's steps (functionSteps), in a `catch` and a `finally` too. It
 	// may wait for a promise that is caught itself.
 	waitsForTheCaught waiting = "TheCaught"
 )
