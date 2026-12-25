@@ -26,7 +26,7 @@ func TestFixRelintRemovesOnlyDeadDisableNames(test *testing.T) {
 		{
 			"dead",
 			"// cohere-disable-next-line no-debugger\nconst a = 1;\n",
-			"\nconst a = 1;\n",
+			"const a = 1;\n",
 			[]rule.Entry{rule_testing.EntryOf(test, core.NoDebugger)},
 		},
 		{
@@ -124,7 +124,7 @@ func TestFixRelintRemovesADirectiveNamingAnOffRule(test *testing.T) {
 		{
 			"a registered rule turned off",
 			"// cohere-disable-next-line no-debugger\ndebugger;\n",
-			"\ndebugger;\n",
+			"debugger;\n",
 		},
 		{
 			"a rule the config never mentions",
@@ -134,7 +134,7 @@ func TestFixRelintRemovesADirectiveNamingAnOffRule(test *testing.T) {
 		{
 			"a rule cohere does not register, turned off",
 			"// eslint-disable-next-line no-restricted-properties -- stale\nconst a = 1;\n",
-			"\nconst a = 1;\n",
+			"const a = 1;\n",
 		},
 		{
 			"a twin spelling keyed off, naming a type-aware rule this pass skips",

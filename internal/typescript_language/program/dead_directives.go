@@ -113,6 +113,7 @@ func ReportDeadDirectives(
 	turnedOff func(name string) bool,
 	report func(rule.Diagnostic),
 ) {
+	removal := deadDirectiveRemoval{sourceFile: sourceFile, index: index, wholeLinesFrom: map[int]int{}}
 	for directiveIndex, directive := range index.Directives() {
 		kept := make([]string, 0, len(directive.Rules))
 		dead := make([]string, 0, len(directive.Rules))
@@ -156,14 +157,24 @@ func ReportDeadDirectives(
 			description += " The config turns " + strings.Join(off, ", ") +
 				" off for this file, and a rule that is off can never report."
 		}
-		comment := sourceFile.Text()[directive.Position:directive.End]
+		var fixes []rule.Fix
+		if len(kept) == 0 {
+			var blockedBy string
+			fixes, blockedBy = removal.fixOf(directiveIndex)
+			if blockedBy != "" {
+				description += " It has no fix, since without it the `" + blockedBy +
+					"` above would silence type errors in the code below."
+			}
+		} else {
+			place := core.NewTextRange(directive.Position, directive.End)
+			comment := sourceFile.Text()[directive.Position:directive.End]
+			fixes = []rule.Fix{{Range: place, Text: withoutDeadNames(comment, kept)}}
+		}
 		report(rule.Diagnostic{
 			RuleName: "unused-disable", SourceFile: sourceFile,
 			Range:   core.NewTextRange(directive.Position, directive.End),
 			Message: rule.Message{Id: "unusedDisable", Description: description},
-			Fixes: []rule.Fix{
-				{Range: core.NewTextRange(directive.Position, directive.End), Text: withoutDeadNames(comment, kept)},
-			},
+			Fixes:   fixes,
 		})
 	}
 }
@@ -204,9 +215,10 @@ func lineCommentRangeDescription(lineRange suppression.LineCommentRange) string 
 		enable + names + " */`, or write `// " + lineRange.Word + "-next-line" + names + "` for the next line alone."
 }
 
-// withoutDeadNames preserves the directive spelling, remaining names, and reason. Removing the
-// whole comment keeps line terminators (other next-line directives must still target the same line)
-// and leaves a space for a one-line block comment that may separate two tokens.
+// withoutDeadNames is comment with the names in kept alone, its directive word and its reason as they were. With none
+// kept it is what stays where the comment can't take its line along (deadDirectiveRemoval): the comment's line breaks,
+// since another directive may silence a line by its place, or a space for a one-line block, which may be all that
+// separates two tokens.
 func withoutDeadNames(comment string, kept []string) string {
 	if len(kept) == 0 {
 		if strings.HasPrefix(comment, "//") {
