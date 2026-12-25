@@ -348,6 +348,21 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 				"export declare function write(): SafeWrite;\n",
 		},
 	},
+	// Whether a test is Node's own is read through the file that hands it on.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"node.d.ts": "declare module 'node:test' {\n" +
+				"\texport function test(name: string, run: () => void): Promise<void>;\n}\n",
+			"Checks.ts": "export const shop = 'corner';\n// What every check runs with.\nexport { test } from 'node:test';\n",
+			"Caller.ts": "import { test } from './Checks';\ntest('a', () => {});\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Checks.ts": "export const shop = 'corner';\n" +
+				"export declare function test(name: string, run: () => void): Promise<void>;\n",
+		},
+	},
 	// Whether the callback lands in a rest parameter is read off the parameter's dots.
 	{
 		rule: "@typescript-eslint/no-misused-promises",
