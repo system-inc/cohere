@@ -241,8 +241,7 @@ type libraryThemes struct {
 	// holdsNames is whether any set of names is judged.
 	holdsNames bool
 
-	// names are the allowed values, by component and by suffix. A component whose every set is unread is still here,
-	// with no set, so an alias (componentAliases) never judges it by another component's names.
+	// names are the allowed values, by component and by suffix. A set that can't be read whole isn't among them.
 	names map[string]map[string][]string
 
 	// unread are the exports that name a set and can't be read whole, by theme file.
@@ -358,7 +357,8 @@ func libraryThemesFromProgram(program rule.Program) *libraryThemes {
 	themes := &libraryThemes{names: map[string]map[string][]string{}, unread: map[string][]string{}}
 	var unreadSets []themeSet
 	var libraryFiles []*ast.SourceFile
-	// givenBy are the theme files that name each component.
+	// givenBy are the theme files that name each component, whether or not a set can be read, so an alias
+	// (componentAliases) whose own set can't be read is never held to another component's names.
 	givenBy := map[string]map[string]bool{}
 
 	projectRoot := rule.ProjectRoot(program)
