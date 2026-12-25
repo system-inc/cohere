@@ -52,6 +52,9 @@ type LintCacheFinding struct {
 	// Fixes is the edits the fix phase may apply, and Suggestions the ones only a person may.
 	Fixes       []LintCacheEdit
 	Suggestions []LintCacheSuggestion
+
+	// WouldDelete is the text of each comment the finding's fix would have deleted, which is why Fixes is empty.
+	WouldDelete []string
 }
 
 // LintCacheEdit is one replacement a finding proposes, over the file's text as it was judged.
@@ -66,6 +69,9 @@ type LintCacheSuggestion struct {
 	MessageId          string
 	MessageDescription string
 	Edits              []LintCacheEdit
+
+	// Deletes is the text of each comment the change would delete.
+	Deletes []string
 }
 
 // cachedFinding is diagnostic as an entry keeps it.
@@ -77,12 +83,14 @@ func cachedFinding(diagnostic rule.Diagnostic) LintCacheFinding {
 		MessageId:          diagnostic.Message.Id,
 		MessageDescription: diagnostic.Message.Description,
 		Fixes:              cachedEdits(diagnostic.Fixes),
+		WouldDelete:        diagnostic.WouldDelete,
 	}
 	for _, suggestion := range diagnostic.Suggestions {
 		finding.Suggestions = append(finding.Suggestions, LintCacheSuggestion{
 			MessageId:          suggestion.Message.Id,
 			MessageDescription: suggestion.Message.Description,
 			Edits:              cachedEdits(suggestion.Fixes),
+			Deletes:            suggestion.Deletes,
 		})
 	}
 	return finding
@@ -109,11 +117,14 @@ func (finding LintCacheFinding) diagnostic(sourceFile *ast.SourceFile) rule.Diag
 		Message:    rule.Message{Id: finding.MessageId, Description: finding.MessageDescription},
 		SourceFile: sourceFile,
 		Fixes:      proposedFixes(finding.Fixes),
+
+		WouldDelete: finding.WouldDelete,
 	}
 	for _, suggestion := range finding.Suggestions {
 		replayed.Suggestions = append(replayed.Suggestions, rule.Suggestion{
 			Message: rule.Message{Id: suggestion.MessageId, Description: suggestion.MessageDescription},
 			Fixes:   proposedFixes(suggestion.Edits),
+			Deletes: suggestion.Deletes,
 		})
 	}
 	return replayed
@@ -143,14 +154,14 @@ func (finding LintCacheFinding) editSize() int {
 	return size
 }
 
-// words is every text the finding holds: what it says, and what its edits write.
+// words is every text the finding holds: what it says, what its edits write, and the comments it names.
 func (finding LintCacheFinding) words() []string {
-	words := []string{finding.MessageDescription}
+	words := append([]string{finding.MessageDescription}, finding.WouldDelete...)
 	for _, edit := range finding.Fixes {
 		words = append(words, edit.Text)
 	}
 	for _, suggestion := range finding.Suggestions {
-		words = append(words, suggestion.MessageDescription)
+		words = append(append(words, suggestion.MessageDescription), suggestion.Deletes...)
 		for _, edit := range suggestion.Edits {
 			words = append(words, edit.Text)
 		}

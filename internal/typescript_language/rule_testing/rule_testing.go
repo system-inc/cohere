@@ -23,6 +23,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/testing/library_names"
+	"github.com/system-inc/cohere/internal/typescript_language/comment_guard"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -132,13 +133,18 @@ func runParsed(
 
 	var diagnostics []rule.Diagnostic
 	notes := map[string]int{}
+	fileCache := rule.NewFileCache()
+	commentGuard := comment_guard.For(sourceFile, fileCache)
+	// reported is each finding as its rule handed it over, before the guard judged it.
+	var reported []rule.Diagnostic
 	context := rule.Context{
 		SourceFile: sourceFile,
 		Program:    program,
-		FileCache:  rule.NewFileCache(),
+		FileCache:  fileCache,
 		Report: func(diagnostic rule.Diagnostic) {
 			diagnostic.RuleName = subject.Name
-			diagnostics = append(diagnostics, diagnostic)
+			reported = append(reported, diagnostic)
+			diagnostics = append(diagnostics, commentGuard.Judge(diagnostic))
 		},
 		RecordNote:   func(key string) { notes[key]++ },
 		RuleSettings: ruleSettings,
@@ -150,7 +156,15 @@ func runParsed(
 		walk(sourceFile.AsNode(), listeners)
 	}
 
+	judged := Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes, reported: reported}
+	if isSwept(sourceText) {
+		return judged
+	}
+	sweepComments(test, judged, func(source string) Result {
+		return runParsed(test, subject, fileName, source, nil, ruleSettings, program)
+	})
 	expectEachFixParses(test, sourceFile, diagnostics)
+	expectTheGuardIsRight(test, sourceFile, reported, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
 	expectMessagesInWholeCharacters(test, diagnostics)
 	// A file with no program can import neither library.

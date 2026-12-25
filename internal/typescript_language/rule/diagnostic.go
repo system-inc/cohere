@@ -14,6 +14,13 @@ type Diagnostic struct {
 	SourceFile  *ast.SourceFile
 	Fixes       []Fix
 	Suggestions []Suggestion
+
+	// TakesOut is the exact range of each comment that Fixes or a suggestion deletes or rewrites on purpose, for a rule
+	// whose work that is. A fix that deletes any other comment is held (comment_guard).
+	TakesOut []core.TextRange
+	// WouldDelete is the text of each comment a held fix would have deleted. Fixes is then empty. A rule leaves it
+	// unset.
+	WouldDelete []string
 }
 
 // Location is where a finding is, as every view of it names the place: the file's name, and the 1-based

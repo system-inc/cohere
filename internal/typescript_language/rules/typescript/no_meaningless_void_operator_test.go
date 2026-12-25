@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -750,13 +751,13 @@ func noMeaninglessVoidOperatorFiringRows() []noMeaninglessVoidOperatorRow {
 			origin:          "extra",
 			sourceText:      "function foo() {}\nvoid /* c */ foo();",
 			optionsJson:     "",
-			wantComposedFix: "function foo() {}\nfoo();\n",
+			wantComposedFix: "",
 			wantFindings: []noMeaninglessVoidOperatorFinding{
 				{
 					wantId:      "meaninglessVoidOperator",
 					wantSpan:    "void /* c */ foo()",
 					wantMessage: "void operator shouldn't be used on void; it should convey that a return value is being ignored",
-					wantRepair:  "Fix",
+					wantRepair:  "Held",
 				},
 			},
 		},
@@ -932,6 +933,11 @@ func TestNoMeaninglessVoidOperatorFires(test *testing.T) {
 					}
 					if len(diagnostic.Fixes) != 1 {
 						test.Fatalf("finding %d: expected one fix, got %d", position, len(diagnostic.Fixes))
+					}
+				case "Held":
+					if len(diagnostic.Fixes) != 0 || !slices.Equal(diagnostic.WouldDelete, []string{"/* c */"}) {
+						test.Fatalf("finding %d: a fix that deletes a comment must be held, got %d fixes and %q",
+							position, len(diagnostic.Fixes), diagnostic.WouldDelete)
 					}
 				case "None":
 					if len(diagnostic.Fixes) != 0 || len(diagnostic.Suggestions) != 0 {

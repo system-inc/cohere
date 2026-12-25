@@ -20,6 +20,9 @@ type findingSuggestion struct {
 	// Edits are what the repair writes, all in the finding's own file, counted from its first byte
 	// (editsFromFirstByte).
 	Edits []contract.Edit `json:"edits"`
+	// Deletes is the text of each comment the repair deletes (rule.Suggestion). Absent for none, and for Go's and
+	// Swift's.
+	Deletes []string `json:"deletes,omitempty"`
 }
 
 // ruleSuggestions is what a TypeScript rule offered beside diagnostic, in the rule's order.
@@ -35,7 +38,8 @@ func ruleSuggestions(diagnostic rule.Diagnostic) []findingSuggestion {
 			MessageId: offered.Message.Id,
 			Message:   singleLineDescription(offered.Message.Description),
 			// The compiler's reader drops a mark (program.StartsWithByteOrderMark).
-			Edits: editsFromFirstByte(path, true, edits),
+			Edits:   editsFromFirstByte(path, true, edits),
+			Deletes: offered.Deletes,
 		})
 	}
 	return suggestions
@@ -84,6 +88,7 @@ type saidSuggestion struct {
 // suggestionLines is the lines a text view prints under finding for what its rule offered. A suggestion in the
 // finding's own words is left out, since the line above it just said them, and `--json` still holds its edit. So are
 // words the run already printed for the rule, so one that says a thing of a hundred findings says it under the first.
+// One that deletes a comment says so, whatever its own words are (sayingItDeletes).
 // The lines are indented, which is how a reader of the findings tells a line about one from a finding
 // (internal/differential).
 //
@@ -91,15 +96,15 @@ type saidSuggestion struct {
 func suggestionLines(invocation *cohereInvocation, finding runFinding, suggestions []findingSuggestion) []string {
 	var lines []string
 	for _, suggestion := range suggestions {
-		said := saidSuggestion{rule: finding.Rule, message: suggestion.Message}
-		if suggestion.Message == finding.Message || invocation.suggestionsSaid[said] {
+		said := saidSuggestion{rule: finding.Rule, message: sayingItDeletes(suggestion.Message, suggestion.Deletes)}
+		if said.message == finding.Message || invocation.suggestionsSaid[said] {
 			continue
 		}
 		if invocation.suggestionsSaid == nil {
 			invocation.suggestionsSaid = map[saidSuggestion]bool{}
 		}
 		invocation.suggestionsSaid[said] = true
-		lines = append(lines, "  "+invocation.output.Style.dim("· suggestion, not applied: "+suggestion.Message))
+		lines = append(lines, "  "+invocation.output.Style.dim("· suggestion, not applied: "+said.message))
 	}
 	return lines
 }

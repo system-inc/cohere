@@ -326,7 +326,9 @@ Under `--json` every finding, a TypeScript one included, ends in `suggestions`, 
 There `edits` count from the file's first byte whichever child or rule measured them: the driver adds the three bytes of
 a dropped mark. Every edit is in the finding's own `path`. A suggestion is taken whole, and two in one file may each
 hold the same edit, an import both need, which is made once. A suggestion has a `messageId` where its rule gives one, as
-TypeScript's do and Go's and Swift's don't. A replayed run gives back the same suggestions.
+TypeScript's do and Go's and Swift's don't. A TypeScript suggestion that deletes a comment has the comment's text in
+`deletes`, and its line in the text views ends "It also deletes a comment." A replayed run gives back the same
+suggestions.
 
 ### `unused` and `unusedCoverage`, only under `--unused`
 
