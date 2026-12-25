@@ -412,21 +412,22 @@ func (only callerDataMutationOnlyNew) areValuesNew(
 
 // isHarmless says whether a mention that reads a name, other than the one call hands over, can't show anybody the
 // change: it reads a number off it on the way into call, `sortRange(copy, 0, copy.length - 1)`, it only puts something
-// in the value before call, the name holds an answer by then, call's own or before call another's, or the function goes
-// out by call and never comes to it.
+// in the value before call, the name is sure to hold an answer by then, call's own or before call another's, or the
+// function goes out by call and never comes to it.
 func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.Node, symbol *ast.Symbol) bool {
 	// A function that stands between the two may run at any time.
 	if ast.GetContainingFunction(mention) == ast.GetContainingFunction(call) {
 		if ast.IsNodeDescendantOf(mention, call) {
 			return only.isPrimitiveRead(mention)
 		}
-		if only.harmlessFrom(mention, symbol) <= call.Pos() ||
+		if from, until := only.harmlessBetween(mention, symbol); from <= call.Pos() && call.End() <= until ||
 			callerDataMutationIsReturned(call) && callerDataMutationIsPassedBy(mention, call) {
 			return true
 		}
 	}
 	// A function that is declared can be called above the line it stands on.
 	return only.isTakenBack(call, symbol) && mention.Pos() >= call.End() &&
+		mention.End() <= callerDataMutationAnsweredUntil(call) &&
 		ast.FindAncestor(mention, func(around *ast.Node) bool {
 			return around.Kind == ast.KindFunctionDeclaration && !ast.IsNodeDescendantOf(call, around)
 		}) == nil
@@ -458,27 +459,45 @@ func (only callerDataMutationOnlyNew) isPrimitiveRead(mention *ast.Node) bool {
 		read.Expression() == mention && callerDataMutationIsPrimitive(only.ruleContext.TypeChecker, read)
 }
 
-// harmlessFrom is the place in the file from which on a mention can't show what a call there changes, where both stand
-// in one function, and callerDataMutationNever where there is none.
+// harmlessBetween are the two places in the file between which a mention can't show what a call there changes, where
+// both stand in one function. The first is callerDataMutationNever where there are none.
 //
-// After `lines = expand(lines);` the name holds that answer, and whether it's new is asked of each value a name is
-// given. And a statement that does nothing but put something in the value, `chain.push(folder);` or `totals[key] =
-// (totals[key] ?? 0) + 1;`, is done by its end. Where what such a statement gives is used, `const size =
-// chain.push(folder);`, the value has been read.
-func (only callerDataMutationOnlyNew) harmlessFrom(mention *ast.Node, symbol *ast.Symbol) int {
-	if only.isTakenBack(callerDataMutationOutermost(mention).Parent, symbol) {
-		return mention.End()
+// After `lines = expand(lines);` the name holds that answer, for as far as the call has to have given one, and whether
+// it's new is asked of each value a name is given. And a statement that does nothing but put something in the value,
+// `chain.push(folder);` or `totals[key] = (totals[key] ?? 0) + 1;`, is done by its end. Where what such a statement
+// gives is used, `const size = chain.push(folder);`, the value has been read.
+func (only callerDataMutationOnlyNew) harmlessBetween(mention *ast.Node, symbol *ast.Symbol) (from int, until int) {
+	if taking := callerDataMutationOutermost(mention).Parent; only.isTakenBack(taking, symbol) {
+		return taking.End(), callerDataMutationAnsweredUntil(taking)
 	}
 	statement := ast.FindAncestorKind(mention, ast.KindExpressionStatement)
 	if statement == nil {
-		return callerDataMutationNever
+		return callerDataMutationNever, callerDataMutationNever
 	}
 	filled := only.filledBy(ast.SkipParentheses(statement.Expression()))
 	if filled == nil || reference.ReadSymbol(only.ruleContext.TypeChecker, filled) != symbol ||
 		filled != mention && !only.isPrimitiveRead(mention) {
-		return callerDataMutationNever
+		return callerDataMutationNever, callerDataMutationNever
 	}
-	return statement.End()
+	return statement.End(), callerDataMutationNever
+}
+
+// callerDataMutationAnsweredUntil is the place in the file up to which a call must have given its answer for the
+// function to come there, going on from the call: the end of the block of a `try` it stands in, or of a `catch` with a
+// `finally` behind it. A call that fails is followed by what stands beyond that block, and there a name that was to
+// take the answer still holds what was handed over, half changed. It's callerDataMutationNever where the function goes
+// out with a call that fails, and all its names with it.
+func callerDataMutationAnsweredUntil(call *ast.Node) int {
+	for node := call; node.Parent != nil && !ast.IsFunctionLike(node.Parent); node = node.Parent {
+		if node.Parent.Kind != ast.KindTryStatement {
+			continue
+		}
+		statement := node.Parent.AsTryStatement()
+		if node == statement.TryBlock || node == statement.CatchClause && statement.FinallyBlock != nil {
+			return node.End()
+		}
+	}
+	return callerDataMutationNever
 }
 
 // filledBy is the name whose value an expression changes and does nothing else with, nil where it does anything else.

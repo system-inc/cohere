@@ -541,6 +541,128 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 	}))
 }
 
+// A call that fails gives no answer, so the name that was to take it back still holds the old list, half changed. Within
+// a `try` whatever runs once the call has failed reads that one, and only what follows the call in the same block can
+// count on the answer.
+func TestANameIsReadWhereTheCallMayHaveFailed(test *testing.T) {
+	test.Parallel()
+
+	// given is in, after a copy of the list has a name.
+	given := func(statements string) []string {
+		return []string{callerDataMutationDealing("let kept = [...entries]; " + statements)}
+	}
+	// check may fail once it has kept the list it was handed, and answers with a new one.
+	check := func(statements string) []string {
+		return []string{
+			"let held: EntryInterface[] = [];",
+			"function check(items: EntryInterface[]): EntryInterface[] { " +
+				"held = items; if(items.length > 3) throw new RangeError('too long'); return [...items]; }",
+			callerDataMutationDealing("let kept = [...entries]; " + statements),
+		}
+	}
+	callerDataMutationRunTurnRows(test, callerDataMutationOnBothRoads([]callerDataMutationTurnRow{
+		{"after an empty catch", given("try { kept = turn(kept); } catch { } return kept;"), false},
+		{"in the catch", given("try { kept = turn(kept); } catch { use(kept); } return 1;"), false},
+		{"in the finally", given("try { kept = turn(kept); } finally { use(kept); } return 1;"), false},
+		{"after a finally that goes on", given(
+			"out: { try { kept = turn(kept); } finally { break out; } } return kept;"), false},
+		{"in the block and after it", given(
+			"try { kept = turn(kept); use(kept); } catch { } return kept;"), false},
+		{"by a function the catch leaves behind", given(
+			"try { kept = turn(kept); } catch { return () => kept; } return 1;"), false},
+		{"in the try around the one that fails", given(
+			"try { try { kept = turn(kept); } catch { } use(kept); } catch { } return 1;"), false},
+		{"in the catch around the one that fails", given(
+			"try { try { kept = turn(kept); } finally { use(1); } } catch { use(kept); } return 1;"), false},
+		{"with the call in an if", given(
+			"try { if(isNew) { kept = turn(kept); } } catch { } return kept;"), false},
+		{"with the call in a block", given("try { { kept = turn(kept); } } catch { } return kept;"), false},
+		{"on one turn of a loop around the try", []string{callerDataMutationDealing(
+			"for(const entry of entries) { let kept = [entry]; try { kept = turn(kept); } catch { } use(kept); } return 1;",
+		)}, false},
+		{"in the finally of a call in a catch", given(
+			"try { use(1); } catch { kept = turn(kept); } finally { use(kept); } return 1;"), false},
+		{"after the finally of a call in a catch", given(
+			"try { use(1); } catch { kept = turn(kept); } finally { use(1); } return kept;"), false},
+		{"after two calls in one try", given(
+			"try { kept = turn(kept); kept = turn(kept); } catch { } return kept;"), false},
+		{"by a call in a try of its own", given(
+			"try { kept = turn(kept); } catch { } try { kept = turn(kept); } catch { } return 1;"), false},
+		{"by a call after the try", given("try { kept = turn(kept); } catch { } return turn(kept);"), false},
+		{"by somebody another call left it with", check(
+			"try { kept = check(kept); } catch { } use(turn(kept)); return held;"), false},
+		{"by nobody, and a call after the try", check("try { kept = check(kept); } catch { } return turn(kept);"), false},
+		{"on the way into the call that is to take it back", []string{
+			"function pair(one: EntryInterface[], other: EntryInterface[]): EntryInterface[] { " +
+				"use(one[0] === other[0]); return [...one, ...other]; }",
+			callerDataMutationDealing("let kept = [...entries]; kept = pair(kept, turn(kept)); return 1;"),
+		}, false},
+
+		{"in the block alone", given("try { kept = turn(kept); use(kept); } catch { } return 1;"), true},
+		{"in the block alone, by a function made there", given(
+			"try { kept = turn(kept); return () => kept; } catch { return 1; }"), true},
+		{"in the block alone, by another try", given(
+			"try { kept = turn(kept); try { use(1); } catch { use(kept); } } catch { } return 1;"), true},
+		{"in the block alone, by a second call", given(
+			"try { kept = turn(kept); kept = turn(kept); use(kept); } catch { } return 1;"), true},
+		{"nowhere", given("try { kept = turn(kept); } catch { } return 1;"), true},
+		{"with the name made in the block", []string{callerDataMutationDealing(
+			"try { let kept = [...entries]; kept = turn(kept); use(kept); } catch { use(1); } return 1;"),
+		}, true},
+		{"with the call in a loop in the block, and the name made there", []string{callerDataMutationDealing(
+			"try { for(const entry of entries) { let kept = [entry]; kept = turn(kept); use(kept); } } catch { } return 1;"),
+		}, true},
+		{"after a call in a catch that nothing follows up", given(
+			"try { use(1); } catch { kept = turn(kept); } return kept;"), true},
+		{"after a call in a finally", given("try { use(1); } finally { kept = turn(kept); } return kept;"), true},
+		{"after a try that the call stands behind", given(
+			"try { use(1); } catch { } kept = turn(kept); return kept;"), true},
+		{"in a function that is run in a try", []string{callerDataMutationDealing(
+			"try { return entries.map((entry) => { let kept = [entry]; kept = turn(kept); return kept; }); } " +
+				"catch { return 1; }"),
+		}, true},
+		{"after another call in the block took it", check(
+			"try { kept = check(kept); kept = turn(kept); } catch { } return held;"), true},
+	}))
+
+	// checked is a helper with a body, and a function that hands it a new list in a try and gives the list back after.
+	checked := func(helper ...string) []string {
+		return append(helper, "export function checked(text: string): unknown { "+
+			"let kept = [3, 1]; try { kept = check(kept, text); } catch { } return kept; }")
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a list, whose second change fails", checked("function check(items: number[], text: string): number[] { " +
+			"items.push(9); items.push(JSON.parse(text)); return items; }"), []string{"items.push", "items.push"}},
+		{"a list, where a function the helper calls fails", checked(
+			"function read(text: string): number { if(text === '') throw new RangeError('empty'); return text.length; }",
+			"function check(items: number[], text: string): number[] { items.push(9); read(text); return items; }",
+		), []string{"items.push"}},
+		{"a list, where a callback the helper is handed fails", []string{
+			"function check(items: number[], read: () => number): number[] { items.push(9); items.push(read()); return items; }",
+			"export function checked(read: () => number): unknown { let kept = [3, 1]; " +
+				"try { kept = check(kept, read); } catch { } return kept; }",
+		}, []string{"items.push", "items.push"}},
+		{"a Map", []string{
+			"function check(table: Map<string, number>, text: string): Map<string, number> { " +
+				"table.set('a', 1); table.set('b', JSON.parse(text)); return table; }",
+			"export function checked(text: string): unknown { let kept = new Map<string, number>(); " +
+				"try { kept = check(kept, text); } catch { } return kept; }",
+		}, []string{"table.set", "table.set"}},
+		{"an object", []string{
+			"function check(entry: EntryInterface, text: string): EntryInterface { " +
+				"entry.status = 'done'; entry.position = JSON.parse(text); return entry; }",
+			"export function checked(given: EntryInterface, text: string): unknown { let kept = { ...given }; " +
+				"try { kept = check(kept, text); } catch { } return kept; }",
+		}, []string{"entry.status", "entry.position"}},
+		{"a list that goes through two helpers at once", []string{
+			"function expand(lines: string[]): string[] { lines.push(''); return lines; }",
+			"function collapse(lines: string[]): string[] { lines.pop(); return lines; }",
+			"export function tidied(given: string[]): unknown { let lines = [...given]; " +
+				"try { lines = expand(collapse(lines)); } catch { } return lines; }",
+		}, []string{"lines.push", "lines.pop"}},
+	})
+}
+
 // Putting something in the value before the call, by a statement that does nothing else, is no reading of it. Whatever
 // uses what such a statement gives, stands after the call or may run at another time is.
 func TestAHelperHandedAValueThatIsFilledFirst(test *testing.T) {

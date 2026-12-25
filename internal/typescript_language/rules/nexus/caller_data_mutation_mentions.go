@@ -26,24 +26,35 @@ type callerDataMutationMentions struct {
 }
 
 // callerDataMutationStretch is a run of reads. isOne says they all stand in one function, which is nil for the module,
-// and from is the place from which on none of them can show a change (harmlessFrom).
+// from and until are the places between which none of them can show a change (harmlessBetween), and end is where the
+// last of them ends.
 type callerDataMutationStretch struct {
 	isOne    bool
 	function *ast.Node
 	from     int
+	until    int
+	end      int
 }
 
-// callerDataMutationStretched is a stretch and one read more, the first of it where isFirst says so.
+// callerDataMutationStretched is a stretch and one read more, the first of it where isFirst says so, which can't show a
+// change between from and until.
 func callerDataMutationStretched(
 	stretch callerDataMutationStretch,
-	function *ast.Node,
+	mention *ast.Node,
 	from int,
+	until int,
 	isFirst bool,
 ) callerDataMutationStretch {
+	function := ast.GetContainingFunction(mention)
+	if isFirst {
+		return callerDataMutationStretch{true, function, from, until, mention.End()}
+	}
 	return callerDataMutationStretch{
-		isOne:    isFirst || stretch.isOne && stretch.function == function,
+		isOne:    stretch.isOne && stretch.function == function,
 		function: function,
 		from:     max(stretch.from, from),
+		until:    min(stretch.until, until),
+		end:      max(stretch.end, mention.End()),
 	}
 }
 
@@ -64,18 +75,22 @@ func callerDataMutationMentionsIn(only callerDataMutationOnlyNew, symbol *ast.Sy
 	mentions.before = make([]callerDataMutationStretch, count+1)
 	mentions.after = make([]callerDataMutationStretch, count+1)
 	for index, mention := range mentions.reads {
+		from, until := only.harmlessBetween(mention, symbol)
 		mentions.before[index+1] = callerDataMutationStretched(
 			mentions.before[index],
-			ast.GetContainingFunction(mention),
-			only.harmlessFrom(mention, symbol),
+			mention,
+			from,
+			until,
 			index == 0,
 		)
 	}
 	for index, mention := range slices.Backward(mentions.reads) {
+		// What stands after a call is asked for its function and its end alone.
 		mentions.after[index] = callerDataMutationStretched(
 			mentions.after[index+1],
-			ast.GetContainingFunction(mention),
+			mention,
 			0,
+			callerDataMutationNever,
 			index == count-1,
 		)
 	}
@@ -111,16 +126,19 @@ func (mentions *callerDataMutationMentions) areHarmless(
 	}
 	function := ast.GetContainingFunction(call)
 	if before := mentions.before[first]; first > 0 &&
-		(!before.isOne || before.function != function || before.from > call.Pos()) {
+		(!before.isOne || before.function != function || before.from > call.Pos() || call.End() > before.until) {
 		return false
 	}
 	if last == len(mentions.reads) {
 		return true
 	}
-	// After call the name has to hold call's own answer, and in the same function it then does.
+	// After call the name has to hold call's own answer, and in the same function it does as far as call must have
+	// given one.
 	after := mentions.after[last]
-	return only.isTakenBack(call, mentions.symbol) && (after.isOne && after.function == function ||
-		!slices.ContainsFunc(mentions.reads[last:], isShown))
+	if !only.isTakenBack(call, mentions.symbol) || after.end > callerDataMutationAnsweredUntil(call) {
+		return false
+	}
+	return after.isOne && after.function == function || !slices.ContainsFunc(mentions.reads[last:], isShown)
 }
 
 // callerDataMutationMentionsOf is every place in the file that reads or writes a variable's value, a type that names it
