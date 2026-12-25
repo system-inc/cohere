@@ -409,6 +409,46 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 			"Window.ts": "export function onClose(listeners: (() => void)[]): void {}\n",
 		},
 	},
+	// Node's `off` never runs the function it's handed, and one of ours may. Which of the two a caller reaches is
+	// written in another file.
+	{
+		rule: "@typescript-eslint/no-misused-promises",
+		files: map[string]string{
+			"tsconfig.json": nodeTypesTsconfig,
+			"node_modules/@types/node/package.json": `{ "name": "@types/node", "version": "26.6.12", ` +
+				`"types": "index.d.ts" }`,
+			"node_modules/@types/node/index.d.ts": "declare module 'node:events' {\n\texport class EventEmitter {\n" +
+				"\t\toff(name: string, listener: () => void): this;\n\t}\n}\n",
+			"Own.ts": "export const shop = 'corner';\n// Tells the shop what happens.\n" +
+				"export declare class EventEmitter {\n\toff(name: string, listener: () => void): this;\n}\n",
+			"Shop.ts": "import type { EventEmitter } from 'node:events';\n// Hears of each sale.\n" +
+				"export declare const sales: EventEmitter;\n",
+			"Caller.ts": "import { sales } from './Shop';\ndeclare function save(): Promise<void>;\n" +
+				"sales.off('sold', save);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "import type { EventEmitter } from './Own';\nexport declare const sales: EventEmitter;\n",
+		},
+	},
+	// A promise's own `finally` waits for the function it's handed, and one of ours may not.
+	{
+		rule: "@typescript-eslint/strict-void-return",
+		files: map[string]string{
+			"Own.ts": "export const shop = 'corner';\n// Work the shop has begun.\n" +
+				"export interface Promise<Given> extends PromiseLike<Given> {\n" +
+				"\tfinally(run: () => void): Promise<Given>;\n}\n",
+			"Shop.ts": "export const shop = 'corner';\n// The day's sales.\n" +
+				"export declare const sales: Promise<void>;\n",
+			"Caller.ts": "import { sales } from './Shop';\ndeclare function save(): Promise<void>;\n" +
+				"await sales.finally(save);\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "import type { Promise } from './Own';\nexport const shop = 'corner';\n" +
+				"export declare const sales: Promise<void>;\n",
+		},
+	},
 	// Spreading an instance loses its methods, so the class's members are read where it is declared.
 	{
 		rule: "@typescript-eslint/no-misused-spread",

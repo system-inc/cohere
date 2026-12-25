@@ -27,6 +27,27 @@ var nothingToTellProbe = rule.Rule[rule.NoOptions]{
 	},
 }
 
+// replyLibrary is a package's types. A server's reply hands itself back for more to be said to it, as Node's does.
+const replyLibrary = `export interface Reply {
+	end(text: string): this;
+	status(code: number): this;
+	copy(text: string): { text: string };
+	write(text: string): boolean;
+	json(): Promise<any>;
+}
+export declare const reply: Reply;
+export declare const both: Reply & { asked: { path: string } };
+export declare function make(): Reply;
+`
+
+// replyDeclared is what the rows of what a library hands back read.
+const replyDeclared = `import { both, make, Reply, reply } from './library';
+declare const ready: boolean;
+declare const text: string;
+declare const names: string[];
+declare const table: Record<string, string>;
+`
+
 // TestWhatAFunctionHasToTell: a function that catches everything itself may still answer how it went, and that answer
 // is lost where nothing waits for it.
 func TestWhatAFunctionHasToTell(test *testing.T) {
@@ -75,6 +96,101 @@ judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
 			`declare function save(): Promise<void>; judge(async () => { try { await save(); } catch { return null; } });`,
 			"Tells",
 		},
+
+		// What a library's method hands back, where the library is a declaration file.
+		"the response of an end": {
+			replyDeclared + `judge(async () => { return reply.end('done'); });`, "Nothing",
+		},
+		"the response, short": {
+			replyDeclared + `judge(async () => reply.end('done'));`, "Nothing",
+		},
+		"the response, in brackets": {
+			replyDeclared + `judge(async () => { return (reply.end('done')); });`, "Nothing",
+		},
+		"the response of a chain": {
+			replyDeclared + `judge(async () => { return reply.status(404).end('none'); });`, "Nothing",
+		},
+		"the response of two put together": {
+			replyDeclared + `judge(async () => { return both.end('done'); });`, "Nothing",
+		},
+		"the response, or nothing": {
+			replyDeclared + `judge(async () => {
+	if (ready) return;
+	if (names[0]) return void 0;
+	return reply.end('done');
+});`,
+			"Nothing",
+		},
+		"the response, by name": {
+			replyDeclared + `async function answer() { return reply.end('done'); } judge(answer);`, "Nothing",
+		},
+		"the response, by a constant": {
+			replyDeclared + `const answer = async () => { return reply.end('done'); }; judge(answer);`, "Nothing",
+		},
+		"the response, and an answer in a function there": {
+			replyDeclared + `judge(async () => {
+	const all = names.map((name) => { return name.trim(); });
+	return reply.end(all[0]);
+});`,
+			"Nothing",
+		},
+		"the response, or an answer": {
+			replyDeclared + `judge(async () => { if (ready) return false; return reply.end('done'); });`, "Tells",
+		},
+		"the response, or null": {
+			replyDeclared + `judge(async () => { if (ready) return null; return reply.end('done'); });`, "Tells",
+		},
+		"the response, promised": {
+			replyDeclared + `judge(async (): Promise<Reply> => { return reply.end('done'); });`, "Tells",
+		},
+		"the response, promised by a constant": {
+			replyDeclared + `const answer: () => Promise<Reply> = async () => { return reply.end('done'); };
+judge(answer);`,
+			"Tells",
+		},
+		"the response itself": {
+			replyDeclared + `judge(async () => { return reply; });`, "Tells",
+		},
+		"another object of a library's": {
+			replyDeclared + `judge(async () => { return reply.copy('done'); });`, "Tells",
+		},
+		"whether it was sent": {
+			replyDeclared + `judge(async () => { return reply.write('done'); });`, "Tells",
+		},
+		"a library's promise": {
+			replyDeclared + `judge(async () => { return reply.json(); });`, "Tells",
+		},
+		"a library's promise of what it holds": {
+			replyDeclared + `declare const sending: Promise<string>;
+judge(async () => { return sending.finally(() => {}); });`,
+			"Tells",
+		},
+		"any of a library's": {
+			replyDeclared + `declare const anyReply: any;
+judge(async () => { return anyReply.end('done'); });`, "Tells",
+		},
+		"a library's function by itself": {
+			replyDeclared + `judge(async () => { return make(); });`, "Tells",
+		},
+		"the object of ours": {
+			replyDeclared + `class Order { pay(): this { return this; } } const order = new Order();
+judge(async () => { return order.pay(); });`, "Tells",
+		},
+		"a text made of a text": {
+			replyDeclared + `judge(async () => { return text.trim(); });`, "Tells",
+		},
+		"a list made of a list": {
+			replyDeclared + `judge(async () => { return names.concat('a'); });`, "Tells",
+		},
+		"a table's values": {
+			replyDeclared + `judge(async () => { return Object.values(table); });`, "Tells",
+		},
+		"a table's entries": {
+			replyDeclared + `judge(async () => { return Object.entries(table); });`, "Tells",
+		},
+		"a function with no body": {
+			`declare function answer(): Promise<string>; judge(answer);`, "Tells",
+		},
 		"a null out of a try with such a catch in it": {
 			`declare function save(): Promise<void>;
 judge(async () => { try { void save().catch(() => null /* tried again */); } catch { return null; } });`, "Tells",
@@ -86,8 +202,10 @@ judge(() => save().catch(() => null).finally(() => fail()));`, "Tells",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunTyped(test, nothingToTellProbe, "file.ts",
-				"declare function judge(given: unknown): void;\n"+row.source)
+			result := rule_testing.RunTypedFiles(test, nothingToTellProbe, map[string]string{
+				"file.ts":      row.source + "\ndeclare function judge(given: unknown): void;\n",
+				"library.d.ts": replyLibrary,
+			}, "file.ts")
 			rule_testing.ExpectFindings(test, result, row.want)
 		})
 	}

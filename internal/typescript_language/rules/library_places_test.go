@@ -43,6 +43,11 @@ func TestALibraryThatCallsTheFunctionIsAskedOfNobody(test *testing.T) {
 		"a timer with nothing before it":      `wait(poll, 20);`,
 		"a handler on window":                 `window.onsignal = poll;`,
 		"a method written out beside a value": `fill<string>({ value: 'a', onEmpty: poll });`,
+		"an emitter, if it's there":           `declare const port: typeof emitter | null; port?.on('save', poll);`,
+		"an emitter, surely there":            `declare const port: typeof emitter | null; port!.on('save', poll);`,
+		"an emitter in what may be there":     `declare const held: { port: typeof emitter } | undefined; held?.port.on('save', poll);`,
+		"a timer, if it's there":              `declare const timer: typeof setInterval | undefined; timer?.(poll, 20);`,
+		"an option of a function, if there":   `declare const set: typeof configure | undefined; set?.({ onDone: poll });`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -71,6 +76,12 @@ func TestALibraryThatHoldsTheFunctionForUsIsAskedOfUs(test *testing.T) {
 		"an emitter that chooses its listener":      `declare const choices: Choices<{ save: () => void }>; choices.on('save', poll);`,
 		"a property of a class ours extends":        `class Kept extends Holder<() => void> {} class Job extends Kept { held = poll; }`,
 		"a method that gives what we hand in":       `accept<void>({ run: poll });`,
+		"an emitter of ours, if it's there":         `interface Bell { on(ring: () => void): void } declare const bell: Bell | undefined; bell?.on(poll);`,
+		"an emitter, the library's or ours":         `interface Bell { on(kind: string, ring: () => void): void } declare const bell: typeof emitter | Bell; bell.on('save', poll);`,
+		"a function of ours, if it's there":         `declare const start: ((run: () => void) => void) | undefined; start?.(poll);`,
+		"a function of ours, if there, and options": `declare const set: typeof begin | undefined; set?.({ onDone: poll });`,
+		"a list that starts it, if it's there":      `declare const list: string[] | undefined; list?.forEach(poll);`,
+		"a set, if it's there":                      `declare const all: Set<() => void> | undefined; all?.add(poll);`,
 		"a value of its component":                  `<Field<() => void> value={poll} />;`,
 		"a component of ours":                       `<Ours onDone={poll} />;`,
 		"a function half ours":                      `declare const both: typeof setInterval & ((run: () => void) => string); both(poll);`,
