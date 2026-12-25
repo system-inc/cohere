@@ -318,21 +318,34 @@ func splitReason(value string) (directive string, reason string) {
 	return text.TrimWhitespace(value), ""
 }
 
-// ReasonOffset is where a directive comment's reason separator begins, as a byte offset into the
-// comment's full text, delimiters included, or false when it has none.
+// NamesSpan is where a disable directive's rule names stand in its comment's full text, delimiters included: from the
+// first name's first byte to just past the last thing written before the reason, or before the comment's end. False for
+// a comment that is no disable directive, or one that names no rule.
 //
-// The search is the parser's, run on the text the parser reads, which for a star-continued block is
-// its lines joined into one, and the answer is mapped back to the comment as written. A reader that
-// rewrites a directive, the unused-disable fix, cuts there. A fix that searched the raw comment would
-// miss the reason in `/* eslint-disable a\n *-- why */`, which the parser reads as `a -- why`, and
-// drop it, turning a described suppression into one require-description reports.
-func ReasonOffset(commentText string) (int, bool) {
+// The names are found by the parser's own steps, in the text the parser reads, which for a star-continued block is its
+// lines joined into one with each line's `*` left out, and mapped back to the comment as written. A reader that
+// rewrites a directive, the unused-disable fix, replaces these bytes and no others, so the directive's word, the
+// reason, and the stars that open the lines around them stay as they are. One that searched the raw comment would miss
+// the reason in `/* eslint-disable a\n *-- why */`, which the parser reads as `a -- why`, and would take the word for a
+// name in `/*\n * eslint-disable a */`.
+func NamesSpan(commentText string) (start int, end int, found bool) {
 	body, offsets := stripCommentMarkersMapped(commentText, true)
-	start, _, found := reasonSeparator(body)
-	if !found {
-		return 0, false
+	if separator, _, hasReason := reasonSeparator(body); hasReason {
+		body = body[:separator]
 	}
-	return offsets[start], true
+	rest, isDirective := splitDirective(strings.TrimLeftFunc(body, text.IsWhitespace))
+	if !isDirective {
+		return 0, 0, false
+	}
+	_, rest, isScoped := splitScope(rest)
+	names := strings.TrimLeftFunc(rest, text.IsWhitespace)
+	if !isScoped || names == "" {
+		return 0, 0, false
+	}
+	// names is the end of body, so its length says where it starts there.
+	first := len(body) - len(names)
+	last := first + len(text.TrimWhitespace(names)) - 1
+	return offsets[first], offsets[last] + 1, true
 }
 
 // reasonSeparator finds the separator splitReason cuts at in a comment's untrimmed text between its
@@ -427,7 +440,7 @@ func stripCommentMarkers(commentText string) string {
 // of each byte it returns. The space that joins two lines stands for no byte of the comment, so it maps
 // to the line break it replaces.
 //
-// One function for both, so the text ReasonOffset searches is the text the parser reads by
+// One function for both, so the text NamesSpan searches is the text the parser reads by
 // construction, and the parser, which runs on every comment, pays for no offsets.
 func stripCommentMarkersMapped(commentText string, mapped bool) (string, []int) {
 	if strings.HasPrefix(commentText, "//") {

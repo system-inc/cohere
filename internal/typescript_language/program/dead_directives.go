@@ -2,7 +2,6 @@ package program
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -219,43 +218,29 @@ func withoutDeadNames(comment string, kept []string) string {
 		}
 		return breaks
 	}
-	bodyEnd := len(comment)
-	if strings.HasSuffix(comment, "*/") {
-		bodyEnd -= 2
+	start, end, found := directives.NamesSpan(comment)
+	if !found {
+		// Unreachable for a directive that keeps a name, which has one to find.
+		return comment
 	}
-	// Walk over the comment marker, leading whitespace and directive word. JavaScript whitespace
-	// includes a byte order mark (BOM) and no-break space, which strings.Fields and ASCII-only trimming disagree on.
-	position := 2
-	skipSpace := func() {
-		for position < bodyEnd {
-			character, size := utf8.DecodeRuneInString(comment[position:bodyEnd])
-			if !text.IsWhitespace(character) {
-				break
+	return comment[:start] + strings.Join(kept, ", ") + namesLineBreaks(comment[start:end]) + comment[end:]
+}
+
+// namesLineBreaks is the line breaks among a directive's names, each with the star that opens the line after it, so a
+// star-continued comment keeps its shape and every comment keeps its lines.
+func namesLineBreaks(names string) string {
+	kept := strings.Builder{}
+	for index, line := range strings.SplitAfter(names, "\n") {
+		if index > 0 {
+			afterStar, hasStar := strings.CutPrefix(strings.TrimLeftFunc(line, text.IsWhitespace), "*")
+			if hasStar {
+				kept.WriteString(line[:len(line)-len(afterStar)])
+				line = afterStar
 			}
-			position += size
 		}
+		kept.WriteString(commentLineBreaks(line))
 	}
-	skipSpace()
-	for position < bodyEnd {
-		character, size := utf8.DecodeRuneInString(comment[position:bodyEnd])
-		if text.IsWhitespace(character) {
-			break
-		}
-		position += size
-	}
-	skipSpace()
-	start := position
-	// The reason starts where the parser's does, found in the text the parser reads, a star-continued
-	// block joined into one line, and mapped back here. A first `--` anywhere would cut
-	// `no-console --why`, one name, into a name and a reason, and keeping `no-debugger` would then write
-	// `no-debugger --why`, a name that silences nothing; a search of the raw comment would miss the
-	// reason in `a\n *-- why` and drop it. A separator before start would mean the parser read no
-	// names, which a fix keeping names never meets, so max only keeps the slice below in order.
-	if separator, found := directives.ReasonOffset(comment); found {
-		bodyEnd = max(start, separator)
-	}
-	end := start + len(text.TrimWhitespace(comment[start:bodyEnd]))
-	return comment[:start] + strings.Join(kept, ", ") + commentLineBreaks(comment[start:end]) + comment[end:]
+	return kept.String()
 }
 
 func commentLineBreaks(comment string) string {
