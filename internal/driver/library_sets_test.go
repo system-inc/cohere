@@ -73,16 +73,19 @@ func replayedOnce(test *testing.T, fixture *runCacheFixture) string {
 }
 
 // An edit to the library's code that leaves what it exports as it was re-judges nothing: the outcome is the key, not
-// the module's bytes.
+// the module's bytes. Nexus's module and not Structure's, since rules ask whether a project can import NetworkService,
+// and a run that asked whether a file is there is judged again when the file changes.
 func TestAnEditThatKeepsTheExportReplays(test *testing.T) {
 	test.Parallel()
 	fixture := newLibrarySetsFixture(test)
-	replayedOnce(test, fixture)
+	fixture.remove(networkServicePath)
+	fixture.commit()
+	requireSetsLine(test, replayedOnce(test, fixture), nexusSetsLine)
 
-	fixture.write(networkServicePath, "// Reads the network.\nexport class NetworkService {\n    read(): void {}\n}\n")
+	fixture.write(nexusCapabilityPath, "// Defines one.\n"+nexusCapability+"export const isShared = true;\n")
 	replayed, _ := fixture.run(true, "--no-fix")
 	if !isRunCacheReplay(replayed) {
-		test.Fatalf("an edit that kept NetworkService exported did not replay:\n%s", replayed)
+		test.Fatalf("an edit that kept defineCapability exported did not replay:\n%s", replayed)
 	}
 }
 
