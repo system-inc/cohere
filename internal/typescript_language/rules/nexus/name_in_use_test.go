@@ -124,6 +124,8 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			"export function other(rowId: number) { return rowId; }\n" +
 				"export function read() { const rowID = 1; return rowID; }\n",
 			free, `Use "rowId"`},
+		{"a local beside a member of the class around it",
+			"export class Book { rowId = 1; read() { const rowID = 2; return rowID; } }\n", free, `Use "rowId"`},
 		{"a type parameter beside another", "export function read<KeyId, KeyID>(id: KeyId, key: KeyID) {}\n", taken,
 			`a "KeyId"`},
 		{"a class's type parameter beside another", "export class Box<KeyId, KeyID> { id?: KeyId; key?: KeyID }\n",
