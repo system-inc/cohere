@@ -112,8 +112,7 @@ func callerDataMutationIsInItsOwn(
 			type_checking.AssignedValue(access),
 			0,
 			"",
-			true,
-			map[*ast.Node]bool{},
+			callerDataMutationNewWalk(true),
 		) != nil {
 			return false
 		}
@@ -265,8 +264,7 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 				handed.expression,
 				handed.depth,
 				handed.property,
-				true,
-				map[*ast.Node]bool{},
+				callerDataMutationNewWalk(true),
 			))
 			if reached == nil {
 				continue
@@ -550,9 +548,9 @@ var callerDataMutationElementCallbacks = map[string][]int{
 }
 
 // callerDataMutationTakenFrom is what a name takes its value from, for a callback's parameter and for a variable a
-// pattern declares. An element of an array pattern lies one deeper in what is taken apart. A name that is written
-// again, `row = { ...row }`, may hold a copy by then, so it's followed no further, as a write through it isn't. What
-// `...rest` takes is new, and only what lies inside it is shared, until a property of it is given something else.
+// pattern declares. An element of an array pattern lies one deeper in what is taken apart. What `...rest` takes is new,
+// and only what lies inside it is shared, until a property of it is given something else. Whether the name is written
+// again is its asker's to know (callerDataMutationWalk).
 func callerDataMutationTakenFrom(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -568,9 +566,6 @@ func callerDataMutationTakenFrom(
 			continue
 		}
 		holder, taken, by := callerDataMutationPatternHolder(declaration, depth, property)
-		if correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-			continue
-		}
 		if holder.Kind == ast.KindParameter {
 			collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder)
 			if collection != nil {

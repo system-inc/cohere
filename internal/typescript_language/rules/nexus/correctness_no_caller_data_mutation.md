@@ -107,6 +107,10 @@ The copy has to come first, in a statement of its own that no `if` can pass by, 
 `cart.items = cart.items ?? []` may still be the caller's list. An element of the copied list, `cart.items[0].count = 1`,
 is the caller's as well.
 
+A `let` handed to a helper is followed where every value it's given is the caller's, a value it takes from itself aside:
+`let stop = first; while (stop) { visit(stop); stop = stop.next; }`. So is a parameter that's written again. One that may
+hold something of the function's own, `member = { ...member }`, is silent.
+
 A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
 The finding stands at the first call in a function that isn't one.
 
@@ -143,6 +147,8 @@ What this lets go:
   back;
 - a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced` or `with`,
   `members.toSorted()[0].name = ''`. Only a copy handed to a helper is followed there;
+- a `let` that also holds something new, whichever it holds at the call, and one written by a pattern, by a loop's head or
+  by `??=`;
 - a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
   the rule doesn't ask which comes first;
 - a method a subclass overrides, which is read as the class wrote it;
