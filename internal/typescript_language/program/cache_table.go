@@ -107,6 +107,8 @@ type FormatSection struct {
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
 //
+// 27: a finding carries the comments its held fix would delete, and a suggestion the ones it deletes (#nrdz78g).
+//
 // 26: a format entry carries its file's change time and inode (#n279gjm).
 //
 // 25: the types section holds the keys of fixes that were checked and left no error (#ska25tj).
@@ -162,7 +164,7 @@ type FormatSection struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 26
+const cacheTableVersion = 27
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"

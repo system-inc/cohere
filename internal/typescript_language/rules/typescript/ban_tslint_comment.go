@@ -138,9 +138,13 @@ func reportBanTslintComments(ruleContext rule.Context) {
 			continue
 		}
 
-		ruleContext.ReportRangeWithFixes(comment.Range,
-			messageBanTslintComment(banTslintCommentRenderedText(interior, comment.IsBlock)),
-			rule.RemoveRange(banTslintCommentFixRange(comment, sourceText)))
+		ruleContext.Report(rule.Diagnostic{
+			Range:      comment.Range,
+			Message:    messageBanTslintComment(banTslintCommentRenderedText(interior, comment.IsBlock)),
+			SourceFile: ruleContext.SourceFile,
+			Fixes:      []rule.Fix{rule.RemoveRange(banTslintCommentFixRange(comment, sourceText))},
+			TakesOut:   []core.TextRange{comment.Range},
+		})
 	}
 }
 

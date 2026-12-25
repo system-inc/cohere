@@ -16,6 +16,9 @@ type Result struct {
 	// capture is the case the docs capture records when an assertion passes on this result; see
 	// documentation_capture.go. Nil unless COHERE_DOCS_CAPTURE is set.
 	capture *capturedRun
+
+	// reported is Diagnostics as the rule handed them over, before comment_guard judged them.
+	reported []rule.Diagnostic
 }
 
 // MessageIds returns the ids of every finding, in the order they were reported.
