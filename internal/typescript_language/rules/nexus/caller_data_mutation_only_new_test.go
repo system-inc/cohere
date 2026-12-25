@@ -140,8 +140,8 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 		{"exported further down", []string{"const kept = [1, 2];", "use(turn(kept));", "export { kept };"}, false},
 		{"it takes the answer back, and another name held it before", in(
 			"let kept = [...entries]; const before = kept; kept = turn(kept); return [before, kept];"), false},
-		{"it takes the answer back twice, and another name held it between", in(
-			"let kept = [...entries]; kept = turn(kept); const one = kept; kept = turn(kept); return [one, kept];"), false},
+		{"it takes the answer back twice, and another name held it between", given(
+			"kept = turn(kept); const one = kept; kept = turn(kept); return [one, kept];"), false},
 		{"it takes the answer back, and a declared function reads it", in(
 			"let kept = [...entries]; let before: unknown; show(); kept = turn(kept); return before; " +
 				"function show(): void { before = kept; }"), false},
@@ -155,14 +155,15 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 		{"it's never given one", in("let kept!: EntryInterface[]; return turn(kept);"), false},
 		{"an element a loop takes", in("for(const each of [entries]) use(turn(each)); return 1;"), false},
 
-		{"made outside a loop over a list", kept("for(const entry of entries) use([entry, turn(kept)]); return 1;"), false},
+		{"made outside a loop over a list", kept(
+			"for(const each of entries) use([each, turn(kept)]); return 1;"), false},
 		{"made outside a counting loop", kept("for(let at = 0; at < 2; at += 1) use(turn(kept)); return 1;"), false},
 		{"made in the head of a counting loop", in(
 			"for(let kept = [...entries], at = 0; at < 2; at += 1) use(turn(kept)); return 1;"), false},
 		{"made outside a loop that asks first", kept("while(isNew) use(turn(kept)); return 1;"), false},
 		{"made outside a loop that asks afterwards", kept("do { use(turn(kept)); } while(isNew); return 1;"), false},
-		{"it takes the answer back in a loop", in(
-			"let kept = [...entries]; for(const entry of entries) { use(entry); kept = turn(kept); } return kept;"), false},
+		{"it takes the answer back in a loop", given(
+			"for(const entry of entries) { use(entry); kept = turn(kept); } return kept;"), false},
 		{"made outside a callback", kept("return entries.map(() => turn(kept));"), false},
 		{"made outside a class's property", kept("return class { all = turn(kept); };"), false},
 	})
