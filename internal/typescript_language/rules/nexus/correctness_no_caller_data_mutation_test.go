@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -179,7 +180,7 @@ func TestCorrectnessNoCallerDataMutationFiresOnAddCirculation(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddCirculation(false))
-	correctnessNoCallerDataMutationExpect(test, result, "into.checkouts", "into.returns", "into.lateFees")
+	correctnessNoCallerDataMutationExpect(test, result, "into.checkouts")
 }
 
 func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *testing.T) {
@@ -246,25 +247,27 @@ func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 			"}",
 		}, []string{"out[offset]"}},
 		{"updates and a delete", []string{
-			"export function step(entry: EntryInterface, cache: Record<string, number>): void {",
+			"export function step(entry: EntryInterface, other: EntryInterface, cache: Record<string, number>): void {",
 			"    entry.position++;",
-			"    --entry.position;",
+			"    --other.position;",
 			"    delete cache[entry.status];",
 			"}",
-		}, []string{"entry.position", "entry.position", "cache[entry.status]"}},
+		}, []string{"entry.position", "other.position", "cache[entry.status]"}},
 		{"a destructured parameter", []string{
 			"export function settle({ entry }: { entry: EntryInterface }): void {",
 			"    entry.status = 'done';",
 			"}",
 		}, []string{"entry.status"}},
 		{"collections reached through a state hub", []string{
-			"export function teardown(hub: HubInterface, path: string): void {",
-			"    hub.watchersByPath.delete(path);",
-			"    hub.seen.add(path);",
-			"    hub.watchersByPath.clear();",
-			"    hub.debounceTimer = null;",
+			"export function teardown(hub: HubInterface, second: HubInterface, third: HubInterface, last: HubInterface): void {",
+			"    hub.watchersByPath.delete('a');",
+			"    second.seen.add('a');",
+			"    third.watchersByPath.clear();",
+			"    last.debounceTimer = null;",
 			"}",
-		}, []string{"hub.watchersByPath.delete", "hub.seen.add", "hub.watchersByPath.clear", "hub.debounceTimer"}},
+		}, []string{
+			"hub.watchersByPath.delete", "second.seen.add", "third.watchersByPath.clear", "last.debounceTimer",
+		}},
 		{"a Set and a Map passed down a recursion", []string{
 			"export function collect(name: string, seen: Set<string>, depths: Map<string, number>): void {",
 			"    seen.add(name);",
@@ -683,7 +686,7 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 			"    function note(name: string): void { into.log.push(name); into.count++; }",
 			"    for(const name of names) note(name);",
 			"}",
-		}, []string{"into.log.push", "into.count"}, nil},
+		}, []string{"into.log.push"}, nil},
 		{"an object literal's method", "into", "TallyInterface", []string{
 			"export function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    const tally = { add(name: string) { into.count += name.length; } };",
@@ -747,6 +750,17 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 	}
 }
 
+// correctnessNoCallerDataMutationSettling is a function for each write, all of which are handed a list of entries and
+// start alike.
+func correctnessNoCallerDataMutationSettling(start string, writes ...string) []string {
+	functions := make([]string, len(writes))
+	for index, write := range writes {
+		functions[index] = "export function settle" + strconv.Itoa(index) + "(entries: EntryInterface[]) { " +
+			start + " " + write + " }"
+	}
+	return functions
+}
+
 // Each identity fixture is also a control for its fresh-object counterpart below: changing the
 // source of an element must change whether the write is reported (#c7r06cq).
 func TestCorrectnessNoCallerDataMutationArrayIdentity(test *testing.T) {
@@ -769,21 +783,20 @@ func TestCorrectnessNoCallerDataMutationArrayIdentity(test *testing.T) {
 		test.Run(expression, func(test *testing.T) {
 			test.Parallel()
 
+			// A parameter has one finding, so each write stands in a function of its own.
 			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
-				"export function settle(entries: EntryInterface[]) {",
-				"    const queue: EntryInterface[] = "+expression+";",
-				"    const alias = queue;",
-				"    for(const entry of alias) { entry.position++; entry.status = 'done'; }",
-				"    alias[0]!.status = 'done';",
-				"    alias.find(entry => true)!.position += 1;",
-				"    alias.at(-1)!.status = 'done';",
-				"}",
+				correctnessNoCallerDataMutationSettling(
+					"const queue: EntryInterface[] = "+expression+"; const alias = queue;",
+					"for(const entry of alias) entry.position++;",
+					"alias[0]!.status = 'done';",
+					"alias.find(entry => true)!.position += 1;",
+					"alias.at(-1)!.status = 'done';",
+				)...,
 			))
 			correctnessNoCallerDataMutationExpect(
 				test,
 				result,
 				"entry.position",
-				"entry.status",
 				"alias[0]!.status",
 				"alias.find(entry => true)!.position",
 				"alias.at(-1)!.status",
@@ -808,15 +821,13 @@ func TestCorrectnessNoCallerDataMutationArrayFreshObjects(test *testing.T) {
 			test.Parallel()
 
 			fixture := func(source string) string {
-				return correctnessNoCallerDataMutationSource(
-					"export function settle(entries: EntryInterface[]) {",
-					"    const queue = "+source+";",
-					"    for(const entry of queue) entry.status = 'done';",
-					"    queue[0]!.position++;",
-					"    queue.find(entry => true)!.status = 'done';",
-					"    queue.at(0)!.position++;",
-					"}",
-				)
+				return correctnessNoCallerDataMutationSource(correctnessNoCallerDataMutationSettling(
+					"const queue = "+source+";",
+					"for(const entry of queue) entry.status = 'done';",
+					"queue[0]!.position++;",
+					"queue.find(entry => true)!.status = 'done';",
+					"queue.at(0)!.position++;",
+				)...)
 			}
 			rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test, fixture(expression)))
 			// Plant: the same four writes now land on the original elements.
@@ -846,10 +857,11 @@ func TestCorrectnessNoCallerDataMutationArrayBoundaries(test *testing.T) {
 			nil,
 		},
 		{
-			"direct selection",
-			"entries.find(entry => true)!.status = 'done'; entries.at(0)!.position++;",
-			[]string{"entries.find(entry => true)!.status", "entries.at(0)!.position"},
+			"direct selection, by what it holds",
+			"entries.find(entry => true)!.status = 'done';",
+			[]string{"entries.find(entry => true)!.status"},
 		},
+		{"direct selection, by its place", "entries.at(0)!.position++;", []string{"entries.at(0)!.position"}},
 		{"selected local", "const entry = entries.slice()[0]!; entry.status = 'done';", []string{"entry.status"}},
 		{"direct alias", "const alias = entries; alias.push({ status: '', position: 0 });", []string{"alias.push"}},
 		{
@@ -940,7 +952,7 @@ func TestCorrectnessNoCallerDataMutationShelvingBatches(test *testing.T) {
 		"    for(const batch of queue) { batch.itemsShelved += items; batch.finished = true; }",
 		"}",
 	))
-	correctnessNoCallerDataMutationExpect(test, result, "batch.itemsShelved", "batch.finished")
+	correctnessNoCallerDataMutationExpect(test, result, "batch.itemsShelved")
 }
 
 func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
@@ -958,8 +970,8 @@ func TestCorrectnessNoCallerDataMutationArrayDataKinds(test *testing.T) {
 		},
 		{
 			"array elements",
-			"export function touch(entries: number[][]) { entries.slice().at(0)!.push(1); entries.find(entry => true)!.push(2); }",
-			[]string{"entries.slice().at(0)!.push", "entries.find(entry => true)!.push"},
+			"export function touch(entries: number[][], others: number[][]) { entries.slice().at(0)!.push(1); others.find(entry => true)!.push(2); }",
+			[]string{"entries.slice().at(0)!.push", "others.find(entry => true)!.push"},
 		},
 		{
 			"readonly input",
@@ -1027,7 +1039,7 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 		{
 			"shelving for header",
 			"const queue = state.batches.filter(batch => !batch.finished).sort((a, b) => a.itemsShelved - b.itemsShelved); for(let batch = queue.shift(); batch !== undefined; batch = queue.shift()) { batch.itemsShelved += items; if(items < cartLimit) batch.finished = true; }",
-			[]string{"batch.itemsShelved", "batch.finished"},
+			[]string{"batch.itemsShelved"},
 		},
 		{
 			"pop while",
@@ -1198,15 +1210,15 @@ func TestCorrectnessNoCallerDataMutationReportsAPropertyNoDecoratorInstallsAnAcc
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order): Order {",
+		"export function settle(order: Order, second: Order, third: Order, last: Order): Order {",
 		"    order.label = 'settled';",
-		"    order.customer = { name: 'Ada' };",
-		"    order.tracked = 'yes';",
-		"    order.plain = 'yes';",
+		"    second.customer = { name: 'Ada' };",
+		"    third.tracked = 'yes';",
+		"    last.plain = 'yes';",
 		"    return order;",
 		"}",
 	)
-	correctnessNoCallerDataMutationExpect(test, result, "order.label", "order.customer", "order.tracked", "order.plain")
+	correctnessNoCallerDataMutationExpect(test, result, "order.label", "second.customer", "third.tracked", "last.plain")
 }
 
 // An assignment (any operator) or an update of a property a marked decorator decorates is declined, as a
@@ -1246,15 +1258,15 @@ func TestCorrectnessNoCallerDataMutationInstalledAccessorReachesOnlyTheProperty(
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order): Order {",
+		"export function settle(order: Order, second: Order, third: Order): Order {",
 		"    order.meta.reason = 'paid';",
-		"    order.tags.push('paid');",
-		"    delete (order as { status?: string }).status;",
-		"    delete order.meta;",
+		"    second.tags.push('paid');",
+		"    delete (third as { status?: string }).status;",
+		"    delete third.meta;",
 		"    return order;",
 		"}",
 	)
-	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "order.tags.push", "order.meta")
+	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "second.tags.push", "third.meta")
 }
 
 // An `@installsAccessor` tag, reason and all, declines nothing: the write to the property its decorator

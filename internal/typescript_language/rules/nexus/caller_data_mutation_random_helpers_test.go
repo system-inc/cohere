@@ -74,9 +74,12 @@ func (file callerDataMutationRandomFile) isLeftToCalls(function int) bool {
 	})
 }
 
-// wanted is every finding the line asks for, by the function it stands in and what it covers.
+// wanted is every finding the line asks for, by the function it stands in and what it covers. Each parameter has one,
+// the first in the function, and a function's own writes stand before its calls.
 func (file callerDataMutationRandomFile) wanted() []string {
-	found := map[string]bool{}
+	// The first call that is to be reported for each parameter, by its function and its place, or ownWrite.
+	const ownWrite = -1
+	found := map[[2]int]int{}
 	seen := map[[2]int]bool{}
 	var judgeCalls func(function int, place int)
 	judgeCalls = func(function int, place int) {
@@ -90,8 +93,8 @@ func (file callerDataMutationRandomFile) wanted() []string {
 					continue
 				} else if file.isLeftToCalls(caller) {
 					judgeCalls(caller, handed)
-				} else {
-					found[fmt.Sprintf("%d call %d", caller, index)] = true
+				} else if first, isFound := found[[2]int{caller, handed}]; !isFound || index < first {
+					found[[2]int{caller, handed}] = index
 				}
 			}
 		}
@@ -103,13 +106,17 @@ func (file callerDataMutationRandomFile) wanted() []string {
 			case file.isLeftToCalls(function):
 				judgeCalls(function, place)
 			default:
-				found[fmt.Sprintf("%d write %d", function, place)] = true
+				found[[2]int{function, place}] = ownWrite
 			}
 		}
 	}
 	var wanted []string
-	for finding := range found {
-		wanted = append(wanted, finding)
+	for parameter, index := range found {
+		if index == ownWrite {
+			wanted = append(wanted, fmt.Sprintf("%d write %d", parameter[0], parameter[1]))
+		} else {
+			wanted = append(wanted, fmt.Sprintf("%d call %d", parameter[0], index))
+		}
 	}
 	slices.Sort(wanted)
 	return wanted

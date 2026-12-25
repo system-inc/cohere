@@ -32,9 +32,9 @@ type callerDataMutationHelpers struct {
 	acts      map[*ast.Node]callerDataMutationActs
 	doingMore map[*ast.Node]bool
 	changing  map[*ast.Node]bool
-	// walked are the changes whose callers have been judged, and reported the calls found among them.
+	// walked are the changes whose callers have been judged, and findings what is to be reported.
 	walked   map[callerDataMutationChange]bool
-	reported map[*ast.Node]bool
+	findings callerDataMutationFindings
 	// mayHoldState says the file may hold React's state.
 	mayHoldState bool
 }
@@ -58,6 +58,7 @@ func callerDataMutationHelpersOf(
 	ruleContext rule.Context,
 	program rule.Program,
 	markers *type_checking.ContractMarkers,
+	findings callerDataMutationFindings,
 ) *callerDataMutationHelpers {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
 		func() *callerDataMutationHelpers {
@@ -69,7 +70,7 @@ func callerDataMutationHelpersOf(
 				doingMore:    map[*ast.Node]bool{},
 				changing:     map[*ast.Node]bool{},
 				walked:       map[callerDataMutationChange]bool{},
-				reported:     map[*ast.Node]bool{},
+				findings:     findings,
 				mayHoldState: callerDataMutationMayHoldState(ruleContext),
 			}
 		})
@@ -78,10 +79,13 @@ func callerDataMutationHelpersOf(
 // callerDataMutationJudgeWrite judges a write through a parameter: exempt by what somebody stated, left to the calls of
 // its function, or reported where it's written. Elements that only change places in their lists are never reported
 // there, though a call that hands over its caller's list to have them changed is.
+//
+// Mutates: findings what is to be reported is kept there until the file's end
 func callerDataMutationJudgeWrite(
 	ruleContext rule.Context,
 	program rule.Program,
 	markers *type_checking.ContractMarkers,
+	findings callerDataMutationFindings,
 	reached *callerDataMutationReached,
 	write callerDataMutationWrite,
 ) {
@@ -89,18 +93,18 @@ func callerDataMutationJudgeWrite(
 		ruleContext.Note(note)
 		return
 	}
-	helpers := callerDataMutationHelpersOf(ruleContext, program, markers)
+	helpers := callerDataMutationHelpersOf(ruleContext, program, markers, findings)
+	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
 	changed := reached
 	if callerDataMutationIsInItsOwn(ruleContext, helpers, reached, write) {
 		changed = &callerDataMutationReached{parameter: reached.parameter}
 	}
 	switch {
 	case helpers.isLeftToCalls(ruleContext, changed):
-		function := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter).Parent
-		ruleContext.Note("helper " + callerDataMutationHelperName(function) + " in " +
+		ruleContext.Note("helper " + callerDataMutationHelperName(parameter.Parent) + " in " +
 			ruleContext.SourceFile.FileName().AsString())
 	case !callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at):
-		ruleContext.ReportNode(write.at, correctnessNoCallerDataMutationMessage())
+		findings.add(parameter, write.at, correctnessNoCallerDataMutationMessage())
 	}
 }
 
@@ -176,10 +180,11 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 					continue
 				}
 			}
-			if !helpers.reported[call] {
-				helpers.reported[call] = true
-				ruleContext.ReportNode(call, callerDataMutationHandedMessage(change.helper, reached))
+			owner := reached.state
+			if owner == nil {
+				owner = correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
 			}
+			helpers.findings.add(owner, call, callerDataMutationHandedMessage(change.helper, reached))
 		}
 	}
 }
