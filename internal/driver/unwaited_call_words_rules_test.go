@@ -21,7 +21,8 @@ func setsWithFloatingPromises(test *testing.T) []string {
 	if setNamesError != nil {
 		test.Fatal(setNamesError)
 	}
-	var with, without []string
+	var with []string
+	var without []string
 	for _, name := range names {
 		set, loadError := settings.LoadFor(name, "", "", registeredRuleNames())
 		if loadError != nil {
