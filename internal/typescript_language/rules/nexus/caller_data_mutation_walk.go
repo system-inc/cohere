@@ -192,6 +192,9 @@ func callerDataMutationDeclaredWith(
 		return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}, nil, true
 	}
 	declaration := rule.DeclarationsIn(ruleContext.SourceFile, symbol)[0]
+	if declared == nil && declaration.Kind == ast.KindBindingElement {
+		return nil, callerDataMutationOneOf(depth, property, declaration), true
+	}
 	if declaration.Kind != ast.KindVariableDeclaration {
 		values = callerDataMutationTakenFrom(ruleContext, program, name, depth, property)
 		return nil, values, len(values) != 0

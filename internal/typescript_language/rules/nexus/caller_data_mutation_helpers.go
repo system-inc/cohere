@@ -667,10 +667,10 @@ var callerDataMutationElementCallbacks = map[string][]int{
 	"sort": {0, 1}, "toSorted": {0, 1},
 }
 
-// callerDataMutationTakenFrom is what a name takes its value from, for a callback's parameter and for a variable a
-// pattern declares. An element of an array pattern lies one deeper in what is taken apart. What `...rest` takes is new,
-// and only what lies inside it is shared, until a property of it is given something else. Whether the name is written
-// again is its asker's to know (callerDataMutationWalk).
+// callerDataMutationTakenFrom is what a callback's parameter, or a name in a pattern there, takes its value from. An
+// element of an array pattern lies one deeper in what is taken apart. What `...rest` takes is new, and only what lies
+// inside it is shared, until a property of it is given something else. Whether the name is written again is its asker's
+// to know (callerDataMutationWalk). A name in a variable's pattern is callerDataMutationUnpatterned's.
 func callerDataMutationTakenFrom(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -685,32 +685,20 @@ func callerDataMutationTakenFrom(
 				correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)) {
 			continue
 		}
-		holder, taken, by := callerDataMutationPatternHolder(declaration, depth, property)
-		if holder.Kind == ast.KindParameter {
-			collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder)
-			if collection != nil {
-				return []callerDataMutationHanded{callerDataMutationPartOf(collection, taken+1, "")}
-			}
-			if hook := callerDataMutationStateUpdated(ruleContext, holder); hook != nil {
-				// The state is the first of the two that `useState` gives back.
-				return []callerDataMutationHanded{callerDataMutationPartOf(hook, taken+1, "")}
-			}
+		holder, taken, _ := callerDataMutationPatternHolder(declaration, depth, property)
+		if holder.Kind != ast.KindParameter {
 			continue
 		}
-		if holder.Kind != ast.KindVariableDeclaration || holder == declaration {
-			continue
+		if collection := callerDataMutationElementsHandedTo(
+			program,
+			ruleContext.TypeChecker,
+			holder,
+		); collection != nil {
+			return []callerDataMutationHanded{callerDataMutationPartOf(collection, taken+1, "")}
 		}
-		if holder.Initializer() != nil {
-			step := callerDataMutationTaken
-			if declaration.AsBindingElement().DotDotDotToken != nil && declaration.Parent.Parent == holder {
-				step = callerDataMutationCopied
-			}
-			return []callerDataMutationHanded{{holder.Initializer(), taken, by, step}}
-		}
-		if loop := holder.Parent.Parent; loop != nil && loop.Kind == ast.KindForOfStatement {
-			return []callerDataMutationHanded{
-				callerDataMutationPartOf(loop.AsForInOrOfStatement().Expression, taken+1, ""),
-			}
+		if hook := callerDataMutationStateUpdated(ruleContext, holder); hook != nil {
+			// The state is the first of the two that `useState` gives back.
+			return []callerDataMutationHanded{callerDataMutationPartOf(hook, taken+1, "")}
 		}
 	}
 	return nil
