@@ -140,6 +140,10 @@ func TestAValueHandedToAFunction(test *testing.T) {
 		{"a method that a subclass may change", "use(new Shelf().show(items));", false},
 	})
 	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a `structuredClone` handed in", []string{
+			"function turn(items: number[], structuredClone: (given: number[]) => unknown): number { items.reverse(); structuredClone(items); return 1; }",
+			"use(turn([1], use));",
+		}, []string{"items.reverse"}},
 		{"a private method", []string{
 			"export class Shelf {",
 			"    private count(list: number[]): number { return list.length; }",
@@ -317,6 +321,8 @@ func TestAMethodOfTheValuesOwn(test *testing.T) {
 		{"a reduce that takes the place alone",
 			"use(items.reduce((sum, each, at) => { use(at); return sum; }, 0));", true},
 		{"a callback that takes everything", "items.forEach((...given) => use(given));", false},
+		{"a callback that takes everything and hands on the list alone", "items.forEach((...given) => use(given[2]));",
+			false},
 		{"a callback that reads its `arguments`", "items.forEach(function (): void { use(arguments); });", false},
 		{"a callback that takes the list and waits",
 			"items.forEach(async (each, at, all) => { await ready; use(all.length); });", false},

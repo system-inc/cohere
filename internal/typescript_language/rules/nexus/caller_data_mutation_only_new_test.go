@@ -114,6 +114,11 @@ func TestAHelperHandedAValueMadeInTheCallIsQuiet(test *testing.T) {
 			"function structuredClone(given: EntryInterface[]): EntryInterface[] { return given.length > 0 ? held : given; }",
 			callerDataMutationDealing("return turn(structuredClone(entries));"),
 		}, false},
+		{"what a `structuredClone` handed in gives back", []string{
+			"type CloneType = (given: EntryInterface[]) => EntryInterface[];",
+			"export function dealt(entries: EntryInterface[], structuredClone: CloneType): unknown { " +
+				"return turn(structuredClone(entries)); }",
+		}, false},
 		{"an object of the project's class", []string{
 			"const all: string[][] = [];",
 			"class Names extends Array<string> { constructor() { super(); all.push(this); } }",
@@ -195,6 +200,21 @@ func TestARingHandedWhatItAnswersItself(test *testing.T) {
 		{"what the module holds beside, the other first", []string{
 			held, two, one, "use(one([1], 3)); use(two(held, 3));",
 		}, []string{"items.push"}},
+	})
+}
+
+// A member of a ring that's only handed a list of the ring's own has no call from outside, though the one it hands that
+// on to has. The answer about the one isn't the other's.
+func TestAMemberOfARingHasTheAnswerOfItsOwnCalls(test *testing.T) {
+	test.Parallel()
+
+	const entered = "const entered = (items: number[], left: number): void => { items.push(1); use(left); " +
+		"if(left > 0) own([], left - 1); };"
+	const own = "const own = (items: number[], left: number): void => { items.reverse(); use(left); " +
+		"entered(items, left); };"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"the one that's entered first", []string{entered, own, "entered([1], 3);"}, []string{"items.reverse"}},
+		{"the other first", []string{own, entered, "entered([1], 3);"}, []string{"items.reverse"}},
 	})
 }
 
@@ -461,6 +481,9 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 		{"it takes the answer back, and a declared function reads it", in(
 			"let kept = [...entries]; let before: unknown; show(); kept = turn(kept); return before; " +
 				"function show(): void { before = kept; }"), false},
+		{"it takes the answer back and is read here, and a declared function reads it", in(
+			"let kept = [...entries]; let before: unknown; show(); kept = turn(kept); use(kept); return before; " +
+				"function show(): void { before = kept; }"), false},
 		{"another name takes the answer", in(
 			"let kept = [...entries]; let next: unknown; next = turn(kept); return [kept, next];"), false},
 		{"what a pattern takes out", in("const [first] = [entries]; return turn(first!);"), false},
@@ -526,6 +549,8 @@ func TestAHelperHandedAValueThatIsFilledFirst(test *testing.T) {
 		{"after the call", in("const next = turn(kept); kept.push(entries[0]!); return next;"), false},
 		{"by a function that may run later", in(
 			"const add = (): void => { kept.push(entries[0]!); }; use(add); return turn(kept);"), false},
+		{"by a function that may run later, and then here", in("const add = (): void => { kept.push(entries[0]!); }; " +
+			"use(add); kept.push(entries[1]!); return turn(kept);"), false},
 		{"outside a loop the call stands in", in(
 			"kept.push(entries[0]!); for(const entry of entries) use([entry, turn(kept)]); return 1;"), false},
 		{"with itself read whole", in("const other: unknown[] = []; other.push(kept); return [turn(kept), other];"),
