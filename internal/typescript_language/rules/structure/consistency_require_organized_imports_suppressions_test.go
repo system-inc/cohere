@@ -214,3 +214,107 @@ func TestConsistencyOrganizeImportsReadsARangeUnderADirective(test *testing.T) {
 	rule_testing.ExpectFindings(test, result, "importsNotOrganized")
 	rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 }
+
+// organizedImportsMisplacedSuppressions silence one line from a place the fix can't keep: written back, each would
+// silence another line, or none.
+var organizedImportsMisplacedSuppressions = []organizedImportsRangeSection{
+	{"trailing the import before the one it silences",
+		"import zebra from 'zebra'; // eslint-disable-next-line some-rule\nimport alpha from 'alpha';\n"},
+	{"a TypeScript directive trailing the import before the one it silences",
+		"import zebra from 'zebra'; // @ts-ignore\nimport alpha from 'alpha';\n"},
+	{"for its own line, before the import on it",
+		"/* eslint-disable-line some-rule */ import zebra from 'zebra';\nimport alpha from 'alpha';\n"},
+	{"for the next line, before the import on its own",
+		"/* eslint-disable-next-line some-rule */ import zebra from 'zebra';\nimport alpha from 'alpha';\n"},
+	{"for the next line, before a later import on its own", "import zebra from 'zebra';\n" +
+		"/* eslint-disable-next-line some-rule */ import alpha from 'alpha';\nimport mango from 'mango';\n"},
+	{"for its own line, above an import",
+		"import react from 'react';\n// eslint-disable-line some-rule\nimport alpha from 'alpha';\n"},
+	{"over a blank line",
+		"import zebra from 'zebra';\n// eslint-disable-next-line some-rule\n\nimport alpha from 'alpha';\n"},
+	{"over a header", "import zebra from 'zebra';\n// eslint-disable-next-line some-rule\n// Dependencies - Local\n" +
+		"import alpha from 'alpha';\n"},
+	{"on one line with another comment",
+		"import zebra from 'zebra';\n/* eslint-disable-next-line some-rule */ /* why */\nimport alpha from 'alpha';\n"},
+	{"the second comment after an import",
+		"import zebra from 'zebra'; /* why */ // eslint-disable-line some-rule\nimport alpha from 'alpha';\n"},
+	{"above two imports on one line",
+		"// Dependencies - Third-party\n// @ts-ignore\nimport zebra from 'zebra'; import alpha from 'alpha';\n"},
+	{"after two imports on one line",
+		"import zebra from 'zebra'; import alpha from 'alpha'; // eslint-disable-line some-rule\n"},
+	{"inside an import, for the line after it",
+		"import { zebra /* eslint-disable-next-line some-rule */ } from 'zebra';\nimport alpha from 'alpha';\n"},
+	{"trailing a directive", "'use client'; // eslint-disable-line some-rule\n" + importsOutOfOrder},
+	{"a block trailing a directive", "'use client'; /* eslint-disable-line some-rule */\n" + importsOutOfOrder},
+	{"over a blank line under a directive",
+		"'use client';\n/* eslint-disable-next-line some-rule */\n\n" + importsOutOfOrder},
+	{"a file's `@ts-nocheck` under the header", "// Dependencies - Third-party\n// @ts-nocheck\n" + importsOutOfOrder},
+}
+
+// A comment that silences one line and stands where the fix can't keep it on that line holds the fix back (#mzgpvt8).
+func TestConsistencyOrganizeImportsHoldsBackForASuppressionItCannotKeepOnItsLine(test *testing.T) {
+	test.Parallel()
+	for _, section := range organizedImportsMisplacedSuppressions {
+		test.Run(section.name, func(test *testing.T) {
+			test.Parallel()
+			result := runOrganized(test, structureTree, section.source)
+			rule_testing.ExpectFindings(test, result, "importsNotOrganized")
+			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+		})
+	}
+}
+
+// Where the import carries its comment to the line under or beside it, the fix runs and the comment goes along.
+func TestConsistencyOrganizeImportsCarriesASuppressionWithItsImport(test *testing.T) {
+	test.Parallel()
+	const header = "// Dependencies - Third-party\n"
+	const alpha = "import alpha from 'alpha';\n"
+	const stacked = "// eslint-disable-next-line some-rule\n// why\nimport {\n    zebra,\n} from 'zebra'; // z\n"
+	const useClient = "'use client'; // Uses client-only features\n\n"
+	for _, testCase := range []organizedImportsFixCase{
+		{
+			name:   "after its import",
+			source: "import zebra from 'zebra'; // eslint-disable-line some-rule\n" + alpha,
+			fixed:  header + alpha + "import zebra from 'zebra'; // eslint-disable-line some-rule\n",
+		},
+		{
+			name:   "over a comment about the same import, with one trailing it",
+			source: header + stacked + alpha,
+			fixed:  header + alpha + stacked,
+		},
+		{
+			name:   "inside its import",
+			source: "import {\n    // eslint-disable-next-line some-rule\n    zebra,\n} from 'zebra';\n" + alpha,
+			fixed: header + alpha +
+				"import {\n    // eslint-disable-next-line some-rule\n    zebra,\n} from 'zebra';\n",
+		},
+		{
+			name:   "inside its import, for its own line",
+			source: "import { zebra /* eslint-disable-line some-rule */ } from 'zebra';\n" + alpha,
+			fixed:  header + alpha + "import { zebra /* eslint-disable-line some-rule */ } from 'zebra';\n",
+		},
+		{
+			name:   "in a block under a directive",
+			source: "'use client';\n/* @ts-ignore */\n" + importsOutOfOrder,
+			fixed:  useClient + header + alpha + "/* @ts-ignore */\nimport zebra from 'zebra';\n",
+		},
+		{
+			name: "in a block under a directive and the file's description",
+			source: "'use client';\n/* About this file. */\n/* eslint-disable-next-line some-rule */\n" +
+				importsOutOfOrder,
+			fixed: useClient + "/* About this file. */\n\n" + header + alpha +
+				"/* eslint-disable-next-line some-rule */\nimport zebra from 'zebra';\n",
+		},
+		{
+			name:   "with a `@ts-nocheck` at the top of the file",
+			source: "// @ts-nocheck\n" + importsOutOfOrder,
+			fixed:  "// @ts-nocheck\n" + importsInOrder,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			testCase.tree = structureTree
+			expectOrganizedFix(test, testCase)
+		})
+	}
+}

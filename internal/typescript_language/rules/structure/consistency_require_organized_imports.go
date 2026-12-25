@@ -116,7 +116,7 @@ func messageImportsNotOrganized() rule.Message {
 //	a statement written between two imports is moved below both, which changes evaluation order.
 //
 // Here a trailing comment travels with the import it trails, a next-line suppression written directly
-// above the first import travels with that import, and any other comment above the first import is
+// above an import travels with that import, and any other comment above the first import is
 // outside the replaced span. Three shapes are reported without a fix, because no rewrite of
 // them keeps what the file means: a statement between two imports has no correct home once the
 // imports around it are reordered, a suppression can end up covering something else (movesASuppression),
@@ -150,8 +150,10 @@ var ConsistencyRequireOrganizedImports = rule.Rule[rule.NoOptions]{
 // against.
 type organizedImportSection struct {
 	importDeclarations []*ast.Node
-	sectionStart       int
-	sectionEnd         int
+	// classified is what the rendering made of each of importDeclarations, in the same order.
+	classified   []classifiedImport
+	sectionStart int
+	sectionEnd   int
 	// rendering is the canonical text of the span from sectionStart to sectionEnd, which is also what
 	// the fix writes there.
 	rendering   string
@@ -266,6 +268,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 	blocks, fixable := canonicalBlocks(classified, pathAliases.Headings())
 	return organizedImportSection{
 		importDeclarations: importDeclarations,
+		classified:         classified,
 		sectionStart:       sectionStart,
 		sectionEnd:         sectionEnd,
 		rendering:          renderSection(directive, descriptionBlock, blocks, interleaved),

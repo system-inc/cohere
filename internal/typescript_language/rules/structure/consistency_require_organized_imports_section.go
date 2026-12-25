@@ -150,6 +150,8 @@ func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment
 // Only present when the file opens with a directive, which is the original's condition and not an
 // accident: without a directive there is nothing above the block to separate it from a preamble, so
 // the original leaves it alone. The last such block wins, matching the original's `.pop()`.
+//
+// A block that silences a line is about that line, so it stays with the import under it.
 func fileDescriptionBlock(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
@@ -172,6 +174,9 @@ func fileDescriptionBlock(
 			continue
 		}
 		if comment.Range.End() >= firstImportStart {
+			continue
+		}
+		if isSuppressionComment(sourceFile, comment) && !opensOrClosesARange(comment) {
 			continue
 		}
 		found = &fileComments[index]

@@ -1,7 +1,11 @@
 package structure
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 )
@@ -28,29 +32,105 @@ import (
 // written directly above the first import is not this shape, because the section takes it in and the import carries it
 // (ownedSuppressionsStart). What reaches here is every other: one with a blank line or another comment under it, one
 // trailing code above the section, and a `@ts-ignore` or `@ts-expect-error`.
+//
+// # A comment for one line, among the imports
+//
+// It travels with an import, so the fix runs where that keeps it on the line it silences (staysOnItsLine). A
+// `@ts-nocheck` covers the file, and TypeScript reads it only above the first statement, so one the section holds,
+// under a header, has to stay where it is.
 func movesASuppression(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
 	section organizedImportSection,
 ) bool {
+	if check := sourceFile.CheckJsDirective; check != nil && check.Range.Pos() >= section.sectionStart {
+		return true
+	}
 	for _, comment := range fileComments {
 		if comment.Range.Pos() >= section.sectionEnd {
 			return false
 		}
-		isAbove := comment.Range.End() <= section.sectionStart
 		// The file's description is written back above every import, where a directive like `'use client'` had it.
 		isDescription := section.descriptionBlock != nil && comment.Range == section.descriptionBlock.Range
 		if opensOrClosesARange(comment) {
-			if !isAbove && !isDescription {
+			if comment.Range.Pos() >= section.sectionStart && !isDescription {
 				return true
 			}
 			continue
 		}
-		if isAbove && isSuppressionComment(sourceFile, comment) {
+		if isSuppressionComment(sourceFile, comment) && !staysOnItsLine(sourceFile, section, comment) {
 			return true
 		}
 	}
 	return false
+}
+
+// staysOnItsLine reports whether a comment that silences one line silences that line, and no other, once the rendering
+// is written back. Three places keep it there:
+//
+//	inside an import, when the line it silences is inside that import too
+//	after an import, on the line that import ends, for a disable of the comment's own line
+//	above an import, for any other, when nothing but comments stands between, each on a line of its own
+//
+// The rendering writes an import's comments on lines of their own right above it, and drops the headers and blank lines
+// among them. So a comment that wasn't written that way would come to silence something else: one with a blank line or
+// a header under it, one trailing the import before, or one on the line its import begins. No import carries a second
+// comment trailing it, nor any comment above the section.
+func staysOnItsLine(sourceFile *ast.SourceFile, section organizedImportSection, comment comments.Comment) bool {
+	sourceText := sourceFile.Text()
+	disable, isDisable := directives.ParseDisable(comment.Text)
+	silencesItsOwnLine := isDisable && disable.Scope == directives.ScopeSameLine
+
+	for index, declaration := range section.importDeclarations {
+		start, end := tokenStart(sourceFile, declaration), declaration.End()
+		if comment.Range.Pos() >= start && comment.Range.End() <= end {
+			return silencesItsOwnLine || strings.Contains(sourceText[comment.Range.End():end], "\n")
+		}
+		carried := section.classified[index].carried
+		position := slices.IndexFunc(carried, func(other comments.Comment) bool { return other.Range == comment.Range })
+		switch {
+		case position < 0:
+			continue
+		case sharesALineWithAnotherImport(sourceFile, section.importDeclarations, index):
+			return false
+		case comment.Range.Pos() >= end:
+			return silencesItsOwnLine
+		default:
+			return !silencesItsOwnLine && isStackedOver(sourceText, carried[position:], start)
+		}
+	}
+	return false
+}
+
+// sharesALineWithAnotherImport reports an import with another before or after it on its line, which one comment
+// silences together and the rendering writes on two lines.
+func sharesALineWithAnotherImport(sourceFile *ast.SourceFile, importDeclarations []*ast.Node, index int) bool {
+	sourceText := sourceFile.Text()
+	isOnOneLine := func(above int) bool {
+		between := sourceText[importDeclarations[above].End():tokenStart(sourceFile, importDeclarations[above+1])]
+		return !strings.Contains(between, "\n")
+	}
+	return index > 0 && isOnOneLine(index-1) || index+1 < len(importDeclarations) && isOnOneLine(index)
+}
+
+// isStackedOver reports whether an import's comments stand right above it as the rendering writes them: one line ending
+// after each and nothing else, and so no blank line, nor a header or a second comment on the line, which the rendering
+// drops. The comments may end with the one that trails the import, which is not looked at.
+func isStackedOver(sourceText string, carried []comments.Comment, importStart int) bool {
+	for index, comment := range carried {
+		if comment.Range.Pos() >= importStart {
+			break
+		}
+		next := importStart
+		if index+1 < len(carried) {
+			next = min(next, carried[index+1].Range.Pos())
+		}
+		between := sourceText[comment.Range.End():next]
+		if text.TrimWhitespace(between) != "" || strings.Count(between, "\n") != 1 {
+			return false
+		}
+	}
+	return true
 }
 
 // opensOrClosesARange reports a disable or an enable with no `-line` or `-next-line`. One written as a line comment
