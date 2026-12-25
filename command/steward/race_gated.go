@@ -572,7 +572,7 @@ var raceGated = []raceEntry{
 		reason: "TestProgramCachesAskedAtOnceAnswerAsTheyDoAlone asks every cache the rules keep of a whole program, " +
 			"which a walk's workers share, from sixteen goroutines each (program_caches_at_once_test.go, #c1krx1y). " +
 			"It runs that test alone, which was red with each cache's lock taken out by itself (#156dqzk). The " +
-			"package's others start no goroutine, and TestEveryCacheTheRulesKeepIsAskedAtOnce refuses a cache that " +
+			"package's others start no goroutine, and TestEveryCacheTheRulesKeepHasARow refuses a cache that " +
 			"test doesn't ask",
 	},
 	{

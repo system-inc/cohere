@@ -178,7 +178,7 @@ func rootName(expression ast.Expr) string {
 // Every cache the rules keep is a row of the test that asks each at once, by the names of what holds it. The package's
 // -race run is that test alone (command/steward's race_gated.go), so a cache with no row would have its lock held in
 // place by nothing. A new one needs questions of its own there, and its lock taken out shown red under -race.
-func TestEveryCacheTheRulesKeepIsAskedAtOnce(test *testing.T) {
+func TestEveryCacheTheRulesKeepHasARow(test *testing.T) {
 	test.Parallel()
 	entries, readError := os.ReadDir(".")
 	if readError != nil {

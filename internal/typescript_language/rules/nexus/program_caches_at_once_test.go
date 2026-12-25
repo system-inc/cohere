@@ -495,7 +495,7 @@ type programCacheRow struct {
 	gather func(test *testing.T, gathered *programCacheAsks)
 }
 
-// programCacheRows is every cache the rules keep of a whole program (TestEveryCacheTheRulesKeepIsAskedAtOnce).
+// programCacheRows is every cache the rules keep of a whole program (TestEveryCacheTheRulesKeepHasARow).
 func programCacheRows() []programCacheRow {
 	return []programCacheRow{
 		{"the files workerd runs", []string{"workerdClosureCache"}, workerdClosureAsks},
