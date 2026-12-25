@@ -6,5 +6,8 @@ and where a callback's own pattern hands a part to a helper, `members.forEach(({
 What may be new stays quiet: a part with a default, the list or the object `...rest` makes, a part of a copy that has
 its own, and a name that is written again. So does a host's part, `const { dataset } = element`.
 
-Two false reports are gone. Handing a helper a host's part that a pattern took, `mark(dataset)`, is quiet, and so is
-handing it the new element of a list that's written out, `const [first] = [made, route.tail]; strip(first);`.
+Three false reports are gone. What `...rest` makes in a parameter's own pattern is new, so
+`function deal([first, ...rest]: CardType[])` may turn `rest` around. What lies in it is still the caller's, and
+`rest[0].isSeen = true` is reported as before. Handing a helper a host's part that a pattern took, `mark(dataset)`, is
+quiet, and so is handing it the new element of a list that's written out, `const [first] = [made, route.tail];
+strip(first);`.
