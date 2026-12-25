@@ -46,9 +46,9 @@ func withoutBlanks(source string) string {
 }
 
 // TestFormattingKeepsTheCodeOfAOneLineDisable formats a line a comment covers so that its code moves to another line,
-// under the real rules and the real printer. The code and the comment stay in one `--fix`, in `--format-only` and then
-// `--fix`, and on an editor's save, the run says why, and a second run changes nothing. Without its comment the same
-// code is fixed, so a row can't hold by finding nothing.
+// under the real rules and the real printer. The code and the comment stay in a whole run, which says why, in
+// `--format-only` and then `--fix`, and on an editor's save, and a second run changes nothing. Without its comment the
+// same code is fixed, so a row can't hold by finding nothing.
 func TestFormattingKeepsTheCodeOfAOneLineDisable(test *testing.T) {
 	test.Parallel()
 	joined := "export const message = [String(width).padStart(12, '0'), 'a word and then the number ' + width, " +
@@ -111,9 +111,9 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 
 	root := partedCodeProject(test, fileName, place(comment))
 	path := filepath.Join(root, fileName)
-	output, code := runCohereInProcess(test, root, "--fix")
+	output, code := runCohereInProcess(test, root)
 	once := readForTest(test, path)
-	expectKept("--fix", once)
+	expectKept("a whole run", once)
 	if code != 1 || !strings.Contains(output, "may be meant for this code") ||
 		!strings.Contains(output, "It covers only line") {
 		test.Errorf("the run exited %d and should say at both ends what it left:\n%s", code, output)
@@ -121,7 +121,7 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 	if once == partedCodeSetup+place(comment) {
 		test.Errorf("the file wasn't formatted, so nothing was parted:\n%s", once)
 	}
-	runCohereInProcess(test, root, "--fix")
+	runCohereInProcess(test, root)
 	if twice := readForTest(test, path); twice != once {
 		test.Errorf("a second run changed the file from\n%s\nto\n%s", once, twice)
 	}
@@ -150,7 +150,7 @@ func TestAStaleDisableOverALongFunctionIsStillTakenOut(test *testing.T) {
 	test.Parallel()
 	root := partedCodeProject(test, "Probe.ts", "// cohere-disable-next-line no-debugger -- kept on purpose\n"+
 		"export function long(): number {\n    const first = Date.now();\n\n    debugger;\n    return first;\n}\n")
-	output, code := runCohereInProcess(test, root, "--fix", "--format", "Probe.ts")
+	output, code := runCohereInProcess(test, root)
 	want := partedCodeSetup + "export function long(): number {\n    const first = Date.now();\n\n    return " +
 		"first;\n}\n"
 	if written := readForTest(test, filepath.Join(root, "Probe.ts")); code != 0 || written != want {

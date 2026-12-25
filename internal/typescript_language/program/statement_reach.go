@@ -22,8 +22,8 @@ type statementReach struct {
 	sourceFile *ast.SourceFile
 	index      *suppression.Index
 	directive  *suppression.Directive
-	// before is the code in front of the comment, up to it, and after the code behind it, each with the place in it
-	// nearest the comment: the end of the code in front, and the first token of the code behind.
+	// before is the code in front of the comment and after the code behind it, each with the place to measure from:
+	// where the comment begins, and where the code behind it does, or for a comment in JSX braces where those end.
 	before, after            []core.TextRange
 	beforeAnchor, afterStart int
 	// comments is every comment of the file, read once for all of its reaches.
@@ -52,14 +52,14 @@ func newStatementReach(
 	}
 	source := sourceFile.Text()
 	if sibling := siblingOf(source, braces, -1); sibling != nil {
-		reach.beforeAnchor = sibling.End()
+		reach.beforeAnchor = firstTokenOf(source, braces)
 		reach.before = append(reach.before, core.NewTextRange(firstTokenOf(source, sibling), sibling.End()))
 	} else {
 		reach.readBefore(firstTokenOf(source, braces))
 	}
 	if sibling := siblingOf(source, braces, 1); sibling != nil {
-		reach.afterStart = firstTokenOf(source, sibling)
-		reach.after = append(reach.after, core.NewTextRange(reach.afterStart, sibling.End()))
+		reach.afterStart = braces.End()
+		reach.after = append(reach.after, core.NewTextRange(firstTokenOf(source, sibling), sibling.End()))
 	}
 	return reach
 }
