@@ -26,7 +26,9 @@
         "uppercaseInitialismFileNameUnspelled",
         "uppercaseInitialismGivenUp",
         "uppercaseInitialismGlobal",
+        "uppercaseInitialismInherited",
         "uppercaseInitialismKind",
+        "uppercaseInitialismKindTaken",
         "uppercaseInitialismKindUnspelled",
         "uppercaseInitialismTaken",
         "uppercaseInitialismUnspelled"

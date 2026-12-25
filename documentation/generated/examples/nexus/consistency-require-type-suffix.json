@@ -20,6 +20,8 @@
     },
     "assertedMessageIds": [
         "externalAfterRoleWord",
+        "externalAfterRoleWordGlobal",
+        "externalAfterRoleWordTaken",
         "noConstEnumSuffix",
         "noConstEnumSuffixGlobal",
         "noConstEnumSuffixTaken",

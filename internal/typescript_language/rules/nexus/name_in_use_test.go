@@ -7,14 +7,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// nameInUseFiles is interfacePrefixFiles with the browser's globals, and three from an installed package: a kind and
-// the alias of another, and a constant in word casing.
+// nameInUseFiles is interfacePrefixFiles with the browser's globals, a class and an interface to extend in another
+// file, and five globals from an installed package: a kind and the alias of another, a constant in word casing, and an
+// External kind and type.
 func nameInUseFiles(source string) map[string]string {
 	files := interfacePrefixFilesWithLibraries(source, platformLibrary)
 	files["source/Globals.ts"] = "import 'moods';\n"
+	files["source/Shelf.ts"] = "export class Shelf { fetchUrl() {} static pageUrl = 1; private rowId = 1; " +
+		"#homeUrl = 2; KeyId = 3; }\nexport interface Lending { dueUrl?: string }\nexport class Shop extends Shelf {}\n"
 	files["node_modules/moods/package.json"] = `{ "name": "moods", "version": "1.0.0", "types": "index.d.ts" }`
 	files["node_modules/moods/index.d.ts"] = "export {};\ndeclare global { const WeatherKind: string; " +
-		"type ClimateKindType = string; const moodUrl: string }\n"
+		"type ClimateKindType = string; const moodUrl: string; const SkyExternalKind: string; " +
+		"type SkyExternalType = string }\n"
 	return files
 }
 
@@ -78,6 +82,84 @@ func TestTheTypeSuffixRuleSuggestsNoKindInUse(test *testing.T) {
 		{"a global has the alias's name", "export const Climate = { Dry: 'Dry' } as const;\n", global,
 			`"ClimateKindType" is already the name of a global`},
 	})
+}
+
+// A name with External after its role word is told the two swapped only where the file and the globals have no such
+// name.
+func TestTheTypeSuffixRuleSuggestsNoExternalNameInUse(test *testing.T) {
+	test.Parallel()
+
+	const free = "externalAfterRoleWord"
+	const taken = "externalAfterRoleWordTaken"
+	const global = "externalAfterRoleWordGlobal"
+	const kind = "export const MethodKindExternal = { GET: 'GET' } as const;\n"
+	const address = "export type AddressTypeExternal = { city: string };\n"
+	expectNamesInUse(test, runSuffixRule, []nameInUseCase{
+		{"a kind, nothing has the name", kind, free, `so spell it "MethodExternalKind".`},
+		{"a kind beside another", "export const MethodExternalKind = { PUT: 'PUT' } as const;\n" + kind, taken,
+			`read, and this file already has a "MethodExternalKind". Give it a name that says how the two differ`},
+		{"a kind beside a type that keeps its name", "export type MethodExternalKind = 1;\n" +
+			"export type MethodExternalKindType = 2;\n" + kind, free, `so spell it "MethodExternalKind".`},
+		{"a schema beside another", "export const AnswerExternalSchema = 1;\nexport const AnswerSchemaExternal = 2;\n",
+			taken, `a "AnswerExternalSchema"`},
+		{"a type, nothing has the name", address, free, `so spell it "AddressExternalType".`},
+		{"a type beside another", "export type AddressExternalType = 1;\n" + address, taken,
+			`a "AddressExternalType"`},
+		{"a type beside an interface that gives the name up", "export interface AddressExternalType { id: string }\n" +
+			address, free, `so spell it "AddressExternalType".`},
+		{"an interface beside another", "export interface PlaceExternalInterface { id: string }\n" +
+			"export interface PlaceInterfaceExternal { at: string }\n", taken, `a "PlaceExternalInterface"`},
+		{"a kind whose new name is a global's", "export const SkyKindExternal = { DRY: 'DRY' } as const;\n", global,
+			`read, and "SkyExternalKind" is already the name of a global`},
+		{"a type whose new name is a global's", "export type SkyTypeExternal = { dry: boolean };\n", global,
+			`"SkyExternalType" is already the name of a global`},
+	})
+}
+
+// A kind's key is told a spelling no other key has, and a value one no other value is.
+func TestTheInitialismRuleSuggestsNoKindMemberInUse(test *testing.T) {
+	test.Parallel()
+
+	const free = `Use "Ups": a kind's keys`
+	const taken = `The kind CarrierKind spells "UPS" in capitals, and it already has a "Ups". Give this one a name`
+	for _, testCase := range []struct {
+		name    string
+		before  string
+		members string
+		// says is in the message of each finding, in order.
+		says []string
+	}{
+		{"neither has it", "", "UPS: 'UPS', Dhl: 'Dhl'", []string{free, free}},
+		{"both have it", "", "UPS: 'UPS', Ups: 'Ups'", []string{taken, taken}},
+		{"the other one is written first", "", "Ups: 'Ups', UPS: 'UPS'", []string{taken, taken}},
+		{"a quoted key has it", "", "UPS: 'Parcel', 'Ups': 'Letter'", []string{taken}},
+		{"a key has the value's spelling", "", "Parcel: 'UPS', Ups: 'Letter'", []string{free}},
+		{"a value has the key's spelling", "", "UPS: 'Parcel', Letter: 'Ups'", []string{free}},
+		{"another key has the value", "", "Parcel: 'UPS', Letter: 'Ups'", []string{taken}},
+		{"a key of no string", "", "Parcel: 'UPS', Letter: 1", []string{free}},
+		{"a spread has both", "const Other = { Ups: 'Ups' } as const;\n", "...Other, UPS: 'UPS'",
+			[]string{taken, taken}},
+		{"a value read from another constant", "const letter = 'Ups';\n", "Parcel: 'UPS', Letter: letter",
+			[]string{taken}},
+		{"another object has both", "export const Other = { Ups: 'Ups' } as const;\n", "UPS: 'UPS'",
+			[]string{free, free}},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runInitialismRule(test, nameInUseFiles(testCase.before+
+				"export const CarrierKind = { "+testCase.members+" } as const;\n"+
+				uppercaseInitialismKindRead("CarrierKind")))
+			if len(result.Diagnostics) != len(testCase.says) {
+				test.Fatalf("it reports %v, want %d findings", textCovered(result), len(testCase.says))
+			}
+			for index, says := range testCase.says {
+				if said := result.Diagnostics[index].Message.Description; !strings.Contains(said, says) {
+					test.Errorf("finding %d says %q, want %q in it", index, said, says)
+				}
+			}
+			rule_testing.RecordAssertedCase(test, result)
+		})
+	}
 }
 
 // A name in word casing is suggested only where the declaration could take it: nothing of its meaning is in its scope,
@@ -171,6 +253,68 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			"export class Book { constructor(bookId: number, private bookID: number) {} }\n", taken, `a "bookId"`},
 		{"a parameter property beside neither", "export class Book { constructor(private bookID: number) {} }\n", free,
 			`Use "bookId"`},
+	})
+}
+
+// A member is told a name only where what its class or interface extends or implements has none of it, whichever file
+// that is in. A base that doesn't resolve is known to have none.
+func TestTheInitialismRuleSuggestsNoInheritedName(test *testing.T) {
+	test.Parallel()
+
+	const free = "uppercaseInitialism"
+	const taken = "uppercaseInitialismInherited"
+	const shelf = "import { Shelf, Shop, type Lending } from './Shelf';\n"
+	expectNamesInUse(test, runInitialismRule, []nameInUseCase{
+		{"a base in the same file",
+			"class Rack { fetchUrl() {} }\nexport class Book extends Rack { fetchURL() {} }\n", taken,
+			`Its class extends "Rack", which already has a "fetchUrl" that this one would override, so give it a name`},
+		{"a base in another file", shelf + "export class Book extends Shelf { fetchURL() {} }\n", taken,
+			`Its class extends "Shelf", which already has a "fetchUrl" that this one would override`},
+		{"a base with no such member", shelf + "export class Book extends Shelf { openURL() {} }\n", free,
+			`Use "openUrl"`},
+		{"a base's own base", shelf + "export class Book extends Shop { fetchURL() {} }\n", taken, `extends "Shop"`},
+		{"a base named through its module",
+			"import * as Shelves from './Shelf';\nexport class Book extends Shelves.Shelf { fetchURL() {} }\n", taken,
+			`extends "Shelf"`},
+		{"a base a call returns", shelf + "function mixed() { return Shelf; }\n" +
+			"export class Book extends mixed() { fetchURL() {} }\n", taken,
+			`What its class extends already has a "fetchUrl"`},
+		{"a class expression", shelf + "export const book = class extends Shelf { fetchURL() {} };\n", taken,
+			`extends "Shelf"`},
+		{"a static beside a static of the base", shelf + "export class Book extends Shelf { static pageURL = 2; }\n",
+			taken, `a "pageUrl"`},
+		{"a static beside a member of the base's instances",
+			shelf + "export class Book extends Shelf { static fetchURL() {} }\n", free, `Use "fetchUrl"`},
+		{"a member of an instance beside a static of the base",
+			shelf + "export class Book extends Shelf { pageURL = 2; }\n", free, `Use "pageUrl"`},
+		{"a static beside a member of an implemented type",
+			shelf + "export class Book implements Lending { static dueURL = 2; }\n", free, `Use "dueUrl"`},
+		{"a private member of the base", shelf + "export class Book extends Shelf { rowID = 2; }\n", taken,
+			`a "rowId"`},
+		{"a private name of the base", shelf + "export class Book extends Shelf { homeURL = 2; }\n", free,
+			`Use "homeUrl"`},
+		{"a private name beside a public one of the base",
+			shelf + "export class Book extends Shelf { #fetchURL = 2; }\n", free, `Use "fetchUrl"`},
+		{"a parameter property", shelf + "export class Book extends Shelf { constructor(private rowID: number) " +
+			"{ super(); } }\n", taken, `a "rowId"`},
+		{"a parameter that is no property, whose new name another function has, so no fix renames it",
+			shelf + "export function read(rowId: number) { return rowId; }\n" +
+				"export class Book extends Shelf { constructor(rowID: number) { super(); } }\n", free, `Use "rowId"`},
+		{"a type parameter beside a member of the base", shelf + "export class Book<KeyID> extends Shelf " +
+			"{ key?: KeyID }\n", free, `Use "KeyId"`},
+		{"an implemented interface", shelf + "export class Book implements Lending { dueURL = ''; }\n", taken,
+			`Its class implements "Lending", which already has a "dueUrl" that this one would be taken for`},
+		{"an implemented interface named through its module",
+			"import * as Shelves from './Shelf';\nexport class Book implements Shelves.Lending { dueURL = ''; }\n",
+			taken, `implements "Lending"`},
+		{"an interface that extends one", shelf + "export interface Loan extends Lending { dueURL: string }\n", taken,
+			`Its interface extends "Lending", which already has a "dueUrl" that this one would be taken for`},
+		{"a base that doesn't resolve", "import { Rack } from './Gone';\n" +
+			"export class Book extends Rack { constructor(private rowID: number) { super(); } }\n", free,
+			`Use "rowId"`},
+		{"a member beside it and one of the base",
+			shelf + "export class Book extends Shelf { fetchUrl() {} fetchURL() {} }\n", "uppercaseInitialismTaken",
+			`This file already has a "fetchUrl"`},
 	})
 }
 

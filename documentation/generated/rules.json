@@ -9769,7 +9769,9 @@
                 "uppercaseInitialismFileNameUnspelled",
                 "uppercaseInitialismGivenUp",
                 "uppercaseInitialismGlobal",
+                "uppercaseInitialismInherited",
                 "uppercaseInitialismKind",
+                "uppercaseInitialismKindTaken",
                 "uppercaseInitialismKindUnspelled",
                 "uppercaseInitialismTaken",
                 "uppercaseInitialismUnspelled"
@@ -10504,6 +10506,8 @@
             "typeAware": true,
             "messageIds": [
                 "externalAfterRoleWord",
+                "externalAfterRoleWordGlobal",
+                "externalAfterRoleWordTaken",
                 "noConstEnumSuffix",
                 "noConstEnumSuffixGlobal",
                 "noConstEnumSuffixTaken",

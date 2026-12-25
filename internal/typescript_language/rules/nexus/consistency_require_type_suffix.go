@@ -45,6 +45,16 @@ const implementationSuffix = "Implementation"
 // The rule's messages, one handle per id, whose wording lives in
 // `policy/messages/typescript/consistency-require-type-suffix.json`.
 var (
+	// consistencyRequireTypeSuffixExternalAfterRoleWordTakenText is for a name whose swapped form the file already has.
+	consistencyRequireTypeSuffixExternalAfterRoleWordTakenText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"externalAfterRoleWordTaken",
+	)
+	// consistencyRequireTypeSuffixExternalAfterRoleWordGlobalText is for a name whose swapped form is a global's.
+	consistencyRequireTypeSuffixExternalAfterRoleWordGlobalText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"externalAfterRoleWordGlobal",
+	)
 	consistencyRequireTypeSuffixNoConstEnumSuffixText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",
 		"noConstEnumSuffix",
@@ -222,16 +232,32 @@ func messageNoImplementationSuffix(ruleContext rule.Context, node *ast.Node) rul
 	}
 }
 
-func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message {
+// messageExternalAfterRoleWord is the finding for node, a declaration whose name puts External after its role word:
+// the name with the two swapped, or that the file or a global has that one already. A variable is held to other values,
+// as a kind's constant is (useOfKindNames), and a type to every name, as this rule holds the types it suggests for.
+func messageExternalAfterRoleWord(ruleContext rule.Context, node *ast.Node, order externalOrder) rule.Message {
+	text := consistencyRequireTypeSuffixExternalAfterRoleWordText
+	use := nameFree
+	if node.Kind == ast.KindVariableDeclaration {
+		use, _ = useOfMeaning(ruleContext, ruleContext.Program, node, order.suggestedName, ast.SymbolFlagsValue)
+	} else {
+		use, _ = useOfName(ruleContext, ruleContext.Program, node, order.suggestedName)
+	}
+	switch use {
+	case nameInFile:
+		text = consistencyRequireTypeSuffixExternalAfterRoleWordTakenText
+	case nameOfGlobal:
+		text = consistencyRequireTypeSuffixExternalAfterRoleWordGlobalText
+	case nameFree, nameGivenUp:
+		// A type that gives the name up has this rule's own finding, with the name it is to take.
+	}
 	return rule.Message{
-		Id: "externalAfterRoleWord",
-		Description: consistencyRequireTypeSuffixExternalAfterRoleWordText.Render(
-			map[string]string{
-				"name":          name,
-				"roleWord":      order.roleWord,
-				"suggestedName": order.suggestedName,
-			},
-		),
+		Id: text.Id,
+		Description: text.Render(map[string]string{
+			"name":          node.Name().Text(),
+			"roleWord":      order.roleWord,
+			"suggestedName": order.suggestedName,
+		}),
 	}
 }
 
@@ -274,7 +300,7 @@ func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message
 // `ResponseType` are globals' names, and to say which map or response it is. A name the file has is not one to take
 // either, unless what has it is a type this rule tells to give it up (useOfName). It is asked for the message alone, so
 // it changes nothing of what is reported. An enum-shaped constant is held to it for both its names, the `MoodKind` it
-// takes and the `MoodKindType` paired with it (useOfKindNames).
+// takes and the `MoodKindType` paired with it (useOfKindNames). So is the name with External moved, for what has it.
 //
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
@@ -334,7 +360,7 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 			}
 			if isExternalAfterRole {
 				order.suggestedName = nameToSuffix(name.Parent, order.suggestedName)
-				ruleContext.ReportNode(name, messageExternalAfterRoleWord(name.Text(), order))
+				ruleContext.ReportNode(name, messageExternalAfterRoleWord(ruleContext, name.Parent, order))
 				return
 			}
 			ruleContext.ReportNode(name, messageBrokenSuffix())

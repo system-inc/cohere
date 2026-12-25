@@ -6,6 +6,7 @@
         "aliasEnding": "Type alias \"{{name}}\" should end in \"Type\", \"Properties\", \"Interface\", or \"Options\"",
         "interfaceEnding": "Interface \"{{name}}\" should end in \"Interface\", \"Properties\", or \"Options\"",
         "implementationEnding": "Class \"{{name}}\" should not end in \"Implementation\"",
+        "externalOrder": "\"{{name}}\" puts External after its role word \"{{roleWord}}\". External goes right before the role word it describes, as ShopifyAddressExternalType, SearchResponseExternalSchema and HttpMethodExternalKind read",
         "kindEnding": "Const enum-shaped object \"{{name}}\" should end in \"Kind\", as \"ExternalKind\" when its keys and values are another system's spellings",
         "otherEndings": "Rename to \"{{suggestedName}}\", or give it another of those endings where that says better what it is. Already in use, so not one to take: {{namesInUse}}."
     },
@@ -44,7 +45,13 @@
             "text": "<<kindEnding>>, and \"{{usedName}}\" is already the name of a global. Give it a name that says how the two differ, ending in \"Kind\", with a paired alias of that name and \"Type\"."
         },
         "externalAfterRoleWord": {
-            "text": "\"{{name}}\" puts External after its role word \"{{roleWord}}\". External goes right before the role word it describes, as ShopifyAddressExternalType, SearchResponseExternalSchema and HttpMethodExternalKind read, so spell it \"{{suggestedName}}\"."
+            "text": "<<externalOrder>>, so spell it \"{{suggestedName}}\"."
+        },
+        "externalAfterRoleWordTaken": {
+            "text": "<<externalOrder>>, and this file already has a \"{{suggestedName}}\". Give it a name that says how the two differ, with External right before its role word."
+        },
+        "externalAfterRoleWordGlobal": {
+            "text": "<<externalOrder>>, and \"{{suggestedName}}\" is already the name of a global. Give it a name that says how the two differ, with External right before its role word."
         },
         "noImplementationSuffix": {
             "text": "<<implementationEnding>>. Rename it to \"{{plainName}}\": its interface carries the \"Interface\" suffix, \"{{plainName}}Interface\", so that the class implementing it can take the plain name."

@@ -1,9 +1,11 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
@@ -15,6 +17,10 @@ var (
 	uppercaseInitialismKindText = policy.MessageOf(
 		"nexus/consistency-no-uppercase-initialism",
 		"uppercaseInitialismKind",
+	)
+	uppercaseInitialismKindTakenText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismKindTaken",
 	)
 	uppercaseInitialismKindUnspelledText = policy.MessageOf(
 		"nexus/consistency-no-uppercase-initialism",
@@ -127,9 +133,31 @@ func judgeUppercaseInitialismKind(ruleContext rule.Context, declaration *ast.Nod
 		if member.Kind != ast.KindPropertyAssignment {
 			continue
 		}
-		judgeUppercaseInitialismKindMember(ruleContext, name.Text(), member.Name())
-		judgeUppercaseInitialismKindMember(ruleContext, name.Text(), member.Initializer())
+		isKeyTaken := func(suggestion string) bool { return hasKindKey(ruleContext, object, suggestion) }
+		judgeUppercaseInitialismKindMember(ruleContext, name.Text(), member.Name(), isKeyTaken)
+		isValueTaken := func(suggestion string) bool { return hasKindValue(ruleContext, object, suggestion) }
+		judgeUppercaseInitialismKindMember(ruleContext, name.Text(), member.Initializer(), isValueTaken)
 	}
+}
+
+// hasKindKey is whether object, a kind's, has key already, written there or brought in by a spread. Two keys of one
+// name are an error where both are written, and otherwise the later silently takes the earlier's place.
+func hasKindKey(ruleContext rule.Context, object *ast.Node, key string) bool {
+	objectType := ruleContext.TypeChecker.GetTypeAtLocation(object)
+	return ruleContext.TypeChecker.GetPropertyOfType(objectType, key) != nil
+}
+
+// hasKindValue is whether a key of object, a kind's, holds value already. Two keys of one value are one member of the
+// kind's type, with nothing to say so.
+func hasKindValue(ruleContext rule.Context, object *ast.Node, value string) bool {
+	objectType := ruleContext.TypeChecker.GetTypeAtLocation(object)
+	return slices.ContainsFunc(
+		ruleContext.TypeChecker.GetPropertiesOfType(objectType),
+		func(property *ast.Symbol) bool {
+			held := ruleContext.TypeChecker.GetTypeOfSymbol(property)
+			return held.Flags()&checker.TypeFlagsStringLiteral != 0 && held.AsLiteralType().Value() == value
+		},
+	)
 }
 
 // uppercaseInitialismKindObjectOf is the object literal a kind's initializer asserts `as const`, through parentheses
@@ -178,8 +206,14 @@ func namesExternalContractType(typeNode *ast.Node) bool {
 // it gives where that is certain. Only a name's shape is judged, a letter and then letters and digits: a computed
 // key, a number, a path or a sentence holds no name, and a screaming snake case one is nobody's spelling to suggest.
 // A screaming word, `UPS`, is judged here, unlike a constant's name, since nexus/consistency-no-screaming-snake-case
-// reads no object's keys.
-func judgeUppercaseInitialismKindMember(ruleContext rule.Context, kind string, node *ast.Node) {
+// reads no object's keys. isTaken is whether the kind has a spelling already, as a key for a key and as a value for a
+// value, and then the finding asks for another name.
+func judgeUppercaseInitialismKindMember(
+	ruleContext rule.Context,
+	kind string,
+	node *ast.Node,
+	isTaken func(suggestion string) bool,
+) {
 	if node == nil || (node.Kind != ast.KindIdentifier && !ast.IsStringLiteralLike(node)) ||
 		!isKindMemberName(node.Text()) {
 		return
@@ -190,10 +224,14 @@ func judgeUppercaseInitialismKindMember(ruleContext rule.Context, kind string, n
 	}
 	text := uppercaseInitialismKindText
 	values := map[string]string{"kind": kind, "name": node.Text(), "externalKind": externalKindNameOf(kind)}
-	if isCertain {
-		values["suggestedName"] = suggestion
-	} else {
+	switch {
+	case !isCertain:
 		text = uppercaseInitialismKindUnspelledText
+	case isTaken(suggestion):
+		text = uppercaseInitialismKindTakenText
+		values["suggestedName"] = suggestion
+	default:
+		values["suggestedName"] = suggestion
 	}
 	ruleContext.ReportNode(node, rule.Message{Id: text.Id, Description: text.Render(values)})
 }
