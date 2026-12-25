@@ -158,8 +158,8 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 	runApiKeyCases(test, []apiKeyCase{
 		{"a write's key that opens small", orderApi("cancel: Api.write(true)"),
 			one("requireUpperCamelCase", "cancel", "`Cancel`")},
-		{"a read's key with an underscore", orderApi("Ready_ToShip: Api.read(1)"),
-			one("requireUpperCamelCase", "Ready_ToShip", "`ReadyToShip`")},
+		{"a read's key with an underscore", orderApi("Ready_ToPrint: Api.read(1)"),
+			one("requireUpperCamelCase", "Ready_ToPrint", "`ReadyToPrint`")},
 		{"a quoted key with a hyphen", orderApi("'check-out': Api.write(true)"),
 			one("requireUpperCamelCase", "'check-out'", "`CheckOut`")},
 		{"a nested Api's key that opens small",
@@ -197,8 +197,8 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 				"If `Delete` is what the function does, write `DeleteBackup`. If `BackUp` is, write `BackUpDelete`.")},
 		{"a verb's form before another verb", orderApi("NotesUpdate: Api.write(true)"),
 			one("requireVerbFirst", "NotesUpdate", "write `UpdateNotes`. If `Note` is, write `NoteUpdate`.")},
-		{"a verb's form before its particle", orderApi("SignedOut: Api.write(true)"),
-			one("requirePlainVerb", "SignedOut", "`SignOut`")},
+		{"a verb's form before its particle", orderApi("LoggedOut: Api.write(true)"),
+			one("requirePlainVerb", "LoggedOut", "`LogOut`")},
 		{"an Api placed in another, whose placement holds no key",
 			"export const OrderApi = Api.fromEntity(Order, { Thing: Api.write(true) }, { within: 'chat_room' });\n",
 			one("requireVerb", "Thing", "`Create`")},
@@ -210,13 +210,17 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 		{"a write named for the thing a verb makes", orderApi("Checkout: Api.write(true)"),
 			one("requireVerbApart", "Checkout", "`CheckOut`")},
 
-		{"a read that goes on after Read", orderApi("ReadLatest: Api.read(1)"),
-			one("requireNameOfWhatIsRead", "ReadLatest", "`Latest`")},
-		{"a streamed read that goes on after List", orderApi("ListStale: Api.readStream(1)"),
-			one("requireNameOfWhatIsRead", "ListStale", "`Stale`")},
+		{"a read that goes on after Read", orderApi("ReadNewest: Api.read(1)"),
+			one("requireNameOfWhatIsRead", "ReadNewest", "`Newest`")},
+		{"a streamed read that goes on after List", orderApi("ListExpired: Api.readStream(1)"),
+			one("requireNameOfWhatIsRead", "ListExpired", "`Expired`")},
+		{"a thing whose own name opens with Read, which nothing tells apart", orderApi("ReadReceipts: Api.read(1)"),
+			one("requireNameOfWhatIsRead", "ReadReceipts", "`Receipts`")},
+		{"a write's verb of four letters with two swapped", orderApi("LsitAll: Api.write(true)"),
+			one("requireSpelledVerbEither", "LsitAll", "`ListAll` or `SlitAll`")},
 		{"a read that goes on to a key the Api has",
-			orderApi("Latest: Api.read(1), ReadLatest: Api.read(2)"),
-			one("requireNameOfWhatIsReadTaken", "ReadLatest", "already has that key")},
+			orderApi("Newest: Api.read(1), ReadNewest: Api.read(2)"),
+			one("requireNameOfWhatIsReadTaken", "ReadNewest", "already has that key")},
 	})
 }
 
@@ -228,9 +232,9 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 	runApiKeyCases(test, []apiKeyCase{
 		quiet("the plain keys of an Api", orderApi(apiKeyShownClean+", "+
 			"Refund: Api.fromEntity(Refund, { Create: Api.write(true) })")),
-		quiet("a verb of two words", orderApi("CheckOut: Api.write(true), SignIn: Api.writeStream(true)")),
-		quiet("reads named for what you get", orderApi("ReadyToShip: Api.read(1), Listing: Api.read(2), "+
-			"Latest: Api.readStream(3), Exists: Api.read(4), Checkout: Api.read(5)")),
+		quiet("a verb of two words", orderApi("CheckOut: Api.write(true), PlugIn: Api.writeStream(true)")),
+		quiet("reads named for what you get", orderApi("ReadyToPrint: Api.read(1), Listing: Api.read(2), "+
+			"Newest: Api.readStream(3), Exists: Api.read(4), Checkout: Api.read(5)")),
 		quiet("a read whose thing holds And", orderApi("TermsAndConditions: Api.read(1), ProfitOrLoss: Api.read(2)")),
 		quiet("a write whose words only open as Or and And", orderApi("SortOrders: Api.write(true), "+
 			"SyncAndroid: Api.write(true)")),
@@ -243,6 +247,10 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 			orderApi("UppercaseTitle: Api.write(true)")),
 		quiet("initials, each one letter from a verb", orderApi("OtpSend: Api.write(true), "+
 			"SeoRefresh: Api.write(true), SsnVerify: Api.write(true), ErpSync: Api.write(true)")),
+		quiet("initials of four letters", orderApi("TotpEnroll: Api.write(true), IbanVerify: Api.write(true), "+
+			"SamlConnect: Api.write(true)")),
+		quiet("a thing whose name opens with Read, by another word", orderApi("SeenReceipts: Api.read(1), "+
+			"SeenStatus: Api.read(2), CatalogPrice: Api.read(3)")),
 		quiet("a word with a number in it", orderApi("E2eRun: Api.write(true), Thing2All: Api.write(true)")),
 		quiet("a name near only a rare verb", orderApi("VimeoSync: Api.write(true)")),
 		quiet("a word nobody knows", orderApi("Xyzzyx: Api.write(true)")),
@@ -256,7 +264,7 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 		quiet("a read with a number after it", orderApi("Read2: Api.read(1)")),
 		quiet("a write that opens on a letter and a number", orderApi("B2Order: Api.write(true)")),
 		quiet("keys that open on a letter English has no word with",
-			orderApi("ÉThing: Api.write(true), ÉReadLatest: Api.read(1), É: Api.read(2), Ü: Api.write(true)")),
+			orderApi("ÉThing: Api.write(true), ÉReadNewest: Api.read(1), É: Api.read(2), Ü: Api.write(true)")),
 		quiet("a class of the shop's own named as a write is",
 			"import { ApiPlainFunction } from '@nexus/source/api/ApiFunction';\n"+
 				"class ApiWriteFunction extends ApiPlainFunction {}\n"+orderApi("Thing: new ApiWriteFunction()")),

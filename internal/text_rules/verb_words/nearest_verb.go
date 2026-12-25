@@ -13,19 +13,22 @@ const suggestionLimit = 2
 
 // nearestVerbs is the verbs a word is one slip from, the likeliest first and at most suggestionLimit. Only a verb
 // WordNet's texts use, or one of the caller's, counts: a word near nothing but rare verbs is a name or a new word far
-// more often than a slip, as `vimeo` is.
+// more often than a slip, as `vimeo` is. A word shorter than shortestLetterSlip is a slip only by a swap.
 //
 // The likeliest is one of the same letters in another order, as two letters swapped are the commonest slip, then one
 // with the same first letter, which people rarely miss, then the one used most.
 func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) []string {
+	isNear := func(verb string) bool {
+		return isOneSlip(word, verb) && (len(word) >= shortestLetterSlip || hasSameLetters(word, verb))
+	}
 	var near []string
 	for _, verb := range verbs.Used() {
-		if isOneSlip(word, verb) {
+		if isNear(verb) {
 			near = append(near, verb)
 		}
 	}
 	for _, verb := range slices.Sorted(maps.Keys(commands)) {
-		if isOneSlip(word, verb) && !slices.Contains(near, verb) {
+		if isNear(verb) && !slices.Contains(near, verb) {
 			near = append(near, verb)
 		}
 	}
@@ -39,12 +42,17 @@ func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) []s
 // any other.
 func slipRank(word string, verb string) int {
 	switch {
-	case len(word) == len(verb) && slices.Equal(sortedLetters(word), sortedLetters(verb)):
+	case hasSameLetters(word, verb):
 		return 0
 	case word[0] == verb[0]:
 		return 1
 	}
 	return 2
+}
+
+// hasSameLetters reports whether two words are the same letters, in whatever order.
+func hasSameLetters(left string, right string) bool {
+	return len(left) == len(right) && slices.Equal(sortedLetters(left), sortedLetters(right))
 }
 
 // sortedLetters is a word's letters in order.

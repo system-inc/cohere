@@ -30,12 +30,12 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // UpperCamelCase, a write's key is a verb, and a read's key is `Read`, `List`, or the thing you get (#2j6jhf3).
 //
 //	valid:   Api.fromEntity(OrderEntitySchema, { Read: Api.read({ ... }), Cancel: Api.write({ ... }) })
-//	valid:   Api.fromEntity(OrderEntitySchema, { ReadyToShip: Api.read({ ... }), CheckOut: Api.write({ ... }) })
+//	valid:   Api.fromEntity(OrderEntitySchema, { ReadyToPrint: Api.read({ ... }), CheckOut: Api.write({ ... }) })
 //	invalid: { cancel: Api.write({ ... }) }            (Cancel)
 //	invalid: { Publsh: Api.write({ ... }) }            (Publish)
 //	invalid: { Thing: Api.write({ ... }) }             (no verb)
 //	invalid: { AssignOrUnassign: Api.write({ ... }) }  (two functions)
-//	invalid: { ReadLatest: Api.read({ ... }) }         (Latest)
+//	invalid: { ReadNewest: Api.read({ ... }) }         (Newest)
 //
 // Nobody types an API function's name: it is worked out from the keys that lead to it, and so are its address, its
 // command and its tool. A key is then the one place a slip or a word that says nothing can be caught.
@@ -52,10 +52,18 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // The key's first word is judged and no other, `CheckOut` by Check. It is refused only when something shows it is no
 // verb (verb_words.Read): a thing, `Thing`; a slip, `Publsh`; a verb in another form, `Cancelled`; or a verb and a
 // small word run together, `Checkout`. A word nobody knows passes, so a project never has to teach the rule a word, and
-// so do a thing that is a verb too, `Order`, initials, `OtpSend`, and a word with a number in it, `E2eRun`.
+// so do a thing that is a verb too, `Order`, initials, `OtpSend`, and a word with a number in it, `E2eRun`. A word of
+// four letters is a slip only when it is a verb's letters with two swapped, `Lsit`, since `Totp` and `Iban` are
+// initials.
 //
 // `Or` and `And` as a word of a write's key say it is two functions. A read's key may hold one, since a thing's own
 // name can: `TermsAndConditions`.
+//
+// # A thing whose own name opens with Read or List
+//
+// `ReadReceipts`, `ReadStatus` and `ListPrice` can be what a read gets, and the rule still tells them to drop their
+// first word, since nothing in the key says which was meant. Name the thing by another word: `SeenReceipts`,
+// `SeenStatus`, `CatalogPrice`.
 //
 // # One finding for a key
 //
@@ -63,7 +71,8 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // reports and this rule leaves to it, then two functions in one, then the verb or what follows `Read`.
 //
 // A key that holds an abbreviation or a word we have replaced, `Msg` or `fetchOrder`, is left to the rule that reports
-// it, nexus/consistency-no-abbreviated-identifier or nexus/consistency-no-replaced-word.
+// it, nexus/consistency-no-abbreviated-identifier or nexus/consistency-no-replaced-word. This rule says nothing of such
+// a key, even in a project that turns that rule off, so there nothing reports it.
 //
 // A key Nexus refuses by itself when the file loads, `XPost`, whose first word is one capital alone, is told nothing
 // more, and no such key is ever suggested.

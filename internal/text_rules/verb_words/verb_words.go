@@ -57,6 +57,11 @@ const shortestWord = 3
 // always initials, and nearly always one letter from some verb: `otp` is one from top.
 const shortestSlip = 4
 
+// shortestLetterSlip is how short a word may be and still be a slip by a letter missing, extra or wrong. A shorter one
+// is a slip only by two letters swapped, as `lsit` is, since initials run to four letters too and are seldom a verb's
+// letters out of order: `iban` and `totp` are a letter from ban and top.
+const shortestLetterSlip = 5
+
 // verbMakingEndings are the endings that make a verb of any word, `linkify` and `tokenise`, so a word with one is a
 // verb somebody made and never a slip.
 var verbMakingEndings = []string{"ify", "ize", "ise"}
@@ -71,7 +76,7 @@ var verbMakingEndings = []string{"ify", "ize", "ise"}
 //  5. a verb under a prefix;
 //  6. a word the spelling list knows, one too short to be a slip, or one with an ending that makes verbs, of which
 //     nothing more is known;
-//  7. a word one slip from a verb in use;
+//  7. a word one slip from a verb in use, which for one of four letters is two letters swapped;
 //  8. a word nobody knows.
 func Read(word string, commands map[string]bool) Reading {
 	if strings.Trim(word, "abcdefghijklmnopqrstuvwxyz") != "" {
@@ -105,7 +110,7 @@ func Read(word string, commands map[string]bool) Reading {
 }
 
 // IsVerbAlone reports whether word is a verb, one of WordNet's or of commands, that says something without another
-// beside it. `out` and `back` are verbs too, and after another word they are its particle, `SignedOut`.
+// beside it. `out` and `back` are verbs too, and after another word they are its particle, `LoggedOut`.
 func IsVerbAlone(word string, commands map[string]bool) bool {
 	return (policy.KnownVerbs().Has(word) || commands[word]) && !slices.Contains(particles, word)
 }
