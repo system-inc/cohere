@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -53,6 +54,9 @@ type callerDataMutationOnlyNew struct {
 	// isAnswering says that a function's answer is asked about, with what one call hands it taken to be new
 	// (isAnswerTo).
 	isAnswering bool
+	// isThere says that a value has to be there as well as new, and never `undefined`, since a default that isn't new
+	// would come in for it.
+	isThere bool
 	// ground is what the answer turns out to rest on (settle).
 	ground *callerDataMutationGround
 }
@@ -106,7 +110,7 @@ func callerDataMutationIsOnlyHandedNew(
 	}
 	isNew := isCalled && !slices.ContainsFunc(gathered, func(current callerDataMutationChange) bool {
 		return slices.ContainsFunc(helpers.handings[current].handed, func(handed callerDataMutationHandedIn) bool {
-			return !only.isNew(handed.expression, handed.place, map[*ast.Node]bool{})
+			return !only.isHandedNew(handed)
 		})
 	})
 	// Of those gathered, the ones that are handed the value on from this one gather the same as it did.
@@ -184,6 +188,32 @@ func (only callerDataMutationOnlyNew) settle(
 	return settled.isNew
 }
 
+// isHandedNew says whether what a parameter ends up with is new. Its default comes in for a value that is missing, and
+// where that isn't new, as in `function fill(table = held)`, the value has to be there each time.
+func (only callerDataMutationOnlyNew) isHandedNew(handed callerDataMutationHandedIn) bool {
+	only.isThere = handed.usual != nil && !only.isNew(handed.usual, handed.usual, map[*ast.Node]bool{})
+	return only.isNew(handed.expression, handed.place, map[*ast.Node]bool{})
+}
+
+// isSaidToBeThere says whether an expression never gives `undefined`, by its own type. A cast or a `!` around it is
+// somebody's word and proves nothing. An `any` may be anything, and so may a value of a type that is left open. Without
+// strict null checks no type says that a value may be missing, so none says that one is there.
+func (only callerDataMutationOnlyNew) isSaidToBeThere(expression *ast.Node) bool {
+	const mayBeMissing = checker.TypeFlagsAnyOrUnknown | checker.TypeFlagsVoidLike | checker.TypeFlagsInstantiable
+	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
+	options := only.helpers.program.Options()
+	if value.Parent.Kind == ast.KindNonNullExpression ||
+		!type_checking.IsStrictCompilerOptionEnabled(options, options.StrictNullChecks) {
+		return false
+	}
+	for part := range type_checking.UnionTypePartsSequence(only.ruleContext.TypeChecker.GetTypeAtLocation(value)) {
+		if type_checking.IsTypeFlagSet(part, mayBeMissing) {
+			return false
+		}
+	}
+	return true
+}
+
 // isNew says whether an expression, handed over by call or given to a name that is, makes its value there, so that
 // nothing else holds it. Anything that can't be told is not new.
 //
@@ -203,8 +233,14 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 		return only.isNew(conditional.WhenTrue, call, seen) && only.isNew(conditional.WhenFalse, call, seen)
 	case ast.KindBinaryExpression:
 		binary := value.AsBinaryExpression()
+		left, seenOnTheLeft := only, seen
+		if only.isThere && binary.OperatorToken.Kind != ast.KindAmpersandAmpersandToken {
+			// The other side stands in for this one where it's missing. What is found of this one says nothing of
+			// whether it's there.
+			left.isThere, seenOnTheLeft = false, maps.Clone(seen)
+		}
 		return ast.IsLogicalOrCoalescingBinaryOperator(binary.OperatorToken.Kind) &&
-			only.isNew(binary.Left, call, seen) && only.isNew(binary.Right, call, seen)
+			left.isNew(binary.Left, call, seenOnTheLeft) && only.isNew(binary.Right, call, seen)
 	case ast.KindIdentifier:
 		return only.isNameNew(value, call, seen)
 	case ast.KindCallExpression:
@@ -245,6 +281,9 @@ func callerDataMutationIsStructuredClone(ruleContext rule.Context, callee *ast.N
 //
 // Mutates: seen as isNew does, whose recursion this is part of
 func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
+	if only.isThere && ast.IsOptionalChain(result) {
+		return false
+	}
 	if function := only.helpers.graph.callee[result]; function != nil {
 		return only.isAnswerTo(function, result, seen)
 	}
@@ -258,7 +297,9 @@ func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.No
 		return correctnessNoCallerDataMutationIsWriter(only.ruleContext, callee.Name(), callerDataMutationMakers) &&
 			(callee.Name().Text() != "parse" || callerDataMutationHandsNoSecond(result))
 	case ast.KindIdentifier:
-		return callerDataMutationIsStructuredClone(only.ruleContext, callee)
+		// The copy of nothing is nothing.
+		return callerDataMutationIsStructuredClone(only.ruleContext, callee) && (!only.isThere ||
+			len(result.Arguments()) > 0 && only.isSaidToBeThere(result.Arguments()[0]))
 	}
 	return false
 }
@@ -266,11 +307,12 @@ func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.No
 // isAnswerTo says whether what a function of the file answers one call is new. Where the call hands over a name that's
 // being asked about, as `lines = collapse(lines)` does while another helper changes lines, and the function keeps that
 // inside, the answer may be that value. Neither a function that may call itself again, with something else, nor one it
-// goes on to call is read this way, so a file whose functions all call each other is never walked road by road.
+// goes on to call is read this way, so a file whose functions all call each other is never walked road by road. Nor is
+// a parameter with a default that isn't new, which may be what the function answers.
 //
 // Mutates: seen as isNew does, whose recursion this is part of
 func (only callerDataMutationOnlyNew) isAnswerTo(function *ast.Node, call *ast.Node, seen map[*ast.Node]bool) bool {
-	question := callerDataMutationNewness{declared: function, isAnswering: true}
+	question := callerDataMutationNewness{declared: function, isAnswering: true, isThere: only.isThere}
 	var asked []*ast.Node
 	for position, parameter := range function.Parameters() {
 		taking := callerDataMutationChange{helper: function, position: position}
@@ -278,6 +320,9 @@ func (only callerDataMutationOnlyNew) isAnswerTo(function *ast.Node, call *ast.N
 		if only.isAnswering || only.taken[parameter] || len(handed) != 1 || handed[0].depth != 0 || position > 63 ||
 			!only.isAsked(handed[0].expression, seen) || callerDataMutationRingOf(only.helpers, function) != nil ||
 			callerDataMutationFollow(only.ruleContext, only.helpers, taking) {
+			continue
+		}
+		if usual := parameter.Initializer(); usual != nil && !only.isNew(usual, usual, map[*ast.Node]bool{}) {
 			continue
 		}
 		question.places |= 1 << position
@@ -311,7 +356,8 @@ func (only callerDataMutationOnlyNew) isAsked(expression *ast.Node, seen map[*as
 }
 
 // isAnswerNew says whether every answer of a function is new, `freshDeck()`. What the helper itself was handed counts,
-// since each of its calls is asked for something new, and what any other function was handed doesn't.
+// since each of its calls is asked for something new, and what any other function was handed doesn't. A way out that
+// answers nothing only counts where the answer has to be there.
 //
 // Mutates: seen as isNew does, whose recursion this is part of
 func (only callerDataMutationOnlyNew) isAnswerNew(function *ast.Node, seen map[*ast.Node]bool) bool {
@@ -319,7 +365,8 @@ func (only callerDataMutationOnlyNew) isAnswerNew(function *ast.Node, seen map[*
 		return true
 	}
 	seen[function] = true
-	if !callerDataMutationRunsAsWritten(function) || ast.GetFunctionFlags(function) != ast.FunctionFlagsNormal {
+	if !callerDataMutationRunsAsWritten(function) || ast.GetFunctionFlags(function) != ast.FunctionFlagsNormal ||
+		only.isThere && checker.CheckerFunctionHasImplicitReturn(only.ruleContext.TypeChecker, function) {
 		return false
 	}
 	body := function.Body()
@@ -334,8 +381,11 @@ func (only callerDataMutationOnlyNew) isAnswerNew(function *ast.Node, seen map[*
 			return !before[asked] && !ast.IsFunctionLike(asked)
 		})
 		given := statement.Expression()
-		isGiven = isGiven || given != nil
-		return given != nil && !only.isNew(given, given, seen)
+		if given == nil {
+			return only.isThere
+		}
+		isGiven = true
+		return !only.isNew(given, given, seen)
 	})
 	return isGiven && !isAnother
 }
@@ -353,7 +403,10 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 		return false
 	}
 	declared := declarations[0]
-	if only.taken[declared] || seen[declared] {
+	if only.taken[declared] {
+		return !only.isThere || only.isSaidToBeThere(name)
+	}
+	if seen[declared] {
 		return true
 	}
 	if declared.Kind == ast.KindParameter {
@@ -370,12 +423,15 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 		variable, _, _ = callerDataMutationPatternHolder(declared, 0, "")
 	}
 	if variable.Kind != ast.KindVariableDeclaration ||
-		ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport != 0 {
+		ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport != 0 ||
+		only.isThere && !isRest && !only.hasBeenGiven(variable, name) {
 		return false
 	}
 	// The values are asked about first. Among those of a name that holds what a parameter took is the parameter, which
 	// the answer then rests on.
-	question := callerDataMutationNewness{declared: declared, isAnswering: only.isAnswering}
+	question := callerDataMutationNewness{
+		declared: declared, isAnswering: only.isAnswering, isThere: only.isThere,
+	}
 	asked, isOpen := only.helpers.questions.open[question]
 	if isOpen && asked.place == call && only.ground.place == call {
 		// Whoever asked first asks after its other uses there, once its values are known.
@@ -386,6 +442,14 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 		return asking.areValuesNew(variable, symbol, isRest, call, seen)
 	}) && (only.isInside(symbol) || callerDataMutationRunsOncePerMaking(variable, call) &&
 		callerDataMutationMentionsIn(only, symbol).areHarmless(only, name, call))
+}
+
+// hasBeenGiven says whether a variable has been given a value wherever a name reads it. A `let` or a `const` declared
+// with one has. For any other the type says so at that place, unless the declaration makes a promise of it, `let
+// made!: TableType`.
+func (only callerDataMutationOnlyNew) hasBeenGiven(variable *ast.Node, name *ast.Node) bool {
+	return variable.Initializer() != nil && !callerDataMutationIsTheFunctions(variable) ||
+		variable.AsVariableDeclaration().ExclamationToken == nil && only.isSaidToBeThere(name)
 }
 
 // isInside says whether a name may hold what a parameter took that is taken to be new. Every use of such a name has
@@ -565,14 +629,19 @@ func callerDataMutationOutermost(expression *ast.Node) *ast.Node {
 	return outermost
 }
 
+// callerDataMutationIsTheFunctions says whether a variable is a `var`, which belongs to its whole function.
+func callerDataMutationIsTheFunctions(variable *ast.Node) bool {
+	return variable.Parent.Kind == ast.KindVariableDeclarationList &&
+		variable.Parent.Flags&ast.NodeFlagsBlockScoped == 0
+}
+
 // callerDataMutationRunsOncePerMaking says whether a call runs at most once each time a variable is declared: between
 // the two stands no function, which may be run again, and no loop, whose second turn hands over what the first changed.
 //
 // A `var` belongs to its whole function, wherever it's written, and a turn may pass by the place that gives it a new
 // value. So for one of those any loop in the function counts that the call stands in.
 func callerDataMutationRunsOncePerMaking(variable *ast.Node, call *ast.Node) bool {
-	isTheFunctions := variable.Parent.Kind == ast.KindVariableDeclarationList &&
-		variable.Parent.Flags&ast.NodeFlagsBlockScoped == 0
+	isTheFunctions := callerDataMutationIsTheFunctions(variable)
 	for node := call; node.Parent != nil; node = node.Parent {
 		around := node.Parent
 		isAroundBoth := ast.IsNodeDescendantOf(variable, around) && (!isTheFunctions ||

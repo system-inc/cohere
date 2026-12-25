@@ -19,9 +19,11 @@ type callerDataMutationHandings struct {
 }
 
 // callerDataMutationHandedIn is a value handed over at a place: the argument of a call, or a default at its own place.
+// usual is the parameter's default, which comes in where the argument turns out to be missing, nil where it has none.
 type callerDataMutationHandedIn struct {
 	expression *ast.Node
 	place      *ast.Node
+	usual      *ast.Node
 }
 
 // callerDataMutationHandingsOf is what the calls of a function hand it for the parameter a change is made through.
@@ -53,18 +55,19 @@ func callerDataMutationReadHandings(
 	}
 	handings := callerDataMutationHandings{isKept: true}
 	ring := callerDataMutationRingOf(helpers, change.helper)
+	usual := callerDataMutationParameterOf(change).Initializer()
 	for _, call := range helpers.graph.callers[change.helper] {
 		handings.isCalled = handings.isCalled || !ring[helpers.graph.caller[call]]
 		everything := callerDataMutationHandedOver(call, change)
-		if usual := callerDataMutationParameterOf(change).Initializer(); len(everything) == 0 && usual != nil {
+		if len(everything) == 0 && usual != nil {
 			// A call that leaves the argument out hands over the parameter's default.
-			handings.handed = append(handings.handed, callerDataMutationHandedIn{usual, usual})
+			handings.handed = append(handings.handed, callerDataMutationHandedIn{expression: usual, place: usual})
 		}
 		for _, handed := range everything {
 			if handed.depth != 0 {
 				return unknown
 			}
-			handings.handed = append(handings.handed, callerDataMutationHandedIn{handed.expression, call})
+			handings.handed = append(handings.handed, callerDataMutationHandedIn{handed.expression, call, usual})
 			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
 			if reached == nil {
 				continue

@@ -2,6 +2,8 @@ package nexus
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"testing"
@@ -1097,6 +1099,164 @@ func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
 			"}",
 		}, nil},
 	})
+}
+
+// A parameter's default comes in wherever `undefined` is handed over, by a call that leaves it out or by a value that
+// may be missing, and here the default is what the module holds.
+func TestADefaultThatComesInForAValueThatMayBeMissing(test *testing.T) {
+	test.Parallel()
+
+	// fill is a helper with such a default, make a function with a body, and filled one that calls them.
+	fill := func(gives string, body string, statements string) []string {
+		return []string{
+			"interface TableInterface { [name: string]: number }",
+			"const held: TableInterface = {};",
+			"function make(on: boolean): " + gives + " { " + body + " }",
+			"function fill(table: TableInterface = held): number { table['a'] = 1; return 1; }",
+			"export function filled(on: boolean, given: TableInterface[]): unknown { use(make); " + statements + " }",
+		}
+	}
+	const missing = "TableInterface | undefined"
+	const bare = "if(on) return; return {};"
+	const always = "return on ? {} : { b: 1 };"
+	written := []string{"table['a']"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"by a bare return", fill(missing, bare, "return fill(make(on));"), written},
+		{"by a bare return, where the function may answer anything", fill(
+			"any", bare, "return fill(make(on));"), written},
+		{"by coming to its end", fill(missing, "if(on) return {};", "return fill(make(on));"), written},
+		{"by coming to its end, where the function may answer anything", fill(
+			"any", "if(on) return {};", "return fill(make(on));"), written},
+		{"by another function's bare return", append([]string{
+			"function next(on: boolean): " + missing + " { const made = make(on); return made; }",
+		}, fill(missing, bare, "return fill(next(on));")...), written},
+		{"with a word that it's there", fill(missing, bare, "return fill(make(on)!);"), written},
+		{"with a cast that hides it", fill(missing, bare, "return fill(make(on) as TableInterface);"), written},
+		{"under a name", fill(missing, bare, "const made = make(on); return fill(made);"), written},
+		{"under a name, with a word that it's there", fill(
+			missing, bare, "const made = make(on)!; return fill(made);"), written},
+		{"under a name that's given it later", fill(
+			missing, bare, "let made: "+missing+" = {}; made = make(on); return fill(made);"), written},
+		{"under a name that isn't given a value on every way", fill(
+			missing, bare, "let made: "+missing+"; if(on) made = {}; return fill(made);"), written},
+		{"under a name that's said to have one", fill(
+			missing, bare, "let made!: TableInterface; if(on) made = {}; return fill(made);"), written},
+		{"under a name that's said to have one where it's handed over", fill(
+			missing, bare, "let made: TableInterface; if(on) made = {}; return fill(made!);"), written},
+		{"under a name that may hold anything", fill(
+			missing, bare, "let made: any; if(on) made = {}; return fill(made);"), written},
+		{"under a `var` whose declaration may be passed by", fill(
+			missing, bare, "if(on) { var made: TableInterface = {}; } return fill(made!);"), written},
+		{"one of two", fill(missing, bare, "return fill(on ? {} : make(on));"), written},
+		{"in the place of one that's missing", fill(missing, bare, "return fill(make(on) ?? make(!on));"), written},
+		{"where nothing is asked further of one that's missing", []string{
+			"const held = [1];", "function turn(items: number[] = held): number { items.reverse(); return 1; }",
+			"export function turned(given: number[] | undefined): number { return turn(given?.slice()); }",
+		}, []string{"items.reverse"}},
+		{"where a collection that's missing isn't changed", []string{
+			"const held = [1];", "function turn(items: number[] = held): number { items.reverse(); return 1; }",
+			"function list(on: boolean): number[] | undefined { if(on) return; return [2]; }",
+			"export function turned(on: boolean): number { return turn(list(on)?.sort()); }",
+		}, []string{"items.reverse"}},
+		{"a copy of one that's missing", fill(
+			missing, bare, "return fill(structuredClone(given.find((each) => each['a'] === 1)));"), written},
+		{"by a function that gives back what it's handed, or its own default", []string{
+			"const held = [1];",
+			"function turn(items: number[]): number[] { items.reverse(); return items; }",
+			"function pass(items: number[] = held): number[] { return items; }",
+			"function list(on: boolean): number[] | undefined { if(on) return; return [2]; }",
+			"export function turned(on: boolean): unknown { let items = list(on) as number[]; items = pass(items); " +
+				"items = turn(items); return items; }",
+		}, []string{"items.reverse"}},
+		{"through a ring", []string{
+			"const held = [1];",
+			"const one = (items: number[] | undefined, left: number): number => two(items, left);",
+			"const two = (items: number[] = held, left: number): number => { items.push(left); " +
+				"return left > 0 ? one(items, left - 1) : 1; };",
+			"function list(on: boolean): number[] | undefined { if(on) return; return [2]; }",
+			"export function turned(on: boolean): number { return one(list(on), 2); }",
+		}, []string{"items.push"}},
+
+		{"never, by a function that always answers", fill("TableInterface", always, "return fill(make(on));"), nil},
+		{"never, by a function that answers for each kind", []string{
+			"const held = [1];", "function turn(items: number[] = held): number { items.reverse(); return 1; }",
+			"function list(kind: 'Up' | 'Down'): number[] { switch(kind) { case 'Up': return [1]; case 'Down': return [2]; } }",
+			"export function turned(kind: 'Up' | 'Down'): number { return turn(list(kind)); }",
+		}, nil},
+		{"never, by a function that fails instead", fill(
+			"TableInterface", "if(on) throw new RangeError('on'); return {};", "return fill(make(on));"), nil},
+		{"never, with something new in its place", fill(missing, bare, "return fill(make(on) ?? {});"), nil},
+		{"never, under a name given a value on every way", fill(
+			missing, bare, "let made: TableInterface; if(on) made = {}; else made = { b: 1 }; return fill(made);"),
+			nil},
+		{"never, under a name with a value from the start", fill(
+			missing, bare, "let made: TableInterface = {}; made['b'] = 1; return fill(made);"), nil},
+		{"never, from what the library makes", []string{
+			"const held = [1];", "function turn(items: number[] = held): number { items.reverse(); return 1; }",
+			"export function turned(given: number[]): unknown { return [turn(given.slice()), " +
+				"turn([...given].sort()), turn(JSON.parse('[1]')), turn(structuredClone(given))]; }",
+		}, nil},
+		{"never, under what a pattern leaves", []string{
+			"const held = [1];", "function turn(items: number[] = held): number { items.reverse(); return 1; }",
+			"export function turned(given: number[]): number { const [, ...rest] = given; return turn(rest); }",
+		}, nil},
+		{"a new default for one that's missing", []string{
+			"interface TableInterface { [name: string]: number }",
+			"function make(on: boolean): TableInterface | undefined { if(on) return; return {}; }",
+			"function fill(table: TableInterface = {}): number { table['a'] = 1; return 1; }",
+			"export function filled(on: boolean): number { return fill(make(on)); }",
+		}, nil},
+		{"no default for one that's missing", []string{
+			"interface TableInterface { [name: string]: number }",
+			"function make(on: boolean): TableInterface | undefined { if(on) return; return {}; }",
+			"function fill(table: TableInterface | undefined): number { if(table) table['a'] = 1; return 1; }",
+			"export function filled(on: boolean): number { return fill(make(on)); }",
+		}, nil},
+	})
+}
+
+// Without strict null checks no type says that a value may be missing, so it counts as there only where the code shows
+// it.
+func TestADefaultInAProjectWithoutStrictNullChecks(test *testing.T) {
+	test.Parallel()
+
+	source := func(statements string) string {
+		return "interface TableInterface { [name: string]: number }\nconst held: TableInterface = {};\n" +
+			"function make(on: boolean): TableInterface { if(on) return; return {}; }\n" +
+			"function fill(table: TableInterface = held): number { table['a'] = 1; return 1; }\n" +
+			"export function filled(on: boolean): unknown { " + statements + " return [make, held]; }\n"
+	}
+	for _, row := range []struct {
+		name       string
+		statements string
+		isQuiet    bool
+	}{
+		{"by a bare return", "fill(make(on));", false},
+		{"under a name that isn't given a value on every way",
+			"let made: TableInterface; if(on) made = {}; fill(made);", false},
+		{"never", "const made: TableInterface = {}; fill(made); fill({ b: 1 });", true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFilesWithSetup(test, CorrectnessNoCallerDataMutation,
+				map[string]string{"Case.ts": source(row.statements)}, "Case.ts",
+				func(directory string) {
+					configuration := []byte(implicitReturnConfiguration(false, false))
+					failure := os.WriteFile(filepath.Join(directory, "tsconfig.json"), configuration, 0o644)
+					if failure != nil {
+						test.Fatal(failure)
+					}
+				})
+			// Compared here and not by an Expect helper, which would offer the case to the rule's page as an example.
+			want := []string{correctnessNoCallerDataMutationId}
+			if row.isQuiet {
+				want = nil
+			}
+			if ids := result.MessageIds(); !slices.Equal(ids, want) {
+				test.Errorf("want %v, got %v", want, ids)
+			}
+		})
+	}
 }
 
 // A helper that calls itself, or another that calls it back, is judged by the calls from outside. They're arrows here,

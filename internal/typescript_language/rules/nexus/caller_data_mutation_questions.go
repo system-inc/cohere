@@ -19,11 +19,13 @@ type callerDataMutationQuestions struct {
 }
 
 // callerDataMutationNewness is one such question: whether what a function answers is new where what it takes by the
-// parameters at some places is, a bit for each, or whether every value is that a variable is ever given.
+// parameters at some places is, a bit for each, or whether every value is that a variable is ever given. isThere asks
+// as well whether there always is one.
 type callerDataMutationNewness struct {
 	declared    *ast.Node
 	places      uint64
 	isAnswering bool
+	isThere     bool
 }
 
 // callerDataMutationOpen is a question while it's being asked: how many were open before it, and where the value it
