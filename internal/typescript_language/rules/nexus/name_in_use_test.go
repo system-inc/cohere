@@ -62,6 +62,8 @@ func TestTheTypeSuffixRuleSuggestsNoKindInUse(test *testing.T) {
 		{"an enum has the name", "export enum MoodKind { Low }\n" + mood, taken, `a "MoodKind"`},
 		{"an import has the name", "import { Position as MoodKind } from 'editor';\n" + mood, taken, `a "MoodKind"`},
 		{"a type has the constant's name", "export type MoodKind = 'Low';\n" + mood, free, suggested},
+		{"a type that keeps the constant's name", "export interface MoodKindInterface { low: string }\n" +
+			"export interface MoodKind { low: string }\n" + mood, free, suggested},
 		{"a type has the alias's name", "export type MoodKindType = 'Low';\n" + mood, taken,
 			`this file already has a "MoodKindType"`},
 		{"another kind's alias has the name", "export const LowKind = { Low: 'Low' } as const;\n" +
@@ -101,7 +103,8 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			`a "IpAddress"`},
 		{"a class beside an interface that gives its name up",
 			"export interface HttpServer { id: string }\nexport class HTTPServer {}\n", "uppercaseInitialismGivenUp",
-			`in capitals. This file already has a "HttpServer". Rename that to "HttpServerInterface" first, then name ` +
+			`in capitals. This file already has a "HttpServer". Rename that to "HttpServerInterface" first,
+			then name ` +
 				`this one "HttpServer"`},
 		{"a class beside a function", "export function HttpServer() {}\nexport class HTTPServer {}\n", taken,
 			`a "HttpServer"`},
@@ -113,8 +116,9 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			"export function parseUrl() {}\nexport function parseURL() {}\n", taken, `a "parseUrl"`},
 		{"an import's own name beside another",
 			"import { Position as wireApi, type IEditorOptions as wireAPI } from 'editor';\n", taken, `a "wireApi"`},
-		{"a namespace import beside a type",
-			"import * as WireAPI from 'editor';\nexport type WireApi = 1;\n", taken, `a "WireApi"`},
+		{"a namespace import beside a type that gives its name up",
+			"import * as WireAPI from 'editor';\nexport type WireApi = 1;\n", "uppercaseInitialismGivenUp",
+			`Rename that to "WireApiType" first`},
 		{"a local beside a parameter", "export function read(rowId: number) { const rowID = rowId; return rowID; }\n",
 			taken, `a "rowId"`},
 		{"a local whose name another function has",
@@ -149,6 +153,8 @@ func TestTheInitialismRuleSuggestsNoNameInUse(test *testing.T) {
 			`a "pageUrl"`},
 		{"a private name beside a public one", "export class Book { pageUrl = 1; #pageURL = 2; }\n", free,
 			`Use "pageUrl"`},
+		{"a private name beside a quoted one", "export class Book { '#pageUrl' = 1; #pageURL = 2; }\n", free,
+			`Use "pageUrl"`},
 		{"a public name beside a private one", "export class Book { #pageUrl = 1; pageURL = 2; }\n", free,
 			`Use "pageUrl"`},
 		{"an accessor beside a property", "export class Book { pageUrl = 1; get pageURL() { return 2; } }\n", taken,
@@ -174,7 +180,7 @@ func TestANameAnInnerScopeHasIsInUseWhereTheTypeIsUsed(test *testing.T) {
 
 	const entity = "export interface IEntity { id: string }\n"
 	const free = `Name it "EntityInterface"`
-	const taken = `This file already has a "EntityInterface"`
+	const taken = `this file already has a "EntityInterface"`
 	for _, testCase := range []struct {
 		name   string
 		source string
@@ -198,6 +204,8 @@ func TestANameAnInnerScopeHasIsInUseWhereTheTypeIsUsed(test *testing.T) {
 		{"another type of the same name used there",
 			entity + "export namespace Box { type IEntity = 1; type EntityInterface = 2; " +
 				"export type HeldType = [IEntity, EntityInterface]; }\n", free},
+		{"the type's own type parameter, which hides it from no use",
+			"export interface IEntity<EntityInterface> { held: EntityInterface }\n", free},
 		{"the name only in a comment", entity + "// An EntityInterface.\nexport let held: IEntity;\n", free},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {

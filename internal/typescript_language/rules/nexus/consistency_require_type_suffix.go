@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -184,13 +185,16 @@ func useOfKindNames(ruleContext rule.Context, node *ast.Node, kindName string) (
 }
 
 // isAliasOfKind is whether name is, where node stands, a type alias that reads the values of node, a constant:
-// `type MoodKindType = (typeof Mood)[keyof typeof Mood]`.
+// `type MoodKindType = (typeof Mood)[keyof typeof Mood]`. The constant is found in the file's own scopes, with no
+// question to the checker, so the rule reads no other file for it.
 func isAliasOfKind(ruleContext rule.Context, node *ast.Node, name string) bool {
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbolInReach(node, name)) {
 		if declaration.Kind != ast.KindTypeAliasDeclaration || !isKindAlias(declaration.Type()) {
 			continue
 		}
-		if uppercaseInitialismKindReadOf(ruleContext, ast.SkipTypeParentheses(declaration.Type())) == node {
+		readName, _ := valueUnionReadNames(ast.SkipTypeParentheses(declaration.Type()))
+		read := symbolInReach(readName, readName.Text())
+		if slices.Contains(rule.DeclarationsIn(ruleContext.SourceFile, read), node) {
 			return true
 		}
 	}
