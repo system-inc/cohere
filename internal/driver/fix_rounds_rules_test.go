@@ -82,6 +82,47 @@ func TestOneRunLandsWhatItsFixesUncover(test *testing.T) {
 	}
 }
 
+// Dead directives stacked on one another all go with their lines, whether a pass with no types can judge the rule they
+// name or only the next round can, and the run that took them out says it refused nothing.
+func TestStackedDeadDirectivesGoAndNothingIsSaidToBeRefused(test *testing.T) {
+	test.Parallel()
+	const settled = "export const settled = 1;\n"
+	for _, arguments := range []string{"--fix"} {
+		test.Run(arguments, func(test *testing.T) {
+			test.Parallel()
+			root := roundsProject(test, map[string]string{
+				"Plain.ts": strings.Repeat("// cohere-disable-next-line prefer-template -- stale\n", 3) + settled,
+				"Typed.ts": strings.Repeat("// cohere-disable-next-line no-implicit-coercion -- stale\n", 3) + settled,
+			})
+			output, exitCode := runInProcess(test, root, nil, arguments)
+			for _, name := range []string{"Plain.ts", "Typed.ts"} {
+				if written := readForTest(test, filepath.Join(root, name)); written != settled {
+					test.Errorf("%s holds %q, want %q", name, written, settled)
+				}
+			}
+			if exitCode != 0 {
+				test.Errorf("exit %d, want 0", exitCode)
+			}
+			for _, unwanted := range []string{"overlaps", "not applied:", "not fixed"} {
+				if strings.Contains(output, unwanted) {
+					test.Errorf("the output says %q", unwanted)
+				}
+			}
+			if refused := strings.Count(output, " refused") - strings.Count(output, ", 0 refused"); refused != 0 {
+				test.Errorf("%d lines say a fix was refused", refused)
+			}
+			// It names what it fixed in each file.
+			says, times := "unused-disable ×3", 2
+			if strings.Count(output, says) != times {
+				test.Errorf("the output says %q %d times, want %d", says, strings.Count(output, says), times)
+			}
+			if test.Failed() {
+				test.Log(output)
+			}
+		})
+	}
+}
+
 // heldRoundsProject is writeGuardedProject's, with the two rules of uncoveredReturn on beside the one that is held.
 func heldRoundsProject(test *testing.T, files map[string]string) string {
 	test.Helper()
