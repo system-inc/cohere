@@ -132,7 +132,8 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 			wantOutput: "// comment\nexport type Foo = () => string;\n",
 		},
 		{
-			sourceText: "function foo(bar: { /* comment */ (s: string): number } | undefined): number {\n  return bar('hello');\n}\n",
+			sourceText: "function foo(bar: { /* comment */ (s: string): number } | undefined): number {\n  return " +
+				"bar('hello');\n}\n",
 			wantFindings: []preferFunctionTypeFinding{
 				{
 					wantSpan:    "(s: string): number",
@@ -140,7 +141,8 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 					wantMessage: "Type literal only has a call signature, you should use a function type instead.",
 				},
 			},
-			wantOutput: "function foo(bar: /* comment */ ((s: string) => number) | undefined): number {\n  return bar('hello');\n}\n",
+			wantOutput: "function foo(bar: /* comment */ ((s: string) => number) | undefined): number {\n  return " +
+				"bar('hello');\n}\n",
 		},
 		{
 			sourceText: "type Foo = {\n  (): string;\n};\n",
@@ -223,10 +225,11 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 			sourceText: "interface Foo {\n  (arg: this): void;\n}\n",
 			wantFindings: []preferFunctionTypeFinding{
 				{
-					wantSpan:    "this",
-					wantId:      "unexpectedThisOnFunctionOnlyInterface",
-					wantMessage: "`this` refers to the function type 'Foo', did you intend to use a generic `this` parameter like `<Self>(this: Self, ...) => Self` instead?",
-					wantNoFix:   true,
+					wantSpan: "this",
+					wantId:   "unexpectedThisOnFunctionOnlyInterface",
+					wantMessage: "`this` refers to the function type 'Foo', did you intend to use a generic `this` " +
+						"parameter like `<Self>(this: Self, ...) => Self` instead?",
+					wantNoFix: true,
 				},
 			},
 			wantOutput: "interface Foo {\n  (arg: this): void;\n}\n",
@@ -235,24 +238,30 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 			sourceText: "interface Foo {\n  (arg: number): this | undefined;\n}\n",
 			wantFindings: []preferFunctionTypeFinding{
 				{
-					wantSpan:    "this",
-					wantId:      "unexpectedThisOnFunctionOnlyInterface",
-					wantMessage: "`this` refers to the function type 'Foo', did you intend to use a generic `this` parameter like `<Self>(this: Self, ...) => Self` instead?",
-					wantNoFix:   true,
+					wantSpan: "this",
+					wantId:   "unexpectedThisOnFunctionOnlyInterface",
+					wantMessage: "`this` refers to the function type 'Foo', did you intend to use a generic `this` " +
+						"parameter like `<Self>(this: Self, ...) => Self` instead?",
+					wantNoFix: true,
 				},
 			},
 			wantOutput: "interface Foo {\n  (arg: number): this | undefined;\n}\n",
 		},
 		{
-			sourceText: "// isn't actually valid ts but want to not give message saying it refers to Foo.\ninterface Foo {\n  (): {\n    a: {\n      nested: this;\n    };\n    between: this;\n    b: {\n      nested: string;\n    };\n  };\n}\n",
+			sourceText: "// isn't actually valid ts but want to not give message saying it refers to " +
+				"Foo.\ninterface Foo {\n  (): {\n    a: {\n      nested: this;\n    };\n    between: this;\n    b: " +
+				"{\n      nested: string;\n    };\n  };\n}\n",
 			wantFindings: []preferFunctionTypeFinding{
 				{
-					wantSpan:    "(): {\n    a: {\n      nested: this;\n    };\n    between: this;\n    b: {\n      nested: string;\n    };\n  };",
+					wantSpan: "(): {\n    a: {\n      nested: this;\n    };\n    between: this;\n    b: {\n      " +
+						"nested: string;\n    };\n  };",
 					wantId:      "functionTypeOverCallableType",
 					wantMessage: "Interface only has a call signature, you should use a function type instead.",
 				},
 			},
-			wantOutput: "// isn't actually valid ts but want to not give message saying it refers to Foo.\ntype Foo = () => {\n    a: {\n      nested: this;\n    };\n    between: this;\n    b: {\n      nested: string;\n    };\n  };\n",
+			wantOutput: "// isn't actually valid ts but want to not give message saying it refers to Foo.\ntype Foo " +
+				"= () => {\n    a: {\n      nested: this;\n    };\n    between: this;\n    b: {\n      nested: " +
+				"string;\n    };\n  };\n",
 		},
 		{
 			sourceText: "type X = {} | { (): void; }\n",
@@ -388,7 +397,8 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 			// Measured, not imported. The shape this rule actually finds in the tree, taken from the audit's first
 			// violation site. A construct signature returning a type literal, exported. Every piece of the fixer is
 			// exercised at once and the output is upstream's byte for byte.
-			sourceText: "export interface UseEyeDropperOptions {\n  new (): {\n    open(): Promise<{ sRGBHex: string }>;\n  };\n}\n",
+			sourceText: "export interface UseEyeDropperOptions {\n  new (): {\n    open(): Promise<{ sRGBHex: " +
+				"string }>;\n  };\n}\n",
 			wantFindings: []preferFunctionTypeFinding{
 				{
 					wantSpan:    "new (): {\n    open(): Promise<{ sRGBHex: string }>;\n  };",
@@ -396,7 +406,8 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 					wantMessage: "Interface only has a call signature, you should use a function type instead.",
 				},
 			},
-			wantOutput: "export type UseEyeDropperOptions = new () => {\n    open(): Promise<{ sRGBHex: string }>;\n  };\n",
+			wantOutput: "export type UseEyeDropperOptions = new () => {\n    open(): Promise<{ sRGBHex: string " +
+				"}>;\n  };\n",
 		},
 		{
 			// Measured, and the one place this port deliberately differs from upstream. A member
@@ -433,8 +444,9 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 					wantSpan:     "this",
 					wantPosition: 24,
 					wantId:       "unexpectedThisOnFunctionOnlyInterface",
-					wantMessage:  "`this` refers to the function type 'Foo', did you intend to use a generic `this` parameter like `<Self>(this: Self, ...) => Self` instead?",
-					wantNoFix:    true,
+					wantMessage: "`this` refers to the function type 'Foo', did you intend to use a generic `this` " +
+						"parameter like `<Self>(this: Self, ...) => Self` instead?",
+					wantNoFix: true,
 				},
 			},
 			wantOutput: "interface Foo {\n  (arg: this, other: this): void;\n}\n",
@@ -448,8 +460,9 @@ func TestPreferFunctionTypeFires(test *testing.T) {
 					wantSpan:     "this",
 					wantPosition: 24,
 					wantId:       "unexpectedThisOnFunctionOnlyInterface",
-					wantMessage:  "`this` refers to the function type 'Foo', did you intend to use a generic `this` parameter like `<Self>(this: Self, ...) => Self` instead?",
-					wantNoFix:    true,
+					wantMessage: "`this` refers to the function type 'Foo', did you intend to use a generic `this` " +
+						"parameter like `<Self>(this: Self, ...) => Self` instead?",
+					wantNoFix: true,
 				},
 			},
 			wantOutput: "interface Foo {\n  (arg: this): this;\n}\n",
@@ -551,8 +564,10 @@ func TestPreferFunctionTypeKeepsATypeParameterListWrittenOnePerLine(test *testin
 		want       string
 	}{
 		{
-			"export interface Options<\n  TDef,\n  TFlags extends object = {},\n> {\n  <TContext = unknown>(opts?: TDef): TContext;\n}\n",
-			"export type Options<\n  TDef,\n  TFlags extends object = {},\n> = <TContext = unknown>(opts?: TDef) => TContext;\n",
+			"export interface Options<\n  TDef,\n  TFlags extends object = {},\n> {\n  <TContext = unknown>(opts?: " +
+				"TDef): TContext;\n}\n",
+			"export type Options<\n  TDef,\n  TFlags extends object = {},\n> = <TContext = unknown>(opts?: TDef) => " +
+				"TContext;\n",
 		},
 		{
 			"interface Options<T,> {\n  (value: T): void;\n}\n",
@@ -714,4 +729,38 @@ func TestPreferFunctionTypeLeavesABrokenDeclarationAsItIs(test *testing.T) {
 			rule_testing.ExpectNoRewrite(test, result.Diagnostics)
 		})
 	}
+}
+
+// A comment that silences something goes by lines, which the rewrite moves, so a declaration with one inside is only
+// reported. One outside stays where it is, and the rewrite is made.
+func TestPreferFunctionTypeMovesNoCommentThatSilencesSomething(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"a disable behind the member": "  (book: any): string; // cohere-disable-line no-explicit-any\n",
+		"a disable for the next line behind it": "  (book: any): string; // cohere-disable-next-line " +
+			"no-explicit-any\n",
+		"a disable above the member": "  // cohere-disable-next-line no-explicit-any\n  (book: any): " +
+			"string;\n",
+		"a disable in ESLint's words": "  (book: any): string; // eslint-disable-line no-explicit-any\n",
+		"a disable among the parameters": "  (book: any, // cohere-disable-line no-explicit-any\n    count: " +
+			"any): string;\n",
+		"an expected type error behind":          "  (book: string): string; // @ts-expect-error -- none\n",
+		"an ignored type error above the member": "  // @ts-ignore\n  (book: Missing): string;\n",
+	} {
+		for _, declaration := range []string{"interface Reader {\n" + source + "}\n", "type Reader = " +
+			"{\n" + source + "};\n"} {
+			test.Run(name+", "+declaration[:strings.IndexByte(declaration, ' ')], func(test *testing.T) {
+				test.Parallel()
+				result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile, declaration)
+				rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
+				rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+			})
+		}
+	}
+	const outside = "// cohere-disable-next-line max-lines -- long\n%s\n// @ts-ignore\nconst a: string = 1;\n"
+	result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile,
+		strings.Replace(outside, "%s", "interface Reader {\n  (book: string): string;\n}", 1))
+	rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
+	rule_testing.ExpectFixedSource(test, result,
+		strings.Replace(outside, "%s", "type Reader = (book: string) => string;", 1))
 }

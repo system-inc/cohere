@@ -1,12 +1,14 @@
 package typescript
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -255,7 +257,8 @@ func preferFunctionTypeReturnType(member *ast.Node) *ast.Node {
 // preferFunctionTypeFix builds the replacement text, or reports that there is none to build.
 //
 // The second return is false for `export default interface`, which upstream declines because the
-// only replacement would be `export default type`, and that is not valid TypeScript.
+// only replacement would be `export default type`, and that is not valid TypeScript. It is false too with a comment
+// inside that silences something, since the rewrite moves the lines such a comment goes by.
 func preferFunctionTypeFix(
 	ruleContext rule.Context,
 	member *ast.Node,
@@ -263,7 +266,8 @@ func preferFunctionTypeFix(
 	returnType *ast.Node,
 	isInterface bool,
 ) (rule.Fix, bool) {
-	if isInterface && preferFunctionTypeHasModifier(node, ast.KindDefaultKeyword) {
+	if isInterface && preferFunctionTypeHasModifier(node, ast.KindDefaultKeyword) ||
+		holdsASilencingComment(ruleContext, node) {
 		return rule.Fix{}, false
 	}
 
@@ -359,6 +363,19 @@ func preferFunctionTypeFix(
 	suggestion = commentText + suggestion
 
 	return rule.ReplaceRange(core.NewTextRange(nodeRange.Pos(), nodeRange.End()), suggestion), true
+}
+
+// holdsASilencingComment is whether a comment inside node silences findings, as cohere reads them, or type errors, by
+// the list the compiler kept.
+func holdsASilencingComment(ruleContext rule.Context, node *ast.Node) bool {
+	nodeRange := rule.TokenRange(ruleContext.SourceFile, node)
+	isInside := func(directive ast.CommentDirective) bool { return directive.Loc.ContainedBy(nodeRange) }
+	silences := func(comment comments.Comment) bool {
+		_, isHonored := directives.Recognize(comment.Text)
+		return isHonored && comment.Range.ContainedBy(nodeRange)
+	}
+	return slices.ContainsFunc(ruleContext.SourceFile.CommentDirectives, isInside) ||
+		slices.ContainsFunc(comments.ForFile(ruleContext), silences)
 }
 
 // preferFunctionTypeCommentsFor collects the comments upstream moves with the member.
