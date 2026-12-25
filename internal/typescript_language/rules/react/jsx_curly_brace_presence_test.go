@@ -1011,15 +1011,18 @@ func TestJsxCurlyBracePresenceKeepsBracesAroundWhatReadsAsAComment(test *testing
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			result := jsxCurlyBracePresenceRun(test, testCase.source, "")
+			// Counted here rather than with an Expect helper, which would make these rows the other rule's documented
+			// examples.
 			bare := rule_testing.Run(test, JsxNoCommentTextnodes, "component.tsx", testCase.bare)
+			if isReported := len(bare.Diagnostics) > 0; isReported != testCase.keeps {
+				test.Errorf("jsx-no-comment-textnodes reports %q: %t, want %t", testCase.bare, isReported, testCase.keeps)
+			}
 			if testCase.keeps {
 				rule_testing.ExpectClean(test, result)
-				rule_testing.ExpectFindings(test, bare, "putCommentInBraces")
 				return
 			}
 			rule_testing.ExpectFindings(test, result, "UnnecessaryCurly")
 			rule_testing.ExpectFixedSource(test, result, testCase.bare)
-			rule_testing.ExpectClean(test, bare)
 		})
 	}
 }
