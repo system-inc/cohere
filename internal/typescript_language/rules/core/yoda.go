@@ -626,7 +626,8 @@ func yodaFlippedString(ruleContext rule.Context, node *ast.Node,
 
 	leftSpan := rule.TokenRange(ruleContext.SourceFile, binary.Left)
 	rightSpan := rule.TokenRange(ruleContext.SourceFile, binary.Right)
-	if span.Pos() < 0 || rightSpan.End() > len(source) ||
+	// A left side that isn't written yet, as in `( == 5)`, sits before the comparison's first token.
+	if leftSpan.End() < span.Pos() || rightSpan.End() > len(source) ||
 		leftSpan.End() > operatorStart || operatorEnd > rightSpan.Pos() {
 		return "", false
 	}

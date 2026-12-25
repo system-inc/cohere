@@ -330,10 +330,11 @@ func emptyInterfaceRewrite(
 	name := declaration.Name()
 	typeParameters := ""
 	if declaration.TypeParameters != nil {
-		// The list's own range sits inside the angle brackets, and upstream's text includes them.
+		// The list's own range sits inside the angle brackets, and upstream's text includes them. A list not closed yet
+		// can end where the file does.
 		opening := scanner.SkipTrivia(text, name.End())
 		closing := scanner.SkipTrivia(text, declaration.TypeParameters.End())
-		typeParameters = text[opening : closing+1]
+		typeParameters = text[opening:min(closing+1, len(text))]
 	}
 	replacement := core.NewTextRange(emptyInterfaceRewriteStart(ruleContext, node), node.End())
 	return rule.Suggestion{

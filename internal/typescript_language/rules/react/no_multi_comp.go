@@ -1134,7 +1134,12 @@ func jsxElementTagName(node *ast.Node) (string, bool) {
 // heritage type kind, which is why this unwraps rather than trusting either doc comment.
 //
 // Upstream's corpus writes no parenthesized heritage anywhere, so no imported fixture can see this.
+//
+// node may be nil, which is no class: a variable declared without a value, as `for (const Row of rows)` does, has none.
 func isComponentClass(node *ast.Node) bool {
+	if node == nil {
+		return false
+	}
 	var heritage *ast.NodeList
 	switch node.Kind {
 	case ast.KindClassDeclaration:

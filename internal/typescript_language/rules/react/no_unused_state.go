@@ -1061,14 +1061,15 @@ func noUnusedStateIsStatic(node *ast.Node) bool {
 	return false
 }
 
-// noUnusedStateParametersOf returns a function-like node's parameters, or nothing.
+// noUnusedStateParametersOf returns a function-like node's parameters, or nothing. Any other node has none, such as
+// the name in `static getDerivedStateFromProps = derive`.
 func noUnusedStateParametersOf(node *ast.Node) []*ast.Node {
 	if node == nil {
 		return nil
 	}
-	list := node.Parameters()
-	if list == nil {
+	function := node.FunctionLikeData()
+	if function == nil || function.Parameters == nil {
 		return nil
 	}
-	return list
+	return function.Parameters.Nodes
 }

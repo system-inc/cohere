@@ -618,8 +618,9 @@ func reportTemplateParts(ruleContext rule.Context, parts []templatePart) {
 
 			var spliced string
 			if interpolation.Kind == ast.KindStringLiteral {
-				// Already a string, so the quotes come off and the interior is the value.
-				spliced = raw[1 : len(raw)-1]
+				// Already a string, so the quotes come off and the interior is the value. One not written yet can be
+				// its opening quote alone.
+				spliced = raw[1:max(1, len(raw)-1)]
 			} else {
 				// Upstream splices `String(literal.value)`, which is the literal's value rather
 				// than its source text, and the two differ for every non-decimal number: `0o25`

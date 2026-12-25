@@ -64,6 +64,11 @@ var crashShapes = []string{
 	// is taken for a comment that holds the real one.
 	"export const page = (\n    <p>\n        // see {/* note */}\n        {/* TODO */}\n    </p>\n);\n",
 	"export const page = (\n    <p>\n        <b />// see {/* note */} /* and {/* more */}\n    </b>\n);\n",
+
+	// Code somebody is still writing: a block without its closing brace, and a comparison without one of its sides.
+	// A node the parser makes up for what is missing can end before what stands around it starts.
+	"if (1) {} else { if (2) {}",
+	"if ( == 5) {}\nif (5 == ) {}\n",
 }
 
 // typedCorpusConfiguration is the corpus's tsconfig. The harness's own, plus what the shapes ask of it: JSX

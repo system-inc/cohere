@@ -332,3 +332,15 @@ func TestNoEmptyObjectTypeRefusesTheAugmentationTargetTag(test *testing.T) {
 		})
 	}
 }
+
+// An interface cut off inside its type parameters ends where the file does.
+func TestNoEmptyObjectTypeReadsTypeParametersNotClosedYet(test *testing.T) {
+	test.Parallel()
+	for _, source := range []string{"interface Derived<", "interface Derived<T"} {
+		test.Run(source, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test,
+				rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, source), "noEmptyInterface")
+		})
+	}
+}
