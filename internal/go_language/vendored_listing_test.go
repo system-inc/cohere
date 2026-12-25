@@ -188,6 +188,26 @@ func TestAFileAddedAfterTheEarlyBatchIsListedAndKept(test *testing.T) {
 	}
 }
 
+// A run under `--no-fix` narrowed to a path starts no go list over a vendored module whose listing an earlier run kept,
+// as a whole run starts none (#6tj6hxk, #q6fbag4): the early batch reads the kept listing before it starts one, though
+// such a run reads none of the listing's folders early.
+func TestANarrowedVendoredRunWithItsListingKeptStartsNoGoList(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, filepath.Join("testdata", "vendored-builds"))
+	listings, stop := load.WatchPackageListings(root)
+	defer stop()
+	narrowed := filepath.Join(root, "vendored.go")
+	runOverWith(test, root, exitClean, "--no-fix", narrowed)
+	if listed := listings.Load(); listed == 0 {
+		test.Fatal("the first run listed nothing by go list, so this proves nothing of the second")
+	}
+	listings.Store(0)
+	runOverWith(test, root, exitClean, "--no-fix", narrowed)
+	if listed := listings.Load(); listed != 0 {
+		test.Errorf("the second run listed by go list %d times, want none", listed)
+	}
+}
+
 // A Go file added as a run's first load begins, once its folders were read for the listing an earlier run kept, is
 // found by the next run (#q6fbag4), whether the run it was added under tells of it or not: in process, and where go
 // list lists. That run may answer of the tree as it read it, and the driver records none whose folders moved since it

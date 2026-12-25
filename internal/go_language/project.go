@@ -116,7 +116,9 @@ func describeProject(request invocation) (described *describedProject, describeE
 	// between the two, would be judged by its old bytes and parsed from its new ones.
 	readsFoldersEarly := !timed && loads && request.stdinPath == "" && len(request.paths) == 0 &&
 		!request.switches["no-cache"]
-	if readsFoldersEarly {
+	// Opened for either: a run narrowed to paths reads no folder early, and still lists nothing early whose answer is
+	// kept.
+	if (listsEarly || readsFoldersEarly) && !request.switches["no-cache"] {
 		listings = keptListings{store: cache.OpenListings(request.projectCacheDirectory(), shardStamps)}
 	}
 	early := startEarly(workspace, held, children, system.contexts(), !timed && loads, readsBuilds,
