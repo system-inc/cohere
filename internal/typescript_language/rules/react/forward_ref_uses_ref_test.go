@@ -1,6 +1,7 @@
 package react
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -446,8 +447,6 @@ func TestForwardRefUsesRefUnwrapsIntoAnyPlace(test *testing.T) {
 		{"const One = !", arrow, ";", "(" + arrow + ")"},
 		{"const One = typeof ", arrow, ";", "(" + arrow + ")"},
 		{"const One = async () => { void await ", arrow, "; };", "(" + arrow + ")"},
-		{"const One = ", arrow, ".displayName;", "(" + arrow + ")"},
-		{"const One = ", arrow, "['displayName'];", "(" + arrow + ")"},
 		{"const One = ", arrow, "({});", "(" + arrow + ")"},
 		{"const One = ", arrow, "`one`;", "(" + arrow + ")"},
 		{"class One extends ", arrow, " {}", "(" + arrow + ")"},
@@ -464,19 +463,18 @@ func TestForwardRefUsesRefUnwrapsIntoAnyPlace(test *testing.T) {
 		{"const One = (", arrow, ") || Two;", arrow},
 
 		{"Two()\n", arrow, "", ";" + arrow},
-		{"Two()\n", arrow, ".displayName = 'One'", ";(" + arrow + ")"},
+		{"Two()\n", arrow, " || Three", ";(" + arrow + ")"},
 		{"Two()\n", "props => null", "", "props => null"},
 		{"Two()\n", "<Item,>(props: Item) => null", "", ";<Item,>(props: Item) => null"},
 		{"Two();\n", arrow, "", arrow},
 		{"if (isOn) ", arrow, ";", arrow},
 
-		{"", function, ".displayName = 'One';", "(" + function + ")"},
-		{"", "function One(props) {}", ".displayName = 'One';", "(function One(props) {})"},
+		{"", "function One(props) {}", " || Two;", "(function One(props) {})"},
 		{"", function, " || Two;", "(" + function + ")"},
-		{"Two()\n", function, ".displayName = 'One'", ";(" + function + ")"},
-		{"export default ", function, ".displayName;", "(" + function + ")"},
+		{"Two()\n", function, " || Three", ";(" + function + ")"},
+		{"export default ", function, " || Two;", "(" + function + ")"},
 		{"export default ", function, ";", function},
-		{"const One = ", function, ".displayName;", function},
+		{"const One = ", function, " || Two;", function},
 		{"const One = isOn && ", function, ";", function},
 	} {
 		source := row.before + "forwardRef(" + row.written + ")" + row.after
@@ -491,5 +489,47 @@ func TestForwardRefUsesRefUnwrapsIntoAnyPlace(test *testing.T) {
 	if got := applySuggestion(returned, result.Diagnostics[0].Suggestions[0]); got !=
 		"const one = () => { return props => null; };" {
 		test.Errorf("%q unwrapped is\n%s", returned, got)
+	}
+}
+
+// TestForwardRefUsesRefKeepsTheWrapperAMemberIsAskedOf covers a member read or set straight on the call. What
+// `forwardRef` gives back is an object and no function, so the member is gone from the function, or is another one.
+func TestForwardRefUsesRefKeepsTheWrapperAMemberIsAskedOf(test *testing.T) {
+	test.Parallel()
+	for source, isRemovable := range map[string]bool{
+		"forwardRef((props) => null).displayName = 'One';":                      false,
+		"forwardRef(function One(props) {}).displayName = 'One';":               false,
+		"const name = forwardRef((props) => null).displayName;":                 false,
+		"const name = forwardRef((props) => null)?.displayName;":                false,
+		"const name = forwardRef((props) => null)['displayName'];":              false,
+		"const name = React.forwardRef((props) => null).displayName;":           false,
+		"const types = forwardRef((props) => null).propTypes;":                  false,
+		"const name = forwardRef(function One(props) {}).name;":                 false,
+		"const name = (forwardRef((props) => null)).displayName;":               false,
+		"const name = ((forwardRef((props) => null)))['displayName'];":          false,
+		"const name = forwardRef((props) => null)!.displayName;":                false,
+		"const name = (forwardRef((props) => null) satisfies Kit).displayName;": false,
+
+		"const One = forwardRef((props) => null);":                        true,
+		"const One = (forwardRef((props) => null));":                      true,
+		"const One = forwardRef((props) => null); One.displayName = '1';": true,
+		"const one = shelf[forwardRef((props) => null)];":                 true,
+		"const name = memo(forwardRef((props) => null)).displayName;":     true,
+		// The name is asked of the type the `as` gives, which stays.
+		"const name = (forwardRef((props) => null) as Kit).displayName;": true,
+	} {
+		result := rule_testing.Run(test, ForwardRefUsesReference, "input.ts", source)
+		rule_testing.ExpectFindings(test, result, "forwardRefUsesRef")
+		want := []string{"forwardRefAddRefParameter"}
+		if isRemovable {
+			want = []string{"forwardRefRemoveWrapper", "forwardRefAddRefParameter"}
+		}
+		var offered []string
+		for _, suggestion := range result.Diagnostics[0].Suggestions {
+			offered = append(offered, suggestion.Message.Id)
+		}
+		if !slices.Equal(offered, want) {
+			test.Errorf("%q is offered %q, want %q", source, offered, want)
+		}
 	}
 }
