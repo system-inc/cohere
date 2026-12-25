@@ -24,10 +24,9 @@ type callerDataMutationWalk struct {
 	// the value asked about last.
 	names map[*ast.Symbol]bool
 	met   map[*ast.Symbol]bool
-	// answers are what was found of each such name on this walk, so one that many others are written from is asked
-	// about once, and hasNobodys whether one of them holds something that isn't the caller's.
-	answers    map[callerDataMutationAskedName]callerDataMutationNameAnswer
-	hasNobodys bool
+	// answers are what was found of such names on this walk while others were still being asked about, so one that many
+	// are written from is asked about once.
+	answers map[callerDataMutationAskedName]callerDataMutationNameAnswer
 }
 
 // callerDataMutationAskedName is a name written again and the place in its value a change lies, as
@@ -67,8 +66,8 @@ func callerDataMutationNewWalk(program rule.Program, isHandedOver bool) *callerD
 // either way, so the others answer for it.
 //
 // What no longer rests on a name being asked about is kept for the file, since a function that hands on many such names
-// would walk through all of them for each. That is every answer of a walk that has come back to where it started with
-// nothing but the caller's data on the way.
+// would walk through all of them for each. That is also every answer left when a walk has come back to where it
+// started, since a name found to be nobody's takes those that may rest on it along.
 func (walk *callerDataMutationWalk) originOfWrittenAgain(
 	ruleContext rule.Context,
 	name *ast.Node,
@@ -86,7 +85,6 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 		})
 	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked}
 	if origin, known := settled[asked]; known {
-		walk.hasNobodys = walk.hasNobodys || origin == nil
 		return origin
 	}
 	if answer, known := walk.answers[asked]; known {
@@ -102,12 +100,16 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 	if isNobodys {
 		clear(walk.met)
 	}
-	walk.answers[asked] = callerDataMutationNameAnswer{origin, walk.met}
-	if len(walk.met) == 0 {
+	if len(walk.met) != 0 {
+		walk.answers[asked] = callerDataMutationNameAnswer{origin, walk.met}
+	} else {
 		settled[asked] = origin
-		walk.hasNobodys = walk.hasNobodys || origin == nil
+		if origin == nil {
+			// An answer that took this name to add nothing may be another one now.
+			clear(walk.answers)
+		}
 	}
-	if len(walk.names) == 0 && !walk.hasNobodys {
+	if len(walk.names) == 0 {
 		for passed, answer := range walk.answers {
 			if answer.origin != nil {
 				settled[passed] = answer.origin
