@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -399,4 +400,18 @@ later(() => { payAll(); });`, typescript.NoFloatingPromisesOptions{}, "floatingV
 			}
 		})
 	}
+}
+
+// TestACallThatTakesAListenerAwayKeepsUpstreamsWords: closeAll catches everything, since Node's `off` never runs what
+// it's handed, and its call is still told in upstream's words. The finding is right either way. To see whose `off` it
+// is, the rule would have to read which package a file belongs to, and declare that, for the sake of better words.
+func TestACallThatTakesAListenerAwayKeepsUpstreamsWords(test *testing.T) {
+	test.Parallel()
+	files := maps.Clone(libraryCallsFiles)
+	files["file.ts"] = libraryCallsDeclarations + `async function closeAll(): Promise<void> {
+	try { emitter.off('end', save); await load(); } catch (error) { show(error); }
+}
+closeAll();`
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedFilesGiven(test, typescript.NoFloatingPromises, files,
+		"file.ts", rule.Given[typescript.NoFloatingPromisesOptions]{}), "floatingVoid")
 }

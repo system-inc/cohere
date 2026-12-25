@@ -73,6 +73,7 @@ them in the one file:
   catch its own. The finding stands there, at `send`, and not at the function around it too, unless something else gets
   out of that one. So a comment that silences the line of `send` answers for both. Where this rule doesn't look at
   `send`, since it's told not to look at arguments or the call takes any `Function`, the function around it is reported.
+  A call that never runs what it's handed, as Node's `off` doesn't, lets nothing out.
 - A promise made inside that nothing there waits for: `save();`, `void save()`, `return save()`, `jobs.push(save())`. The
   function goes on, and the `catch` never sees it fail. A call that gives `any` is taken for one, since it may be.
 - A promise kept in a variable, unless the next `await` after it takes it in. After `const answer = load();` you may show

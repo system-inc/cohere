@@ -169,6 +169,37 @@ func TestAFunctionHandedOnWhereTheRuleDoesNotLook(test *testing.T) {
 		})
 }
 
+// TestAFunctionHandedToACallThatNeverRunsIt: taking a listener away or looking for one starts nothing, so nothing gets
+// out by it, and the function around the call is left alone even where no-misused-promises is told not to look at
+// arguments. A call that may run it is held against that function there, whatever its name.
+func TestAFunctionHandedToACallThatNeverRunsIt(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		call string
+		runs bool
+	}{
+		"Node's off":                    {`emitter.off('end', save);`, false},
+		"the DOM's removeEventListener": {`button.removeEventListener('click', save);`, false},
+		"a set's delete":                {`new Set<() => void>().delete(save);`, false},
+		"Node's on":                     {`emitter.on('end', save);`, true},
+		"an off of ours":                {`own.off('end', save);`, true},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			outer := `async () => { try { ` + row.call + ` await load(); } catch (error) { show(error); } }`
+			source := `import { doorbell } from 'doorbell'; doorbell.onpress = ` + outer + `;`
+			var told, untold libraryCallsReported
+			if row.runs {
+				told = libraryCallsReported{promises: []string{"save"}}
+				untold = libraryCallsReported{promises: []string{outer}, voids: []string{"save"}}
+			}
+			runLibraryCallsRow(test, source, libraryCallsSettings{}, told)
+			runLibraryCallsRow(test, source,
+				libraryCallsSettings{promisesOptions: `{"checksVoidReturn": {"arguments": false}}`}, untold)
+		})
+	}
+}
+
 // TestAFunctionHandedOnWithNoPromiseRule: with no-misused-promises off, strict-void-return speaks of each function that
 // gives back what nobody wants. It doesn't ask whether anything is lost, so both are its own to report.
 func TestAFunctionHandedOnWithNoPromiseRule(test *testing.T) {

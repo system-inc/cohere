@@ -58,7 +58,8 @@ func FateOf(ruleContext rule.Context, given *ast.Node) (fate Fate, handedOn []*a
 
 // FateOfCall is what is seen to become of every failure of the promise call gives, a call of a function by its name or
 // where it's written, and of each promise made for what call hands over: `load(save())` makes two. A failure of a
-// function handed on (FateOf) gets out here too.
+// function handed on (FateOf) gets out here too, and is taken to where the call never runs that function, as Node's
+// `off` doesn't: whose `off` it is isn't asked.
 func FateOfCall(ruleContext rule.Context, call *ast.Node) Fate {
 	judgment := newPromiseJudgment(ruleContext)
 	if slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool {

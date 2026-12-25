@@ -47,8 +47,8 @@ declare namespace NodeJS { interface Process { off(name: string, listener: (...g
 declare var process: NodeJS.Process;
 `
 
-// libraryCallsFiles is a project with the DOM and Node's types, another package with an emitter, and a declaration file
-// of the project's own.
+// libraryCallsFiles is a project with the DOM and Node's types, another package with an emitter, one with a doorbell,
+// whose type says that nothing is wanted back, and a declaration file of the project's own.
 var libraryCallsFiles = map[string]string{
 	"tsconfig.json": `{
 	"compilerOptions": {
@@ -62,6 +62,9 @@ var libraryCallsFiles = map[string]string{
 	"node_modules/other-emitter/index.d.ts": `export declare class OtherEmitter {
 	off(name: string, listener: () => void): void;
 }
+`,
+	"node_modules/doorbell/package.json": `{ "name": "doorbell", "version": "1.0.0", "types": "index.d.ts" }`,
+	"node_modules/doorbell/index.d.ts": `export declare const doorbell: { onpress: (() => void) | null };
 `,
 	"hub.d.ts": `export declare const hub: { off(name: string, listener: () => void): void };
 `,
@@ -106,9 +109,10 @@ type libraryCallsReported struct {
 const floatingRuleName = "@typescript-eslint/no-floating-promises"
 
 // libraryCallsSettings is how no-misused-promises and no-floating-promises are set, each on where it says nothing, and
-// the options of the second as JSON.
+// the options of each as JSON.
 type libraryCallsSettings struct {
 	promises        rule_testing.GuardSetting
+	promisesOptions string
 	floating        rule_testing.GuardSetting
 	floatingOptions string
 }
@@ -132,21 +136,29 @@ func runLibraryCallsRow(
 		}
 		given = rule.Configured(decoded)
 	}
+	givenPromises := rule.Given[typescript.NoMisusedPromisesOptions]{}
+	if settings.promisesOptions != "" {
+		decoded, decodeError := rule.DecodeOptionsInto[typescript.NoMisusedPromisesOptions]()(
+			[]byte(settings.promisesOptions))
+		if decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		givenPromises = rule.Configured(decoded)
+	}
 	guards := rule_testing.Guards{
 		"no-promise-executor-return": rule_testing.GuardOffHere,
 		promiseRuleName:              cmp.Or(settings.promises, rule_testing.GuardOnEverywhere),
 		floatingRuleName:             cmp.Or(settings.floating, rule_testing.GuardOnEverywhere),
 	}
 	options := rule_testing.GuardOptions{
-		promiseRuleName: rule.Bind(
-			typescript.NoMisusedPromises, rule.Given[typescript.NoMisusedPromisesOptions]{}),
+		promiseRuleName:  rule.Bind(typescript.NoMisusedPromises, givenPromises),
 		floatingRuleName: rule.Bind(typescript.NoFloatingPromises, given),
 	}
 	var promises []string
 	var floating []string
 	if guards[promiseRuleName] != rule_testing.GuardOffHere {
 		promises = reportedTexts(rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.NoMisusedPromises,
-			files, "file.ts", rule.Given[typescript.NoMisusedPromisesOptions]{}, guards, options).Diagnostics, text)
+			files, "file.ts", givenPromises, guards, options).Diagnostics, text)
 	}
 	if guards[floatingRuleName] != rule_testing.GuardOffHere {
 		floating = reportedTexts(rule_testing.RunTypedFilesGiven(test, typescript.NoFloatingPromises,
