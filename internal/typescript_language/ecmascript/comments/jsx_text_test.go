@@ -85,16 +85,20 @@ func TestNoTwoCommentsOverlap(test *testing.T) {
 	}
 }
 
-// A comment reads the same, its kind and its lines with it, whether or not its file may hold JSX.
-func TestAllReadsTheSameCommentsOfAJsxFile(test *testing.T) {
+// Both finders read a comment alike, its kind and its lines with it, whether or not its file may hold JSX.
+func TestBothFindersReadACommentAlike(test *testing.T) {
 	test.Parallel()
 	source := "// one\nconst a = 1; /* two\n   lines */ // three\r\n/** four */\nfunction b() {\n    // é five\n    c(); // six\n}\n"
 	want := All(parseSourceForTestAs(test, source, core.ScriptKindTS))
 	if len(want) != 6 {
 		test.Fatalf("%d comments, want 6", len(want))
 	}
-	if got := All(parseSourceForTestAs(test, source, core.ScriptKindTSX)); !slices.Equal(got, want) {
-		test.Errorf("a JSX file gives %+v, want %+v", got, want)
+	for name, find := range finders {
+		for _, kind := range []core.ScriptKind{core.ScriptKindTS, core.ScriptKindTSX} {
+			if got := find(parseSourceForTestAs(test, source, kind)); !slices.Equal(got, want) {
+				test.Errorf("%s gives %+v, want %+v", name, got, want)
+			}
+		}
 	}
 }
 

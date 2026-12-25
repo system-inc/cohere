@@ -1407,6 +1407,7 @@ func TestConsistentIndexedObjectStyleHoldsBackForACommentOutsideTheTypesItCopies
 		"type Shelf = { readonly /* by title */ [title: string]: number };\n",
 		"type Shelf = { [title: string] /* pages */ : number };\n",
 		"type Shelf = { [title: string]: number; /* pages */ };\n",
+		"type Shelf = { [title in string] /* pages */ };\n",
 	} {
 		result := rule_testing.RunTyped(test, ConsistentIndexedObjectStyle,
 			consistentIndexedObjectStyleFile, sourceText)

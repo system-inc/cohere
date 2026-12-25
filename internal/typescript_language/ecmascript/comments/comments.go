@@ -79,7 +79,6 @@ func scanned(sourceFile *ast.SourceFile) []Comment {
 		return false
 	}
 	visit(sourceFile.AsNode())
-	collectAt(sourceFile.EndOfFileToken.Pos())
 
 	slices.SortFunc(comments, func(first, second Comment) int { return first.Range.Pos() - second.Range.Pos() })
 	return withoutOverlaps(comments)
@@ -133,8 +132,6 @@ func collectListInteriors(node *ast.Node, collectAt func(int)) {
 		offer(node.AsBlock().Statements)
 	case ast.KindCaseBlock:
 		offer(node.AsCaseBlock().Clauses)
-	case ast.KindCaseClause, ast.KindDefaultClause:
-		offer(node.StatementList())
 	case ast.KindModuleBlock:
 		offer(node.AsModuleBlock().Statements)
 	case ast.KindInterfaceDeclaration:

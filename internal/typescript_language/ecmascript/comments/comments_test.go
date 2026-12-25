@@ -129,6 +129,7 @@ func TestAllCommentsSeesInsideEmptyDelimiters(test *testing.T) {
 			"an empty pattern", "const { /* object */ } = a, [ /* array */ ] = b;",
 			[]string{"/* object */", "/* array */"},
 		},
+		{"beside a constructor with no list", "const a = new F; // one", []string{"// one"}},
 		{"an empty import list", "import { /* imports */ } from 'a';", []string{"/* imports */"}},
 		{"an empty export list", "export { /* exports */ };", []string{"/* exports */"}},
 		{
