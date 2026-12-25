@@ -135,7 +135,7 @@ func callerDataMutationBuildCallGraph(
 		if holds(node) {
 			if name := callerDataMutationNameOf(node); name != nil && callerDataMutationIsReferenceName(name) {
 				names[name.Text()] = true
-				if node.Kind == ast.KindMethodDeclaration && node.ModifierFlags()&ast.ModifierFlagsPrivate != 0 {
+				if node.ModifierFlags()&ast.ModifierFlagsPrivate != 0 {
 					graph.private[name.Text()] = append(graph.private[name.Text()], node)
 				}
 			}
@@ -388,7 +388,7 @@ func (graph *callerDataMutationCallGraph) declaredBy(declaration *ast.Node) *ast
 }
 
 // functionNamed is the function of the graph an expression names, by itself or as the end of a member access. Nil where
-// it names none, as a class doesn't, which nothing can call without a `new`.
+// it names none.
 func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context, expression *ast.Node) *ast.Node {
 	name := expression
 	if name.Kind == ast.KindPropertyAccessExpression {
@@ -399,7 +399,7 @@ func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-		if function := graph.declaredBy(declaration); function != nil && function.Kind != ast.KindConstructor {
+		if function := graph.declaredBy(declaration); function != nil {
 			return function
 		}
 	}

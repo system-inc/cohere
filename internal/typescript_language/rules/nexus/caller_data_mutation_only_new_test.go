@@ -1223,6 +1223,8 @@ func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
 		{"the same name in a new object", hand("held(): unknown { return { add: 1 }; }"), nil},
 		{"the same name handed to a `get` of something else", hand(
 			"held(kept: any): unknown { return kept.get(kept, 'add'); }"), nil},
+		{"by a key in a variable of the same name", hand(
+			"held(add: 'rest'): number { return this[add](); }"), nil},
 		{"by a key that can't be its name", hand("held(key: 'size' | 'rest'): unknown { return this[key]; }"), nil},
 		{"by a key of a generic type that can't be its name", hand(
 			"held<Key extends 'size' | 'rest'>(key: Key): unknown { return this[key]; }"), nil},
