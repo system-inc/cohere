@@ -18,6 +18,9 @@ func TestAnInterfaceRewrittenAsAFunctionTypeIsStillThere(test *testing.T) {
 	const rewritten = "// reads one\ntype Reader = (book: string) => string;\n"
 	const silencing = " {\n    // cohere-disable-next-line @typescript-eslint/no-explicit-any -- kept\n" +
 		"    (book: any): string;\n}\n"
+	const disable = "// cohere-disable-next-line @typescript-eslint/no-explicit-any -- kept\n"
+	const commentBehind = "interface Reader<Book = any> {\n    (book: Book): string; // reads one\n}\n"
+	const commentAbove = "interface Reader<Book = any> {\n    /* reads one */\n    (book: Book): string;\n}\n"
 	for _, row := range []struct{ name, file, source, want string }{
 		{"a global one in a declaration file", "Reader.d.ts", reader, rewritten},
 		{"one that nothing in its file uses", "Reader.ts", reader + "export const shelf = 1;\n",
@@ -42,6 +45,11 @@ func TestAnInterfaceRewrittenAsAFunctionTypeIsStillThere(test *testing.T) {
 				strings.Replace(reader, "Reader", "Reader extends Base", 1)},
 		// A comment that silences a line stays on it.
 		{"one with a disable comment", "Reader.d.ts", "interface Reader" + silencing, "interface Reader" + silencing},
+		{"one under a disable comment", "Reader.d.ts", disable + commentBehind, disable + commentBehind},
+		{"one under a disable comment, its own above the member", "Reader.d.ts", disable + commentAbove,
+			disable + commentAbove},
+		{"an exported one under a disable comment", "Reader.ts", disable + "export " + commentBehind,
+			disable + "export " + commentBehind},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()

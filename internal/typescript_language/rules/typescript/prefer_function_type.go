@@ -258,7 +258,8 @@ func preferFunctionTypeReturnType(member *ast.Node) *ast.Node {
 //
 // The second return is false for `export default interface`, which upstream declines because the
 // only replacement would be `export default type`, and that is not valid TypeScript. It is false too with a comment
-// inside that silences something, since the rewrite moves the lines such a comment goes by.
+// that silences something inside it or on its first or last line, since the rewrite moves the lines such a comment goes
+// by.
 func preferFunctionTypeFix(
 	ruleContext rule.Context,
 	member *ast.Node,
@@ -267,7 +268,7 @@ func preferFunctionTypeFix(
 	isInterface bool,
 ) (rule.Fix, bool) {
 	if isInterface && preferFunctionTypeHasModifier(node, ast.KindDefaultKeyword) ||
-		holdsASilencingComment(ruleContext, node) {
+		holdsASilencingComment(ruleContext, node) || hasASilencedEdge(ruleContext, node) {
 		return rule.Fix{}, false
 	}
 
@@ -376,6 +377,30 @@ func holdsASilencingComment(ruleContext rule.Context, node *ast.Node) bool {
 	}
 	return slices.ContainsFunc(ruleContext.SourceFile.CommentDirectives, isInside) ||
 		slices.ContainsFunc(comments.ForFile(ruleContext), silences)
+}
+
+// hasASilencedEdge is whether a comment outside node silences its first or its last line. The rewrite puts the member's
+// code on that line, or a comment of the member's above it, so the comment would silence more than it did, or nothing.
+func hasASilencedEdge(ruleContext rule.Context, node *ast.Node) bool {
+	source := ruleContext.SourceFile.Text()
+	nodeRange := rule.TokenRange(ruleContext.SourceFile, node)
+	lineOf := func(position int) int {
+		line, _ := scanner.GetECMALineAndByteOffsetOfPosition(ruleContext.SourceFile, position)
+		return line
+	}
+	firstLine, lastLine := lineOf(nodeRange.Pos()), lineOf(nodeRange.End())
+	silencesAnEdge := func(comment comments.Comment) bool {
+		isInside := func(directive ast.CommentDirective) bool { return directive.Loc.ContainedBy(comment.Range) }
+		disable, isDisable := directives.ParseDisable(comment.Text)
+		isForALine := isDisable && disable.Scope != directives.ScopeFile
+		if comment.Range.Pos() >= nodeRange.End() {
+			return isForALine && comment.StartLine == lastLine
+		}
+		return comment.Range.End() <= nodeRange.Pos() &&
+			(isForALine || slices.ContainsFunc(ruleContext.SourceFile.CommentDirectives, isInside)) &&
+			lineOf(scanner.SkipTrivia(source, comment.Range.End())) == firstLine
+	}
+	return slices.ContainsFunc(comments.ForFile(ruleContext), silencesAnEdge)
 }
 
 // preferFunctionTypeCommentsFor collects the comments upstream moves with the member.

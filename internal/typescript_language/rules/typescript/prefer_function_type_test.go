@@ -757,10 +757,44 @@ func TestPreferFunctionTypeMovesNoCommentThatSilencesSomething(test *testing.T) 
 			})
 		}
 	}
-	const outside = "// cohere-disable-next-line max-lines -- long\n%s\n// @ts-ignore\nconst a: string = 1;\n"
-	result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile,
-		strings.Replace(outside, "%s", "interface Reader {\n  (book: string): string;\n}", 1))
-	rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
-	rule_testing.ExpectFixedSource(test, result,
-		strings.Replace(outside, "%s", "type Reader = (book: string) => string;", 1))
+}
+
+// A comment outside the declaration that silences its first or last line would silence more after the rewrite, or, with
+// a comment of the member's put under it, nothing. One that silences another line, or a range, changes nothing.
+func TestPreferFunctionTypeLeavesADeclarationWithASilencedEdge(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name, around string
+		isFixed      bool
+	}{
+		{"a disable right above", "// cohere-disable-next-line no-explicit-any\n%s\n", false},
+		{"a disable in ESLint's words right above", "/* eslint-disable-next-line no-explicit-any */\n%s\n", false},
+		{"a disable in front, on the line", "/* cohere-disable-line no-explicit-any */ %s\n", false},
+		{"a disable behind, on the last line", "%s // cohere-disable-line no-explicit-any\n", false},
+		{"an ignored type error above", "// @ts-ignore\n%s\n", false},
+		{"an expected type error above words", "// @ts-expect-error\n\n// words\n%s\n", false},
+		{"words above", "// words\n%s\n", true},
+		{"a disable for the line before", "// cohere-disable-next-line no-var\nvar a = 1;\n%s\n", true},
+		{"a range over it", "/* cohere-disable max-lines */\n%s\n", true},
+		{"an ignored type error below", "%s\n// @ts-ignore\nconst a: string = 1;\n", true},
+		{"a disable below", "%s\n// cohere-disable-next-line no-var\nvar a = 1;\n", true},
+	} {
+		for _, declaration := range []struct{ kind, source, fixed string }{
+			{"interface", "interface Reader {\n  (book: string): string; // one\n}",
+				"// one\ntype Reader = (book: string) => string;"},
+			{"type", "type Reader = {\n  (book: string): string\n}", "type Reader = (book: string) => string"},
+		} {
+			test.Run(row.name+", "+declaration.kind, func(test *testing.T) {
+				test.Parallel()
+				result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile,
+					strings.Replace(row.around, "%s", declaration.source, 1))
+				rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
+				if !row.isFixed {
+					rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+					return
+				}
+				rule_testing.ExpectFixedSource(test, result, strings.Replace(row.around, "%s", declaration.fixed, 1))
+			})
+		}
+	}
 }
