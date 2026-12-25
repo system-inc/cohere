@@ -25,10 +25,10 @@
         "requirePlainVerb",
         "requireSpelledVerb",
         "requireSpelledVerbEither",
-        "requireSpelledVerbUnnamed",
         "requireUpperCamelCase",
         "requireUpperCamelCaseUnspelled",
         "requireVerb",
-        "requireVerbApart"
+        "requireVerbApart",
+        "requireVerbFirst"
     ]
 }
