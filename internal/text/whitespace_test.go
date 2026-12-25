@@ -97,3 +97,28 @@ func TestWhitespaceFields(test *testing.T) {
 		})
 	}
 }
+
+// The sizes read one character of a text at a position: its byte length when it is of the kind asked for.
+func TestWhitespaceAndLineTerminatorSizes(test *testing.T) {
+	test.Parallel()
+	for character := rune(0); character <= 0xFFFF; character++ {
+		if character >= 0xD800 && character <= 0xDFFF {
+			continue
+		}
+		length := len(string(character))
+		value := "a" + string(character) + "b"
+		wantWhitespace, wantTerminator := 0, 0
+		if slices.Contains(javaScriptWhitespace, character) {
+			wantWhitespace = length
+		}
+		if slices.Contains([]rune{0x0A, 0x0D, 0x2028, 0x2029}, character) {
+			wantTerminator = length
+		}
+		if got := WhitespaceSize(value, 1); got != wantWhitespace {
+			test.Errorf("WhitespaceSize of U+%04X is %d, want %d", character, got, wantWhitespace)
+		}
+		if got := LineTerminatorSize(value, 1); got != wantTerminator {
+			test.Errorf("LineTerminatorSize of U+%04X is %d, want %d", character, got, wantTerminator)
+		}
+	}
+}

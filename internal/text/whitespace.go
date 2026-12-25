@@ -1,6 +1,9 @@
 package text
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // IsWhitespace reports whether a character is whitespace to JavaScript: what `\s` matches in a
 // regular expression and what `String.prototype.trim` removes, which is ECMAScript's WhiteSpace plus
@@ -41,4 +44,35 @@ func TrimWhitespace(value string) string {
 // as `value.split(/\s+/).filter(Boolean)` does. It is `strings.Fields` over JavaScript's set.
 func WhitespaceFields(value string) []string {
 	return strings.FieldsFunc(value, IsWhitespace)
+}
+
+// WhitespaceSize is the byte length of the JavaScript whitespace character (IsWhitespace) at a position, or 0.
+func WhitespaceSize(value string, position int) int {
+	character := value[position]
+	if character < utf8.RuneSelf {
+		switch character {
+		case ' ', '\t', '\n', '\r', '\v', '\f':
+			return 1
+		}
+		return 0
+	}
+	decoded, size := utf8.DecodeRuneInString(value[position:])
+	if IsWhitespace(decoded) {
+		return size
+	}
+	return 0
+}
+
+// LineTerminatorSize is the byte length of the JavaScript line terminator at a position, or 0: `\n`, `\r`, U+2028
+// and U+2029.
+func LineTerminatorSize(value string, position int) int {
+	switch value[position] {
+	case '\n', '\r':
+		return 1
+	case 0xE2:
+		if strings.HasPrefix(value[position:], "\u2028") || strings.HasPrefix(value[position:], "\u2029") {
+			return 3
+		}
+	}
+	return 0
 }
