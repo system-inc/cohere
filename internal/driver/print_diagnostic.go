@@ -89,7 +89,7 @@ func printRuleDiagnostic(
 			out,
 			finding,
 			ruleSuggestions(diagnostic),
-			fmt.Sprintf("error %s: %s%s%s\n", diagnostic.RuleName, diagnostic.Message.Description,
+			fmt.Sprintf("error %s: %s%s%s\n", diagnostic.RuleName, diagnostic.Words(),
 				runtimesClause(runtimes), fixHeldClause(held)),
 		)
 		return
@@ -107,7 +107,7 @@ func printRuleDiagnostic(
 	//
 	// Joining rather than forbidding the newline, because the rules are not wrong to want a second
 	// paragraph: the message is the rule's to write and the line discipline is the printer's to keep.
-	description := singleLineDescription(diagnostic.Message.Description)
+	description := singleLineDescription(diagnostic.Words())
 
 	printFindingOffering(invocation, out, finding, ruleSuggestions(diagnostic), fmt.Sprintf(
 		"%s:%d:%d - %s [%s/%s]%s%s\n",

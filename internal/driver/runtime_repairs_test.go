@@ -54,6 +54,7 @@ func writeRepairsProject(test *testing.T, webLib string) string {
 type heldFinding struct {
 	Path    string `json:"path"`
 	Rule    string `json:"rule"`
+	Message string `json:"message"`
 	FixHeld struct {
 		Runtimes []string `json:"runtimes"`
 		Reason   string   `json:"reason"`
