@@ -46,12 +46,19 @@ const (
 // A plain call may fail anywhere, and is let pass outside every `try` and in a `catch`: `setError(error)` fails no more
 // quietly there than in a callback that isn't `async`. `JSON.parse` and `new URL` are the two whose whole point is to
 // throw on what they're given, so those are not.
-func FateOf(ruleContext rule.Context, given *ast.Node) Fate {
-	return newPromiseJudgment(ruleContext).fateOf(given)
+//
+// handedOn is each function that given hands to a call with no place for its promise, and that isn't seen to catch
+// everything itself: `save` in `items.forEach(save)`, as it stands among the call's arguments. fate leaves their
+// failures out, and those do get out. Whether that is said of given or at the function handed on is the asking rule's
+// to decide.
+func FateOf(ruleContext rule.Context, given *ast.Node) (fate Fate, handedOn []*ast.Node) {
+	judgment := newPromiseJudgment(ruleContext)
+	return judgment.fateOf(given), judgment.handedOn
 }
 
 // FateOfCall is what is seen to become of every failure of the promise call gives, a call of a function by its name or
-// where it's written, and of each promise made for what call hands over: `load(save())` makes two.
+// where it's written, and of each promise made for what call hands over: `load(save())` makes two. A failure of a
+// function handed on (FateOf) gets out here too.
 func FateOfCall(ruleContext rule.Context, call *ast.Node) Fate {
 	judgment := newPromiseJudgment(ruleContext)
 	if slices.ContainsFunc(call.Arguments(), func(argument *ast.Node) bool {
@@ -59,5 +66,9 @@ func FateOfCall(ruleContext rule.Context, call *ast.Node) Fate {
 	}) {
 		return GetsOut
 	}
-	return judgment.fateOf(call.Expression())
+	fate := judgment.fateOf(call.Expression())
+	if len(judgment.handedOn) > 0 {
+		return GetsOut
+	}
+	return fate
 }

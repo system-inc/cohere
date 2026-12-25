@@ -15,6 +15,9 @@ const longestTypeInWords = 60
 // voidPlaceWords says what a finding of no-misused-promises says of a place voidPlaces found.
 type voidPlaceWords struct {
 	ruleContext rule.Context
+
+	// checked is the kinds of place the rule looks at.
+	checked checkedVoidPlaces
 }
 
 // nobodyWaits is what a finding says of value, a function that gives back a promise, put where the type wanted gives
@@ -37,7 +40,7 @@ func (words voidPlaceWords) nobodyWaitsIn(
 	where string,
 	wanted *checker.Type,
 ) string {
-	if fateOfUnwaited(words.ruleContext, value) == caught_promise.Unheard {
+	if fateOfUnwaited(words.ruleContext, value, words.checked) == caught_promise.Unheard {
 		return "Nothing hears of a failure in this function: the `.catch` at its end does nothing with it. Say in it " +
 			"what should happen then, or in a comment why nothing should."
 	}

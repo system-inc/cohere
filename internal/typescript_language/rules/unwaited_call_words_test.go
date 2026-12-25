@@ -372,6 +372,10 @@ func TestWhereUpstreamsWordsStay(test *testing.T) {
 		"an empty .catch in it": {
 			`later(() => { ignore(); });`, typescript.NoFloatingPromisesOptions{}, "floatingVoid",
 		},
+		"a function it hands on": {
+			`async function payAll(): Promise<void> { try { names.forEach(async () => { await load(); }); } catch { show(); } }
+later(() => { payAll(); });`, typescript.NoFloatingPromisesOptions{}, "floatingVoid",
+		},
 		"a promise it's handed": {
 			`later(() => { pay(load()); });`, typescript.NoFloatingPromisesOptions{}, "floatingVoid",
 		},

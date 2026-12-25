@@ -46,7 +46,9 @@ type loosePromises struct {
 // what becomes of the value of code.
 func (loose loosePromises) isIn(code *ast.Node, taken taking) bool {
 	if loose.isHandedUnheard(code) {
-		return true
+		// What's written in it goes with it, and is judged where whoever asks judges the function.
+		loose.judgment.handedOn = append(loose.judgment.handedOn, asHandedOver(code))
+		return false
 	}
 	if ast.IsFunctionLike(code) {
 		return loosePromises{judgment: loose.judgment, returned: handedBack}.isInFunction(code)
@@ -97,10 +99,7 @@ func (loose loosePromises) isHandedUnheard(code *ast.Node) bool {
 	default:
 		return false
 	}
-	argument := code
-	for ast.IsOuterExpression(argument.Parent, ast.OEKParentheses|ast.OEKAssertions) {
-		argument = argument.Parent
-	}
+	argument := asHandedOver(code)
 	call := argument.Parent
 	if !ast.IsCallOrNewExpression(call) || !slices.Contains(call.Arguments(), argument) {
 		return false
@@ -114,7 +113,16 @@ func (loose loosePromises) isHandedUnheard(code *ast.Node) bool {
 	if !givesPromise || loose.waitsForWhatItRuns(call) || !loose.isTakenAsPlain(argument) {
 		return false
 	}
-	return !loose.judgment.isFunctionCaught(loose.judgment.functionOf(code), inside)
+	return !loose.judgment.isHandedOnCaught(loose.judgment.functionOf(code))
+}
+
+// asHandedOver is expression with any brackets and assertions around it, as it stands among a call's arguments.
+func asHandedOver(expression *ast.Node) *ast.Node {
+	argument := expression
+	for ast.IsOuterExpression(argument.Parent, ast.OEKParentheses|ast.OEKAssertions) {
+		argument = argument.Parent
+	}
+	return argument
 }
 
 // waitsForWhatItRuns is whether call is the `.finally(...)` of a promise, or its `.then` or `.catch`. The first is
