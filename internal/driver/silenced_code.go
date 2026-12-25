@@ -38,7 +38,7 @@ func newSilencedCode(walked map[string]program.SilencedCode, typed map[string]bo
 	return silenced
 }
 
-// has is whether a comment for one line silenced anything in a file.
+// has is whether a comment for one line silenced anything the walk found in a file.
 func (silenced *silencedCode) has(fileName string) bool {
 	if silenced == nil {
 		return false
@@ -49,11 +49,21 @@ func (silenced *silencedCode) has(fileName string) bool {
 
 // keep takes what a relinter found silenced in a text of a file.
 func (silenced *silencedCode) keep(fileName string, text string, found []program.SilencedFinding) {
-	if silenced.has(fileName) {
+	if silenced.has(fileName) || silenced != nil && len(found) > 0 {
 		silenced.mutex.Lock()
 		defer silenced.mutex.Unlock()
 		silenced.asked[[2]string{filepath.Clean(fileName), text}] = found
 	}
+}
+
+// hasIn is whether a comment for one line silences anything in a text of a file, code that a repair made among it.
+func (silenced *silencedCode) hasIn(fileName string, text string) bool {
+	if silenced == nil || silenced.has(fileName) {
+		return silenced != nil
+	}
+	silenced.mutex.Lock()
+	defer silenced.mutex.Unlock()
+	return len(silenced.asked[[2]string{filepath.Clean(fileName), text}]) > 0
 }
 
 // in is what is silenced in a text of a file. No relinter asks a rule that needs types, so what the walk found of those
@@ -91,7 +101,7 @@ func (silenced *silencedCode) holding(transform edit.Transform) edit.Transform {
 	}
 	return func(fileName string, text string, parsed *ast.SourceFile) (string, error) {
 		formatted, transformError := transform(fileName, text, parsed)
-		if transformError != nil || formatted == text || !silenced.has(fileName) {
+		if transformError != nil || formatted == text || !silenced.hasIn(fileName, text) {
 			return formatted, transformError
 		}
 		sourceFile, formattedFile := parsedAsProgram(fileName, text), parsedAsProgram(fileName, formatted)

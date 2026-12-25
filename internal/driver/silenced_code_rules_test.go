@@ -67,6 +67,10 @@ func silencedCodeRows() []silencedCodeRow {
 		{name: "behind a brace", source: "if(pick('total ' + width)) { // cohere-disable-line prefer-template -- " +
 			"kept\n    record(1);\n}\n",
 			pair: around("prefer-template", "if(pick('total ' + width)) { record(1); }\n")},
+		{name: "code that a fix makes", source: "// cohere-disable-next-line prefer-const -- kept\n" +
+			"if(pick(word)) { var kept = 1; record(kept); }\n",
+			fixed: "// cohere-disable-next-line prefer-const -- kept\nif(pick(word)) { let kept = 1; record(kept); }\n",
+			pair:  around("prefer-const", "if(pick(word)) { let kept = 1; record(kept); }\n")},
 		{name: "beside a fix above it", source: "export const other = 'other ' + width;\n// " + debuggerNext + "\n" +
 			block, fixed: "export const other = `other ${  width}`;\n// " + debuggerNext + "\n" + block,
 			pair: "export const other = `other ${width}`;\n" + around("no-debugger", block)},
@@ -140,7 +144,7 @@ func TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode(test *testing.T
 				strings.Contains(output, "unused-disable") || strings.Contains(output, "require-description") {
 				test.Errorf("written as told, the file should be formatted and settled:\n%s\n%s", once, output)
 			}
-			covered := []string{"debugger;", "'total ' + width", "`${word}`", "></div>"}
+			covered := []string{"debugger;", "'total ' + width", "`${word}`", "></div>", "let kept"}
 			for _, kept := range covered {
 				if strings.Contains(row.pair, kept) != strings.Contains(once, kept) {
 					test.Errorf("written as told, the file lost or gained %q:\n%s", kept, once)
@@ -172,6 +176,9 @@ func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
 		{"the code stays before the comment", "record( 'total '+width )" + line + "\n",
 			"record('total ' + width);" + line + "\n"},
 		{"other code on the line moves", next + "record('total ' + width, function() { debugger; record(1); });\n",
+			next + "record('total ' + width, function() {\n    record(1);\n});\n"},
+		{"other code on the line moves, with a fix on both sides", next + "debugger; record('total ' + width, " +
+			"function() { debugger; record(1); });\n",
 			next + "record('total ' + width, function() {\n    record(1);\n});\n"},
 		{"both lines move down", "record( [ word,word ] );record(1);\n" + next + "record( 'total '+width );\n",
 			"record([word, word]);\nrecord(1);\n" + next + "record('total ' + width);\n"},
@@ -207,7 +214,7 @@ func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
 func TestFormattingIsHeldWhereTheGuardHoldsAFix(test *testing.T) {
 	test.Parallel()
 	const next = "// cohere-disable-next-line prefer-const -- kept on purpose\n"
-	const block = next + "if(Date.now() > 1) { let kept = 1; Date.now() + kept; }\n"
+	const block = next + "if(Date.now() > 1) { let kept = 1; Math.abs(kept); }\n"
 	for _, row := range []struct{ name, source, want string }{
 		{"the code would move", block + guardedOwns, block + guardedOwns},
 		{"only code beside it moves, which a rule fixes", next + "let kept = 1; export interface TakerInterface { " +
@@ -234,7 +241,7 @@ func TestFormattingIsHeldWhereTheGuardHoldsAFix(test *testing.T) {
 func TestAFileLeftUnformattedFailsTheRun(test *testing.T) {
 	test.Parallel()
 	root := writeGuardedProject(test, map[string]string{"Code.ts": "// cohere-disable-next-line prefer-const -- a\n" +
-		"if(Date.now() > 1) { let kept = 1; Date.now() + kept; }\n"})
+		"if(Date.now() > 1) { let kept = 1; Math.abs(kept); }\n"})
 	for _, arguments := range [][]string{nil, nil, {"--no-fix"}, {"--no-cache"}} {
 		output, code := runCohereInProcess(test, root, arguments...)
 		if code != 1 || !strings.Contains(output, " 1 finding ") || strings.Count(output, silencedCodeSays) != 1 {

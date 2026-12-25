@@ -91,8 +91,8 @@ func (layout *Layout) HasComment(formatted *Layout, comment int) bool {
 }
 
 // Carry is where the comment that starts at comment, and the code at position, stand in fixed, a text some repairs made
-// of layout's. Where a repair changed that line it is the start of every word there, since any may be the code. It is
-// no place where fixed doesn't have the comment.
+// of layout's. Where a repair changed the code itself it is the start of every word on the line, since any may be the
+// code. It is no place where fixed doesn't have the comment.
 func (layout *Layout) Carry(fixed *Layout, comment int, position int) (inFixed int, positions []int) {
 	index := layout.commentAt(comment)
 	found := layout.counterpart(fixed, index)
@@ -106,8 +106,20 @@ func (layout *Layout) Carry(fixed *Layout, comment int, position int) (inFixed i
 		return inFixed, nil
 	}
 	after := fixed.lineAround(line)
-	if layout.text[before.start:before.end] == fixed.text[after.start:after.end] {
+	old, now := layout.text[before.start:before.end], fixed.text[after.start:after.end]
+	same := 0
+	for same < min(len(old), len(now)) && old[same] == now[same] {
+		same++
+	}
+	if position < before.start+same {
 		return inFixed, []int{after.start + position - before.start}
+	}
+	same = 0
+	for same < min(len(old), len(now)) && old[len(old)-1-same] == now[len(now)-1-same] {
+		same++
+	}
+	if position >= before.end-same {
+		return inFixed, []int{after.end - (before.end - position)}
 	}
 	for _, word := range fixed.words {
 		if after.start <= word.start && word.start < after.end {

@@ -122,7 +122,9 @@ func TestCarryFindsWhatACommentCoversAfterARepair(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct{ name, before, fixed string }{
 		{"a repair above it", "a; b;\n§// c\nd(§e);\n", "a;\nb;\n§// c\nd(§e);\n"},
-		{"a repair on its line", "a;\n§// c\nd(§e, 'f' + g);\nh;\n", "a;\n§// c\n§d(§e, `§f${§g}`);\nh;\n"},
+		{"a repair of it", "a;\n§// c\nd(e, §'f' + g);\nh;\n", "a;\n§// c\n§d(§e, `§f${§g}`);\nh;\n"},
+		{"a repair behind it", "§// c\nd(§e, 'f' + g);\n", "§// c\nd(§e, `f${g}`);\n"},
+		{"a repair in front of it", "§// c\nd('f' + g, §e);\n", "§// c\nd(`f${g}`, §e);\n"},
 		{"a name taken out of the comment", "// a\n§// c, h\nd(§e);\n", "// a\n§// h\nd(§e);\n"},
 		{"the comment is gone", "a; // f\n§// c\nd(§e);\n", "a; // f\nd(e);\n"},
 		{"the code is gone", "§// c\n§d;", "§// c"},
