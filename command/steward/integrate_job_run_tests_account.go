@@ -38,7 +38,7 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	phases, gated, dueReaders := after.phases, after.gated, after.dueReaders
 	phases.enter("reading the run")
 	job.sayCache(after.cacheBefore, job.readCache())
-	job.saySwiftEngines(after.swiftBefore, after.started)
+	job.saySwiftEngines(after.swiftBefore, after.started, swiftEngineTests)
 	phases.enter("tree walks")
 	moved := job.sayTree("after the tests", after.trees)
 	phases.enter("reading the run")

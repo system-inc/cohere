@@ -1708,8 +1708,8 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 		}
 	}()
 	after := testsAfter{gated: gated, dueReaders: dueReaders, share: share, cacheBefore: job.readCache(),
-		verdictsBefore: job.verdictCountsBefore(), swiftBefore: job.swiftEngineLayerBefore(), trees: trees,
-		testWork: testWork, phases: phases}
+		verdictsBefore: job.verdictCountsBefore(), swiftBefore: job.swiftEngineLayerBefore(swiftEngineTests),
+		trees: trees, testWork: testWork, phases: phases}
 	after.started = time.Now()
 	if job.testsThroughLibrary {
 		phases.enter("library")
