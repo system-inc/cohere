@@ -2,15 +2,15 @@
     "rule": "nexus/consistency-require-api-key-name",
     "firing": {
         "file": "source/orders/OrderApi.ts",
-        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nconst Refund = { table: 'refund' };\nexport const OrderApi = Api.fromEntity(Order, { Deep: Api.write(true) });\n\nexport const used = [Order, Refund];\n",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nconst Refund = { table: 'refund' };\nexport const OrderApi = Api.fromEntity(Order, { ReadMe: Api.read(1) });\n\nexport const used = [Order, Refund];\n",
         "findings": [
             {
                 "line": 4,
                 "column": 49,
                 "endLine": 4,
-                "endColumn": 53,
-                "messageId": "requireVerb",
-                "message": "`Deep` holds a write, and its first word says what something is and not what the function does. Open it with a verb, as in `Create` or `Cancel`. A function's name and address are worked out from this key, so every caller reads it."
+                "endColumn": 55,
+                "messageId": "requireNameOfWhatIsReadUnnamed",
+                "message": "`ReadMe` holds a read, so it is named for the thing you get, as in `Newest`. `Read` and `List` are whole names, for the thing itself and for many of it. A function's name and address are worked out from this key, so every caller reads it."
             }
         ]
     },
