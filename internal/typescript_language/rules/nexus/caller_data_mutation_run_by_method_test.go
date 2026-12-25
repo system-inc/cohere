@@ -48,6 +48,8 @@ func TestAHelperRunByAMethodIsJudgedAtThatCall(test *testing.T) {
 		"function dropLast(sum: number, entry: EntryInterface, at: number, all: EntryInterface[]): number { all.pop(); return sum + at; }",
 		"function stripAll(...given: [EntryInterface, number, EntryInterface[]]): void { given[0].status = ''; }",
 		"function turn(...given: [EntryInterface, number, EntryInterface[]]): void { given.reverse(); }",
+		"function dropLate(entry: EntryInterface, ...rest: [number, EntryInterface[]]): void { rest[1].pop(); use(entry); }",
+		"function popFirst(...given: [EntryInterface[], number, EntryInterface[][]]): void { given[0].pop(); }",
 	}
 	var rows []callerDataMutationRow
 	for _, pair := range []callerDataMutationRunning{
@@ -75,7 +77,12 @@ func TestAHelperRunByAMethodIsJudgedAtThatCall(test *testing.T) {
 		{"to a helper that takes everything", "entries.forEach(stripAll);",
 			"entries.forEach((...given) => stripAll(...given));",
 			[2]string{"call entries.forEach(stripAll)", "call stripAll(...given)"}},
+		{"the list itself, to a helper that takes the rest", "entries.forEach(dropLate);",
+			"entries.forEach((entry, ...rest) => dropLate(entry, ...rest));",
+			[2]string{"call entries.forEach(dropLate)", "call dropLate(entry, ...rest)"}},
 
+		{"a new list of the caller's elements, to a helper that takes everything", "[[...entries]].forEach(popFirst);",
+			"[[...entries]].forEach((...given) => popFirst(...given));", [2]string{}},
 		{"the function's own elements", "const made = entries.map((entry) => ({ ...entry })); made.forEach(strip);",
 			"const made = entries.map((entry) => ({ ...entry })); made.forEach((entry) => strip(entry));",
 			[2]string{}},
@@ -133,6 +140,15 @@ func TestAHelperRunByAMethodIsJudgedAtThatCall(test *testing.T) {
 			"class Shelf { forEach(run: (entry: EntryInterface) => void): void { use(run); } }",
 			"export function stripped(): number { new Shelf().forEach(strip); return 1; }",
 		}, []string{"entry.status"}},
+		callerDataMutationRow{"where the method runs another function and this one is its `this`", []string{
+			"function strip(entry: EntryInterface): void { entry.status = ''; }",
+			"export function stripped(): number { [1].forEach(() => use(1), strip); return 1; }",
+		}, []string{"entry.status"}},
+		callerDataMutationRow{"with a third parameter, which a sort hands nothing", []string{
+			"function byStatus(one: EntryInterface, other: EntryInterface, all: EntryInterface[] = []): number " +
+				"{ all.pop(); return one.position - other.position; }",
+			"export function sorted(entries: EntryInterface[]): unknown { return entries.toSorted(byStatus); }",
+		}, nil},
 		callerDataMutationRow{"beside a function that can't be read", []string{
 			"function strip(entry: EntryInterface): void { entry.status = ''; }",
 			"export function stripped(): number { [{ status: '', position: 0 }].forEach(strip); use(strip); return 1; }",
@@ -255,6 +271,11 @@ func TestReducersThatGoOnWithTheirTotal(test *testing.T) {
 		{"by itself", []string{tree, collect, named("collect", "[]")}, nil},
 		{"by itself, from the caller's own", []string{tree, collect, named("collect", "kept")},
 			[]string{"call trees.reduce(collect, kept)"}},
+		{"by itself in a loop, from the caller's own", []string{
+			tree, "function gather(names: string[], tree: TreeInterface): string[] " +
+				"{ names.push(tree.name); for(const next of tree.left) gather(names, next); return names; }",
+			named("gather", "kept"),
+		}, []string{"call trees.reduce(gather, kept)"}},
 		{"by each other", []string{tree, left, right, named("left", "[]")}, nil},
 		{"by each other, the other first", []string{tree, right, left, named("left", "[]")}, nil},
 		{"by each other, from the caller's own", []string{tree, left, right, named("left", "kept")},

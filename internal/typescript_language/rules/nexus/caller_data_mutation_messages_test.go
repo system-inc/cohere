@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -244,6 +245,22 @@ func TestAFindingSaysWhatToDo(test *testing.T) {
 					rule_testing.ExpectClean(test, run(test, taken))
 				}
 			})
+		}
+	}
+}
+
+// A function with a capital is a component only in a file that can hold one.
+func TestAFindingSpeaksOfAComponentInAFileThatHoldsThem(test *testing.T) {
+	test.Parallel()
+
+	const source = `export function Closed(order: { lines: string[] }) { return order.lines.push(''); }`
+	for file, whose := range map[string]string{
+		"/repository/source/Closed.tsx": "which belongs to the component that rendered this one",
+		"/repository/source/Closed.ts":  "which belongs to this function's caller",
+	} {
+		result := rule_testing.RunTyped(test, CorrectnessNoCallerDataMutation, file, source)
+		if len(result.Diagnostics) != 1 || !strings.Contains(result.Diagnostics[0].Message.Description, whose) {
+			test.Errorf("in %s, want the one finding to say %q, got %v", file, whose, result.Diagnostics)
 		}
 	}
 }

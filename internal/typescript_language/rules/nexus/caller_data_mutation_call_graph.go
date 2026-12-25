@@ -231,7 +231,7 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 		graph.recordCall(around, function, enclosing)
 	case isClass && (around.Kind == ast.KindPropertyAccessExpression || around.Kind == ast.KindBinaryExpression &&
 		around.AsBinaryExpression().OperatorToken.Kind == ast.KindInstanceOfKeyword):
-	case !isClass && callerDataMutationIsRunByMethod(graph.program, ruleContext.TypeChecker, around, referring):
+	case callerDataMutationIsRunByMethod(graph.program, ruleContext.TypeChecker, around, referring):
 		graph.runs[function] = append(graph.runs[function], around)
 	case graph.isInKeptRecord(ruleContext, referring):
 		graph.listed[function] = true
