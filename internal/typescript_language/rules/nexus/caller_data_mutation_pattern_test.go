@@ -18,7 +18,7 @@ var callerDataMutationRouteTypes = strings.Join([]string{
 	"    pair: [StopType, StopType]; rows: StopType[][]; byId: Record<string, StopType>; seen: Set<string>;",
 	"    marks: Set<StopType>; byName: Map<string, StopType>; steps: Generator<StopType>; panel: PanelInterface;",
 	"    element: HostElementInterface; result: PromiseFulfilledResult<StopType>; loose: any;",
-	"    tables: PromiseFulfilledResult<Record<string, StopType>>;",
+	"    tables: PromiseFulfilledResult<Record<string, StopType>>; fixedById: Readonly<Record<string, StopType>>;",
 	"};",
 	"type ShelfType = { [id: string]: StopType };",
 	"interface BadgeInterface extends HostElementInterface { label: string }",
@@ -41,16 +41,32 @@ func callerDataMutationInRoute(statements string) string {
 		"    badge: BadgeInterface, gauge: GaugeClass,",
 		"): number {",
 		"    const made: StopType = { note: '', tags: [] };",
+		"    const fresh: { spare?: StopType } = {};",
 		"    " + statements,
-		"    use(made);",
+		"    use([made, fresh]);",
 		"    return 1;",
 		"}",
 		"",
 	}, "\n")
 }
 
+// callerDataMutationPairHelpers are quiet helpers the pairs can hand a part to, each changing it in one way.
+var callerDataMutationPairHelpers = strings.Join([]string{
+	"function strip(stop: StopType): void { stop.note = ''; }",
+	"function tag(held: { tags: string[] }): void { held.tags.push('a'); }",
+	"function clearTags(held: { tags: string[] }): void { held.tags = []; }",
+	"function stripAll(list: StopType[]): void { for(const stop of list) stop.note = ''; }",
+	"function flip(list: StopType[]): void { list.reverse(); }",
+	"function stripTail(held: { tail: StopType }): void { held.tail.note = ''; }",
+	"function stripAt(table: Record<string, StopType>, key: string): void { table[key]!.note = ''; }",
+	"function label(names: string[]): void { names.push('a'); }",
+	"function mark(data: Record<string, string>): void { data['x'] = '1'; }",
+	"",
+}, "\n")
+
 // callerDataMutationPair is a part taken by a pattern and the same part taken by its dotted form, each with the same
-// write to it, and the text the finding covers in both, empty where both are quiet.
+// write to it or handed to the same helper, and the text the findings cover in both, one to a line, empty where both
+// are quiet.
 type callerDataMutationPair struct {
 	name    string
 	pattern string
@@ -67,13 +83,13 @@ func callerDataMutationRunPairs(test *testing.T, pairs []callerDataMutationPair)
 		} {
 			test.Run(pair.name+"/"+side.name, func(test *testing.T) {
 				test.Parallel()
-				result := correctnessNoCallerDataMutationRunMarked(test,
-					correctnessNoCallerDataMutationHelperSource(callerDataMutationInRoute(side.statements)))
+				result := correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationHelperSource(
+					callerDataMutationInRoute(side.statements), callerDataMutationPairHelpers))
 				if pair.want == "" {
 					rule_testing.ExpectClean(test, result)
 					return
 				}
-				correctnessNoCallerDataMutationExpect(test, result, pair.want)
+				correctnessNoCallerDataMutationExpect(test, result, strings.Split(pair.want, "\n")...)
 			})
 		}
 	}
@@ -111,6 +127,8 @@ func TestAPartTakenByAPatternReportsAsItsDottedFormDoes(test *testing.T) {
 			"let stops = route.stops; stops.push('a');", "stops.push"},
 		{"out of what a pattern took", "const { tail } = route; const { tags } = tail; tags.push('a');",
 			"const tail = route.tail; const tags = tail.tags; tags.push('a');", "tags.push"},
+		{"a readonly table's member, by a key", "const { [key]: stop } = route.fixedById; stop!.note = '';",
+			"const stop = route.fixedById[key]; stop!.note = '';", "stop!.note"},
 		{"a table's member, by its name", "const { ada } = route.byId; ada!.note = '';",
 			"const ada = route.byId['ada']; ada!.note = '';", "ada!.note"},
 		{"a table's member, by its name, one further in", "const { byId: { ada } } = route; ada!.note = '';",
@@ -297,21 +315,138 @@ func TestAPlaceInAWrittenListIsKnownToAPattern(test *testing.T) {
 	})
 }
 
-// A part that is handed to a helper is followed by a walk of its own (callerDataMutationTakenFrom), which takes a
-// table's member by a key for the table itself, so a copy's is let go there.
-func TestAPartHandedToAHelperIsFollowedByItsOwnWalk(test *testing.T) {
+// A part taken by a pattern and handed to a helper is judged as its dotted form handed to that helper is. More is
+// followed there than where a write stands: one of two values, a default among them, what `...rest` still shares, and
+// an element of anything that gives them one by one.
+func TestAPartHandedToAHelperReportsAsItsDottedFormDoes(test *testing.T) {
 	test.Parallel()
 
-	const strip = "function strip(stop: StopType): void { stop.note = ''; }"
-	callerDataMutationRunRows(test, []callerDataMutationRow{
-		{"a member of the caller's own table", []string{
-			callerDataMutationInRoute("const { [key]: stop } = route.byId; strip(stop!);"), strip,
-		}, []string{"call strip(stop!)"}},
-		{"a member of its copy", []string{
-			callerDataMutationInRoute("const copy = { ...route.byId }; const { [key]: stop } = copy; strip(stop!);"),
-			strip,
-		}, nil},
+	callerDataMutationRunPairs(test, []callerDataMutationPair{
+		{"an object", "const { tail } = route; strip(tail);", "const tail = route.tail; strip(tail);",
+			"call strip(tail)"},
+		{"a list one further in", "const { tail: { tags } } = route; label(tags);",
+			"const tags = route.tail.tags; label(tags);", "call label(tags)"},
+		{"the caller's own beside a new one", "const [first, second] = [made, route.tail]; use(first); strip(second);",
+			"const second = [made, route.tail][1]!; strip(second);", "call strip(second)"},
+		{"one that may be new", "const { maybe = [] } = route; label(maybe);",
+			"const maybe = route.maybe ?? []; label(maybe);", "call label(maybe)"},
+		{"one in what may be new", "const { tail: { tags } = made } = route; label(tags);",
+			"const tags = (route.tail ?? made).tags; label(tags);", "call label(tags)"},
+		{"an element that may be new", "const [first = made] = route.list; strip(first);",
+			"const first = route.list[0] ?? made; strip(first);", "call strip(first)"},
+		{"a new one where the default is the caller's", "const { spare = route.tail } = fresh; strip(spare);",
+			"const spare = fresh.spare ?? route.tail; strip(spare);", "call strip(spare)"},
+		{"a new one's part where the default is the caller's",
+			"const { spare: { tags } = route.tail } = fresh; label(tags);",
+			"const tags = (fresh.spare ?? route.tail).tags; label(tags);", "call label(tags)"},
+		{"a new element where the default is the caller's", "const [first = route.tail] = [made]; strip(first);",
+			"const first = [made][0] ?? route.tail; strip(first);", "call strip(first)"},
+		{"a `let` given the caller's again", "let { tail } = route; tail = route.list[0]!; strip(tail);",
+			"let tail = route.tail; tail = route.list[0]!; strip(tail);", "call strip(tail)"},
+		{"a `let` that may be new at first", "let { maybe = [] } = route; maybe = route.stops; label(maybe);",
+			"let maybe = route.maybe ?? []; maybe = route.stops; label(maybe);", "call label(maybe)"},
+		{"what is left of a list", "const [, ...others] = route.list; stripAll(others);",
+			"const others = route.list.slice(1); stripAll(others);", "copy stripAll(others)"},
+		{"what is left of an object", "const { stops, ...rest } = route; use(stops); stripTail(rest);",
+			"const rest = { ...route }; stripTail(rest);", "copy stripTail(rest)"},
+		{"what is left of an object one further in", "const { tail: { ...rest } } = route; tag(rest);",
+			"const rest = { ...route.tail }; tag(rest);", "copy tag(rest)"},
+		{"what is left of each object in a loop", "for(const { note, ...rest } of route.list) tag(rest);",
+			"for(const stop of route.list) { const rest = { ...stop }; tag(rest); }", "copy tag(rest)"},
+		{"a table given a member", "const { byId } = route; byId[key] = made; stripAt(byId, key);",
+			"const byId = route.byId; byId[key] = made; stripAt(byId, key);", "byId[key]\ncall stripAt(byId, key)"},
+		{"a table's member, by a key", "const { [key]: stop } = route.byId; strip(stop!);",
+			"const stop = route.byId[key]; strip(stop!);", "call strip(stop!)"},
+		{"a member of a table's copy, by a key",
+			"const copy = { ...route.byId }; const { [key]: stop } = copy; strip(stop!);",
+			"const copy = { ...route.byId }; const stop = copy[key]; strip(stop!);", "call strip(stop!)"},
+		{"a readonly table's member, by a key", "const { [key]: stop } = route.fixedById; strip(stop!);",
+			"const stop = route.fixedById[key]; strip(stop!);", "call strip(stop!)"},
+		{"a readonly table's member, by a name in quotes", "const { 'ada': ada } = route.fixedById; strip(ada!);",
+			"const ada = route.fixedById['ada']; strip(ada!);", "call strip(ada!)"},
+		{"a Set's element", "const [first] = route.marks; strip(first!);",
+			"const first = [...route.marks][0]; strip(first!);", "call strip(first!)"},
+		{"a value out of each pair of a Map", "for(const [, stop] of route.byName) strip(stop);",
+			"for(const pair of route.byName) { const stop = pair[1]; strip(stop); }", "call strip(stop)"},
+		{"a value out of each of a table's entries", "for(const [, stop] of Object.entries(route.byId)) strip(stop);",
+			"for(const pair of Object.entries(route.byId)) { const stop = pair[1]; strip(stop); }", "call strip(stop)"},
+		{"a new object's part that is the caller's", "const { tail } = { tail: route.tail }; strip(tail);",
+			"const tail = { tail: route.tail }.tail; strip(tail);", "call strip(tail)"},
 	})
+}
+
+// Handing a part to a helper changes nobody's data where its dotted form changes nobody's.
+func TestAPartHandedToAHelperIsQuietAsItsDottedFormIs(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunPairs(test, []callerDataMutationPair{
+		{"a host's table", "const { dataset } = element; mark(dataset);",
+			"const dataset = element.dataset; mark(dataset);", ""},
+		{"a host's list", "const { classNames } = element; label(classNames);",
+			"const classNames = element.classNames; label(classNames);", ""},
+		{"a host's table, in a project's object", "const { element: { dataset } } = route; mark(dataset);",
+			"const dataset = route.element.dataset; mark(dataset);", ""},
+		{"a host's table, of each in a loop", "for(const { dataset } of [element]) mark(dataset);",
+			"for(const each of [element]) { const dataset = each.dataset; mark(dataset); }", ""},
+		{"what a host holds, though it's of a project's type", "const { value } = route.result; strip(value);",
+			"const value = route.result.value; strip(value);", ""},
+		{"a new element beside the caller's", "const [first] = [made, route.tail]; strip(first);",
+			"const first = [made, route.tail][0]!; strip(first);", ""},
+		{"a new element beside the caller's, or another", "const [first = made] = [made, route.tail]; strip(first);",
+			"const first = [made, route.tail][0] ?? made; strip(first);", ""},
+		{"a new element beside the caller's, by a `let`",
+			"let [first] = [made, route.tail]; first = route.tail; strip(first);",
+			"let first = [made, route.tail][0]!; first = route.tail; strip(first);", ""},
+		{"a new one or another", "const { spare = made } = fresh; strip(spare);",
+			"const spare = fresh.spare ?? made; strip(spare);", ""},
+		{"the list that is left, turned around", "const [, ...others] = route.list; others.reverse(); flip(others);",
+			"const others = route.list.slice(1); others.reverse(); flip(others);", ""},
+		{"the object that is left, given another part",
+			"const { stops, ...rest } = route; use(stops); rest.tail = made; stripTail(rest);",
+			"const rest = { ...route }; rest.tail = made; stripTail(rest);", ""},
+		{"the object that is left, whose own part is set",
+			"const { note, ...rest } = route.tail; use(note); clearTags(rest);",
+			"const rest = { ...route.tail }; clearTags(rest);", ""},
+		{"a part given a list of its own, whose write is reported",
+			"const { tail } = route; tail.tags = []; tag(tail);",
+			"const tail = route.tail; tail.tags = []; tag(tail);", "tail.tags"},
+		{"a new table's member, by a key",
+			"const copy = { ada: made }; const { [key as 'ada']: stop } = copy; strip(stop);",
+			"const copy = { ada: made }; const stop = copy[key as 'ada']; strip(stop);", ""},
+		{"a part of an `any`", "const { loose } = route; const { list } = loose; label(list);",
+			"const list = route.loose.list; label(list);", ""},
+	})
+}
+
+// A part of React's state is followed back through the same patterns, so a helper's write to one is reported where it
+// stands, as a write to the whole state is.
+func TestAPartOfReactsStateHandedToAHelperReportsItsWrite(test *testing.T) {
+	test.Parallel()
+
+	for _, row := range []struct{ name, taken, handed string }{
+		{"the state", "const [tail, setTail] = useState<StopType>(spare);", "tag(tail); setTail(spare);"},
+		{"the state, or a default", "const [tail = spare, setTail] = useState<StopType | undefined>(spare);",
+			"tag(tail); setTail(spare);"},
+		{"a part of it, by a pattern in the pattern", "const [{ tail }, setRoute] = useState<RouteType>(route);",
+			"tag(tail); setRoute(route);"},
+		{"a part of it, by a pattern of its own",
+			"const [held, setHeld] = useState<RouteType>(route); const { tail } = held;", "tag(tail); setHeld(route);"},
+		{"an element of it", "const [held, setHeld] = useState<StopType[]>([]); const [first] = held;",
+			"tag(first!); setHeld([]);"},
+		{"what is left of it", "const [held, setHeld] = useState<StopType>(spare); const { note, ...rest } = held;",
+			"tag({ ...rest, note }); setHeld(spare);"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationHelperSource(
+				callerDataMutationRouteTypes,
+				"function tag(stop: StopType): void { stop.tags.push('a'); }",
+				"declare const route: RouteType;",
+				"export function Page(): string { "+row.taken+" "+row.handed+" return ''; }",
+			))
+			correctnessNoCallerDataMutationExpect(test, result, "stop.tags.push")
+		})
+	}
 }
 
 // A key worked out as it runs may name a host's own property, which brackets don't tell and a pattern does by what it
@@ -341,11 +476,12 @@ func TestAKeyInAPatternOnAHostsObjectIsQuiet(test *testing.T) {
 }
 
 // A pattern somebody is still typing is judged without a crash: each one is cut short after every token of it, and each
-// token is left out of it, with a write to what it takes still standing below.
+// token is left out of it, with a write to what it takes, and a helper handed it, still standing below.
 func TestAHalfWrittenPatternIsJudged(test *testing.T) {
 	test.Parallel()
 
-	const writes = "\n    { part.push('a'); part[0].note = ''; stops.push('a'); rest[0].note = ''; }"
+	const writes = "\n    { part.push('a'); part[0].note = ''; stops.push('a'); rest[0].note = ''; " +
+		"tag(part); stripAll(part); label(stops); stripTail(rest); strip(rest); }"
 	tokens := regexp.MustCompile(`\.\.\.|\w+|'[^']*'|\S`)
 	for _, pattern := range []string{
 		"const { stops } = route",
@@ -364,7 +500,7 @@ func TestAHalfWrittenPatternIsJudged(test *testing.T) {
 			for _, token := range tokens.FindAllStringIndex(pattern, -1) {
 				for _, written := range []string{pattern[:token[1]], pattern[:token[0]] + pattern[token[1]:]} {
 					correctnessNoCallerDataMutationRunMarked(test, correctnessNoCallerDataMutationHelperSource(
-						callerDataMutationInRoute(written+writes)))
+						callerDataMutationInRoute(written+writes), callerDataMutationPairHelpers))
 				}
 			}
 		})

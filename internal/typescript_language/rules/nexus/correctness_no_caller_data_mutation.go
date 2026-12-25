@@ -583,15 +583,9 @@ func correctnessNoCallerDataMutationOrigin(
 			return nil
 		}
 		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
-			if declaration.Kind == ast.KindBindingElement && !walk.isHandedOver &&
-				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-				for _, source := range callerDataMutationUnpatterned(ruleContext, declaration, depth, property) {
-					if origin := follow(source); origin != nil {
-						return origin
-					}
-				}
-			}
-			if declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier {
+			isInPattern := declaration.Kind == ast.KindBindingElement
+			if !isInPattern &&
+				(declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier) {
 				continue
 			}
 			function := declaration.Parent
@@ -602,6 +596,9 @@ func correctnessNoCallerDataMutationOrigin(
 				continue
 			}
 			if correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				if isInPattern {
+					return nil
+				}
 				return correctnessNoCallerDataMutationRemovalBindingOrigin(
 					ruleContext,
 					function,
@@ -611,26 +608,46 @@ func correctnessNoCallerDataMutationOrigin(
 					next,
 				)
 			}
-			if initializer := declaration.Initializer(); initializer != nil {
+			// A name in a pattern is given what the pattern takes, which its declaration stands for below. Its own
+			// initializer is only a default.
+			given := declaration.Initializer()
+			if isInPattern {
+				given = declaration
+			}
+			if given != nil {
 				isGivenOne := walk.isHandedOver &&
 					correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)
 				if isGivenOne && property != "" {
 					return nil
 				}
-				if isGivenOne && follow(callerDataMutationHanded{expression: initializer}) == nil {
+				if isGivenOne && follow(callerDataMutationHanded{expression: given}) == nil {
 					// Another name for the caller's own table is still the caller's, whatever is put in it.
 					return nil
 				}
-				return next(initializer, depth)
+				return next(given, depth)
 			}
-			list := declaration.Parent
-			if list != nil &&
-				list.Kind == ast.KindVariableDeclarationList &&
-				list.Parent != nil &&
-				list.Parent.Kind == ast.KindForOfStatement {
-				return next(list.Parent.AsForInOrOfStatement().Expression, depth+1)
+			if callerDataMutationLoopedOver(declaration) != nil {
+				return next(declaration, depth)
 			}
 		}
+	case ast.KindBindingElement:
+		for _, source := range callerDataMutationUnpatterned(
+			ruleContext,
+			unwrapped,
+			depth,
+			property,
+			walk.isHandedOver,
+		) {
+			if origin := follow(source); origin != nil {
+				return origin
+			}
+		}
+	case ast.KindVariableDeclaration:
+		// What a variable is declared with, or an element of what a loop goes through.
+		if initializer := unwrapped.Initializer(); initializer != nil {
+			return next(initializer, depth)
+		}
+		return next(callerDataMutationLoopedOver(unwrapped), depth+1)
 	}
 	return nil
 }
