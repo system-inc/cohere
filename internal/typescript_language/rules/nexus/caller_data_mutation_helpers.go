@@ -66,7 +66,7 @@ func callerDataMutationJudgeWrite(
 	program rule.Program,
 	markers *type_checking.ContractMarkers,
 	reached *callerDataMutationReached,
-	written *ast.Node,
+	write callerDataMutationWrite,
 ) {
 	if note, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter); exempt {
 		ruleContext.Note(note)
@@ -74,12 +74,12 @@ func callerDataMutationJudgeWrite(
 	}
 	helpers := callerDataMutationHelpersOf(ruleContext, program)
 	change, quiet := helpers.quietChange(ruleContext, markers, reached)
-	if quiet && callerDataMutationIsInItsOwn(ruleContext, program, reached, written) {
+	if quiet && callerDataMutationIsInItsOwn(ruleContext, program, reached, write) {
 		itself := &callerDataMutationReached{parameter: reached.parameter}
 		change, quiet = helpers.quietChange(ruleContext, markers, itself)
 	}
 	if !quiet || helpers.isMadeToState(ruleContext, markers, change) {
-		ruleContext.ReportNode(written, correctnessNoCallerDataMutationMessage())
+		ruleContext.ReportNode(write.at, correctnessNoCallerDataMutationMessage())
 		return
 	}
 	ruleContext.Note("helper " + callerDataMutationHelperName(change.helper) + " in " +
@@ -99,10 +99,10 @@ func callerDataMutationIsInItsOwn(
 	ruleContext rule.Context,
 	program rule.Program,
 	reached *callerDataMutationReached,
-	written *ast.Node,
+	write callerDataMutationWrite,
 ) bool {
 	const erased = ast.OEKParentheses | ast.OEKNonNullAssertions
-	holder := ast.SkipOuterExpressions(written.Expression(), erased)
+	holder := ast.SkipOuterExpressions(write.holder, erased)
 	if reached.property == "" || reached.depth != 0 || holder.Kind != ast.KindPropertyAccessExpression ||
 		holder.Name().Text() != reached.property {
 		return false
@@ -113,21 +113,20 @@ func callerDataMutationIsInItsOwn(
 		return false
 	}
 	isGivenBefore := false
-	for _, name := range correctnessNoCallerDataMutationWritesTo(ruleContext, reached.parameter, reached.property) {
-		access := ast.WalkUpParenthesizedExpressions(name.Parent)
+	for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, reached.parameter, reached.property) {
 		if correctnessNoCallerDataMutationOrigin(
 			ruleContext,
-			type_checking.AssignedValue(access),
+			given.value,
 			0,
 			"",
 			callerDataMutationNewWalk(program, true),
 		) != nil {
 			return false
 		}
-		statement := ast.WalkUpParenthesizedExpressions(type_checking.WriteOf(access).Parent)
+		statement := ast.WalkUpParenthesizedExpressions(given.by.Parent)
 		isGivenBefore = isGivenBefore || statement.Kind == ast.KindExpressionStatement &&
-			statement.End() <= written.Pos() &&
-			ast.FindAncestor(written, func(around *ast.Node) bool { return around == statement.Parent }) != nil
+			statement.End() <= write.at.Pos() &&
+			ast.FindAncestor(write.at, func(around *ast.Node) bool { return around == statement.Parent }) != nil
 	}
 	return isGivenBefore
 }
@@ -548,7 +547,8 @@ func callerDataMutationHeldBy(
 	isObject := receiver.Kind == ast.KindIdentifier && receiver.Text() == "Object"
 	arguments := call.Arguments()
 	switch name := access.Name().Text(); {
-	case name == "assign" && isObject && len(arguments) != 0:
+	case name == "assign" && len(arguments) != 0:
+		// The language declares one `assign`, `Object`'s, by whatever road it's reached: `globalThis.Object.assign`.
 		return callerDataMutationAssignedOnto(typeChecker, arguments, depth, property)
 	case name == "from" && receiver.Kind == ast.KindIdentifier && receiver.Text() == "Array" && len(arguments) == 1 &&
 		depth > 0:
