@@ -11,13 +11,13 @@
         },
         "handedOn": {
             "caller": "belongs to this function's caller: if that's meant, say so in its type, `{{value}}: MutatedType<...>`. If it isn't, hand `{{helper}}` a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
-            "callerInPattern": "belongs to this function's caller: if that's meant, say so in the type of the pattern it's taken by, `{ {{value}} }: MutatedType<...>`. If it isn't, hand `{{helper}}` a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
+            "callerInPattern": "belongs to this function's caller: if that's meant, say so in the type of the pattern it's taken by: `MutatedType<...>`. If it isn't, hand `{{helper}}` a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
             "state": "React holds as state, so nothing is drawn again: hand `{{helper}}` a copy, and give the copy to the setter.",
             "properties": "belongs to the component that rendered this one, and nothing tells it: hand `{{helper}}` a copy, or call back with what should change."
         },
         "written": {
             "caller": "belongs to this function's caller: if that's meant, say so in its type, `{{value}}: MutatedType<...>`. If it isn't, change a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
-            "callerInPattern": "belongs to this function's caller: if that's meant, say so in the type of the pattern it's taken by, `{ {{value}} }: MutatedType<...>`. If it isn't, change a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
+            "callerInPattern": "belongs to this function's caller: if that's meant, say so in the type of the pattern it's taken by: `MutatedType<...>`. If it isn't, change a copy, or return what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
             "properties": "belongs to the component that rendered this one, and nothing tells it: change a copy, or call back with what should change."
         },
         "shared": {
