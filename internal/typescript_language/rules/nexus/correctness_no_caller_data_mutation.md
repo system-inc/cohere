@@ -23,8 +23,9 @@ a pattern in the head of a loop, `for (const { tags } of route.list) tags.push('
 forms are:
 
 - a part with a default, `const { stops = [] } = route`, which may be the new list;
-- what `...rest` makes, `const [first, ...others] = route.list; others.reverse();`, since that's a new list. A stop in it
-  is still the caller's, so `others[0].note = ''` is reported;
+- what `...rest` makes, `const [first, ...others] = route.list; others.reverse();`, since that's a new list. It's as new
+  in the parameter's own pattern, `function deal([first, ...rest]: StopType[])`. A stop in it is still the caller's, so
+  `others[0].note = ''` is reported;
 - a host's own part, `const { dataset } = element; dataset.open = 'yes';`;
 - a name that is written again, `let { stops } = route; stops = [...stops]; stops.pop();`.
 
