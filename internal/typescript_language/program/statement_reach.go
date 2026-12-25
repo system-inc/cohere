@@ -162,11 +162,21 @@ func (reach *statementReach) readAfter(end int) {
 
 // readBefore reads the code of the covered line in front of start, the comment's: the outermost statement, element,
 // property or argument that ends there, and where none does, as after an opening brace, the statement so far.
+//
+// Formatting gives a comment behind an opening brace, bracket or tag a line of its own, the first inside. A comment for
+// its own line has nothing to cover there, so one that stands there is read as if it stood behind what opened.
 func (reach *statementReach) readBefore(start int) {
 	source := reach.sourceFile.Text()
 	reach.beforeAnchor = start
 	end := len(strings.TrimRightFunc(source[:start], text.IsWhitespace))
-	if end == 0 || reach.index.LineOf(end-1) != reach.directive.StartLine {
+	if end == 0 {
+		return
+	}
+	if reach.index.LineOf(end-1) != reach.directive.StartLine {
+		// Braces with no element in front of them are the first child of theirs, whose opening tag ends here.
+		if isFirstChild := source[start] == '{'; isFirstChild || strings.ContainsRune("{[(", rune(source[end-1])) {
+			reach.before = append(reach.before, core.NewTextRange(reach.headOf(end-1), start))
+		}
 		return
 	}
 	endBeforeSign := len(strings.TrimRightFunc(strings.TrimRight(source[:end], ",;"), text.IsWhitespace))
@@ -205,4 +215,43 @@ func (reach *statementReach) statementAround(position int) *ast.Node {
 	}
 	reach.sourceFile.AsNode().ForEachChild(visit)
 	return around
+}
+
+// headOf is where the code begins that opens a block or a list at position: the start of its statement, class member,
+// property, array element or JSX element, each of which has a line of its own once formatted, or the end of the block
+// before it, as for an `else`.
+func (reach *statementReach) headOf(position int) int {
+	source := reach.sourceFile.Text()
+	head := position
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if position < node.Pos() || position >= node.End() {
+			if ast.IsBlock(node) && node.End() <= position {
+				head = node.End()
+			}
+			return false
+		}
+		if ast.IsStatement(node) && !ast.IsBlock(node) || ast.IsClassElement(node) ||
+			ast.IsObjectLiteralElement(node) || ast.IsArrayLiteralExpression(node.Parent) ||
+			ast.IsJsxElement(node) || ast.IsJsxExpression(node) {
+			head = scanner.SkipTrivia(source, node.Pos())
+		}
+		return node.ForEachChild(visit)
+	}
+	reach.sourceFile.AsNode().ForEachChild(visit)
+	return head
+}
+
+// isAmongElements is whether a comment on a line of its own above position's would stand among the children of a JSX
+// element, where only one in braces is a comment: whether that line begins in an element's text.
+func isAmongElements(sourceFile *ast.SourceFile, position int) bool {
+	lineBreak := strings.LastIndexByte(sourceFile.Text()[:position], '\n')
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if lineBreak < node.Pos() || lineBreak >= node.End() {
+			return false
+		}
+		return node.Kind == ast.KindJsxText || node.ForEachChild(visit)
+	}
+	return sourceFile.AsNode().ForEachChild(visit)
 }

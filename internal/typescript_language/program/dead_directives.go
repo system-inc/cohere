@@ -121,7 +121,6 @@ func ReportDeadDirectives(
 		kept := make([]string, 0, len(directive.Rules))
 		dead := make([]string, 0, len(directive.Rules))
 		off := make([]string, 0, len(directive.Rules))
-		partedLines := parted.linesOf(directiveIndex, "")
 		for _, name := range directive.Rules {
 			selected := false
 			for _, subject := range ran {
@@ -135,8 +134,7 @@ func ReportDeadDirectives(
 				kept = append(kept, name)
 			case selected:
 				dead = append(dead, name)
-				if lines := parted.linesOf(directiveIndex, name); len(lines) > 0 {
-					partedLines = append(partedLines, lines...)
+				if parted.holds(directiveIndex, name) {
 					kept = append(kept, name)
 				}
 			case turnedOff(name):
@@ -165,13 +163,10 @@ func ReportDeadDirectives(
 			description += " The config turns " + strings.Join(off, ", ") +
 				" off for this file, and a rule that is off can never report."
 		}
-		words := ""
-		if len(partedLines) > 0 {
-			words = partedDescription(directive, partedLines)
-		}
+		words := parted.describe(directiveIndex)
 		var fixes []rule.Fix
 		switch {
-		case len(partedLines) > 0 && len(kept) == len(directive.Rules):
+		case words != "" && len(kept) == len(directive.Rules):
 			// Every name stays, so there is nothing to take out.
 		case len(kept) == 0:
 			var blockedBy string

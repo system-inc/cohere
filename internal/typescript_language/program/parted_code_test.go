@@ -118,6 +118,7 @@ func longCall(columns int) string {
 func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 	test.Parallel()
 	next := "// cohere-disable-next-line test-marked -- kept\n"
+	line := "// cohere-disable-line test-marked -- kept\n"
 	expectPartedCode(test, []partedCodeCase{
 		{name: "over a function with a blank line before the finding",
 			source: next + "function long(): void {\n    first();\n\n    marked();\n}\n",
@@ -200,6 +201,40 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 				"        {/* cohere-disable-line test-marked */}\n    </div>\n);\n",
 			fixed: "export const view = (\n    <div>\n        <b title={fixed}></b>\n        <i></i>\n    " +
 				"</div>\n);\n"},
+		{name: "alone on its line in a block, but not first",
+			source: "if(first(marked)) {\n    second();\n    " + line + "}\n",
+			fixed:  "if(first(fixed)) {\n    second();\n}\n"},
+		{name: "first in a block, over the finding",
+			source: "if(first()) {\n    " + line + "    marked();\n}\n", fixed: "if(first()) {\n    fixed();\n}\n"},
+		{name: "first in a block, below a blank line",
+			source: "if(first(marked)) {\n\n    " + line + "    second();\n}\n",
+			fixed:  "if(first(fixed)) {\n\n    second();\n}\n"},
+		{name: "first in an `else`, and not the condition",
+			source: "if(first(marked)) {\n    second();\n}\nelse {\n    " + line + "    second();\n}\n",
+			fixed:  "if(first(fixed)) {\n    second();\n}\nelse {\n    second();\n}\n"},
+		{name: "first in a property, and not the one before it",
+			source: "export const value = {\n    first: marked,\n    second: {\n        " + line +
+				"        size: 1,\n    },\n};\n",
+			fixed: "export const value = {\n    first: fixed,\n    second: {\n        size: 1,\n    },\n};\n"},
+		{name: "first in an array's element, and not the one before it",
+			source: "export const values = [\n    marked,\n    {\n        " + line + "        size: 1,\n    },\n];\n",
+			fixed:  "export const values = [\n    fixed,\n    {\n        size: 1,\n    },\n];\n"},
+		{name: "first in a class member, and not the one before it",
+			source: "class Holder {\n    first = marked;\n    second(): void {\n        " + line +
+				"        third();\n    }\n}\n",
+			fixed: "class Holder {\n    first = fixed;\n    second(): void {\n        third();\n    }\n}\n"},
+		{name: "first in an element's handler, and not the attribute before it",
+			source: "export const view = (\n    <b\n        title={marked}\n        onClick={() => {\n            " +
+				"" + line +
+				"            second();\n        }}\n    ></b>\n);\n",
+			fixed: "export const view = (\n    <b\n        title={fixed}\n        onClick={() => {\n" +
+				"            second();\n        }}\n    ></b>\n);\n"},
+		{name: "first in an element, and not the element before it",
+			source: "export const view = (\n    <div>\n        <i title={marked}></i>\n        <b>\n" +
+				"            {/* cohere-disable-line test-marked */}\n            <u></u>\n        </b>\n    " +
+				"</div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <i title={fixed}></i>\n        <b>\n" +
+				"            <u></u>\n        </b>\n    </div>\n);\n"},
 		{name: "alone on its line, for its own line",
 			source: "if(first()) {\n    marked();\n}\n// cohere-disable-line test-marked\n",
 			fixed:  "if(first()) {\n    fixed();\n}\n"},
@@ -211,6 +246,7 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 func TestADisableCommentPartedFromItsCodeKeepsIt(test *testing.T) {
 	test.Parallel()
 	next := "// cohere-disable-next-line test-marked -- kept\n"
+	line := "// cohere-disable-line test-marked -- kept\n"
 	expectPartedCode(test, []partedCodeCase{
 		{name: "in a block", source: next + "if(first()) {\n    marked();\n}\n", held: []int{3}},
 		{name: "in a block with Windows line endings",
@@ -270,6 +306,35 @@ func TestADisableCommentPartedFromItsCodeKeepsIt(test *testing.T) {
 			held: []int{3}},
 		{name: "in the condition before a comment after the brace",
 			source: "if(\n    marked\n) { // cohere-disable-line test-marked\n    first();\n}\n", held: []int{2}},
+		{name: "in the condition of the block the comment is first in",
+			source: "if(first(marked)) {\n    " + line + "    second();\n}\n", held: []int{1}},
+		{name: "in the condition of an `else if`, in front of the block's first code",
+			source: "if(first()) {\n    second();\n}\nelse if(first(marked)) {\n" +
+				"    /* cohere-disable-line test-marked */ second();\n}\n", held: []int{4}},
+		{name: "in the head of a loop", source: "while(first(marked)) {\n    " + line + "    second();\n}\n",
+			held: []int{1}},
+		{name: "in the head of a function, over several lines",
+			source: "function first(\n    one: number,\n    two = marked,\n): void {\n    " + line + "    " +
+				"second();\n}\n",
+			held: []int{3}},
+		{name: "in the head of a method",
+			source: "class Holder {\n    first(one = marked): void {\n        " + line + "        second();\n    " +
+				"}\n}\n",
+			held: []int{2}},
+		{name: "in the head of an arrow function",
+			source: "export const first = (one = marked) => {\n    " + line + "    second(one);\n};\n", held: []int{1}},
+		{name: "in a call whose function the comment is first in",
+			source: "first(marked, () => {\n    " + line + "    second();\n});\n", held: []int{1}},
+		{name: "in a call whose object the comment is first in",
+			source: "first(marked, {\n    " + line + "    size: 1,\n});\n", held: []int{1}},
+		{name: "in a call whose array the comment is first in",
+			source: "first(marked, [\n    " + line + "    1,\n]);\n", held: []int{1}},
+		{name: "in a call whose arguments the comment is first in",
+			source: "first(marked).second(\n    " + line + "    1,\n);\n", held: []int{1}},
+		{name: "in the opening tag, where the comment is the first child",
+			source: "export const view = (\n    <div title={marked}>\n        {/* cohere-disable-line test-marked " +
+				"*/}\n" +
+				"        <b></b>\n    </div>\n);\n", held: []int{2}},
 		{name: "between two comments that may each be for it",
 			source: next + "if(first()) {\n    marked();\n} // cohere-disable-line test-marked\n", held: []int{3}},
 		{name: "from a comment that names no rule",
@@ -307,75 +372,128 @@ func TestPartedCodeStillOpen(test *testing.T) {
 	})
 }
 
-// TestPartedCodeSaysWhatToDo is the words a person reads at both ends, since neither is fixed and the rest is theirs.
+// TestPartedCodeSaysWhatToDo is the words a person reads. The comment and each finding say what to do alike.
 func TestPartedCodeSaysWhatToDo(test *testing.T) {
 	test.Parallel()
+	const stale = " If the comment is stale, delete it."
+	const neither = " Until then, --fix changes neither."
+	const none = " Until then, --fix changes none of them."
+	view := func(children string) string {
+		return "export const view = (\n    <div>\n" + children + "    </div>\n);\n"
+	}
 	for _, testCase := range []struct {
 		name, source string
-		want         []string
+		// comment is what the comment's finding says of where the code is, code what a finding says of the comment, and
+		// both what each of them ends with.
+		comment, code, both string
 	}{
 		{name: "a comment above", source: "// cohere-disable-next-line test-marked\nif(first()) {\n    marked();\n}\n",
-			want: []string{
-				"Unused disable directive for test-marked (no findings from these rules were suppressed). It covers " +
-					"only " +
-					"line 2, and line 3 has a finding it may be meant for. To keep that code as it is, move the " +
-					"comment to " +
-					"the line above it. If the comment is stale, delete it. Until then, --fix changes neither.",
-				"Write fixed. The disable comment on line 1 may be meant for this code, but it covers only line 2. " +
-					"To keep " +
-					"the code as it is, move the comment to the line above it. If the comment is stale, delete it. " +
-					"Until " +
-					"then, --fix changes neither.",
-			}},
+			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, move the comment to the line above it." + stale + neither},
 		{name: "a comment behind", source: "if(first()) {\n    marked();\n} // cohere-disable-line test-marked\n",
-			want: []string{
-				"Write fixed. The disable comment on line 3 may be meant for this code, but it covers only line 3. " +
-					"To keep " +
-					"the code as it is, move the comment to the end of its line. If the comment is stale, delete " +
-					"it. Until " +
-					"then, --fix changes neither.",
-				"Unused disable directive for test-marked (no findings from these rules were suppressed). It covers " +
-					"only " +
-					"line 3, and line 2 has a finding it may be meant for. To keep that code as it is, move the " +
-					"comment to " +
-					"the end of its line. If the comment is stale, delete it. Until then, --fix changes neither.",
-			}},
+			comment: "It covers only line 3, and line 2 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 3 may be meant for this code, but it covers only " +
+				"line 3. ",
+			both: "To keep the code as it is, move the comment to the line above it, as a disable-next-line comment." +
+				stale + neither},
 		{name: "a message with no full stop",
-			source: "// cohere-disable-next-line test-live\nif(first()) {\n    debugger;\n}\n",
-			want: []string{
-				"Unused disable directive for test-live (no findings from these rules were suppressed). It covers " +
-					"only " +
-					"line 2, and line 3 has a finding it may be meant for. To keep that code as it is, move the " +
-					"comment " +
-					"to the line above it. If the comment is stale, delete it. Until then, --fix changes neither.",
-				"debugger. The disable comment on line 1 may be meant for this code, but it covers only line 2. To " +
-					"keep " +
-					"the code as it is, move the comment to the line above it. If the comment is stale, delete it. " +
-					"Until " +
-					"then, --fix changes neither.",
-			}},
-		{name: "code on two lines",
+			source:  "// cohere-disable-next-line test-live\nif(first()) {\n    debugger;\n}\n",
+			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
+			code:    "debugger. The disable comment on line 1 may be meant for this code, but it covers only line 2. ",
+			both:    "To keep the code as it is, move the comment to the line above it." + stale + neither},
+		{name: "code on three lines",
 			source: "// cohere-disable-next-line test-marked\nfirst(\n    marked,\n    marked,\n    second,\n    " +
-				"marked,\n);\n",
-			want: []string{
-				"Unused disable directive for test-marked (no findings from these rules were suppressed). It covers " +
-					"only " +
-					"line 2, and lines 3, 4 and 6 have findings it may be meant for. To keep that code as it is, " +
-					"write the " +
-					"comment above each of them instead. If the comment is stale, delete it. Until then, --fix " +
-					"changes none " +
-					"of them.",
-			}},
+				"marked,\n" +
+				");\n",
+			comment: "It covers only line 2, and lines 3, 4 and 6 have findings it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, write the comment above each of lines 3, 4 and 6 instead." + stale +
+				none},
+		{name: "from code to an element",
+			source: "// cohere-disable-next-line test-marked\n" +
+				view("        <b title={marked}></b>\n"),
+			comment: "It covers only line 2, and line 4 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, move the comment to the line above it, written as `{/* ... " +
+				"*/}`." + stale +
+				neither},
+		{name: "from an element to code",
+			source: view("        {/* cohere-disable-next-line test-marked */}\n        <b\n            " +
+				"title={marked}\n" +
+				"        ></b>\n"),
+			comment: "It covers only line 4, and line 5 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 3 may be meant for this code, but it covers only " +
+				"line 4. ",
+			both: "To keep the code as it is, move the comment to the line above it, without " +
+				"braces." + stale + neither},
+		{name: "from behind an element to one",
+			source: view("        <i>\n            <b title={marked}></b>\n        </i>\n" +
+				"        {/* cohere-disable-line test-marked */}\n"),
+			comment: "It covers only line 6, and line 4 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 6 may be meant for this code, but it covers only " +
+				"line 6. ",
+			both: "To keep the code as it is, move the comment to the line above it, as a disable-next-line comment." +
+				stale + neither},
+		{name: "from code to an element and code",
+			source: "// cohere-disable-next-line test-marked\nexport const view = first(\n    marked,\n    <div>\n" +
+				"        <b title={marked}></b>\n    </div>,\n);\n",
+			comment: "It covers only line 2, and lines 3 and 5 have findings it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, write the comment above each of lines 3 and 5 instead, written as " +
+				"`{/* ... */}` where it stands among elements." + stale + none},
+		{name: "from an element to an element and code",
+			source: view("        {/* cohere-disable-next-line test-marked */}\n        <i\n            " +
+				"title={marked}\n" +
+				"        >\n            <b title={marked}></b>\n        </i>\n"),
+			comment: "It covers only line 4, and lines 5 and 7 have findings it may be meant for. ",
+			code: "Write fixed. The disable comment on line 3 may be meant for this code, but it covers only " +
+				"line 4. ",
+			both: "To keep the code as it is, write the comment above each of lines 5 and 7 instead, without braces " +
+				"where it stands in code." + stale + none},
+		{name: "a comment in use",
+			source:  "// cohere-disable-next-line test-marked, test-other\nif(other()) {\n    marked();\n}\n",
+			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, write another for test-marked on the line above it. If the comment " +
+				"isn't " +
+				"meant for it, take test-marked out of the comment." + neither},
+		{name: "a comment in use, for two rules on two lines",
+			source: "// cohere-disable-next-line test-marked, test-other, test-live\nif(other()) {\n    marked();\n" +
+				"    debugger;\n}\n",
+			comment: "It covers only line 2, and lines 3 and 4 have findings it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, write another for test-marked, test-live above each of lines 3 and 4. " +
+				"If " +
+				"the comment isn't meant for it, take test-marked, test-live out of the comment." + none},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			var descriptions []string
+			var saysOfCode bool
+			comments := 0
 			for _, finding := range lintPartedCode(test, test.TempDir(), testCase.source) {
-				descriptions = append(descriptions, finding.Words())
+				if finding.RuleName == "unused-disable" {
+					comments++
+					if finding.Parted != testCase.comment+testCase.both {
+						test.Errorf("the comment says\n got %q\nwant "+
+							"%q", finding.Parted, testCase.comment+testCase.both)
+					}
+					continue
+				}
+				saysOfCode = saysOfCode || finding.Words() == testCase.code+testCase.both
+				if !strings.HasSuffix(finding.Words(), testCase.both) {
+					test.Errorf("a finding and its comment differ on what to do: %q", finding.Words())
+				}
 			}
-			first := descriptions[:min(len(descriptions), len(testCase.want))]
-			if !slices.Equal(first, testCase.want) {
-				test.Errorf("the findings say\n got %q\nwant %q", descriptions, testCase.want)
+			if comments != 1 || !saysOfCode {
+				test.Errorf("%d comments reported, and it is %t that a finding says %q", comments, saysOfCode,
+					testCase.code+testCase.both)
 			}
 		})
 	}

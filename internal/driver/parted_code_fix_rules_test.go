@@ -268,3 +268,145 @@ func TestPartedCodeUnderTwoRuntimesIsReportedOnce(test *testing.T) {
 		})
 	}
 }
+
+// partedCodeHelpers is what the sources of the two tests below call.
+const partedCodeHelpers = "declare function pick(value: string): boolean;\n" +
+	"declare function record(...values: unknown[]): void;\n\n"
+
+// TestADisableLineBehindAnOpeningBraceKeepsItsCode: the printer gives a comment behind an opening brace or bracket a
+// line of its own, the first inside, where it covers nothing. It was written for the line that opened, so that line's
+// code stays, and the comment with it.
+func TestADisableLineBehindAnOpeningBraceKeepsItsCode(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"an if": "if(pick('total ' + width)) { COMMENT\n    record(1);\n}\n",
+		"an else if": "if(pick(word)) {\n    record(1);\n} else if(pick('total ' + width)) { COMMENT\n    " +
+			"record(2);\n}\n",
+		"a loop":     "while(pick('total ' + width)) { COMMENT\n    record(1);\n}\n",
+		"a function": "export function read(first = 'total ' + width): void { COMMENT\n    record(first);\n}\n",
+		"a function whose head breaks": "export function read(first: number, second: number, third: string, " +
+			"fourth: string = 'total ' + width): void { COMMENT\n    record(first, second, third, fourth);\n}\n",
+		"a method": "export class Holder {\n    read(first = 'total ' + width): void { COMMENT\n        " +
+			"record(first);\n" +
+			"    }\n}\n",
+		"a constructor": "export class Holder {\n    constructor(first = 'total ' + width) { COMMENT\n" +
+			"        record(first);\n    }\n}\n",
+		"a callback": "record('total ' + width, function() { COMMENT\n    record(1);\n});\n",
+		"an object":  "record('total ' + width, { COMMENT\n    size: 1,\n    name: word,\n});\n",
+		"an array":   "record('total ' + width, [ COMMENT\n    record,\n    pick,\n]);\n",
+	} {
+		for _, comment := range []string{
+			"// cohere-disable-line prefer-template -- kept on purpose",
+			"/* cohere-disable-line prefer-template -- kept on purpose */",
+		} {
+			test.Run(name+", "+comment[:2], func(test *testing.T) {
+				test.Parallel()
+				root := partedCodeProject(test, "Probe.ts",
+					partedCodeHelpers+strings.Replace(source, "COMMENT", comment, 1))
+				path := filepath.Join(root, "Probe.ts")
+				output, _ := runCohereInProcess(test, root)
+				once := readForTest(test, path)
+				if !strings.Contains(once, "'total ' + width") || !strings.Contains(once, comment) {
+					test.Errorf("the run lost the comment or its code:\n%s\n%s", once, output)
+				}
+				runCohereInProcess(test, root)
+				if twice := readForTest(test, path); twice != once {
+					test.Errorf("a second run changed the file from\n%s\nto\n%s", once, twice)
+				}
+			})
+		}
+	}
+}
+
+// TestFollowingTheWordsOnPartedCodeSettlesTheFile takes a file whose code is parted from its comment, does what the run
+// says, and runs again: the code is still there, the comment is in use, and the next run changes nothing.
+func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
+	test.Parallel()
+	const next = "cohere-disable-next-line prefer-template -- kept on purpose"
+	const line = "cohere-disable-line prefer-template -- kept on purpose"
+	const templateRule = "@typescript-eslint/no-unnecessary-template-expression"
+	const typeOfElement = "export function Card(): unknown {\n"
+	// Every `+` in after has a comment of its own, so each must be there still.
+	for _, row := range []struct{ name, before, says, after string }{
+		{name: "above the code", says: "move the comment to the line above it.",
+			before: "// " + next + "\nif(pick(word)) {\n    record('total ' + width);\n}\n",
+			after:  "if(pick(word)) {\n    // " + next + "\n    record('total ' + width);\n}\n"},
+		{name: "above the head of a block", says: "to the line above it, as a disable-next-line comment.",
+			before: "if(pick('total ' + width)) { // " + line + "\n    record(1);\n}\n",
+			after:  "// " + next + "\nif(pick('total ' + width)) {\n    record(1);\n}\n"},
+		{name: "from a component into its elements", says: "to the line above it, written as `{/* ... */}`.",
+			before: typeOfElement + "    // " + next + "\n    return (\n        <main title=\"card\">\n" +
+				"            <p>{'total ' + width}</p>\n        </main>\n    );\n}\n",
+			after: typeOfElement + "    return (\n        <main title=\"card\">\n            {/* " + next + " */}\n" +
+				"            <p>{'total ' + width}</p>\n        </main>\n    );\n}\n"},
+		{name: "from an element into its handler", says: "to the line above it, without braces.",
+			before: typeOfElement + "    return (\n        <main>\n            {/* " + next + " */}\n" +
+				"            <button\n                onClick={() => {\n                    record('total ' + " +
+				"width);\n" +
+				"                }}\n            >\n                words\n            </button>\n        </main>\n " +
+				"   );\n}\n",
+			after: typeOfElement + "    return (\n        <main>\n            <button\n                onClick={() " +
+				"=> {\n" +
+				"                    // " + next + "\n                    record('total ' + width);\n" +
+				"                }}\n            >\n                words\n            </button>\n        </main>\n " +
+				"   );\n}\n"},
+		{name: "from an element into its attributes", says: "to the line above it, without braces.",
+			before: typeOfElement + "    return (\n        <main>\n            {/* " + next + " */}\n" +
+				"            <section id=\"first\" className=\"a class name long enough to break this line in two\" " +
+				"title={'total ' + width}>\n                words\n            </section>\n        </main>\n    " +
+				");\n}\n",
+			after: typeOfElement + "    return (\n        <main>\n            <section\n                " +
+				"id=\"first\"\n" +
+				"                className=\"a class name long enough to break this line in two\"\n" +
+				"                // " + next + "\n                title={'total ' + width}\n            >\n" +
+				"                words\n            </section>\n        </main>\n    );\n}\n"},
+		{name: "from behind an element", says: "to the line above it, as a disable-next-line comment.",
+			before: typeOfElement + "    return (\n        <main>\n            <section title=\"a title long enough " +
+				"to make " +
+				"this line break in two\" id=\"first\"><b>{'total ' + width}</b></section> {/* " + line + " */}\n" +
+				"        </main>\n    );\n}\n",
+			after: typeOfElement + "    return (\n        <main>\n            <section title=\"a title long enough " +
+				"to make " +
+				"this line break in two\" id=\"first\">\n                {/* " + next + " */}\n" +
+				"                <b>{'total ' + width}</b>\n            </section>\n        </main>\n    );\n}\n"},
+		{name: "from the end of a line it makes too long", says: "to the line above it, as a disable-next-line " +
+			"comment.",
+			before: "record([word, word, word, 'total ' + width, word, word, word, word, word]); /* " + line +
+				", since the total is read by a person */\n",
+			after: "// " + next + "\nrecord([word, word, word, 'total ' + width, word, word, word, word, word]);\n"},
+		{name: "above each of several", says: "write the comment above each of lines ",
+			before: "// " + next + "\nif(pick(word)) {\n    record('total ' + width);\n    record(1);\n" +
+				"    record('width ' + width);\n}\n",
+			after: "if(pick(word)) {\n    // " + next + "\n    record('total ' + width);\n    record(1);\n" +
+				"    // " + next + "\n    record('width ' + width);\n}\n"},
+		{name: "beside a comment in use", says: "write another for prefer-template on the line above it.",
+			before: "// cohere-disable-next-line " + templateRule + ", prefer-template -- kept on purpose\n" +
+				"if(pick(`${word}`)) { record('total ' + width); }\n",
+			after: "// cohere-disable-next-line " + templateRule + ", prefer-template -- kept on purpose\n" +
+				"if(pick(`${word}`)) {\n    // " + next + "\n    record('total ' + width);\n}\n"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := partedCodeProject(test, "Probe.tsx", partedCodeHelpers+row.before)
+			output, _ := runCohereInProcess(test, root)
+			written := readForTest(test, filepath.Join(root, "Probe.tsx"))
+			if strings.Count(output, row.says) < 2 || !strings.Contains(written, "'total ' + width") {
+				test.Errorf("want the comment and the code to say %q, and the code "+
+					"kept:\n%s\n%s", row.says, written, output)
+			}
+
+			root = partedCodeProject(test, "Probe.tsx", partedCodeHelpers+row.after)
+			path := filepath.Join(root, "Probe.tsx")
+			output, _ = runCohereInProcess(test, root)
+			once := readForTest(test, path)
+			if strings.Count(once, "' + width") != strings.Count(row.after, "' + width") ||
+				strings.Contains(output, "may be meant for") {
+				test.Errorf("the code was lost, or is parted still, after doing as told:\n%s\n%s", once, output)
+			}
+			runCohereInProcess(test, root)
+			if twice := readForTest(test, path); twice != once {
+				test.Errorf("a second run changed the file from\n%s\nto\n%s", once, twice)
+			}
+		})
+	}
+}
