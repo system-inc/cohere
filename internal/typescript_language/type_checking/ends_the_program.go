@@ -10,14 +10,7 @@ import (
 // of `process`, or imported by itself from `node:process`, whatever it's called there. An `exit` of the project's is
 // another function, which may throw or come back.
 func EndsTheProgram(typeChecker *checker.Checker, function *ast.Node) bool {
-	name := function
-	if ast.IsPropertyAccessExpression(function) {
-		name = function.Name()
-	}
-	if !ast.IsIdentifier(name) {
-		return false
-	}
-	method := typeChecker.GetSymbolAtLocation(name)
+	method := typeChecker.GetSymbolAtLocation(function)
 	if method != nil && method.Flags()&ast.SymbolFlagsAlias != 0 {
 		method = checker.SkipAlias(method, typeChecker)
 	}

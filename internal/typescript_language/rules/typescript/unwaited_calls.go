@@ -47,8 +47,8 @@ func (calls unwaitedCalls) mayEndTheProcess() bool {
 // call or imported. One that's only read or written over, as a test does that puts its own in its place, ends nothing.
 func (calls unwaitedCalls) isEndOfTheProcess(identifier *ast.Node) bool {
 	function := identifier
-	if ast.IsPropertyAccessExpression(function.Parent) && function.Parent.Name() == function {
-		function = function.Parent
+	if ast.IsPropertyAccessExpression(identifier.Parent) {
+		function = identifier.Parent
 	}
 	return (ast.IsCallExpression(function.Parent) || ast.IsImportSpecifier(function.Parent)) &&
 		type_checking.EndsTheProgram(calls.ruleContext.TypeChecker, function)
