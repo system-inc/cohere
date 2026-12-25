@@ -3,12 +3,20 @@ package comment_ranges
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 )
 
 // Range is one comment's byte range in its file, delimiters included, and whether it is a block comment.
 type Range struct {
 	Start, End int
 	IsBlock    bool
+}
+
+// NeedsTree is whether a file's comments have to be found from its tree, by Of, because only a parse can tell the text
+// of a JSX element from code. It is a file parsed as JSX without a syntax error: the tree of one with an error can end
+// an element's text far from where its writer did.
+func NeedsTree(sourceFile *ast.SourceFile) bool {
+	return sourceFile.LanguageVariant == core.LanguageVariantJSX && len(sourceFile.Diagnostics()) == 0
 }
 
 // Of returns every comment of a file, in source order.
