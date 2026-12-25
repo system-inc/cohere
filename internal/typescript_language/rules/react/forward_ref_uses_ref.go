@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -275,14 +276,14 @@ func suggestionsFor(
 		{
 			Message: messageForwardRefRemoveWrapper,
 			Fixes: []rule.Fix{
-				// `ctx.ReplaceNode` rather than `rule.ReplaceRange`, on both halves. The
+				// `ReplaceApart` rather than `rule.ReplaceRange`, on both halves. The
 				// call's own `Pos()` starts at its leading trivia, so replacing that span
 				// swallows the space in `const x = forwardRef(...)` and writes
 				// `const x =function(...)`. The node form routes through `TokenRange`, which
 				// trims it. The replacement text is sliced the same way for the same reason:
 				// the function's `Pos()` is just inside the call's `(`, so any space there
 				// would be carried into the unwrapped result.
-				ruleContext.ReplaceNode(call, functionSourceText(ruleContext, function)),
+				ruleContext.ReplaceApart(call, unwrappedFunctionText(ruleContext, call, function)),
 			},
 		},
 		addReference,
@@ -384,6 +385,57 @@ func parameterListRange(ruleContext rule.Context, function *ast.Node, parameters
 
 func isSpaceByte(character byte) bool {
 	return character == ' ' || character == '\t' || character == '\r' || character == '\n'
+}
+
+// unwrappedFunctionText is what stands in place of the call: the function, in parentheses where the call was an
+// operand and the function can't be one, with a semicolon in front where the line above would go on into it.
+//
+// Upstream writes the function alone, which doesn't parse in `flag && forwardRef((props) => null)`, and in
+// `forwardRef((props) => null) || Other` parses with the rest of the line inside the arrow.
+func unwrappedFunctionText(ruleContext rule.Context, call *ast.Node, function *ast.Node) string {
+	text := functionSourceText(ruleContext, function)
+	if function.Kind == ast.KindArrowFunction && isOperand(call) ||
+		function.Kind == ast.KindFunctionExpression && startsLongerStatement(call) {
+		text = "(" + text + ")"
+	}
+	if semicolon_insertion.NeededBefore(call, text[0]) {
+		text = ";" + text
+	}
+	return text
+}
+
+// isOperand reports whether an expression stands where an operand does, which an arrow function is only in parentheses.
+func isOperand(expression *ast.Node) bool {
+	parent := expression.Parent
+	switch parent.Kind {
+	case ast.KindBinaryExpression:
+		binary := parent.AsBinaryExpression()
+		return binary.OperatorToken.Kind != ast.KindCommaToken &&
+			!(binary.Right == expression && ast.IsAssignmentOperator(binary.OperatorToken.Kind))
+	case ast.KindConditionalExpression:
+		return parent.AsConditionalExpression().Condition == expression
+	case ast.KindElementAccessExpression, ast.KindCallExpression, ast.KindNewExpression:
+		return parent.Expression() == expression
+	case ast.KindPropertyAccessExpression, ast.KindTaggedTemplateExpression, ast.KindNonNullExpression,
+		ast.KindAsExpression, ast.KindSatisfiesExpression, ast.KindTypeAssertionExpression,
+		ast.KindPrefixUnaryExpression, ast.KindPostfixUnaryExpression, ast.KindTypeOfExpression,
+		ast.KindVoidExpression, ast.KindDeleteExpression, ast.KindAwaitExpression,
+		ast.KindExpressionWithTypeArguments, ast.KindDecorator:
+		return true
+	}
+	return false
+}
+
+// startsLongerStatement reports whether an expression is the beginning, and not the whole, of a statement or a default
+// export. `function` there begins a declaration, and nothing can go on with one. canRemoveForwardReference answers for
+// a call that is the whole statement, and a call that is the whole default export becomes a declaration as it should.
+func startsLongerStatement(expression *ast.Node) bool {
+	outer := expression
+	for outer.Parent.Pos() == expression.Pos() && outer.Parent.Kind != ast.KindExpressionStatement {
+		outer = outer.Parent
+	}
+	return outer != expression &&
+		(outer.Parent.Kind == ast.KindExpressionStatement || outer.Parent.Kind == ast.KindExportAssignment)
 }
 
 // functionSourceText is the unwrapped function's own text, without leading trivia.
