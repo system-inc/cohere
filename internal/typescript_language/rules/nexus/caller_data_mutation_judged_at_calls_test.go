@@ -265,6 +265,24 @@ func TestANameThatIsWrittenAfterTheCall(test *testing.T) {
 	})
 }
 
+// What stands left of `&&` decides and is never what's changed, since it's the value only where it holds nothing.
+func TestWhatADecisionGivesIsNotWhatDecides(test *testing.T) {
+	test.Parallel()
+
+	const strip = "function strip(lines: string[]): void { lines.pop(); }"
+	in := func(value string) string {
+		return "export function stripped(isNew: boolean, held: string[] | null): number { " +
+			"const lines = " + value + "; strip(lines); return lines.length; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a new list where a flag says so", []string{strip, in("isNew && ['a'] || []")}, nil},
+		{"a new list where the caller's is there", []string{strip, in("held && ['a'] || []")}, nil},
+		{"the caller's own where a flag says so", []string{strip, in("isNew && held || []")},
+			[]string{"call strip(lines)"}},
+		{"the caller's own where it's there", []string{strip, in("held || []")}, []string{"call strip(lines)"}},
+	})
+}
+
 // The constructor of a class that only its file makes objects of is judged at each `new`, and one that code elsewhere
 // may run is judged where it writes.
 func TestAConstructorIsJudgedAtEachNew(test *testing.T) {
