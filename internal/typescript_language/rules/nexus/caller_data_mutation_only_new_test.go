@@ -51,6 +51,19 @@ func TestAHelperHandedAValueMadeInTheCallIsQuiet(test *testing.T) {
 		{"an object's values", of("Object.values({ a: 1 })"), true},
 		{"Array.from", of("Array.from(entries)"), true},
 		{"a string's parts", of("'a b'.split(' ')"), true},
+		{"what JSON.parse gives", of("JSON.parse('[1, 2]')"), true},
+		{"what JSON.parse gives, under a name with a type", []string{callerDataMutationDealing(
+			"const kept: EntryInterface[] = JSON.parse('[]'); return turn(kept);"),
+		}, true},
+		{"what JSON.parse gives, with a function that may put another in its place", of(
+			"JSON.parse('[]', () => entries)"), false},
+		{"what a `JSON` of the project's gives", []string{
+			"export namespace Own {",
+			"    const held: EntryInterface[] = [];",
+			"    const JSON = { parse(text: string): EntryInterface[] { return text === '' ? [] : held; } };",
+			"    " + callerDataMutationDealing("return turn(JSON.parse('a'));"),
+			"}",
+		}, false},
 		{"a copy all the way down", of("structuredClone(entries)"), true},
 		{"one of two new lists", of("isNew ? [] : [...entries]"), true},
 		{"a new list or another", of("(entries.slice() as EntryInterface[] | undefined) ?? []"), true},
@@ -116,6 +129,68 @@ func TestAHelperHandedAValueMadeInTheCallIsQuiet(test *testing.T) {
 			"let held: EntryInterface[] = [];", callerDataMutationDealing("return turn(held = [...entries]);"),
 		}, false},
 		{"a list in a spread of arguments", of("...[[...entries]]"), false},
+	})
+}
+
+// Two helpers may take turns on one variable that takes each answer back. What the first gives back, whatever it was
+// handed or something it made, is all the variable holds by the time the second is called.
+func TestTwoHelpersThatTakeTurnsOnOneName(test *testing.T) {
+	test.Parallel()
+
+	const expand = "function expand(lines: string[]): string[] { lines.push(''); return lines; }"
+	const collapse = "function collapse(lines: string[]): string[] { lines.pop(); return lines[0] ? lines : []; }"
+	const pushed = "lines.push"
+	const popped = "lines.pop"
+	in := func(statements string) string {
+		return "export function tidied(given: string[]): unknown { let lines = [...given]; " + statements + " }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"one after the other", []string{
+			expand, collapse, in("lines = expand(lines); lines = collapse(lines); return lines;"),
+		}, nil},
+		{"the other way round", []string{
+			expand, collapse, in("lines = collapse(lines); lines = expand(lines); return lines;"),
+		}, nil},
+		{"three turns", []string{
+			expand, collapse,
+			in("lines = collapse(lines); lines = expand(lines); lines = collapse(lines); return lines;"),
+		}, nil},
+		{"the last answer given back at once", []string{
+			expand, collapse, in("lines = expand(lines); return collapse(lines);"),
+		}, nil},
+		{"a copy taken back first", []string{expand, in("lines = Array.from(lines); return expand(lines);")}, nil},
+		{"one of the two exported", []string{
+			"export " + expand, collapse, in("lines = expand(lines); lines = collapse(lines); return lines;"),
+		}, []string{pushed}},
+		{"one that keeps the list", []string{
+			"let held: string[] = [];",
+			"function expand(lines: string[]): string[] { lines.push(''); held = lines; return lines; }",
+			collapse, in("lines = expand(lines); lines = collapse(lines); return [held, lines];"),
+		}, []string{pushed, popped}},
+		{"one that gives back what the module holds", []string{
+			"const held: string[] = [];",
+			"function expand(lines: string[]): string[] { lines.push(''); return held; }",
+			collapse, in("lines = expand(lines); lines = collapse(lines); return lines;"),
+		}, []string{pushed, popped}},
+		{"one that calls itself with what the module holds", []string{
+			"const held: string[] = [];",
+			"function expand(lines: string[]): string[] { return lines.length > 9 ? expand(held) : lines; }",
+			collapse, in("lines = expand(lines); lines = collapse(lines); return lines;"),
+		}, []string{popped}},
+		{"one from another file", []string{
+			"declare function expand(lines: string[]): string[];",
+			collapse, in("lines = expand(lines); lines = collapse(lines); return lines;"),
+		}, []string{popped}},
+		{"an answer that isn't taken back", []string{
+			expand, collapse, in("const next = expand(lines); lines = collapse(lines); return [next, lines];"),
+		}, []string{pushed, popped}},
+		{"an answer that isn't taken back, before a turn", []string{
+			expand, collapse, in("const next = collapse(lines); lines = expand(lines); return next;"),
+		}, []string{pushed, popped}},
+		{"a turn that a function takes later", []string{
+			expand, collapse,
+			in("const again = (): void => { lines = expand(lines); }; use(again); return collapse(lines);"),
+		}, []string{pushed, popped}},
 	})
 }
 

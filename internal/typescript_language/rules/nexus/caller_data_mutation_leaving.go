@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // callerDataMutationLeaving follows the value a helper is handed through everything the helper does with it, and asks
@@ -256,7 +257,10 @@ func (leaving *callerDataMutationLeaving) isCollectionMethod(name *ast.Node) boo
 
 // isCallbackInside says whether the callback a method of the value's runs leaves the value inside. Every such method
 // but a sort hands the whole collection to its callback after the element and its place, `(name, place, all) => ...`,
-// so one written there is asked about by the name it has for it, and any other has to be seen to take none.
+// so one written there is asked about by the name it has for it, and any other has to be seen to take none. A function
+// of the file is read, and any other is trusted to be what its type says, `items.filter(isLive)`. TypeScript refuses
+// one that needs a third parameter where its type shows fewer. What that lets go is one that has an optional third
+// behind an annotation that doesn't show it, and one that reads its `arguments`.
 func (leaving *callerDataMutationLeaving) isCallbackInside(call *ast.Node, method string) bool {
 	places := callerDataMutationElementCallbacks[method]
 	if len(places) != 1 || len(call.Arguments()) == 0 {
@@ -273,7 +277,21 @@ func (leaving *callerDataMutationLeaving) isCallbackInside(call *ast.Node, metho
 		return callerDataMutationRunsAsWritten(function) && !callerDataMutationReadsArguments(function) &&
 			callerDataMutationParameterTaking(function, place) == nil
 	}
-	return leaving.isLanguages(callback)
+	return callerDataMutationTakesAtMost(leaving.ruleContext.TypeChecker, callback, place)
+}
+
+// callerDataMutationTakesAtMost says whether every way to call an expression, by its type, takes no more than count
+// arguments. An `any` and a `Function` show no way at all, so they may take more.
+func callerDataMutationTakesAtMost(typeChecker *checker.Checker, called *ast.Node, count int) bool {
+	for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeAtLocation(called)) {
+		signatures := type_checking.GetCallSignatures(typeChecker, part)
+		if len(signatures) == 0 || slices.ContainsFunc(signatures, func(signature *checker.Signature) bool {
+			return signature.HasRestParameter() || len(signature.Parameters()) > count
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // isLanguages says whether an expression is the bare name of a function of the language's own, `String`.
@@ -324,8 +342,7 @@ func (leaving *callerDataMutationLeaving) isHandedInside(call *ast.Node, whole *
 		}
 		// `JSON.stringify` hands the value to a function that is to replace parts of it.
 		return correctnessNoCallerDataMutationIsWriter(leaving.ruleContext, method, callerDataMutationReaders) &&
-			(method.Text() != "stringify" || len(call.Arguments()) == 1 ||
-				callerDataMutationHoldsNothing(call.Arguments()[1]))
+			(method.Text() != "stringify" || callerDataMutationHandsNoSecond(call))
 	}
 	return false
 }
@@ -445,6 +462,13 @@ func (leaving *callerDataMutationLeaving) runsWith(
 		})
 	}
 	return false
+}
+
+// callerDataMutationHandsNoSecond says whether a call hands over one argument alone, or nothing in the second's place,
+// `JSON.stringify(items, null, 4)`.
+func callerDataMutationHandsNoSecond(call *ast.Node) bool {
+	return len(call.Arguments()) == 1 ||
+		len(call.Arguments()) > 1 && callerDataMutationHoldsNothing(call.Arguments()[1])
 }
 
 // callerDataMutationRunsAsWritten says whether a call of a function runs the body that is written: no decorator may put
