@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -96,7 +97,9 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 					IsLine:       isLine,
 				}
 				swept := source[:place] + written + source[place:]
-				if tried, crash := crashOf(func() Result { return again(swept) }); crash != "" {
+				if parses, _ := edit.Parses(result.SourceFile.FileName().AsString(), swept); !parses {
+					row.Outcome = "no gap"
+				} else if tried, crash := crashOf(func() Result { return again(swept) }); crash != "" {
 					row.Outcome, row.Source, row.Rewritten = "crash", swept, crash
 				} else {
 					row.Outcome, row.Source, row.Rewritten = sweptOutcome(tried, words, messageId, isSuggestion)
@@ -169,7 +172,7 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 			}
 			leftOut, rewritten, isJudged := commentsLeftOut(tried.SourceFile, fixes)
 			if !isJudged {
-				return "not judged", source, ""
+				return "not judged", source, rewritten
 			}
 			outcome = "kept"
 			for _, comment := range leftOut {

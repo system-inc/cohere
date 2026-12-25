@@ -44,14 +44,14 @@ func commentsLeftOut(sourceFile *ast.SourceFile, fixes []rule.Fix) ([]commentLef
 		return nil, "", false
 	}
 	if parses, _ := edit.Parses(sourceFile.FileName().AsString(), rewritten); !parses {
-		return nil, "", false
+		return nil, rewritten, false
 	}
 	after := parser.ParseSourceFile(ast.SourceFileParseOptions{
 		FileName: sourceFile.FileName(),
 		PathKey:  sourceFile.PathKey(),
 	}, rewritten, sourceFile.ScriptKind)
 	if after == nil || len(after.Diagnostics()) > 0 {
-		return nil, "", false
+		return nil, rewritten, false
 	}
 
 	kept := map[string]int{}
