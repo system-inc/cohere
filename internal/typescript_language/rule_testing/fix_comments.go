@@ -1,6 +1,7 @@
 package rule_testing
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -91,56 +92,73 @@ func withoutSpacing(text string) string {
 	}, text)
 }
 
-// expectNoCommentIsDeletedUnsaid fails the test for a fix that deletes a comment its rule doesn't say it takes out
-// (rule.Diagnostic's TakesOut), and for a suggestion that deletes one without saying so (rule.Suggestion's Deletes).
-// It checks comment_guard by a way of its own: it parses what each repair writes, where the guard reads only its text.
-func expectNoCommentIsDeletedUnsaid(test *testing.T, subject *ast.SourceFile, diagnostics []rule.Diagnostic) {
+// expectTheGuardIsRight fails the test for each repair comment_guard judged wrongly: a fix it let through that deletes
+// a comment, one it held that deletes none, and a suggestion that names other comments than the ones it deletes. reported
+// is what the rule reported, and judged the same findings as the guard left them.
+//
+// It asks another way than the guard does. It parses what the repair writes, where the guard reads the text alone, so it
+// sees a comment that landed in a string or a template.
+func expectTheGuardIsRight(
+	test *testing.T,
+	subject *ast.SourceFile,
+	reported []rule.Diagnostic,
+	judged []rule.Diagnostic,
+) {
 	test.Helper()
-	for _, diagnostic := range diagnostics {
-		sourceFile := subject
-		if diagnostic.SourceFile != nil {
-			sourceFile = diagnostic.SourceFile
-		}
-		if source := sourceFile.Text(); !strings.Contains(source, "//") && !strings.Contains(source, "/*") {
-			continue
-		}
-		for _, comment := range commentsDeletedUnsaid(sourceFile, diagnostic, diagnostic.Fixes, nil) {
-			test.Errorf("the fix of %s deletes the comment %q, which its rule doesn't say it takes out",
-				diagnostic.Message.Id, comment)
-		}
-		for _, suggestion := range diagnostic.Suggestions {
-			unsaid := commentsDeletedUnsaid(sourceFile, diagnostic, suggestion.Fixes, suggestion.Deletes)
-			for _, comment := range unsaid {
-				test.Errorf("the suggestion %s deletes the comment %q and doesn't say so",
-					suggestion.Message.Id, comment)
-			}
+	for index := range reported {
+		if disagreement := guardDisagreement(subject, reported[index], judged[index]); disagreement != "" {
+			test.Error(disagreement)
 		}
 	}
 }
 
-// commentsDeletedUnsaid is each comment fixes delete that is neither one diagnostic takes out nor one of said. A repair
-// that can't be judged deletes none.
-func commentsDeletedUnsaid(
-	sourceFile *ast.SourceFile,
-	diagnostic rule.Diagnostic,
-	fixes []rule.Fix,
-	said []string,
-) []string {
+// guardDisagreement says how the guard misjudged a finding (expectTheGuardIsRight), empty where it judged it right.
+func guardDisagreement(subject *ast.SourceFile, reported rule.Diagnostic, judged rule.Diagnostic) string {
+	sourceFile := subject
+	if reported.SourceFile != nil {
+		sourceFile = reported.SourceFile
+	}
+	if source := sourceFile.Text(); !strings.Contains(source, "//") && !strings.Contains(source, "/*") {
+		return ""
+	}
+	deleted, isJudged := deletedBeside(sourceFile, reported.Fixes, reported.TakesOut)
+	if isJudged && !hasTheSameWords(deleted, judged.WouldDelete) {
+		return fmt.Sprintf("beside the comments its rule takes out, the fix of %s deletes %q, and the guard says %q",
+			reported.Message.Id, deleted, judged.WouldDelete)
+	}
+	for index, suggestion := range reported.Suggestions {
+		deleted, isJudged := deletedBeside(sourceFile, suggestion.Fixes, reported.TakesOut)
+		if says := judged.Suggestions[index].Deletes; isJudged && !hasTheSameWords(deleted, says) {
+			return fmt.Sprintf("beside the comments its rule takes out, the suggestion %s deletes %q, and the guard "+
+				"says %q", suggestion.Message.Id, deleted, says)
+		}
+	}
+	return ""
+}
+
+// deletedBeside is the text of each comment fixes delete, but for one for each of takesOut, and false for a repair that
+// can't be judged. It goes by the comments' words, since of equal comments nothing says which of them went.
+func deletedBeside(sourceFile *ast.SourceFile, fixes []rule.Fix, takesOut []core.TextRange) ([]string, bool) {
 	if len(fixes) == 0 {
-		return nil
+		return nil, true
 	}
-	leftOut, _, _ := commentsLeftOut(sourceFile, fixes)
-	unsaid := []string{}
-	waiting := slices.Clone(said)
+	leftOut, _, isJudged := commentsLeftOut(sourceFile, fixes)
+	onPurpose := map[string]int{}
+	for _, taken := range takesOut {
+		onPurpose[sourceFile.Text()[taken.Pos():taken.End()]]++
+	}
+	var deleted []string
 	for _, comment := range leftOut {
-		if slices.Contains(diagnostic.TakesOut, core.NewTextRange(comment.Start, comment.End)) {
+		if onPurpose[comment.Text] > 0 {
+			onPurpose[comment.Text]--
 			continue
 		}
-		if index := slices.Index(waiting, comment.Text); index >= 0 {
-			waiting = slices.Delete(waiting, index, index+1)
-			continue
-		}
-		unsaid = append(unsaid, comment.Text)
+		deleted = append(deleted, comment.Text)
 	}
-	return unsaid
+	return deleted, isJudged
+}
+
+// hasTheSameWords is whether two lists of comments hold the same ones, in whatever order.
+func hasTheSameWords(first []string, second []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(first)), slices.Sorted(slices.Values(second)))
 }

@@ -156,7 +156,10 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 		return "no gap", "", ""
 	}
 	outcome := "no repair"
-	for _, diagnostic := range tried.Diagnostics {
+	for index, diagnostic := range tried.Diagnostics {
+		if disagreement := guardDisagreement(tried.SourceFile, tried.reported[index], diagnostic); disagreement != "" {
+			return "misjudged", source, disagreement
+		}
 		offered := [][]rule.Fix{}
 		var says []string
 		if !isSuggestion && diagnostic.Message.Id == messageId {

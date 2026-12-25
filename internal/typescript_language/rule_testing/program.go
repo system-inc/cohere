@@ -574,6 +574,8 @@ func runTypedFilesOnce(
 	var diagnostics []rule.Diagnostic
 	notes := map[string]int{}
 	commentGuard := comment_guard.For(sourceFile)
+	// reported is each finding as its rule handed it over, before the guard judged it.
+	var reported []rule.Diagnostic
 	ruleContext := rule.Context{
 		SourceFile:  sourceFile,
 		Program:     rule.ViewProgram(graph.Program, sourceFile, bound.Traits),
@@ -584,6 +586,7 @@ func runTypedFilesOnce(
 			if diagnostic.SourceFile == nil {
 				diagnostic.SourceFile = sourceFile
 			}
+			reported = append(reported, diagnostic)
 			diagnostics = append(diagnostics, commentGuard.Judge(diagnostic))
 		},
 		RecordNote:   func(key string) { notes[key]++ },
@@ -596,16 +599,17 @@ func runTypedFilesOnce(
 		walk(sourceFile.AsNode(), listeners)
 	}
 
+	judged := Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes, reported: reported}
 	if isSwept(sourceFile.Text()) {
-		return fixtureRun{result: Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes}}
+		return fixtureRun{result: judged}
 	}
-	sweepComments(test, Result{Diagnostics: diagnostics, SourceFile: sourceFile}, func(source string) Result {
+	sweepComments(test, judged, func(source string) Result {
 		swept := maps.Clone(files)
 		swept[subjectFileName] = source
 		return runTypedFilesOnce(test, bindAt, swept, subjectFileName, setup, form, ruleSettings).result
 	})
 	expectEachFixParses(test, sourceFile, diagnostics)
-	expectNoCommentIsDeletedUnsaid(test, sourceFile, diagnostics)
+	expectTheGuardIsRight(test, sourceFile, reported, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
 	expectMessagesInWholeCharacters(test, diagnostics)
 	return fixtureRun{

@@ -134,12 +134,15 @@ func runParsed(
 	var diagnostics []rule.Diagnostic
 	notes := map[string]int{}
 	commentGuard := comment_guard.For(sourceFile)
+	// reported is each finding as its rule handed it over, before the guard judged it.
+	var reported []rule.Diagnostic
 	context := rule.Context{
 		SourceFile: sourceFile,
 		Program:    program,
 		FileCache:  rule.NewFileCache(),
 		Report: func(diagnostic rule.Diagnostic) {
 			diagnostic.RuleName = subject.Name
+			reported = append(reported, diagnostic)
 			diagnostics = append(diagnostics, commentGuard.Judge(diagnostic))
 		},
 		RecordNote:   func(key string) { notes[key]++ },
@@ -152,14 +155,15 @@ func runParsed(
 		walk(sourceFile.AsNode(), listeners)
 	}
 
+	judged := Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes, reported: reported}
 	if isSwept(sourceText) {
-		return Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes}
+		return judged
 	}
-	sweepComments(test, Result{Diagnostics: diagnostics, SourceFile: sourceFile}, func(source string) Result {
+	sweepComments(test, judged, func(source string) Result {
 		return runParsed(test, subject, fileName, source, nil, ruleSettings, program)
 	})
 	expectEachFixParses(test, sourceFile, diagnostics)
-	expectNoCommentIsDeletedUnsaid(test, sourceFile, diagnostics)
+	expectTheGuardIsRight(test, sourceFile, reported, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
 	expectMessagesInWholeCharacters(test, diagnostics)
 	// A file with no program can import neither library.
