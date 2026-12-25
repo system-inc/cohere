@@ -170,7 +170,7 @@ func (only callerDataMutationOnlyNew) isEveryCallNew() bool {
 					continue
 				}
 				outer, isRead := only.helpers.changeOf(only.ruleContext, reached)
-				if !isInside || !isRead || !slices.Contains(only.cycle, outer.helper) ||
+				if !isRead || !slices.Contains(only.cycle, outer.helper) ||
 					outer.depth != 0 || outer.property != "" {
 					return false
 				}
@@ -287,7 +287,9 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 		isMade = true
 	}
 	for _, given := range correctnessNoCallerDataMutationWritesTo(only.ruleContext, symbol, "") {
-		if given.value == nil || !only.isNew(given.value, call, seen) {
+		// An assignment that is itself a value, `other = kept = [...cards]`, gives two names one list.
+		isStatement := ast.WalkUpParenthesizedExpressions(given.by.Parent).Kind == ast.KindExpressionStatement
+		if given.value == nil || !isStatement || !only.isNew(given.value, call, seen) {
 			return false
 		}
 		isMade = true

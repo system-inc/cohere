@@ -149,16 +149,18 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 			"let kept = [...entries]; let next: unknown; next = turn(kept); return [kept, next];"), false},
 		{"what a pattern takes out", in("const [first] = [entries]; return turn(first!);"), false},
 		{"it's also given the caller's", given("if(isNew) kept = entries; return turn(kept);"), false},
+		{"it's given its value along with another name", in(
+			"let kept: EntryInterface[]; const other = kept = [...entries]; use(turn(kept)); return other;"), false},
 		{"it's given a value by a pattern", given("[kept] = [entries]; return turn(kept);"), false},
 		{"it's never given one", in("let kept!: EntryInterface[]; return turn(kept);"), false},
 		{"an element a loop takes", in("for(const each of [entries]) use(turn(each)); return 1;"), false},
 
-		{"made outside a loop", kept("for(const entry of entries) use([entry, turn(kept)]); return 1;"), false},
-		{"made outside a `for`", kept("for(let at = 0; at < 2; at += 1) use(turn(kept)); return 1;"), false},
-		{"made in the head of a `for`", in(
+		{"made outside a loop over a list", kept("for(const entry of entries) use([entry, turn(kept)]); return 1;"), false},
+		{"made outside a counting loop", kept("for(let at = 0; at < 2; at += 1) use(turn(kept)); return 1;"), false},
+		{"made in the head of a counting loop", in(
 			"for(let kept = [...entries], at = 0; at < 2; at += 1) use(turn(kept)); return 1;"), false},
-		{"made outside a `while`", kept("while(isNew) use(turn(kept)); return 1;"), false},
-		{"made outside a `do`", kept("do { use(turn(kept)); } while(isNew); return 1;"), false},
+		{"made outside a loop that asks first", kept("while(isNew) use(turn(kept)); return 1;"), false},
+		{"made outside a loop that asks afterwards", kept("do { use(turn(kept)); } while(isNew); return 1;"), false},
 		{"it takes the answer back in a loop", in(
 			"let kept = [...entries]; for(const entry of entries) { use(entry); kept = turn(kept); } return kept;"), false},
 		{"made outside a callback", kept("return entries.map(() => turn(kept));"), false},
