@@ -151,10 +151,7 @@ func (dispatcher *fileDispatcher) slotFor(ruleName string) *ruleSlot {
 			return
 		}
 
-		if directive := dispatcher.directives.SuppressedBy(
-			diagnostic.RuleName,
-			diagnostic.Range.Pos(),
-		); directive >= 0 {
+		if directive := dispatcher.directives.SuppressedBy(diagnostic.RuleName, diagnostic.Range); directive >= 0 {
 			dispatcher.withheld = append(
 				dispatcher.withheld,
 				LintCacheWithheld{RuleName: diagnostic.RuleName, Directive: int32(directive)},

@@ -51,7 +51,7 @@ func TestLineCommentRangesAreReadAndSilenceNothing(test *testing.T) {
 	if len(index.Directives()) != 2 {
 		test.Fatalf("read %d directives, want the next-line and the block one", len(index.Directives()))
 	}
-	if index.Suppresses("consistency-no-enum", offsetOfLine(source, 12)) {
+	if suppressesAt(index, "consistency-no-enum", offsetOfLine(source, 12)) {
 		test.Fatal("a line-comment range silenced the enum below it")
 	}
 }

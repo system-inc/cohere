@@ -142,30 +142,6 @@ func scanCode(text string, index int, inInterpolation bool, comments *[]commentS
 	return position
 }
 
-// enableSpan is one enable directive, resolved to the line it sits on and the rules it names.
-type enableSpan struct {
-	line  int
-	rules []string
-}
-
-// enablesAmong finds the comments that close a block suppression.
-func enablesAmong(comments []commentSpan, text string, lineOf func(offset int) int) []enableSpan {
-	found := []enableSpan{}
-
-	for _, comment := range comments {
-		names, isEnable := directives.ParseEnable(text[comment.position:comment.end])
-		if !isEnable {
-			continue
-		}
-		found = append(found, enableSpan{
-			line:  lineOf(comment.position),
-			rules: names,
-		})
-	}
-
-	return found
-}
-
 // buildLineIndex returns a function from byte offset to zero-based line.
 //
 // Built once per file rather than counting newlines per lookup, which would be quadratic on a file

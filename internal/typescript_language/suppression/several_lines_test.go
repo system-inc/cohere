@@ -48,7 +48,7 @@ func TestANextLineDirectiveCountsFromTheLineItEndsOn(test *testing.T) {
 					if !strings.Contains(words, "debugger;") {
 						continue
 					}
-					if !index.Suppresses("no-debugger", offsetOfLine(row.source, line)) {
+					if !suppressesAt(index, "no-debugger", offsetOfLine(row.source, line)) {
 						reported = append(reported, line+1)
 					}
 				}

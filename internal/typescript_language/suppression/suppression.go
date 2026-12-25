@@ -38,7 +38,7 @@ const (
 	// KindSameLine silences the line the comment sits on, as a trailing comment. 2 in the corpus.
 	KindSameLine
 
-	// KindFile silences from the comment's own line to a matching enable, or to the end of the file.
+	// KindFile silences from the comment to an enable for the rule, or to the end of the file (directive_range.go).
 	// 4 in the corpus, all of them around a run of declarations.
 	KindFile
 )
@@ -110,9 +110,9 @@ func indexOf(sourceText string, comments []commentSpan) *Index {
 			parsed.StartLine = parsed.Line
 			parsed.EndLine = parsed.Line
 		case KindFile:
-			// Runs from its own line to a matching enable, or to the end of the file. It must not
-			// reach backward: a file-level directive that covered lines above itself would silence
+			// It must not reach backward: a file-level directive that covered code above itself would silence
 			// findings written before anyone decided to suppress them.
+			parsed.rangeStart = rangeStartOf(sourceText, comment)
 			parsed.StartLine = parsed.Line
 			parsed.EndLine = lineOf(len(sourceText))
 		}
@@ -120,7 +120,7 @@ func indexOf(sourceText string, comments []commentSpan) *Index {
 		found = append(found, parsed)
 	}
 
-	resolveFileScopeEnds(found, comments, sourceText, lineOf)
+	giveRangesTheirEnables(found, comments, sourceText, lineOf)
 
 	return &Index{
 		directives:        found,
@@ -128,58 +128,4 @@ func indexOf(sourceText string, comments []commentSpan) *Index {
 		lineCommentRanges: lineCommentRanges,
 		lineOf:            lineOf,
 	}
-}
-
-// resolveFileScopeEnds closes each file-scope directive at the enable comment that matches it.
-//
-// Matching is by rule name, because blocks overlap in the real corpus: one file disables a rule,
-// enables it, and disables it again over a different span. An enable naming no rules closes every
-// open block, which is what a bare enable means.
-func resolveFileScopeEnds(
-	found []*Directive,
-	comments []commentSpan,
-	sourceText string,
-	lineOf func(int) int,
-) {
-	hasFileScope := false
-	for _, candidate := range found {
-		if candidate.Kind == KindFile {
-			hasFileScope = true
-			break
-		}
-	}
-	if !hasFileScope {
-		return
-	}
-
-	enables := enablesAmong(comments, sourceText, lineOf)
-	for _, block := range found {
-		if block.Kind != KindFile {
-			continue
-		}
-		for _, enable := range enables {
-			if enable.line <= block.Line {
-				continue
-			}
-			if len(enable.rules) == 0 || namesIntersect(enable.rules, block.Rules) {
-				block.EndLine = enable.line
-				break
-			}
-		}
-	}
-}
-
-func namesIntersect(enableRules []string, blockRules []string) bool {
-	// A block naming no rules is blanket, so any enable closes it.
-	if len(blockRules) == 0 {
-		return true
-	}
-	for _, left := range enableRules {
-		for _, right := range blockRules {
-			if left == right {
-				return true
-			}
-		}
-	}
-	return false
 }

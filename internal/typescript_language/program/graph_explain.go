@@ -140,7 +140,7 @@ func (graph *Graph) Explain(
 				MessageId: diagnostic.Message.Id,
 				Message:   diagnostic.Message.Description,
 			}
-			if directives.Suppresses(subject.Name, diagnostic.Range.Pos()) {
+			if directives.Suppresses(subject.Name, diagnostic.Range) {
 				captured.Suppressed = append(captured.Suppressed, finding)
 				return
 			}

@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 // The fixtures for a bare `@import` specifier resolved through node_modules (packageStylesheetResolver). Each
@@ -135,6 +136,41 @@ func TestPackageStylesheetsExportsRefuseWhatTheyDoNotMap(test *testing.T) {
 				if !strings.Contains(description, name) {
 					test.Errorf("the refusal should name %s, got: %s", name, description)
 				}
+			}
+		})
+	}
+}
+
+// TestAnUnavailableDesignSystemIsSilencedAboveTheFirstStatement: the refusal is reported from the file's first
+// statement on, so a disable comment on a line of its own above that statement silences it. A range opened behind the
+// statement, on its line, starts too late.
+func TestAnUnavailableDesignSystemIsSilencedAboveTheFirstStatement(test *testing.T) {
+	test.Parallel()
+	const name = "better-tailwindcss/no-unknown-classes"
+	const view = "const element = <div className=\"flex\" />;\n"
+	for _, row := range []struct {
+		name, sourceText string
+		silenced         bool
+	}{
+		{"a range above", "/* cohere-disable " + name + " */\n" + view, true},
+		{"the next line", "// cohere-disable-next-line " + name + "\n" + view, true},
+		{"a range above 'use client'", "/* cohere-disable " + name + " */\n'use client';\n" + view, true},
+		{"a range behind 'use client'", "'use client'; /* cohere-disable " + name + " */\n" + view, false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				"Component.tsx":              row.sourceText,
+				unknownFixtureStylesheetPath: unknownFixtureStylesheet + "\n@import \"closedpkg/theme.css\";",
+			}
+			for path, contents := range packageFixtureFiles {
+				files[path] = contents
+			}
+			result := runUnknownFixtureWithFiles(test, "Component.tsx", files, &NoUnknownClassesOptions{})
+			rule_testing.ExpectFindings(test, result, "designSystemUnavailable")
+			finding := result.Diagnostics[0].Range
+			if got := suppression.Build(result.SourceFile).Suppresses(name, finding); got != row.silenced {
+				test.Errorf("silenced %v, want %v", got, row.silenced)
 			}
 		})
 	}

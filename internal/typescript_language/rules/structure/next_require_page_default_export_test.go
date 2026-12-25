@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 const pageFile = "/repository/app/account/settings/page.tsx"
@@ -205,6 +206,33 @@ func TestNextRequirePageDefaultExportStaysSilent(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, rule_testing.Run(test, NextRequirePageDefaultExport, testCase.fileName,
 				testCase.sourceText))
+		})
+	}
+}
+
+// The missing export is reported from the page's first statement on, so a disable comment on a line of its own above
+// that statement silences it. A range opened behind the statement, on its line, starts too late.
+func TestNextRequirePageDefaultExportIsSilencedAboveTheFirstStatement(test *testing.T) {
+	test.Parallel()
+	const name = "structure/next-require-page-default-export"
+	const page = "export const value = 1;\n"
+	for _, row := range []struct {
+		name, sourceText string
+		silenced         bool
+	}{
+		{"a range above", "/* cohere-disable " + name + " */\n" + page, true},
+		{"the next line", "// cohere-disable-next-line " + name + "\n" + page, true},
+		{"a range above 'use client'", "/* cohere-disable " + name + " */\n'use client';\n" + page, true},
+		{"a range behind 'use client'", "'use client'; /* cohere-disable " + name + " */\n" + page, false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NextRequirePageDefaultExport, pageFile, row.sourceText)
+			rule_testing.ExpectFindings(test, result, "pageRequireDefaultExport")
+			finding := result.Diagnostics[0].Range
+			if got := suppression.Build(result.SourceFile).Suppresses(name, finding); got != row.silenced {
+				test.Errorf("silenced %v, want %v", got, row.silenced)
+			}
 		})
 	}
 }

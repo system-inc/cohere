@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
@@ -305,10 +306,11 @@ func TestRequireDescriptionCoversWhatCohereHonors(test *testing.T) {
 func TestRequireDescriptionIsRegisteredAsADirectiveSubject(test *testing.T) {
 	test.Parallel()
 	result := rule_testing.Run(test, RequireDescription, requireDescriptionFile, "x; // eslint-disable-line\n")
-	if !suppression.Build(result.SourceFile).Suppresses("no-alert", 3) {
+	comment := core.NewTextRange(3, 27)
+	if !suppression.Build(result.SourceFile).Suppresses("no-alert", comment) {
 		test.Fatal("control: a blanket same-line directive should silence an ordinary rule on its line")
 	}
-	if suppression.Build(result.SourceFile).Suppresses(RequireDescription.Name, 3) {
+	if suppression.Build(result.SourceFile).Suppresses(RequireDescription.Name, comment) {
 		test.Fatal(
 			"a same-line directive silenced the finding about itself; the rule is not registered as a directive subject",
 		)

@@ -166,7 +166,8 @@ func TestDirectivesSplitTheReasonAndUnquoteRulesAsEsLintDoes(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			index := buildText(testCase.source)
-			suppressedBy := index.SuppressedBy(testCase.rule, offsetOfLine(testCase.source, testCase.debuggerLine))
+			finding := findingAt(offsetOfLine(testCase.source, testCase.debuggerLine))
+			suppressedBy := index.SuppressedBy(testCase.rule, finding)
 			if (suppressedBy >= 0) != testCase.suppressed {
 				test.Fatalf("suppressed = %v, ESLint says %v", suppressedBy >= 0, testCase.suppressed)
 			}
