@@ -1000,3 +1000,14 @@ func TestCorrectnessRequireSchemaSerializationFingerprintsEachModule(test *testi
 		test.Error("an edit to a file the rule never reads moves the fingerprint")
 	}
 }
+
+// An answer with a name that isn't written yet isn't the answer the other failure gives, so the read is left alone.
+func TestCorrectnessRequireSchemaSerializationReadsAnUnfinishedAnswer(test *testing.T) {
+	test.Parallel()
+	source := schemaSerializationReadOf("    const parsed = Json.decode(text);\n" +
+		"    if(parsed.outcome === 'Invalid') {\n        return [ 'failed',\n            .message ];\n    }\n" +
+		"    const order = OrderSchema.decode(parsed.value);\n" +
+		"    return order.outcome === 'Failure' ? ['failed', order.message] : order.value;\n")
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessRequireSchemaSerialization,
+		schemaSerializationFiles(source, nil), schemaSerializationSubject))
+}

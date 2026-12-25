@@ -808,3 +808,13 @@ func TestNoAmbientDeclarationsLeavesABindingPattern(test *testing.T) {
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithSetup(test, NoAmbientDeclarations, files, "Case.ts",
 		ambientSetup(test, files)))
 }
+
+// Nor is one reported where a name of the file isn't declared anywhere: that name has no symbol either.
+func TestNoAmbientDeclarationsLeavesABindingPatternBesideAnUnknownName(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"Case.ts": "declare const { limit }: { limit: number };\nexport const read = [limit, missing];\n",
+	}
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithSetup(test, NoAmbientDeclarations, files, "Case.ts",
+		ambientSetup(test, files)))
+}
