@@ -155,10 +155,26 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 			fixed: "export const view = (\n    <div>\n        <b>\n        </b>\n        <i title={fixed}></i>\n    " +
 				"</div>\n);\n"},
 		{name: "over the end of an element with no children",
-			source: "export const view = (\n    <div>\n        <b\n            " + next + "        />\n" +
-				"        <i title={marked}></i>\n    </div>\n);\n",
-			fixed: "export const view = (\n    <div>\n        <b\n        />\n        <i title={fixed}></i>\n    " +
-				"</div>\n);\n"},
+			source: "export const view = (\n    <div>\n        <b\n            id=\"first\"\n            " + next +
+				"        />\n        <i title={marked}></i>\n    </div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <b\n            id=\"first\"\n        />\n" +
+				"        <i title={fixed}></i>\n    </div>\n);\n"},
+		{name: "over the end of the opening tag before the one with the finding",
+			source: "export const view = (\n    <div>\n        <b\n            id=\"first\"\n            " + next +
+				"        >\n            words\n        </b>\n        <i title={marked}></i>\n    </div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <b\n            id=\"first\"\n        >\n            " +
+				"words\n" +
+				"        </b>\n        <i title={fixed}></i>\n    </div>\n);\n"},
+		{name: "over the end of a class member before the one with the finding",
+			source: "class Holder {\n    first(): void {\n        second();\n        " + next +
+				"    }\n    third(): void {\n        marked();\n    }\n}\n",
+			fixed: "class Holder {\n    first(): void {\n        second();\n    }\n    third(): void {\n        " +
+				"fixed();\n" +
+				"    }\n}\n"},
+		{name: "that covers a range which ends on its line",
+			source: "/* cohere-disable test-marked */ if(first()) { /* cohere-enable test-marked */\n    " +
+				"marked();\n}\n",
+			fixed: "  if(first()) { /* cohere-enable test-marked */\n    fixed();\n}\n"},
 		{name: "after a property and not the one before it",
 			source: "export const value = {\n    first: [\n        marked,\n    ],\n" +
 				"    second: 2, // cohere-disable-line test-marked\n};\n",
@@ -425,6 +441,9 @@ func TestPartedCodeIsFoundInEachFileOfAWalk(test *testing.T) {
 	for _, finding := range findings {
 		if isOther := finding.RuleName == "test-other"; isOther != (len(finding.Fixes) > 0) {
 			test.Errorf("want only test-other's finding to have a fix, got %+v", finding)
+		}
+		if strings.Count(finding.Message.Description, "changes neither") > 1 {
+			test.Errorf("a finding was held with another file's: %+v", finding)
 		}
 	}
 }

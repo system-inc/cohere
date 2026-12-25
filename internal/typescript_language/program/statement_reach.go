@@ -198,7 +198,7 @@ func (reach *statementReach) statementAround(position int) *ast.Node {
 			return false
 		}
 		if ast.IsStatement(node) && !ast.IsBlock(node) || ast.IsClassElement(node) || ast.IsJsxElement(node) ||
-			ast.IsJsxSelfClosingElement(node) || ast.IsJsxFragment(node) {
+			ast.IsJsxSelfClosingElement(node) {
 			around = node
 		}
 		return node.ForEachChild(visit)
