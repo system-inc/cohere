@@ -35,6 +35,11 @@ func TestACommentIsFoundBehindEverySeparator(test *testing.T) {
 		{"two comments on one line", "const a = 1; /* one */ /* two */\n", 2},
 		{"no comments at all", "const a = 1;\nconst b = 2;\n", 0},
 
+		// Pasting from a web page, or Option and Space on a Mac, writes blanks that are not ASCII.
+		{"behind a non-breaking space", "const a = 1;\n\u00a0// leading\nconst b = 2;\n", 1},
+		{"behind an ideographic space", "const a = 1;\u3000/* trailing */\nconst b = 2;\n", 1},
+		{"behind a byte order mark", "\ufeff// leading\nconst a = 1;\n", 1},
+
 		// The line that names what runs a script is no comment, and hides none.
 		{"comment after a shebang", "#!/usr/bin/env -S pnpm tsx\n\n/* module comment */\nconst a = 1;\n", 1},
 		{"line comment after a shebang", "#!/usr/bin/env node\n// leading\nconst a = 1;\n", 1},
@@ -219,6 +224,23 @@ func TestAllFindsACommentBetweenTokensThatAreNoNodes(test *testing.T) {
 				test.Errorf("the scan finds %+v in %q, so the row shows nothing of the tree", got, source)
 			}
 		}
+	}
+}
+
+// Each comment of a mapped type is found where it stands, those between its braces and its brackets too.
+func TestAllFindsEveryCommentOfAMappedType(test *testing.T) {
+	test.Parallel()
+	sourceFile := parseSourceForTest(test, "type Test = {\n  // 1\n  [Key in // 2\n    | 'a' // 3\n    | 'b' // 4\n"+
+		"  ]: string; // 5\n  // 6\n};\n")
+	var got []placedComment
+	for _, comment := range All(sourceFile) {
+		got = append(got, placedComment{text: comment.Text, line: comment.StartLine, column: comment.StartColumn})
+	}
+	want := []placedComment{
+		{"// 1", 1, 2}, {"// 2", 2, 10}, {"// 3", 3, 10}, {"// 4", 4, 10}, {"// 5", 5, 13}, {"// 6", 6, 2},
+	}
+	if !slices.Equal(got, want) {
+		test.Errorf("the comments are\n%+v, want\n%+v", got, want)
 	}
 }
 
