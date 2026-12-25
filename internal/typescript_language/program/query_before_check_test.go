@@ -155,7 +155,7 @@ func TestARuleQuestionThatRaisesAnErrorWithNoFileNeverReachesTheTypeVerdict(test
 		"more.ts": "export const more = 1;\n",
 	}
 	missing := map[string]string{
-		"tsconfig.json": strings.Replace(minimalConfiguration, `"noEmit": true`, `"noEmit": true, "noLib": true`, 1),
+		"tsconfig.json": strings.Replace(minimalConfiguration, `"lib": ["ES2022"]`, `"noLib": true`, 1),
 		"deep.d.ts":     deep["deep.d.ts"],
 		"main.ts":       deep["main.ts"],
 		"wide.ts":       deep["wide.ts"],

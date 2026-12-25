@@ -38,9 +38,12 @@ func writeProject(test testing.TB, files map[string]string) string {
 	return directory
 }
 
+// minimalConfiguration is a small project's tsconfig. It names its library, since without one every project a test
+// builds loads the browser's too, 2.4 MB of declarations that cost more than the rest of the test.
 const minimalConfiguration = `{
     "compilerOptions": {
         "target": "ES2022",
+        "lib": ["ES2022"],
         "module": "esnext",
         "moduleResolution": "bundler",
         "strict": true,
