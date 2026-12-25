@@ -17,8 +17,8 @@ func TestADisableBesideAnotherCommentKeepsItsCode(test *testing.T) {
 	const next = "cohere-disable-next-line prefer-template -- kept on purpose"
 	const other = "cohere-disable-line no-debugger -- kept too"
 	const block = "if(pick(word)) { record('total ' + width); }"
-	const list = "record([word, word, word, 'total ' + width, word, 'some more words that make it break', word, " +
-		"word, word, word, word]"
+	const list = "record([word, word, word, 'total ' + width, word, 'some more words', 'and enough of them to make " +
+		"this line break in two', word, word]"
 	const element = "<b title={'total ' + width}>one</b>"
 	inPage := func(children string) string {
 		return "export const view = (\n    <main title=\"a title\">\n        " + children + "\n    </main>\n);\n"

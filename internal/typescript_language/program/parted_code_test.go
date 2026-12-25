@@ -136,6 +136,18 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 		{name: "with a comment over two lines before the finding",
 			source: next + "function long(): void {\n    /* words\n    and more */\n    marked();\n}\n",
 			fixed:  "function long(): void {\n    /* words\n    and more */\n    fixed();\n}\n"},
+		{name: "above another comment, with the finding in the element before",
+			source: "const view = (\n    <main>\n        <b title={marked}>one</b>\n        {/* " +
+				"cohere-disable-next-line " +
+				"test-marked -- kept */}\n        {/* words */}\n        <i>two</i>\n    </main>\n);\n",
+			fixed: "const view = (\n    <main>\n        <b title={fixed}>one</b>\n        {/* words */}\n        " +
+				"<i>two</i>\n    </main>\n);\n"},
+		{name: "above another comment, with the finding in the opening tag",
+			source: "const view = (\n    <main title={marked}>\n        {/* cohere-disable-next-line test-marked -- " +
+				"kept */}\n" +
+				"        {/* words */}\n        <i>two</i>\n    </main>\n);\n",
+			fixed: "const view = (\n    <main title={fixed}>\n        {/* words */}\n        <i>two</i>\n    " +
+				"</main>\n);\n"},
 		{name: "behind another comment behind the code",
 			source: "if(first()) {\n    second();\n} /* words */ " + line + "marked();\n",
 			fixed:  "if(first()) {\n    second();\n} /* words */ \nfixed();\n"},
@@ -257,6 +269,11 @@ func TestADisableCommentPartedFromItsCodeKeepsIt(test *testing.T) {
 	next := "// cohere-disable-next-line test-marked -- kept\n"
 	line := "// cohere-disable-line test-marked -- kept\n"
 	expectPartedCode(test, []partedCodeCase{
+		{name: "in the second element of the line",
+			source: "const view = (\n    <main>\n        {/* cohere-disable-next-line test-marked -- kept */}\n     " +
+				"   " +
+				"<b>one</b> <i title={first(\n            marked,\n        )}>two</i>\n    </main>\n);\n",
+			held: []int{5}},
 		{name: "in a block", source: next + "if(first()) {\n    marked();\n}\n", held: []int{3}},
 		{name: "in a block with Windows line endings",
 			source: "// cohere-disable-next-line test-marked\r\nif(first()) {\r\n    marked();\r\n}\r\n",
