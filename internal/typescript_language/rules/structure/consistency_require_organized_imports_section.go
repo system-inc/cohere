@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
@@ -81,7 +82,6 @@ func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
 // so it differs from the rendering however far up it starts.
 func importSectionStart(
 	sourceFile *ast.SourceFile,
-	sourceText string,
 	fileComments []comments.Comment,
 	firstImport *ast.Node,
 	firstImportRun []comments.Comment,
@@ -108,7 +108,7 @@ func importSectionStart(
 	if earliest >= 0 {
 		return earliest
 	}
-	return ownedSuppressionsStart(sourceText, firstImportRun, firstImportStart)
+	return ownedSuppressionsStart(firstImportRun, firstImportStart)
 }
 
 // ownedSuppressionsStart is where the first import's text begins once the next-line suppressions it
@@ -126,17 +126,14 @@ func importSectionStart(
 //
 // Every other comment above the first import stays outside, where movesASuppression declines the fix
 // when one of them silences a line: one with a blank line or a plain comment under it silences that
-// line and not the import, and one on the same line as code above belongs to that code, which
-// preservedCommentsFor would drop from the rendering.
-func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment, firstImportStart int) int {
+// line and not the import. One right above the import that shares its line with code belongs to that
+// code, so no import carries it, and the fix is declined for it too.
+func ownedSuppressionsStart(firstImportRun []comments.Comment, firstImportStart int) int {
 	start := firstImportStart
 	for index := len(firstImportRun) - 1; index >= 0; index-- {
 		comment := firstImportRun[index]
 		disable, isDisable := directives.ParseDisable(comment.Text)
 		if !isDisable || disable.Scope != directives.ScopeNextLine {
-			break
-		}
-		if trailsPrecedingLine(sourceText, comment.Range.Pos()) {
 			break
 		}
 		start = comment.Range.Pos()
@@ -279,8 +276,9 @@ func trailingCommentsFor(sourceText string, fileComments []comments.Comment, end
 		if comment.Range.Pos() < end {
 			continue
 		}
-		between := sourceText[lineReached:comment.Range.Pos()]
-		if strings.ContainsAny(between, "\n\r") || text.TrimWhitespace(between) != "" {
+		// The compiler says what is blank here, since it counts a zero width space as one and JavaScript doesn't.
+		isBesideCode := scanner.SkipTrivia(sourceText, lineReached) < comment.Range.Pos()
+		if isBesideCode || strings.ContainsAny(sourceText[lineReached:comment.Range.Pos()], "\n\r") {
 			break
 		}
 		trailing = append(trailing, comment)
@@ -389,24 +387,6 @@ func commentTexts(written []comments.Comment) []string {
 	return texts
 }
 
-// trailsPrecedingLine reports whether a comment begins on a line that already holds code.
-//
-// Walking backwards to the line start and asking whether anything non-blank precedes it is the
-// whole test, and it is the difference between a comment that describes the statement it sits
-// beside and one that introduces the statement below.
-func trailsPrecedingLine(sourceText string, commentStart int) bool {
-	for cursor := commentStart - 1; cursor >= 0; cursor-- {
-		character := sourceText[cursor]
-		if character == '\n' || character == '\r' {
-			return false
-		}
-		if character != ' ' && character != '\t' {
-			return true
-		}
-	}
-	return false
-}
-
 // interleavedStatements collects the non-import statements written between the first and last
 // import, and returns the offset the section ends at.
 //
@@ -471,7 +451,8 @@ func interleavedStatements(
 	return interleaved, extendPastNewline(sourceText, fileComments, sectionEnd)
 }
 
-// extendPastNewline swallows the comments trailing the section's last import, then one newline, matching the original.
+// extendPastNewline swallows the comments trailing the section's last import, then one line ending, matching the
+// original.
 //
 // The comments are the ones trailingCommentsFor attaches to that import, line comments or block comments, so the
 // rendering carries them with the import and the span takes them out of the source. A span that stopped short of one
@@ -483,10 +464,27 @@ func extendPastNewline(sourceText string, fileComments []comments.Comment, offse
 	if trailing := trailingCommentsFor(sourceText, fileComments, offset); len(trailing) > 0 {
 		end = trailing[len(trailing)-1].Range.End()
 	}
-	if end < len(sourceText) && sourceText[end] == '\n' {
+	switch rest := sourceText[end:]; {
+	case strings.HasPrefix(rest, "\r\n"):
+		return end + 2
+	case strings.HasPrefix(rest, "\n"):
 		return end + 1
 	}
 	return end
+}
+
+// withLineFeeds is a text with each Windows line ending in it written as a line feed.
+func withLineFeeds(written string) string {
+	return strings.ReplaceAll(written, "\r\n", "\n")
+}
+
+// withLineEndingsOf is a text of line feeds with the line endings of a file, which are those of its first line.
+func withLineEndingsOf(sourceText string, written string) string {
+	firstLine, _, _ := strings.Cut(sourceText, "\n")
+	if strings.HasSuffix(firstLine, "\r") {
+		return strings.ReplaceAll(written, "\n", "\r\n")
+	}
+	return written
 }
 
 // sectionBlock is one header's worth of the canonical rendering: a heading, and the statements written under it, in
