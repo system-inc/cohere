@@ -541,8 +541,8 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 	}))
 }
 
-// A `var` belongs to its function and lives on from one turn of a loop to the next, wherever in the loop it's written. A
-// `let` or a `const` is made anew where its block starts.
+// A `var` belongs to its function and lives on from one turn of a loop to the next, wherever in the loop it's written.
+// A `let` or a `const` is made anew where its block starts.
 func TestAVarInALoopHoldsWhatTheTurnBeforeChanged(test *testing.T) {
 	test.Parallel()
 
@@ -557,12 +557,12 @@ func TestAVarInALoopHoldsWhatTheTurnBeforeChanged(test *testing.T) {
 		{"in a loop over keys", in("let at = 0; for(const each in entries) " + first + " return 1;"), false},
 		{"in a loop that asks first", in("let at = 0; while(at < 3) " + first + " return 1;"), false},
 		{"in a loop that asks afterwards", in("let at = 0; do " + first + " while(at < 3); return 1;"), false},
-		{"in a switch in a loop", in("for(let at = 0; at < 3; at += 1) { switch(at) { case 0: var kept = [...entries]; " +
-			"break; default: use(turn(kept!)); } } return 1;"), false},
+		{"in a switch in a loop", in("for(let at = 0; at < 3; at += 1) { switch(at) { case 0: " +
+			"var kept = [...entries]; break; default: use(turn(kept!)); } } return 1;"), false},
 		{"passed by with a continue", in("for(let at = 0; at < 3; at += 1) { " +
 			"if(at > 0) { use(turn(kept!)); continue; } var kept = [...entries]; } return 1;"), false},
-		{"in a try in a loop", in("for(let at = 0; at < 3; at += 1) { try { if(at === 0) { var kept = [...entries]; } " +
-			"use(turn(kept!)); } catch { use(1); } } return 1;"), false},
+		{"in a try in a loop", in("for(let at = 0; at < 3; at += 1) { try { " +
+			"if(at === 0) { var kept = [...entries]; } use(turn(kept!)); } catch { use(1); } } return 1;"), false},
 		{"in a pattern in a loop", in("for(let at = 0; at < 3; at += 1) { " +
 			"if(at === 0) { var [one, ...rest] = entries; use(one); } use(turn(rest!)); } return 1;"), false},
 		{"in the inner of two loops", in("for(const each of entries) { for(let at = 0; at < 1; at += 1) { " +
@@ -590,19 +590,22 @@ func TestAVarInALoopHoldsWhatTheTurnBeforeChanged(test *testing.T) {
 		{"handed over in the head of a loop, which runs once", in(
 			"var kept = [...entries]; for(const each of turn(kept)) use(each); return 1;"), true},
 		{"handed over as a counting loop starts", in(
-			"var kept = [...entries]; for(let left = turn(kept).length; left > 0; left -= 1) use(left); return 1;"), true},
-		{"a `let` in a loop", in("for(const each of entries) { let kept = [each]; kept.pop(); use(turn(kept)); } return 1;"),
+			"var kept = [...entries]; for(let left = turn(kept).length; left > 0; left -= 1) use(left); return 1;"),
 			true},
-		{"a `const` in a loop", in("for(const each of entries) { const kept = [each]; use(turn(kept)); } return 1;"), true},
+		{"a `let` in a loop", in(
+			"for(const each of entries) { let kept = [each]; kept.pop(); use(turn(kept)); } return 1;"), true},
+		{"a `const` in a loop", in(
+			"for(const each of entries) { const kept = [each]; use(turn(kept)); } return 1;"), true},
 		{"a `const` in the head of a loop", in("for(const [, ...rest] of [entries]) use(turn(rest)); return 1;"), true},
 		{"the name of a catch in a loop, given a new list", in("for(const each of entries) { " +
-			"try { use(each); } catch(failure) { failure = [each]; use(turn(failure as unknown[])); } } return 1;"), true},
+			"try { use(each); } catch(failure) { failure = [each]; use(turn(failure as unknown[])); } } return 1;"),
+			true},
 	})
 }
 
-// A call that fails gives no answer, so the name that was to take it back still holds the old list, half changed. Within
-// a `try` whatever runs once the call has failed reads that one, and only what follows the call in the same block can
-// count on the answer.
+// A call that fails gives no answer, so the name that was to take it back still holds the old list, half changed.
+// Within a `try` whatever runs once the call has failed reads that one, and only what follows the call in the same
+// block can count on the answer.
 func TestANameIsReadWhereTheCallMayHaveFailed(test *testing.T) {
 	test.Parallel()
 
@@ -650,7 +653,8 @@ func TestANameIsReadWhereTheCallMayHaveFailed(test *testing.T) {
 		{"by a call after the try", given("try { kept = turn(kept); } catch { } return turn(kept);"), false},
 		{"by somebody another call left it with", check(
 			"try { kept = check(kept); } catch { } use(turn(kept)); return held;"), false},
-		{"by nobody, and a call after the try", check("try { kept = check(kept); } catch { } return turn(kept);"), false},
+		{"by nobody, and a call after the try", check(
+			"try { kept = check(kept); } catch { } return turn(kept);"), false},
 		{"on the way into the call that is to take it back", []string{
 			"function pair(one: EntryInterface[], other: EntryInterface[]): EntryInterface[] { " +
 				"use(one[0] === other[0]); return [...one, ...other]; }",
@@ -906,6 +910,134 @@ func TestEveryCallOfAHelperHasToHandOverSomethingNew(test *testing.T) {
 		}, []string{"items.reverse"}},
 		{"its default, which is new, and nothing at all", []string{
 			"function turn(items: number[] = [1, 2]): number[] { items.reverse(); return items; }", "use(turn());",
+		}, nil},
+	})
+}
+
+// A `private` method is kept in the file only where the file reaches it by nothing but calls with a dot. TypeScript
+// lets anything reach it by a name in quotes, and code in the class take it out of an object.
+func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
+	test.Parallel()
+
+	// hand is a class whose private methods, one of an object and one of the class, are each handed a new list by a
+	// dot. inside is what else stands in the class, and after what follows it.
+	hand := func(inside string, after ...string) []string {
+		return append([]string{
+			"export class Hand {",
+			"    private add(items: number[]): number { items.push(1); return items.length; }",
+			"    private static plus(items: number[]): number { items.pop(); return items.length; }",
+			"    private rest(): number { return 1; }",
+			"    get size(): number { return 1; }",
+			"    fresh(): unknown { return [this.add([1]), Hand.plus([1]), this.rest()]; }",
+			"    " + inside,
+			"}",
+		}, after...)
+	}
+	add := []string{"items.push"}
+	plus := []string{"items.pop"}
+	both := []string{"items.push", "items.pop"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"by nothing but a dot", hand("again(): number { return this.add([2]) + Hand.plus([2]); }"), nil},
+		{"by a dot, from another object", hand("give(other: Hand): number { return other.add([2]); }"), nil},
+		{"by a dot, with an optional call", hand("give(other?: Hand): unknown { return other?.add([2]); }"), nil},
+
+		{"in quotes", hand("held(kept: number[]): number { return this['add'](kept); }"), add},
+		{"in backticks", hand("held(kept: number[]): number { return this[`add`](kept); }"), add},
+		{"in quotes, from outside the class", hand("",
+			"export function held(hand: Hand, kept: number[]): number { return hand['add'](kept); }"), add},
+		{"in quotes, on one of two", hand("",
+			"export function held(hand: Hand | { add(items: number[]): number }, kept: number[]): number { "+
+				"return hand['add'](kept); }"), add},
+		{"in quotes, on an object of a class made from it", hand("", "class Left extends Hand {}",
+			"export function held(kept: number[]): number { return new Left()['add'](kept); }"), add},
+		{"in quotes, on something generic", hand("",
+			"export function held<Kind extends Hand>(hand: Kind, kept: number[]): number { return hand['add'](kept); }"),
+			add},
+		{"in quotes, on the class", hand("static held(kept: number[]): number { return Hand['plus'](kept); }"), plus},
+		{"in quotes, kept under a name", hand("held(kept: number[]): number { const put = this['add']; " +
+			"return put.call(this, kept); }"), add},
+		{"by a pattern", hand(
+			"held(kept: number[]): number { const { add } = this; return add.call(this, kept); }"), add},
+		{"by a pattern, on the class", hand(
+			"static held(kept: number[]): number { const { plus } = Hand; return plus(kept); }"), plus},
+		{"by a pattern, under another name", hand(
+			"held(kept: number[]): number { const { add: put } = this; return put.call(this, kept); }"), add},
+		{"by a pattern, in quotes", hand(
+			"held(kept: number[]): number { const { 'add': put } = this; return put.call(this, kept); }"), add},
+		{"by a pattern, by a key", hand(
+			"held(kept: number[]): number { const key = 'add'; const { [key]: put } = this; return put.call(this, kept); }"),
+			add},
+		{"by a pattern that is assigned to", hand("held(kept: number[]): number { " +
+			"let put: (items: number[]) => number; ({ add: put } = this); return put.call(this, kept); }"), add},
+		{"by a pattern that is assigned to, under its own name", hand(
+			"held(kept: number[]): number { let add: (items: number[]) => number; " +
+				"({ add } = this); return add.call(this, kept); }"), add},
+		{"by a pattern that is assigned to, by a key", hand(
+			"held(kept: number[]): number { let put: (items: number[]) => number; const key = 'add'; " +
+				"({ [key]: put } = this); return put.call(this, kept); }"), add},
+		{"by a parameter's pattern", hand(
+			"static held({ add }: Hand, kept: number[]): number { return add.call(new Hand(), kept); }"), add},
+		{"by a longer pattern", hand("static held({ hands: [{ size, add }] }: { hands: [Hand] }, kept: number[]) { " +
+			"return size + add.call(new Hand(), kept); }"), add},
+		{"by a key that may be its name", hand(
+			"held(key: 'add' | 'rest', kept: number[]): number { return this[key](kept); }"), add},
+		{"by a key of a generic type", hand(
+			"held<Key extends 'add'>(key: Key, kept: number[]): number { return this[key](kept); }"), add},
+		{"by a key that may be any", hand(
+			"held(key: any, kept: number[]): number { return (this as Hand)[key](kept); }"), add},
+		{"by a key that may be any word", hand("static held(key: string, kept: number[]): number { " +
+			"return (Hand as unknown as Record<string, Function> & typeof Hand)[key]!(kept); }"), plus},
+		{"on what may be anything", hand("held(kept: number[]): number { return (this as any).add(kept); }"), add},
+		{"on what may be anything, in quotes", hand(
+			"held(kept: number[]): number { return (this as any)['add'](kept); }"), add},
+		{"on what may be anything, by a key", hand(
+			"held(key: string, kept: number[]): number { return (this as any)[key](kept); }"), both},
+		{"by `Reflect.get`", hand(
+			"held(kept: number[]): number { return Reflect.get(this, 'add').call(this, kept); }"), add},
+
+		{"another name in quotes", hand("held(): number { return this['rest']() + this['size']; }"), nil},
+		{"another name by a pattern", hand(
+			"held(): number { const { size, rest } = this; return size + rest(); }"), nil},
+		{"the same name in quotes on something else", hand("",
+			"export function held(tools: { add(items: number[]): number }, kept: number[]): number { "+
+				"return tools['add'](kept); }"), nil},
+		{"the same name by a pattern of something else", hand("",
+			"export function held({ add }: { add(items: number[]): number }, kept: number[]): number { "+
+				"return add(kept); }"), nil},
+		{"the same name by a dot on something else", hand("",
+			"export function held(): unknown { return new Set<string>().add('a'); }"), nil},
+		{"the same name in quotes as a word", hand("held(kind: string): number { " +
+			"switch(kind) { case 'add': return this.add([1]); default: return 1; } }"), nil},
+		{"the same name in quotes in a type", hand("",
+			"export type AddType = Hand['add'] extends Function ? 1 : 2;"), nil},
+		{"by a pattern that is assigned to, by a key that may be any word", hand(
+			"held(key: string, kept: number[]): number { let put: (items: number[]) => number; " +
+				"({ [key]: put } = this as any); return put.call(this, kept); }"), both},
+
+		{"by a key that is a number, or a symbol", hand(
+			"held(kept: any, at: number): unknown { return [kept[at], kept[Symbol.iterator]]; }"), nil},
+		{"the same name for what a pattern leaves", hand(
+			"held(): unknown { const { size, ...add } = this; return [size, add]; }"), nil},
+		{"the same name for what a list's pattern takes", hand(
+			"held(kept: any): unknown { const [add] = kept; return add; }"), nil},
+		{"the same name in a new object", hand("held(): unknown { return { add: 1 }; }"), nil},
+		{"the same name handed to a `get` of something else", hand(
+			"held(kept: any): unknown { return kept.get(kept, 'add'); }"), nil},
+		{"by a key that can't be its name", hand("held(key: 'size' | 'rest'): unknown { return this[key]; }"), nil},
+		{"by any key of something else", hand(
+			"held(table: Record<string, number>, key: string): unknown { return table[key]; }"), nil},
+		{"with a method that is declared in brackets", []string{
+			"export class Hand {",
+			"    private ['add'](items: number[]): number { items.push(1); return items.length; }",
+			"    fresh(): number { return this.add([1]); }",
+			"}",
+		}, add},
+		{"with a method that has a hash", []string{
+			"export class Hand {",
+			"    #add(items: number[]): number { items.push(1); return items.length; }",
+			"    fresh(): number { return this.#add([1]); }",
+			"    held(kept: any): unknown { return [kept['#add'], kept['add']]; }",
+			"}",
 		}, nil},
 	})
 }

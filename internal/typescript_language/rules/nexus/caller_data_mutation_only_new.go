@@ -555,11 +555,11 @@ func callerDataMutationOutermost(expression *ast.Node) *ast.Node {
 // A `var` belongs to its whole function, wherever it's written, and a turn may pass by the place that gives it a new
 // value. So for one of those any loop in the function counts that the call stands in.
 func callerDataMutationRunsOncePerMaking(variable *ast.Node, call *ast.Node) bool {
-	isVar := variable.Parent.Kind == ast.KindVariableDeclarationList &&
+	isTheFunctions := variable.Parent.Kind == ast.KindVariableDeclarationList &&
 		variable.Parent.Flags&ast.NodeFlagsBlockScoped == 0
 	for node := call; node.Parent != nil; node = node.Parent {
 		around := node.Parent
-		isAroundBoth := ast.IsNodeDescendantOf(variable, around) && (!isVar ||
+		isAroundBoth := ast.IsNodeDescendantOf(variable, around) && (!isTheFunctions ||
 			ast.IsFunctionLikeOrClassStaticBlockDeclaration(around) || around.Kind == ast.KindSourceFile)
 		switch around.Kind {
 		case ast.KindForStatement:

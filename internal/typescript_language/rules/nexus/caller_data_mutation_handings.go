@@ -85,7 +85,9 @@ func callerDataMutationParameterOf(change callerDataMutationChange) *ast.Node {
 }
 
 // callerDataMutationIsKeptInFile says whether every call of a function can be seen here: it's exported in no way, it's
-// no method another file can call, and the file is a module, whose names no other file has.
+// no method another file can call, nothing in the file reaches it in a way the call graph doesn't read, and the file is
+// a module, whose names no other file has. Another file can still call a `private` method by its name in quotes,
+// `hand['add'](items)`, and is taken not to.
 func callerDataMutationIsKeptInFile(
 	ruleContext rule.Context,
 	graph *callerDataMutationCallGraph,
@@ -97,7 +99,9 @@ func callerDataMutationIsKeptInFile(
 	if variable := callerDataMutationConstHolding(function); variable != nil {
 		return ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport == 0
 	}
-	return !callerDataMutationIsCallableFromElsewhere(function)
+	return !callerDataMutationIsCallableFromElsewhere(function) && (function.Kind != ast.KindMethodDeclaration ||
+		function.Name().Kind == ast.KindPrivateIdentifier ||
+		!callerDataMutationIsReachedAnotherWay(ruleContext, function))
 }
 
 // callerDataMutationRingOf are the functions that call each other round in a ring with a function, itself among them,
