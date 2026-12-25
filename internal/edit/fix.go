@@ -107,6 +107,7 @@ func fixText(
 			return result, nil, fmt.Errorf("collecting fixes for %s on pass %d: %w", fileName, pass, proposeError)
 		}
 		lastProposals = proposals
+		result.Rejected = slices.DeleteFunc(result.Rejected, isAskedAgain)
 		if len(proposals) == 0 {
 			result.Converged = true
 			break
@@ -197,6 +198,13 @@ func fixText(
 
 	result.Text = current
 	return result, currentTree, nil
+}
+
+// isAskedAgain is whether what a pass refused is for the next pass to say again: a repair that lost its bytes to
+// another, from a rule the next pass asks about the text the other left. It lands there, is refused there, or isn't
+// wanted any more, so a file whose every repair landed is told of none refused.
+func isAskedAgain(rejection Rejection) bool {
+	return rejection.Reason == ReasonOverlap && !rejection.Proposal.AskedOnce
 }
 
 // breaksParseAlone reports whether one fix, applied by itself to the text its pass started from, already

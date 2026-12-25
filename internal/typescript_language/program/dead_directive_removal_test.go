@@ -107,8 +107,8 @@ func expectDeadRemovals(test *testing.T, removals []deadRemoval) {
 			if fixed.Text != removal.fixed {
 				test.Fatalf("fixed text\n got %q\nwant %q", fixed.Text, removal.fixed)
 			}
-			if !fixed.Converged {
-				test.Error("the fixes didn't converge")
+			if !fixed.Converged || len(fixed.Rejected) != 0 {
+				test.Errorf("converged %t with %d refused, want true and none", fixed.Converged, len(fixed.Rejected))
 			}
 			if after := lintDeadRemoval(test, root, fixed.Text); reportedDebuggers(after) != debuggers {
 				test.Errorf("%d debugger findings are reported after the fix, want %d", reportedDebuggers(after),

@@ -87,7 +87,7 @@ func TestOneRunLandsWhatItsFixesUncover(test *testing.T) {
 func TestStackedDeadDirectivesGoAndNothingIsSaidToBeRefused(test *testing.T) {
 	test.Parallel()
 	const settled = "export const settled = 1;\n"
-	for _, arguments := range []string{"--fix"} {
+	for _, arguments := range []string{"--fix", "--verbose"} {
 		test.Run(arguments, func(test *testing.T) {
 			test.Parallel()
 			root := roundsProject(test, map[string]string{
@@ -111,8 +111,11 @@ func TestStackedDeadDirectivesGoAndNothingIsSaidToBeRefused(test *testing.T) {
 			if refused := strings.Count(output, " refused") - strings.Count(output, ", 0 refused"); refused != 0 {
 				test.Errorf("%d lines say a fix was refused", refused)
 			}
-			// It names what it fixed in each file.
+			// The plain view names what it fixed in each file, and the account of the run counts it.
 			says, times := "unused-disable ×3", 2
+			if arguments == "--verbose" {
+				says, times = ", 0 refused", 1
+			}
 			if strings.Count(output, says) != times {
 				test.Errorf("the output says %q %d times, want %d", says, strings.Count(output, says), times)
 			}
