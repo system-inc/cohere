@@ -985,13 +985,26 @@ func correctnessNoCallerDataMutationWritesTo(
 			ruleContext.SourceFile.AsNode().ForEachChild(visit)
 			return names
 		})
-	var written []correctnessNoCallerDataMutationGiven
-	for _, given := range inFile[correctnessNoCallerDataMutationWritten{symbol.Name(), property}] {
-		if reference.ReadSymbol(ruleContext.TypeChecker, given.name) == symbol {
-			written = append(written, given)
-		}
+	// Which variable each write of one spelling is to is asked once for all of them, since many variables may share it.
+	variables := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-variables",
+		func() map[correctnessNoCallerDataMutationWritten]map[*ast.Symbol][]correctnessNoCallerDataMutationGiven {
+			return map[correctnessNoCallerDataMutationWritten]map[*ast.Symbol][]correctnessNoCallerDataMutationGiven{}
+		})
+	written := correctnessNoCallerDataMutationWritten{symbol.Name(), property}
+	givens := inFile[written]
+	if len(givens) == 0 {
+		return nil
 	}
-	return written
+	bySymbol, isKnown := variables[written]
+	if !isKnown {
+		bySymbol = map[*ast.Symbol][]correctnessNoCallerDataMutationGiven{}
+		for _, given := range givens {
+			variable := reference.ReadSymbol(ruleContext.TypeChecker, given.name)
+			bySymbol[variable] = append(bySymbol[variable], given)
+		}
+		variables[written] = bySymbol
+	}
+	return bySymbol[symbol]
 }
 
 // correctnessNoCallerDataMutationWritesData says whether a written access lands in data project code

@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -129,6 +130,199 @@ func TestAHelperHandedAValueMadeInTheCallIsQuiet(test *testing.T) {
 			"let held: EntryInterface[] = [];", callerDataMutationDealing("return turn(held = [...entries]);"),
 		}, false},
 		{"a list in a spread of arguments", of("...[[...entries]]"), false},
+	})
+}
+
+// callerDataMutationOrders are the orders three things can stand in.
+var callerDataMutationOrders = [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+
+// What's found of a ring is kept for all its members, so it may not depend on which of them is asked about first, nor
+// on where in the ring the one that lets the value out is. Each ring stands in a file in every order. They're arrows,
+// since a function's own accumulator is quiet for another reason.
+func TestARingIsJudgedAlikeWhicheverMemberComesFirst(test *testing.T) {
+	test.Parallel()
+
+	// ring is three helpers, each of which adds to the list and hands it on to the next. The one at place also does
+	// what statement says, and none does for a place that isn't there.
+	ring := func(order []int, place int, statement string, enter string) []string {
+		lines := []string{"let held: number[] = []; use(held);", "const kept: number[] = []; use(kept);"}
+		for _, member := range order {
+			also := ""
+			if member == place {
+				also = statement
+			}
+			lines = append(lines, fmt.Sprintf(
+				"const step%d = (items: number[], left: number): void => "+
+					"{ items.push(%d); use(left); %s if(left > 0) step%d(items, left - 1); };",
+				member, member, also, (member+1)%3,
+			))
+		}
+		return append(lines, enter)
+	}
+	all := []string{"items.push", "items.push", "items.push"}
+	var rows []callerDataMutationRow
+	for _, order := range callerDataMutationOrders {
+		add := func(name string, lines []string, want []string) {
+			rows = append(rows, callerDataMutationRow{fmt.Sprintf("%s, in the order %v", name, order), lines, want})
+		}
+		add("nothing lets it out", ring(order, -1, "", "step0([], 3);"), nil)
+		add("no call from outside", ring(order, -1, "", ""), all)
+		add("a call hands in what the module holds", ring(order, -1, "", "step0([], 3); step2(kept, 3);"), all)
+		for place := range 3 {
+			add(fmt.Sprintf("member %d keeps it", place), ring(order, place, "held = items;", "step0([], 3);"), all)
+			add(fmt.Sprintf("member %d also hands on what the module holds", place),
+				ring(order, place, fmt.Sprintf("step%d(kept, 0);", (place+1)%3), "step0([], 3);"), all)
+		}
+	}
+	callerDataMutationRunRows(test, rows)
+}
+
+// What a ring answers is new only where all that comes into it is, so it's asked about once everything that hands
+// something on in the ring is known, and not as each call is come to.
+func TestARingHandedWhatItAnswersItself(test *testing.T) {
+	test.Parallel()
+
+	const one = "const one = (items: number[], left: number): number[] => { items.push(left); " +
+		"return two(items, left - 1); };"
+	const two = "const two = (items: number[], left: number): number[] => { const made = one([1], left); " +
+		"one(made, left); return left > 0 ? one(items, left) : items; };"
+	const held = "const held: number[] = []; use(held);"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"new values alone", []string{one, two, "use(one([1], 3));"}, nil},
+		{"new values alone, the other first", []string{two, one, "use(one([1], 3));"}, nil},
+		{"what the module holds beside", []string{held, one, two, "use(one([1], 3)); use(two(held, 3));"},
+			[]string{"items.push"}},
+		{"what the module holds beside, the other first", []string{
+			held, two, one, "use(one([1], 3)); use(two(held, 3));",
+		}, []string{"items.push"}},
+	})
+}
+
+// Names may be made from each other, by functions that call each other round. Nobody holds any of them, unless one of
+// the functions gives back what somebody does.
+func TestNamesThatAreMadeFromEachOther(test *testing.T) {
+	test.Parallel()
+
+	// makers are three functions, each of which gives back what the next makes, and three helpers, each of which is
+	// handed the answer of one. The one at place may also give back what the module holds, which it comes to last.
+	makers := func(order []int, place int) []string {
+		lines := []string{"const held: number[] = []; use(held);"}
+		for _, maker := range order {
+			also := ""
+			if maker == place {
+				also = "if(left > 1) made = held; "
+			}
+			lines = append(lines,
+				fmt.Sprintf("function drop%[1]d(items: number[]): number { items.pop(); return items.length; }", maker),
+				fmt.Sprintf("function make%d(left: number): number[] { let made: number[] = []; "+
+					"if(left > 0) made = make%d(left - 1); %sreturn made; }", maker, (maker+1)%3, also),
+			)
+		}
+		return append(lines, "use(drop0(make0(3))); use(drop1(make1(3))); use(drop2(make2(3)));")
+	}
+	var rows []callerDataMutationRow
+	for _, order := range callerDataMutationOrders {
+		rows = append(rows, callerDataMutationRow{
+			fmt.Sprintf("all new, in the order %v", order), makers(order, -1), nil,
+		})
+		for place := range 3 {
+			rows = append(rows, callerDataMutationRow{
+				fmt.Sprintf("maker %d gives back what the module holds, in the order %v", place, order),
+				makers(order, place), []string{"items.pop", "items.pop", "items.pop"},
+			})
+		}
+	}
+	callerDataMutationRunRows(test, rows)
+}
+
+// Whether a name for another is new depends on where it's handed over: what is put in the list after one call is put in
+// it before the next. An answer found for the one place isn't used for the other, whichever is asked about first.
+func TestAnAnswerAboutAnotherNameHoldsForItsPlace(test *testing.T) {
+	test.Parallel()
+
+	const first = "function first(items: number[]): number[] { items.push(1); return items; }"
+	const second = "function second(items: number[]): number[] { items.push(2); return items; }"
+	const between = "export function changed(given: number[]): number[] { const kept = [...given]; let other = kept; " +
+		"other = first(other); kept.push(3); other = second(other); return other; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"the one before asked about first", []string{first, second, between}, []string{"items.push"}},
+		{"the one after asked about first", []string{second, first, between}, []string{"items.push"}},
+	})
+}
+
+// So it is with helpers that take turns on one name, each of which asks about what all the others give back.
+func TestTurnsAreJudgedAlikeWhicheverComesFirst(test *testing.T) {
+	test.Parallel()
+
+	// turns is three helpers that add to a list and give it back, in one order in the file and called in the order of
+	// their numbers. The one at place also does what statement says.
+	turns := func(order []int, place int, statement string, last string) []string {
+		lines := []string{"let held: number[] = []; use(held);"}
+		for _, helper := range order {
+			also := "return items;"
+			if helper == place {
+				also = statement
+			}
+			lines = append(lines, fmt.Sprintf("function turn%d(items: number[]): number[] { items.push(%d); %s }",
+				helper, helper, also))
+		}
+		return append(lines, "export function turned(given: number[]): unknown { let items = [...given]; "+
+			"items = turn0(items); items = turn1(items); items = turn2(items); "+last+" }")
+	}
+	all := []string{"items.push", "items.push", "items.push"}
+	var rows []callerDataMutationRow
+	for _, order := range callerDataMutationOrders {
+		add := func(name string, lines []string, want []string) {
+			rows = append(rows, callerDataMutationRow{fmt.Sprintf("%s, in the order %v", name, order), lines, want})
+		}
+		add("each gives back what it was handed", turns(order, -1, "", "return items;"), nil)
+		// Only the one called after that changes what the other name holds.
+		add("another name holds it on the way", turns(order, -1, "", "const other = items; items = turn0(items); "+
+			"return [other, items];"), all[:1])
+		for place := range 3 {
+			add(fmt.Sprintf("turn %d gives back a new one", place),
+				turns(order, place, "return [0];", "return items;"), nil)
+			add(fmt.Sprintf("turn %d keeps it", place),
+				turns(order, place, "held = items; return items;", "return items;"), all)
+			add(fmt.Sprintf("turn %d gives back what the module holds", place),
+				turns(order, place, "return held;", "return items;"), all)
+		}
+	}
+	callerDataMutationRunRows(test, rows)
+}
+
+// What's found by asking a question by itself isn't used where more is known, or where the question comes back to a
+// name that is being asked about already.
+func TestAnAnswerIsNotKeptPastWhatItRestsOn(test *testing.T) {
+	test.Parallel()
+
+	const pass = "function pass(items: number[]): number[] { return items; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		// Asked by itself, what `turn` answers stops short of `pass`. The change in `turn` asks about its own answer.
+		{"the helper's own answer goes through two others", []string{
+			pass,
+			"function make(): number[] { let made = [1]; made = pass(made); return made; }",
+			"function turn(items: number[]): number[] { items.push(1); return make(); }",
+			"export function turned(): number[] { let items = [2]; items = turn(items); return items; }",
+		}, nil},
+		{"the name is given its own value by another name", []string{
+			"function turn(items: number[]): number[] { items.push(1); return items; }",
+			"export function turned(given: number[]): number { let items = [...given]; items = turn(items); " +
+				"const other = items; items = other; return 1; }",
+		}, nil},
+		// `make` shows its list to somebody, and what `next` gives back is that list.
+		{"a maker that shows what it made, come back to through another", []string{
+			"function drop(items: number[]): number { items.pop(); return items.length; }",
+			"function dropNext(items: number[]): number { items.pop(); return items.length; }",
+			"function make(at: number): number[] { let made: number[] = []; if(at > 0) made = next(at); use(made); return made; }",
+			"function next(at: number): number[] { let made: number[] = []; made = make(at - 1); return made; }",
+			"use(drop(make(2))); use(dropNext(next(2)));",
+		}, []string{"items.pop", "items.pop"}},
+		{"two returns of one name, the first through another function", []string{
+			pass,
+			"function make(at: number): number[] { const made = [at]; if(at > 1) return pass(made); return made; }",
+			"function drop(items: number[]): number { items.pop(); return items.length; }", "use(drop(make(2)));",
+		}, []string{"items.pop"}},
 	})
 }
 
