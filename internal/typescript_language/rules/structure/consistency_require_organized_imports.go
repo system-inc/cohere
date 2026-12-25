@@ -191,7 +191,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * rendering never moves one (canonicalBlocks).
 	 */
 	if !canRenderSafely(section.interleaved) || !section.fixable ||
-		suppressionPrecedesSection(sourceText, comments.ForFile(ruleContext), section.sectionStart) {
+		suppressionPrecedesSection(ruleContext.SourceFile, comments.ForFile(ruleContext), section.sectionStart) {
 		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
 		return
 	}

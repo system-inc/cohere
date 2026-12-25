@@ -1,6 +1,7 @@
 package structure
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -29,7 +30,7 @@ type classifiedImport struct {
 	isSideEffect bool
 	// statement is the declaration's own text, and carried its comments, leading then trailing, in source order.
 	statement string
-	carried   []string
+	carried   []comments.Comment
 	// hasSemicolon is whether the statement ends in one, which a merged statement written in its place keeps.
 	hasSemicolon bool
 	// importMerge is what a merge with another import of its module reads
@@ -208,11 +209,11 @@ func classifyDeclarations(
 		carried := preserved
 		if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, declaration.End()); hasTrailing {
 			importText += " " + trailing.Text
-			carried = append(append([]string{}, preserved...), trailing.Text)
+			carried = append(slices.Clone(preserved), trailing)
 		}
 		fullText := importText
 		if len(preserved) > 0 {
-			fullText = strings.Join(preserved, "\n") + "\n" + importText
+			fullText = strings.Join(commentTexts(preserved), "\n") + "\n" + importText
 		}
 
 		classifiedImport := classifiedImport{
@@ -277,8 +278,8 @@ func preservedCommentsFor(
 	declaration *ast.Node,
 	sectionStart int,
 	descriptionBlock *comments.Comment,
-) []string {
-	preserved := []string{}
+) []comments.Comment {
+	preserved := []comments.Comment{}
 	triviaStart := leadingTriviaStart(declaration)
 	declarationStart := tokenStart(sourceFile, declaration)
 
@@ -308,9 +309,18 @@ func preservedCommentsFor(
 		if descriptionBlock != nil && comment.Range.Pos() == descriptionBlock.Range.Pos() {
 			continue
 		}
-		preserved = append(preserved, comment.Text)
+		preserved = append(preserved, comment)
 	}
 	return preserved
+}
+
+// commentTexts is each comment as written, with its delimiters.
+func commentTexts(written []comments.Comment) []string {
+	texts := make([]string, 0, len(written))
+	for _, comment := range written {
+		texts = append(texts, comment.Text)
+	}
+	return texts
 }
 
 // trailsPrecedingLine reports whether a comment begins on a line that already holds code.
@@ -533,7 +543,8 @@ func renderSection(
 	return rendered
 }
 
-// suppressionPrecedesSection reports whether a lint suppression sits above the section boundary.
+// suppressionPrecedesSection reports whether a suppression, a lint one or TypeScript's, sits above the section
+// boundary.
 //
 // A suppression comment's meaning is positional. A comment above the first import is outside the
 // compared section by design (only a `Dependencies` header, or a next-line suppression the import
@@ -545,19 +556,21 @@ func renderSection(
 // A next-line suppression written directly above the first import is not this shape, because the
 // section takes it in and the import carries it (ownedSuppressionsStart). What reaches here is every
 // suppression the import does not own: one with a blank line or another comment under it, a
-// file-scope disable, one trailing code above the section.
+// file-scope disable, one trailing code above the section, and a `@ts-ignore` or `@ts-expect-error`, which would come
+// to silence whichever import sorts first.
 //
 // Upstream's fixer leaves the comment displaced, which is the first of the three defects that kept
 // this rule from shipping a fixer. These files are reported without a fix instead, and a reader moves
 // the comment onto the line it belongs to.
 //
 // It exists because a suppression that stops suppressing is the one failure here that hides.
-func suppressionPrecedesSection(sourceText string, fileComments []comments.Comment, sectionStart int) bool {
+func suppressionPrecedesSection(
+	sourceFile *ast.SourceFile,
+	fileComments []comments.Comment,
+	sectionStart int,
+) bool {
 	for _, comment := range fileComments {
-		if comment.Range.End() > sectionStart {
-			continue
-		}
-		if directives.OpensWithDisable(strings.TrimLeft(commentInnerText(comment), " \t")) {
+		if comment.Range.End() <= sectionStart && isSuppressionComment(sourceFile, comment) {
 			return true
 		}
 	}

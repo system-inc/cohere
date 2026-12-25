@@ -139,22 +139,6 @@ func ParseEnable(commentText string) (rules []string, found bool) {
 	return nil, false
 }
 
-// OpensWithDisable reports whether a comment's body, its delimiters stripped and its leading whitespace trimmed, opens
-// with an honored disable spelling, in any scope.
-//
-// A prefix test, looser than ParseDisable: `eslint-disabled` passes, and so does a range disable written as a line
-// comment, which silences nothing. It is for a reader deciding whether moving code past a comment could move what a
-// suppression covers, where reading prose as a suppression costs a fix and missing a suppression silences the wrong
-// line. Reading the list here keeps that reader honoring the spellings the suppression index honors.
-func OpensWithDisable(body string) bool {
-	for _, directive := range disableDirectives {
-		if strings.HasPrefix(body, directive) {
-			return true
-		}
-	}
-	return false
-}
-
 // LineCommentRange is a range directive written as a line comment, `// cohere-disable no-var` or
 // `// eslint-enable`, which is no directive at all: a range opens and closes only in a block comment
 // (isLineComment). It does nothing, so it is read to be reported, never silently passed over (#4yvrfnk).
