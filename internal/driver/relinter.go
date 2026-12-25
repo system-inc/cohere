@@ -253,6 +253,10 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 		ran = append(ran, currentRule.Name)
 	}
 
+	// Formatting may have moved code off the line a comment covers since the walk, and then neither is fixed.
+	parted := program.FindPartedCode(sourceFile, directives, diagnostics)
+	parted.Hold(diagnostics)
+
 	if len(directives.Directives()) > 0 &&
 		unusedDisableSeverity(asked.graph.LintConfiguration, fileName) != settings.SeverityOff {
 		// A rule that crashed judged nothing, so no directive that names it is called dead for its silence.
@@ -261,7 +265,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 		report := func(diagnostic rule.Diagnostic) {
 			diagnostics = append(diagnostics, diagnostic)
 		}
-		program.ReportDeadDirectives(sourceFile, directives, ran, isComplete, turnedOff, report)
+		program.ReportDeadDirectives(sourceFile, directives, ran, isComplete, turnedOff, parted, report)
 	}
 	return edit.ProposalsFrom(diagnostics), nil
 }
