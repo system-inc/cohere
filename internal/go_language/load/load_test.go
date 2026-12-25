@@ -45,7 +45,7 @@ func TestMain(tests *testing.M) {
 		panic(goCacheError)
 	}
 	// go's log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
-	code := test_log.Trim(tests.Run(), os.Stderr)
+	code := test_log.End(test_log.Trim(tests.Run(), os.Stderr), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()
 	if fixtureCopiesError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

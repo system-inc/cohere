@@ -1069,6 +1069,9 @@ func refusalsError(refusals []string) error {
 // kept of the same binary proves the result go replayed, it refuses the job once the tests' verdict is green
 // (wholeTreeUnprovenError).
 //
+// A log of a test that passed keeps no pass and refuses the job the same way when it doesn't reach its end
+// (wholeTreeLogEnded), its header alone among them: what it lacks may be the read its key can't vouch for.
+//
 // The log opens when the tests start, so what a reader's package variables, `init` and TestMain read before
 // `tests.Run()` is in no log, and no proof sees it.
 //
@@ -1141,6 +1144,13 @@ func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeT
 	if end := runs.ends.of(each); end != "pass" {
 		stage.say("whole tree %s%s's run was never read to a pass (its end reads %q), so no pass of it is kept",
 			each.reader.Directory, raceSaid(each.race), end)
+		return refusals, nil
+	}
+	if !wholeTreeLogEnded(log) {
+		stage.say("whole tree %s%s left a test log with no end, so no pass of it is kept", each.reader.Directory,
+			raceSaid(each.race))
+		stage.unproven = append(stage.unproven, each.reader.Directory+raceSaid(each.race)+
+			" left a test log with no end, so nothing proves it holds every read")
 		return refusals, nil
 	}
 	// What made a test skip may be in no key, as the machine's one core isn't, so a pass kept without that test would

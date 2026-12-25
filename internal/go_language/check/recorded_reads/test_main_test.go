@@ -7,6 +7,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/test_log"
 )
 
 // childVariable, set, has childTest run as the child that hears (runChild) in place of itself: its value is the path of
@@ -23,7 +24,7 @@ func TestMain(suite *testing.M) {
 		_, _ = fmt.Fprintln(os.Stderr, sealError)
 		os.Exit(2)
 	}
-	code := suite.Run()
+	code := test_log.End(suite.Run(), os.Stderr)
 	if fixtureCopiesError := fixture_copy.Remove(); fixtureCopiesError != nil {
 		// Ignored: as above, the line is the whole report.
 		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
