@@ -150,6 +150,17 @@ func TestTheWordsForACallThatCatchesEverythingItself(test *testing.T) {
 				"mend that first.",
 			[]string{"void pay(\n'a');"},
 		},
+		"with two steps, each caught by itself": {
+			"file.ts", `async function payTwice(): Promise<void> {
+	try { await load(); } catch (error) { show(error); }
+	try { await load(); } catch (error) { show(error); }
+}
+later(() => { payTwice(); });`,
+			"Nothing waits for `payTwice()`. What if it's called again before it's done, or if the page or the " +
+				"process is gone by then? If all of that is fine, write `void payTwice();` to say so. If not, " +
+				"mend that first.",
+			[]string{"void payTwice();"},
+		},
 		"with no name": {
 			"file.ts", `later(() => { (async () => { try { await load(); } catch { show(); } })(); show(); });`,
 			"Nothing waits for this call. What if the lines below run first, if it's called again before it's" +

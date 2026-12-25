@@ -16,11 +16,11 @@ import (
 type waiting string
 
 const (
-	// waitsForNothing is the code before the `try`. A promise it waited for would fail outside the `try`.
+	// waitsForNothing is what a call is handed, the promise a `.catch` stands on, and a handler that isn't `async`.
 	waitsForNothing waiting = "Nothing"
 
-	// waitsForTheCaught is a `catch`, a `finally` and what comes after them, which may wait for a promise that is
-	// caught itself.
+	// waitsForTheCaught is a `catch`, a `finally` and every step of a function that isn't a `try`, which may wait for a
+	// promise that is caught itself.
 	waitsForTheCaught waiting = "TheCaught"
 )
 
@@ -148,7 +148,8 @@ func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node, stands sta
 			return only.Expression() != nil && judgment.isCaught(only.Expression(), stands)
 		}
 	}
-	return judgment.isWorkInOneTry(statements)
+	steps := functionSteps{judgment: judgment}
+	return steps.areCaught(statements) && steps.holdsCaught
 }
 
 // areParametersCalm is whether nothing runs as function takes its arguments that could fail: a default that calls
@@ -165,20 +166,10 @@ func areParametersCalm(function *ast.Node) bool {
 	})
 }
 
-// isWorkInOneTry is whether statements hold a `try` with a `catch`, with nothing before it that waits or throws. What
-// comes after it is held to what a `finally` is: `setSaving(false)` fails there in just the same way.
-func (judgment *promiseJudgment) isWorkInOneTry(statements []*ast.Node) bool {
-	at := slices.IndexFunc(statements, ast.IsTryStatement)
-	if at < 0 || slices.ContainsFunc(statements[:at], func(before *ast.Node) bool {
-		return !judgment.isCalm(before, waitsForNothing)
-	}) || slices.ContainsFunc(statements[at+1:], func(after *ast.Node) bool {
-		return !judgment.isCalm(after, waitsForTheCaught)
-	}) {
-		return false
-	}
-	try := statements[at].AsTryStatement()
-	return try.CatchClause != nil &&
-		!findsInOwnCode(try.TryBlock, judgment.handsOnPromise) &&
+// isTryCaught is whether try, one with a `catch`, lets nothing out: its `catch` hears of all that fails in it, and
+// neither that nor its `finally` fails in turn.
+func (judgment *promiseJudgment) isTryCaught(try *ast.TryStatement) bool {
+	return !findsInOwnCode(try.TryBlock, judgment.handsOnPromise) &&
 		!judgment.makesLoosePromise(try.TryBlock, letGo) &&
 		judgment.isCalm(try.CatchClause, waitsForTheCaught) &&
 		(try.FinallyBlock == nil || judgment.isCalm(try.FinallyBlock, waitsForTheCaught))

@@ -16,14 +16,17 @@ const promiseNobodyWaitsForLibrary = `export interface Emitter {
 }
 export interface Button {
 	onpress: (() => void) | null;
+	onmessage: ((message: string) => any) | null;
 	addEventListener(event: string, listener: (event: string) => void): void;
 }
+export interface Reply { end(text: string): this; json(): Promise<any> }
 export type Handler = (event: string) => void;
 export declare class Component { mounted(): void }
 export declare function start(options: { onDone?: () => void }): void;
 export declare const emitter: Emitter;
 export declare const button: Button;
 export declare function createServer(answer: (path: string, reply: (text: string) => void) => void): void;
+export declare function serve(answer: (path: string, reply: Reply) => void): void;
 // Places that hold a function for whoever reads them, whose type is handed in.
 export interface Ref<T> { current: T }
 export declare function useRef<T>(initial: T): Ref<T>;
@@ -464,7 +467,7 @@ onShutdown(async () => {});`,
 			`setInterval(async () => { await upload('a').catch(() => null); }, 20);`, promiseUnheard,
 		},
 		"a .catch that gives null, and it's read": {
-			`setInterval(async () => { const name = await load().catch(() => null); names.push(name ?? ''); }, 20);`,
+			`setInterval(async () => { const name = await load().catch(() => null); await upload(name ?? ''); }, 20);`,
 			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
 		},
 		"an empty .catch, and an answer": {
