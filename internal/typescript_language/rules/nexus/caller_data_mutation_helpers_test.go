@@ -787,6 +787,65 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 	})
 }
 
+// A helper that puts a value of its own under a property and then writes into it changes what it was handed, and nothing
+// inside that. A copy handed to it is safe, and the caller's own isn't. What it still shares, or may, is reported.
+func TestAHelperThatWritesIntoWhatItHasPutThere(test *testing.T) {
+	test.Parallel()
+
+	const handsACopy = "export function added(cart: CartInterface, item: EntryInterface): number { add({ ...cart }, item); return 1; }"
+	const call = "call add({ ...cart }, item)"
+	// adds is a helper whose body is statement.
+	adds := func(statement string) string {
+		return "function add(cart: CartInterface, item: EntryInterface): void { " + statement + " }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a list of its own, added to", []string{
+			adds("cart.items = [...cart.items]; cart.items.push(item);"), handsACopy,
+		}, nil},
+		{"an object of its own, whose property is set", []string{
+			adds("cart.owner = { name: '' }; cart.owner.name = item.status;"), handsACopy,
+		}, nil},
+		{"a list of its own, added to in a loop", []string{
+			adds("cart.items = []; for(const child of [item]) { cart.items.push(child); }"), handsACopy,
+		}, nil},
+		{"a list of its own, one of whose places is filled", []string{
+			adds("cart.items = [...cart.items]; cart.items[0] = item;"), handsACopy,
+		}, nil},
+		{"handed the caller's own", []string{
+			adds("cart.items = [...cart.items]; cart.items.push(item);"),
+			"export function added(cart: CartInterface, item: EntryInterface): number { add(cart, item); return 1; }",
+		}, []string{"call add(cart, item)"}},
+
+		{"an element of the list it copied", []string{
+			adds("cart.items = [...cart.items]; cart.items[0]!.position = item.position;"), handsACopy,
+		}, []string{call}},
+		{"an object further in than it copied", []string{
+			"interface MemberInterface { home: { address: { street: string } } }",
+			"function move(member: MemberInterface): void { member.home = { ...member.home }; member.home.address.street = ''; }",
+			"export function moved(member: MemberInterface): number { move({ ...member }); return 1; }",
+		}, []string{"call move({ ...member })"}},
+		{"the caller's own where it has one", []string{
+			adds("cart.items = cart.items ?? []; cart.items.push(item);"), handsACopy,
+		}, []string{call}},
+		{"a list only where there is none", []string{
+			adds("if(!cart.items) cart.items = []; cart.items.push(item);"), handsACopy,
+		}, []string{call}},
+		{"a list only where there is none, by `??=`", []string{
+			adds("cart.items ??= []; cart.items.push(item);"), handsACopy,
+		}, []string{call}},
+		{"a list of its own only afterwards", []string{
+			adds("cart.items.push(item); cart.items = [...cart.items];"), handsACopy,
+		}, []string{call}},
+		{"a list of its own, and then one it was handed", []string{
+			"function add(cart: CartInterface, items: EntryInterface[]): void { cart.items = []; cart.items = items; cart.items.push({ status: '', position: 0 }); }",
+			"export function added(cart: CartInterface, items: EntryInterface[]): number { add({ ...cart }, items); return 1; }",
+		}, []string{"call add({ ...cart }, items)"}},
+		{"another property's", []string{
+			adds("cart.items = [...cart.items]; cart.owner.name = item.status;"), handsACopy,
+		}, []string{call}},
+	})
+}
+
 // A copy made by a call of the language's shares as much as one made by a spread does, and no more.
 func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 	test.Parallel()

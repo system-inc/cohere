@@ -68,6 +68,9 @@ func callerDataMutationJudgeWrite(
 	}
 	helpers := callerDataMutationHelpersOf(ruleContext, program)
 	change, quiet := helpers.quietChange(ruleContext, markers, reached)
+	if quiet && callerDataMutationIsInItsOwn(ruleContext, reached, written) {
+		change, quiet = helpers.quietChange(ruleContext, markers, &callerDataMutationReached{parameter: reached.parameter})
+	}
 	if !quiet {
 		ruleContext.ReportNode(written, correctnessNoCallerDataMutationMessage())
 		return
@@ -75,6 +78,51 @@ func callerDataMutationJudgeWrite(
 	ruleContext.Note("helper " + callerDataMutationHelperName(change.helper) + " in " +
 		ruleContext.SourceFile.FileName().AsString())
 	helpers.judgeCalls(ruleContext, markers, change)
+}
+
+// callerDataMutationIsInItsOwn says whether a write lands in a value its function has just put under a property of the
+// parameter, `cart.items = [...cart.items]; cart.items.push(item);`. The parameter itself is changed, by the first of
+// the two, and nothing inside it is, so a caller's `{ ...cart }` shares no list with it by then.
+//
+// Only a write to exactly `parameter.property` counts. The new value may be a copy one level deep, and an element of
+// it, `cart.items[0].count`, or an object further in is still the caller's. It has to be there whenever the write runs,
+// by a statement before it that no branch around it can pass by, and none given there may be the caller's own,
+// `cart.items = cart.items ?? []`.
+func callerDataMutationIsInItsOwn(
+	ruleContext rule.Context,
+	reached *callerDataMutationReached,
+	written *ast.Node,
+) bool {
+	const erased = ast.OEKParentheses | ast.OEKNonNullAssertions
+	holder := ast.SkipOuterExpressions(written.Expression(), erased)
+	if reached.property == "" || reached.depth != 0 || holder.Kind != ast.KindPropertyAccessExpression ||
+		holder.Name().Text() != reached.property {
+		return false
+	}
+	root := ast.SkipOuterExpressions(holder.Expression(), erased)
+	if root.Kind != ast.KindIdentifier ||
+		reference.ReadSymbol(ruleContext.TypeChecker, root) != reached.parameter {
+		return false
+	}
+	isGivenBefore := false
+	for _, name := range correctnessNoCallerDataMutationWritesTo(ruleContext, reached.parameter, reached.property) {
+		access := ast.WalkUpParenthesizedExpressions(name.Parent)
+		if correctnessNoCallerDataMutationOrigin(
+			ruleContext,
+			type_checking.AssignedValue(access),
+			0,
+			"",
+			true,
+			map[*ast.Node]bool{},
+		) != nil {
+			return false
+		}
+		statement := ast.WalkUpParenthesizedExpressions(type_checking.WriteOf(access).Parent)
+		isGivenBefore = isGivenBefore || statement.Kind == ast.KindExpressionStatement &&
+			statement.End() <= written.Pos() &&
+			ast.FindAncestor(written, func(around *ast.Node) bool { return around == statement.Parent }) != nil
+	}
+	return isGivenBefore
 }
 
 // callerDataMutationHelperName is the name a helper is called by, `default` for one with none.
