@@ -17,9 +17,9 @@ type commentedShape struct {
 	source string
 }
 
-// commentedShapes is a shape of each rule whose fix, with the rule's default options, leaves a comment out in some place,
-// as the sweep of the rules' fixtures finds them (rule_testing). One whose rule learns to keep the comment there goes
-// from this list.
+// commentedShapes is a shape of each rule whose fix leaves a comment out somewhere under the rule's default options, as
+// the sweep of the rules' fixtures finds them (rule_testing). One whose rule learns to keep the comment there goes from
+// this list.
 var commentedShapes = []commentedShape{
 	{"@typescript-eslint/array-type", "export let x: Array<null /* why */>;"},
 	// Written back before the type arguments, the comment took them for its own words.
