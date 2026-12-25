@@ -100,6 +100,9 @@ type integrateJobReplay struct {
 	// (integrate_job_run_account.go), nil to print none.
 	by  string
 	say func(line string)
+	// travels is how the step's passes come from another Mac and go to it (stepPassRoad), nil for a step whose passes
+	// stay in this store.
+	travels *stepPassRoad
 }
 
 // replayKeyPattern is a key the store files a record under: a name of letters, digits, dots, dashes and underscores,
@@ -121,7 +124,8 @@ func replayInputPart(input string) string {
 // its exit code and what the account says of it, empty when it checked nothing. A pass that checked something is
 // recorded under its key, and named the step's last; a failure never is. What it replayed, and what it couldn't key or
 // record, it says on errorStream, and a run that misses says in the account which of its inputs moved since the last
-// pass recorded.
+// pass recorded. A step whose passes travel asks for another Mac's before it runs, and leaves what its own run came to
+// for the others (stepPassRoad).
 func (store integrateJobReplay) run(
 	errorStream *bufio.Writer,
 	step string,
@@ -152,11 +156,19 @@ func (store integrateJobReplay) run(
 		}
 		return 0, said + ", replayed from a pass at key " + keyed[:min(12, len(keyed))]
 	}
+	if store.travels != nil {
+		if said, found := store.travels.find(store, step, keyed); found {
+			return 0, said
+		}
+	}
 	if store.say != nil {
 		store.say(fmt.Sprintf("%s runs: no pass at key %s%s", step, keyed[:min(12, len(keyed))],
 			store.movedSinceLastPass(store.recordPath(replayLastStep, step), step, inputs, replayInputPart)))
 	}
 	code, said := work()
+	if store.travels != nil {
+		store.travels.runEnded(store, step, keyed, inputs, code, said)
+	}
 	if code != 0 || said == "" {
 		return code, said
 	}

@@ -364,6 +364,9 @@ type integrateJobRun struct {
 	// beside is each check running beside the steps by its name (startBeside), until its step collects it or the job
 	// waits for it (awaitBeside), and read and written on the main goroutine alone.
 	beside map[string]*besideRun
+	// stepPasses is how each step's passes travel, noted as the step is readied (readyBeside) and put once the job has
+	// passed (putStepPasses).
+	stepPasses []*stepPassRoad
 	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
 	// has passed, nil when the tests never passed.
 	passedSkips *gateSkips

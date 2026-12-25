@@ -39,7 +39,7 @@ import (
 
 // besideCheckNames are the checks run on a goroutine of their own and collected at their steps (collectBeside), in the
 // order their steps collect them.
-var besideCheckNames = []string{"linux-types", "documentation", "swift-tests"}
+var besideCheckNames = []string{"linux-types", "documentation", swiftTestsStep}
 
 // besideFirstCheckNames are the checks of besideCheckNames that start beside the checks before the tests, as the first
 // of those starts (checkStep).
@@ -85,14 +85,18 @@ func (job *integrateJobRun) startBesideChecks(names []string, share func(string)
 	}
 }
 
-// startBeside starts the check named name, one of besideCheckNames, on a goroutine of its own, and returns it: the
-// replay store's run of it, replayed when its key matches a pass (integrateJobReplay), else the check, as check ran it
-// in its step. Everything it reads of the job is read here, on the main goroutine, before it starts, and the
-// documentation's environment is asked of share here too, since a pool token's share rebalances what the run borrowed
-// and says so on streams.Errors (tokenRun.step). The documentation's go processes count their cache gets in a notes
-// folder of their own (verdictCountsApart), removed once it ends, so the tests' counts are the tests' alone. Its lines
-// are kept in its record alone, and teed into its output, as a check's errorStream is in its step (keepingJobErrors).
-func (job *integrateJobRun) startBeside(name string, share func(string) []string) *besideRun {
+// readyBeside readies the check named name, one of besideCheckNames, and returns its record, the stream it says its
+// lines on, and its work, for startBeside to run: the replay store's run of it, replayed when its key matches a pass
+// (integrateJobReplay), else the check, as check ran it in its step, which returns its exit code, what the account says
+// of it and whether it ran here. Everything the work reads of the job is read here, on the main goroutine, before it
+// starts, and the documentation's environment is asked of share here too, since a pool token's share rebalances what
+// the run borrowed and says so on streams.Errors (tokenRun.step). The documentation's go processes count their cache
+// gets in a notes folder of their own (verdictCountsApart), removed once it ends, so the tests' counts are the tests'
+// alone. Its lines are kept in its record alone, and teed into its output, as a check's errorStream is in its step
+// (keepingJobErrors). The Swift tests' road for their passes is the job's from here on (stepPasses), read again only
+// once their step collected them.
+func (job *integrateJobRun) readyBeside(name string, share func(string) []string) (*besideRun, *bufio.Writer,
+	func() (int, string, bool)) {
 	run := &besideRun{begun: time.Now(), done: make(chan struct{}), output: &checkOutput{}, said: &besideSaid{}}
 	printed := io.MultiWriter(run.said, run.output)
 	errorStream := bufio.NewWriter(printed)
@@ -164,15 +168,18 @@ func (job *integrateJobRun) startBeside(name string, share func(string) []string
 			})
 			return code, said, ran
 		}
-	case "swift-tests":
+	case swiftTestsStep:
 		stopping, stop := context.WithCancel(context.Background())
 		run.stop = stop
+		store.travels = &stepPassRoad{program: job.verdictProgram, waits: job.readers.verdictWaits,
+			box: integrateJobBox(), now: time.Now, say: say}
+		job.stepPasses = append(job.stepPasses, store.travels)
 		key, scratch := swiftTestsKey(job.testsSwiftPath()), job.swiftTestsScratch()
 		work = func() (int, string, bool) {
 			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
 			// nothing.
 			ran := false
-			code, said := store.run(errorStream, "swift-tests", key, tree, func() (int, string) {
+			code, said := store.run(errorStream, swiftTestsStep, key, tree, func() (int, string) {
 				swiftCode, swiftSaid, checked := swiftTests(stopping, tree, scratch, errorStream, say)
 				ran = checked
 				return swiftCode, swiftSaid
@@ -183,6 +190,13 @@ func (job *integrateJobRun) startBeside(name string, share func(string) []string
 		// Invariant: startBesideChecks and collectBeside start only besideCheckNames, and each is a case above.
 		panic("steward: no check named " + name + " runs beside the steps")
 	}
+	return run, errorStream, work
+}
+
+// startBeside starts the check named name, one of besideCheckNames, on a goroutine of its own, as readyBeside readied
+// it, and returns it.
+func (job *integrateJobRun) startBeside(name string, share func(string) []string) *besideRun {
+	run, errorStream, work := job.readyBeside(name, share)
 	if job.beside == nil {
 		job.beside = map[string]*besideRun{}
 	}
@@ -242,6 +256,14 @@ func (job *integrateJobRun) collectBeside(name string, share func(string) []stri
 		job.verify.Documentation = reportSeconds(run.own)
 	}
 	return job.checkEnded(name, run.output, run.code, run.checked)
+}
+
+// putStepPasses hands the runner's verdict-cache program the pass of each step whose run this job made, once every
+// check has passed, so a job that refuses leaves the other Macs nothing.
+func (job *integrateJobRun) putStepPasses() {
+	for _, passes := range job.stepPasses {
+		passes.put(func(line string) { job.say("%s", line) })
+	}
 }
 
 // sayBesideLines says every line run, the check named name, said, in order, on the job's errorStream and on its

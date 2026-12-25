@@ -257,6 +257,7 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	if job.goTestRunner == "" {
 		job.readers.keepWholeTreePasses()
 	}
+	job.putStepPasses()
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(job.errorStream)
 	fmt.Fprint(streams.Output, job.landing)

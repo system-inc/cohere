@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // Swift Testing's own lines of a run that passed, of a run whose test failed, and of a run of no tests, beside
@@ -201,16 +202,16 @@ func TestTheSwiftTestsReplayWhenNothingTheyReadChanged(test *testing.T) {
 	}
 }
 
-// swift test runs without the runner's Go cache, neither its program nor its folder, on the road Shackler's runner
-// takes, both set for the job, so nothing a Swift test starts puts a result under the job's name (#fm9c50d). The rest
-// of the job's environment reaches it, the folder's shared name among it.
+// swift test runs without the runner's Go cache, neither its program nor its folder, both set for the job, so nothing
+// a Swift test starts puts a result under the job's name (#fm9c50d). The rest of the job's environment reaches it. The
+// program is one no path names, never the runner's own, which a merging Mac holds and the step starts for its pass.
 func TestTheSwiftTestsRunWithoutTheRunnersGoCache(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	kept := filepath.Join(test.TempDir(), "kept")
-	gocache := filepath.Join(kept, "gocache")
-	environment := append(append(fixture.withSwiftTests(true, swiftTestsPassing), keptSettings(kept)...),
-		"GOCACHEPROG=/usr/local/sbin/loom-job-runner verdict-cache /snapshots/main --owned "+gocache+" "+test.TempDir())
+	layer := test.TempDir()
+	program := "loom-job-runner gocacheprog shared layer"
+	environment := append(append(fixture.withSwiftTests(true, swiftTestsPassing),
+		own_go_cache.Environment(nil, layer)...), "GOCACHEPROG="+program, runnerSharedCacheVariable+"="+layer)
 	if ran := fixture.integrateJob(fixture.merged(), environment...); ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
@@ -221,8 +222,8 @@ func TestTheSwiftTestsRunWithoutTheRunnersGoCache(test *testing.T) {
 		}
 	}
 	// The control: what the job was handed did reach the stand-in.
-	if value := environmentValue(handed, runnerSharedCacheVariable); value != gocache {
-		test.Errorf("swift was handed %s=%q, want %q, as the job was", runnerSharedCacheVariable, value, gocache)
+	if value := environmentValue(handed, runnerSharedCacheVariable); value != layer {
+		test.Errorf("swift was handed %s=%q, want %q, as the job was", runnerSharedCacheVariable, value, layer)
 	}
 }
 

@@ -6,9 +6,8 @@ import (
 	"strings"
 )
 
-// verdictCacheProgram is the command line of the program the job's whole tree passes travel through: `GOCACHEPROG`
-// when it is the runner's verdict-cache program over the shared folder (runnerVerdictCache), and empty otherwise,
-// when none travel.
+// verdictCacheProgram is the command line of the program the job's passes travel through: `GOCACHEPROG` when it is the
+// runner's verdict-cache program over the shared folder (runnerVerdictCache), and empty otherwise, when none travel.
 func verdictCacheProgram() string {
 	if !runnerVerdictCache() {
 		return ""
@@ -37,7 +36,7 @@ func (session *verdictCacheSession) started(account func(line string)) *verdictC
 		client, startError := startVerdictCache(session.program, session.waits)
 		if startError != nil {
 			session.unstarted = true
-			account(fmt.Sprintf("the runner's verdict-cache program didn't start, so no whole tree pass travels: %v",
+			account(fmt.Sprintf("the runner's verdict-cache program didn't start, so no pass travels through it: %v",
 				startError))
 			return nil
 		}
