@@ -179,7 +179,7 @@ func directiveSharesOf(
 	if !baseShareDispatches(sourceFile.FileName().AsString()) {
 		return directiveSharesRuntime
 	}
-	index := suppression.Build(sourceFile.Text())
+	index := suppression.Build(sourceFile)
 	index.SetSpelling(program.RuleSpelling(hold.graph.RuleAliases, hold.configuration.Resolve(candidate.fileName)))
 	for _, directive := range index.Directives() {
 		if directive.Position != candidate.diagnostic.Range.Pos() {

@@ -100,7 +100,7 @@ func (graph *Graph) Explain(
 		}
 	}
 
-	directives := suppression.Build(sourceFile.Text())
+	directives := suppression.Build(sourceFile)
 	directives.SetSpelling(RuleSpelling(graph.RuleAliases, resolution))
 
 	fileChecker, release := graph.CheckerForFile(callerContext, sourceFile)

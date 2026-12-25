@@ -304,11 +304,11 @@ func TestRequireDescriptionCoversWhatCohereHonors(test *testing.T) {
 // The control is an ordinary rule name at the same offset, which the same directive does silence.
 func TestRequireDescriptionIsRegisteredAsADirectiveSubject(test *testing.T) {
 	test.Parallel()
-	source := "x; // eslint-disable-line\n"
-	if !suppression.Build(source).Suppresses("no-alert", 3) {
+	result := rule_testing.Run(test, RequireDescription, requireDescriptionFile, "x; // eslint-disable-line\n")
+	if !suppression.Build(result.SourceFile).Suppresses("no-alert", 3) {
 		test.Fatal("control: a blanket same-line directive should silence an ordinary rule on its line")
 	}
-	if suppression.Build(source).Suppresses(RequireDescription.Name, 3) {
+	if suppression.Build(result.SourceFile).Suppresses(RequireDescription.Name, 3) {
 		test.Fatal(
 			"a same-line directive silenced the finding about itself; the rule is not registered as a directive subject",
 		)

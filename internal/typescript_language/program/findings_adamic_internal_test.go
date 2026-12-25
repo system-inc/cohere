@@ -41,7 +41,7 @@ func TestAReadinessRunMissesAnEntryThatWasNeverMeasured(test *testing.T) {
 	test.Parallel()
 	reuse, keys := adamicFixtureReuse(test, adamicFixtureEntry(nil))
 	reuse.MeasureReadiness()
-	if _, hits := reuse.lookup("/project/a.ts", keys, "", nil); hits.pure {
+	if _, hits := reuse.lookup("/project/a.ts", keys, parsedFixture("/project/a.ts", ""), nil); hits.pure {
 		test.Fatal(
 			"a readiness run replayed an entry recorded without readiness, so an unmeasured file would read as ready",
 		)
@@ -58,7 +58,7 @@ func TestAReadinessRunReplaysAMeasuredEntry(test *testing.T) {
 	}
 	reuse, keys := adamicFixtureReuse(test, adamicFixtureEntry(record))
 	reuse.MeasureReadiness()
-	entry, hits := reuse.lookup("/project/a.ts", keys, "", nil)
+	entry, hits := reuse.lookup("/project/a.ts", keys, parsedFixture("/project/a.ts", ""), nil)
 	if !hits.pure || !hits.typed {
 		test.Fatalf("a measured entry under unchanged keys missed: %+v", hits)
 	}
@@ -72,7 +72,7 @@ func TestARunThatDoesNotMeasureReplaysEitherEntry(test *testing.T) {
 	test.Parallel()
 	for _, record := range []*AdamicRecord{nil, {Counts: []AdamicCount{{Rule: "adamic/single-spread", Findings: 1}}}} {
 		reuse, keys := adamicFixtureReuse(test, adamicFixtureEntry(record))
-		if _, hits := reuse.lookup("/project/a.ts", keys, "", nil); !hits.pure {
+		if _, hits := reuse.lookup("/project/a.ts", keys, parsedFixture("/project/a.ts", ""), nil); !hits.pure {
 			test.Fatalf("a run without readiness missed an entry with record %+v", record)
 		}
 	}

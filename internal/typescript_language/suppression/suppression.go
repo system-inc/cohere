@@ -18,13 +18,17 @@
 // off a file that no longer needs it, and it is how a codebase accumulates permanent exemptions
 // nobody chose.
 //
-// The index works on source text and byte offsets rather than on a parsed file. A suppression is a
+// The index works on comments and byte offsets rather than on nodes. A suppression is a
 // fact about a line, not about a node (it may sit above a JSX attribute, inside an object literal,
-// or above a statement no rule listens to), so binding it to the AST would make it invisible
-// exactly where the walk did not reach. Text in, offsets out, no parse required.
+// or above a statement no rule listens to), so binding it to a node would make it invisible
+// exactly where the walk did not reach. The tree is asked one thing, and only in a JSX file: where the
+// comments are.
 package suppression
 
-import "github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
+)
 
 const (
 	// KindNextLine silences the line after the comment. It is nearly every directive in the corpus,
@@ -57,14 +61,19 @@ type LineCommentRange struct {
 	End      int
 }
 
-// Build scans source text once and resolves every directive in it.
-func Build(sourceText string) *Index {
+// Build finds a file's comments once and resolves every directive in them.
+func Build(sourceFile *ast.SourceFile) *Index {
+	return indexOf(sourceFile.Text(), commentsOf(sourceFile))
+}
+
+// indexOf resolves every directive among a text's comments.
+func indexOf(sourceText string, comments []commentSpan) *Index {
 	lineOf := buildLineIndex(sourceText)
 	found := []*Directive{}
 	references := []RuleReference{}
 	lineCommentRanges := []LineCommentRange{}
 
-	for _, comment := range scanComments(sourceText) {
+	for _, comment := range comments {
 		commentText := sourceText[comment.position:comment.end]
 		parsed := parseDirective(commentText)
 		if parsed == nil {
@@ -111,7 +120,7 @@ func Build(sourceText string) *Index {
 		found = append(found, parsed)
 	}
 
-	resolveFileScopeEnds(found, sourceText, lineOf)
+	resolveFileScopeEnds(found, comments, sourceText, lineOf)
 
 	return &Index{
 		directives:        found,
@@ -126,7 +135,12 @@ func Build(sourceText string) *Index {
 // Matching is by rule name, because blocks overlap in the real corpus: one file disables a rule,
 // enables it, and disables it again over a different span. An enable naming no rules closes every
 // open block, which is what a bare enable means.
-func resolveFileScopeEnds(found []*Directive, sourceText string, lineOf func(int) int) {
+func resolveFileScopeEnds(
+	found []*Directive,
+	comments []commentSpan,
+	sourceText string,
+	lineOf func(int) int,
+) {
 	hasFileScope := false
 	for _, candidate := range found {
 		if candidate.Kind == KindFile {
@@ -138,7 +152,7 @@ func resolveFileScopeEnds(found []*Directive, sourceText string, lineOf func(int
 		return
 	}
 
-	enables := scanEnables(sourceText, lineOf)
+	enables := enablesAmong(comments, sourceText, lineOf)
 	for _, block := range found {
 		if block.Kind != KindFile {
 			continue
