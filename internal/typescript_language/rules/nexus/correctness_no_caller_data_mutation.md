@@ -259,14 +259,15 @@ Nobody can see the change when all three hold:
 - **The file keeps the helper to itself.** It isn't exported, nor handed on by its name, and isn't a method that code
   outside the class can call. A `private` method counts where the file only calls it by a dot, and not where it's also
   reached by `hand['add']` or `const { add } = this`. What another file does with `hand['add'](cards)` can't be seen, so
-  `private` is taken at its word there. Nor is a decorator seen that keeps the class or its prototype and calls the
-  method through a cast to another type, `(kept as AdderType).add(cards)`, or from another file.
+  `private` is taken at its word there. Nor is a call seen that goes round `private` by a cast to another type,
+  `(hand as unknown as AdderType).add(cards)`, in this file or by a decorator that keeps the class or its prototype.
 - **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
   `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
   `withJoker(freshDeck())`. So does `new Dial()` where the file declares the class with no base class, decorator or
-  accessor, and nothing in it hands on `this` as the object is made. A name counts where the call is the only thing that
-  reads it, or where it takes the answer back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a
-  statement of its own, isn't reading it. These are reported:
+  accessor, and nothing in it hands on `this` as the object is made. An accessor put on the class later, by
+  `Object.defineProperty(Dial.prototype, ...)`, isn't seen. A name counts where the call is the only thing that reads it,
+  or where it takes the answer back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a statement
+  of its own, isn't reading it. These are reported:
     - a call in a loop, with the list made outside it or kept in a `var`, which hands over a changed list on the second
       turn;
     - `try { deck = withJoker(deck); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may still be
