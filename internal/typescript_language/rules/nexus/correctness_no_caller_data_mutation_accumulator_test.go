@@ -211,6 +211,30 @@ func TestCorrectnessNoCallerDataMutationSeesARecursionHandedOn(test *testing.T) 
 	}
 }
 
+// A partner that stands in a record the file keeps to itself may be handed any set by a call through the record, which
+// isn't followed, so the recursion doesn't own the one it goes round with.
+func TestCorrectnessNoCallerDataMutationSeesAPartnerInARecord(test *testing.T) {
+	test.Parallel()
+
+	lines := []string{
+		"const shared = new Set<TreeNodeInterface>();",
+		"export function visit(node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): number {",
+		"    seen.add(node);",
+		"    return step(node, seen);",
+		"}",
+		"function step(node: TreeNodeInterface, seen: Set<TreeNodeInterface>): number {",
+		"    return node.children.map((child) => visit(child, seen)).length;",
+		"}",
+	}
+	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(
+		test, correctnessNoCallerDataMutationTreeSource(lines...)))
+	correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRun(
+		test, correctnessNoCallerDataMutationTreeSource(append(lines,
+			"const steps = { step };",
+			"export function run(root: TreeNodeInterface): number { return steps.step(root, shared); }",
+		)...)), "seen.add")
+}
+
 // A recursion through a `const` that holds an arrow owns nothing: the graph its ownership is read from holds the file's
 // function and method declarations alone, so its write reports. An arrow inside a declared function takes no call away
 // from that function, so the recursion through it still owns its set. Both are exported, since one the file keeps to
