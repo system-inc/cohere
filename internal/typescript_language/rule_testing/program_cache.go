@@ -36,13 +36,16 @@ import (
 // reaches. Bounded without the shared parse they ran 66s to about 93s; with it, 76.5s to 69.4s at 117 MB
 // against 9.9 GB, because a rebuild now costs the fixture and not its libs.
 //
-// What is deliberately not shared is the checker. Upstream owns a checker per worker, keyed by the
+// What is deliberately not shared is the checker's lease. Upstream owns a checker per worker, keyed by the
 // file's position in the program's file list, and it is thread-affine: reaching one from two
 // goroutines produced `fatal error: concurrent map read and map write` inside `core.LinkStore.Get`,
 // which is a runtime fatal rather than a recoverable panic. `checker_concurrency_test.go` records
 // that in full. Callers keep going through `Graph.CheckerForFile`, which hands out the exclusive
-// form and a release, so each test still acquires and releases its own. The cache holds the built
-// graph; the checker lease stays per-test.
+// form and a release, so each test takes the checker and gives it back, and two goroutines never reach
+// one at once.
+//
+// The checker itself belongs to the graph, so a cached graph hands every test the same one, with whatever
+// earlier tests' questions settled in it (see RunTyped).
 
 // programCacheEntry is one memoized build, with the error it produced if it failed.
 //

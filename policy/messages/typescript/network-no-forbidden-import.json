@@ -2,15 +2,23 @@
     "rules": {
         "TypeScript": "structure/network-no-forbidden-import"
     },
+    "phrases": {
+        "instead": {
+            "apiHooks": " A page reads its API with `useApiRead` (`@structure/source/api/functions/hooks/useApiRead`), whose responses NetworkService caches and shares, and writes with `useApiWrite` (`@structure/source/api/functions/hooks/useApiWrite`).",
+            "networkService": " A page sends its requests through Structure's `networkService` (`@structure/source/services/network/NetworkService`).",
+            "none": ""
+        },
+        "cost": {
+            "secondCache": "TanStack Query adds a client and a cache of its own, so its data goes stale apart from everything else on the page.",
+            "besideTheService": "The page's other reads and writes go through it, and a query written beside it is one it knows nothing of."
+        }
+    },
     "messages": {
         "noDirectTanStackQuery": {
-            "text": "This imports @tanstack/react-query. NetworkService keeps every read and write on its own store, which is where the cache keys, the retry policy and the error shaping live. A TanStack query brings a second client and a second cache, so its data goes stale independently of everything else on the page. Read through NetworkService instead."
+            "text": "This imports @tanstack/react-query.<<instead>> <<cost>>"
         },
         "noDirectApollo": {
-            "text": "This imports Apollo directly. NetworkService replaced it rather than wrapping it, so an Apollo import pulls a second GraphQL client into the bundle and gives this one call site a cache nothing else reads or invalidates."
-        },
-        "noDirectGraphqlImport": {
-            "text": "This imports `graphql` from a generated path. Import `gql` from NetworkService instead, which is the spelling that carries type information downstream. The generated function produces a document the tooling cannot follow back to its query, so the types at the call site degrade to unknown without anything failing."
+            "text": "This imports Apollo.<<instead>> Apollo adds a client and a cache of its own, which nothing else on the page reads or invalidates."
         }
     }
 }

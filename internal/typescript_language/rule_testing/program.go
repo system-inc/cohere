@@ -86,6 +86,9 @@ func FixtureText(contents string) string {
 // it could be written but not proven, rather than writing fixtures that would have passed
 // vacuously.
 //
+// Runs in one test binary whose files are the same, byte for byte, can share one program and its checker, whatever
+// their rule or options, so a row about what an earlier question leaves in the checker needs a source of its own.
+//
 // The rule runs unconfigured, as a config writing its bare severity runs it.
 func RunTyped[Options any](test *testing.T, subject rule.Rule[Options], fileName string, sourceText string) Result {
 	test.Helper()

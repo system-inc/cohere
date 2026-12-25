@@ -403,7 +403,7 @@ func TestAnOffPrintsItsReasonAndAnUnreasonedOffIsCountedByDefault(test *testing.
 
 	report.Details = true
 	requireLines(test, renderLintReport(report),
-		"    prefer-arrow-callback (40 files, off because we write function callbacks on purpose)\n",
+		"    prefer-arrow-callback (40 files, off: we write function callbacks on purpose)\n",
 		"    no-continue (40 files, off with no reason given)\n",
 	)
 }

@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 38,
                 "messageId": "noDirectApollo",
-                "message": "This imports Apollo directly. NetworkService replaced it rather than wrapping it, so an Apollo import pulls a second GraphQL client into the bundle and gives this one call site a cache nothing else reads or invalidates."
+                "message": "This imports Apollo. Apollo adds a client and a cache of its own, which nothing else on the page reads or invalidates."
             }
         ]
     },
@@ -18,5 +18,5 @@
         "file": "/repository/source/components/Thing.tsx",
         "source": "export const Value = 1;\n"
     },
-    "assertedMessageIds": ["noDirectApollo", "noDirectGraphqlImport", "noDirectTanStackQuery"]
+    "assertedMessageIds": ["noDirectApollo", "noDirectTanStackQuery"]
 }

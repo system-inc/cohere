@@ -686,7 +686,7 @@ func abbreviatedUnderUnresolvedContract(ruleContext rule.Context, literal *ast.N
 				}
 				outer = parent.Parent
 			}
-			contextual := ruleContext.TypeChecker.GetContextualType(outer, checker.ContextFlagsIgnoreNodeInferences)
+			contextual := contextualTypeApartFrom(ruleContext.TypeChecker, outer)
 			if contextual != nil {
 				return rule.IsUnresolvedType(contextual)
 			}

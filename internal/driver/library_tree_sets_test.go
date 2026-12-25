@@ -79,7 +79,7 @@ func TestARootRunSaysWhyItsSubmodulesLibrarySetTurnsARuleOff(test *testing.T) {
 	requireSetsLine(test, output, treeNexusSetsLine)
 	for _, off := range offs {
 		line := regexp.MustCompile(`(?m)^    ` + regexp.QuoteMeta(off.Rule) + ` \(.*$`).FindString(output)
-		if want := "off for libraries/nexus's files by " + nexusSet + " because " + off.Reason; !strings.Contains(line,
+		if want := "off for libraries/nexus's files by " + nexusSet + ": " + off.Reason; !strings.Contains(line,
 			want) {
 			test.Errorf("the run's coverage says %q of %s, and does not say %q:\n%s", line, off.Rule, want, output)
 		}

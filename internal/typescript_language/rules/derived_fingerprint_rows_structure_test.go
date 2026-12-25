@@ -6,6 +6,9 @@ const (
 	fingerprintRowButtonTheme      = "export interface ButtonVariantsInterface {\n    Ghost: string;\n    Outline: string;\n}\n"
 	fingerprintRowNetwork          = "libraries/structure/source/services/network/NetworkService.ts"
 	fingerprintRowNetworkExports   = "libraries/structure/source/services/network/NetworkExports.ts"
+	fingerprintRowApiRead          = "libraries/structure/source/api/functions/hooks/useApiRead.ts"
+	fingerprintRowApiWrite         = "libraries/structure/source/api/functions/hooks/useApiWrite.ts"
+	fingerprintRowApollo           = "import { gql } from '@apollo/client';\nexport const Use = gql;\n"
 	fingerprintRowSchemaInterface  = "libraries/nexus/source/schema/SchemaInterface.ts"
 	fingerprintRowSchemaExports    = "libraries/nexus/source/schema/SchemaExports.ts"
 	fingerprintRowTranslationsHook = "libraries/structure/source/localization/hooks/useTranslations.ts"
@@ -52,6 +55,36 @@ var structureFingerprintRows = []fingerprintRow{
 		source: "export const load = () => fetch('/orders');\n",
 		edit:   writing("libraries/nexus/source/protocols/Http.ts", "export {};\n"),
 		option: `{"networkServiceModule": "@structure/source/services/network/NetworkService"}`,
+	},
+	{
+		rule: "structure/network-no-forbidden-import",
+		data: "whether the project can import the Write hook the finding names",
+		files: map[string]string{
+			"tsconfig.json":       fingerprintRowOwnSourceAlone,
+			fingerprintRowApiRead: "export {};\n",
+		},
+		judged: "source/Case.ts",
+		source: fingerprintRowApollo,
+		edit:   writing(fingerprintRowApiWrite, "export {};\n"),
+	},
+	{
+		rule: "structure/network-no-forbidden-import",
+		data: "whether the project can import the Read hook the finding names",
+		files: map[string]string{
+			"tsconfig.json":        fingerprintRowOwnSourceAlone,
+			fingerprintRowApiWrite: "export {};\n",
+		},
+		judged: "source/Case.ts",
+		source: fingerprintRowApollo,
+		edit:   writing(fingerprintRowApiRead, "export {};\n"),
+	},
+	{
+		rule:   "structure/network-no-forbidden-import",
+		data:   "whether the project can import the NetworkService the finding names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		judged: "source/Case.ts",
+		source: fingerprintRowApollo,
+		edit:   writing(fingerprintRowNetwork, "export {};\n"),
 	},
 	{
 		rule: "structure/boundary-no-project-theme-value",

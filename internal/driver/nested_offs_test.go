@@ -90,7 +90,7 @@ func TestASetsCoverageReasonUnderANestedRepositoryNamesIt(test *testing.T) {
 		`{"extends":"cohere:system-inc/base"}`,
 		map[string]string{"Root.ts": "export const root = 1;\n", "library/Thing.ts": "export const thing = 1;\n"})
 	output, _ := runCohereInProcess(test, root, "--no-fix", "--lint", "--coverage")
-	want := "off for library's files by cohere:system-inc/base because A server has no Next.js"
+	want := "off for library's files by cohere:system-inc/base: A server has no Next.js"
 	if !strings.Contains(output, want) {
 		test.Errorf("the coverage account does not say %q:\n%s", want, output)
 	}
