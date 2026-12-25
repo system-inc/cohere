@@ -125,11 +125,10 @@ func importSectionStart(
 // the suppression and its import, and the suppression would silence the header. A run of them moves
 // whole and in order, so each silences the same line it did.
 //
-// Every other comment above the first import stays outside, where suppressionPrecedesSection declines
-// the fix when one of them is a suppression: one with a blank line or a plain comment under it
-// silences that line and not the import, a file-scope disable covers the file from wherever it sits,
-// and one on the same line as code above belongs to that code, which preservedCommentsFor would drop
-// from the rendering.
+// Every other comment above the first import stays outside, where movesASuppression declines the fix
+// when one of them silences a line: one with a blank line or a plain comment under it silences that
+// line and not the import, and one on the same line as code above belongs to that code, which
+// preservedCommentsFor would drop from the rendering.
 func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment, firstImportStart int) int {
 	start := firstImportStart
 	for index := len(firstImportRun) - 1; index >= 0; index-- {
@@ -541,40 +540,6 @@ func renderSection(
 		rendered += "\n" + strings.Join(interleaved, "\n\n") + "\n"
 	}
 	return rendered
-}
-
-// suppressionPrecedesSection reports whether a suppression, a lint one or TypeScript's, sits above the section
-// boundary.
-//
-// A suppression comment's meaning is positional. A comment above the first import is outside the
-// compared section by design (only a `Dependencies` header, or a next-line suppression the import
-// owns, moves the boundary earlier), which means the fix rewrites everything below it and leaves the
-// comment where it was. For an ordinary comment that is correct and is what keeps a license header
-// in place. For a suppression it is not: the lines below it have moved, and what it silenced is a
-// group header now, or a different stretch of the section.
-//
-// A next-line suppression written directly above the first import is not this shape, because the
-// section takes it in and the import carries it (ownedSuppressionsStart). What reaches here is every
-// suppression the import does not own: one with a blank line or another comment under it, a
-// file-scope disable, one trailing code above the section, and a `@ts-ignore` or `@ts-expect-error`, which would come
-// to silence whichever import sorts first.
-//
-// Upstream's fixer leaves the comment displaced, which is the first of the three defects that kept
-// this rule from shipping a fixer. These files are reported without a fix instead, and a reader moves
-// the comment onto the line it belongs to.
-//
-// It exists because a suppression that stops suppressing is the one failure here that hides.
-func suppressionPrecedesSection(
-	sourceFile *ast.SourceFile,
-	fileComments []comments.Comment,
-	sectionStart int,
-) bool {
-	for _, comment := range fileComments {
-		if comment.Range.End() <= sectionStart && isSuppressionComment(sourceFile, comment) {
-			return true
-		}
-	}
-	return false
 }
 
 // canRenderSafely reports whether the rendered section can be written back over the source.

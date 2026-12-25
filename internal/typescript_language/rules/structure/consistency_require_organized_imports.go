@@ -119,9 +119,9 @@ func messageImportsNotOrganized() rule.Message {
 // above the first import travels with that import, and any other comment above the first import is
 // outside the replaced span. Three shapes are reported without a fix, because no rewrite of
 // them keeps what the file means: a statement between two imports has no correct home once the
-// imports around it are reordered, any other suppression above the section would end up
-// silencing a group header, and a suppression carried by a statement that merges would come to cover
-// the merged one. A reader reorders those by hand.
+// imports around it are reordered, a suppression can end up covering something else (movesASuppression),
+// and a suppression carried by a statement that merges would come to cover the merged one. A reader
+// reorders those by hand.
 //
 // # It reads the program's compiler options
 //
@@ -156,6 +156,8 @@ type organizedImportSection struct {
 	// the fix writes there.
 	rendering   string
 	interleaved []string
+	// descriptionBlock is the file's description, or nil (fileDescriptionBlock).
+	descriptionBlock *comments.Comment
 	// fixable is false when the rendering merges a statement it cannot write back safely (planMerges).
 	fixable bool
 }
@@ -187,11 +189,11 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * with it, or outside the replaced span), and the third cannot be: a statement written between two
 	 * imports has no correct home in a section whose imports are being reordered. Those files are
 	 * reported without a fix, and so is the one other shape whose fix would change what the file
-	 * means, a suppression above the section. A side-effect import needs no check here, because the
-	 * rendering never moves one (canonicalBlocks).
+	 * means, a suppression that would come to cover something else. A side-effect import needs no
+	 * check here, because the rendering never moves one (canonicalBlocks).
 	 */
 	if !canRenderSafely(section.interleaved) || !section.fixable ||
-		suppressionPrecedesSection(ruleContext.SourceFile, comments.ForFile(ruleContext), section.sectionStart) {
+		movesASuppression(ruleContext.SourceFile, comments.ForFile(ruleContext), section) {
 		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
 		return
 	}
@@ -268,6 +270,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		sectionEnd:         sectionEnd,
 		rendering:          renderSection(directive, descriptionBlock, blocks, interleaved),
 		interleaved:        interleaved,
+		descriptionBlock:   descriptionBlock,
 		fixable:            fixable,
 	}, true
 }
