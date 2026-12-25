@@ -541,6 +541,65 @@ func TestAHelperHandedANameForSomethingNew(test *testing.T) {
 	}))
 }
 
+// A `var` belongs to its function and lives on from one turn of a loop to the next, wherever in the loop it's written. A
+// `let` or a `const` is made anew where its block starts.
+func TestAVarInALoopHoldsWhatTheTurnBeforeChanged(test *testing.T) {
+	test.Parallel()
+
+	in := func(statements string) []string { return []string{callerDataMutationDealing(statements)} }
+	// first is a declaration that only the first turn comes to, and a call on every turn.
+	const first = "{ if(at === 0) { var kept = [...entries]; } at += 1; use(turn(kept!)); }"
+	callerDataMutationRunTurnRows(test, []callerDataMutationTurnRow{
+		{"in a counting loop", in(
+			"for(let at = 0; at < 3; at += 1) { if(at === 0) { var kept = [...entries]; } use(turn(kept!)); } return 1;"),
+			false},
+		{"in a loop over a list", in("let at = 0; for(const each of entries) " + first + " return 1;"), false},
+		{"in a loop over keys", in("let at = 0; for(const each in entries) " + first + " return 1;"), false},
+		{"in a loop that asks first", in("let at = 0; while(at < 3) " + first + " return 1;"), false},
+		{"in a loop that asks afterwards", in("let at = 0; do " + first + " while(at < 3); return 1;"), false},
+		{"in a switch in a loop", in("for(let at = 0; at < 3; at += 1) { switch(at) { case 0: var kept = [...entries]; " +
+			"break; default: use(turn(kept!)); } } return 1;"), false},
+		{"passed by with a continue", in("for(let at = 0; at < 3; at += 1) { " +
+			"if(at > 0) { use(turn(kept!)); continue; } var kept = [...entries]; } return 1;"), false},
+		{"in a try in a loop", in("for(let at = 0; at < 3; at += 1) { try { if(at === 0) { var kept = [...entries]; } " +
+			"use(turn(kept!)); } catch { use(1); } } return 1;"), false},
+		{"in a pattern in a loop", in("for(let at = 0; at < 3; at += 1) { " +
+			"if(at === 0) { var [one, ...rest] = entries; use(one); } use(turn(rest!)); } return 1;"), false},
+		{"in the inner of two loops", in("for(const each of entries) { for(let at = 0; at < 1; at += 1) { " +
+			"var kept = [each]; } use(turn(kept!)); } return 1;"), false},
+		{"in a block, with the loop around that", in("for(let at = 0; at < 3; at += 1) { { " +
+			"if(at === 0) { var kept = [...entries]; } { use(turn(kept!)); } } } return 1;"), false},
+		{"in a loop's own head", in("for(var kept = [...entries], at = 0; at < 3; at += 1) use(turn(kept)); return 1;"),
+			false},
+		{"in a loop at the top of the module", []string{
+			"for(let at = 0; at < 3; at += 1) { if(at === 0) { var kept = [1, 2]; } use(turn(kept!)); }",
+		}, false},
+		{"in a loop, given back on a later turn", []string{
+			"const all: unknown[] = [];",
+			"function fresh(): number[] { for(let at = 0; at < 3; at += 1) { if(at > 1) return kept!; " +
+				"var kept = [at]; all.push(kept); } return []; }",
+			"use(turn(fresh()));",
+		}, false},
+
+		{"with no loop", in("var kept = [...entries]; return turn(kept);"), true},
+		{"in a block with no loop", in("if(isNew) { var kept = [...entries]; } return turn(kept!);"), true},
+		{"in a function that a loop's list is made by", in("for(const each of [1]) { use(each); " +
+			"use(entries.map((entry) => { var kept = [entry]; return turn(kept); })); } return 1;"), true},
+		{"in a class's own block in a loop", in("for(const each of entries) { " +
+			"use(class { static { var kept = [each]; use(turn(kept)); } }); } return 1;"), true},
+		{"handed over in the head of a loop, which runs once", in(
+			"var kept = [...entries]; for(const each of turn(kept)) use(each); return 1;"), true},
+		{"handed over as a counting loop starts", in(
+			"var kept = [...entries]; for(let left = turn(kept).length; left > 0; left -= 1) use(left); return 1;"), true},
+		{"a `let` in a loop", in("for(const each of entries) { let kept = [each]; kept.pop(); use(turn(kept)); } return 1;"),
+			true},
+		{"a `const` in a loop", in("for(const each of entries) { const kept = [each]; use(turn(kept)); } return 1;"), true},
+		{"a `const` in the head of a loop", in("for(const [, ...rest] of [entries]) use(turn(rest)); return 1;"), true},
+		{"the name of a catch in a loop, given a new list", in("for(const each of entries) { " +
+			"try { use(each); } catch(failure) { failure = [each]; use(turn(failure as unknown[])); } } return 1;"), true},
+	})
+}
+
 // A call that fails gives no answer, so the name that was to take it back still holds the old list, half changed. Within
 // a `try` whatever runs once the call has failed reads that one, and only what follows the call in the same block can
 // count on the answer.
