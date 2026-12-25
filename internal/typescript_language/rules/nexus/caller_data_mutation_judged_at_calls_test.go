@@ -274,6 +274,85 @@ func TestADefaultThatIsAnotherParameter(test *testing.T) {
 	})
 }
 
+// A parameter with a default is still the caller's, who may hand a list over. A helper's own default is new where a
+// call leaves it out.
+func TestAParameterWithANewDefaultIsTheCallers(test *testing.T) {
+	test.Parallel()
+
+	const finish = "function finish(lines: string[]): string { lines.push('end'); return lines.join(); }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"handed to a helper that answers", []string{
+			finish, "export function print(lines: string[] = []): string { return finish(lines); }",
+		}, []string{"call finish(lines)"}},
+		{"handed to a helper that gives nothing back", []string{
+			"function close(lines: string[]): void { lines.push('end'); }",
+			"export function print(lines: string[] = []): string { close(lines); return lines.join(); }",
+		}, []string{"call close(lines)"}},
+		{"written there", []string{
+			"export function print(lines: string[] = []): string { lines.push('end'); return lines.join(); }",
+		}, []string{"lines.push"}},
+		{"of a helper, which a call with nothing in it makes", []string{
+			"function finish(lines: string[] = []): string { lines.push('end'); return lines.join(); }",
+			"export function print(): string { return finish(); }",
+		}, nil},
+	})
+}
+
+// What a Map or a table holds is whoever's the Map or the table is.
+func TestAValueOutOfAMapOrATableIsItsHolders(test *testing.T) {
+	test.Parallel()
+
+	const cell = "interface CellInterface { text: string }"
+	helpers := map[string]string{
+		"a helper that answers":            "function clean(cell: CellInterface): string { cell.text = ''; return cell.text; }",
+		"a helper that gives nothing back": "function clean(cell: CellInterface): void { cell.text = ''; }",
+	}
+	const get = "const cell = cells.get('a'); if(cell) clean(cell); return cells.size;"
+	const entries = "for(const [name, cell] of Object.entries(cells)) { use(name); clean(cell); } return 1;"
+	var rows []callerDataMutationRow
+	for name, helper := range helpers {
+		for _, held := range []struct{ name, kind, made, body string }{
+			{"out of a Map", "Map<string, CellInterface>", "new Map([['a', { text: 'a' }]])", get},
+			{"out of a table's entries", "Record<string, CellInterface>", "{ a: { text: 'a' } }", entries},
+		} {
+			rows = append(rows,
+				callerDataMutationRow{"the caller's, " + held.name + ", to " + name, []string{
+					cell, helper, "export function cleaned(cells: " + held.kind + "): number { " + held.body + " }",
+				}, []string{"call clean(cell)"}},
+				callerDataMutationRow{"the function's own, " + held.name + ", to " + name, []string{
+					cell, helper, "export function cleaned(): number { const cells: " + held.kind + " = " + held.made +
+						"; " + held.body + " }",
+				}, nil},
+			)
+		}
+	}
+	callerDataMutationRunRows(test, rows)
+}
+
+// An accumulator that a recursion owns is the recursion's to hand to a helper, as it is to write to. Without the
+// recursion it's a parameter with a default, and the caller's.
+func TestAnAccumulatorHandedToAHelper(test *testing.T) {
+	test.Parallel()
+
+	const node = "interface NodeInterface { name: string; children: NodeInterface[] }"
+	const mark = "function mark(seen: Set<string>, node: NodeInterface): boolean { " +
+		"if(seen.has(node.name)) return false; seen.add(node.name); return true; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"by the recursion that owns it", []string{
+			node, mark, "export function count(node: NodeInterface, seen = new Set<string>()): number {",
+			"    if(!mark(seen, node)) return 0;",
+			"    return 1 + node.children.reduce((sum, child) => sum + count(child, seen), 0);",
+			"}",
+		}, nil},
+		{"by a function that never calls itself", []string{
+			node, mark, "export function once(node: NodeInterface, seen = new Set<string>()): number {",
+			"    mark(seen, node);",
+			"    return seen.size;",
+			"}",
+		}, []string{"call mark(seen, node)"}},
+	})
+}
+
 // A component that only its own file shows is handed its properties by React, so it's judged where it writes.
 func TestAComponentShownByItsOwnFileIsJudgedWhereItWrites(test *testing.T) {
 	test.Parallel()
