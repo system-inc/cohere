@@ -2,9 +2,12 @@ package typescript
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/tokens"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -236,43 +239,42 @@ func reportNoInferrableType(
 	if extraToken != nil {
 		fixes = append(fixes, rule.RemoveRange(rule.TokenRange(ruleContext.SourceFile, extraToken)))
 	}
-	// The annotation's own span does not include the `:` that introduces it, so the removal runs
-	// from just past the preceding token. Leaving the colon behind writes `const a: = 5`.
-	fixes = append(fixes, rule.RemoveRange(noInferrableTypesAnnotationSpan(ruleContext, annotation)))
+	fixes = append(fixes, noInferrableTypesRemoveAnnotation(ruleContext, annotation, extraToken)...)
 
 	ruleContext.ReportNodeWithFixes(node, noInferrableTypesMessage(typeName), fixes...)
 }
 
-// noInferrableTypesAnnotationSpan is the span to delete for an annotation, colon included.
-//
-// The colon is found by scanning back from the type node over whitespace, which is where it must be:
-// nothing else can sit between a name and its type annotation. Comments are deliberately not skipped
-// past, matching upstream, which removes the annotation node and its preceding token rather than a
-// computed range.
-func noInferrableTypesAnnotationSpan(ruleContext rule.Context, annotation *ast.Node) core.TextRange {
+// noInferrableTypesRemoveAnnotation deletes an annotation with the `:` that introduces it, which its own span leaves
+// out: `const a: = 5` doesn't parse. Neither does it with a comment between the two, so that one is kept, and the two
+// are deleted apart.
+func noInferrableTypesRemoveAnnotation(
+	ruleContext rule.Context,
+	annotation *ast.Node,
+	extraToken *ast.Node,
+) []rule.Fix {
 	annotationRange := rule.TokenRange(ruleContext.SourceFile, annotation)
-	if ruleContext.SourceFile == nil {
-		return annotationRange
+	previous := extraToken
+	if previous == nil {
+		previous = annotation.Parent.Name()
 	}
-	text := ruleContext.SourceFile.Text()
-	offset := annotationRange.Pos() - 1
-	for offset >= 0 && noInferrableTypesIsSpaceByte(text[offset]) {
-		offset--
+	if previous == nil {
+		return []rule.Fix{rule.RemoveRange(annotationRange)}
 	}
-	if offset < 0 || text[offset] != ':' {
-		return annotationRange
+	source := ruleContext.SourceFile.Text()
+	colon, hasColon := tokens.CharacterAfter(source, previous.End(), ':')
+	if !hasColon {
+		return []rule.Fix{rule.RemoveRange(annotationRange)}
 	}
-	return core.NewTextRange(offset, annotationRange.End())
-}
-
-// noInferrableTypesIsSpaceByte answers whether a byte is ASCII whitespace.
-func noInferrableTypesIsSpaceByte(character byte) bool {
-	return character == ' ' ||
-		character == '\t' ||
-		character == '\n' ||
-		character == '\r' ||
-		character == '\v' ||
-		character == '\f'
+	between := source[colon+1 : annotationRange.Pos()]
+	if text.TrimWhitespace(between) == "" {
+		return []rule.Fix{rule.RemoveRange(core.NewTextRange(colon, annotationRange.End()))}
+	}
+	// The line break behind a `//` comment stays, or the value would be part of the comment.
+	keptEnd := colon + 1 + len(strings.TrimRight(between, " \t"))
+	return []rule.Fix{
+		rule.RemoveRange(core.NewTextRange(colon, colon+1)),
+		rule.RemoveRange(core.NewTextRange(keptEnd, annotationRange.End())),
+	}
 }
 
 // noInferrableTypesAnnotationName answers upstream's `isInferrable`, and the type name to report.

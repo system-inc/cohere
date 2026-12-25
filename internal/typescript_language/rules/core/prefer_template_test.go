@@ -1045,3 +1045,18 @@ func TestPreferTemplateDeclinesTheRepairsUpstreamDeclines(test *testing.T) {
 		})
 	}
 }
+
+// A comment in front of a template on the right is written once, where the text around the `+` goes.
+func TestPreferTemplateWritesACommentOnce(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]string{
+		"var foo = bar + /* why */ `baz`;":       "var foo = `${bar  /* why */ }baz`;",
+		"var foo = bar + // why\n `baz`;":        "var foo = `${bar  // why\n }baz`;",
+		"var foo = bar + /* why */ `${baz}foo`;": "var foo = `${bar  /* why */ }${baz}foo`;",
+		"var foo = bar + // why\n `${baz}foo`;":  "var foo = `${bar  // why\n }${baz}foo`;",
+	} {
+		result := rule_testing.RunGiven(test, PreferTemplate, preferTemplateFile, source,
+			decodedPreferTemplate(test, ""))
+		rule_testing.ExpectFixedSource(test, result, want)
+	}
+}
