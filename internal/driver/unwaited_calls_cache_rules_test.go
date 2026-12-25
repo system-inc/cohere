@@ -10,9 +10,9 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// no-floating-promises leaves a test alone where it's Node's own, which another file may hand on. What that one hands on
-// moves the verdict on a warm run, which says what a cold one does (#qfr228d). A comment there moves nothing, so the
-// file that makes the call is replayed.
+// no-floating-promises leaves a test alone where it's Node's own, which another file may hand on. What that one hands
+// on moves the verdict on a warm run, which says what a cold one does (#qfr228d). A comment there moves nothing, so
+// the file that makes the call is replayed.
 func TestWhatAnUnwaitedCallRestsOnMovesItsVerdictOnAWarmRun(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
