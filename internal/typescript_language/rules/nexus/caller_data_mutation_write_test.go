@@ -316,24 +316,6 @@ func TestAChangeByAnotherOfTheLibrarysFunctions(test *testing.T) {
 	})
 }
 
-// A helper that gives back what it changed is reported where it writes, though the only call hands it a new list.
-func TestAHelperThatGivesBackWhatItChangedReports(test *testing.T) {
-	test.Parallel()
-
-	callerDataMutationRunRows(test, []callerDataMutationRow{
-		{"a shuffle handed a copy", []string{
-			"function shuffle<Item>(items: Item[]): Item[] {",
-			"    for(let last = items.length - 1; last > 0; last -= 1) {",
-			"        const other = Math.floor(Math.random() * (last + 1));",
-			"        [items[last], items[other]] = [items[other]!, items[last]!];",
-			"    }",
-			"    return items;",
-			"}",
-			"export function dealt(entries: EntryInterface[]): EntryInterface[] { return shuffle([...entries]); }",
-		}, []string{"items[last]", "items[other]"}},
-	})
-}
-
 // `Object.assign(entry, patch)` gives back entry itself, so what is written through its answer is written to entry. An
 // object the patch put in it is new.
 func TestWhatAnObjectAssignGivesBackIsItsFirstArgument(test *testing.T) {

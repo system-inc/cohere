@@ -130,7 +130,9 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     nothing but the change, so its writes are quiet, and a call that hands it the data of the calling
 //     function's own caller is judged in their place (caller_data_mutation_helpers.go, and
 //     caller_data_mutation_act_reader.go for what counts as doing something more). A write that some call makes to
-//     React's state is reported where it stands (caller_data_mutation_react_state.go).
+//     React's state is reported where it stands (caller_data_mutation_react_state.go). A helper that gives back the
+//     value it changed is quiet only where the file keeps it to itself and every call hands it something new that
+//     nothing else reads, `shuffle([...cards])` (caller_data_mutation_only_new.go).
 //
 // # What it declines
 //

@@ -162,8 +162,8 @@ func (write callerDataMutationWrite) members(ruleContext rule.Context) []*ast.Sy
 }
 
 // callerDataMutationNamesIn is the names of the properties a value has, by its type, which `Object.assign` copies and
-// `Object.defineProperties` defines. isOpen says it may have others: one with keys worked out as it runs, an `any`, a type parameter's, and a list spread
-// over the arguments, `Object.assign(order, ...patches)`.
+// `Object.defineProperties` defines. isOpen says it may have others: one with keys worked out as it runs, an `any`, a
+// type parameter's, and a list spread over the arguments, `Object.assign(order, ...patches)`.
 func callerDataMutationNamesIn(typeChecker *checker.Checker, copied *ast.Node) (names []string, isOpen bool) {
 	if copied.Kind == ast.KindSpreadElement {
 		return nil, true
