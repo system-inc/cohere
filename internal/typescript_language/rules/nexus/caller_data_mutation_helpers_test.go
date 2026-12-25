@@ -1070,6 +1070,23 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"strip(other);",
 			"strip(third);",
 		)}, nil},
+		{"one of two, the second written from the first, which holds a new one", []string{strip, inFunction(
+			"let second = entry;",
+			"let first = second;",
+			"first = { status: '', position: 0 };",
+			"second = first;",
+			"strip(entry.position > 0 ? first : second);",
+		)}, nil},
+		{"a part of a new one, by a name that was asked about on the way to it", []string{strip, inFunction(
+			"let part: EntryInterface | undefined;",
+			"let whole: EntryInterface | undefined;",
+			"whole = part;",
+			"whole = { status: '', position: 0, child: { status: '', position: 0 } };",
+			"part = whole.child;",
+			"let one: EntryInterface | undefined = entry.position > 0 ? whole : entry;",
+			"one = part;",
+			"strip(one!);",
+		)}, nil},
 		{"one written from a name that is written only from itself", []string{strip, inFunction(
 			"let other: EntryInterface | undefined;",
 			"other = other?.child;",
