@@ -28,6 +28,9 @@ type callerDataMutationHelpers struct {
 	// walked are the changes whose callers have been judged, and reported the calls found among them.
 	walked   map[callerDataMutationChange]bool
 	reported map[*ast.Node]bool
+	// mayHoldState says the file may hold React's state, and changesState whether each change asked about is made to it.
+	mayHoldState bool
+	changesState map[callerDataMutationChange]bool
 }
 
 // callerDataMutationChange is a change a quiet helper makes: to the parameter at a position, depth elements down in it
@@ -44,17 +47,19 @@ func callerDataMutationHelpersOf(ruleContext rule.Context, program rule.Program)
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
 		func() *callerDataMutationHelpers {
 			return &callerDataMutationHelpers{
-				program:  program,
-				graph:    callerDataMutationHelperGraphOf(ruleContext),
-				acts:     map[*ast.Node]callerDataMutationActs{},
-				walked:   map[callerDataMutationChange]bool{},
-				reported: map[*ast.Node]bool{},
+				program:      program,
+				graph:        callerDataMutationHelperGraphOf(ruleContext),
+				acts:         map[*ast.Node]callerDataMutationActs{},
+				walked:       map[callerDataMutationChange]bool{},
+				reported:     map[*ast.Node]bool{},
+				mayHoldState: callerDataMutationMayHoldState(ruleContext),
+				changesState: map[callerDataMutationChange]bool{},
 			}
 		})
 }
 
 // callerDataMutationJudgeWrite judges a write through a parameter: exempt by what somebody stated, quiet in a helper
-// whose callers are judged instead, or reported where it's written.
+// whose callers are judged instead, or reported where it's written, as one is that changes React's state.
 func callerDataMutationJudgeWrite(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -68,10 +73,10 @@ func callerDataMutationJudgeWrite(
 	}
 	helpers := callerDataMutationHelpersOf(ruleContext, program)
 	change, quiet := helpers.quietChange(ruleContext, markers, reached)
-	if quiet && callerDataMutationIsInItsOwn(ruleContext, reached, written) {
+	if quiet && callerDataMutationIsInItsOwn(ruleContext, program, reached, written) {
 		change, quiet = helpers.quietChange(ruleContext, markers, &callerDataMutationReached{parameter: reached.parameter})
 	}
-	if !quiet {
+	if !quiet || helpers.isMadeToState(ruleContext, markers, change) {
 		ruleContext.ReportNode(written, correctnessNoCallerDataMutationMessage())
 		return
 	}
@@ -90,6 +95,7 @@ func callerDataMutationJudgeWrite(
 // `cart.items = cart.items ?? []`.
 func callerDataMutationIsInItsOwn(
 	ruleContext rule.Context,
+	program rule.Program,
 	reached *callerDataMutationReached,
 	written *ast.Node,
 ) bool {
@@ -112,7 +118,7 @@ func callerDataMutationIsInItsOwn(
 			type_checking.AssignedValue(access),
 			0,
 			"",
-			callerDataMutationNewWalk(true),
+			callerDataMutationNewWalk(program, true),
 		) != nil {
 			return false
 		}
@@ -259,13 +265,7 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 	helpers.walked[change] = true
 	for _, call := range helpers.graph.callers[change.helper] {
 		for _, handed := range callerDataMutationHandedOver(call, change) {
-			reached := handed.through(correctnessNoCallerDataMutationOrigin(
-				ruleContext,
-				handed.expression,
-				handed.depth,
-				handed.property,
-				callerDataMutationNewWalk(true),
-			))
+			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
 			if reached == nil {
 				continue
 			}
@@ -287,6 +287,54 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 			}
 		}
 	}
+}
+
+// isMadeToState says whether a change a quiet helper makes is ever made to React's state: a call of it in the file hands
+// the state over in the changed parameter's place, or a call that hands on its own caller's data stands in a helper
+// whose change is. It follows the roads judgeCalls does and stops where that does, and it's asked before that says
+// anything, so a write is reported where it stands or at its calls and never both.
+func (helpers *callerDataMutationHelpers) isMadeToState(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	change callerDataMutationChange,
+) bool {
+	if !helpers.mayHoldState {
+		return false
+	}
+	if found, asked := helpers.changesState[change]; asked {
+		return found
+	}
+	seen := map[callerDataMutationChange]bool{change: true}
+	pending := []callerDataMutationChange{change}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		for _, call := range helpers.graph.callers[current.helper] {
+			for _, handed := range callerDataMutationHandedOver(call, current) {
+				toState := callerDataMutationNewWalk(helpers.program, true)
+				toState.isStateAsked = true
+				if handed.origin(ruleContext, toState) != nil {
+					helpers.changesState[change] = true
+					return true
+				}
+				reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
+				if reached == nil {
+					continue
+				}
+				if _, exempt := correctnessNoCallerDataMutationExemption(ruleContext, markers, reached.parameter); exempt {
+					continue
+				}
+				if outer, quiet := helpers.quietChange(ruleContext, markers, reached); quiet && !seen[outer] {
+					seen[outer] = true
+					pending = append(pending, outer)
+				}
+			}
+		}
+	}
+	for passed := range seen {
+		helpers.changesState[passed] = false
+	}
+	return false
 }
 
 // callerDataMutationHandedMessage is what's said at a call that hands a helper its own caller's data. One that hands
@@ -330,6 +378,16 @@ const (
 	// callerDataMutationCopied is a copy one level deep, which shares what lies in the place the change does.
 	callerDataMutationCopied
 )
+
+// origin is what the value is reached from, by a walk that goes on through its expression.
+func (from callerDataMutationHanded) origin(
+	ruleContext rule.Context,
+	walk *callerDataMutationWalk,
+) *callerDataMutationReached {
+	return from.through(
+		correctnessNoCallerDataMutationOrigin(ruleContext, from.expression, from.depth, from.property, walk),
+	)
+}
 
 // through is what a value is reached from, told apart by this last step to it: a copy is handed on as one until a part
 // is taken out of it, which is the caller's own again. Of a copy of a copy, the first one made says what is shared.
@@ -570,6 +628,10 @@ func callerDataMutationTakenFrom(
 			collection := callerDataMutationElementsHandedTo(program, ruleContext.TypeChecker, holder)
 			if collection != nil {
 				return []callerDataMutationHanded{{collection, taken + 1, "", callerDataMutationTaken}}
+			}
+			if hook := callerDataMutationStateUpdated(ruleContext, holder); hook != nil {
+				// The state is the first of the two that `useState` gives back.
+				return []callerDataMutationHanded{{hook, taken + 1, "", callerDataMutationTaken}}
 			}
 			continue
 		}

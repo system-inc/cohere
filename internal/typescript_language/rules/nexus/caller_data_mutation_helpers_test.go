@@ -787,6 +787,125 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 	})
 }
 
+// A helper handed what React holds as state changes it behind React's back, so its write is reported where it stands,
+// once, and none of its calls is. A value that isn't React's to change by a setter keeps the helper quiet, and so does
+// a copy made first, as far as it goes.
+func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
+	test.Parallel()
+
+	const hooks = "import { useReducer, useRef, useState } from 'react';"
+	const add = "function add(cart: CartInterface, item: EntryInterface): void { cart.items.push(item); }"
+	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
+	const item = "const item: EntryInterface = { status: '', position: 0 };"
+	const start = "const start: CartInterface = { items: [], owner: { name: '' } };"
+	const held = "const [cart, setCart] = useState<CartInterface>(start);"
+	// inComponent is a component around the lines, which gives something to show.
+	inComponent := func(lines ...string) string {
+		return "export function Page(): string {\n" + strings.Join(lines, "\n") + "\nreturn 'page'; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"the state, in a handler", []string{hooks, add, item, start, inComponent(
+			held, "const onClick = (): void => { add(cart, item); setCart(cart); };", "use(onClick);",
+		)}, []string{"cart.items.push"}},
+		{"the state, in its updater", []string{hooks, add, item, start, inComponent(
+			held, "setCart((current) => { add(current, item); return current; });", "use(cart);",
+		)}, []string{"cart.items.push"}},
+		{"the state in its updater, taken by nothing else", []string{hooks, add, item, start, inComponent(
+			"const [, setCart] = useState<CartInterface>(start);",
+			"setCart((current) => { add(current, item); return current; });",
+		)}, []string{"cart.items.push"}},
+		{"a copy in the updater, which shares its list", []string{hooks, add, item, start, inComponent(
+			held, "setCart((current) => { const next = { ...current }; add(next, item); return next; });", "use(cart);",
+		)}, []string{"cart.items.push"}},
+		{"a reducer's state", []string{hooks, add, item, start, inComponent(
+			"const [cart, dispatch] = useReducer((current: CartInterface, action: string) => ({ ...current, action }), start);",
+			"add(cart, item);", "dispatch('add');",
+		)}, []string{"cart.items.push"}},
+		{"by React's own name", []string{"import * as React from 'react';", add, item, start, inComponent(
+			"const [cart, setCart] = React.useState<CartInterface>(start);", "add(cart, item);", "setCart(cart);",
+		)}, []string{"cart.items.push"}},
+		{"by an import under another name", []string{"import { useState as useHeld } from 'react';", add, item, start,
+			inComponent("const [cart, setCart] = useHeld<CartInterface>(start);", "add(cart, item);", "setCart(cart);"),
+		}, []string{"cart.items.push"}},
+		{"an element of a list in it, in a callback", []string{hooks, strip, start, inComponent(
+			held, "cart.items.forEach((entry) => strip(entry));", "setCart(cart);",
+		)}, []string{"entry.status"}},
+		{"state that may be missing", []string{hooks, strip, inComponent(
+			"const [entry, setEntry] = useState<EntryInterface | null>(null);",
+			"if(entry) strip(entry);", "setEntry(entry);",
+		)}, []string{"entry.status"}},
+		{"a table", []string{hooks,
+			"function reset(counts: Record<string, number>): void { counts['a'] = 0; }",
+			inComponent("const [counts, setCounts] = useState<Record<string, number>>({});", "reset(counts);", "setCounts(counts);"),
+		}, []string{"counts['a']"}},
+		{"what a pattern takes from it", []string{hooks, strip, start, inComponent(
+			"const [{ items }, setCart] = useState<CartInterface>(start);", "strip(items[0]!);", "setCart(start);",
+		)}, []string{"entry.status"}},
+		{"a `let` that only holds parts of it", []string{hooks, strip, start, inComponent(
+			held, "let last = cart.items[0];", "for(const each of cart.items) last = each;", "if(last) strip(last);", "setCart(cart);",
+		)}, []string{"entry.status"}},
+		{"through another helper", []string{hooks, add, item, start,
+			"function addTwice(cart: CartInterface, item: EntryInterface): void { add(cart, item); add(cart, { ...item }); }",
+			inComponent(held, "addTwice(cart, item);", "setCart(cart);"),
+		}, []string{"cart.items.push"}},
+		{"through a helper that writes as well", []string{hooks, add, item, start,
+			"function refill(cart: CartInterface, item: EntryInterface): void { cart.items = []; add(cart, item); }",
+			inComponent(held, "refill(cart, item);", "setCart(cart);"),
+		}, []string{"cart.items.push", "cart.items"}},
+		{"beside a call that hands on its caller's own", []string{hooks, add, item, start,
+			"export function withItem(cart: CartInterface): CartInterface { add(cart, item); return cart; }",
+			inComponent(held, "add(cart, item);", "setCart(cart);"),
+		}, []string{"cart.items.push"}},
+
+		{"with no setter taken", []string{hooks, add, item, start, inComponent(
+			"const [cart] = useState<CartInterface>(start);", "add(cart, item);",
+		)}, nil},
+		{"an object of a class", []string{hooks,
+			"class ClientClass { names: string[] = []; }",
+			"function keep(client: ClientClass, name: string): void { client.names.push(name); }",
+			inComponent("const [client, setClient] = useState(() => new ClientClass());", "keep(client, 'a');", "setClient(client);"),
+		}, nil},
+		{"a Map", []string{hooks,
+			"function keep(names: Map<string, number>): void { names.set('a', 1); }",
+			inComponent("const [names, setNames] = useState(new Map<string, number>());", "keep(names);", "setNames(names);"),
+		}, nil},
+		{"what a ref holds", []string{hooks, add, item, start, inComponent(
+			"const cart = useRef<CartInterface>(start);", "add(cart.current, item);",
+		)}, nil},
+		{"a copy with a list of its own", []string{hooks, add, item, start, inComponent(
+			held,
+			"setCart((current) => { const next = { ...current, items: [...current.items] }; add(next, item); return next; });",
+			"use(cart);",
+		)}, nil},
+		{"a copy, to a helper that changes the copy itself", []string{hooks, start,
+			"function empty(cart: CartInterface): void { cart.items = []; }",
+			inComponent(held, "setCart((current) => { const next = { ...current }; empty(next); return next; });", "use(cart);"),
+		}, nil},
+		{"one of the parameters the helper leaves alone", []string{hooks, start,
+			"function copyOwner(into: CartInterface, from: CartInterface): void { into.owner = { ...from.owner }; }",
+			inComponent(held, "const next: CartInterface = { items: [], owner: { name: '' } };", "copyOwner(next, cart);", "setCart(next);"),
+		}, nil},
+		{"what `useState` of the file's gives back", []string{add, item, start,
+			"function useState(initial: CartInterface): [CartInterface, (next: CartInterface) => void] { return [{ ...initial }, use]; }",
+			inComponent("const [cart, setCart] = useState(start);", "add(cart, item);", "setCart(cart);"),
+		}, nil},
+		{"what a function handed to `dispatch` takes", []string{hooks, add, item, start, inComponent(
+			"const [cart, dispatch] = useReducer(",
+			"    (current: CartInterface, act: (made: CartInterface) => void) => { use(act); return current; }, start);",
+			"dispatch((made) => { add(made, item); });",
+			"use(cart);",
+		)}, nil},
+		{"through a helper that says so by its type", []string{hooks, add, item, start,
+			"function fill(cart: MutatedType<CartInterface>, item: EntryInterface): void { add(cart, item); }",
+			inComponent(held, "fill(cart, item);", "setCart(cart);"),
+		}, nil},
+		{"no state, only the caller's own", []string{hooks, add, item,
+			"export function withItem(cart: CartInterface): CartInterface { add(cart, item); return cart; }",
+			inComponent("const [count, setCount] = useState(0);", "setCount(count + 1);"),
+		}, []string{"call add(cart, item)"}},
+	})
+}
+
 // A name written again holds the caller's data where every value it's given is the caller's. One value of the
 // function's own among them, and which it holds at the call isn't known, so nothing is said.
 func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T) {

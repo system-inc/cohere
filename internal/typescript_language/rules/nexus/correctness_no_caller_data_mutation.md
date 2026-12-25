@@ -114,10 +114,30 @@ hold something of the function's own, `member = { ...member }`, is silent.
 A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
 The finding stands at the first call in a function that isn't one.
 
+What React holds as state is React's to change, by its setter. A helper that some call in the file hands that state, or a
+part of it, changes it with nothing redrawn, so its write is reported where it stands, and none of its calls is, through
+however many helpers the state came:
+
+```tsx
+function addItem(cart: CartType, item: ItemType): void {
+    cart.items.push(item); // Reported: the cart below is React's.
+}
+
+const [cart, setCart] = useState<CartType>(emptyCart);
+setCart((current) => { addItem(current, item); return current; }); // The same object, so React sees no change.
+```
+
+State is what React's own `useState` or `useReducer` gives back, by import, and what a `useState` setter hands its
+function, where the setter is taken as well and the value is a plain object or a list. `useRef`'s `current` is there to
+be changed, and so is an object of a class or a Map kept by `useState`. A copy made first is as good here as it is
+above: `{ ...current }` still shares its `items`, and `{ ...current, items: [...current.items] }` doesn't.
+
 A function is such a helper when all three hold. A write in any other function is reported where it's written.
 
 - **It gives nothing back**: `void`, `undefined`, or a promise of either, written or worked out by the checker. One that
   asserts, `asserts parcel is SealedParcelType`, gives an answer: its caller goes on from there knowing something new.
+  So does an arrow with no braces, by what its one expression gives: `(tags, tag) => tags.push(tag)` gives back a number,
+  and `(tags, tag) => { tags.push(tag); }` nothing.
 - **It does nothing more**, and neither does any function of the file it runs. These are something more:
     - a call that can't be read: `console.log`, `fetch`, an imported function, one it was handed, a `new` of a class from
       another file or of one that extends another, `import()`, a tagged template, or a method reached by brackets. The
@@ -141,10 +161,13 @@ the helper a caller's data are silent too. Each quiet write is counted in `--cov
 What this lets go:
 
 - a call from another file;
-- a module's own shared value handed to a helper, `fillCard(blankCard, name)`. A direct write to a module's value was
-  never reported either;
-- a shallow copy made in a callback, `members.map((member) => ({ ...member }))`, or one another function of the file gave
-  back;
+- what a module or `this` holds, by any road: a shared value, `fillCard(blankCard, name)`, an entry of a module's Map, or
+  a list of the class's own. `splitIntoTeams(guests, red, blue)` may take each guest out of a module's `guests` as it
+  deals them, and `guests.length` on the next line is then 0. A direct write to such a value was never reported either;
+- what another function of the file gives back, `strip(findMember(members, name))`, whether a part of what it was handed
+  or a copy one level deep;
+- a new list filled with the caller's elements one by one, `for(const member of members) late.push(member)`, or made by a
+  callback, `members.map((member) => ({ ...member }))` or `members.flatMap((member) => member.children)`;
 - a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced` or `with`,
   `members.toSorted()[0].name = ''`. Only a copy handed to a helper is followed there;
 - a `let` that also holds something new, whichever it holds at the call, and one written by a pattern, by a loop's head or
