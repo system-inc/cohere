@@ -109,7 +109,8 @@ type reportFailure struct {
 // reportRun is what one `go test -json` stream of the tests' script said, for the report: the packages that ended,
 // replayed and failed, each top-level test by package and name and whether it failed, its first failure and that
 // failure's lines naming where it failed (reportFailureLines) with how many of them held a machine path and were left
-// out, each race the race detector reported in it, and why it was read only in part, nil when it was read whole.
+// out, each race the race detector reported in it, its failed tests whose output says a program was killed
+// (saysProgramKilled), and why it was read only in part, nil when it was read whole.
 type reportRun struct {
 	ended, replayed, failed    int
 	tests                      map[string]bool
@@ -118,6 +119,7 @@ type reportRun struct {
 	firstLines                 []string
 	firstLinesWithMachinePaths int
 	races                      []raceReport
+	killed                     []string
 	unread                     error
 }
 
@@ -213,6 +215,9 @@ func readReportRunOf(parts []testPart, unread error) reportRun {
 			run.tests[key] = run.tests[key] || event.Action == "fail"
 			if event.Action != "fail" {
 				continue
+			}
+			if saysProgramKilled(testOutput[key]) {
+				run.killed = append(run.killed, key)
 			}
 			if run.first == nil {
 				run.first = testFailure(event.Package, topLevel, testOutput[key])
@@ -774,6 +779,14 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	}
 	if schema < 7 {
 		report.FirstFailure.Lines, linesWithMachinePaths = nil, 0
+	} else if report.FirstFailure.Failure != nil {
+		// First, since it says where to look before the lines that say what failed.
+		killed := slices.Clone(checks.killed)
+		for _, run := range runs {
+			killed = append(killed, run.killed...)
+		}
+		lines := slices.Concat(programsKilled(killed, modulePath(job.tree, "")), report.FirstFailure.Lines)
+		report.FirstFailure.Lines = lines[:min(len(lines), reportFailureLinesMost)]
 	}
 	// A message is a public comment's text, so a line of it holding a machine path is left out, at every schema, and
 	// the message says how many were, with the lines left out of its lines.

@@ -14,8 +14,9 @@ import (
 //
 // Neither count holds the go commands cohere starts, which its user and system times do, so a row that reads level or
 // faster while those rose is doubted (performanceRowDoubted). A landing that makes cohere wait longer, on a lock, a
-// disk or a core left idle, takes longer and still reads level, a limit we accept, since only its seconds could say so
-// and a Mac moves those too much to judge by.
+// disk or a core left idle, takes longer and still reads level, since only its seconds could say so and a Mac moves
+// those too much to judge by. So a row whose seconds moved further than a Mac moves them is said to wait longer or less
+// (performanceRowWaited), beside its verdict and never in place of it.
 //
 // Work that was in a child process in both records rose in neither, so nothing doubts it, though the counts miss it all
 // the same. A row whose cycles are too few for its CPU time is therefore never compared (performanceRowHidden), and the
@@ -52,6 +53,18 @@ const performanceCyclesPercent = 10.0
 // is doubted. It is above what a warm Mac does to CPU time, and not measured finely.
 const performanceDoubtPercent = 15.0
 
+// The change in a row's seconds, in percent, from which it is said to wait longer or less, and the change in its user
+// plus system time under which that is said (performanceRowWaited). Both come from the 522 pairs of one Mac's landings,
+// one after the other, of the 60 hours to Dec 25: 189 read level with every round of their seconds apart.
+//
+// Of those whose CPU time moved by under 10%, the landing that took a wait out of every warm run moved its seconds by
+// 40.0% on one Mac and 40.8% on the other, and no other moved by more than 22.2%. A loaded Mac moves seconds further,
+// by 97% once, and its CPU time with them: by 48% there, and by more than a quarter wherever they moved by 30%.
+const (
+	performanceWaitedPercent    = 30.0
+	performanceWaitedCpuPercent = 10.0
+)
+
 // performanceLeastCyclesPerSecond is how many cycles a row takes for each second of its user and system time, at the
 // least, when the work is cohere's own: the counts are one process's and the times its children's too, so work in a
 // child brings it down.
@@ -84,7 +97,8 @@ const (
 // performanceCompared is current read against baseline, main's last landed record: current with its note, one line, its
 // compared, each compared row's percent change by performanceRows' name for it, its comparedBy, the count that decided
 // each, its level, the percent under which each reads level, its doubted, how far the user plus system time rose of
-// each row doubted, and its uncompared, why each row that isn't compared isn't (performanceUncompared). Each map is nil
+// each row doubted, its waited, how far the seconds moved of each row that waits longer or less for the same work, and
+// its uncompared, why each row that isn't compared isn't (performanceUncompared). Each map is nil
 // when it would hold no row, and none is read of a baseline. Where nothing at all is compared the note says why once,
 // and uncompared holds only the rows whose own counts can't be judged.
 //
@@ -92,7 +106,8 @@ const (
 // a change reads as a plain fact, and nothing refuses or holds a landing for it.
 func performanceCompared(current performanceFile, baseline performanceBaseline) performanceFile {
 	read := current
-	read.Compared, read.ComparedBy, read.Level, read.Doubted, read.Uncompared = nil, nil, nil, nil, nil
+	read.Compared, read.ComparedBy, read.Level = nil, nil, nil
+	read.Doubted, read.Waited, read.Uncompared = nil, nil, nil
 	if unusable := performanceBaselineUnusable(current, baseline); unusable != "" {
 		// Said though nothing is compared, so a Mac whose rows are never counted right can't go unnoticed.
 		read.Note, read.Uncompared = performanceUnjudgedRows(unusable, current)
@@ -113,7 +128,8 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 	}
 	rows := []string{}
 	compared, comparedBy := map[string]float64{}, map[string]performanceDecider{}
-	levels, doubted, uncompared := map[string]float64{}, map[string]float64{}, map[string]performanceUncompared{}
+	levels, doubted, waited := map[string]float64{}, map[string]float64{}, map[string]float64{}
+	uncompared := map[string]performanceUncompared{}
 	for _, row := range performanceRows {
 		now, before := row.row(current.Checks), row.row(previous.Checks)
 		// The log says why this landing timed no TypeScript, and with none in main's record either there is no change.
@@ -139,6 +155,15 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 			said += fmt.Sprintf(", doubted: its user plus system time rose %.1f%%, so its work may have moved to a "+
 				"child process, which these counts leave out, or the Mac ran slower", rise)
 		}
+		if moved, cpu, isWaited := performanceRowWaited(now, before, change, level); isWaited {
+			waited[row.name] = moved
+			waits := "longer"
+			if moved < 0 {
+				waits = "less"
+			}
+			said += fmt.Sprintf(", and it waits %s for the same work: its seconds moved %+.1f%% and its user plus "+
+				"system time %+.1f%%", waits, moved, cpu)
+		}
 		rows = append(rows, said)
 	}
 	read.Note = against + ": " + strings.Join(rows, "; ")
@@ -147,6 +172,9 @@ func performanceCompared(current performanceFile, baseline performanceBaseline) 
 	}
 	if len(doubted) > 0 {
 		read.Doubted = doubted
+	}
+	if len(waited) > 0 {
+		read.Waited = waited
 	}
 	if len(uncompared) > 0 {
 		read.Uncompared = uncompared
@@ -461,16 +489,37 @@ func performanceRowDoubted(
 	change float64,
 	level float64,
 ) (float64, bool) {
-	total := func(row performanceRow) performanceSpread {
-		return performanceSpread{Median: row.User.Median + row.System.Median,
-			Minimum: row.User.Minimum + row.System.Minimum, Maximum: row.User.Maximum + row.System.Maximum}
-	}
-	took, tookBefore := total(now), total(before)
+	took, tookBefore := performanceCpuTime(now), performanceCpuTime(before)
 	if change >= level || tookBefore.Median <= 0 || performanceMoved(took, tookBefore) <= 0 {
 		return 0, false
 	}
 	rise := percentChanged(took.Median, tookBefore.Median)
 	return rise, rise > performanceDoubtPercent
+}
+
+// performanceCpuTime is row's user plus system time, each end of its range the two times' own added.
+func performanceCpuTime(row performanceRow) performanceSpread {
+	return performanceSpread{Median: row.User.Median + row.System.Median,
+		Minimum: row.User.Minimum + row.System.Minimum, Maximum: row.User.Maximum + row.System.Maximum}
+}
+
+// performanceRowWaited is how far now's seconds moved from before's and how far its user plus system time did, in
+// percent, and whether a row judged to have changed by change, level under level, is said to wait longer or less: it
+// reads level, and every round of its seconds is apart from before's, by performanceWaitedPercent or more, while its
+// CPU time moved by under performanceWaitedCpuPercent. A Mac under load moves both.
+func performanceRowWaited(
+	now performanceRow,
+	before performanceRow,
+	change float64,
+	level float64,
+) (float64, float64, bool) {
+	took, tookBefore := performanceCpuTime(now), performanceCpuTime(before)
+	if math.Abs(change) >= level || before.Wall.Median <= 0 || tookBefore.Median <= 0 ||
+		performanceMoved(now.Wall, before.Wall) == 0 {
+		return 0, 0, false
+	}
+	moved, cpu := percentChanged(now.Wall.Median, before.Wall.Median), percentChanged(took.Median, tookBefore.Median)
+	return moved, cpu, math.Abs(moved) >= performanceWaitedPercent && math.Abs(cpu) < performanceWaitedCpuPercent
 }
 
 // performanceMoved is 1 when every round of now took more than every round of before, -1 when every one took less, and

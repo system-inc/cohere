@@ -643,8 +643,8 @@ type performanceReferenceRecord struct {
 // first parent, main when it was measured; when; whether numbers were taken, and when they weren't, why; the machine
 // and the tools; the reference its script ran at; the commit of the baseline it was read against, whenever a baseline
 // read; each compared row's percent change against it, the count that decided it and the percent under which it reads
-// level, how far the CPU time of each row doubted rose, why each row not compared isn't, and how far each row crept
-// since the oldest record, by performanceRows' names;
+// level, how far the CPU time of each row doubted rose, how far the seconds moved of each row that waits longer or
+// less, why each row not compared isn't, and how far each row crept since the oldest record, by performanceRows' names;
 // the note; and the numbers.
 // Checks is a pointer since a record that measured nothing carries none, and leaves the key out, and Reference one
 // since a record whose script ran no row, as one of main's binary built again, names none.
@@ -663,6 +663,7 @@ type performanceFile struct {
 	ComparedBy map[string]performanceDecider    `json:"comparedBy,omitempty"`
 	Level      map[string]float64               `json:"level,omitempty"`
 	Doubted    map[string]float64               `json:"doubted,omitempty"`
+	Waited     map[string]float64               `json:"waited,omitempty"`
 	Uncompared map[string]performanceUncompared `json:"uncompared,omitempty"`
 	Since      map[string]performanceSince      `json:"since,omitempty"`
 	Note       string                           `json:"note,omitempty"`

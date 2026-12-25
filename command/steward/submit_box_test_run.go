@@ -78,6 +78,15 @@ func (run *submitBoxTestRun) end(said *strings.Builder) (boxVerdict, bool) {
 			fmt.Fprintf(said, "%s", line)
 		}
 	}
+	killed := []string{}
+	for _, failed := range verdict.failedTests {
+		if saysProgramKilled(verdict.failedOutput[failed]) {
+			killed = append(killed, failed)
+		}
+	}
+	for _, line := range programsKilled(killed, "") {
+		fmt.Fprintln(said, line)
+	}
 	var exited *exec.ExitError
 	if runError != nil && !errors.As(runError, &exited) {
 		fmt.Fprintf(said, "FAIL go test didn't run: %v\n", runError)
