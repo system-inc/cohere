@@ -275,18 +275,12 @@ func preferFunctionTypeFix(
 	memberRange := rule.TokenRange(ruleContext.SourceFile, member)
 	memberText := source[memberRange.Pos():memberRange.End()]
 
-	// The colon that opens the return annotation becomes the arrow. Offsets are relative to the
-	// member's own start, as upstream's are.
-	colonOffset := rule.TokenRange(ruleContext.SourceFile, returnType).Pos() - memberRange.Pos() - 1
-	for colonOffset > 0 && colonOffset < len(memberText) && memberText[colonOffset] != ':' {
-		// Upstream computes this as `returnType.range[0] - start - 1` and relies on the colon
-		// sitting exactly one character before the type. That holds when the annotation is written
-		// `): T` and not when it is written `) : T` or with a comment between. Walking back to the
-		// colon reproduces upstream's intent on the shapes it handles and does not break on the
-		// ones its arithmetic would land in the middle of.
-		colonOffset--
-	}
-	if colonOffset <= 0 || colonOffset >= len(memberText) || memberText[colonOffset] != ':' {
+	// The colon that opens the return annotation becomes the arrow. It is the first token behind the parameters, since
+	// a comment on either side of it can hold a colon of its own. The parser gives no return type to a signature whose
+	// parameters aren't closed, and takes an arrow for the colon with an error.
+	parametersCloser := scanner.SkipTrivia(source, member.ParameterList().End())
+	colonOffset := scanner.SkipTrivia(source, parametersCloser+1) - memberRange.Pos()
+	if memberText[colonOffset] != ':' {
 		return rule.Fix{}, false
 	}
 
@@ -318,34 +312,20 @@ func preferFunctionTypeFix(
 		suggestion = "(" + suggestion + ")"
 	}
 
-	memberComments := preferFunctionTypeCommentsFor(ruleContext, member, node)
-
+	// The name and the type parameters of an interface are taken over as written, their comments too.
+	kept := core.NewTextRange(memberRange.Pos(), memberRange.Pos())
 	if isInterface {
 		declaration := node.AsInterfaceDeclaration()
-		name := declaration.Name()
+		kept = rule.TokenRange(ruleContext.SourceFile, declaration.Name())
 		if declaration.TypeParameters != nil {
-			// The type parameters have to survive, so the alias is rebuilt from the source text
-			// spanning the name through the closing angle bracket rather than from the name alone.
-			nameStart := rule.TokenRange(ruleContext.SourceFile, name).Pos()
-			// TypeParameters.End() is the last parameter's end, and the closing angle bracket is the
-			// next token after it, past any trivia and a trailing comma. Upstream's
-			// `node.typeParameters.range[1]` is past the bracket, because estree models the parameter
-			// list as a node with its own delimiters. Taking the bracket as one byte past End() held
-			// for `interface Foo<T>` and broke on a list written one parameter per line, as Prettier
-			// writes a long one: `TFlags extends Flags = DefaultFlags,\n>` cut the alias at the comma
-			// and the fix did not parse (TS1139, trpc's mutationOptions.ts, #kq9vtva).
-			tail := scanner.SkipTrivia(source, declaration.TypeParameters.End())
-			if tail < len(source) && source[tail] == ',' {
-				tail = scanner.SkipTrivia(source, tail+1)
-			}
-			if tail >= len(source) || source[tail] != '>' {
+			// The list ends behind its last parameter, or the comma after that, and its bracket can be lines below.
+			closer := scanner.SkipTrivia(source, declaration.TypeParameters.End())
+			if source[closer] != '>' {
 				return rule.Fix{}, false
 			}
-			tail++
-			suggestion = "type " + source[nameStart:tail] + " = " + suggestion + lastCharacter
-		} else {
-			suggestion = "type " + name.Text() + " = " + suggestion + lastCharacter
+			kept = core.NewTextRange(kept.Pos(), closer+1)
 		}
+		suggestion = "type " + source[kept.Pos():kept.End()] + " = " + suggestion + lastCharacter
 	}
 
 	// The node being replaced is the whole declaration for an interface, and the literal for a type
@@ -359,51 +339,38 @@ func preferFunctionTypeFix(
 	// outputs; the range needs no adjustment at all.
 	nodeRange := rule.TokenRange(ruleContext.SourceFile, node)
 
-	if isInterface && isExportedInterface(node) {
-		// A comment cannot sit between `export` and `type`, so it has to go above the whole
-		// statement. Upstream gets that with a second edit inserting before the parent export
-		// declaration, because in estree the `export` is that parent and the node being replaced
-		// starts at `interface`.
-		//
-		// Here the `export` is a modifier on the interface, so the node's own range already covers
-		// it and there is no separate parent to insert before. One edit replacing the whole thing
-		// with the comment, the keyword, and the alias produces the identical text. The route
-		// differs because the trees differ; the output is upstream's, byte for byte, and the
-		// fixtures assert it.
-		commentText := ""
-		for _, comment := range memberComments {
-			commentText += comment.Text + "\n"
+	// A comment can't sit between `export` and `type`, so an exported interface's go on lines of their own above the
+	// whole statement. Upstream makes a second edit there, because in estree the `export` is a parent of the interface.
+	// Any other comment stays right in front of the new type, on the same line where it shared one with the member. A
+	// `//` comment never does, since what follows it on its line would be part of it.
+	isExported := isInterface && isExportedInterface(node)
+	memberLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(ruleContext.SourceFile, memberRange.Pos())
+	commentText := ""
+	for _, comment := range preferFunctionTypeCommentsFor(ruleContext, node, memberRange, kept) {
+		separator := "\n"
+		if comment.IsBlock && comment.StartLine == memberLine && !isExported {
+			separator = " "
 		}
-		suggestion = commentText + "export " + suggestion
-	} else {
-		// Every other shape keeps the comment immediately before the rewritten text, on its own
-		// line when it was on its own line and inline when it was inline.
-		// The same helper the comments shelf uses to fill Comment.StartLine, so the two line
-		// numbers are computed the same way and are comparable.
-		memberLine, _ := scanner.GetECMALineAndByteOffsetOfPosition(ruleContext.SourceFile, memberRange.Pos())
-		for _, comment := range memberComments {
-			separator := "\n"
-			if comment.StartLine == memberLine {
-				separator = " "
-			}
-			suggestion = comment.Text + separator + suggestion
-		}
+		commentText += comment.Text + separator
 	}
+	if isExported {
+		suggestion = "export " + suggestion
+	}
+	suggestion = commentText + suggestion
 
 	return rule.ReplaceRange(core.NewTextRange(nodeRange.Pos(), nodeRange.End()), suggestion), true
 }
 
 // preferFunctionTypeCommentsFor collects the comments upstream moves with the member.
 //
-// Upstream asks for `getCommentsBefore(member)` and `getCommentsAfter(member)`. Here that is every
-// comment lying inside the declaration's braces but outside the member's own text, which is the same
-// set for a one-member body and is expressible without a token-level comment index.
+// Upstream asks for `getCommentsBefore(member)` and `getCommentsAfter(member)`. Here that is every comment inside the
+// declaration but outside member and kept, the two parts whose text the new type takes over with their comments.
 func preferFunctionTypeCommentsFor(
 	ruleContext rule.Context,
-	member *ast.Node,
 	node *ast.Node,
+	member core.TextRange,
+	kept core.TextRange,
 ) []comments.Comment {
-	memberRange := rule.TokenRange(ruleContext.SourceFile, member)
 	// The declaration's own token range, not its Pos: `Pos()` reaches back over leading trivia, so
 	// a comment written above the interface falls inside it. That is not a comment on the member and
 	// upstream does not move it; collecting it duplicated a file-leading comment in one of
@@ -411,14 +378,10 @@ func preferFunctionTypeCommentsFor(
 	nodeRange := rule.TokenRange(ruleContext.SourceFile, node)
 	within := []comments.Comment{}
 	for _, comment := range comments.ForFile(ruleContext) {
-		if comment.Range.Pos() < nodeRange.Pos() || comment.Range.End() > nodeRange.End() {
-			continue
+		if comment.Range.ContainedBy(nodeRange) && !comment.Range.ContainedBy(member) &&
+			!comment.Range.ContainedBy(kept) {
+			within = append(within, comment)
 		}
-		if comment.Range.Pos() >= memberRange.Pos() && comment.Range.End() <= memberRange.End() {
-			// Inside the signature itself, so it travels with the member text already.
-			continue
-		}
-		within = append(within, comment)
 	}
 	return within
 }
