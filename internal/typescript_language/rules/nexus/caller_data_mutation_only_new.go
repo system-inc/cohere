@@ -29,6 +29,13 @@ var callerDataMutationMakers = map[string]map[string]bool{
 	"String":            {"split": true},
 }
 
+// callerDataMutationCollections are the default library's classes whose `new` makes a collection of its own, whatever
+// it's handed. `new Object(cards)` gives cards itself back, and what is written to `new Proxy(cards, {})` lands in
+// cards, so neither is here.
+var callerDataMutationCollections = map[string]bool{
+	"Array": true, "Map": true, "Set": true, "WeakMap": true, "WeakSet": true,
+}
+
 // callerDataMutationGivingBack are the methods that change a collection and give the collection itself back.
 var callerDataMutationGivingBack = map[string]bool{
 	"sort": true, "reverse": true, "fill": true, "copyWithin": true, "set": true, "add": true,
@@ -212,7 +219,7 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 	case ast.KindArrayLiteralExpression, ast.KindObjectLiteralExpression:
 		return true
 	case ast.KindNewExpression:
-		return only.isLanguages(value.Expression())
+		return only.isCollection(value.Expression())
 	case ast.KindConditionalExpression:
 		conditional := value.AsConditionalExpression()
 		return only.isNew(conditional.WhenTrue, call, seen) && only.isNew(conditional.WhenFalse, call, seen)
@@ -228,13 +235,12 @@ func (only callerDataMutationOnlyNew) isNew(expression *ast.Node, call *ast.Node
 	return false
 }
 
-// isLanguages says whether a `new` is of a class of the language's own, `new Map(notices)`.
-func (only callerDataMutationOnlyNew) isLanguages(class *ast.Node) bool {
+// isCollection says whether a `new` is of one of callerDataMutationCollections, the language's own by who declares it,
+// `new Map(notices)`.
+func (only callerDataMutationOnlyNew) isCollection(class *ast.Node) bool {
 	name := ast.SkipParentheses(class)
-	return name.Kind == ast.KindIdentifier && rule.IsLanguageLibraryComputation(
-		only.helpers.program,
-		only.ruleContext.TypeChecker.GetSymbolAtLocation(name),
-	)
+	return name.Kind == ast.KindIdentifier && callerDataMutationCollections[name.Text()] &&
+		rule.IsDeclaredByTheLanguage(only.helpers.program, only.ruleContext.TypeChecker.GetSymbolAtLocation(name))
 }
 
 // isResultNew says whether what a call gives back is new: the helper's own answer where what it's handed is, a list or
