@@ -35,6 +35,8 @@ func printGoTimeline(out *bufio.Writer, record *contract.TimelineRecord) {
 	}
 	fmt.Fprintf(out, "\ntimeline: when each step began or ended, as wall time since the child started, and the cores "+
 		"busy since the step before, the process's CPU over the wall between them\n")
+	fmt.Fprintf(out, "  (no earlier run answers a --timeline run, and it answers no later one, since its times are "+
+		"its own)\n")
 	if record.Timed {
 		fmt.Fprintf(
 			out,
