@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/system-inc/cohere/internal/last_used"
 )
 
 // SwiftEngineSharedVariable names a folder of cohere-swift binaries, each under the name SwiftBinaryPath gives it
@@ -50,6 +53,10 @@ func swiftEngineFolder(variable string) (string, error) {
 // progress, any copy is removed, and the caller builds as it would have. A binary the folder doesn't hold is a miss
 // said nowhere, the ordinary case. Copied with copyExecutable, as a build's product is placed, so what follows is
 // the same either way.
+//
+// A binary taken is marked used, and its sum with it (markSwiftEngineUsed), since the runner that keeps the folder
+// removes the files with the oldest times first when it needs room, and either one lost costs the next job the build.
+// A refused one isn't marked: nothing used it.
 func takeSharedSwiftEngine(progress *Progress, binaryPath string, destination string) (bool, error) {
 	shared, swiftEngineFolderError := swiftEngineFolder(SwiftEngineSharedVariable)
 	if swiftEngineFolderError != nil || shared == "" {
@@ -92,7 +99,24 @@ func takeSharedSwiftEngine(progress *Progress, binaryPath string, destination st
 			"building it", entry, actual, sumPath, recorded)
 		return false, nil
 	}
+	markSwiftEngineUsed(binaryPath)
 	return true, nil
+}
+
+// markSwiftEngineUsed marks the cohere-swift at binaryPath used, and the shared folder's of its name with its sum
+// (last_used). It is called wherever a binary is served without a build, from the cache as much as from the folder: a
+// cache kept between jobs serves its own copy and never asks the folder, whose copy is what a job without that cache
+// needs. A folder whose variable names no whole path is passed over, since taking from it is what refuses it.
+func markSwiftEngineUsed(binaryPath string) {
+	now := time.Now()
+	last_used.Mark(binaryPath, now)
+	shared, swiftEngineFolderError := swiftEngineFolder(SwiftEngineSharedVariable)
+	if swiftEngineFolderError != nil || shared == "" {
+		return
+	}
+	entry := filepath.Join(shared, filepath.Base(binaryPath))
+	last_used.Mark(entry, now)
+	last_used.Mark(entry+swiftEngineSumSuffix, now)
 }
 
 // fillSwiftEngineFolder leaves the cohere-swift just built at binaryPath under its own name beside its sum, in the

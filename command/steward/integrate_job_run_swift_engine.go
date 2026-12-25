@@ -36,10 +36,10 @@ func swiftEngineFolders() (string, string) {
 	), strings.TrimSpace(os.Getenv(swiftEngineLayerVariable))
 }
 
-// swiftEngineEntries is each cohere-swift binary in folder, by name, with its modification time: every regular file
-// but the sums beside them and a partial write, a binary's or a sum's. A folder that isn't there holds none.
-func swiftEngineEntries(folder string) (map[string]time.Time, error) {
-	entries := map[string]time.Time{}
+// swiftEngineEntries is each cohere-swift binary in folder, by name, as the file it is: every regular file but the sums
+// beside them and a partial write, a binary's or a sum's. A folder that isn't there holds none.
+func swiftEngineEntries(folder string) (map[string]fs.FileInfo, error) {
+	entries := map[string]fs.FileInfo{}
 	if folder == "" {
 		return entries, nil
 	}
@@ -59,7 +59,7 @@ func swiftEngineEntries(folder string) (map[string]time.Time, error) {
 		if informationError != nil {
 			return nil, informationError
 		}
-		entries[name] = information.ModTime()
+		entries[name] = information
 	}
 	return entries, nil
 }
@@ -76,7 +76,7 @@ func swiftEngineFilled() string {
 
 // swiftEngineLayerBefore is the binaries in the folder a build is left in (swiftEngineFilled) before what during names,
 // the tests or the self-check, nil when the runner names no folder.
-func (job *integrateJobRun) swiftEngineLayerBefore(during string) map[string]time.Time {
+func (job *integrateJobRun) swiftEngineLayerBefore(during string) map[string]fs.FileInfo {
 	filled := swiftEngineFilled()
 	if filled == "" {
 		return nil
@@ -90,11 +90,13 @@ func (job *integrateJobRun) swiftEngineLayerBefore(during string) map[string]tim
 }
 
 // saySwiftEngines says each cohere-swift built during what during names, the tests or the self-check: a binary in the
-// folder a build is left in (swiftEngineFilled) that wasn't there before, or one written again since, with the seconds
-// after started it was finished and, beside a layer, whether the shared folder holds its name. A name built twice, once
-// by each run of the tests, is said once, at its last write: the folder keeps one file a name. A job whose runner names
-// no folder says so once each, and one that built none says that.
-func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, started time.Time, during string) {
+// folder a build is left in (swiftEngineFilled) that wasn't there before, or another file under a name that was, with
+// the seconds after started it was finished and, beside a layer, whether the shared folder holds its name. The file is
+// asked and never its time: a build renames a new file in (fillSwiftEngineFolder), while an engine taken from the
+// folder is marked used, which moves the time of the file that was there (last_used). A name built twice, once by each
+// run of the tests, is said once, at its last write: the folder keeps one file a name. A job whose runner names no
+// folder says so once each, and one that built none says that.
+func (job *integrateJobRun) saySwiftEngines(before map[string]fs.FileInfo, started time.Time, during string) {
 	shared, layer := swiftEngineFolders()
 	filled := swiftEngineFilled()
 	if filled == "" {
@@ -118,9 +120,9 @@ func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, started
 			}
 		}
 	}) {
-		finished := after[name]
+		engine := after[name]
 		was, existed := before[name]
-		if existed && !finished.After(was) {
+		if existed && os.SameFile(was, engine) {
 			continue
 		}
 		built++
@@ -139,7 +141,7 @@ func (job *integrateJobRun) saySwiftEngines(before map[string]time.Time, started
 			holds = "the shared folder holds it, so this build never looked or never matched"
 		}
 		job.say("swift engine built %s, finished %s into %s, %s", name,
-			integrateJobSeconds(finished.Sub(started)), during, holds)
+			integrateJobSeconds(engine.ModTime().Sub(started)), during, holds)
 	}
 	if built == 0 {
 		job.say("swift engine built none during %s: each came from the shared folder or the cache", during)

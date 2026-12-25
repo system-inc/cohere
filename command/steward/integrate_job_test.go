@@ -75,7 +75,9 @@ type integrateJobFixture struct {
 // handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and then, unless one
 // failed, a passing -race run of each race token's package. With `tests.grows` it writes an entry at the path it names,
 // as a run that compiles grows the cache, and with `build.grows` the build appends one to the path it names, as a build
-// whose go wrote module sums the merge lacked moves go.work.sum. With `tests.wait`, the tests write their pid to
+// whose go wrote module sums the merge lacked moves go.work.sum. With `tests.builds` it renames a new file in at the
+// path it names, as a build leaves a Swift engine, and with `tests.marks` it moves the time of the file there, as one
+// that takes an engine marks it used. With `tests.wait`, the tests write their pid to
 // `tests.started`, whole (a file of their own moved onto it, so a test that sees it never reads it empty), and wait
 // for `tests.go`, so a test can stop the job while its tests run and wait for them to end. With `tests.ended`, the
 // tests print last, as they exit, when they ended (boxScriptEndedMarker). With `tests.work` a
@@ -119,6 +121,11 @@ fails=$(cat "$replies/tests.fails" 2>/dev/null || true)
 echo "` + boxModulesMarker + `the box's installed modules at /opt/loom-tools/gomod-cohere, offline"
 cached=$(cat "$replies/tests.cached" 2>/dev/null || true)
 [ ! -e "$replies/tests.grows" ] || echo entry > "$(cat "$replies/tests.grows")"
+if [ -e "$replies/tests.builds" ]; then
+  engine="$(cat "$replies/tests.builds")"
+  echo built > "$engine.partial-fixture" && mv -f "$engine.partial-fixture" "$engine"
+fi
+[ ! -e "$replies/tests.marks" ] || touch "$(cat "$replies/tests.marks")"
 echo "` + boxMarker + `$commit on $INTEGRATE_JOB_PLATFORM"
 printf '%s\n' '{"ImportPath":"","Action":"build-output","Output":"WORK=/stand-in/go-build1\n"}'
 races="$3"

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The replay store (integrateJobReplay): a pass is recorded under its key and replayed on a matching key without
@@ -105,5 +107,62 @@ func TestAStepThatMissesSaysWhatMovedSinceItsLastPass(test *testing.T) {
 		if len(said) != 1 || said[0] != want {
 			test.Errorf("%s: the account said %q, want %q", row.name, said, want)
 		}
+	}
+}
+
+// A pass replayed is marked used, and the step's last name with it, so a runner that removes the oldest files first
+// keeps what its jobs replay. A step that runs since its key misses, here one that then fails and so writes nothing,
+// leaves the records of other keys and the last name at the times they had, and so does asking whether a pass is held.
+func TestOnlyAReplayedPassIsMarkedUsed(test *testing.T) {
+	test.Parallel()
+	store := integrateJobReplay{directory: test.TempDir()}
+	key := ""
+	keyed := func(string) (string, []string, error) { return key, []string{"internal/a.go"}, nil }
+	passing := func() (int, string) { return 0, "the documentation" }
+	failing := func() (int, string) { return 1, "the documentation" }
+	other, replayed := store.recordPath("documentation", "1111"), store.recordPath("documentation", "2222")
+	last := store.recordPath(replayLastStep, "documentation")
+	for _, key = range []string{"1111", "2222"} {
+		store.run(discarded(), "documentation", keyed, "root", passing)
+	}
+	lastUsed := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+	for _, path := range []string{other, replayed, last} {
+		if changeTimesError := os.Chtimes(path, lastUsed, lastUsed); changeTimesError != nil {
+			test.Fatal(changeTimesError)
+		}
+	}
+	isMarked := func(path string) bool {
+		test.Helper()
+		information, statError := os.Stat(path)
+		if statError != nil {
+			test.Fatal(statError)
+		}
+		return !information.ModTime().Equal(lastUsed)
+	}
+
+	key = "3333"
+	if code, _ := store.run(discarded(), "documentation", keyed, "root", failing); code != 1 {
+		test.Fatalf("a key no pass was recorded at exited %d, so it was not run", code)
+	}
+	if _, _, found := store.recorded("documentation", "2222"); !found {
+		test.Fatal("the store holds no pass at the key just recorded")
+	}
+	for _, path := range []string{other, replayed, last} {
+		if isMarked(path) {
+			test.Errorf("%s was marked used by a step that ran, or by asking for it", path)
+		}
+	}
+
+	key = "2222"
+	if code, _ := store.run(discarded(), "documentation", keyed, "root", failing); code != 0 {
+		test.Fatalf("a key a pass was recorded at exited %d, so it was not replayed", code)
+	}
+	for _, path := range []string{replayed, last} {
+		if !isMarked(path) {
+			test.Errorf("%s was replayed and not marked used", path)
+		}
+	}
+	if isMarked(other) {
+		test.Errorf("%s was marked used by a replay of another key's pass", other)
 	}
 }

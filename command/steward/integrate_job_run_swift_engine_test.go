@@ -42,7 +42,7 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 				old); timesError != nil {
 				test.Fatal(timesError)
 			}
-			fixture.reply("tests.grows", filepath.Join(layer, row.built))
+			fixture.reply("tests.builds", filepath.Join(layer, row.built))
 			ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared,
 				"LOOM_CACHE_SWIFT_LAYER="+layer)
 			if ran.exit != 0 {
@@ -78,7 +78,7 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 				old); timesError != nil {
 				test.Fatal(timesError)
 			}
-			fixture.reply("tests.grows", filepath.Join(shared, row.built))
+			fixture.reply("tests.builds", filepath.Join(shared, row.built))
 			ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared)
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
@@ -92,6 +92,28 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			}
 		})
 	}
+	// An engine the tests took from that folder is marked used, which moves its time and is no build.
+	test.Run("a shared folder the job's kind owns, an entry taken and marked used", func(test *testing.T) {
+		test.Parallel()
+		fixture := newIntegrateJobFixture(test)
+		fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+		shared := test.TempDir()
+		held := filepath.Join(shared, "cohere-swift-darwin-arm64-held")
+		writeFixtureFile(test, held, "held\n")
+		old := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+		if timesError := os.Chtimes(held, old, old); timesError != nil {
+			test.Fatal(timesError)
+		}
+		fixture.reply("tests.marks", held)
+		ran := fixture.integrateJob(fixture.merged(), "LOOM_CACHE_SWIFT_SHARED="+shared)
+		if information, statError := os.Stat(held); statError != nil || !information.ModTime().After(old) {
+			test.Fatalf("the tests left the engine's time as it was, so nothing was marked: %v", statError)
+		}
+		if ran.exit != 0 || !strings.Contains(ran.errors, integrateJobAccount+"swift engine built none during the "+
+			"tests: each came from the shared folder or the cache\n") {
+			test.Errorf("a job whose tests took an engine exited %d and said:\n%s", ran.exit, ran.errors)
+		}
+	})
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	ran := fixture.integrateJob(fixture.merged())

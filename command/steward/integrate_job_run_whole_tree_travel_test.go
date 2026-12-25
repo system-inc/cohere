@@ -93,6 +93,53 @@ func wholeTreeOf(test *testing.T, fixture *wholeTreeJobFixture, job *integrateJo
 	return due
 }
 
+// A whole tree reader whose pass replays, its plain run and its -race run, has that pass and its last name marked used
+// (#69ajer6), and a pass at another key keeps the time it had.
+func TestAWholeTreePassReplayedIsMarkedUsed(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	var account bytes.Buffer
+	due := wholeTreeOf(test, fixture, travelJob(test, fixture, "", &account))
+	if len(due) != 2 || due[0].race || !due[1].race {
+		test.Fatalf("a job with an empty store ran %v apart, want the corpus's plain run and its -race run", due)
+	}
+	later := travelJob(test, fixture, "", &account)
+	store := integrateJobReplay{directory: later.replayDirectory(), by: strings.Repeat("2", 40)}
+	other := strings.Repeat("f", 64)
+	if recordError := store.record(wholeTreeStep, other, "passed", []string{"reader other"}); recordError != nil {
+		test.Fatal(recordError)
+	}
+	used := []string{}
+	for _, each := range due {
+		if recordError := store.record(wholeTreeStep, each.key, "passed", each.inputs); recordError != nil {
+			test.Fatal(recordError)
+		}
+		if lastError := store.keepWholeTreeLast(each); lastError != nil {
+			test.Fatal(lastError)
+		}
+		used = append(used, store.recordPath(wholeTreeStep, each.key),
+			store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)))
+	}
+	lastUsed := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+	unused := store.recordPath(wholeTreeStep, other)
+	for _, path := range append([]string{unused}, used...) {
+		if changeTimesError := os.Chtimes(path, lastUsed, lastUsed); changeTimesError != nil {
+			test.Fatal(changeTimesError)
+		}
+	}
+	if ran := wholeTreeOf(test, fixture, later); len(ran) != 0 {
+		test.Fatalf("a job whose store holds both passes ran %v apart", ran)
+	}
+	for _, path := range used {
+		if information, statError := os.Stat(path); statError != nil || !information.ModTime().After(lastUsed) {
+			test.Errorf("%s was replayed and not marked used (%v)", path, statError)
+		}
+	}
+	if information, statError := os.Stat(unused); statError != nil || !information.ModTime().Equal(lastUsed) {
+		test.Errorf("a pass at another key was marked used (%v)", statError)
+	}
+}
+
 // A kept pass is put to the verdict-cache program as one body a run (#treeshare): under the sha256 of
 // `cohere-whole-tree-pass`, the reader's directory, `plain` or `race`, and its key, zero-separated, a first line naming
 // the same, then the replay record exactly as the store kept it. A later job whose replay store is empty gets each

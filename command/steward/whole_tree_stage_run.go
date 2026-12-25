@@ -437,13 +437,12 @@ func (stage *wholeTreeStage) plan(
 			stage.taken = append(stage.taken, importPath)
 		}
 		stage.getWholeTreePass(passes, store, reader.Directory, false, key)
-		if _, by, found := store.recorded(wholeTreeStep, key); found {
-			stage.skipped(reader.Directory, false, fmt.Sprintf("unchanged since %s, key %s (%s)",
-				strings.TrimPrefix(by, "recorded by "), key, store.recordPath(wholeTreeStep, key)))
+		each := dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs, binary: binary,
+			verdicts: stage.readerVerdictStore(reader, inputs)}
+		if stage.replays(store, each) {
 			continue
 		}
-		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,
-			binary: binary, verdicts: stage.readerVerdictStore(reader, inputs)})
+		due = append(due, each)
 	}
 	// The -race runs, each token in the order the gate lists them. A token's reader is a candidate still, with a binary
 	// its -race build said, or it stays in the -race run: its key reads no binary of that build otherwise.
@@ -485,13 +484,12 @@ func (stage *wholeTreeStage) plan(
 		}
 		stage.racesTaken = append(stage.racesTaken, token)
 		stage.getWholeTreePass(passes, store, reader.Directory, true, key)
-		if _, by, found := store.recorded(wholeTreeStep, key); found {
-			stage.skipped(reader.Directory, true, fmt.Sprintf("unchanged since %s, key %s (%s)",
-				strings.TrimPrefix(by, "recorded by "), key, store.recordPath(wholeTreeStep, key)))
+		each := dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs, binary: binary,
+			verdicts: stage.readerVerdictStore(reader, inputs), race: true, token: token}
+		if stage.replays(store, each) {
 			continue
 		}
-		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,
-			binary: binary, verdicts: stage.readerVerdictStore(reader, inputs), race: true, token: token})
+		due = append(due, each)
 	}
 	passes.stop(stage.account, "the whole tree passes were got")
 	if len(due) == 0 {
@@ -524,6 +522,20 @@ func (stage *wholeTreeStage) plan(
 			missed
 	}
 	return kept, due, fallbacks, nil
+}
+
+// replays reports whether store holds a pass at each's key, so its run is skipped, which it says. The pass is marked
+// used, and each's last name with it (markUsed): a reader that replays writes nothing, and a lost pass costs its whole
+// run.
+func (stage *wholeTreeStage) replays(store integrateJobReplay, each dueWholeTreeReader) bool {
+	_, by, found := store.recorded(wholeTreeStep, each.key)
+	if !found {
+		return false
+	}
+	store.markUsed(wholeTreeStep, each.key, wholeTreeLastStep, wholeTreeLastName(each))
+	stage.skipped(each.reader.Directory, each.race, fmt.Sprintf("unchanged since %s, key %s (%s)",
+		strings.TrimPrefix(by, "recorded by "), each.key, store.recordPath(wholeTreeStep, each.key)))
+	return true
 }
 
 // wholeTreeWrapperPath is where the job writes the wrapper a due reader's test runs through, in its scratch: the -race

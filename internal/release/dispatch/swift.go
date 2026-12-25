@@ -124,6 +124,7 @@ func ResolveSwiftBinary(
 
 	binaryPath := paths.SwiftBinaryPath(hash)
 	if _, statError := os.Stat(binaryPath); statError == nil {
+		markSwiftEngineUsed(binaryPath)
 		return binaryPath, false, nil
 	}
 
@@ -141,6 +142,7 @@ func ResolveSwiftBinary(
 	// Asked again under the lock: a run that waited here behind another that built this same binary finds it, and
 	// builds nothing.
 	if _, statError := os.Stat(binaryPath); statError == nil {
+		markSwiftEngineUsed(binaryPath)
 		return binaryPath, false, nil
 	}
 	taken, takeSharedSwiftEngineError := takeSharedSwiftEngine(run.Progress, binaryPath, binaryPath)
