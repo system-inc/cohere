@@ -505,8 +505,8 @@ func noUselessReturnFix(ruleContext rule.Context, node *ast.Node) (rule.Fix, boo
 // noUselessReturnHasCommentInside scans the statement's own text for a comment.
 //
 // The shelf's `comments.ForFile` is the obvious tool and it is the wrong one here, which was
-// measured rather than assumed. It collects leading and trailing trivia around nodes, so a comment
-// between the `return` keyword and its semicolon belongs to no node's trivia and it reports zero:
+// measured rather than assumed. In a file without JSX it collects leading and trailing trivia around nodes, so a
+// comment between the `return` keyword and its semicolon belongs to no node's trivia and it reports zero:
 //
 //	function foo() { bar(); return/**/; }        comments.All finds 0
 //	function foo() { bar(); return /* why */ ; } comments.All finds 0

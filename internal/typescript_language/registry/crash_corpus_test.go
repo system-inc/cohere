@@ -58,6 +58,12 @@ var crashShapes = []string{
 	"declare class Foo { constructor(callback: () => void); }\nexport const made = new Foo(() => {});\n",
 	"declare function tag(strings: TemplateStringsArray): string;\nexport const tagged = tag`text`;\n",
 	"export class Base {}\nexport class Derived extends Base { constructor() { super(); } }\n",
+
+	// Page text that opens as a comment does, with a real comment after it on its line, and the same page half
+	// written. A rule that reads from the end of one comment to the start of the next runs backwards when the text
+	// is taken for a comment that holds the real one.
+	"export const page = (\n    <p>\n        // see {/* note */}\n        {/* TODO */}\n    </p>\n);\n",
+	"export const page = (\n    <p>\n        <b />// see {/* note */} /* and {/* more */}\n    </b>\n);\n",
 }
 
 // typedCorpusConfiguration is the corpus's tsconfig. The harness's own, plus what the shapes ask of it: JSX
