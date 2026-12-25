@@ -68,7 +68,7 @@ func callerDataMutationReadHandings(
 				return unknown
 			}
 			handings.handed = append(handings.handed, callerDataMutationHandedIn{handed.expression, call, usual})
-			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
+			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, helpers.markers, true))
 			if reached == nil {
 				continue
 			}
