@@ -70,7 +70,9 @@ them in the one file:
   may `for await (const line of lines)`.
 - A function handed on inside, where whoever takes it has no place for its promise, as `items.forEach(send)` and
   `setTimeout(async () => { ... })` take one. No `try` around that hears of a failure, so the function handed on has to
-  catch its own. It's often reported too, at its own line.
+  catch its own. The finding stands there, at `send`, and not at the function around it too, unless something else gets
+  out of that one. So a comment that silences the line of `send` answers for both. Where this rule doesn't look at
+  `send`, since it's told not to look at arguments or the call takes any `Function`, the function around it is reported.
 - A promise made inside that nothing there waits for: `save();`, `void save()`, `return save()`, `jobs.push(save())`. The
   function goes on, and the `catch` never sees it fail. A call that gives `any` is taken for one, since it may be.
 - A promise kept in a variable, unless the next `await` after it takes it in. After `const answer = load();` you may show

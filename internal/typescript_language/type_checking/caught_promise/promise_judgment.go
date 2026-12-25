@@ -1,6 +1,7 @@
 package caught_promise
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -52,7 +53,8 @@ func standingInside(expression *ast.Node) standing {
 }
 
 // promiseJudgment is one asking of FateOf. Wherever it finds that something may get out, the whole answer is GetsOut,
-// so nothing it has said yes to on the way is ever taken back.
+// so nothing it has said yes to on the way is ever taken back. A function handed on is judged apart for that reason
+// (isHandedOnCaught).
 type promiseJudgment struct {
 	ruleContext rule.Context
 
@@ -66,10 +68,16 @@ type promiseJudgment struct {
 	// entered is each function being judged or judged already. One that is asked about again from its own body, as a
 	// job that starts itself over in its `catch`, lets out only what the rest of it does.
 	entered map[*ast.Node]bool
+
+	// handedOn is each function found to be handed on with nobody to hear of its failure, as FateOf gives them.
+	handedOn []*ast.Node
+
+	// uncaught is each function handed on that was judged and isn't caught. It's one map for the whole asking.
+	uncaught map[*ast.Node]bool
 }
 
 func newPromiseJudgment(ruleContext rule.Context) *promiseJudgment {
-	return &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}}
+	return &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}, uncaught: map[*ast.Node]bool{}}
 }
 
 // fateOf is what is seen to become of every failure of given (FateOf).
@@ -150,6 +158,27 @@ func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node, stands sta
 	}
 	steps := functionSteps{judgment: judgment}
 	return steps.areCaught(statements) && steps.holdsCaught
+}
+
+// isHandedOnCaught is isFunctionCaught of function, one handed on. That it isn't caught doesn't make the whole answer
+// GetsOut, so it's judged apart, and what was said yes to on the way there is kept only where all of it held.
+//
+// Either answer is kept, since functions that hand each other on would otherwise be judged twice as often with each
+// one more.
+func (judgment *promiseJudgment) isHandedOnCaught(function *ast.Node) bool {
+	if judgment.uncaught[function] {
+		return false
+	}
+	apart := promiseJudgment{
+		ruleContext: judgment.ruleContext, entered: maps.Clone(judgment.entered), uncaught: judgment.uncaught,
+	}
+	if !apart.isFunctionCaught(function, inside) {
+		judgment.uncaught[function] = true
+		return false
+	}
+	judgment.entered = apart.entered
+	judgment.handedOn = append(judgment.handedOn, apart.handedOn...)
+	return true
 }
 
 // areParametersCalm is whether nothing runs as function takes its arguments that could fail: a default that calls

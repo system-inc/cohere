@@ -1,6 +1,10 @@
 package caught_promise_test
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 // stepsDeclared is what the rows of steps read besides the rest.
 const stepsDeclared = `declare const texts: string[];
@@ -204,8 +208,65 @@ func TestOneStepLetsSomethingOut(test *testing.T) {
 	})
 }
 
-// TestAFunctionHandedOverIsNotWaitedFor: no `try` hears of a promise that a function gives to whoever takes it without
-// a word for the promise, in one step as in several.
+// TestMoreGetsOutThanAFunctionHandedOver: where anything else may fail unheard, that is what is said, and the function
+// handed over doesn't hide it. Judging that one leaves nothing behind that would take it for caught.
+func TestMoreGetsOutThanAFunctionHandedOver(test *testing.T) {
+	test.Parallel()
+	runStepsRows(test, "GetsOut", map[string]string{
+		"a wait after it":               `try { texts.forEach(save); } catch { show('a'); } await save('b');`,
+		"a wait before it":              `await save('b'); try { texts.forEach(save); } catch { show('a'); }`,
+		"a promise let go beside it":    `try { texts.forEach(save); save('b'); } catch { show('a'); }`,
+		"a throw after it":              `try { later(risky); } catch { show('a'); } throw new Error('a');`,
+		"the same function, awaited":    `try { later(risky); } catch { show('a'); } await risky();`,
+		"one it calls, awaited":         `try { later(async () => { await risky(); }); } catch { show('a'); } await risky();`,
+		"a promise made for its call":   `try { [save('a')].forEach(() => { show(''); }); texts.forEach(save); } catch { show('a'); }`,
+		"nothing else, and no catch":    `show('a'); texts.forEach(save);`,
+		"it alone, in a short function": `texts.forEach(save);`,
+	})
+}
+
+// TestAFunctionHandedOverInOneHandedOver: the function in between catches everything but for the one it hands over
+// itself, so that one is what is left.
+func TestAFunctionHandedOverInOneHandedOver(test *testing.T) {
+	test.Parallel()
+	runStepsRows(test, "HandedOn", map[string]string{
+		"in place": `try { texts.forEach(async (each) => { try { later(() => save(each)); } catch { show(each); } }); } catch { show(''); }`,
+		"by name": `const start = async () => { try { later(risky); } catch { show(''); } };
+try { texts.forEach(start); } catch { show(''); }`,
+		"that lets go itself": `try { later(async () => { save('a'); await save('b'); }); } catch { show(''); }`,
+		"in a .then":          `await load().then(() => { texts.forEach(save); }).catch(show); show('');`,
+	})
+	runCaughtPromiseRows(test, "HandedOn", map[string]string{
+		"by the name of one written elsewhere": stepsDeclared + `async function start(): Promise<void> {
+	try { later(risky); } catch { show(''); }
+}
+judge(async () => { try { texts.forEach(start); } catch { show(''); } });`,
+	})
+	runStepsRows(test, "Unheard", map[string]string{
+		"before an empty .catch": `await load().then(() => { texts.forEach(save); }).catch(() => {});`,
+	})
+}
+
+// TestAChainOfFunctionsHandedOverIsJudgedOnce: each of sixty functions hands on the next one twice. Judged anew each
+// time, the last would be judged more often than any run could wait for.
+func TestAChainOfFunctionsHandedOverIsJudgedOnce(test *testing.T) {
+	test.Parallel()
+	chainEndingIn := func(after string) string {
+		chain := &strings.Builder{}
+		chain.WriteString(stepsDeclared)
+		for at := range 60 {
+			fmt.Fprintf(chain, "async function step%d(): Promise<void> { try { later(step%d); later(step%d); } "+
+				"catch { show(''); }%s }\n", at, at+1, at+1, after)
+		}
+		chain.WriteString("async function step60(): Promise<void> { await save(text); }\njudge(step0);\n")
+		return chain.String()
+	}
+	runCaughtPromiseRows(test, "HandedOn", map[string]string{"each catches the rest": chainEndingIn("")})
+	runCaughtPromiseRows(test, "GetsOut", map[string]string{"none does": chainEndingIn(" await save('');")})
+}
+
+// TestAFunctionHandedOverIsNotWaitedFor: no `try` hears of a promise that a function gives to whoever takes it with no
+// place for the promise, in one step as in several. It's told apart, so that whoever asks can say it at that function.
 func TestAFunctionHandedOverIsNotWaitedFor(test *testing.T) {
 	test.Parallel()
 	first := `try { await save('a'); } catch { show('a'); } `
@@ -218,7 +279,6 @@ func TestAFunctionHandedOverIsNotWaitedFor(test *testing.T) {
 		"to forEach, asserted":             `texts.forEach(save as (each: string) => Promise<void>);`,
 		"to forEach, by a member":          `const box = { save }; texts.forEach(box.save);`,
 		"to a function of ours":            `later(async () => { await save(text); });`,
-		"to a new promise":                 `await new Promise<void>(async (done) => { await save(text); done(); });`,
 		"to a timer of the DOM":            `wait(async () => { await save(text); }, 20);`,
 		"to forEach, of what isn't caught": `texts.forEach(async (each) => { try { await save(each); } finally { show(each); } });`,
 		"in a loop":                        `for (const each of texts) { later(() => save(each)); }`,
@@ -228,5 +288,8 @@ func TestAFunctionHandedOverIsNotWaitedFor(test *testing.T) {
 		rows[name+", as a second step"] = first + `try { ` + step + ` } catch { show('b'); }`
 		rows[name+", outside a try"] = first + step
 	}
-	runStepsRows(test, "GetsOut", rows)
+	rows["to a new promise"] = `try {
+	await new Promise<void>(async (done) => { await save(text); done(); });
+} catch { show('b'); }`
+	runStepsRows(test, "HandedOn", rows)
 }

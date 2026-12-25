@@ -58,7 +58,8 @@ async function store(given: string): Promise<void> {
 async function risky(): Promise<void> { await save('a'); }
 `
 
-// caughtPromiseProbe reports what is handed to judge, under the fate of its failures.
+// caughtPromiseProbe reports what is handed to judge, under the fate of its failures. One that is caught but for what
+// the functions it hands on let out is HandedOn.
 var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
 	Name:             "test-caught-promise",
 	NeedsTypeChecker: true,
@@ -67,7 +68,11 @@ var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
 			if !ast.IsIdentifier(node.Expression()) || node.Expression().Text() != "judge" {
 				return
 			}
-			fate := string(caught_promise.FateOf(ruleContext, node.Arguments()[0]))
+			answer, handedOn := caught_promise.FateOf(ruleContext, node.Arguments()[0])
+			fate := string(answer)
+			if answer == caught_promise.Caught && len(handedOn) > 0 {
+				fate = "HandedOn"
+			}
 			ruleContext.ReportNode(node, rule.Message{Id: fate, Description: fate})
 		}}
 	},
