@@ -310,7 +310,8 @@ func TestWhatGoesWrongBesideALosslessCallIsStillReported(test *testing.T) {
 
 // TestAnAnyForACallThatLosesNoPromise: no-unsafe-return asks strict-void-return what it says of the place. That one
 // asks who declares what is called, and for a `finally`, what no-floating-promises says. The `any` of a short function
-// is strict-void-return's to report. An `async` one it reports by its head, so there this rule speaks too.
+// is strict-void-return's to report. An `async` one it reports by its head, or not at all where no promise is lost, so
+// there this rule speaks.
 func TestAnAnyForACallThatLosesNoPromise(test *testing.T) {
 	test.Parallel()
 	for name, row := range map[string]struct {
@@ -318,6 +319,7 @@ func TestAnAnyForACallThatLosesNoPromise(test *testing.T) {
 		want   []string
 	}{
 		"a listener taken away":  {`emitter.off('a', () => loose());`, nil},
+		"an async one":           {`emitter.off('a', async () => loose());`, []string{"unsafeReturn"}},
 		"a finally nobody hears": {`load().catch(show).finally(async () => loose());`, []string{"unsafeReturn"}},
 	} {
 		test.Run(name, func(test *testing.T) {
