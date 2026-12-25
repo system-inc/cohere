@@ -1100,7 +1100,7 @@ cohere-go's lint record carries `offReasons` (#v11k0g2), additive within contrac
 cohere-go's alone: for each rule the settings' go block turns off and explains under its `reasons`, the
 reason, as `"offReasons":{"cohere-go/consistency-no-utils-file-name":"Off until ..."}`. It is always
 written, `{}` when no off is explained, so a driver tells a child that explains its offs from one
-that never does: it prints a reason beside its rule in the coverage, as `off because ...`, and marks a
+that never does: it prints a reason beside its rule in the coverage, as `off: ...`, and marks a
 rule off with no reason given, which only a project outside our tiers can have. cohere-swift writes
 none, and its offs are marked neither way.
 

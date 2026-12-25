@@ -1264,7 +1264,7 @@ func classifyContractCoverage(record *contractLintRecord, language contractLangu
 			entry.Details = []string{fmt.Sprintf("%d files", record.RulesScopedOff[name])}
 			// Why it is off, from the settings that said so, as a TypeScript run prints it.
 			if reason := record.OffReasons[name]; reason != "" {
-				entry.Details = append(entry.Details, "off because "+reason)
+				entry.Details = append(entry.Details, "off: "+reason)
 			} else if record.OffReasons != nil {
 				entry.OffWithoutReason = true
 			}

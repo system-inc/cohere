@@ -357,7 +357,7 @@ func TestAGoOffReadsItsReasonInCoverage(test *testing.T) {
 
 	explained := offRecord(map[string]string{"reasoned": "The parser tables are one unit."})
 	reasoned := entryOf(explained, "reasoned")
-	if !slices.Contains(reasoned.Details, "off because The parser tables are one unit.") || reasoned.OffWithoutReason {
+	if !slices.Contains(reasoned.Details, "off: The parser tables are one unit.") || reasoned.OffWithoutReason {
 		test.Errorf("the reasoned off reads %+v, want its reason beside it", reasoned)
 	}
 	if unreasoned := entryOf(explained, "unreasoned"); !unreasoned.OffWithoutReason {

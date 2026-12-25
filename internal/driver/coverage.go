@@ -241,7 +241,7 @@ func classifyTypeScriptCoverage(
 		// beside it rather than in a file the run never names.
 		if entry.Category == coverageOffByTheConfiguration {
 			if offReason, reasoned := lintConfiguration.OffReasonFor(name); reasoned {
-				entry.Details = append(entry.Details, "off because "+offReason.Reason)
+				entry.Details = append(entry.Details, "off: "+offReason.Reason)
 			} else if lintConfiguration.TurnsOffAtTopLevel(name) {
 				entry.OffWithoutReason = true
 			}
@@ -283,8 +283,9 @@ func classifyTypeScriptCoverage(
 }
 
 // nestedOffReasons is why each nested repository's settings turn the rule named name off, each naming the repository
-// whose files it judges and the file or set that said so: `off for libraries/nexus's files by cohere:system-inc/base
-// because ...`. A reason the run's own settings give word for word, from the same file, is said once, as the run's.
+// whose files it judges and the file or set that said so: `off for libraries/nexus's files by cohere:system-inc/base:
+// A server has no Next.js`. A reason is a sentence, so it follows a colon. One the run's own settings give word for
+// word, from the same file, is said once, as the run's.
 func nestedOffReasons(lintConfiguration *settings.Configuration, name string) []string {
 	own, ownReasoned := lintConfiguration.OffReasonFor(name)
 	var reasons []string
@@ -294,7 +295,7 @@ func nestedOffReasons(lintConfiguration *settings.Configuration, name string) []
 			continue
 		}
 		reasons = append(reasons, "off for "+relativeWhereBelow(lintConfiguration.Root, nested.Directory)+
-			"'s files by "+relativeWhereBelow(lintConfiguration.Root, offReason.File)+" because "+offReason.Reason)
+			"'s files by "+relativeWhereBelow(lintConfiguration.Root, offReason.File)+": "+offReason.Reason)
 	}
 	return reasons
 }
