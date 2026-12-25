@@ -42,38 +42,40 @@ import (
 // rather than corrected, because a port that computed the real value would write a different edit
 // than the corpus asserts and the differential harness would read it as a disagreement.
 //
-// # The member's own text is the interpolated name, and upstream doubles a quote
+// # The member's own text is the interpolated name, and a quoted one is its own value
 //
-// The name in both messages is `sourceCode.getText(member)`, which for an uninitialized member is
+// The name in every message is `sourceCode.getText(member)`, which for an uninitialized member is
 // the member's whole text and therefore just its key. For a quoted key that text includes the
-// quotes, so upstream renders them twice over:
+// quotes, so the finding renders them twice, as upstream's does:
 //
 //	enum D { 'quoted' }   The value of the member ''quoted'' should be explicitly defined.
-//	                      Write `'quoted' = ''quoted''`.
 //
-// Measured against the installed 8.x build rather than inferred. Both the doubled message and the
-// syntactically broken third suggestion are upstream's, and both are reproduced: the message is what
-// the differential compares, and the suggestion is offered rather than applied, so a human sees it
-// before it can do harm. Recording it here because it reads exactly like a defect in this port.
+// The third suggestion differs from upstream's on purpose. Upstream quotes the text of any key, so
+// for a quoted one it offers this, which doesn't parse and breaks the code of whoever takes it:
+//
+//	'quoted' = ''quoted''
+//
+// Here a key that is written as a string is its own value, with the quotes and escapes it has, and a
+// computed key's value is what stands in its brackets:
+//
+//	'quoted' = 'quoted'    "it's" = "it's"    ['computed'] = 'computed'
 //
 // `rule.TokenRange` supplies that text, and it is the right accessor rather than a near one:
 // `node.Pos()` includes leading trivia, so a member indented on its own line would render a name
 // beginning at the end of the previous line and would anchor the replacement over the whitespace
 // too, which is a fix hazard as much as a span one.
 //
-// # Where our parser and upstream's differ, and it is a semantic error rather than a rule decision
+// # Where our parser and upstream's differ
 //
-// A computed enum key is illegal TypeScript. `@typescript-eslint/parser` refuses it outright:
+// `@typescript-eslint/parser` refuses a computed enum key outright:
 //
 //	enum D { ['computed'] }   Parsing error: Computed property names are not allowed in enums.
 //
 // The rule never runs on that input, so upstream's silence says nothing about what the rule believes
 // and everything about what its parser accepts. The tell is that the finding does not merely vanish,
-// every other diagnostic vanishes with it. Our parser recovers from the illegal source and hands
-// back a real enum member, so this port reports it, with the member's whole computed text as the
-// name. That is a divergence, it is stated rather than silent, and it can only be reached by source
-// that does not compile. Establishing it took running the parser directly, since a bare zero from
-// the linter looks identical to a clean verdict.
+// every other diagnostic vanishes with it. TypeScript itself refuses only a computed key that isn't a
+// literal (IsComputedNonLiteralName), and our parser hands back a real enum member for either, so this
+// port reports it, with the member's whole computed text as the name.
 //
 // # Cost
 //
@@ -110,7 +112,8 @@ var PreferEnumInitializers = rule.Rule[rule.NoOptions]{
 					ruleContext.ReportNodeWithSuggestions(member, buildDefineInitializerMessage(name),
 						buildEnumInitializerSuggestion(memberRange, name, strconv.Itoa(index)),
 						buildEnumInitializerSuggestion(memberRange, name, strconv.Itoa(index+1)),
-						buildEnumInitializerSuggestion(memberRange, name, "'"+name+"'"),
+						buildEnumInitializerSuggestion(memberRange, name,
+							enumMemberNameValue(ruleContext, member.Name(), name)),
 					)
 				}
 			},
@@ -118,9 +121,21 @@ var PreferEnumInitializers = rule.Rule[rule.NoOptions]{
 	},
 }
 
+// enumMemberNameValue is the value that gives a member its own name: the key as it stands where it is a string
+// already, what a computed key holds in its brackets, and any other key in quotes.
+func enumMemberNameValue(ruleContext rule.Context, key *ast.Node, name string) string {
+	switch key.Kind {
+	case ast.KindStringLiteral:
+		return name
+	case ast.KindComputedPropertyName:
+		return ruleContext.NodeText(key.Expression())
+	}
+	return "'" + name + "'"
+}
+
 // buildEnumInitializerSuggestion offers one of the three repairs, replacing the member's own text.
 //
-// The suggested value arrives already rendered, because upstream's third form quotes the name while
+// The suggested value arrives already rendered, because the third form is the name as a string while
 // the first two are bare numbers, and deciding that here would put the quoting two call sites away
 // from the message that has to agree with it.
 func buildEnumInitializerSuggestion(memberRange core.TextRange, name string, suggested string) rule.Suggestion {
