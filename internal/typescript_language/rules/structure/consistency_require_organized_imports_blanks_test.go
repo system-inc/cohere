@@ -9,17 +9,19 @@ import (
 
 // organizedText is a source with the fix the rule offers written in, or as it was when it offers none, and how many
 // findings there are. The source is parsed as it is given, with no program and nothing trimmed, since what these rows
-// are about is what a file's first bytes and line endings are.
+// are about is what a file's first bytes and line endings are. A byte order mark it opens with is no part of the text
+// the rule reads and its fix counts in, and stays where it is.
 func organizedText(test *testing.T, fileName string, source string) (organized string, findings int) {
 	test.Helper()
 	result := rule_testing.Run(test, ConsistencyRequireOrganizedImports, fileName, source)
-	organized = source
+	organized = result.SourceFile.Text()
+	mark := strings.TrimSuffix(source, organized)
 	for _, diagnostic := range result.Diagnostics {
 		for _, fix := range diagnostic.Fixes {
 			organized = organized[:fix.Range.Pos()] + fix.Text + organized[fix.Range.End():]
 		}
 	}
-	return organized, len(result.Diagnostics)
+	return mark + organized, len(result.Diagnostics)
 }
 
 // organizedFileNames are a file whose comments are found from its nodes' places, and one whose comments are found from

@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // The content pack: the bytes of every file recent runs read, kept in one file beside the cache table, so
@@ -216,34 +217,37 @@ func (pack *ContentPack) Counts() (hits int, misses int, damaged int) {
 	return pack.hits, pack.misses, pack.damaged
 }
 
-// wrap returns a filesystem that serves ReadFile from the pack where it can.
-func (pack *ContentPack) wrap(inner vfs.FS) vfs.FS {
-	return &contentPackFileSystem{FS: inner, pack: pack}
+// wrap returns a filesystem that serves ReadFile from the pack where it can. marks is where inner notes the byte order
+// mark of each file it reads, nil when it notes none.
+func (pack *ContentPack) wrap(inner vfs.FS, marks *byteOrderMarks) vfs.FS {
+	return &contentPackFileSystem{FS: inner, pack: pack, marks: marks}
 }
 
-// serve returns a file's recorded bytes when its stat still matches the entry's.
-func (pack *ContentPack) serve(path string) (string, bool) {
+// serve returns a file's recorded text, and the byte order mark it opened with, when its stat still matches the
+// entry's.
+func (pack *ContentPack) serve(path string) (string, rule.ByteOrderMark, bool) {
 	entry, found := pack.entries[path]
-	if !found {
-		return "", false
+	if !found || lacksItsMark(entry.identity.size-entry.length) {
+		return "", rule.ByteOrderMarkNone, false
 	}
 	identity, statted := pack.known.identityOf(path)
 	if !statted {
 		identity, statted = statIdentity(path)
 	}
 	if !statted || identity != entry.identity {
-		return "", false
+		return "", rule.ByteOrderMarkNone, false
 	}
 	contents, whole := pack.viewEntry(entry)
 	pack.mutex.Lock()
 	defer pack.mutex.Unlock()
 	if !whole {
 		pack.damaged++
-		return "", false
+		return "", rule.ByteOrderMarkNone, false
 	}
 	pack.used[path] = true
 	pack.hits++
-	return contents, true
+	text, mark := unpackedContents(contents, entry.identity.size)
+	return text, mark, true
 }
 
 // viewEntry checks an entry's bytes in the mapping and returns them as a string over the mapping, reporting

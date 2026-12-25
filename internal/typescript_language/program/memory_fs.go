@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // NewMemoryFileSystem holds files, by absolute slash path, and every directory above them.
@@ -77,6 +78,17 @@ func decodeLikeDisk(text string) string {
 		return text[3:]
 	}
 	return text
+}
+
+// byteOrderMarkOf is the mark a file of contents opens with, the one decodeLikeDisk drops.
+func byteOrderMarkOf(contents string) rule.ByteOrderMark {
+	switch {
+	case strings.HasPrefix(contents, "\xff\xfe"), strings.HasPrefix(contents, "\xfe\xff"):
+		return rule.ByteOrderMarkUtf16
+	case strings.HasPrefix(contents, rule.ByteOrderMarkText):
+		return rule.ByteOrderMarkUtf8
+	}
+	return rule.ByteOrderMarkNone
 }
 
 // decodeUtf16LikeDisk is typescript-go's decodeUtf16, beside decodeBytes: a trailing odd byte is dropped, as

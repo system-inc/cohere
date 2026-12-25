@@ -73,14 +73,14 @@ func TestAPackTrustsTheCheckStatsAndTheRunClockRefusesAChangeAfterThem(test *tes
 		test.Fatal(openTrustingError)
 	}
 	trusting.TrustStats(snapshot)
-	if served, ok := trusting.serve(file); !ok || served != "export const a = 1;\n" {
+	if served, _, ok := trusting.serve(file); !ok || served != "export const a = 1;\n" {
 		test.Errorf("a pack trusting the check served %q (%v), want the bytes the check saw", served, ok)
 	}
 	statting, openStattingError := OpenContentPack(cache)
 	if openStattingError != nil {
 		test.Fatal(openStattingError)
 	}
-	if served, ok := statting.serve(file); ok {
+	if served, _, ok := statting.serve(file); ok {
 		test.Errorf("a pack statting afresh served %q, so the snapshot was not what decided above", served)
 	}
 

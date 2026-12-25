@@ -348,21 +348,24 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// file and shared by every rule, as the file cache is.
 	ruleSettings := dispatcher.graph.RuleSettingsFor(resolution)
 
+	byteOrderMark := dispatcher.graph.ByteOrderMarkOf(sourceFile)
+
 	for ruleIndex, subject := range rules {
 		slot := slots[ruleIndex]
 
 		// The rule reads the program through a view of what it declared (rule.ProgramReads), kept in its
 		// slot rather than built for each file.
 		context := rule.Context{
-			SourceFile:   sourceFile,
-			Program:      slot.programView.Point(dispatcher.graph.Program, sourceFile, subject.Traits),
-			TypeChecker:  fileChecker,
-			FileCache:    fileCache,
-			Report:       slot.report,
-			RecordNote:   slot.recordNote,
-			RuleSettings: ruleSettings,
-			Asking:       &rules[ruleIndex].Traits,
-			KeptParts:    dispatcher.graph.keptParts.handed(boundIn(ruleOptions, subject)),
+			SourceFile:    sourceFile,
+			Program:       slot.programView.Point(dispatcher.graph.Program, sourceFile, subject.Traits),
+			TypeChecker:   fileChecker,
+			FileCache:     fileCache,
+			Report:        slot.report,
+			ByteOrderMark: byteOrderMark,
+			RecordNote:    slot.recordNote,
+			RuleSettings:  ruleSettings,
+			Asking:        &rules[ruleIndex].Traits,
+			KeptParts:     dispatcher.graph.keptParts.handed(boundIn(ruleOptions, subject)),
 
 			ComponentFingerprint: dispatcher.componentFingerprint,
 		}

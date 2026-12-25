@@ -123,10 +123,16 @@ func runParsed(
 	}
 	rootedFileName = tspath.NormalizePath(rootedFileName)
 
+	// The compiler's reader hands a rule no byte order mark, so a fixture that opens with one is parsed without it.
+	text, isMarked := rule.CutByteOrderMark(sourceText)
+	byteOrderMark := rule.ByteOrderMarkNone
+	if isMarked {
+		byteOrderMark = rule.ByteOrderMarkUtf8
+	}
 	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
 		FileName: tspath.RootedFilePath(rootedFileName),
 		PathKey:  tspath.PathKey(rootedFileName),
-	}, sourceText, scriptKind)
+	}, text, scriptKind)
 	if sourceFile == nil {
 		test.Fatalf("could not parse %s", rootedFileName)
 	}
@@ -138,9 +144,10 @@ func runParsed(
 	// reported is each finding as its rule handed it over, before the guard judged it.
 	var reported []rule.Diagnostic
 	context := rule.Context{
-		SourceFile: sourceFile,
-		Program:    program,
-		FileCache:  fileCache,
+		SourceFile:    sourceFile,
+		ByteOrderMark: byteOrderMark,
+		Program:       program,
+		FileCache:     fileCache,
 		Report: func(diagnostic rule.Diagnostic) {
 			diagnostic.RuleName = subject.Name
 			reported = append(reported, diagnostic)
@@ -171,7 +178,13 @@ func runParsed(
 	for _, complaint := range library_names.OutOfReach(nil, sourceFile, diagnostics) {
 		test.Error(complaint)
 	}
-	return Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes, capture: captured}
+	return Result{
+		Diagnostics:   diagnostics,
+		SourceFile:    sourceFile,
+		ByteOrderMark: byteOrderMark,
+		Notes:         notes,
+		capture:       captured,
+	}
 }
 
 // walk visits every node, calling any listener registered for its kind.
@@ -275,13 +288,23 @@ func ExpectFixedSource(test *testing.T, result Result, wantSource string) {
 		text       string
 	}
 	fixes := []pending{}
+	byteOrderMark := result.ByteOrderMark
+	editsMark := false
 	for _, diagnostic := range result.Diagnostics {
 		for _, fix := range diagnostic.Fixes {
+			switch fix.ByteOrderMark {
+			case rule.ByteOrderMarkInserted:
+				byteOrderMark, editsMark = rule.ByteOrderMarkUtf8, true
+				continue
+			case rule.ByteOrderMarkRemoved:
+				byteOrderMark, editsMark = rule.ByteOrderMarkNone, true
+				continue
+			}
 			fixes = append(fixes, pending{start: fix.Range.Pos(), end: fix.Range.End(), text: fix.Text})
 		}
 	}
 
-	if len(fixes) == 0 {
+	if len(fixes) == 0 && !editsMark {
 		// A rule that proposed no fix cannot have its rewrite asserted, and passing here would make
 		// this function agree with any expectation at all. That is the vacuous shape the fixture
 		// pair exists to refuse, arriving through the assertion meant to close it.
@@ -313,6 +336,9 @@ func ExpectFixedSource(test *testing.T, result Result, wantSource string) {
 		previousStart = fix.start
 	}
 
+	if byteOrderMark == rule.ByteOrderMarkUtf8 {
+		source = rule.ByteOrderMarkText + source
+	}
 	if source != wantSource {
 		test.Errorf("the applied fixes produced:\n  %q\nwant:\n  %q", source, wantSource)
 		return

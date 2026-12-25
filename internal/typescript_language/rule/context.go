@@ -27,6 +27,9 @@ type Context struct {
 	Program     Program
 	TypeChecker *checker.Checker
 
+	// ByteOrderMark is the mark the file opens with, which SourceFile's text never holds.
+	ByteOrderMark ByteOrderMark
+
 	// Report emits a finding. Prefer the helpers below, which spare a rule from restating how to
 	// turn a node into a range.
 	//

@@ -149,13 +149,14 @@ func (graph *Graph) Explain(
 
 		start := time.Now()
 		listeners := bound.Run(rule.Context{
-			SourceFile:   sourceFile,
-			Program:      rule.ViewProgram(graph.Program, sourceFile, subject.Traits),
-			TypeChecker:  fileChecker,
-			FileCache:    fileCache,
-			Report:       report,
-			RuleSettings: graph.RuleSettingsFor(resolution),
-			Asking:       &subject.Traits,
+			SourceFile:    sourceFile,
+			ByteOrderMark: graph.ByteOrderMarkOf(sourceFile),
+			Program:       rule.ViewProgram(graph.Program, sourceFile, subject.Traits),
+			TypeChecker:   fileChecker,
+			FileCache:     fileCache,
+			Report:        report,
+			RuleSettings:  graph.RuleSettingsFor(resolution),
+			Asking:        &subject.Traits,
 		})
 
 		if len(listeners) == 0 {

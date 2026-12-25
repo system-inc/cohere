@@ -33,6 +33,9 @@ const WriteAttemptLimit = 3
 // are measured against text that no longer exists, so reusing them is exactly the silent corruption
 // this package exists to prevent. Re-running rules against the rewritten text is how every surviving
 // proposal is guaranteed to be measured against the bytes it will be applied to.
+//
+// text is all the file holds, its byte order mark included, and a proposal's offsets count from after the mark, as they
+// do in the text the compiler's reader hands a rule (rule.ByteOrderMark).
 type Propose func(fileName string, text string) ([]Proposal, error)
 
 // FixText drives one file to a fixpoint in memory, without touching disk.

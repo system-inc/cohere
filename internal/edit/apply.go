@@ -49,13 +49,13 @@ type Proposal struct {
 	// overlap can't both be written, so such a repair is refused whole.
 	Fixes []rule.Fix
 
-	// MeasuredOn is the digest of the text the fixes' offsets were measured against, or the zero digest when
-	// the proposer measured it against exactly the text it was handed, which Propose's contract asks of
-	// every proposer. A proposal carried from somewhere else, the fix phase's walk above all, carries the
-	// digest of what the walk read, and the fix pass refuses it against any other text (#bxmcf34): a file
-	// that changed between the walk and the write, under another agent or an editor's save, would
-	// otherwise take offsets into bytes that are no longer there, and a stale fix that still parses is
-	// written as wrong code.
+	// MeasuredOn is the digest of the text the fixes' offsets were measured against, which a byte order mark is no part
+	// of (rule.ByteOrderMark), or the zero digest when the proposer measured it against exactly the text it was handed,
+	// which Propose's contract asks of every proposer. A proposal carried from somewhere else, the fix phase's walk
+	// above all, carries the digest of what the walk read, and the fix pass refuses it against any other text
+	// (#bxmcf34): a file that changed between the walk and the write, under another agent or an editor's save, would
+	// otherwise take offsets into bytes that are no longer there, and a stale fix that still parses is written as wrong
+	// code.
 	MeasuredOn Digest
 
 	// AskedOnce is whether the rule can't be asked again about the text a pass leaves: it needs the type checker, say,
@@ -72,8 +72,10 @@ func DigestOf(text string) Digest {
 	return sha256.Sum256([]byte(text))
 }
 
-// measuredOnOtherText is whether proposal says it was measured against a text other than text.
-func measuredOnOtherText(proposal Proposal, text string) bool {
+// measuredOnOtherText is whether proposal says it was measured against a text other than the one a file of contents
+// holds, which is what follows its byte order mark.
+func measuredOnOtherText(proposal Proposal, contents string) bool {
+	text, _ := rule.CutByteOrderMark(contents)
 	return proposal.MeasuredOn != Digest{} && proposal.MeasuredOn != DigestOf(text)
 }
 
@@ -216,7 +218,19 @@ func resolveOverlaps(proposals []Proposal) Plan {
 	// claimed is every span the kept proposals write, in order. No two collide but those of one proposal that touch,
 	// so an edit can collide with one of them only if it does with the one before it or the one after.
 	var claimed []claimedSpan
+	// markOwner is the rule whose kept proposal changes the file's byte order mark. The mark is outside every span, so
+	// it is a claim of its own.
+	markOwner := ""
 	for _, proposal := range ordered {
+		changesMark := slices.ContainsFunc(proposal.Fixes, editsMark)
+		if changesMark && markOwner != "" {
+			plan.Rejected = append(plan.Rejected, Rejection{
+				Proposal:      proposal,
+				Reason:        ReasonOverlap,
+				ConflictsWith: markOwner,
+			})
+			continue
+		}
 		if winner, collides := collisionOf(proposal, claimed); collides {
 			plan.Rejected = append(plan.Rejected, Rejection{
 				Proposal:      proposal,
@@ -226,13 +240,24 @@ func resolveOverlaps(proposals []Proposal) Plan {
 			continue
 		}
 		plan.Applied = append(plan.Applied, proposal)
+		if changesMark {
+			markOwner = proposal.RuleName
+		}
 		for _, fix := range proposal.Fixes {
+			if editsMark(fix) {
+				continue
+			}
 			span := spanOf(fix, proposal.RuleName)
 			claimed = slices.Insert(claimed, placeAmong(claimed, span), span)
 		}
 	}
 	slices.SortStableFunc(plan.Applied, byPosition)
 	return plan
+}
+
+// editsMark is whether fix changes the file's byte order mark, and so none of its text.
+func editsMark(fix rule.Fix) bool {
+	return fix.ByteOrderMark != rule.ByteOrderMarkKept
 }
 
 // byPosition orders two proposals, each with its edits in order, by where the first edit starts, then by where it ends,
@@ -254,6 +279,9 @@ func placeAmong(claimed []claimedSpan, span claimedSpan) int {
 // edits overlap. proposal's edits and claimed are both in order.
 func collisionOf(proposal Proposal, claimed []claimedSpan) (string, bool) {
 	for index, fix := range proposal.Fixes {
+		if editsMark(fix) {
+			continue
+		}
 		if index > 0 && fix.Range.Pos() < proposal.Fixes[index-1].Range.End() {
 			return proposal.RuleName, true
 		}
@@ -269,7 +297,19 @@ func collisionOf(proposal Proposal, claimed []claimedSpan) (string, bool) {
 	return "", false
 }
 
-// applyToText performs a resolved plan against source text, back to front.
+// applyToText performs a resolved plan against a file's contents: its text, as applyToBody does, and the byte order
+// mark it may open with, which no offset counts.
+func applyToText(contents string, plan Plan) (string, Plan) {
+	text, isMarked := rule.CutByteOrderMark(contents)
+	rewritten, isMarked, validated := applyToBody(text, isMarked, plan)
+	if isMarked {
+		rewritten = rule.ByteOrderMarkText + rewritten
+	}
+	return rewritten, validated
+}
+
+// applyToBody performs a resolved plan against source text, back to front, and says whether the file has a byte order
+// mark after it. isMarked is whether it had one before.
 //
 // Back to front is the whole trick, and it is worth stating why rather than trusting the reader to
 // reconstruct it. Every fix carries offsets measured against the text as the rule saw it. Applying
@@ -282,7 +322,7 @@ func collisionOf(proposal Proposal, claimed []claimedSpan) (string, bool) {
 // Ranges are validated against the text here rather than trusted, because a rule computes them
 // against the AST it was handed and a caller can hand this function text from a different pass. A proposal with one
 // edit out of range is refused whole.
-func applyToText(text string, plan Plan) (string, Plan) {
+func applyToBody(text string, isMarked bool, plan Plan) (string, bool, Plan) {
 	validated := Plan{Rejected: plan.Rejected}
 
 	var edits []rule.Fix
@@ -300,6 +340,9 @@ func applyToText(text string, plan Plan) (string, Plan) {
 		// applied would make a run that changed nothing report as a run that changed something, and
 		// would keep a convergence loop spinning forever on a rule that proposes it every pass.
 		if !slices.ContainsFunc(proposal.Fixes, func(fix rule.Fix) bool {
+			if editsMark(fix) {
+				return isMarked != (fix.ByteOrderMark == rule.ByteOrderMarkInserted)
+			}
 			return text[fix.Range.Pos():fix.Range.End()] != fix.Text
 		}) {
 			validated.Rejected = append(validated.Rejected, Rejection{
@@ -313,11 +356,16 @@ func applyToText(text string, plan Plan) (string, Plan) {
 	}
 
 	rewritten := text
+	staysMarked := isMarked
 	for _, fix := range slices.Backward(inOrder(edits)) {
+		if editsMark(fix) {
+			staysMarked = fix.ByteOrderMark == rule.ByteOrderMarkInserted
+			continue
+		}
 		rewritten = rewritten[:fix.Range.Pos()] + fix.Text + rewritten[fix.Range.End():]
 	}
 
-	return rewritten, validated
+	return rewritten, staysMarked, validated
 }
 
 // Resolve turns a set of proposals into a plan without applying it.
@@ -331,9 +379,14 @@ func Resolve(proposals []Proposal) Plan {
 // Apply is text with proposals applied as one pass of the fix phase applies them: overlaps resolved by Resolve's rule,
 // then every admitted proposal written back to front. The plan says which landed and which were refused, and why.
 // For a caller that needs the text a set of repairs makes without writing it, as the check of a repair under another
-// program does.
+// program does. text is a program's copy of the file, which holds no byte order mark, so one it opens with is its own,
+// as a file with two leaves it.
 func Apply(text string, proposals []Proposal) (string, Plan) {
-	return applyToText(text, resolveOverlaps(proposals))
+	rewritten, isMarked, plan := applyToBody(text, false, resolveOverlaps(proposals))
+	if isMarked {
+		rewritten = rule.ByteOrderMarkText + rewritten
+	}
+	return rewritten, plan
 }
 
 // ProposalsFrom collects the fixes out of a set of diagnostics.
