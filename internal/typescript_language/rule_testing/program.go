@@ -578,10 +578,11 @@ func runTypedFilesOnce(
 	// reported is each finding as its rule handed it over, before the guard judged it.
 	var reported []rule.Diagnostic
 	ruleContext := rule.Context{
-		SourceFile:  sourceFile,
-		Program:     rule.ViewProgram(graph.Program, sourceFile, bound.Traits),
-		TypeChecker: fileChecker,
-		FileCache:   fileCache,
+		SourceFile:    sourceFile,
+		ByteOrderMark: graph.ByteOrderMarkOf(sourceFile),
+		Program:       rule.ViewProgram(graph.Program, sourceFile, bound.Traits),
+		TypeChecker:   fileChecker,
+		FileCache:     fileCache,
 		Report: func(diagnostic rule.Diagnostic) {
 			diagnostic.RuleName = bound.Name
 			if diagnostic.SourceFile == nil {
@@ -615,10 +616,11 @@ func runTypedFilesOnce(
 	expectMessagesInWholeCharacters(test, diagnostics)
 	return fixtureRun{
 		result: Result{
-			Diagnostics: diagnostics,
-			SourceFile:  sourceFile,
-			Notes:       notes,
-			capture:     captured,
+			Diagnostics:   diagnostics,
+			SourceFile:    sourceFile,
+			ByteOrderMark: graph.ByteOrderMarkOf(sourceFile),
+			Notes:         notes,
+			capture:       captured,
 		},
 		traits:    bound.Traits,
 		graph:     graph,

@@ -82,6 +82,8 @@ func (graph *Graph) overOneChecker(single *compiler.Program) *Graph {
 		YieldedFiles:          graph.YieldedFiles,
 		contentPack:           graph.contentPack,
 		readIdentities:        graph.readIdentities,
+		byteOrderMarks:        graph.byteOrderMarks,
+		overlaidMarks:         graph.overlaidMarks,
 		configurationReads:    graph.configurationReads,
 		CheckerCrashesOn:      graph.CheckerCrashesOn,
 		FusedCheck:            NewFusedCheck(),

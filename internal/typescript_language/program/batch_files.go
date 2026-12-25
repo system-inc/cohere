@@ -24,6 +24,8 @@ import (
 // file. Safe for concurrent use: one base call per question however many programs ask at once.
 type BatchFiles struct {
 	base vfs.FS
+	// marks is the byte order mark each file was read with, for every program of the batch.
+	marks *byteOrderMarks
 
 	reads     batchMemo[tspath.RootedFilePath, *batchRead]
 	files     batchMemo[tspath.RootedFilePath, bool]
@@ -35,7 +37,8 @@ type BatchFiles struct {
 
 // NewBatchFiles answers from base, which is the real disk for a batch and a MemoryFileSystem for a test.
 func NewBatchFiles(base vfs.FS) *BatchFiles {
-	return &BatchFiles{base: base}
+	marks := &byteOrderMarks{}
+	return &BatchFiles{base: &byteOrderMarkFileSystem{FS: base, marks: marks}, marks: marks}
 }
 
 var errorBatchFilesReadOnly = errors.New("program: a batch's files are a read-only snapshot and take no write")

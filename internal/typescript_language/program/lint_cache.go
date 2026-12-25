@@ -250,8 +250,14 @@ func HashContent(content string) [sha256.Size]byte {
 // text saying so. A package.json's `type` decides that under some tsconfigs, and it changes the parse a rule walks: the
 // file is strict without a directive, and a top-level `await (x)` is an await rather than a call (#b10vhyg). Such a
 // file names itself as what makes it a module.
-func parsedContentHash(sourceFile *ast.SourceFile) [sha256.Size]byte {
+//
+// The byte order mark is in it too, since the text doesn't hold it and a rule may ask of it. A file with none, which is
+// nearly every file, has the hash of its text alone.
+func parsedContentHash(sourceFile *ast.SourceFile, mark rule.ByteOrderMark) [sha256.Size]byte {
 	hash := HashContent(sourceFile.Text())
+	if mark != rule.ByteOrderMarkNone {
+		hash = sha256.Sum256(append(hash[:], "byte order mark "+string(mark)...))
+	}
 	if sourceFile.ExternalModuleIndicator != nil && sourceFile.ExternalModuleIndicator == sourceFile.AsNode() {
 		return sha256.Sum256(append(hash[:], "module"...))
 	}

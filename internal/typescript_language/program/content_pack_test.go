@@ -49,7 +49,7 @@ func (fixture *packFixture) run(names ...string) (map[string]string, int, int, i
 	if openContentPackError != nil {
 		fixture.test.Logf("open: %v", openContentPackError)
 	}
-	fileSystem := pack.wrap(osvfs.FS())
+	fileSystem := pack.wrap(osvfs.FS(), nil)
 	read := map[string]string{}
 	for _, name := range names {
 		contents, ok := fileSystem.ReadFile(tspath.RootedFilePath(fixture.path(name)))
@@ -269,7 +269,7 @@ func TestAContentPackTruncatedUnderItsMappingIsReadAround(test *testing.T) {
 	if truncateError := os.Truncate(fixture.dataFile(), 0); truncateError != nil {
 		test.Fatal(truncateError)
 	}
-	contents, ok := pack.wrap(osvfs.FS()).ReadFile(tspath.RootedFilePath(fixture.path("a.ts")))
+	contents, ok := pack.wrap(osvfs.FS(), nil).ReadFile(tspath.RootedFilePath(fixture.path("a.ts")))
 	if !ok || contents != strings.Repeat("export const a = 1;\n", 4096) {
 		test.Fatalf("a pack truncated under its mapping served %d bytes", len(contents))
 	}
@@ -340,7 +340,7 @@ func TestAFileChangedAtThePacksClockIsNotKept(test *testing.T) {
 			}
 			pack.clockNanoseconds = identity.changedNanoseconds + clock.afterwards
 			path := tspath.RootedFilePath(fixture.path("a.ts"))
-			if contents, ok := pack.wrap(osvfs.FS()).ReadFile(path); !ok || contents != "export const a = 1;\n" {
+			if contents, ok := pack.wrap(osvfs.FS(), nil).ReadFile(path); !ok || contents != "export const a = 1;\n" {
 				test.Fatalf("the file read as %q (%v)", contents, ok)
 			}
 			if saveError := pack.Save(); saveError != nil {
@@ -367,7 +367,7 @@ func TestAFileWrittenAgainInTheTickItWasReadInIsServedAsTheDiskHoldsIt(test *tes
 			test.Fatal(openContentPackError)
 		}
 		fixture.write("a.ts", fmt.Sprintf("export const a = 'read %02d';\n", round))
-		if _, ok := pack.wrap(osvfs.FS()).ReadFile(path); !ok {
+		if _, ok := pack.wrap(osvfs.FS(), nil).ReadFile(path); !ok {
 			test.Fatal("the file could not be read")
 		}
 		want := fmt.Sprintf("export const a = 'kept %02d';\n", round)
@@ -395,7 +395,7 @@ func TestAServedFileIsAViewOfTheMappingThatOutlivesThePack(test *testing.T) {
 	if openContentPackError != nil {
 		test.Fatal(openContentPackError)
 	}
-	served, ok := pack.wrap(osvfs.FS()).ReadFile(tspath.RootedFilePath(fixture.path("a.ts")))
+	served, ok := pack.wrap(osvfs.FS(), nil).ReadFile(tspath.RootedFilePath(fixture.path("a.ts")))
 	if !ok {
 		test.Fatal("the pack served nothing, so nothing below is about a served file")
 	}

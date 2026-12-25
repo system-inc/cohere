@@ -31,6 +31,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs/cachedvfs"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // Options controls how a graph is built.
@@ -439,8 +440,12 @@ func buildOnce(options Options) (*Graph, error) {
 	if options.FileSystem != nil {
 		disk = options.FileSystem
 	}
+	marks := &byteOrderMarks{}
 	if options.Batch != nil {
-		disk = options.Batch
+		// It reads through a byteOrderMarkFileSystem of its own, one for every program of the batch.
+		disk, marks = options.Batch, options.Batch.marks
+	} else {
+		disk = &byteOrderMarkFileSystem{FS: disk, marks: marks}
 	}
 	if options.Listings != nil {
 		disk = &listingFileSystem{FS: disk, listings: options.Listings}
@@ -448,7 +453,7 @@ func buildOnce(options Options) (*Graph, error) {
 	// Without a pack, the program still records the stat each file was read under, so ReadUnchanged can answer.
 	var identities *readIdentities
 	if options.ContentPack != nil {
-		disk = options.ContentPack.wrap(disk)
+		disk = options.ContentPack.wrap(disk, marks)
 	} else if options.Batch == nil {
 		identities = &readIdentities{byPath: map[string]fileIdentity{}}
 		disk = &identityFileSystem{FS: disk, identities: identities}
@@ -476,6 +481,7 @@ func buildOnce(options Options) (*Graph, error) {
 	if extraRootsError != nil {
 		return nil, extraRootsError
 	}
+	var overlaidMarks map[string]rule.ByteOrderMark
 	if len(options.Overlay) > 0 || len(options.ExtraRoots) > 0 {
 		overlay := maps.Clone(options.Overlay)
 		if overlay == nil {
@@ -484,7 +490,8 @@ func buildOnce(options Options) (*Graph, error) {
 		for _, root := range options.ExtraRoots {
 			overlay[root.Name] = string(root.Contents)
 		}
-		fileSystem = newOverlayFileSystem(fileSystem, overlay)
+		overlaid := newOverlayFileSystem(fileSystem, overlay)
+		fileSystem, overlaidMarks = overlaid, overlaid.marks
 	}
 	configurationReads := newConfigurationReads()
 	fileSystem = &configurationReadsFileSystem{FS: fileSystem, reads: configurationReads}
@@ -669,6 +676,8 @@ func buildOnce(options Options) (*Graph, error) {
 		emptyProject:          emptyProject,
 		contentPack:           options.ContentPack,
 		readIdentities:        identities,
+		byteOrderMarks:        marks,
+		overlaidMarks:         overlaidMarks,
 		configurationReads:    configurationReads,
 	}, nil
 }

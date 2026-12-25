@@ -52,6 +52,11 @@ type Graph struct {
 	contentPack    *ContentPack
 	readIdentities *readIdentities
 
+	// byteOrderMarks is the mark each file was read with, and overlaidMarks that of each file the build was given in
+	// place of the disk's, by normalized path. See ByteOrderMarkOf.
+	byteOrderMarks *byteOrderMarks
+	overlaidMarks  map[string]rule.ByteOrderMark
+
 	// configurationReads is what the build read of the configs its options came from. See ConfigurationDigest.
 	configurationReads *configurationReads
 
@@ -429,6 +434,18 @@ func (graph *Graph) ReadUnchanged(path string, text string) bool {
 		return false
 	}
 	return !StartsWithByteOrderMark(path)
+}
+
+// ByteOrderMarkOf is the mark sourceFile opens with, from the bytes the build read it from. The file's text never holds
+// it.
+func (graph *Graph) ByteOrderMarkOf(sourceFile *ast.SourceFile) rule.ByteOrderMark {
+	path := sourceFile.FileName().AsString()
+	if len(graph.overlaidMarks) > 0 {
+		if mark, isOverlaid := graph.overlaidMarks[tspath.NormalizePath(path)]; isOverlaid {
+			return mark
+		}
+	}
+	return graph.byteOrderMarks.of(path)
 }
 
 // SourceFiles is every file in the program, third-party declarations included.
@@ -1099,7 +1116,7 @@ func (graph *Graph) walkOnce(
 					classes := selection.classNames()
 					fileName := sourceFile.FileName().AsString()
 					keys = cacheKeys{
-						contentHash:      parsedContentHash(sourceFile),
+						contentHash:      parsedContentHash(sourceFile, graph.ByteOrderMarkOf(sourceFile)),
 						settings:         graph.LintConfiguration.SettingsFingerprintFor(fileName),
 						pure:             classes.pure,
 						typed:            classes.typed,

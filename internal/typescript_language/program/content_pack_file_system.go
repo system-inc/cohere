@@ -10,15 +10,20 @@ import (
 type contentPackFileSystem struct {
 	vfs.FS
 	pack *ContentPack
+	// marks is where the file system beneath notes the byte order mark of each file it reads, and this one that of each
+	// file the pack serves.
+	marks *byteOrderMarks
 }
 
 func (fileSystem *contentPackFileSystem) ReadFile(path tspath.RootedFilePath) (string, bool) {
-	if contents, served := fileSystem.pack.serve(path.AsString()); served {
+	if contents, mark, served := fileSystem.pack.serve(path.AsString()); served {
+		fileSystem.marks.note(path.AsString(), mark)
 		return contents, true
 	}
 	// Stat first, so the key can only be older than the bytes read after it.
 	identity, statted := statIdentity(path.AsString())
 	contents, ok := fileSystem.FS.ReadFile(path)
-	fileSystem.pack.noteRead(path.AsString(), identity, statted && ok, contents)
+	kept, isKeepable := packedContents(contents, fileSystem.marks.of(path.AsString()), identity.size)
+	fileSystem.pack.noteRead(path.AsString(), identity, statted && ok && isKeepable, kept)
 	return contents, ok
 }

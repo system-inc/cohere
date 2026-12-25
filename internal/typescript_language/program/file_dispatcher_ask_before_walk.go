@@ -22,6 +22,7 @@ func (dispatcher *fileDispatcher) askBeforeWalk(
 	slot := dispatcher.slotFor(subject.Name)
 	ruleContext := rule.Context{
 		SourceFile:           sourceFile,
+		ByteOrderMark:        dispatcher.graph.ByteOrderMarkOf(sourceFile),
 		Program:              slot.programView.Point(dispatcher.graph.Program, sourceFile, subject.Traits),
 		RuleSettings:         dispatcher.graph.RuleSettingsFor(resolution),
 		Asking:               &subject.Traits,
