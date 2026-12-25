@@ -21,6 +21,8 @@
     "assertedMessageIds": [
         "externalAfterRoleWord",
         "noConstEnumSuffix",
+        "noConstEnumSuffixGlobal",
+        "noConstEnumSuffixTaken",
         "noImplementationSuffix",
         "noImplementationSuffixGlobal",
         "noImplementationSuffixTaken",
