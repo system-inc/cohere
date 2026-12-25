@@ -69,7 +69,6 @@ func callerDataMutationNewWalk(program rule.Program, isHandedOver bool) *callerD
 // started, since a name found to be nobody's takes those that may rest on it along.
 func (walk *callerDataMutationWalk) originOfWrittenAgain(
 	ruleContext rule.Context,
-	name *ast.Node,
 	symbol *ast.Symbol,
 	depth int,
 	property string,
@@ -93,7 +92,7 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 	metBefore := walk.met
 	walk.met = map[*ast.Symbol]bool{}
 	walk.names[symbol] = true
-	origin, isNobodys := walk.originOfEveryValue(ruleContext, name, symbol, depth, property)
+	origin, isNobodys := walk.originOfEveryValue(ruleContext, symbol, depth, property)
 	delete(walk.names, symbol)
 	delete(walk.met, symbol)
 	if isNobodys {
@@ -125,7 +124,6 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 // in them to change.
 func (walk *callerDataMutationWalk) originOfEveryValue(
 	ruleContext rule.Context,
-	name *ast.Node,
 	symbol *ast.Symbol,
 	depth int,
 	property string,
@@ -135,7 +133,7 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 		correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property) {
 		return nil, true
 	}
-	origin, values, isKnown := callerDataMutationDeclaredWith(ruleContext, walk.program, name, symbol, depth, property)
+	origin, values, isKnown := callerDataMutationDeclaredWith(ruleContext, symbol, depth, property)
 	if !isKnown || origin != nil && walk.isStateAsked {
 		return nil, true
 	}
@@ -178,11 +176,9 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 
 // callerDataMutationDeclaredWith is what a name written again holds before anything is written to it: the parameter it
 // is, or the values it's declared with, none for a bare `let stop;`. isKnown is false for one whose first value isn't
-// read: a callback's that takes no element, and an error caught.
+// read, an error caught.
 func callerDataMutationDeclaredWith(
 	ruleContext rule.Context,
-	program rule.Program,
-	name *ast.Node,
 	symbol *ast.Symbol,
 	depth int,
 	property string,
@@ -193,8 +189,8 @@ func callerDataMutationDeclaredWith(
 	}
 	declaration := rule.DeclarationsIn(ruleContext.SourceFile, symbol)[0]
 	if declaration.Kind != ast.KindVariableDeclaration {
-		values = callerDataMutationTakenFrom(ruleContext, program, name, depth, property)
-		return nil, values, len(values) != 0
+		// A callback's parameter, or a name in a pattern, stands for what it takes.
+		return nil, callerDataMutationOneOf(depth, property, declaration), true
 	}
 	list := declaration.Parent
 	switch {

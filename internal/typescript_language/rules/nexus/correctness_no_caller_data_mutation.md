@@ -15,7 +15,25 @@ A write through a parameter into data project code declares: an assignment (any 
 WeakSet's `add` and `delete`, and `clear`), on a chain of property accesses, element accesses and
 non-null assertions whose root is a parameter, or a name the parameter's own pattern takes from it,
 `function shorten({ stops }: RouteType)`. Unreassigned local aliases and `for...of` bindings preserve that
-origin too. A name that a pattern in the body takes, `const { stops } = route; stops.pop();`, isn't followed.
+origin too.
+
+A name that a pattern takes in the body is judged as its dotted form is. `const { stops } = route; stops.pop();` is
+reported as `const stops = route.stops; stops.pop();` is, and so is `const [first] = route.list; first.note = '';`, and
+a pattern in the head of a loop, `for (const { tags } of route.list) tags.push('new')`. These are quiet, as their dotted
+forms are:
+
+- a part with a default, `const { stops = [] } = route`, which may be the new list;
+- what `...rest` makes, `const [first, ...others] = route.list; others.reverse();`, since that's a new list. It's as new
+  in the parameter's own pattern, `function deal([first, ...rest]: StopType[])`. A stop in it is still the caller's, so
+  `others[0].note = ''` is reported;
+- a host's own part, `const { dataset } = element; dataset.open = 'yes';`;
+- a name that is written again, `let { stops } = route; stops = [...stops]; stops.pop();`.
+
+A default in the function's head is different: `function lastStop({ stops = [] }: RouteType) { return stops.pop(); }` is
+reported, and so is `function last(stops: StopType[] = []) { return stops.pop(); }`. A caller who hands over a list loses
+a stop from it.
+
+An array pattern is followed into a list or a tuple alone. `const [first] = route.marks`, where `marks` is a Set, isn't.
 
 These are writes as well:
 
@@ -105,6 +123,10 @@ function toPublicCopy(member: MemberType): MemberType {
     return copy;
 }
 ```
+
+A part that a pattern took is the caller's as well: `const { address } = member; moveOut(address);` is reported, and so is
+`members.forEach(({ address }) => moveOut(address))`. More is followed to a helper than to a write: a part with a default,
+`const { tags = [] } = member; addTag(tags);`, and an element of a Set.
 
 A spread copies one level, and the objects inside stay the caller's. Where a helper writes `member.address.street`,
 `moveOut({ ...member })` is reported, and so is a copy kept in a variable first. The finding names what the copy still
@@ -356,8 +378,9 @@ function reconcile(hub: LiveHubType) { hub.count += 1; }
 
 A write through a parameter whose own annotation names the marker is then exempt.
 
-- **Only the marked parameter.** A name destructured from it, and an unmarked parameter of the same type
-  (`hub: LiveHubInterface`), still report.
+- **Only the marked parameter.** A name the parameter's own pattern takes, `function reconcile({ files }: LiveHubType)`,
+  and an unmarked parameter of the same type (`hub: LiveHubInterface`), still report. In the body, `const { files } = hub`
+  is exempt, as `hub.files` is.
 
 ## An out-parameter by contract: `MutatedType<Value>`
 
@@ -434,7 +457,8 @@ Each is a missed finding, never a false one.
   `ProxyHandler`, in an object that is typed as one or a class that implements it.
 - **A setter** on a project class: assigning it calls code written to be called that way. So does
   assigning a property a marked decorator installs an accessor on (above).
-- **A parameter the function reassigns** anywhere, its defaults included: a write may land in the copy.
+- **A parameter the function gives another value** anywhere, `stops = stops ?? []`: a write may land in the new one. A
+  default in the function's head, `stops = []`, is no such thing, and the write is reported.
 - **A chain through `this`, an unknown call's result, or a cast**, and a target typed `any`.
   The array contracts above are the supported call results.
 - **`list.length = 0`**: `length` is declared by the default library, so the truncation of a caller's
