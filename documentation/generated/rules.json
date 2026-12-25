@@ -9983,14 +9983,19 @@
                 "noTwoFunctions",
                 "requireNameOfWhatIsRead",
                 "requireNameOfWhatIsReadTaken",
+                "requireNameOfWhatIsReadUnnamed",
                 "requirePlainVerb",
+                "requirePlainVerbUnnamed",
                 "requireSpelledVerb",
                 "requireSpelledVerbEither",
+                "requireSpelledVerbUnnamed",
                 "requireUpperCamelCase",
+                "requireUpperCamelCaseRenamed",
                 "requireUpperCamelCaseUnspelled",
                 "requireVerb",
                 "requireVerbApart",
-                "requireVerbFirst"
+                "requireVerbFirst",
+                "requireVerbFirstAlone"
             ],
             "sets": [
                 {
