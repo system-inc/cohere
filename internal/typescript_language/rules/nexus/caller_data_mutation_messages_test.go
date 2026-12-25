@@ -54,19 +54,41 @@ var callerDataMutationMessageCallerRows = []callerDataMutationMessageRow{
 		"a name a parameter's pattern takes, written directly",
 		`export function closed({ lines }: OrderInterface) { return lines.push(''); }`,
 		"This changes `lines`, which belongs to this function's caller: if that's meant, say so in the type of " +
-			"the pattern it's taken by, `{ lines }: MutatedType<...>`. If it isn't, change a copy, or return what " +
-			"changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
+			"the pattern it's taken by: `MutatedType<...>`. If it isn't, change a copy, or return what changed and " +
+			"let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
 		[]string{
 			`export function closed({ lines }: MutatedType<OrderInterface>) { return lines.push(''); }`,
 			`export function closed({ lines }: OrderInterface) { return [...lines].push(''); }`,
 		},
 	},
 	{
+		"a name a list's pattern takes",
+		`export function closed([first]: LineInterface[]) { if(first) first.text = ''; return first; }`,
+		"This changes `first`, which belongs to this function's caller: if that's meant, say so in the type of " +
+			"the pattern it's taken by: `MutatedType<...>`. If it isn't, change a copy, or return what changed and " +
+			"let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
+		[]string{
+			`export function closed([first]: MutatedType<LineInterface[]>) { if(first) first.text = ''; return first; }`,
+			`export function closed([first]: LineInterface[]) { return first && { ...first, text: '' }; }`,
+		},
+	},
+	{
+		"another name a pattern gives a part, handed to a helper",
+		`export function closed({ lines: rows }: OrderInterface) { add(rows, ''); return 1; }`,
+		"`add` changes `rows`, which belongs to this function's caller: if that's meant, say so in the type of " +
+			"the pattern it's taken by: `MutatedType<...>`. If it isn't, hand `add` a copy, or return what changed " +
+			"and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
+		[]string{
+			`export function closed({ lines: rows }: MutatedType<OrderInterface>) { add(rows, ''); return 1; }`,
+			`export function closed({ lines: rows }: OrderInterface) { add([...rows], ''); return 1; }`,
+		},
+	},
+	{
 		"a name a parameter's pattern takes, handed to a helper",
 		`export function closed({ lines }: OrderInterface) { add(lines, ''); return 1; }`,
 		"`add` changes `lines`, which belongs to this function's caller: if that's meant, say so in the type of " +
-			"the pattern it's taken by, `{ lines }: MutatedType<...>`. If it isn't, hand `add` a copy, or return " +
-			"what changed and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
+			"the pattern it's taken by: `MutatedType<...>`. If it isn't, hand `add` a copy, or return what changed " +
+			"and let the caller write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
 		[]string{
 			`export function closed({ lines }: MutatedType<OrderInterface>) { add(lines, ''); return 1; }`,
 			`export function closed({ lines }: OrderInterface) { add([...lines], ''); return 1; }`,
