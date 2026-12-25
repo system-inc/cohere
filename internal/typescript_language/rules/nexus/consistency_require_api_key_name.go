@@ -43,7 +43,8 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // # What it judges
 //
 // Each key spelled in the object handed to Nexus's `Api.fromEntity` or `Api.group`, told by where Nexus declares them
-// (apiKeysOf). A write and a read are told by the value's class, the streaming kinds included, so a const of another
+// (apiKeysOf), an object with `as const` or `satisfies` after it too. One made elsewhere and handed over by its name
+// isn't read. A write and a read are told by the value's class, the streaming kinds included, so a const of another
 // file is read as one made in place. Any other value, an Api nested in this one among them, is a thing, and only its
 // key's casing is judged.
 //

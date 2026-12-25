@@ -9,6 +9,23 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
+// apiKeysWrapped are the ways an Api's object can be written in place with something about it, each around `<keys>`.
+var apiKeysWrapped = map[string]string{
+	"in parentheses":             "({ <keys> })",
+	"as const":                   "{ <keys> } as const",
+	"as const, written in front": "<const>{ <keys> }",
+	"as a type":                  "{ <keys> } as ApiInterface",
+	"with satisfies":             "{ <keys> } satisfies ApiInterface",
+	"as const, then satisfies":   "{ <keys> } as const satisfies ApiInterface",
+	"satisfies, then as a type, in parentheses": "(({ <keys> }) satisfies ApiInterface) as ApiInterface",
+}
+
+// wrappedOrderApi is an Api whose object is written as argument, beside the type some ways of writing it name.
+func wrappedOrderApi(argument string) string {
+	return "import type { ApiInterface } from '@nexus/source/api/ApiTree';\n" +
+		"export const OrderApi = Api.fromEntity(Order, " + argument + ");\nexport type Keys = ApiInterface;\n"
+}
+
 // apiKeySubject is the file each case judges, a module holding a shop's Api.
 const apiKeySubject = "source/orders/OrderApi.ts"
 
@@ -292,7 +309,8 @@ func TestConsistencyRequireApiKeyNameReadsNexusHoweverItIsReached(test *testing.
 			"import { ApiWriteFunction } from '@nexus/source/api/ApiWriteFunction';\n" +
 				"const ShopApi = { write: (output: boolean) => new ApiWriteFunction(output) };\n" +
 				orderApi("Thing: ShopApi.write(true)"), thing},
-		{"in parentheses", "export const OrderApi = (Api.fromEntity)(Order, ({ Thing: Api.write(true) }));\n", thing},
+		{"by a maker in parentheses", "export const OrderApi = (Api.fromEntity)(Order, { Thing: Api.write(true) });\n",
+			thing},
 		{"by a const of another file, a write and a read",
 			"import { cancelOrder, latestOrder } from './OrderFunctions';\n" +
 				orderApi("Thing: cancelOrder, Other: latestOrder"), thing},
@@ -309,6 +327,49 @@ func TestConsistencyRequireApiKeyNameReadsNexusHoweverItIsReached(test *testing.
 				"{ Thing: Other.write(true), thing: Api.write(true) });\n",
 			nil},
 	})
+}
+
+// Something written about an Api's object leaves its keys judged, by this rule and by the initialism rule.
+func TestConsistencyRequireApiKeyNameReadsAnObjectThroughWhatIsAboutIt(test *testing.T) {
+	test.Parallel()
+	for name, argument := range apiKeysWrapped {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := wrappedOrderApi(strings.Replace(argument, "<keys>", "Thing: Api.write(true)", 1))
+			expectApiKeyFindings(test, apiKeyFiles(source), []apiKeyFinding{{id: "requireVerb", key: "Thing"}})
+		})
+	}
+}
+
+// The same for an initialism in capitals.
+func TestConsistencyNoUppercaseInitialismReadsAnApisKeysThroughWhatIsAboutThem(test *testing.T) {
+	test.Parallel()
+	for name, argument := range apiKeysWrapped {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := apiKeyFiles(wrappedOrderApi(strings.Replace(argument, "<keys>", "ReadURL: Api.read(1)", 1)))
+			expectFixedProgramTypeChecks(test, files, apiKeySubject, files[apiKeySubject])
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoUppercaseInitialism, files, apiKeySubject)
+			rule_testing.ExpectFindings(test, result, "uppercaseInitialismApiKey")
+		})
+	}
+}
+
+// An object made elsewhere and handed over by its name is read by neither rule, with or without something about it.
+func TestConsistencyRequireApiKeyNameLeavesAnObjectMadeElsewhere(test *testing.T) {
+	test.Parallel()
+	for _, argument := range []string{"keys", "(keys)", "keys as ApiInterface", "keys satisfies ApiInterface"} {
+		test.Run(argument, func(test *testing.T) {
+			test.Parallel()
+			files := apiKeyFiles("const keys = { Thing: Api.write(true), ReadURL: Api.read(1) } as const;\n" +
+				wrappedOrderApi(argument))
+			expectApiKeyFindings(test, files, nil)
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoUppercaseInitialism, files, apiKeySubject)
+			if len(result.Diagnostics) != 0 {
+				test.Errorf("the initialism rule reported %v", result.MessageIds())
+			}
+		})
+	}
 }
 
 // apiKeyEveryMistake is one Api's keys with a mistake of every kind, some of which both rules could report.

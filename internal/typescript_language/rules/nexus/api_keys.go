@@ -73,17 +73,20 @@ func apiKeysOf(typeChecker *checker.Checker, program rule.Program, call *ast.Nod
 	return spelledKeysOf(object, func(string) bool { return true })
 }
 
-// keysObjectOf is the object literal a call hands over where an Api's keys go, or nil. It is syntax alone, so nearly
-// every call is answered before the checker is asked whose the callee is.
+// keysObjectOf is the object literal a call hands over where an Api's keys go, or nil. Parentheses, `as const`, any
+// other `as` and `satisfies` leave the object as it is, so it is read through them, in any order. An object made
+// elsewhere and handed over by its name is not read. It is syntax alone, so nearly every call is answered before the
+// checker is asked whose the callee is.
 func keysObjectOf(call *ast.Node) *ast.Node {
 	arguments := call.Arguments()
 	if len(arguments) < 2 {
 		return nil
 	}
-	if object := ast.SkipParentheses(arguments[1]); object.Kind == ast.KindObjectLiteralExpression {
-		return object
+	object := ast.SkipOuterExpressions(arguments[1], ast.OEKParentheses|ast.OEKAssertions)
+	if object.Kind != ast.KindObjectLiteralExpression {
+		return nil
 	}
-	return nil
+	return object
 }
 
 // spelledKeysOf is an object literal's keys whose text isWanted accepts, in order. A key the source doesn't spell,
