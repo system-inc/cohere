@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/format/formatted_extensions"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
@@ -46,12 +46,13 @@ func submitChangedFiles(worktree string, head string) ([]string, error) {
 // over the whole tree never reads one, so naming it would refuse a change the job passes. A copied port's gaps
 // inputs, kept as their bytes, were refused that way.
 //
-// What the formatter formats is asked of it (native.Formatter.Handles), the question cohere's own format walk keeps a
-// file by, so submit checks every kind the job's cohere does, TypeScript, JavaScript and Adamic's `.a` with Markdown,
-// JSON, YAML, CSS and GraphQL, and a kind the formatter takes on is checked here the day it is. A list of submit's own
-// held only the code: pull request #715 changed only README.md, submit said nothing of it was cohere's to check, and
-// the integration refused it 33 seconds in, a queue cycle spent on `README.md:1:1 fix --fix would rewrite this file:
-// format`.
+// What the formatter formats is asked of formatted_extensions, which a test holds equal to what its printers are
+// registered for, so submit checks every kind the job's cohere does, TypeScript, JavaScript and Adamic's `.a` with
+// Markdown, JSON, YAML, CSS and GraphQL, and a kind the formatter takes on is checked here the day it is. The formatter
+// itself isn't asked, since linking it reran every test of steward's for each change to a printer. A list of submit's
+// own held only the code: pull request #715 changed only README.md, submit said nothing of it was cohere's to check,
+// and the integration refused it 33 seconds in, a queue cycle spent on `README.md:1:1 fix --fix would rewrite this
+// file: format`.
 func submitCohereTargets(root string, changed []string) ([]string, []string, error) {
 	targets, swift := []string{}, []string{}
 	ignored, ignoredError := submitIgnored(root)
@@ -81,7 +82,7 @@ func submitCohereTargets(root string, changed []string) ([]string, []string, err
 		switch {
 		case extension == ".swift":
 			swift = append(swift, changedPath)
-		case native.Formatter{}.Handles(changedPath):
+		case formatted_extensions.Holds(changedPath):
 			targets = append(targets, changedPath)
 		}
 	}
