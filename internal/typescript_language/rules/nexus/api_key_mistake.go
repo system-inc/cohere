@@ -30,9 +30,12 @@ var apiKeyWord = regexp.MustCompile(`[A-Z][a-z0-9]+`)
 var apiKeyReadVerbs = []string{"Read", "List"}
 
 // apiKeyNoNames are the words that open no name of a thing, so `ReadById` and `ListAll` say how or how many and not
-// what. They are the language's small words, a closed list.
+// what. They are the language's small words, a closed list. `About` and `Outside` aren't on it, since each as often
+// opens a thing's name, `OutsideTemperature`.
 var apiKeyNoNames = []string{
-	"All", "Any", "At", "By", "For", "From", "In", "Many", "Me", "Mine", "My", "Of", "On", "One", "To", "With",
+	"Above", "After", "Against", "All", "Among", "Any", "Around", "At", "Before", "Behind", "Below", "Between", "By",
+	"During", "For", "From", "In", "Into", "Many", "Me", "Mine", "My", "Near", "Of", "On", "One", "Over", "Per",
+	"Since", "Through", "To", "Under", "Until", "Via", "With", "Within", "Without",
 }
 
 // apiKeyMistake is what is wrong with a key: the names that would mend it, the likelier first, as far as the key says

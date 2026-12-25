@@ -75,6 +75,8 @@ It says something wrong of these:
 - `CheckrOrders`, told `CheckOrders`: a name of five letters or more, made from a common verb by one letter. Put the
   verb first, `SyncCheckrOrders`.
 - A trade's own verb that no dictionary has as one, which can be refused as a thing or taken for a slip.
+- `Feedback`, told `FeedBack`: `feed back` is a verb as well, though the thing was meant. Open the key with what the
+  function does, `SendFeedback`.
 - `CancelledClose`, told `CancelClose`: `Close` says how something is as often as what is done, so it doesn't count as
   the verb here.
 
@@ -89,6 +91,7 @@ It says nothing of these:
 - `SaveOrderAndClose`, which is two functions with a thing between them.
 - `LibrariesPrint`, a plural that is no verb's form before a verb. `InvoicesPrint` is told, since `Invoice` is a verb
   too.
+- `PrescriptionPrint`, a thing before a verb that the dictionary has as a quality too.
 - `Lockdown`, a verb and a small word run together, where no dictionary the rule reads has them as one word.
 - `Prnt`, a word of four letters with one missing. Of four letters only two swapped neighbors are a slip, `Lsit`, since
   so many words that short are initials.

@@ -338,7 +338,15 @@ func TestConsistencyRequireApiKeyNameAsksForTheThingRead(test *testing.T) {
 			id: "requireNameOfWhatIsReadUnnamed", key: key, suggests: "the thing you get, as in `Newest`",
 		}})
 	}
-	for _, name := range []string{"Inbox", "Allowances", "Onboarding", "Tomorrow"} {
+	for _, key := range []string{"ListBeforeNoon", "ReadViaPartner", "ListPerShelf", "ReadById", "ListAll", "ReadMe"} {
+		expectApiKeyFindings(test, apiKeyFiles(orderApi(key+": Api.read(1)")), []apiKeyFinding{{
+			id: "requireNameOfWhatIsReadUnnamed", key: key, suggests: "the thing you get, as in `Newest`",
+		}})
+	}
+	for _, name := range []string{
+		"Inbox", "Allowances", "Onboarding", "Tomorrow", "Afternoon", "Overdue", "Percentages", "About",
+		"OutsideTemperature",
+	} {
 		expectApiKeyFindings(test, apiKeyFiles(orderApi("Read"+name+": Api.read(1)")), []apiKeyFinding{{
 			id: "requireNameOfWhatIsRead", key: "Read" + name, suggests: "Is it `" + name + "`?",
 		}})
