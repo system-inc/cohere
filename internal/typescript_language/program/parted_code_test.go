@@ -463,15 +463,21 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			both: "To keep the code as it is, write another for test-marked on the line above it. If the comment " +
 				"isn't " +
 				"meant for it, take test-marked out of the comment." + neither},
-		{name: "a comment in use, for two rules on two lines",
+		{name: "a comment in use, for two rules on three lines",
 			source: "// cohere-disable-next-line test-marked, test-other, test-live\nif(other()) {\n    marked();\n" +
-				"    debugger;\n}\n",
-			comment: "It covers only line 2, and lines 3 and 4 have findings it may be meant for. ",
+				"    debugger;\n    marked();\n}\n",
+			comment: "It covers only line 2, and lines 3, 4 and 5 have findings it may be meant for. ",
 			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
 				"line 2. ",
-			both: "To keep the code as it is, write another for test-marked, test-live above each of lines 3 and 4. " +
-				"If " +
+			both: "To keep the code as it is, write another for test-marked, test-live above each of lines 3, 4 and " +
+				"5. If " +
 				"the comment isn't meant for it, take test-marked, test-live out of the comment." + none},
+		{name: "code twice on one line",
+			source:  "// cohere-disable-next-line test-marked\nif(first()) {\n    marked(marked);\n}\n",
+			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, move the comment to the line above it." + stale + neither},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()

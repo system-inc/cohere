@@ -352,12 +352,13 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 				"   );\n}\n"},
 		{name: "from an element into its attributes", says: "to the line above it, without braces.",
 			before: typeOfElement + "    return (\n        <main>\n            {/* " + next + " */}\n" +
-				"            <section id=\"first\" className=\"a class name long enough to break this line in two\" " +
+				"            <section id=\"first\" className=\"a class name that is long enough to break this line " +
+				"in two or more\" " +
 				"title={'total ' + width}>\n                words\n            </section>\n        </main>\n    " +
 				");\n}\n",
 			after: typeOfElement + "    return (\n        <main>\n            <section\n                " +
 				"id=\"first\"\n" +
-				"                className=\"a class name long enough to break this line in two\"\n" +
+				"                className=\"a class name that is long enough to break this line in two or more\"\n" +
 				"                // " + next + "\n                title={'total ' + width}\n            >\n" +
 				"                words\n            </section>\n        </main>\n    );\n}\n"},
 		{name: "from behind an element", says: "to the line above it, as a disable-next-line comment.",
