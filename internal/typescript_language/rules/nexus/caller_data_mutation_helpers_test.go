@@ -1692,8 +1692,8 @@ func TestTheFindingAtACopyNamesWhatItStillShares(test *testing.T) {
 		"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 		"function settle(entry: EntryInterface): void { if(entry.child) entry.child.position = 0; }",
 	}
-	const property = " changes `%`, which the copy it's handed still shares with this function's caller: "
-	const elements = " changes the elements of the copy it's handed, and those are still the ones this function's caller "
+	const property = " changes `%`, which a copy still shares with this function's caller: "
+	const elements = " changes the elements of a copy, and those are still the ones this function's caller has: "
 	for _, row := range []struct {
 		name string
 		call string
