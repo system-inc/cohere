@@ -170,48 +170,31 @@ var NoUnassignedVariables = rule.Rule[rule.NoOptions]{
 					return
 				}
 
-				sourceFile := ast.GetSourceFileOfNode(node)
-				if sourceFile == nil {
-					return
-				}
-
-				// The whole file, not the enclosing scope. A write can sit above the declaration
-				// inside a hoisted function, below it, or nested arbitrarily deep, and all three
-				// name the same binding. Anchoring the search on the file and the match on the
-				// symbol is what makes the position of the write irrelevant, which is the same
-				// reasoning the sibling rules use for the same walk.
+				// A write can sit above the declaration inside a hoisted function, below it, or nested
+				// arbitrarily deep, and all three name the same binding. Asking everywhere the binding
+				// can be named from, and matching on the symbol, is what makes the position of the
+				// write irrelevant, which is the sibling rules' reasoning too.
 				hasRead := false
-				hasWrite := false
-
-				var visit func(*ast.Node)
-				visit = func(current *ast.Node) {
-					if current == nil || hasWrite {
+				for _, current := range reference.IdentifiersInReachOf(ruleContext, name) {
+					if current == name {
+						continue
+					}
+					isWrite := reference.WritesToBinding(current)
+					// One read is all the report needs, so a second is not worth the checker's time.
+					if !isWrite && hasRead {
+						continue
+					}
+					if !resolvesToDeclaration(ruleContext, current, anchor) {
+						continue
+					}
+					// One write settles the question. Upstream returns on its first `is_write()` for the
+					// same reason.
+					if isWrite {
 						return
 					}
-
-					// The text comparison is a pre-filter rather than a discrimination: symbol
-					// identity already implies it, since an identifier spelled differently cannot
-					// resolve to this declaration. It is here because it is far cheaper than a
-					// checker call and this walk visits every identifier in the file.
-					if current.Kind == ast.KindIdentifier && current.Text() == name.Text() &&
-						current != name && resolvesToDeclaration(ruleContext, current, anchor) {
-						if reference.WritesToBinding(current) {
-							// One write is enough to settle the question, and finding it stops the
-							// walk. Upstream returns on its first `is_write()` for the same reason.
-							hasWrite = true
-							return
-						}
-						hasRead = true
-					}
-
-					current.ForEachChild(func(child *ast.Node) bool {
-						visit(child)
-						return false
-					})
+					hasRead = true
 				}
-				visit(sourceFile.AsNode())
-
-				if hasWrite || !hasRead {
+				if !hasRead {
 					return
 				}
 

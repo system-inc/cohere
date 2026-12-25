@@ -425,14 +425,13 @@ func judgeConstCandidate(ruleContext rule.Context, settings PreferConstOptions, 
 
 // writesResolvingTo collects every occurrence in the file that assigns to one declaration.
 //
-// The whole file rather than any bounded subtree, for the sibling rules' reason: a write can sit
-// before the declaration, after it, or several scopes down inside a callback, and all three are the
-// same binding. That matters more here than there, because a write this misses is a false positive
-// rather than a missed report. The file's identifiers come from reference.IdentifiersNamed, which
-// walks it once for every binding rather than once per binding, in the same order (#hekjpw3).
+// A write can sit before the declaration, after it, or several scopes down inside a callback, and all
+// three are the same binding. That matters more here than in the sibling rules, because a write this
+// misses is a false positive rather than a missed report. reference.IdentifiersInReachOf holds every
+// place a binding can be named from, and walks the file once for all of them (#hekjpw3).
 func writesResolvingTo(ruleContext rule.Context, boundName *ast.Node, anchor *ast.Node) []*ast.Node {
 	var found []*ast.Node
-	for _, current := range reference.IdentifiersNamed(ruleContext, boundName.Text()) {
+	for _, current := range reference.IdentifiersInReachOf(ruleContext, boundName) {
 		// The declarator's own name is not a write: its parent is the declarator, which
 		// `reference.WritesToBinding` declines. No explicit exclusion is needed and adding one would be
 		// untested code.
@@ -452,7 +451,7 @@ func writesResolvingTo(ruleContext rule.Context, boundName *ast.Node, anchor *as
 // reproduced rather than improved on, because the option exists to suppress a class of findings and
 // a narrower test would suppress fewer of them than the option's users expect.
 func readsBeforePosition(ruleContext rule.Context, boundName *ast.Node, anchor *ast.Node, position int) bool {
-	for _, current := range reference.IdentifiersNamed(ruleContext, boundName.Text()) {
+	for _, current := range reference.IdentifiersInReachOf(ruleContext, boundName) {
 		// The declaration's own name resolves to the declaration too, and is not a read. Counting it
 		// made every uninitialized binding read before its write, so under the option `let x; x = 0;`
 		// went silent, and ESLint reports it.

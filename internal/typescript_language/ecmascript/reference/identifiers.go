@@ -1,6 +1,7 @@
 package reference
 
 import (
+	"sort"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -24,18 +25,71 @@ import (
 // The returned slice is the index's own storage, capped at its length, so appending to it copies
 // rather than writing over the next name's identifiers.
 func IdentifiersNamed(ruleContext rule.Context, name string) []*ast.Node {
-	if ruleContext.SourceFile == nil {
+	index := identifierIndexOf(ruleContext)
+	span := spanNamed(index, name)
+	if span == nil {
 		return nil
 	}
-	index := rule.Cached(ruleContext.FileCache, "reference.identifiersByName", func() *identifierIndex {
+	return handOut(index, span.start, span.end)
+}
+
+// IdentifiersInReachOf returns every identifier that could name the binding boundName declares, in
+// IdentifiersNamed's order and, like it, for the caller to resolve.
+//
+// A `let`, `const` or `using` can only be named inside the block that declares it, so for one of
+// those it is the identifiers inside that block. A file of many small functions often declares the
+// same few names in each of them, and asking the whole file about every one of those bindings costs
+// as many resolutions as the square of the functions.
+//
+// Any other binding gets the whole file: a `var` or a parameter, a name at the top of a file, and a
+// name in a `namespace`, which another block of the same namespace can name once it is exported.
+func IdentifiersInReachOf(ruleContext rule.Context, boundName *ast.Node) []*ast.Node {
+	index := identifierIndexOf(ruleContext)
+	span := spanNamed(index, boundName.Text())
+	if span == nil {
+		return nil
+	}
+	block := onlyBlockNaming(boundName)
+	if block == nil || !isInSourceOrder(index, span) {
+		return handOut(index, span.start, span.end)
+	}
+	count := span.end - span.start
+	first := sort.Search(count, func(offset int) bool {
+		return index.ordered[span.start+offset].Pos() >= block.Pos()
+	})
+	after := first + sort.Search(count-first, func(offset int) bool {
+		return index.ordered[span.start+first+offset].End() > block.End()
+	})
+	return handOut(index, span.start+first, span.start+after)
+}
+
+// onlyBlockNaming is the block outside which nothing can name a binding, or nil when the whole file
+// might.
+func onlyBlockNaming(boundName *ast.Node) *ast.Node {
+	if boundName.Parent == nil {
+		return nil
+	}
+	declaration := ast.GetRootDeclaration(boundName.Parent)
+	list := declaration.Parent
+	if list == nil || !ast.IsVariableDeclarationList(list) || list.Flags&ast.NodeFlagsBlockScoped == 0 {
+		return nil
+	}
+	block := ast.GetEnclosingBlockScopeContainer(declaration)
+	if block == nil || block.Kind == ast.KindSourceFile || block.Kind == ast.KindModuleDeclaration {
+		return nil
+	}
+	return block
+}
+
+// identifierIndexOf is the file's index, built the first time any rule asks, and an empty one for a
+// context without a file.
+func identifierIndexOf(ruleContext rule.Context) *identifierIndex {
+	if ruleContext.SourceFile == nil {
+		return &identifierIndex{}
+	}
+	return rule.Cached(ruleContext.FileCache, "reference.identifiersByName", func() *identifierIndex {
 		return buildIdentifierIndex(ruleContext.SourceFile)
 	})
-	position, found := index.positions[name]
-	if !found {
-		return nil
-	}
-	span := index.spans[position]
-	return index.ordered[span.start:span.end:span.end]
 }
 
 // identifierIndex is a file's identifiers grouped by text: one slice holding every identifier, each
@@ -50,12 +104,78 @@ type identifierIndex struct {
 	// positions is each name's place in spans, so a name is hashed once while the index is built.
 	positions map[string]int
 	spans     []identifierSpan
+	// isJavaScript is whether the parser may have built some of the identifiers from JSDoc.
+	isJavaScript bool
+	// handedOut counts the identifiers given to the rules, which is the work the rules' own loops do.
+	// A test holds it to growing no faster than the file.
+	handedOut int
 }
 
 // identifierSpan is one name's run in identifierIndex.ordered, start inclusive and end exclusive.
 type identifierSpan struct {
 	start int
 	end   int
+	order spanOrder
+}
+
+// spanOrder says whether a name's run can be searched by position. It is worked out the first time a
+// block asks about the name, since most names in a file are never asked about by block.
+type spanOrder uint8
+
+const (
+	orderUnknown spanOrder = iota
+	orderOfSource
+	orderOther
+)
+
+// spanNamed is a name's run, or nil when no identifier in the file is spelled that way.
+func spanNamed(index *identifierIndex, name string) *identifierSpan {
+	position, found := index.positions[name]
+	if !found {
+		return nil
+	}
+	return &index.spans[position]
+}
+
+// handOut is a stretch of ordered, capped at its length.
+//
+// Mutates: index the stretch is counted in handedOut
+func handOut(index *identifierIndex, start int, end int) []*ast.Node {
+	index.handedOut += end - start
+	return index.ordered[start:end:end]
+}
+
+// isInSourceOrder reports whether a name's identifiers stand in the file in the order of its run, so
+// that a block's own are one stretch of it.
+//
+// They do in TypeScript. In a JavaScript file the parser also builds nodes from JSDoc, and such a node
+// keeps the comment's place while it hangs where the comment applies: `@param {typeof deck} cards`
+// stands above a function and is resolved from inside it. A name with one of those is never narrowed.
+//
+// Mutates: span its order keeps the answer
+func isInSourceOrder(index *identifierIndex, span *identifierSpan) bool {
+	if span.order == orderUnknown {
+		span.order = orderOfSource
+		previous := 0
+		for _, identifier := range index.ordered[span.start:span.end] {
+			if identifier.Pos() < previous || index.isJavaScript && isBuiltFromComment(identifier) {
+				span.order = orderOther
+				break
+			}
+			previous = identifier.Pos()
+		}
+	}
+	return span.order == orderOfSource
+}
+
+// isBuiltFromComment reports whether the parser made an identifier out of JSDoc.
+func isBuiltFromComment(identifier *ast.Node) bool {
+	for current := identifier; current != nil; current = current.Parent {
+		if current.Flags&ast.NodeFlagsReparsed != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // identifierScratchPool lends the walk buffers, one per build in flight.
@@ -118,5 +238,10 @@ func buildIdentifierIndex(sourceFile *ast.SourceFile) *identifierIndex {
 	// Handed back grown, so the next file starts from this one's capacity.
 	scratch.walked = walked
 	scratch.positions = walkedPositions
-	return &identifierIndex{ordered: ordered, positions: positions, spans: spans}
+	return &identifierIndex{
+		ordered:      ordered,
+		positions:    positions,
+		spans:        spans,
+		isJavaScript: ast.IsSourceFileJS(sourceFile),
+	}
 }

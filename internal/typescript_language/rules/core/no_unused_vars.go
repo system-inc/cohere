@@ -1133,33 +1133,50 @@ func isJsxPragmaImportInJsxFile(ruleContext rule.Context, candidate candidateBin
 // cannot see the loop. Both spellings appear in upstream's corpus, twelve cases apart, and they are
 // the same judgment reached from two directions.
 func hasForInOrOfWriteWithLeadingReturn(ruleContext rule.Context, candidate candidateBinding, symbol *ast.Symbol) bool {
-	sourceFile := ast.GetSourceFileOfNode(candidate.declaration)
-	if sourceFile == nil {
+	named := rule.Cached(ruleContext.FileCache, "core.namesInLoopsWithLeadingReturn", func() map[string]*loopName {
+		return namesInLoopsWithLeadingReturn(ruleContext.SourceFile.AsNode())
+	})[candidate.name.Text()]
+	if named == nil {
 		return false
 	}
+	if named.symbols == nil {
+		named.symbols = map[*ast.Symbol]bool{}
+		for _, identifier := range named.identifiers {
+			named.symbols[ruleContext.TypeChecker.GetSymbolAtLocation(identifier)] = true
+		}
+	}
+	return named.symbols[symbol]
+}
 
-	name := candidate.name.Text()
-	found := false
+// loopName is one name's identifiers under loops whose bodies return immediately, and the symbols they
+// resolve to, which are asked of the checker the first time a binding of that name needs them.
+type loopName struct {
+	identifiers []*ast.Node
+	symbols     map[*ast.Symbol]bool
+}
 
+// namesInLoopsWithLeadingReturn collects every identifier isForInOrOfBindingWithLeadingReturn answers
+// true for, by name, in one walk of the file. A file can hold as many unread bindings as functions, and
+// each of them asks.
+func namesInLoopsWithLeadingReturn(sourceFile *ast.Node) map[string]*loopName {
+	names := map[string]*loopName{}
 	var visit func(*ast.Node)
 	visit = func(current *ast.Node) {
-		if current == nil || found {
-			return
-		}
-		if current.Kind == ast.KindIdentifier && current.Text() == name &&
-			isForInOrOfBindingWithLeadingReturn(current) &&
-			ruleContext.TypeChecker.GetSymbolAtLocation(current) == symbol {
-			found = true
-			return
+		if current.Kind == ast.KindIdentifier && isForInOrOfBindingWithLeadingReturn(current) {
+			named := names[current.Text()]
+			if named == nil {
+				named = &loopName{}
+				names[current.Text()] = named
+			}
+			named.identifiers = append(named.identifiers, current)
 		}
 		current.ForEachChild(func(child *ast.Node) bool {
 			visit(child)
 			return false
 		})
 	}
-	visit(sourceFile.AsNode())
-
-	return found
+	visit(sourceFile)
+	return names
 }
 
 // isStructurallyRequiredParameter reports whether a parameter cannot be deleted without changing

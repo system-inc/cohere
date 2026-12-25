@@ -149,11 +149,11 @@ var NoConstAssign = rule.Rule[rule.NoOptions]{
 
 // reportConstWrites reports every write in the file that binds to one constant's name.
 //
-// The whole file rather than any bounded subtree. A write can sit before the declaration, after it,
-// or nested inside a function several scopes down, and all three are the same binding. Upstream has
-// a failing case for the write coming first (`x = 123; const x = 1;`) and notes that reporting it
-// aligns with ESLint. Anchoring the search on the file and the match on symbol identity is what
-// makes the position of the write irrelevant.
+// A write can sit before the declaration, after it, or nested inside a function several scopes down,
+// and all three are the same binding. Upstream has a failing case for the write coming first
+// (`x = 123; const x = 1;`) and notes that reporting it aligns with ESLint. Asking everywhere the
+// constant can be named from, and matching on symbol identity, is what makes the position of the
+// write irrelevant.
 //
 // Mutates: judged marks each anchor it reports, so a constant declared twice is reported once per file
 func reportConstWrites(ruleContext rule.Context, boundName *ast.Node, judged map[*ast.Node]bool) {
@@ -170,7 +170,7 @@ func reportConstWrites(ruleContext rule.Context, boundName *ast.Node, judged map
 	// resolves to this very declaration, and `WritesToBinding` declines it: a declaration name's
 	// parent is the declarator, which is not an assignment. The structural test runs first because it
 	// is far cheaper than a checker call.
-	for _, occurrence := range reference.IdentifiersNamed(ruleContext, boundName.Text()) {
+	for _, occurrence := range reference.IdentifiersInReachOf(ruleContext, boundName) {
 		if reference.WritesToBinding(occurrence) && resolvesToDeclaration(ruleContext, occurrence, anchor) {
 			ruleContext.ReportNode(occurrence, messageNoConstAssign)
 		}
