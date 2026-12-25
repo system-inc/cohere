@@ -10,8 +10,11 @@ import (
 )
 
 // caughtPromiseLibrary is what the rows import: React's hook, another package's of the same name, and a function
-// written somewhere else. Node's own `process` is declared the way Node declares it.
-const caughtPromiseLibrary = `declare namespace NodeJS {
+// written somewhere else. Node's own `process` is declared the way Node declares it, and what `await using` closes the
+// way TypeScript does in a library the rows aren't given. A type that isn't there is `any`, which is reported by itself.
+const caughtPromiseLibrary = `interface SymbolConstructor { readonly asyncDispose: unique symbol }
+interface AsyncDisposable { [Symbol.asyncDispose](): PromiseLike<void> }
+declare namespace NodeJS {
 	interface Process { exit(code?: number): never; abort(): never; fail(): never }
 	interface Domain { exit(): never }
 }
@@ -87,17 +90,18 @@ func runCaughtPromiseRows(test *testing.T, want string, rows map[string]string) 
 func TestNothingGetsOutOfWhatCatchesItself(test *testing.T) {
 	test.Parallel()
 	runCaughtPromiseRows(test, "Caught", map[string]string{
-		"one try":             `judge(async () => { try { await save(text); } catch (error) { show(error); } });`,
-		"one try, no name":    `judge(async () => { try { await save(text); } catch { show('failed'); } });`,
-		"a caught one let go": `judge(async () => { try { void store(text); } catch { show(''); } });`,
-		"one try, silent":     `judge(async () => { try { await save(text); } catch {} });`,
-		"a function's":        `judge(async function () { try { await save(text); } catch (error) { show(error); } });`,
-		"with a finally":      `judge(async () => { try { await save(text); } catch (error) { show(error); } finally { show(''); } });`,
-		"a throw it hears":    `judge(async () => { try { await save(text); throw new Error('a'); } catch (error) { show(error); } });`,
-		"plain work before":   `judge(async () => { show('saving'); const now = read(); try { await save(now); } catch { show(now); } });`,
-		"an early way out":    `judge(async () => { if (!ready) return; try { await save(text); } catch { show(''); } });`,
-		"a wait in the try":   `judge(async () => { try { return await save(text); } catch (error) { show(error); } });`,
-		"a loop in the try":   `judge(async () => { try { for await (const line of lines) show(line); } catch { show(''); } });`,
+		"one try":                       `judge(async () => { try { await save(text); } catch (error) { show(error); } });`,
+		"one try, no name":              `judge(async () => { try { await save(text); } catch { show('failed'); } });`,
+		"a caught one let go":           `judge(async () => { try { void store(text); } catch { show(''); } });`,
+		"one try, silent":               `judge(async () => { try { await save(text); } catch {} });`,
+		"a function's":                  `judge(async function () { try { await save(text); } catch (error) { show(error); } });`,
+		"with a finally":                `judge(async () => { try { await save(text); } catch (error) { show(error); } finally { show(''); } });`,
+		"a throw it hears":              `judge(async () => { try { await save(text); throw new Error('a'); } catch (error) { show(error); } });`,
+		"plain work before":             `judge(async () => { show('saving'); const now = read(); try { await save(now); } catch { show(now); } });`,
+		"an early way out":              `judge(async () => { if (!ready) return; try { await save(text); } catch { show(''); } });`,
+		"a file that closes in the try": `judge(async () => { try { await using file = open(); show(file); } catch { show(''); } });`,
+		"a wait in the try":             `judge(async () => { try { return await save(text); } catch (error) { show(error); } });`,
+		"a loop in the try":             `judge(async () => { try { for await (const line of lines) show(line); } catch { show(''); } });`,
 		"a throw in a function of its own": `judge(async () => {
 	const stop = () => { throw new Error('a'); };
 	try { await save(text); show(stop); } catch { show(''); }
@@ -267,6 +271,9 @@ judge(async () => { try { await save(text); } catch { process.exit('a'); } });`,
 		"a parse after":      `judge(async () => { try { await save(text); } catch { show(''); } show(JSON.parse(text)); });`,
 		"a throw after":      `judge(async () => { try { await save(text); } catch { show(''); } if (ready) throw new Error('a'); });`,
 		"a promise after":    `judge(async () => { try { await save(text); } catch { show(''); } return save(''); });`,
+
+		// What `await using` opens outside the `try` closes outside it, and the closing may fail.
+		"a file that closes after the try": `judge(async () => { await using file = open(); try { await save(text); } catch { show(file); } });`,
 
 		// A request handled with no try around its work.
 		"a caught wait, then work, and no try": `judge(async () => {
