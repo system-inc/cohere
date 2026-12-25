@@ -21,8 +21,7 @@
 // The index works on comments and byte offsets rather than on nodes. A suppression is a
 // fact about a line, not about a node (it may sit above a JSX attribute, inside an object literal,
 // or above a statement no rule listens to), so binding it to a node would make it invisible
-// exactly where the walk did not reach. The tree is asked one thing, and only in a JSX file: where the
-// comments are.
+// exactly where the walk did not reach. The tree is asked one thing: where the comments are.
 package suppression
 
 import (
