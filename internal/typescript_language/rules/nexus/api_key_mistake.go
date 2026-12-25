@@ -111,14 +111,13 @@ func writeKeyMistake(text string, words []string) (apiKeyMistake, bool) {
 		return unnamedApiKeyMistake(apiKeyNoVerbText, nil), true
 	case reading.Kind == verb_words.Misspelled:
 		return misspelledKeyMistake(text, words[0], reading), true
-	case reading.Kind == verb_words.RunTogether && len(reading.Words) > 0:
-		names := verbNamesOf(text, words[0], reading)
-		return namedApiKeyMistake(names, apiKeyRunTogetherText, apiKeyNoVerbText), true
 	case len(words) > 1 && (apiWriteVerbs()[last] || (strings.HasSuffix(first, "s") && isVerb(last))):
 		return verbLastKeyMistake(text, words, reading), true
-	case reading.Kind == verb_words.RunTogether, len(words) > 1 && verb_words.IsThing(first):
-		// A thing with more words after it is most often a longer thing, `MeetingRoom`, and says no verb. A verb and a
-		// small word that no dictionary has as one verb, `Timeout`, are a thing too.
+	case reading.Kind == verb_words.RunTogether:
+		names := verbNamesOf(text, words[0], reading)
+		return namedApiKeyMistake(names, apiKeyRunTogetherText, apiKeyNoVerbText), true
+	case len(words) > 1 && verb_words.IsThing(first):
+		// A thing with more words after it is most often a longer thing, `MeetingRoom`, and says no verb.
 		return unnamedApiKeyMistake(apiKeyNoVerbText, nil), true
 	}
 	names := verbNamesOf(text, words[0], reading)
@@ -156,17 +155,16 @@ func verbNamesOf(text string, first string, reading verb_words.Reading) []string
 	return words
 }
 
-// verbLastKeyMistake is a key whose first word is a verb's form or a thing like `Timeout` and whose last is one of
+// verbLastKeyMistake is a key whose first word is a verb's form or a verb run together and whose last is one of
 // apiWriteVerbs, which leave out the verbs that as often name a thing, so `CancelledOrder` isn't one. After a form in
 // `-s` any verb will do, since that is most often a plural, `ShelvesClear`.
 //
-// Where the first is a thing by itself, the last is what the function does, so `MeetingCancel` is CancelMeeting. A verb
-// and a small word run together never come here, `CleanupReport`, since the two are the verb. Of any other either may
-// be, `NotesUpdate`, so both names are told.
+// Where the first is a thing by itself, the last is what the function does, so `MeetingCancel` is CancelMeeting. Of any
+// other either may be, `NotesUpdate`, so both names are told.
 func verbLastKeyMistake(text string, words []string, reading verb_words.Reading) apiKeyMistake {
 	last := words[len(words)-1]
 	lastVerbName := last + strings.TrimSuffix(text, last)
-	if verb_words.IsThing(strings.ToLower(words[0])) {
+	if reading.Kind == verb_words.RunTogether || verb_words.IsThing(strings.ToLower(words[0])) {
 		return namedApiKeyMistake([]string{lastVerbName}, apiKeyVerbLastAloneText, apiKeyNoVerbText)
 	}
 	mistake := namedApiKeyMistake(append([]string{lastVerbName}, verbNamesOf(text, words[0], reading)...),
