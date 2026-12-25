@@ -118,6 +118,14 @@ func TestAHelperThatOnlyChangesWhatItWasHandedIsQuiet(test *testing.T) {
 			"    for(const entry of entries) settle(entry);",
 			"}",
 		}, 1},
+		{"a function inside it is handed the list, and reads what's around it", []string{
+			"export function wrap(words: string[], lines: string[]): void {",
+			"    let current = '';",
+			"    const flush = (into: string[]) => { into.push(current); };",
+			"    for(const word of words) { if(current.length > 9) { flush(lines); current = ''; } current += word; }",
+			"    flush(lines);",
+			"}",
+		}, 1},
 		{"it is a method", []string{
 			"export class Shelf { settle(entry: EntryInterface): void { entry.status = 'done'; } }",
 		}, 1},
@@ -346,6 +354,14 @@ func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 			"    for await(const name of names) entry.status = name;",
 			"}",
 		}, []string{"entry.status"}},
+		{"it stands in another and changes what's around it", []string{
+			"export function wrap(words: string[], lines: string[]): void {",
+			"    let current = '';",
+			"    const flush = () => { lines.push(current); };",
+			"    const flushInto = (into: string[]) => { into.push(current); current = ''; };",
+			"    for(const word of words) { current += word; flush(); flushInto(lines); }",
+			"}",
+		}, []string{"lines.push", "into.push"}},
 		{"it writes its own object as well", []string{
 			"export class Shelf {",
 			"    count = 0;",
@@ -1278,6 +1294,115 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 	})
 }
 
+// What a table's values or entries, a Set, a Map or a flattened list are given in is new, and so is each pair of
+// `entries`, so a helper may do what it likes with those. What lies inside is still the caller's.
+func TestANewCollectionSharesWhatItHoldsAndNotItself(test *testing.T) {
+	test.Parallel()
+
+	const sortAll = "function sortAll(list: EntryInterface[]): void { list.sort((one, other) => one.position - other.position); }"
+	const settleAll = "function settleAll(list: EntryInterface[]): void { for(const entry of list) entry.status = ''; }"
+	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
+	const blank = "function blank(pair: [string | number, EntryInterface]): void { pair[0] = ''; }"
+	const stripPair = "function stripPair(pair: [string, EntryInterface]): void { pair[1].status = ''; }"
+	const stripSet = "function stripSet(all: Set<EntryInterface>): void { for(const entry of all) strip(entry); }"
+	const stripMap = "function stripMap(all: Map<string, EntryInterface>): void { for(const entry of all.values()) strip(entry); }"
+	const stripEach = "function stripEach(all: Map<string, EntryInterface>): void { for(const [, entry] of all) strip(entry); }"
+	// inFunction is a function that gives an answer around some statements, handed a table, a Map, a list and a list of
+	// lists.
+	inFunction := func(statements string) string {
+		return "export function changed(table: Record<string, EntryInterface>, held: Map<string, EntryInterface>, " +
+			"list: EntryInterface[], lists: EntryInterface[][]): number { " + statements + " return 1; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a table's values, kept first and sorted", []string{sortAll,
+			inFunction("const own = Object.values(table); sortAll(own);"),
+		}, nil},
+		{"a table's values, sorted in the call", []string{sortAll, inFunction("sortAll(Object.values(table));")}, nil},
+		{"a list's values, sorted", []string{sortAll,
+			inFunction("const own = Object.values(list); sortAll(own);"),
+		}, nil},
+		{"a table's entries, sorted", []string{
+			"function sortPairs(pairs: [string, EntryInterface][]): void { pairs.sort((one, other) => one[1].position - other[1].position); }",
+			inFunction("const pairs = Object.entries(table); sortPairs(pairs);"),
+		}, nil},
+		{"an iterator over a Map's values, given a name of its own", []string{
+			"function label(steps: { label: string }): void { steps.label = ''; }",
+			inFunction("label(Object.assign(held.values(), { label: 'all' }));"),
+		}, nil},
+		{"a pair of a table's entries", []string{blank,
+			inFunction("for(const pair of Object.entries(table)) blank(pair);"),
+		}, nil},
+		{"a pair of a Map's entries, or a list's", []string{blank,
+			inFunction("for(const pair of held.entries()) blank(pair); for(const pair of list.entries()) blank(pair);"),
+		}, nil},
+		{"copies, out of the pairs of their list's entries", []string{strip,
+			inFunction("for(const [, entry] of Object.entries([{ ...list[0]! }])) strip(entry);"),
+		}, nil},
+		{"copies, out of the pairs of their list's own entries", []string{strip,
+			inFunction("for(const [, entry] of [{ ...list[0]! }].entries()) strip(entry);"),
+		}, nil},
+		{"a new list of keys, words or clones, and a new table", []string{
+			"declare function structuredClone<Value>(value: Value): Value;",
+			sortAll,
+			"function empty(names: string[]): void { names.splice(0); }",
+			"function drop(all: Record<string, EntryInterface>): void { delete all['ada']; }",
+			inFunction("empty(Object.keys(table)); empty(list[0]!.status.split(' ')); " +
+				"sortAll(structuredClone(list)); drop(Object.fromEntries(Object.entries(table)));"),
+		}, nil},
+		{"a flattened list, sorted", []string{sortAll, inFunction("sortAll(lists.flat());")}, nil},
+		{"a flattened list with a copy beside a list", []string{settleAll,
+			inFunction("settleAll([list.length > 0 ? { ...list[0]! } : []].flat());"),
+		}, nil},
+		{"a new Set or Map, added to", []string{
+			"function add(all: Set<EntryInterface>): void { all.add({ status: '', position: 0 }); }",
+			"function put(all: Map<string, EntryInterface>): void { all.set('ada', { status: '', position: 0 }); }",
+			inFunction("add(new Set(list)); add(new Set()); put(new Map(held)); put(new Map(Object.entries(table)));"),
+		}, nil},
+		{"a new Map of copies", []string{strip, stripEach,
+			inFunction("stripEach(new Map([['ada', { ...list[0]! }]]));"),
+		}, nil},
+		{"a class of the project's called Set", []string{
+			"class Set {",
+			"    entries: EntryInterface[];",
+			"    constructor(from: EntryInterface[]) { this.entries = from.map((entry) => ({ ...entry })); }",
+			"}",
+			"function stripFirst(all: Set): void { all.entries[0]!.status = ''; }",
+			inFunction("stripFirst(new Set(list));"),
+		}, nil},
+
+		{"what a table's values share", []string{settleAll,
+			inFunction("settleAll(Object.values(table)); const own = Object.values(table); settleAll(own);"),
+		}, []string{"copy settleAll(Object.values(table))", "copy settleAll(own)"}},
+		{"what an iterator over a Map's values goes through", []string{strip,
+			inFunction("for(const entry of held.values()) strip(entry);"),
+		}, []string{"call strip(entry)"}},
+		{"what a pattern takes from a table's entries", []string{strip,
+			inFunction("for(const [key, entry] of Object.entries(table)) strip(entry);"),
+		}, []string{"call strip(entry)"}},
+		{"what a pattern takes from a Map's entries", []string{strip,
+			inFunction("for(const [key, entry] of held.entries()) strip(entry);"),
+		}, []string{"call strip(entry)"}},
+		{"what lies in a pair", []string{stripPair,
+			inFunction("for(const pair of Object.entries(table)) stripPair(pair);"),
+		}, []string{"call stripPair(pair)"}},
+		{"what a flattened list shares", []string{settleAll,
+			inFunction("settleAll(lists.flat()); settleAll([[...list]].flat());"),
+		}, []string{"copy settleAll(lists.flat())", "copy settleAll([[...list]].flat())"}},
+		{"what a new Set shares", []string{strip, stripSet, inFunction("stripSet(new Set(list));")},
+			[]string{"copy stripSet(new Set(list))"}},
+		{"what a new Map shares with a Map", []string{strip, stripMap,
+			"export function changed(held: Map<string, EntryInterface>, kept: ReadonlyMap<string, EntryInterface>): number {",
+			"    stripMap(new Map(held));",
+			"    stripMap(new Map(kept));",
+			"    return 1;",
+			"}",
+		}, []string{"copy stripMap(new Map(held))", "copy stripMap(new Map(kept))"}},
+		{"what a new Map shares with a table", []string{strip, stripMap,
+			inFunction("stripMap(new Map(Object.entries(table)));"),
+		}, []string{"call stripMap(new Map(Object.entries(table)))"}},
+	})
+}
+
 // A copy of a table has the same members as the table, so a helper that changes something in one of them changes the
 // caller's. One that sets a key of the copy doesn't, and neither does one handed a table whose members are new.
 func TestACopyOfATableSharesItsMembers(test *testing.T) {
@@ -1371,6 +1496,9 @@ func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
 		{"a list's copy by slice", []string{clearFirst,
 			inList("const copy = entries.slice(); copy[0] = { ...copy[0]! }; clearFirst(copy);"),
 		}, nil},
+		{"the list of a table's values", []string{table, clearFirst,
+			inTable("const own = Object.values(entries); own[0] = { ...own[0]! }; clearFirst(own);"),
+		}, nil},
 		{"what a pattern leaves of a list", []string{clearFirst,
 			inList("const [first, ...others] = entries; others[0] = { ...first! }; clearFirst(others);"),
 		}, nil},
@@ -1415,6 +1543,17 @@ func TestADirectWriteThroughACopyMadeByACallIsNotFollowed(test *testing.T) {
 			"    entries.toSorted()[0]!.status = '';",
 			"    entries.with(0, entries[1]!)[0]!.status = '';",
 			"    Array.from(entries)[0]!.status = '';",
+			"    [entries].flat()[0]!.status = '';",
+			"    for(const entry of new Set(entries)) entry.status = '';",
+			"    return 1;",
+			"}",
+		}, nil},
+		{"what a Map holds, or a table", []string{
+			"export function settled(held: Map<string, EntryInterface>, table: Record<string, EntryInterface>): number {",
+			"    for(const entry of held.values()) entry.status = '';",
+			"    for(const entry of Object.values(table)) entry.status = '';",
+			"    for(const [, entry] of Object.entries(table)) entry.status = '';",
+			"    for(const entry of new Map(held).values()) entry.status = '';",
 			"    return 1;",
 			"}",
 		}, nil},
@@ -1430,6 +1569,15 @@ func TestAShallowCopyTheRuleLetsGo(test *testing.T) {
 		{"made in a callback", []string{
 			"function renameAll(carts: CartInterface[]): void { for(const cart of carts) cart.owner.name = ''; }",
 			"export function renamed(carts: CartInterface[]): number { renameAll(carts.map((cart) => ({ ...cart }))); return 1; }",
+		}, nil},
+		{"made by `flat` with a depth of its own, or by `Object.fromEntries`", []string{
+			"function settleAll(list: EntryInterface[]): void { for(const entry of list) entry.status = ''; }",
+			"function settleOne(all: Record<string, EntryInterface>): void { all['ada']!.status = ''; }",
+			"export function settled(lists: EntryInterface[][], table: Record<string, EntryInterface>): number {",
+			"    settleAll(lists.flat(2));",
+			"    settleOne(Object.fromEntries(Object.entries(table)));",
+			"    return 1;",
+			"}",
 		}, nil},
 		{"given an object of its own only after the call", []string{
 			rename,

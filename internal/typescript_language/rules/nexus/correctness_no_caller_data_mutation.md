@@ -99,7 +99,10 @@ A spread copies one level, and the objects inside stay the caller's. Where a hel
 shares (`sharedInsideCopy`): its `address` here, or its elements for a list. A copy with an address of its own is
 silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's given it by `copy.address = ...`.
 `Object.assign({}, member)` copies as `{ ...member }` does, and `Array.from(members)`, `toSorted`, `toReversed`,
-`toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's.
+`toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's. So are the members in
+`Object.values(table)`, `lists.flat()`, `new Set(members)` and `new Map(table)`. A helper that only sorts such a list, or
+adds to such a Set, changes nothing of the caller's, and neither does one that changes a pair of `Object.entries(table)`
+and not the member in it.
 
 A table's copy, `{ ...members }`, shares every member too. Where a helper writes `members[id].name`, a copy with a new
 member written in is silent, `rename({ ...members, [id]: { ...members[id] } }, id)`, and so is one that's given a member
@@ -159,6 +162,25 @@ A function is such a helper when all three hold. A write in any other function i
   kept in a `let` or a class property, and a decorated method can be another function altogether. An exported one
   counts, however its export is spelled, and is judged by its calls in its own file.
 
+A function written inside another is asked by itself. One that changes what's around it is still reported, though the
+function around it only changes what it was handed:
+
+```ts
+function wrap(words: string[], lines: string[]): void {
+    let current = '';
+    const flush = () => { lines.push(current); current = ''; }; // Reported: flush was handed neither.
+    for (const word of words) {
+        if (current.length + word.length > 80) flush();
+        current += `${word} `;
+    }
+    flush();
+}
+```
+
+Hand `flush` the list, and set `current` where it's declared, and nothing is reported:
+`const flush = (into: string[]) => { into.push(current); };`, called as `flush(lines); current = '';`. Handing it the list
+alone isn't enough, since `current` isn't `flush`'s own either.
+
 Such a helper needs no `MutatedType` (below) on the parameter it changes. The marker says more there: the calls that hand
 the helper a caller's data are silent too. Each quiet write is counted in `--coverage` under its helper.
 
@@ -172,8 +194,11 @@ What this lets go:
   or a copy one level deep;
 - a new list filled with the caller's elements one by one, `for(const member of members) late.push(member)`, or made by a
   callback, `members.map((member) => ({ ...member }))` or `members.flatMap((member) => member.children)`;
-- a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced` or `with`,
-  `members.toSorted()[0].name = ''`. Only a copy handed to a helper is followed there;
+- a copy made by `Object.fromEntries`, by `flat` with a depth of its own, `lists.flat(2)`, or by `flat` of a list whose
+  elements aren't all lists;
+- a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced`, `with`, `flat`, `new Set` or
+  `new Map`, `members.toSorted()[0].name = ''`, or through `values` or `entries`,
+  `for(const member of table.values()) member.name = ''`. Only what is handed to a helper is followed there;
 - a `let` that also holds something new, whichever it holds at the call, and one written by a pattern, by a loop's head or
   by `??=`;
 - a copy given some new member, written in or by its key, where the helper changes another;

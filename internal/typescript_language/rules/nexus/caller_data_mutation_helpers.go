@@ -379,8 +379,8 @@ func callerDataMutationHandedMessage(helper *ast.Node, reached *callerDataMutati
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
 // the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a
 // name taken from a pattern, a cast, a choice between two, what a Map or `Object.values` gives back, a copy made by a
-// call, and what an object literal holds or spreads. The write in the helper would be reported if nothing were quiet,
-// so a way left out here is a change nobody hears of. Empty for an expression that is none of these.
+// call or by `new`, and what an object literal holds or spreads. The write in the helper would be reported if nothing
+// were quiet, so a way left out here is a change nobody hears of. Empty for an expression that is none of these.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
 	program rule.Program,
@@ -401,6 +401,8 @@ func callerDataMutationHandedSource(
 		}
 	case ast.KindCallExpression:
 		return callerDataMutationHeldBy(program, ruleContext.TypeChecker, expression, depth, property)
+	case ast.KindNewExpression:
+		return callerDataMutationCollectedFrom(program, ruleContext.TypeChecker, expression, depth)
 	case ast.KindObjectLiteralExpression:
 		return callerDataMutationPutUnder(ruleContext.TypeChecker, expression, depth, property)
 	case ast.KindIdentifier:
@@ -522,7 +524,11 @@ func callerDataMutationListHolding(list *ast.Node, putIn []*ast.Node, depth int)
 // callerDataMutationHeldBy is where a call of the language's takes what it gives back from: the collection behind
 // `members.get(id)`, or behind `members.values()` and `Object.values(members)`, whose elements are the collection's
 // own, and what a copy made by a call still shares. `Array.from(members)`, `toSorted`, `toReversed`, `toSpliced` and
-// `with` give a new list of the same elements, the last two with what they put in it.
+// `with` give a new list of the same elements, the last two with what they put in it, and `flat` one of the elements of
+// the lists in it.
+//
+// The list `Object.values(members)` gives is new as well, and so is each pair of `entries`, whose value lies one deeper
+// there than in the collection. A change to one of those is nobody's.
 func callerDataMutationHeldBy(
 	program rule.Program,
 	typeChecker *checker.Checker,
@@ -557,10 +563,46 @@ func callerDataMutationHeldBy(
 		return callerDataMutationListHolding(receiver, arguments[min(2, len(arguments)):], depth)
 	case name == "get" && !isObject:
 		return []callerDataMutationHanded{callerDataMutationPartOf(receiver, depth+1, "")}
-	case (name == "values" || name == "entries") && isObject && len(call.Arguments()) == 1:
-		return []callerDataMutationHanded{{expression: call.Arguments()[0], depth: max(depth, 1)}}
-	case (name == "values" || name == "entries") && !isObject:
-		return []callerDataMutationHanded{{expression: receiver, depth: max(depth, 1)}}
+	case name == "flat" && depth > 0 && len(arguments) == 0:
+		// A list beside plain elements, `[isNew ? { ...member } : []].flat()`, doesn't show how deep each one lay.
+		inner := type_checking.GetNumberIndexType(typeChecker, typeChecker.GetTypeAtLocation(receiver))
+		if inner != nil && checker.CheckerIsArrayOrTupleType(typeChecker, inner) {
+			return []callerDataMutationHanded{callerDataMutationCopyOf(receiver, depth+1, "")}
+		}
+	case name == "values" && isObject && len(arguments) == 1 && depth > 0:
+		return []callerDataMutationHanded{callerDataMutationCopyOf(arguments[0], depth, "")}
+	case name == "values" && !isObject && depth > 0:
+		return callerDataMutationOneOf(depth, "", receiver)
+	case name == "entries" && isObject && len(arguments) == 1 && depth > 1:
+		return callerDataMutationOneOf(depth-1, "", arguments[0])
+	case name == "entries" && !isObject && depth > 1:
+		return callerDataMutationOneOf(depth-1, "", receiver)
+	}
+	return nil
+}
+
+// callerDataMutationCollectedFrom is where a new Set or Map takes what it holds from. `new Set(members)` and a Map made
+// from another share the elements of what they're made from. One made from a list of pairs,
+// `new Map(Object.entries(members))`, has its values in the pairs. A change further inside a value is taken for one to
+// the value, since a loop over a Map counts its pairs as a step and `get` doesn't.
+func callerDataMutationCollectedFrom(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	made *ast.Node,
+	depth int,
+) []callerDataMutationHanded {
+	name, arguments := ast.SkipParentheses(made.Expression()), made.Arguments()
+	if depth == 0 || len(arguments) == 0 || name.Kind != ast.KindIdentifier ||
+		!rule.IsLanguageLibraryComputation(program, typeChecker.GetSymbolAtLocation(name)) {
+		return nil
+	}
+	from := typeChecker.GetTypeAtLocation(arguments[0])
+	switch {
+	case name.Text() == "Map" &&
+		!type_checking.IsBuiltinSymbolLike(program, typeChecker, from, "Map", "ReadonlyMap"):
+		return []callerDataMutationHanded{callerDataMutationPartOf(arguments[0], 2, "")}
+	case name.Text() == "Map" || name.Text() == "Set":
+		return []callerDataMutationHanded{callerDataMutationCopyOf(arguments[0], depth, "")}
 	}
 	return nil
 }
