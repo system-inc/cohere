@@ -264,6 +264,39 @@ func TestCheckRecapturesTheExamples(test *testing.T) {
 			test.Errorf("an empty capture passed as a check: %v", staleFilesError)
 		}
 	})
+
+	test.Run("a firing case with no finding is refused by its rule's name", func(test *testing.T) {
+		test.Parallel()
+		const ruleName = "react/no-array-index-key"
+		// The shortest source there can be, so it is the firing example the generator picks for the rule.
+		silent, encodeError := json.Marshal(capture.Record{
+			Rule:    ruleName,
+			File:    "silent.tsx",
+			Outcome: capture.OutcomeFindings,
+		})
+		if encodeError != nil {
+			test.Fatal(encodeError)
+		}
+		recordsASilentCase := func(directory string) error {
+			if captureError := capturing(directory); captureError != nil {
+				return captureError
+			}
+			return os.WriteFile(filepath.Join(directory, "capture-2.jsonl"), append(silent, '\n'), 0o644)
+		}
+		var output bytes.Buffer
+		writeError := writeFiles(
+			sources{root: moduleCopy(test), help: noHelp, capture: recordsASilentCase},
+			test.TempDir(),
+			true,
+			&output,
+		)
+		if writeError == nil || !strings.Contains(writeError.Error(), ruleName) {
+			test.Errorf("a firing case with no finding was not refused by name: %v", writeError)
+		}
+		if output.Len() > 0 {
+			test.Errorf("the refused write wrote files:\n%s", output.String())
+		}
+	})
 }
 
 // A rule that is gone and not listed as retired fails every write, its files written, and stays in the record, so

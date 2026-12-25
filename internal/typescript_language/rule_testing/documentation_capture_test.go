@@ -45,6 +45,8 @@ func TestDocsCaptureHelper(test *testing.T) {
 		test.Skip("run by TestDocsCaptureRecordsOnlyAssertedCases")
 	case "Findings":
 		ExpectFindings(test, Run(test, captureProbe, "subject.ts", captureProbeSource), "debugger")
+	case "NoFindings":
+		ExpectFindings(test, Run(test, captureProbe, "subject.ts", "let a = 1;\n"))
 	case "Clean":
 		ExpectClean(test, Run(test, captureProbe, "subject.ts", "let a = 1;\n"))
 	case "FixedMismatch":
@@ -125,6 +127,17 @@ func TestDocsCaptureRecordsOnlyAssertedCases(test *testing.T) {
 		}
 		if len(record.Findings) != 1 || record.Findings[0] != want {
 			test.Errorf("findings %+v, want [%+v]", record.Findings, want)
+		}
+	})
+
+	test.Run("an ExpectFindings that expects none writes nothing", func(test *testing.T) {
+		test.Parallel()
+		records, output, runError := run(test, "NoFindings", true)
+		if runError != nil {
+			test.Fatalf("the helper failed: %v\n%s", runError, output)
+		}
+		if len(records) != 0 {
+			test.Errorf("a case with no finding was recorded: %+v", records)
 		}
 	})
 

@@ -2,7 +2,17 @@
     "rule": "react/no-redundant-should-component-update",
     "firing": {
         "file": "/repository/source/Pure.tsx",
-        "source": "class Foo extends PureComponent {}"
+        "source": "class Foo extends PureComponent { shouldComponentUpdate() {} }",
+        "findings": [
+            {
+                "line": 1,
+                "column": 1,
+                "endLine": 1,
+                "endColumn": 63,
+                "messageId": "noShouldCompUpdate",
+                "message": "Foo extends PureComponent and also writes shouldComponentUpdate. PureComponent's whole contribution IS an implementation of that method, a shallow comparison of props and state, and defining your own replaces it rather than adding to it. So the class pays for the base class and then discards what it bought, and a reader who sees PureComponent in the heritage will believe a shallow compare is happening when it is not. Extend Component instead, or delete the method."
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/Pure.tsx",

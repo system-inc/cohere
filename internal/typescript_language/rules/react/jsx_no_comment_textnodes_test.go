@@ -315,6 +315,16 @@ func TestJsxNoCommentTextnodesLineAnchoring(test *testing.T) {
 	}
 }
 
+// TestJsxNoCommentTextnodesReportsItsExample is the example the documentation shows, which is the shortest
+// reported source, so it is short and written to be read.
+func TestJsxNoCommentTextnodesReportsItsExample(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.Run(test, JsxNoCommentTextnodes, jsxNoCommentTextnodesFile,
+		"<p>// words</p>\n")
+	rule_testing.ExpectFindings(test, result, "putCommentInBraces")
+}
+
 // TestJsxNoCommentTextnodesReportsOncePerTextNode pins the finding count, which the corpus cannot.
 //
 // The regex is a test rather than a scan, so a text node holding several comment lines reports

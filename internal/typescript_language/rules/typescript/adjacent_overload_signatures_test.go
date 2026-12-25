@@ -499,6 +499,16 @@ func TestAdjacentOverloadSignaturesDiscriminatesOnCasesUpstreamDoesNotWrite(test
 	}
 }
 
+// TestAdjacentOverloadSignaturesReportsItsExample is the example the documentation shows, which is the shortest
+// reported source, so it is short and written to be read.
+func TestAdjacentOverloadSignaturesReportsItsExample(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.Run(test, AdjacentOverloadSignatures, adjacentOverloadSignaturesFile,
+		"interface Log { add(); clear(); add(text: string); }")
+	rule_testing.ExpectFindings(test, result, "adjacentSignature")
+}
+
 // TestAdjacentOverloadSignaturesNamesTheMemberUpstreamNames pins the interpolated name.
 //
 // The name is invisible to a message-id assertion and it is the whole of what upstream interpolates,

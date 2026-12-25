@@ -2,7 +2,17 @@
     "rule": "@typescript-eslint/prefer-literal-enum-member",
     "firing": {
         "file": "/repository/source/Flags.ts",
-        "source": "enum Foo {\n  A = 1n,\n}\n"
+        "source": "enum Foo {\n  A = 2 + 2,\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 3,
+                "endLine": 2,
+                "endColumn": 4,
+                "messageId": "notLiteral",
+                "message": "Explicit enum value must only be a literal value (string or number)."
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/Flags.ts",

@@ -2,7 +2,17 @@
     "rule": "react/no-unused-class-component-methods",
     "firing": {
         "file": "/repository/source/NoUnusedClassComponentMethods.tsx",
-        "source": "class Foo { render() { return null; } handleClick() {} }\n"
+        "source": "class Button extends React.Component {\n  handleClick() {}\n  render() {\n    return null;\n  }\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 3,
+                "endLine": 2,
+                "endColumn": 14,
+                "messageId": "unusedWithClass",
+                "message": "Unused method or property \"handleClick\" of class \"Button\". Nothing inside this component reads it, so it is either dead code or a call site that was renamed and left this behind. React calls the lifecycle methods itself and those are exempt; anything else has to be reached from within the component."
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/NoUnusedClassComponentMethods.tsx",

@@ -2,7 +2,17 @@
     "rule": "react/jsx-no-constructed-context-values",
     "firing": {
         "file": "/repository/source/Providers.tsx",
-        "source": "const x = <Ctx.Provider value={{a: 1}} />;\n"
+        "source": "const Component = () => <Ctx.Provider value={{a: 1}} />;\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 46,
+                "endLine": 1,
+                "endColumn": 52,
+                "messageId": "defaultMsg",
+                "message": "The object passed as the value prop to the Context provider (at line 1) changes every render, so every consumer of this context re-renders on every render of this component even when nothing it reads has changed. Wrap it in a useMemo hook so the identity is stable between renders."
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/Providers.tsx",

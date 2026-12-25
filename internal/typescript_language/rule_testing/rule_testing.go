@@ -181,6 +181,10 @@ func walk(node *ast.Node, listeners rule.Listeners) {
 //
 // Order matters because a rule reporting the right findings in the wrong place is still wrong, and
 // because two defects on one line must both be reported rather than one hiding the other.
+//
+// A table whose rows expect some findings and none runs every row through here. A row that expects none shows no rule
+// firing, so the documentation is handed no record of it (internal/documentation_data). ExpectClean records a clean
+// file.
 func ExpectFindings(test *testing.T, result Result, wantIds ...string) {
 	test.Helper()
 
@@ -193,7 +197,9 @@ func ExpectFindings(test *testing.T, result Result, wantIds ...string) {
 			test.Fatalf("finding %d: expected %q, got %q (all: %v)", index, want, gotIds[index], gotIds)
 		}
 	}
-	recordCase(test, result, capture.OutcomeFindings, "")
+	if len(wantIds) > 0 {
+		recordCase(test, result, capture.OutcomeFindings, "")
+	}
 }
 
 // ExpectClean asserts that a rule stayed silent.

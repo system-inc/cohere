@@ -258,8 +258,10 @@ func TestNoRedundantShouldComponentUpdateMemberShapes(test *testing.T) {
 			[]string{"noShouldCompUpdate"},
 		},
 		{
+			// Its class has a long name so this isn't the shortest reported source, which the documentation shows as
+			// the rule's example. A method reads better there.
 			"a bare field with no initializer",
-			"class Foo extends PureComponent { shouldComponentUpdate; }",
+			"class UserProfile extends PureComponent { shouldComponentUpdate; }",
 			[]string{"noShouldCompUpdate"},
 		},
 		{

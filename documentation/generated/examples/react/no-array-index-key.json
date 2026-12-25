@@ -2,7 +2,17 @@
     "rule": "react/no-array-index-key",
     "firing": {
         "file": "/repository/source/Keys.tsx",
-        "source": "foo.map(cb)\n"
+        "source": "foo.map((bar, i) => <Foo key={i} />)\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 31,
+                "endLine": 1,
+                "endColumn": 32,
+                "messageId": "noArrayIndex",
+                "message": "This key is the array index the item happens to sit at, which is not an identity. When the list is reordered, filtered or has an item inserted, the same key lands on a different item, so React reuses the wrong element and whatever state that element held goes with it: a checked box, a focused input, a half-typed value. Nothing errors, so the bug surfaces later as state attached to the wrong row. Key on something belonging to the item instead, usually its identifier."
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/Keys.tsx",

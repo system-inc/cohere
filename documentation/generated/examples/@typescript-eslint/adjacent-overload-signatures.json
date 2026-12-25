@@ -2,7 +2,17 @@
     "rule": "@typescript-eslint/adjacent-overload-signatures",
     "firing": {
         "file": "/repository/source/Thing.ts",
-        "source": "export default function foo(): void {}"
+        "source": "interface Log { add(); clear(); add(text: string); }",
+        "findings": [
+            {
+                "line": 1,
+                "column": 33,
+                "endLine": 1,
+                "endColumn": 51,
+                "messageId": "adjacentSignature",
+                "message": "This signature for add is separated from the others by unrelated members, so a reader scrolling the declaration sees an overload set that looks complete and is not. Move every signature for add together, in the order the compiler resolves them, so the whole set can be read at once."
+            }
+        ]
     },
     "clean": {
         "file": "/repository/source/Thing.ts",

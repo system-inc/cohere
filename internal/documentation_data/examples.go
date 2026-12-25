@@ -50,6 +50,11 @@ func (examples Examples) MessageIds() []string {
 	return examples.AssertedMessageIds
 }
 
+// firesNothing is whether the case shown as firing holds no finding, so a reader who tries it sees nothing.
+func (examples Examples) firesNothing() bool {
+	return examples.Firing != nil && len(examples.Firing.Findings) == 0
+}
+
 // FixKind is what rules.json reports as the rule's fix kind, empty when no asserted case shows either.
 func (examples Examples) FixKind() string {
 	switch {
