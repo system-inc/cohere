@@ -259,7 +259,8 @@ func TestWhatCountsAsALineBelow(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{}).Diagnostics
+			result := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{})
+			found := result.Diagnostics
 			if len(found) != 1 || found[0].Message.Id != caughtCallId {
 				test.Fatalf("no-floating-promises reported %+v, want %s alone", found, caughtCallId)
 			}
@@ -290,7 +291,8 @@ func TestWhereACallCanBeAwaited(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			found := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{}).Diagnostics
+			result := runUnwaitedCallWords(test, "file.ts", row.source, typescript.NoFloatingPromisesOptions{})
+			found := result.Diagnostics
 			if len(found) != 1 || found[0].Message.Id != caughtCallId || len(found[0].Suggestions) != row.offered {
 				test.Errorf("no-floating-promises reported %+v, want %s alone with %d to offer", found, caughtCallId,
 					row.offered)

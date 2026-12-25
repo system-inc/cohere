@@ -160,7 +160,7 @@ func TestATestIsReportedWhereTheFileMayEndItsProcess(test *testing.T) {
 		"an exit by its import":      `import { exit } from 'node:process'; ` + checked + `exit();`,
 		"an exit by another name":    `import { exit as leave } from 'node:process'; ` + checked + `leave();`,
 		"an exit of the module's":    `import program from 'node:process'; ` + checked + `program.exit();`,
-		"an exit beside one of ours": checked + `declare const program: { exit(): void }; program.exit(); process.exit();`,
+		"an exit beside one of ours": checked + `declare const door: { exit(): void }; door.exit(); process.exit();`,
 		"an exit, and a test in a describe": `import { describe, it } from 'node:test';
 void describe('a', () => { it('b', () => {}); }); process.exit();`,
 	})
@@ -197,7 +197,9 @@ func TestAFileOfTestsIsLookedThroughOnce(test *testing.T) {
 		"it has an exit code":        {imported + tests + "process.exitCode = 1;\n", 0, 1, 1},
 		"it holds neither name":      {imported + tests, 0, 1, 0},
 		"an exit, and no test":       {"load();\nprocess.exit();\n", 1, 0, 0},
-		"an exit, and one in a test": {imported + "void test('a', () => { test('b', () => {}); });\nprocess.exit();\n", 1, 0, 0},
+		"an exit, and one in a test": {
+			imported + "void test('a', () => { test('b', () => {}); });\nprocess.exit();\n", 1, 0, 0,
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
