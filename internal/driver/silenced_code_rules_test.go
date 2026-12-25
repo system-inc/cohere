@@ -294,11 +294,12 @@ func TestAFileWithAByteOrderMarkKeepsItsCode(test *testing.T) {
 	const block = "if(Date.now() > 1) { debugger; } "
 	const held = block + "// cohere-disable-line no-debugger -- kept\n" + partedCodeSetup + partedCodeHelpers
 	const next = partedCodeSetup + partedCodeHelpers + "// cohere-disable-next-line prefer-template -- kept\n"
-	said := fmt.Sprintf("Code.ts:1:%d ", len(block)+1)
-	for _, row := range []struct{ name, source, fixed, said string }{
-		{"the code would move", held, held, said},
+	comment := fmt.Sprintf("Code.ts:1:%d", len(block)+1)
+	// at is where the run says it, and empty where the file is formatted.
+	for _, row := range []struct{ name, source, fixed, at string }{
+		{"the code would move", held, held, comment},
 		{"the code would move, with a fix below it", held + "export const other = 'other ' + width;\n",
-			held + "export const other = `other ${  width}`;\n", said},
+			held + "export const other = `other ${  width}`;\n", comment},
 		{"the code stays, with a fix on both sides", next + "debugger; record('total ' + width, function() { " +
 			"debugger; record(1); });\n", next + "record('total ' + width, function() {\n    record(1);\n});\n", ""},
 	} {
@@ -318,7 +319,9 @@ func TestAFileWithAByteOrderMarkKeepsItsCode(test *testing.T) {
 					root, want := project(test), kept+row.fixed
 					var written string
 					var output string
+					between := " - "
 					if way == "a save" {
+						between = ": "
 						written, output, _ = runCohereWithStdin(test, inProcessRun{}, root, mark+row.source, "--fix",
 							"--format", "--stdin-filepath", "Code.ts")
 					} else {
@@ -331,9 +334,10 @@ func TestAFileWithAByteOrderMarkKeepsItsCode(test *testing.T) {
 					if written != want {
 						test.Errorf("wrote\n%q\nwant\n%q\n%s", written, want, output)
 					}
-					isSaid := row.said != ""
-					if strings.Contains(output, silencedCodeSays) != isSaid || !strings.Contains(output, row.said) {
-						test.Errorf("want it said at %q:\n%s", row.said, output)
+					isHeld := row.at != ""
+					if strings.Contains(output, silencedCodeSays) != isHeld ||
+						isHeld && !strings.Contains(output, row.at+between+silencedCodeSays) {
+						test.Errorf("want it said at %q, and nowhere if that is empty:\n%s", row.at, output)
 					}
 				})
 			}
