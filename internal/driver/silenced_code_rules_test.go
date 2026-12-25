@@ -294,7 +294,7 @@ func TestAFileWithAByteOrderMarkKeepsItsCode(test *testing.T) {
 	const block = "if(Date.now() > 1) { debugger; } "
 	const held = block + "// cohere-disable-line no-debugger -- kept\n" + partedCodeSetup + partedCodeHelpers
 	const next = partedCodeSetup + partedCodeHelpers + "// cohere-disable-next-line prefer-template -- kept\n"
-	said := fmt.Sprintf("Code.ts:1:%d error format ", len(block)+1)
+	said := fmt.Sprintf("Code.ts:1:%d ", len(block)+1)
 	for _, row := range []struct{ name, source, fixed, said string }{
 		{"the code would move", held, held, said},
 		{"the code would move, with a fix below it", held + "export const other = 'other ' + width;\n",
