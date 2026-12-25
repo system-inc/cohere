@@ -140,7 +140,11 @@ judge(tick);`,
 		"a caught wait after":                          `judge(async () => { try { await save(text); } catch { show(''); } await store('done'); });`,
 		"an empty handler that says why":               `judge(() => save(text).catch(() => { /* tried again in a second */ }));`,
 		"a handler that gives nothing of what it does": `judge(() => save(text).catch((error) => void show(error)));`,
-		"a handler that gives something":               `judge(() => save(text).catch(() => null));`,
+		"a handler that gives something":               `judge(() => save(text).catch(() => 'failed'));`,
+		"a null that says why":                         `judge(async () => { await save(text).catch(() => null /* tried again in a second */); });`,
+		"a null read in a catch":                       `judge(async () => { try { await save(text); } catch { const old = await load().catch(() => null); show(old); } });`,
+		"a null read after the try":                    `judge(async () => { try { await save(text); } catch { show(''); } show(await load().catch(() => null)); });`,
+		"a null given back in a catch":                 `judge(async () => { try { await save(text); } catch { return load().catch(() => null); } });`,
 		"an empty .finally":                            `judge(() => save(text).catch(show).finally(() => {}));`,
 		"a caught wait in a finally": `judge(async () => {
 	try { await save(text); } catch { show(''); } finally { await save('').catch(show); }
@@ -172,6 +176,12 @@ func TestAnEmptyCatchAtTheEndIsUnheard(test *testing.T) {
 		"a reason after the call":  "judge(() => save(text).catch(() => {})); // tried again",
 		"a reason beside the call": `judge(() => /* tried again */ save(text).catch(() => undefined));`,
 		"in a function called":     `const tick = () => save(text).catch(() => {}); judge(() => tick());`,
+		"null":                     `judge(() => save(text).catch(() => null));`,
+		"null in brackets":         `judge(() => save(text).catch(() => (null)));`,
+		"a return of null":         `judge(() => save(text).catch(() => { return null; }));`,
+		"null, waited for":         `judge(async () => { await save(text).catch(() => null); });`,
+		"null before a .finally":   `judge(async () => { await save(text).catch(() => null).finally(() => show('')); });`,
+		"null of what was loaded":  `judge(async () => { await load().catch(() => null); });`,
 	})
 }
 
@@ -274,6 +284,13 @@ judge(async () => { try { await save(text); } catch { process.exit('a'); } });`,
 		"an empty .catch of a call in a catch": `const tell = () => save(text).catch(() => {});
 judge(async () => { try { await save(text); } catch (error) { show(error); await tell(); } });`,
 		"an empty .catch that is async": `judge(() => save(text).catch(async () => {}));`,
+		"a null nobody reads in a catch": `judge(async () => {
+	try { await save(text); } catch (error) { show(error); await report(error).catch(() => null); }
+});`,
+		"a null nobody reads, in brackets": `judge(async () => {
+	try { await save(text); } catch (error) { show(error); (await (report(error).catch(() => null))); }
+});`,
+		"a null dropped by void": `judge(async () => { try { void save(text).catch(() => null); } catch { show(''); } });`,
 
 		// What can't be seen, and what isn't what it looks like.
 		"from another file":        `judge(sync);`,

@@ -144,7 +144,7 @@ func (loose loosePromises) isInCall(call *ast.Node, taken taking) bool {
 	given := typeChecker.GetTypeAtLocation(call)
 	if !isParse(call) && !loose.isHeard(call, given, taken) && unread_value.MayBePromise(typeChecker, call, given) {
 		// One that catches everything itself has been looked through for that.
-		return !loose.judgment.isCaught(call, inside)
+		return !loose.judgment.isCaught(call, standingInside(call))
 	}
 	if !ast.IsCallExpression(call) || !ast.IsPropertyAccessExpression(call.Expression()) {
 		return loose.isInParts(call)

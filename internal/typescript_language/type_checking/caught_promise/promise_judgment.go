@@ -33,7 +33,23 @@ const (
 
 	// inside is any other: one a `catch` waits for, say.
 	inside standing = "Inside"
+
+	// insideAndRead is one inside whose value the function goes on with: `const old = await load().catch(() => null)`.
+	insideAndRead standing = "InsideAndRead"
 )
+
+// standingInside is where the promise expression gives stands, one that isn't at the function's end: inside where it's
+// a statement of its own or a `void` drops it, with an `await` or without, and insideAndRead anywhere else.
+func standingInside(expression *ast.Node) standing {
+	around := ast.WalkUpParenthesizedExpressions(expression.Parent)
+	switch around.Kind {
+	case ast.KindAwaitExpression:
+		return standingInside(around)
+	case ast.KindExpressionStatement, ast.KindVoidExpression:
+		return inside
+	}
+	return insideAndRead
+}
 
 // promiseJudgment is one asking of FateOf. Wherever it finds that something may get out, the whole answer is GetsOut,
 // so nothing it has said yes to on the way is ever taken back.
@@ -162,7 +178,7 @@ func (judgment *promiseJudgment) isQuiet(code *ast.Node, waits waiting) bool {
 		case ast.KindThrowStatement:
 			return true
 		case ast.KindAwaitExpression:
-			return waits == waitsForNothing || !judgment.isCaught(node.Expression(), inside)
+			return waits == waitsForNothing || !judgment.isCaught(node.Expression(), standingInside(node))
 		case ast.KindForOfStatement:
 			return node.AsForInOrOfStatement().AwaitModifier != nil
 		case ast.KindVariableDeclarationList:
@@ -224,7 +240,7 @@ func (judgment *promiseJudgment) handsOnPromise(node *ast.Node) bool {
 func (judgment *promiseJudgment) givesLoosePromise(expression *ast.Node) bool {
 	typeChecker := judgment.ruleContext.TypeChecker
 	return unread_value.MayBePromise(typeChecker, expression, typeChecker.GetTypeAtLocation(expression)) &&
-		!judgment.isCaught(expression, inside)
+		!judgment.isCaught(expression, standingInside(expression))
 }
 
 // isCaught is whether the promise expression gives is seen to be caught: by a `.catch(...)` at its end, with any
@@ -258,7 +274,7 @@ func (judgment *promiseJudgment) isCaught(expression *ast.Node, stands standing)
 			!judgment.isSurelyFunction(handler) || !judgment.isHandlerCalm(handler) {
 			return false
 		}
-		if judgment.isEmptyHandler(handler) {
+		if judgment.isEmptyHandler(handler, stands) {
 			judgment.isUnheard = true
 			return stands == atItsEnd
 		}
@@ -291,11 +307,14 @@ func (judgment *promiseJudgment) isHandlerCalm(handler *ast.Node) bool {
 // to say why. The failure is caught there and nobody hears of it. `no-empty` reports an empty `catch {}` and leaves a
 // function's body alone, so this one would go unsaid.
 //
+// `() => null` is one too, unless the promise is insideAndRead: in `const old = await load().catch(() => null);` it tells
+// the code after it that there is no `old`.
+//
 // The comment may stand anywhere from the handler's body to the end of the call, since a short one has no braces to
 // write it in: `.catch(() => undefined /* tried again in a second */)`.
-func (judgment *promiseJudgment) isEmptyHandler(handler *ast.Node) bool {
+func (judgment *promiseJudgment) isEmptyHandler(handler *ast.Node, stands standing) bool {
 	function := judgment.functionOf(handler)
-	if function == nil || !doesNothing(function.Body()) {
+	if function == nil || !doesNothing(function.Body(), stands != insideAndRead) {
 		return false
 	}
 	end := function.End()
@@ -307,26 +326,28 @@ func (judgment *promiseJudgment) isEmptyHandler(handler *ast.Node) bool {
 	})
 }
 
-// doesNothing is whether body, a function's, holds nothing but a way to give back `undefined`.
-func doesNothing(body *ast.Node) bool {
+// doesNothing is whether body, a function's, holds nothing but a way to give back nothing, which `null` is too where
+// isNullNothing says so.
+func doesNothing(body *ast.Node, isNullNothing bool) bool {
 	if body.Kind != ast.KindBlock {
-		return isUndefined(body)
+		return isNothing(body, isNullNothing)
 	}
 	switch statements := body.Statements(); len(statements) {
 	case 0:
 		return true
 	case 1:
 		return ast.IsReturnStatement(statements[0]) &&
-			(statements[0].Expression() == nil || isUndefined(statements[0].Expression()))
+			(statements[0].Expression() == nil || isNothing(statements[0].Expression(), isNullNothing))
 	}
 	return false
 }
 
-// isUndefined is whether expression is `undefined` or `void 0`.
-func isUndefined(expression *ast.Node) bool {
+// isNothing is whether expression is `undefined` or `void 0`, or `null` where isNullNothing says that counts.
+func isNothing(expression *ast.Node, isNullNothing bool) bool {
 	written := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
 	return ast.IsIdentifier(written) && written.Text() == "undefined" ||
-		ast.IsVoidExpression(written) && ast.IsNumericLiteral(written.Expression())
+		ast.IsVoidExpression(written) && ast.IsNumericLiteral(written.Expression()) ||
+		isNullNothing && written.Kind == ast.KindNullKeyword
 }
 
 // isSurelyFunction is whether every part of value's type can be called. `save().catch(options.onError)` catches nothing
