@@ -272,8 +272,8 @@ compare(kept, dealt);
 
 Nobody can see the change when all three hold:
 
-- **The file keeps the helper to itself.** It isn't exported, nor handed on by its name, and isn't a method that code
-  outside the class can call.
+- **The file keeps the helper to itself.** It isn't exported, nor handed on by its name to anything but a list's own
+  `reduce` or `reduceRight` (below), and isn't a method that code outside the class can call.
 - **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
   `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
   `shuffle(freshDeck(), Math.random)`. A name counts where the call is the only thing that reads it, or where it takes the
@@ -289,6 +289,15 @@ Nobody can see the change when all three hold:
 
 Only the new value itself counts. In `cards[0].isSeen = true` the card is still the caller's, however new the list is, so
 that is reported.
+
+A reducer with a name is asked the same. `sales.reduce(addSale, {})` is quiet where `addSale` fills the total it's handed,
+since a `reduce` hands over what it starts from and then whatever the reducer last answered: both have to be new, and a
+total that is given back is. These stay reported:
+
+- a start that's somebody else's, `sales.reduce(addSale, totals)`, or none at all, `sales.reduce(join)`, where the first
+  total is the list's own first element;
+- a change to the sale, or to something old in a new total: `shelf.list.push(sale)` in `sales.reduce(put, { list })`;
+- a reducer that another function makes, `sales.reduce(adding(2), {})`.
 
 What it can't tell is that a change is meant. `takeLine(words)` below uses up a list its caller made, line by line, and
 gives an answer besides. It's reported, since the caller goes on reading `words`. Where that is the plan, the type can say
