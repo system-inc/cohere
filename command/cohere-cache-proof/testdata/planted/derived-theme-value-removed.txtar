@@ -1,4 +1,4 @@
-`ButtonTheme.ts` no longer lists `Ghost`, so the unchanged `variant` in `Example.tsx`, which imports nothing, should be reported.
+`ButtonTheme.ts` no longer lists `Ghost`, so the unchanged `variant` in `Example.tsx`, whose button imports it, should be reported.
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
@@ -19,13 +19,19 @@ export default {
         'structure/boundary-no-project-theme-value': 'error',
     },
 } satisfies CohereConfigurationInterface;
+-- before/libraries/structure/source/components/buttons/Button.tsx --
+import type { ButtonVariantsInterface } from './ButtonTheme';
+
+export declare const buttonVariants: ButtonVariantsInterface;
+
+export declare function Button(properties: { variant: string }): JSX.Element;
 -- before/libraries/structure/source/components/buttons/ButtonTheme.ts --
 export interface ButtonVariantsInterface {
     Ghost: string;
     Outline: string;
 }
 -- before/libraries/structure/source/components/buttons/Example.tsx --
-declare function Button(properties: { variant: string }): JSX.Element;
+import { Button } from './Button';
 
 export const Example = <Button variant="Ghost" />;
 -- before/tsconfig.json --

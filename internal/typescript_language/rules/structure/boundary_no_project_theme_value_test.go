@@ -2,6 +2,7 @@ package structure
 
 import (
 	"crypto/sha256"
+	"maps"
 	"strings"
 	"testing"
 
@@ -25,6 +26,33 @@ const buttonThemeSource = "export interface ButtonVariantsInterface {\n" +
 	"    Small: string;\n" +
 	"    Base: string;\n" +
 	"}\n"
+
+// buttonLibrary is files with the button beside its theme, and the two components that take the button's names: the one
+// imports the button's theme and the other the button.
+func buttonLibrary(files map[string]string) map[string]string {
+	const buttons = "/repository/libraries/structure/source/components/buttons/"
+	library := map[string]string{
+		themeFilePath: buttonThemeSource,
+		buttons + "Button.tsx": "import type { ButtonVariantsInterface } from './ButtonTheme';\n" +
+			"export declare function Button(properties: { variant?: keyof ButtonVariantsInterface }): unknown;\n",
+		buttons + "AnimatedButton.tsx": "import type { ButtonVariantsInterface } from './ButtonTheme';\n" +
+			"export declare function AnimatedButton(properties: { variant?: keyof ButtonVariantsInterface }): unknown;\n",
+		buttons + "TipButton.tsx": "import { Button } from './Button';\n" +
+			"export function TipButton(properties: { variant?: 'Ghost' }) {\n    return <Button {...properties} />;\n}\n",
+	}
+	maps.Copy(library, files)
+	return library
+}
+
+// componentImporting is the text of a file that declares a component called name and imports the theme at specifier.
+func componentImporting(name string, specifier string) string {
+	return "import type * as Theme from '" + specifier + "';\nexport declare function " + name +
+		"(properties: { variant?: string; size?: string }): unknown;\n"
+}
+
+// importButtons brings buttonLibrary's components into the file at libraryFilePath.
+const importButtons = "import { Button } from './Button';\nimport { AnimatedButton } from './AnimatedButton';\n" +
+	"import { TipButton } from './TipButton';\n"
 
 func TestBoundaryNoProjectThemeValueFires(test *testing.T) {
 	test.Parallel()
@@ -52,77 +80,80 @@ func TestBoundaryNoProjectThemeValueFires(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectFindings(
 				test,
-				rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
-					themeFilePath:   buttonThemeSource,
-					libraryFilePath: testCase.sourceText,
-				}, libraryFilePath),
+				rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, buttonLibrary(map[string]string{
+					libraryFilePath: importButtons + testCase.sourceText,
+				}), libraryFilePath),
 				"forbiddenThemeValue",
 			)
 		})
 	}
 }
 
+// Every row stands beside a value the rule does report, so a fixture whose button leads nowhere shows.
 func TestBoundaryNoProjectThemeValueStaysSilent(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
 		name       string
-		fileName   string
 		sourceText string
 	}{
 		// Values the theme defines. These are the population the rule runs over and must not touch:
 		// hundreds of attributes on the real tree resolve to a theme and every one of them is
 		// allowed.
-		{"a defined variant", libraryFilePath, "export const a = <Button variant=\"Ghost\" />;\n"},
-		{"the other defined variant", libraryFilePath, "export const a = <Button variant=\"Outline\" />;\n"},
-		{"a defined size", libraryFilePath, "export const a = <Button size=\"Small\" />;\n"},
-		{"a defined value on an alias", libraryFilePath, "export const a = <AnimatedButton variant=\"Ghost\" />;\n"},
+		{"a defined variant", "export const a = <Button variant=\"Ghost\" />;\n"},
+		{"the other defined variant", "export const a = <Button variant=\"Outline\" />;\n"},
+		{"a defined size", "export const a = <Button size=\"Small\" />;\n"},
+		{"a defined value on an alias", "export const a = <AnimatedButton variant=\"Ghost\" />;\n"},
 		// A defined value spelled with a character reference. ESLint's parser decodes a JSX attribute
 		// string, and the twin reads that decoded value, so this is Ghost to both (#5f61r5b).
 		{
 			"a defined value spelled with a character reference",
-			libraryFilePath,
 			"export const a = <Button variant=\"Gh&#111;st\" />;\n",
 		},
-		// The boundary itself. The same undefined value outside the library is a project extending
-		// the library, which is the system working. This fixture is the one that pins the gate, and
-		// it has to carry a value that would otherwise report.
-		{
-			"an undefined value outside the library",
-			projectFilePath,
-			"export const a = <Button variant=\"Emphasized\" />;\n",
-		},
 		// A component with no theme. Nothing defines its values, so the rule has no standing.
-		{"a component with no theme", libraryFilePath, "export const a = <Unthemed variant=\"Emphasized\" />;\n"},
+		{"a component with no theme", "export const a = <Unthemed variant=\"Emphasized\" />;\n"},
 		// A property that is not a theme property, carrying a value no theme defines.
-		{"a non-theme property", libraryFilePath, "export const a = <Button title=\"Emphasized\" />;\n"},
+		{"a non-theme property", "export const a = <Button title=\"Emphasized\" />;\n"},
 		{
 			"a property merely containing a theme word",
-			libraryFilePath,
 			"export const a = <Button variantName=\"Emphasized\" />;\n",
 		},
 		// An expression rather than a literal. The value cannot be read without evaluating it, and
 		// guessing is how a boundary rule starts reporting on correct code.
-		{"an expression value", libraryFilePath, "export const a = <Button variant={chosen} />;\n"},
-		{"a template value", libraryFilePath, "export const a = <Button variant={`Gh${x}`} />;\n"},
-		{"a shorthand attribute with no value", libraryFilePath, "export const a = <Button variant />;\n"},
-		// A qualified element name is not a bare identifier and names no component in the cache.
-		{"a qualified element name", libraryFilePath, "export const a = <Foo.Button variant=\"Emphasized\" />;\n"},
+		{"an expression value", "export const a = <Button variant={chosen} />;\n"},
+		{"a template value", "export const a = <Button variant={`Gh${x}`} />;\n"},
+		{"a shorthand attribute with no value", "export const a = <Button variant />;\n"},
+		// A qualified name on something that is no module.
+		{
+			"a qualified element name",
+			"declare const Foo: { Button: typeof Button };\nexport const a = <Foo.Button variant=\"Emphasized\" />;\n",
+		},
 		// A lowercase intrinsic element, which is a DOM tag rather than a component.
-		{"an intrinsic element", libraryFilePath, "export const a = <button variant=\"Emphasized\" />;\n"},
+		{"an intrinsic element", "export const a = <button variant=\"Emphasized\" />;\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(
-				test,
-				rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
-					themeFilePath:     buttonThemeSource,
-					testCase.fileName: testCase.sourceText,
-				}, testCase.fileName),
-			)
+			expectThemeJudgment(test, buttonLibrary(map[string]string{
+				libraryFilePath: importButtons + testCase.sourceText +
+					"export const wrong = <Button size=\"Neighbour\" />;\n",
+			}), libraryFilePath, []string{"Neighbour"}, []string{})
 		})
 	}
+}
+
+// The boundary itself. The same undefined value outside the library is a project extending the library, which is the
+// system working, and inside it a finding.
+func TestBoundaryNoProjectThemeValueLeavesTheProjectAlone(test *testing.T) {
+	test.Parallel()
+	source := "export const a = <Button variant=\"Emphasized\" />;\n"
+	files := buttonLibrary(map[string]string{
+		libraryFilePath: importButtons + source,
+		projectFilePath: "import { Button } from " +
+			"'../../libraries/structure/source/components/buttons/Button';\n" + source,
+	})
+	expectThemeJudgment(test, files, libraryFilePath, []string{"Emphasized"}, []string{})
+	expectThemeJudgment(test, files, projectFilePath, []string{}, []string{})
 }
 
 // TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem is the guard for the one
@@ -140,12 +171,19 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 
 	const inMemoryThemePath = "/repository/libraries/structure/source/components/cards/CardTheme.ts"
 	const inMemoryTheme = "export interface CardVariantsInterface {\n    Flat: string;\n}\n"
+	const cardPath = "/repository/libraries/structure/source/components/cards/Card.tsx"
+	const importCard = "import { Card } from '../cards/Card';\n"
+	const calendarPath = "/repository/libraries/structure/source/components/calendars/Calendar.tsx"
+	const importCalendar = "import { Calendar } from '../calendars/Calendar';\n"
+	// besideAButton is a button's undefined value, which reports beside a Card that has no theme to be held to.
+	const besideAButton = importButtons + importCard + "export const wrong = <Button variant=\"Neighbour\" />;\n"
 
 	test.Run("a value the in-memory theme defines", func(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
 			inMemoryThemePath: inMemoryTheme,
-			libraryFilePath:   "export const a = <Card variant=\"Flat\" />;\n",
+			cardPath:          componentImporting("Card", "./CardTheme"),
+			libraryFilePath:   importCard + "export const a = <Card variant=\"Flat\" />;\n",
 		}, libraryFilePath))
 	})
 
@@ -155,7 +193,8 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 			test,
 			rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
 				inMemoryThemePath: inMemoryTheme,
-				libraryFilePath:   "export const a = <Card variant=\"Raised\" />;\n",
+				cardPath:          componentImporting("Card", "./CardTheme"),
+				libraryFilePath:   importCard + "export const a = <Card variant=\"Raised\" />;\n",
 			}, libraryFilePath),
 			"forbiddenThemeValue",
 		)
@@ -169,10 +208,11 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 	// finds no theme for Card at all and declines.
 	test.Run("an unexported theme interface defines nothing", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
-			"/repository/libraries/structure/source/components/cards/CardTheme.ts": "interface CardVariantsInterface {\n    Flat: string;\n}\nexport const unused = 1;\n",
-			libraryFilePath: "export const a = <Card variant=\"Raised\" />;\n",
-		}, libraryFilePath))
+		expectThemeJudgment(test, buttonLibrary(map[string]string{
+			inMemoryThemePath: "interface CardVariantsInterface {\n    Flat: string;\n}\nexport const unused = 1;\n",
+			cardPath:          componentImporting("Card", "./CardTheme"),
+			libraryFilePath:   besideAButton + "export const a = <Card variant=\"Raised\" />;\n",
+		}), libraryFilePath, []string{"Neighbour"}, []string{})
 	})
 
 	// Two theme files sharing a component prefix, which a library can hold: two CalendarTheme.ts
@@ -187,7 +227,8 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 		files := map[string]string{
 			"/repository/libraries/structure/source/components/calendars/CalendarTheme.ts":     "export interface CalendarVariantsInterface {\n    A: string;\n}\n",
 			"/repository/libraries/structure/source/components/time/calendar/CalendarTheme.ts": "export interface CalendarSizesInterface {\n    Base: string;\n}\n",
-			libraryFilePath: "export const a = <Calendar variant=\"A\" size=\"Base\" />;\n",
+			calendarPath:    componentImporting("Calendar", "./CalendarTheme"),
+			libraryFilePath: importCalendar + "export const a = <Calendar variant=\"A\" size=\"Base\" />;\n",
 		}
 		rule_testing.ExpectClean(
 			test,
@@ -204,7 +245,8 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 			files := map[string]string{
 				"/repository/libraries/structure/source/components/calendars/CalendarTheme.ts":     "export interface CalendarVariantsInterface {\n    A: string;\n}\n",
 				"/repository/libraries/structure/source/components/time/calendar/CalendarTheme.ts": "export interface CalendarSizesInterface {\n    Base: string;\n}\n",
-				libraryFilePath: "export const a = <Calendar " + attribute + " />;\n",
+				calendarPath:    componentImporting("Calendar", "./CalendarTheme"),
+				libraryFilePath: importCalendar + "export const a = <Calendar " + attribute + " />;\n",
 			}
 			rule_testing.ExpectFindings(
 				test,
@@ -220,10 +262,11 @@ func TestBoundaryNoProjectThemeValueReadsTheProgramRatherThanTheFilesystem(test 
 	// interface, so this fixture is what keeps the distinction from being harmless-by-accident.
 	test.Run("a lowercase theme-suffixed file is not a theme", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
-			"/repository/libraries/structure/source/theme/hooks/useTheme.ts": "export interface CardVariantsInterface {\n    Flat: string;\n}\n",
-			libraryFilePath: "export const a = <Card variant=\"Raised\" />;\n",
-		}, libraryFilePath))
+		expectThemeJudgment(test, buttonLibrary(map[string]string{
+			"/repository/libraries/structure/source/theme/hooks/useTheme.ts": inMemoryTheme,
+			cardPath:        componentImporting("Card", "../../theme/hooks/useTheme"),
+			libraryFilePath: besideAButton + "export const a = <Card variant=\"Raised\" />;\n",
+		}), libraryFilePath, []string{"Neighbour"}, []string{})
 	})
 }
 
@@ -242,14 +285,16 @@ func TestBoundaryNoProjectThemeValueCachesPerProgram(test *testing.T) {
 	// A theme naming `Raised`, so `variant="Flat"` is a violation and `variant="Raised"` is not.
 	firstProgram := map[string]string{
 		"/repository/libraries/structure/source/components/CardTheme.ts": "export interface CardVariantsInterface {\n    Raised: string;\n}\n",
-		libraryFilePath: "export const a = <Card variant=\"Flat\" />;\n",
+		"/repository/libraries/structure/source/components/Card.tsx":     componentImporting("Card", "./CardTheme"),
+		libraryFilePath: "import { Card } from '../Card';\nexport const a = <Card variant=\"Flat\" />;\n",
 	}
 
 	// A different program whose theme names `Flat` instead. If the cache answered from the first
 	// program, this file would report, because `Flat` is absent from that theme.
 	secondProgram := map[string]string{
 		"/repository/libraries/structure/source/components/CardTheme.ts": "export interface CardVariantsInterface {\n    Flat: string;\n}\n",
-		libraryFilePath: "export const a = <Card variant=\"Flat\" />;\n",
+		"/repository/libraries/structure/source/components/Card.tsx":     componentImporting("Card", "./CardTheme"),
+		libraryFilePath: "import { Card } from '../Card';\nexport const a = <Card variant=\"Flat\" />;\n",
 	}
 
 	test.Run("the first program reports against its own theme", func(test *testing.T) {
@@ -297,14 +342,16 @@ func themeFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]b
 
 // The fingerprint is the whole of what a file's verdict reads beyond the file (#kdee854), proven both ways:
 // every change to the theme map moves it, a value's order included since the message lists them in order, and
-// an edit that cannot change any verdict leaves it, so the findings cache replays across it.
+// an edit that cannot change any verdict leaves it, so the findings cache replays across it. Each fixture sits in a
+// folder of its own, so a tie named by its whole path would move it too.
 func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing.T) {
 	test.Parallel()
-	base := map[string]string{
-		themeFilePath:   buttonThemeSource,
+	base := buttonLibrary(map[string]string{
 		libraryFilePath: "export const a = <Button variant=\"Ghost\" />;\n",
 		projectFilePath: "export const b = 1;\n",
-	}
+	})
+	const buttonFilePath = "/repository/libraries/structure/source/components/buttons/Button.tsx"
+	const animatedFilePath = "/repository/libraries/structure/source/components/buttons/AnimatedButton.tsx"
 	with := func(path string, text string) map[string]string {
 		files := map[string]string{}
 		for name, contents := range base {
@@ -328,6 +375,15 @@ func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing
 		),
 		"a theme file added": with("/repository/libraries/structure/source/components/cards/CardTheme.ts",
 			"export interface CardVariantsInterface {\n    Flat: string;\n}\n"),
+		"a component that stops importing its theme": with(buttonFilePath,
+			"export declare function Button(properties: object): unknown;\n"),
+		"a component that takes another name": with(buttonFilePath,
+			strings.Replace(base[buttonFilePath], "function Button", "function Switch", 1)),
+		"an alias that takes another alias's name": with(animatedFilePath,
+			strings.Replace(base[animatedFilePath], "function AnimatedButton", "function TipButton", 1)),
+		"a second component tied to the theme": with(
+			"/repository/libraries/structure/source/components/porch/Button.tsx",
+			componentImporting("Button", "../buttons/ButtonTheme")),
 	}
 	for name, files := range moves {
 		if themeFingerprintOf(test, files) == original {
@@ -336,8 +392,10 @@ func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing
 	}
 
 	holds := map[string]map[string]string{
-		"a library file edited":       with(libraryFilePath, "export const a = <Button variant=\"Outline\" />;\n"),
-		"a project file edited":       with(projectFilePath, "export const b = 2;\n"),
+		"a library file edited": with(libraryFilePath, "export const a = <Button variant=\"Outline\" />;\n"),
+		"a project file edited": with(projectFilePath, "export const b = 2;\n"),
+		"a component edited and tied as before": with(buttonFilePath,
+			"// A button.\n"+base[buttonFilePath]+"export const count = 1;\n"),
 		"a comment in the theme file": with(themeFilePath, "// The button's looks.\n"+buttonThemeSource),
 		"an unexported interface beside the theme": with(themeFilePath,
 			buttonThemeSource+"\ninterface ButtonKindsInterface {\n    Secret: string;\n}\n"),
@@ -358,10 +416,11 @@ func TestBoundaryNoProjectThemeValueJudgesTheSameWhereverTheProjectSits(test *te
 	source := "export const a = <Button variant=\"Emphasized\" />;\n"
 	planted := []string{"work/libraries/structure/project"}
 	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue, planted,
-		map[string]string{themeFilePath: buttonThemeSource, libraryFilePath: source}, libraryFilePath,
+		buttonLibrary(map[string]string{libraryFilePath: importButtons + source}), libraryFilePath,
 		rule.Given[rule.NoOptions]{}, true)
 	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue, planted,
-		map[string]string{themeFilePath: buttonThemeSource, projectFilePath: source}, projectFilePath,
+		buttonLibrary(map[string]string{projectFilePath: "import { Button } from " +
+			"'../../libraries/structure/source/components/buttons/Button';\n" + source}), projectFilePath,
 		rule.Given[rule.NoOptions]{}, false)
 }
 
@@ -373,9 +432,15 @@ func TestBoundaryNoProjectThemeValueFindsThemesFromTheRoot(test *testing.T) {
 
 	projectThemePath := "/repository/app/things/CardTheme.ts"
 	cardThemeSource := "export interface CardVariantsInterface {\n    Plain: string;\n}\n"
-	source := "export const a = <Button variant=\"Emphasized\" />;\nexport const b = <Card variant=\"Fancy\" />;\n"
+	source := importButtons + "import { Card } from '../cards/Card';\n" +
+		"export const a = <Button variant=\"Emphasized\" />;\nexport const b = <Card variant=\"Fancy\" />;\n"
+	card := "/repository/libraries/structure/source/components/cards/Card.tsx"
 	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue,
 		[]string{"work/libraries/structure/source/project"},
-		map[string]string{themeFilePath: buttonThemeSource, projectThemePath: cardThemeSource, libraryFilePath: source},
+		buttonLibrary(map[string]string{
+			projectThemePath: cardThemeSource,
+			card:             componentImporting("Card", "../../../../../app/things/CardTheme"),
+			libraryFilePath:  source,
+		}),
 		libraryFilePath, rule.Given[rule.NoOptions]{}, true)
 }
