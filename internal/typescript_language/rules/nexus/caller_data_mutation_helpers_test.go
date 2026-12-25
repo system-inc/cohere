@@ -153,8 +153,8 @@ func TestAHelperThatOnlyChangesWhatItWasHandedIsQuiet(test *testing.T) {
 	}
 }
 
-// A helper that also does something more may be there for that, so its change is reported where it's written. Each row
-// puts one line, or one parameter, into a helper that is quiet without it, which the first row is.
+// An exported function that also does something more may be there for that, so its change is reported where it stands.
+// Each row puts one line, or one parameter, into one that is quiet without it, which the first row is.
 func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 	test.Parallel()
 
@@ -314,8 +314,8 @@ func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 	}
 }
 
-// Each shape that keeps a function from being a quiet helper by what it is rather than by what it does: it gives an
-// answer, an asynchronous loop waits on somebody's sequence, or its `this` is written.
+// Each shape of a function that others can call and that isn't there for its change alone, by what it is rather than by
+// what it does: it gives an answer, an asynchronous loop waits on somebody's sequence, or its `this` is written.
 func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 	test.Parallel()
 
@@ -361,7 +361,7 @@ func TestAFunctionThatIsNoHelperReports(test *testing.T) {
 			"    const flushInto = (into: string[]) => { into.push(current); current = ''; };",
 			"    for(const word of words) { current += word; flush(); flushInto(lines); }",
 			"}",
-		}, []string{"lines.push", "into.push"}},
+		}, []string{"lines.push", "call flushInto(lines)"}},
 		{"it writes its own object as well", []string{
 			"export class Shelf {",
 			"    count = 0;",
@@ -417,8 +417,8 @@ func TestAHelperHandedOnReportsAndAnExportedOneDoesNot(test *testing.T) {
 	})
 }
 
-// A call that hands a quiet helper its own caller's data makes the change itself, and is judged as the write would be:
-// quiet in a helper, and reported in anything else, at the first call that is.
+// A call that hands a helper its own caller's data makes the change itself, and is judged as the write would be: left
+// to the next call in a helper, and reported in anything else, at the first call that is.
 func TestACallThatHandsOnTheCallersDataReports(test *testing.T) {
 	test.Parallel()
 
@@ -803,10 +803,10 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 	})
 }
 
-// A helper handed what React holds as state changes it behind React's back, so its write is reported where it stands,
-// once, and none of its calls is. A value that isn't React's to change by a setter keeps the helper quiet, and so does
-// a copy made first, as far as it goes.
-func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
+// A helper handed what React holds as state changes it behind React's back, so the call that hands it over is reported.
+// One that hands over a value that isn't React's to change by a setter is quiet, and so is one that hands over a copy
+// made first, as far as it goes.
+func TestACallThatHandsOnReactsStateReports(test *testing.T) {
 	test.Parallel()
 
 	const hooks = "import { useReducer, useRef, useState } from 'react';"
@@ -815,6 +815,7 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 	const item = "const item: EntryInterface = { status: '', position: 0 };"
 	const start = "const start: CartInterface = { items: [], owner: { name: '' } };"
 	const held = "const [cart, setCart] = useState<CartInterface>(start);"
+	added := []string{"call add(cart, item)"}
 	// inComponent is a component around the lines, which gives something to show.
 	inComponent := func(lines ...string) string {
 		return "export function Page(): string {\n" + strings.Join(lines, "\n") + "\nreturn 'page'; }"
@@ -822,60 +823,60 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"the state, in a handler", []string{hooks, add, item, start, inComponent(
 			held, "const onClick = (): void => { add(cart, item); setCart(cart); };", "use(onClick);",
-		)}, []string{"cart.items.push"}},
+		)}, added},
 		{"the state, in its updater", []string{hooks, add, item, start, inComponent(
 			held, "setCart((current) => { add(current, item); return current; });", "use(cart);",
-		)}, []string{"cart.items.push"}},
+		)}, []string{"call add(current, item)"}},
 		{"the state in its updater, taken by nothing else", []string{hooks, add, item, start, inComponent(
 			"const [, setCart] = useState<CartInterface>(start);",
 			"setCart((current) => { add(current, item); return current; });",
-		)}, []string{"cart.items.push"}},
+		)}, []string{"call add(current, item)"}},
 		{"a copy in the updater, which shares its list", []string{hooks, add, item, start, inComponent(
 			held, "setCart((current) => { const next = { ...current }; add(next, item); return next; });", "use(cart);",
-		)}, []string{"cart.items.push"}},
+		)}, []string{"copy add(next, item)"}},
 		{"a reducer's state", []string{hooks, add, item, start, inComponent(
 			"const [cart, dispatch] = useReducer((current: CartInterface, action: string) => ({ ...current, action }), start);",
 			"add(cart, item);", "dispatch('add');",
-		)}, []string{"cart.items.push"}},
+		)}, added},
 		{"by React's own name", []string{"import * as React from 'react';", add, item, start, inComponent(
 			"const [cart, setCart] = React.useState<CartInterface>(start);", "add(cart, item);", "setCart(cart);",
-		)}, []string{"cart.items.push"}},
+		)}, added},
 		{"by an import under another name", []string{"import { useState as useHeld } from 'react';", add, item, start,
 			inComponent("const [cart, setCart] = useHeld<CartInterface>(start);", "add(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push"}},
+		}, added},
 		{"an element of a list in it, in a callback", []string{hooks, strip, start, inComponent(
 			held, "cart.items.forEach((entry) => strip(entry));", "setCart(cart);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(entry)"}},
 		{"state that may be missing", []string{hooks, strip, inComponent(
 			"const [entry, setEntry] = useState<EntryInterface | null>(null);",
 			"if(entry) strip(entry);", "setEntry(entry);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(entry)"}},
 		{"a table", []string{hooks,
 			"function reset(counts: Record<string, number>): void { counts['a'] = 0; }",
 			inComponent(
 				"const [counts, setCounts] = useState<Record<string, number>>({});",
 				"reset(counts);", "setCounts(counts);",
 			),
-		}, []string{"counts['a']"}},
+		}, []string{"call reset(counts)"}},
 		{"what a pattern takes from it", []string{hooks, strip, start, inComponent(
 			"const [{ items }, setCart] = useState<CartInterface>(start);", "strip(items[0]!);", "setCart(start);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(items[0]!)"}},
 		{"a `let` that only holds parts of it", []string{hooks, strip, start, inComponent(
 			held, "let last = cart.items[0];", "for(const each of cart.items) last = each;",
 			"if(last) strip(last);", "setCart(cart);",
-		)}, []string{"entry.status"}},
+		)}, []string{"call strip(last)"}},
 		{"through another helper", []string{hooks, add, item, start,
 			"function addTwice(cart: CartInterface, item: EntryInterface): void { add(cart, item); add(cart, { ...item }); }",
 			inComponent(held, "addTwice(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push"}},
+		}, []string{"call addTwice(cart, item)"}},
 		{"through a helper that writes as well", []string{hooks, add, item, start,
 			"function refill(cart: CartInterface, item: EntryInterface): void { cart.items = []; add(cart, item); }",
 			inComponent(held, "refill(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push", "cart.items"}},
+		}, []string{"call refill(cart, item)"}},
 		{"beside a call that hands on its caller's own", []string{hooks, add, item, start,
 			"export function withItem(cart: CartInterface): CartInterface { add(cart, item); return cart; }",
 			inComponent(held, "add(cart, item);", "setCart(cart);"),
-		}, []string{"cart.items.push"}},
+		}, []string{"call add(cart, item)", "call add(cart, item)"}},
 
 		{"with no setter taken", []string{hooks, add, item, start, inComponent(
 			"const [cart] = useState<CartInterface>(start);", "add(cart, item);",
