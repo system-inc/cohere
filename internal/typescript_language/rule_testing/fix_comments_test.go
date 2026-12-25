@@ -60,3 +60,31 @@ func TestARepairIsJudgedByTheCommentsItWrites(test *testing.T) {
 		})
 	}
 }
+
+// A finding the guard judged wrongly is said so, whichever way it was wrong, and one judged right is not.
+func TestAWrongVerdictOfTheGuardIsSaid(test *testing.T) {
+	test.Parallel()
+
+	const why = "/* why */"
+	const how = "/* how */"
+	for _, row := range []struct {
+		name          string
+		deleted, said []string
+		want          bool
+	}{
+		{"nothing deleted, nothing said", nil, nil, true},
+		{"deleted and said", []string{why}, []string{why}, true},
+		{"deleted and not said", []string{why}, nil, false},
+		{"said and not deleted", nil, []string{why}, false},
+		{"another one said", []string{why}, []string{how}, false},
+		{"one deleted, said twice", []string{why}, []string{why, why}, false},
+		{"two deleted, one said", []string{why, how}, []string{why}, true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			if got := isJudgedRight(row.deleted, row.said); got != row.want {
+				test.Errorf("judged right: %t, want %t", got, row.want)
+			}
+		})
+	}
+}

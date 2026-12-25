@@ -53,12 +53,19 @@ func rewritesOf(source string, fixes []rule.Fix) ([]rewrite, bool) {
 	return rewrites, true
 }
 
+// blockLength is how much text narrowed compares at once, since going byte by byte through a large function costs as much
+// as the rest of its rule.
+const blockLength = 256
+
 // narrowed is changed without what its old and new text share at their start and their end, since a fix may write a
 // whole function back to change one word. A `/` at the end of the shared start stays in, as it may open a comment.
 func (changed rewrite) narrowed(source string) rewrite {
 	old, written := source[changed.start:changed.end], changed.text
 	shortest := min(len(old), len(written))
 	before := 0
+	for before+blockLength <= shortest && old[before:before+blockLength] == written[before:before+blockLength] {
+		before += blockLength
+	}
 	for before < shortest && old[before] == written[before] {
 		before++
 	}
@@ -66,6 +73,10 @@ func (changed rewrite) narrowed(source string) rewrite {
 		before--
 	}
 	after := 0
+	for after+blockLength <= shortest-before &&
+		old[len(old)-after-blockLength:len(old)-after] == written[len(written)-after-blockLength:len(written)-after] {
+		after += blockLength
+	}
 	for after < shortest-before && old[len(old)-1-after] == written[len(written)-1-after] {
 		after++
 	}
@@ -116,12 +127,13 @@ func (changed rewrite) countComments(source string, needed map[string]int, writt
 
 // lineLength is how far value runs before its first line terminator, or its whole length.
 func lineLength(value string) int {
-	for position := range len(value) {
-		if text.LineTerminatorSize(value, position) > 0 {
-			return position
+	length := len(value)
+	for _, terminator := range []string{"\n", "\r", "\u2028", "\u2029"} {
+		if position := strings.Index(value[:length], terminator); position >= 0 {
+			length = position
 		}
 	}
-	return len(value)
+	return length
 }
 
 // withoutSpacing is words with its whitespace removed, so a comment written back with another indent is the same one.

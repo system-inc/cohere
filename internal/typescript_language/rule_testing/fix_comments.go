@@ -93,11 +93,11 @@ func withoutSpacing(text string) string {
 }
 
 // expectTheGuardIsRight fails the test for each repair comment_guard judged wrongly: a fix it let through that deletes
-// a comment, one it held that deletes none, and a suggestion that names other comments than the ones it deletes. reported
-// is what the rule reported, and judged the same findings as the guard left them.
+// a comment, one it held that deletes none, and a suggestion that names other comments than the ones it deletes.
+// reported is what the rule reported, and judged the same findings as the guard left them.
 //
-// It asks another way than the guard does. It parses what the repair writes, where the guard reads the text alone, so it
-// sees a comment that landed in a string or a template.
+// It asks another way than the guard does. It parses what the repair writes, where the guard reads the text alone, so
+// it sees a comment that landed in a string or a template.
 func expectTheGuardIsRight(
 	test *testing.T,
 	subject *ast.SourceFile,
@@ -122,13 +122,13 @@ func guardDisagreement(subject *ast.SourceFile, reported rule.Diagnostic, judged
 		return ""
 	}
 	deleted, isJudged := deletedBeside(sourceFile, reported.Fixes, reported.TakesOut)
-	if isJudged && !hasTheSameWords(deleted, judged.WouldDelete) {
+	if isJudged && !isJudgedRight(deleted, judged.WouldDelete) {
 		return fmt.Sprintf("beside the comments its rule takes out, the fix of %s deletes %q, and the guard says %q",
 			reported.Message.Id, deleted, judged.WouldDelete)
 	}
 	for index, suggestion := range reported.Suggestions {
 		deleted, isJudged := deletedBeside(sourceFile, suggestion.Fixes, reported.TakesOut)
-		if says := judged.Suggestions[index].Deletes; isJudged && !hasTheSameWords(deleted, says) {
+		if says := judged.Suggestions[index].Deletes; isJudged && !isJudgedRight(deleted, says) {
 			return fmt.Sprintf("beside the comments its rule takes out, the suggestion %s deletes %q, and the guard "+
 				"says %q", suggestion.Message.Id, deleted, says)
 		}
@@ -158,7 +158,17 @@ func deletedBeside(sourceFile *ast.SourceFile, fixes []rule.Fix, takesOut []core
 	return deleted, isJudged
 }
 
-// hasTheSameWords is whether two lists of comments hold the same ones, in whatever order.
-func hasTheSameWords(first []string, second []string) bool {
-	return slices.Equal(slices.Sorted(slices.Values(first)), slices.Sorted(slices.Values(second)))
+// isJudgedRight is whether said, the comments the guard names, fits deleted, the ones a parse finds gone: each it names
+// is gone, and it names one where any is. It may name fewer, since a comment behind a `//` one that lost its line is
+// part of that comment now, and the guard names the first.
+func isJudgedRight(deleted []string, said []string) bool {
+	waiting := slices.Clone(deleted)
+	for _, comment := range said {
+		index := slices.Index(waiting, comment)
+		if index < 0 {
+			return false
+		}
+		waiting = slices.Delete(waiting, index, index+1)
+	}
+	return len(deleted) == 0 || len(said) > 0
 }
