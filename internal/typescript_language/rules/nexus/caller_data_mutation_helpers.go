@@ -23,6 +23,7 @@ import (
 // callerDataMutationHelpers is what the rule has worked out about a file's helpers, kept while the file is judged.
 type callerDataMutationHelpers struct {
 	program rule.Program
+	markers *type_checking.ContractMarkers
 	graph   *callerDataMutationCallGraph
 	// acts are what each function read so far does in its own body.
 	acts map[*ast.Node]callerDataMutationActs
@@ -63,11 +64,16 @@ type callerDataMutationChange struct {
 }
 
 // callerDataMutationHelpersOf is the file's helpers, made on the first change that asks.
-func callerDataMutationHelpersOf(ruleContext rule.Context, program rule.Program) *callerDataMutationHelpers {
+func callerDataMutationHelpersOf(
+	ruleContext rule.Context,
+	program rule.Program,
+	markers *type_checking.ContractMarkers,
+) *callerDataMutationHelpers {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
 		func() *callerDataMutationHelpers {
 			return &callerDataMutationHelpers{
 				program:       program,
+				markers:       markers,
 				graph:         callerDataMutationHelperGraphOf(ruleContext),
 				acts:          map[*ast.Node]callerDataMutationActs{},
 				walked:        map[callerDataMutationChange]bool{},
@@ -103,9 +109,9 @@ func callerDataMutationJudgeWrite(
 		ruleContext.Note(note)
 		return
 	}
-	helpers := callerDataMutationHelpersOf(ruleContext, program)
+	helpers := callerDataMutationHelpersOf(ruleContext, program, markers)
 	change, isRead := helpers.changeOf(ruleContext, reached)
-	isInItsOwn := isRead && callerDataMutationIsInItsOwn(ruleContext, program, reached, write)
+	isInItsOwn := isRead && callerDataMutationIsInItsOwn(ruleContext, helpers, reached, write)
 	if isInItsOwn {
 		change, isRead = helpers.changeOf(ruleContext, &callerDataMutationReached{parameter: reached.parameter})
 	}
@@ -135,7 +141,7 @@ func callerDataMutationJudgeWrite(
 // `cart.items = cart.items ?? []`.
 func callerDataMutationIsInItsOwn(
 	ruleContext rule.Context,
-	program rule.Program,
+	helpers *callerDataMutationHelpers,
 	reached *callerDataMutationReached,
 	write callerDataMutationWrite,
 ) bool {
@@ -157,7 +163,7 @@ func callerDataMutationIsInItsOwn(
 			given.value,
 			0,
 			"",
-			callerDataMutationNewWalk(program, true),
+			callerDataMutationNewWalk(helpers.program, helpers.markers, true),
 		) != nil {
 			return false
 		}
@@ -314,7 +320,7 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 	helpers.walked[change] = true
 	for _, call := range helpers.graph.callers[change.helper] {
 		for _, handed := range callerDataMutationHandedOver(call, change) {
-			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
+			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, markers, true))
 			if reached == nil {
 				continue
 			}
@@ -379,12 +385,12 @@ func (helpers *callerDataMutationHelpers) isMadeToState(
 		}
 		for _, call := range helpers.graph.callers[current.helper] {
 			for _, handed := range callerDataMutationHandedOver(call, current) {
-				toState := callerDataMutationNewWalk(helpers.program, true)
+				toState := callerDataMutationNewWalk(helpers.program, markers, true)
 				toState.isStateAsked = true
 				if handed.origin(ruleContext, toState) != nil {
 					return foundAt(current)
 				}
-				reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
+				reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, markers, true))
 				if reached == nil {
 					continue
 				}

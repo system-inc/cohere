@@ -5,12 +5,16 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // callerDataMutationWalk is one walk from a value back to whose data it is (correctnessNoCallerDataMutationOrigin), and
 // what it has passed on the way.
 type callerDataMutationWalk struct {
 	program rule.Program
+	// markers reads what a callback's parameter says of itself (isOutParameter), for a value that is handed over. Nil
+	// for one that isn't, which no walk follows into a callback.
+	markers *type_checking.ContractMarkers
 	// isHandedOver says the value is handed to a helper, so it's also followed by the ways
 	// callerDataMutationHandedSource knows, and through a name that is written again.
 	isHandedOver bool
@@ -46,15 +50,31 @@ type callerDataMutationNameAnswer struct {
 }
 
 // callerDataMutationNewWalk is a walk from a value handed to a helper, or from one that is written where it stands.
-func callerDataMutationNewWalk(program rule.Program, isHandedOver bool) *callerDataMutationWalk {
+func callerDataMutationNewWalk(
+	program rule.Program,
+	markers *type_checking.ContractMarkers,
+	isHandedOver bool,
+) *callerDataMutationWalk {
 	return &callerDataMutationWalk{
 		program:      program,
+		markers:      markers,
 		isHandedOver: isHandedOver,
 		expressions:  map[*ast.Node]bool{},
 		names:        map[*ast.Symbol]bool{},
 		met:          map[*ast.Symbol]bool{},
 		answers:      map[callerDataMutationAskedName]callerDataMutationNameAnswer{},
 	}
+}
+
+// isOutParameter says whether a callback's parameter is annotated MutatedType, `rows.forEach((row:
+// MutatedType<RowType>) => strip(row))`. The callback is there to change what it takes then, so the walk goes no
+// further back. React's state is never a callback's to change, whatever its updater says of it.
+func (walk *callerDataMutationWalk) isOutParameter(parameter *ast.Node) bool {
+	if walk.markers == nil || walk.isStateAsked {
+		return false
+	}
+	isMarked, _ := walk.markers.Annotates(parameter.Type(), type_checking.MutatedMarker)
+	return isMarked
 }
 
 // originOfWrittenAgain is the caller's data a name that is written again holds, where every value it's ever given is
