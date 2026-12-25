@@ -378,8 +378,7 @@ func libraryThemesFromProgram(program rule.Program) *libraryThemes {
 		}
 		themes.holdsThemeFile = true
 		for _, set := range themeSetsOf(sourceFile) {
-			if themes.names[set.component] == nil {
-				themes.names[set.component] = map[string][]string{}
+			if givenBy[set.component] == nil {
 				givenBy[set.component] = map[string]bool{}
 			}
 			givenBy[set.component][fileName] = true
@@ -387,6 +386,9 @@ func libraryThemesFromProgram(program rule.Program) *libraryThemes {
 				unreadSets = append(unreadSets, set)
 				themes.unread[fileName] = append(themes.unread[fileName], set.declaredAs)
 				continue
+			}
+			if themes.names[set.component] == nil {
+				themes.names[set.component] = map[string][]string{}
 			}
 			// A library can hold two `CalendarTheme.ts` files, and a file both a list and an interface for one set.
 			// A name in any of them is allowed, so which file the program lists first decides nothing.
