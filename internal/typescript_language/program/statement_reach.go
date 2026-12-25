@@ -241,17 +241,3 @@ func (reach *statementReach) headOf(position int) int {
 	reach.sourceFile.AsNode().ForEachChild(visit)
 	return head
 }
-
-// isAmongElements is whether a comment on a line of its own above position's would stand among the children of a JSX
-// element, where only one in braces is a comment: whether that line begins in an element's text.
-func isAmongElements(sourceFile *ast.SourceFile, position int) bool {
-	lineBreak := strings.LastIndexByte(sourceFile.Text()[:position], '\n')
-	var visit func(node *ast.Node) bool
-	visit = func(node *ast.Node) bool {
-		if lineBreak < node.Pos() || lineBreak >= node.End() {
-			return false
-		}
-		return node.Kind == ast.KindJsxText || node.ForEachChild(visit)
-	}
-	return sourceFile.AsNode().ForEachChild(visit)
-}

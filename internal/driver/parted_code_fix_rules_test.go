@@ -326,7 +326,10 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 	const line = "cohere-disable-line prefer-template -- kept on purpose"
 	const templateRule = "@typescript-eslint/no-unnecessary-template-expression"
 	const typeOfElement = "export function Card(): unknown {\n"
-	// Every `+` in after has a comment of its own, so each must be there still.
+	const around = "write `/* cohere-disable prefer-template -- why */` on a line above the whole statement"
+	const above = "/* cohere-disable prefer-template -- why */\n"
+	const below = "/* cohere-enable prefer-template */\n"
+	// Every `+` and `${word}` in after has a comment for it, so each must be there still.
 	for _, row := range []struct{ name, before, says, after string }{
 		{name: "above the code", says: "move the comment to the line above it.",
 			before: "// " + next + "\nif(pick(word)) {\n    record('total ' + width);\n}\n",
@@ -385,6 +388,28 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 				"if(pick(`${word}`)) { record('total ' + width); }\n",
 			after: "// cohere-disable-next-line " + templateRule + ", prefer-template -- kept on purpose\n" +
 				"if(pick(`${word}`)) {\n    // " + next + "\n    record('total ' + width);\n}\n"},
+		{name: "two comments for one line", says: "so the one for line 11 has to name " + templateRule + ", " +
+			"prefer-template.",
+			before: "// " + next + "\nif(pick(word)) { record('total ' + width, `${word}`); } // " +
+				"cohere-disable-line " + templateRule + " -- kept on purpose\n",
+			after: "if(pick(word)) {\n    // cohere-disable-next-line " + templateRule + ", prefer-template -- kept " +
+				"on purpose\n    record('total ' + width, `${word}`);\n}\n"},
+		{name: "beside a comment above the code", says: "has to name " + templateRule + ", prefer-template.",
+			before: "// " + next + "\nif(pick(word)) {\n    // cohere-disable-next-line " + templateRule + " -- " +
+				"kept on purpose\n    record('total ' + width, `${word}`);\n}\n",
+			after: "if(pick(word)) {\n    // cohere-disable-next-line " + templateRule + ", prefer-template -- kept " +
+				"on purpose\n    record('total ' + width, `${word}`);\n}\n"},
+		{name: "between two lines of words", says: around,
+			before: "export const view = (\n    <main>\n        {/* " + next + " */}\n        <p title=\"a " +
+				"title\">some long text that has to wrap somewhere before the end of the line, and then some more " +
+				"of it until it wraps and here is <b title={'total ' + width}>bold</b> at last, with more " +
+				"text</p>\n    </main>\n);\n",
+			after: above + "export const view = (\n    <main>\n        <p title=\"a title\">some long text that has " +
+				"to wrap somewhere before the end of the line, and then some more of it until it wraps and here is " +
+				"<b title={'total ' + width}>bold</b> at last, with more text</p>\n    </main>\n);\n" + below},
+		{name: "in a later line of a template", says: around,
+			before: "// " + next + "\nexport const text = `first line\nsecond ${pick('total ' + width)} end`;\n",
+			after:  above + "export const text = `first line\nsecond ${pick('total ' + width)} end`;\n" + below},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -401,6 +426,7 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 			output, _ = runCohereInProcess(test, root)
 			once := readForTest(test, path)
 			if strings.Count(once, "' + width") != strings.Count(row.after, "' + width") ||
+				strings.Count(once, "`${word}`") != strings.Count(row.after, "`${word}`") ||
 				strings.Contains(output, "may be meant for") {
 				test.Errorf("the code was lost, or is parted still, after doing as told:\n%s\n%s", once, output)
 			}

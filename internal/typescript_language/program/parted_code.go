@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comment_ranges"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -22,20 +23,20 @@ import (
 // change code somebody chose to keep, and the comment's would take out what says so. Only the text at hand is read, so
 // it holds whoever formatted the file, and when.
 type PartedCode struct {
-	index  *suppression.Index
-	parted []partedFinding
+	sourceFile *ast.SourceFile
+	index      *suppression.Index
+	parted     []partedFinding
 }
 
-// partedFinding is one such finding by its place among the file's, with its rule and its zero-based line, and the
-// comment by its place in the index.
+// partedFinding is one such finding by its place among the file's, with its rule and where it starts, and the comment
+// by its place in the index.
 type partedFinding struct {
 	directive int
 	finding   int
 	ruleName  string
-	line      int
-	// isInBraces is whether the comment is a child of a JSX element, in braces, and isAmongElements whether one above
-	// the finding's line would have to be.
-	isInBraces, isAmongElements bool
+	position  int
+	// above is what a line written above the finding's would stand in.
+	above surroundings
 }
 
 // FindPartedCode finds the parted code among findings, a file's own, once index has seen every one of them.
@@ -44,7 +45,7 @@ func FindPartedCode(
 	index *suppression.Index,
 	findings []rule.Diagnostic,
 ) *PartedCode {
-	found := &PartedCode{index: index}
+	found := &PartedCode{sourceFile: sourceFile, index: index}
 	isOneLine := func(directive *suppression.Directive) bool { return directive.Kind != suppression.KindFile }
 	if len(findings) == 0 || !slices.ContainsFunc(index.Directives(), isOneLine) {
 		return found
@@ -77,9 +78,8 @@ func FindPartedCode(
 			for _, place := range byRule[ruleName] {
 				if position := findings[place].Range.Pos(); reach.holds(position) {
 					found.parted = append(found.parted, partedFinding{
-						directive: directiveIndex, finding: place, ruleName: ruleName, line: index.LineOf(position),
-						isInBraces:      emptyJsxChildAround(sourceFile.AsNode(), directive.Position) != nil,
-						isAmongElements: isAmongElements(sourceFile, position),
+						directive: directiveIndex, finding: place, ruleName: ruleName, position: position,
+						above: surroundingsAbove(sourceFile, position),
 					})
 				}
 			}
@@ -100,8 +100,21 @@ func (code *PartedCode) Hold(findings []rule.Diagnostic) {
 		finding := &findings[parted.finding]
 		finding.Fixes = nil
 		finding.Parted = fmt.Sprintf("The disable comment on line %d may be meant for this code, but it covers only "+
-			"line %d. %s", directive.Line+1, directive.StartLine+1, code.whatToDo(parted.directive))
+			"line %d. %s", code.lineAt(directive.Position), code.lineCovered(directive),
+			code.whatToDo(parted.directive))
 	}
+}
+
+// lineAt is the line a position is on as a finding there says it: counted from one, and past each line break JavaScript
+// has, a U+2028 in a string among them.
+func (code *PartedCode) lineAt(position int) int {
+	line, _ := scanner.GetECMALineAndByteOffsetOfPosition(code.sourceFile, position)
+	return line + 1
+}
+
+// lineCovered is the line a one-line directive covers, as a finding says it.
+func (code *PartedCode) lineCovered(directive *suppression.Directive) int {
+	return code.lineAt(directive.End) + directive.StartLine - code.index.LineOf(directive.End)
 }
 
 // holds is whether some code is parted from the directive at an index, that of the rule it names as name.
@@ -112,15 +125,14 @@ func (code *PartedCode) holds(directiveIndex int, name string) bool {
 	})
 }
 
-// ofDirective is the code parted from the directive at an index, and the lines it is on, counted from one, in order and
-// each once.
+// ofDirective is the code parted from the directive at an index, and the lines it is on, in order and each once.
 func (code *PartedCode) ofDirective(directiveIndex int) (found []partedFinding, lines []int) {
 	if code == nil {
 		return nil, nil
 	}
 	for _, parted := range code.parted {
 		if parted.directive == directiveIndex {
-			found, lines = append(found, parted), append(lines, parted.line+1)
+			found, lines = append(found, parted), append(lines, code.lineAt(parted.position))
 		}
 	}
 	slices.Sort(lines)
@@ -138,44 +150,22 @@ func (code *PartedCode) describe(directiveIndex int) string {
 	if len(lines) > 1 {
 		where = listOfLines(lines) + " have findings"
 	}
-	return fmt.Sprintf("It covers only line %d, and %s it may be meant for. %s",
-		code.index.Directives()[directiveIndex].StartLine+1, where, code.whatToDo(directiveIndex))
+	covered := code.lineCovered(code.index.Directives()[directiveIndex])
+	return fmt.Sprintf("It covers only line %d, and %s it may be meant for. %s", covered, where,
+		code.whatToDo(directiveIndex))
 }
 
 // whatToDo is what a person can do about the directive at an index and the code parted from it. The comment and each of
 // its findings say it in the same words, and a person who does it has a file the next run leaves alone.
-//
-// A comment for its own line is told to go above the code instead, because formatting would move it again from behind
-// an element, or from the end of a line it makes too long.
 func (code *PartedCode) whatToDo(directiveIndex int) string {
-	directive := code.index.Directives()[directiveIndex]
 	found, lines := code.ofDirective(directiveIndex)
 	var ruleNames []string
-	amongElements := 0
 	for _, parted := range found {
 		if !slices.Contains(ruleNames, parted.ruleName) {
 			ruleNames = append(ruleNames, parted.ruleName)
 		}
-		if parted.isAmongElements {
-			amongElements++
-		}
 	}
 	names := strings.Join(ruleNames, ", ")
-
-	form := ""
-	if directive.Kind == suppression.KindSameLine {
-		form = ", as a disable-next-line comment"
-	}
-	switch isInBraces := found[0].isInBraces; {
-	case !isInBraces && amongElements == len(found):
-		form += ", written as `{/* ... */}`"
-	case !isInBraces && amongElements > 0:
-		form += ", written as `{/* ... */}` where it stands among elements"
-	case isInBraces && amongElements == 0:
-		form += ", without braces"
-	case isInBraces && amongElements < len(found):
-		form += ", without braces where it stands in code"
-	}
 
 	// A comment that silences something else has to stay where it is.
 	isInUse := code.index.AppliedCount(directiveIndex) > 0
@@ -187,19 +177,100 @@ func (code *PartedCode) whatToDo(directiveIndex int) string {
 	if len(lines) > 1 {
 		changes = "none of them"
 	}
-	var place string
+
+	var keep string
+	isInText := func(parted partedFinding) bool { return parted.above == surroundedByText }
+	if slices.ContainsFunc(found, isInText) {
+		above, below := "the whole statement it is in", "that statement"
+		if len(lines) > 1 {
+			above, below = "the first of the statements they are in", "the last"
+		}
+		keep = fmt.Sprintf("write `/* cohere-disable %s -- why */` on a line above %s and its comments, and "+
+			"`/* cohere-enable %s */` on a line below %s", names, above, names, below)
+		if !isInUse {
+			keep += ", in place of the comment"
+		}
+		keep += "."
+	} else {
+		keep = code.commentAbove(directiveIndex, found, lines, names, isInUse) + "." + code.oneForEachLine(found)
+	}
+	return fmt.Sprintf("To keep the code as it is, %s %s Until then, --fix changes %s.", keep, stale, changes)
+}
+
+// commentAbove is where to write a directive's comment for the code found, on lines, and in what form.
+//
+// A comment for its own line is told to go above the code instead, because formatting would move it again from behind
+// an element, or from the end of a line it makes too long.
+func (code *PartedCode) commentAbove(
+	directiveIndex int, found []partedFinding, lines []int, names string, isInUse bool,
+) string {
+	directive := code.index.Directives()[directiveIndex]
+	form := ""
+	if directive.Kind == suppression.KindSameLine {
+		form = ", as a disable-next-line comment"
+	}
+	amongElements := 0
+	for _, parted := range found {
+		if parted.above == surroundedByElements {
+			amongElements++
+		}
+	}
+	switch isInBraces := emptyJsxChildAround(code.sourceFile.AsNode(), directive.Position) != nil; {
+	case !isInBraces && amongElements == len(found):
+		form += ", written as `{/* ... */}`"
+	case !isInBraces && amongElements > 0:
+		form += ", written as `{/* ... */}` where it stands among elements"
+	case isInBraces && amongElements == 0:
+		form += ", without braces"
+	case isInBraces && amongElements < len(found):
+		form += ", without braces where it stands in code"
+	}
+
 	switch isOne := len(lines) == 1; {
 	case isOne && isInUse:
-		place = "write another for " + names + " on the line above it"
+		return "write another for " + names + " on the line above it" + form
 	case isOne:
-		place = "move the comment to the line above it"
+		return "move the comment to the line above it" + form
 	case isInUse:
-		place = "write another for " + names + " above each of " + listOfLines(lines)
+		return "write another for " + names + " above each of " + listOfLines(lines) + form
 	default:
-		place = "write the comment above each of " + listOfLines(lines) + " instead"
+		return "write the comment above each of " + listOfLines(lines) + " instead" + form
 	}
-	return fmt.Sprintf("To keep the code as it is, %s%s. %s Until then, --fix changes %s.",
-		place, form, stale, changes)
+}
+
+// oneForEachLine names every rule the comment above a line of found's has to name, where a comment for the next line
+// stands there already or another comment is told to go there too. Of two such comments, one above the other, the upper
+// would cover only the lower.
+func (code *PartedCode) oneForEachLine(found []partedFinding) string {
+	said := ""
+	var told []int
+	for _, parted := range found {
+		line := code.index.LineOf(parted.position)
+		if slices.Contains(told, line) {
+			continue
+		}
+		told = append(told, line)
+		var ruleNames []string
+		isShared := false
+		for _, directive := range code.index.Directives() {
+			if directive.Kind == suppression.KindNextLine && directive.StartLine == line {
+				isShared = true
+				ruleNames = append(ruleNames, directive.Rules...)
+			}
+		}
+		for _, other := range code.parted {
+			if code.index.LineOf(other.position) == line {
+				isShared = isShared || other.directive != parted.directive
+				ruleNames = append(ruleNames, other.ruleName)
+			}
+		}
+		if isShared {
+			slices.Sort(ruleNames)
+			said += fmt.Sprintf(" Only one such comment can cover a line, so the one for line %d has to name %s.",
+				code.lineAt(parted.position), strings.Join(slices.Compact(ruleNames), ", "))
+		}
+	}
+	return said
 }
 
 // listOfLines is lines, two or more, as a person reads them: `lines 3, 4 and 6`.
