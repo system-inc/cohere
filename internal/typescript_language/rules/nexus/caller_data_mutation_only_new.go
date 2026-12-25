@@ -354,7 +354,7 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 	if isRest {
 		variable, _, _ = callerDataMutationPatternHolder(declared, 0, "")
 	}
-	if variable.Kind != ast.KindVariableDeclaration ||
+	if !isRest && variable.Kind != ast.KindVariableDeclaration ||
 		ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport != 0 {
 		return false
 	}
