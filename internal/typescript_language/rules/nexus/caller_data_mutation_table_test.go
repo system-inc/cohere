@@ -29,6 +29,7 @@ var callerDataMutationTableTypes = strings.Join([]string{
 	"type HostSlimType = Pick<HostElementInterface, 'classNames'>;",
 	"type HostEnvironmentType = Partial<HostEnvironmentInterface>;",
 	"type HeadersType = HostHeadersType;",
+	"type PartType = HostPartType<EntryInterface>;",
 	"",
 }, "\n")
 
@@ -135,6 +136,9 @@ func TestAReshapedTypeIsWhoseItsPropertiesAre(test *testing.T) {
 		{"a part of a host's environment", "", "Partial<HostEnvironmentInterface>", set, ""},
 		{"a part of a host's environment, with a name", "", "HostEnvironmentType", set, ""},
 		{"a host's table", "", "HostTableInterface", set, ""},
+		{"a table the library declares", "", "ImportAttributes", set, ""},
+		{"a part of the project's by a package's own helper", "", "HostPartType<EntryInterface>", setStatus, ""},
+		{"a part of the project's by a package's own helper, with a name", "", "PartType", setStatus, ""},
 		{"a table a package names", "", "HostHeadersType", set, ""},
 		{"a table a package names, with a name for it", "", "HeadersType", set, ""},
 		{"a host's table in a host's object", "", "HostElementInterface", "held.dataset['ada'] = '';", ""},

@@ -24,6 +24,7 @@ var correctnessNoCallerDataMutationHost = strings.Join([]string{
 	"interface HostEnvironmentInterface { TZ?: string; [name: string]: string | undefined }",
 	"interface HostTableInterface { [name: string]: string }",
 	"type HostHeadersType = Record<string, string>;",
+	"type HostPartType<Held> = { [Key in keyof Held]?: Held[Key] };",
 	"declare function structuredClone<Value>(value: Value): Value;",
 	"declare module 'react' {",
 	"    export function useState<State>(initial: State | (() => State)): [State, (next: State | ((held: State) => State)) => void];",
