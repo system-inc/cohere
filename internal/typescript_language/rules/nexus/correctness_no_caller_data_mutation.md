@@ -279,7 +279,8 @@ Nobody can see the change when all three hold:
   `shuffle(freshDeck(), Math.random)`. A name counts where the call is the only thing that reads it, or where it takes the
   answer back, `deck = shuffle(deck, Math.random)`. Filling the value first, `deck.push(card);` as a statement of its own,
   isn't reading it. A call in a loop, with the list made outside it, hands over a changed list on the second turn, so it's
-  reported.
+  reported. Where a call leaves the argument out, or its type says it may be `undefined`, the parameter's default has to be
+  new as well.
 - **The helper lets nobody else have it.** Reading it, taking parts of it, copying it and giving it back are fine. These
   hand it on:
     - giving it to a function that can't be read, `console.log(items)` or an imported `save(items)`. A function of the

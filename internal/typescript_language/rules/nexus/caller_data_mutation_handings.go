@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -87,8 +89,12 @@ func callerDataMutationReadHandings(
 	for _, call := range helpers.graph.callers[change.helper] {
 		handings.isCalled = handings.isCalled || !isIn(helpers.graph.caller[call])
 		everything := callerDataMutationHandedOver(call, change)
-		if usual := callerDataMutationParameterOf(change).Initializer(); len(everything) == 0 && usual != nil {
-			// A call that leaves the argument out hands over the parameter's default.
+		if usual := callerDataMutationDefaultFor(
+			ruleContext,
+			helpers.program,
+			callerDataMutationParameterOf(change),
+			everything,
+		); usual != nil {
 			handings.handed = append(handings.handed, callerDataMutationHandedIn{usual, usual})
 		}
 		for _, handed := range everything {
@@ -106,6 +112,26 @@ func callerDataMutationReadHandings(
 		handings.isAnswered = true
 	}
 	return handings
+}
+
+// callerDataMutationDefaultFor is the default a parameter takes where a call leaves its argument out, or hands over what
+// may be `undefined`, as `fill(found)` does where found is an answer of a function that may give none. Nil where the
+// parameter has no default, or no type says that the call may hand over nothing.
+func callerDataMutationDefaultFor(
+	ruleContext rule.Context,
+	program rule.Program,
+	parameter *ast.Node,
+	handed []callerDataMutationHanded,
+) *ast.Node {
+	usual := parameter.Initializer()
+	mayBeMissing := func(each callerDataMutationHanded) bool {
+		return !callerDataMutationIsNeverMissing(program, ruleContext.TypeChecker.GetTypeAtLocation(each.expression))
+	}
+	if usual == nil || len(handed) != 0 &&
+		(!callerDataMutationTypesShowMissing(program) || !slices.ContainsFunc(handed, mayBeMissing)) {
+		return nil
+	}
+	return usual
 }
 
 // callerDataMutationParameterOf is the parameter a change is made through.

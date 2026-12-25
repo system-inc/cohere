@@ -91,13 +91,19 @@ func callerDataMutationIsTotal(
 		callerDataMutationIsNeverMissing(helpers.program, typeChecker.GetReturnTypeOfSignature(signature))
 }
 
+// callerDataMutationTypesShowMissing says whether a type tells that its value may be `undefined`, which it does only
+// where the project asks for strict null checks.
+func callerDataMutationTypesShowMissing(program rule.Program) bool {
+	options := program.Options()
+	return type_checking.IsStrictCompilerOptionEnabled(options, options.StrictNullChecks)
+}
+
 // callerDataMutationIsNeverMissing says whether a value of a type is always there and never `undefined`. An `any` may be
 // anything, and so may a value of a type that is left open. Without strict null checks no type says that a value may be
 // missing, so there none is known to be there.
 func callerDataMutationIsNeverMissing(program rule.Program, given *checker.Type) bool {
 	const mayBeMissing = checker.TypeFlagsAnyOrUnknown | checker.TypeFlagsVoidLike | checker.TypeFlagsInstantiable
-	options := program.Options()
-	if given == nil || !type_checking.IsStrictCompilerOptionEnabled(options, options.StrictNullChecks) {
+	if given == nil || !callerDataMutationTypesShowMissing(program) {
 		return false
 	}
 	for part := range type_checking.UnionTypePartsSequence(given) {

@@ -347,6 +347,10 @@ func TestAReducerThatMayAnswerNothing(test *testing.T) {
 			passing("(total: TotalInterface", ": TotalInterface", ""),
 			"    return entries.reduce(add, made(first));"), written},
 
+		{"never, and a helper it hands its total to is handed nothing by another call", within("EntryInterface",
+			"    function fill(total: TotalInterface | undefined = kept): TotalInterface { total['a'] = 1; return total; }",
+			"    function add(total: TotalInterface, entry: EntryInterface): TotalInterface { fill(total); return total; }",
+			"    use(fill(made(first)));", reduced), []string{"total['a']"}},
 		{"never, in a list of anything", within("any",
 			passing("(total: TotalInterface", ": TotalInterface", ""), reduced), nil},
 		{"never, where a switch has a case for each kind", []string{
@@ -359,6 +363,20 @@ func TestAReducerThatMayAnswerNothing(test *testing.T) {
 	})
 }
 
+// callerDataMutationRunStrictness runs a file in a project that is strict, or one that isn't.
+func callerDataMutationRunStrictness(test *testing.T, source string, isStrict bool) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithSetup(test, CorrectnessNoCallerDataMutation,
+		map[string]string{"Case.ts": source}, "Case.ts",
+		func(directory string) {
+			configuration := []byte(implicitReturnConfiguration(false, isStrict))
+			failure := os.WriteFile(filepath.Join(directory, "tsconfig.json"), configuration, 0o644)
+			if failure != nil {
+				test.Fatal(failure)
+			}
+		})
+}
+
 // Without strict null checks no type says that a reducer may answer nothing, so it's read as it is without a reduce.
 func TestAReducerWithoutStrictNullChecksReports(test *testing.T) {
 	test.Parallel()
@@ -366,22 +384,19 @@ func TestAReducerWithoutStrictNullChecksReports(test *testing.T) {
 	const source = "interface TotalInterface { [name: string]: number }\n" +
 		"function add(total: TotalInterface, name: string): TotalInterface { total[name] = 1; return total; }\n" +
 		"export function totalled(names: string[]): TotalInterface { return names.reduce(add, {}); }\n"
-	for _, isStrict := range []bool{true, false} {
-		result := rule_testing.RunTypedFilesWithSetup(test, CorrectnessNoCallerDataMutation,
-			map[string]string{"Case.ts": source}, "Case.ts",
-			func(directory string) {
-				configuration := []byte(implicitReturnConfiguration(false, isStrict))
-				failure := os.WriteFile(filepath.Join(directory, "tsconfig.json"), configuration, 0o644)
-				if failure != nil {
-					test.Fatal(failure)
-				}
-			})
-		if isStrict {
-			rule_testing.ExpectClean(test, result)
-		} else {
-			rule_testing.ExpectFindings(test, result, correctnessNoCallerDataMutationId)
-		}
-	}
+	rule_testing.ExpectClean(test, callerDataMutationRunStrictness(test, source, true))
+	rule_testing.ExpectFindings(test, callerDataMutationRunStrictness(test, source, false), correctnessNoCallerDataMutationId)
+}
+
+// A helper with a default is judged by what its calls hand over there, whose types say nothing of a missing value.
+func TestAHelperWithADefaultWithoutStrictNullChecks(test *testing.T) {
+	test.Parallel()
+
+	const source = "const shared: number[] = [1];\n" +
+		"function turn(items: number[] = shared): number[] { items.reverse(); return items; }\n" +
+		"export const turned = [shared.length, turn([2])];\n"
+	rule_testing.ExpectClean(test, callerDataMutationRunStrictness(test, source, true))
+	rule_testing.ExpectClean(test, callerDataMutationRunStrictness(test, source, false))
 }
 
 // A value that a reduce starts from is followed into its reducer, so a reducer may go on through a tree with the total

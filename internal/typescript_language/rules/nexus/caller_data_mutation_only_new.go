@@ -349,6 +349,11 @@ func (only callerDataMutationOnlyNew) isAnswerTo(function *ast.Node, call *ast.N
 			callerDataMutationFollow(only.ruleContext, only.helpers, taking) {
 			continue
 		}
+		// What the function takes in the place of a name that holds nothing is its default.
+		usual := callerDataMutationDefaultFor(only.ruleContext, only.helpers.program, parameter, handed)
+		if usual != nil && !only.isNew(usual, usual, map[*ast.Node]bool{}) {
+			continue
+		}
 		question.places |= 1 << position
 		asked = append(asked, parameter)
 	}

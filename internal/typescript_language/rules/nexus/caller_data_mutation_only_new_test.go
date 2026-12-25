@@ -729,6 +729,51 @@ func TestEveryCallOfAHelperHasToHandOverSomethingNew(test *testing.T) {
 	})
 }
 
+// A function may answer nothing, by a bare `return;` say. A helper that is handed that takes its default instead, and
+// here the default is what a caller further out passed in.
+func TestAHelperHandedWhatMayBeMissing(test *testing.T) {
+	test.Parallel()
+
+	const made = "function made(count: number): number[] | undefined { if(count > 1) return; return [count]; }"
+	const sure = "function made(count: number): number[] { return [count]; }"
+	// within is a function that is handed a list, which is the default of the helper inside it.
+	within := func(made string, statements string) []string {
+		return []string{
+			made,
+			"export function all(kept: number[], count: number): unknown {",
+			"    function turn(items: number[] | undefined = kept): number[] { items.reverse(); return items; }",
+			"    " + statements,
+			"}",
+		}
+	}
+	// passed is a function that hands a name through another with a default, and then to a helper.
+	passed := func(usual string) []string {
+		return []string{
+			made,
+			"function turn(items: number[]): number[] { items.reverse(); return items; }",
+			"export function all(kept: number[], count: number): unknown {",
+			"    function pass(items: number[] | undefined = " + usual + "): number[] { return items; }",
+			"    let found: number[] | undefined = made(count);",
+			"    found = pass(found);",
+			"    return [kept.length, turn(found)];",
+			"}",
+		}
+	}
+	changed := []string{"items.reverse"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"an answer that may be nothing", within(made, "return turn(made(count));"), changed},
+		{"a name for an answer that may be nothing", within(made, "const found = made(count); return turn(found);"),
+			changed},
+		{"an answer there always is", within(sure, "return turn(made(count));"), nil},
+		{"an answer that may be nothing, and its default is new", []string{
+			made, "function turn(items: number[] | undefined = [1]): number[] { items.reverse(); return items; }",
+			"use(turn(made(2)));",
+		}, nil},
+		{"what another's default took the place of", passed("kept"), changed},
+		{"what another's default took the place of, which is new", passed("[1]"), nil},
+	})
+}
+
 // A helper that calls itself, or another that calls it back, is judged by the calls from outside. They're arrows here,
 // since a function's own accumulator is quiet for another reason (correctnessNoCallerDataMutationAccumulatorOf).
 func TestARecursiveHelperIsJudgedByTheCallsFromOutside(test *testing.T) {
