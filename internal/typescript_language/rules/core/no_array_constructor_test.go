@@ -410,13 +410,9 @@ func TestNoArrayConstructorKeepsCommentsAmongArguments(test *testing.T) {
 //
 // The rewrite turns two statements into one. `Fn` followed by `Array()` is an identifier statement
 // and a call statement; `Fn` followed by `[]` is the single element access `Fn[]`. The output
-// parses, so the fix pass's syntax guard cannot refuse it, which is exactly the failure the
-// fix pass is structurally unable to catch. ESLint reaches the same conclusion from the other side and
-// emits `;[...]` for this case under a distinct message id.
-//
-// The claim under test is not that the rewrite is wrong everywhere. It is that the rule cannot tell
-// this case from the ordinary one without looking at what precedes the statement, so nothing here
-// may be applied unattended.
+// parses once the brackets hold an argument, which is exactly the failure the fix pass is
+// structurally unable to catch. So the suggestion writes `;[]` there, as ESLint does under a
+// distinct message id, and the rewrite stays a suggestion.
 func TestNoArrayConstructorNeverProposesAnAutomaticFix(test *testing.T) {
 	test.Parallel()
 
@@ -430,12 +426,10 @@ func TestNoArrayConstructorNeverProposesAnAutomaticFix(test *testing.T) {
 			len(result.Diagnostics[0].Fixes))
 	}
 
-	// And the suggestion, if a human took it blindly, would be the meaning change described above.
-	// Recorded rather than repaired, so that a later change adding an `ASI` guard has a fixture that
-	// visibly flips instead of a comment nobody reads.
+	// The semicolon keeps the statement above apart from the brackets.
 	fix := result.Diagnostics[0].Suggestions[0].Fixes[0]
 	rewritten := sourceText[:fix.Range.Pos()] + fix.Text + sourceText[fix.Range.End():]
-	if rewritten != "const value = 1;\nFn\n[]\n" {
+	if rewritten != "const value = 1;\nFn\n;[]\n" {
 		test.Fatalf("unexpected rewrite %q", rewritten)
 	}
 }

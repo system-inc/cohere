@@ -3,6 +3,7 @@ package typescript
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -158,6 +159,11 @@ func (state *consistentTypeAssertionsState) buildLiteralSuggestions(
 
 	var suggestions []rule.Suggestion
 	if declarator := declaratorWithoutAnnotation(node); declarator != nil {
+		// The type leaves the end of the initializer, and the line below may then go on with it.
+		initializerText := expressionText
+		if semicolon_insertion.NeededWithoutType(state.ruleContext.SourceFile.Text(), nodeRange.End()) {
+			initializerText += ";"
+		}
 		nameRange := rule.TokenRange(state.ruleContext.SourceFile, declarator.AsVariableDeclaration().Name())
 		suggestions = append(suggestions, rule.Suggestion{
 			Message: rule.Message{
@@ -166,7 +172,7 @@ func (state *consistentTypeAssertionsState) buildLiteralSuggestions(
 			},
 			Fixes: []rule.Fix{
 				rule.ReplaceRange(core.NewTextRange(nameRange.End(), nameRange.End()), ": "+cast),
-				rule.ReplaceRange(nodeRange, expressionText),
+				rule.ReplaceRange(nodeRange, initializerText),
 			},
 		})
 	}

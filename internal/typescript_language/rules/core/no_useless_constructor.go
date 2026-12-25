@@ -193,7 +193,7 @@ func uselessConstructorRemovalNeedsSemicolon(ruleContext rule.Context, node *ast
 	if !uselessConstructorCanBeContinued(previous, ruleContext) {
 		return false
 	}
-	return uselessConstructorCanContinueExpression(ruleContext, next)
+	return uselessConstructorCanContinueExpression(ruleContext.NodeText(next))
 }
 
 // uselessConstructorSiblings returns the class members either side of a member.
@@ -247,14 +247,12 @@ func uselessConstructorCanBeContinued(member *ast.Node, ruleContext rule.Context
 	return end > 0 && text[end-1] != ';'
 }
 
-// uselessConstructorCanContinueExpression is upstream's `canContinueExpressionInClassBody`.
+// uselessConstructorCanContinueExpression is upstream's `canContinueExpressionInClassBody`, for a member by its text.
 //
 // Four token values and no others: a computed key opens with `[`, a generator with `*`, and `in` and
 // `instanceof` are binary operators that read as a continuation rather than as a member name.
 // Measured against the installed build, a plain `bar() {}` following needs no semicolon.
-func uselessConstructorCanContinueExpression(ruleContext rule.Context, member *ast.Node) bool {
-	memberRange := rule.TokenRange(ruleContext.SourceFile, member)
-	text := ruleContext.SourceFile.Text()[memberRange.Pos():memberRange.End()]
+func uselessConstructorCanContinueExpression(text string) bool {
 	switch {
 	case strings.HasPrefix(text, "["), strings.HasPrefix(text, "*"):
 		return true

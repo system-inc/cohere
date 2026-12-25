@@ -1742,6 +1742,44 @@ func TestConsistentTypeAssertionsFixesEachOfTwoNestedAngleBrackets(test *testing
 	}
 }
 
+// TestAnAnnotationKeepsTheNextLineApart: the type that ends an assertion keeps the line below a statement of its own
+// where that line starts with a bracket, a parenthesis or a template. The annotation moves the type away, so the
+// suggestion writes a semicolon in its place. `satisfies` leaves a type there, and needs none.
+func TestAnAnnotationKeepsTheNextLineApart(test *testing.T) {
+	test.Parallel()
+	const declared = "declare const run: (one: unknown) => void;\ntype Shelf = { books?: string[] };\n"
+	for name, row := range map[string]struct{ source, annotated string }{
+		"over an index": {
+			"const shelf = [] as string[]\n[1, 2].forEach(run)", "const shelf: string[] = [];\n[1, 2].forEach(run)",
+		},
+		"over an empty list": {"const shelf = [] as string[]\n[]", "const shelf: string[] = [];\n[]"},
+		"over a call":        {"const shelf = {} as Shelf\n(run)(1)", "const shelf: Shelf = {};\n(run)(1)"},
+		"over a template":    {"const shelf = {} as Shelf\n`a`.at(0)", "const shelf: Shelf = {};\n`a`.at(0)"},
+		"over a name":        {"const shelf = {} as Shelf\nrun(shelf)", "const shelf: Shelf = {}\nrun(shelf)"},
+		"with a semicolon":   {"const shelf = {} as Shelf;\n(run)(1)", "const shelf: Shelf = {};\n(run)(1)"},
+		"before another":     {"const shelf = {} as Shelf, two = 2;", "const shelf: Shelf = {}, two = 2;"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := asTheAssertionsHarnessWroteIt(declared + row.source)
+			result := rule_testing.RunGiven(test, ConsistentTypeAssertions, consistentTypeAssertionsFile, source,
+				rule.Configured(decodeConsistentTypeAssertionsOptionsForTest(test, `{"assertionStyle":"as",`+
+					`"objectLiteralTypeAssertions":"never","arrayLiteralTypeAssertions":"never"}`)))
+			if len(result.Diagnostics) != 1 || len(result.Diagnostics[0].Suggestions) != 2 {
+				test.Fatalf("want one finding with both suggestions, got %+v", result.Diagnostics)
+			}
+			annotated := applyConsistentTypeAssertionsSuggestion(test, source, result.Diagnostics[0].Suggestions[0])
+			if want := asTheAssertionsHarnessWroteIt(declared + row.annotated); annotated != want {
+				test.Errorf("the annotation writes\n%s\nwant\n%s", annotated, want)
+			}
+			satisfied := applyConsistentTypeAssertionsSuggestion(test, source, result.Diagnostics[0].Suggestions[1])
+			if strings.Count(satisfied, ";") != strings.Count(source, ";") {
+				test.Errorf("the satisfies suggestion writes a semicolon:\n%s", satisfied)
+			}
+		})
+	}
+}
+
 // TestConsistentTypeAssertionsOnSuggestionAndTemplateShapes covers two guards the imported corpus
 // tests only on one side.
 //
