@@ -40,18 +40,19 @@ func newStatementReach(
 	comments func() []comment_ranges.Range,
 ) *statementReach {
 	reach := &statementReach{sourceFile: sourceFile, index: index, directive: directive, comments: comments}
-	if directive.Kind == suppression.KindNextLine {
-		reach.readAfter(directive.End)
-		return reach
-	}
-	braces := emptyJsxChildAround(sourceFile.AsNode(), directive.Position)
-	if braces == nil {
-		reach.readBefore(directive.Position)
-		reach.readAfter(directive.End)
-		return reach
-	}
 	source := sourceFile.Text()
-	if sibling := siblingOf(source, braces, -1); sibling != nil {
+	braces := emptyJsxChildAround(sourceFile.AsNode(), directive.Position)
+	isAbove := directive.Kind == suppression.KindNextLine
+	if braces == nil || isAbove && !isBeforeComment(source, braces) {
+		if !isAbove {
+			reach.readBefore(directive.Position)
+		}
+		reach.readAfter(directive.End)
+		return reach
+	}
+	if isAbove {
+		// The code is behind the other comment, which formatting gives the line this one covers.
+	} else if sibling := siblingOf(source, braces, -1); sibling != nil {
 		reach.beforeAnchor = scanner.SkipTrivia(source, braces.Pos())
 		reach.before = append(reach.before, core.NewTextRange(scanner.SkipTrivia(source, sibling.Pos()), sibling.End()))
 	} else {
@@ -77,6 +78,17 @@ func siblingOf(source string, braces *ast.Node, step int) *ast.Node {
 		return child
 	}
 	return nil
+}
+
+// isBeforeComment is whether another comment in braces comes after braces, with nothing but blanks between them.
+func isBeforeComment(source string, braces *ast.Node) bool {
+	children := braces.Parent.Children().Nodes
+	for _, child := range children[slices.Index(children, braces)+1:] {
+		if !isJsxBlank(source, child) {
+			return isEmptyJsxExpression(child)
+		}
+	}
+	return false
 }
 
 // firstOfComments is the first of the comments in braces that braces is among, with nothing but blanks between them.

@@ -17,7 +17,8 @@ func TestADisableBesideAnotherCommentKeepsItsCode(test *testing.T) {
 	const next = "cohere-disable-next-line prefer-template -- kept on purpose"
 	const other = "cohere-disable-line no-debugger -- kept too"
 	const block = "if(pick(word)) { record('total ' + width); }"
-	const list = "record([word, word, word, 'total ' + width, word, 'some more words to break the line', word, word]"
+	const list = "record([word, word, word, 'total ' + width, word, 'some more words to make it break', word, " +
+		"word, word, word]"
 	const element = "<b title={'total ' + width}>one</b>"
 	inPage := func(children string) string {
 		return "export const view = (\n    <main title=\"a title\">\n        " + children + "\n    </main>\n);\n"
@@ -51,8 +52,14 @@ func TestADisableBesideAnotherCommentKeepsItsCode(test *testing.T) {
 		{"above, a line comment behind the code", "// " + next + "\n" + block + " // a note\n"},
 		{"above, a note in the block", "// " + next + "\nif(pick(word)) { /* note */ record('total ' + width); }\n"},
 		{"above, a note in a long line", "// " + next + "\nrecord([word, /* note */ 'some words that make this line " +
-			"long', word, word, 'total ' + width, /* more */ word, word]);\n"},
+			"long', word, word, 'total ' + width, /* more */ word, word, word, word]);\n"},
 		{"above, a line comment behind a long line", "// " + next + "\n" + list + "); // a note\n"},
+		{"above a property, a note behind it", "record({\n    /* " + next + " */ /* note */\n    total: () => { " +
+			"return 'total ' + width; },\n    size: 1,\n});\n"},
+		{"above a class member, a note in front of it", "export class Holder {\n    /* note */ // " + next +
+			"\n    read() { return 'total ' + width; }\n}\n"},
+		{"behind a class member, a note between", "export class Holder {\n    read() { return 'total ' + width; } " +
+			"/* note */ // " + line + "\n}\n"},
 		{"an element, a note between", inPage(`<section title="a title long enough to break this line in two" id="a">` +
 			element + "</section>{/* note */}{/* " + line + " */}")},
 		{"an element, a note between with spaces", inPage(`<section title="a title long enough to break this line" ` +
@@ -80,6 +87,9 @@ func TestADisableBesideAnotherCommentKeepsItsCode(test *testing.T) {
 			once := readForTest(test, path)
 			if !strings.Contains(once, "'total ' + width") || !strings.Contains(once, "prefer-template -- kept") {
 				test.Errorf("the run lost the comment or its code:\n%s\n%s", once, output)
+			}
+			if strings.Contains(source, "debugger;") && !strings.Contains(once, "debugger;") {
+				test.Errorf("the run lost what the other comment covers:\n%s\n%s", once, output)
 			}
 			if once == partedCodeSetup+source {
 				test.Errorf("the file wasn't formatted, so nothing was parted:\n%s", once)

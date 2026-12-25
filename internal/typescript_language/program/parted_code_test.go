@@ -144,7 +144,7 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 			fixed:  "if(first()) {\n    fixed();\n\n    second();\n} /* words */ \n"},
 		{name: "in front of another comment behind the code",
 			source: "second(); /* cohere-disable-line test-marked -- kept */ /* words */\nmarked();\n",
-			fixed:  "second(); /* words */\nfixed();\n"},
+			fixed:  "second();   /* words */\nfixed();\n"},
 		{name: "with more code than a line holds before the finding",
 			source: next + longCall(241), fixed: strings.Replace(longCall(241), "marked", "fixed", 1)},
 		{name: "under the statement with the finding",
