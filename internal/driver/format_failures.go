@@ -2,6 +2,7 @@ package driver
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/format/printing"
 )
 
@@ -41,7 +43,7 @@ func reportFormatFailures(
 	}
 	var refused []uncheckedFile
 	for _, file := range summary.NotTransformed {
-		if file.Reason == unparseableSkipReason {
+		if isUnreadSkip(file.Reason) {
 			invocation.unparsed = append(invocation.unparsed, unparsedFile(formatter, file.FileName, file.Reason))
 		}
 		if file.Outcome != edit.NotTransformedFailed {
@@ -87,6 +89,11 @@ func unparsedFile(formatter fileFormatter, fileName string, reason string) unche
 		words, _, _ := strings.Cut(failure.Reason, "\n")
 		unparsed.Reason = "it doesn't parse: " + strings.TrimSuffix(words, ":")
 		unparsed.Line, unparsed.Column = failure.Line, failure.Column
+	}
+	var freed native.FreedDirectiveError
+	if errors.As(formatError, &freed) {
+		unparsed.Reason = freed.Error()
+		unparsed.Line, unparsed.Column = freed.Line, freed.Column
 	}
 	return unparsed
 }

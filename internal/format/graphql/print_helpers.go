@@ -63,7 +63,7 @@ func isNextLineEmpty(text string, startIndex int) bool {
 		oldIndex, hasOldIndex = index, true
 		index = printing.SkipToLineEnd(text, index, false)
 		index = printing.SkipInlineComment(text, index)
-		index = printing.SkipSpaces(text, index, false)
+		index = printing.SkipBlanks(text, index, false)
 	}
 	index = printing.SkipTrailingComment(text, index)
 	index = printing.SkipNewline(text, index, false)

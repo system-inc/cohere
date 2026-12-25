@@ -15,7 +15,7 @@ import (
 const notFound = -2
 
 var (
-	skipSpaces    = printing.SkipSpaces
+	skipBlanks    = printing.SkipBlanks
 	skipToLineEnd = printing.SkipToLineEnd
 )
 
@@ -46,7 +46,7 @@ func isNextLineEmpty(text string, startIndex int) bool {
 		oldIndex = index
 		index = skipToLineEnd(text, index, false)
 		index = printing.SkipInlineComment(text, index)
-		index = skipSpaces(text, index, false)
+		index = skipBlanks(text, index, false)
 	}
 	index = printing.SkipTrailingComment(text, index)
 	index = printing.SkipNewline(text, index, false)
@@ -64,7 +64,7 @@ func getNextNonSpaceNonCommentCharacterIndex(text string, startIndex int) int {
 	nextIndex := startIndex
 	for nextIndex != oldIndex {
 		oldIndex = nextIndex
-		nextIndex = skipSpaces(text, nextIndex, false)
+		nextIndex = skipBlanks(text, nextIndex, false)
 		nextIndex = printing.SkipInlineComment(text, nextIndex)
 		nextIndex = printing.SkipTrailingComment(text, nextIndex)
 		nextIndex = printing.SkipNewline(text, nextIndex, false)

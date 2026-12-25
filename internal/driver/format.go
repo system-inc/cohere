@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -75,6 +76,16 @@ type treeFormatter interface {
 // never asked about.
 const unparseableSkipReason = "the file does not parse, so there is nothing to format"
 
+// freedDirectiveSkipReason is the skip a file gets when formatting it would bring a `@ts-ignore` or a
+// `@ts-expect-error` to code it doesn't reach (native.FreedDirectiveError). It's reported as a file that does not parse
+// is, since the run knows nothing of its formatting.
+const freedDirectiveSkipReason = "formatting it could hide a type error, so it is left as it is"
+
+// isUnreadSkip is whether a skip is about the file, which somebody has to mend before it can be formatted.
+func isUnreadSkip(reason string) bool {
+	return reason == unparseableSkipReason || reason == freedDirectiveSkipReason
+}
+
 // formatPassLimit bounds how many times one file is formatted while its text keeps changing. Every
 // non-idempotent input measured on a large project settled on the second pass, so a third that still changes
 // something is a printer defect to report, not a file to keep formatting.
@@ -132,6 +143,9 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 				formatted, formatError = formatter.Format(fileName, current)
 			}
 			if formatError != nil {
+				if isFreedDirective(formatError) {
+					return "", fmt.Errorf("%w: %s", edit.ErrorSkipped, freedDirectiveSkipReason)
+				}
 				// A failure is reported as a failure rather than downgraded to a skip. The fix pass
 				// keeps the fixes that already converged, so a formatter falling over on one file does
 				// not cost the tree its correctness fixes, and the refusal is counted rather than
@@ -162,6 +176,12 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 			formatPassLimit,
 		)
 	}
+}
+
+// isFreedDirective reports whether a file was refused since formatting would have brought a directive to code.
+func isFreedDirective(formatError error) bool {
+	var freed native.FreedDirectiveError
+	return errors.As(formatError, &freed)
 }
 
 // isUnparseable reports whether a format error was caused by source that does not parse.

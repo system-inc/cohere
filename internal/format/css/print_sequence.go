@@ -25,7 +25,7 @@ func printSequence(path *astPath, options *printerOptions, print printFunction) 
 
 		next, _ := path.Next()
 		if (next.Type() == "css-comment" &&
-			!printing.HasNewline(options.OriginalText, locStart(next), true) &&
+			!printing.HasNewlinePastSpaces(options.OriginalText, locStart(next), true) &&
 			!isFrontMatter(node)) ||
 			(next.Type() == "css-atrule" &&
 				next.String("name") == "else" &&

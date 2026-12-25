@@ -399,7 +399,7 @@ func isNextLineEmpty(text string, startIndex int) bool {
 	index = printing.SkipTrailingComment(text, index)
 	index = printing.SkipNewline(text, index, false)
 	// upstream's `idx !== false`: the skip functions' false is a negative position other than -1.
-	return index >= -1 && printing.HasNewline(text, index, false)
+	return index >= -1 && printing.HasNewlinePastSpaces(text, index, false)
 }
 
 // JavaScript's string semantics.
