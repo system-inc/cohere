@@ -150,6 +150,12 @@ func runParsed(
 		walk(sourceFile.AsNode(), listeners)
 	}
 
+	if isSwept(sourceText) {
+		return Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes}
+	}
+	sweepComments(test, Result{Diagnostics: diagnostics, SourceFile: sourceFile}, func(source string) Result {
+		return runParsed(test, subject, fileName, source, nil, ruleSettings, program)
+	})
 	expectEachFixParses(test, sourceFile, diagnostics)
 	listCommentsLeftOut(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)

@@ -2,6 +2,7 @@ package rule_testing
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -593,6 +594,14 @@ func runTypedFilesOnce(
 		walk(sourceFile.AsNode(), listeners)
 	}
 
+	if isSwept(sourceFile.Text()) {
+		return fixtureRun{result: Result{Diagnostics: diagnostics, SourceFile: sourceFile, Notes: notes}}
+	}
+	sweepComments(test, Result{Diagnostics: diagnostics, SourceFile: sourceFile}, func(source string) Result {
+		swept := maps.Clone(files)
+		swept[subjectFileName] = source
+		return runTypedFilesOnce(test, bindAt, swept, subjectFileName, setup, form, ruleSettings).result
+	})
 	expectEachFixParses(test, sourceFile, diagnostics)
 	listCommentsLeftOut(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
