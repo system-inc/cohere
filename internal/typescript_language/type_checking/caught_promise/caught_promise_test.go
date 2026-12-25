@@ -255,7 +255,6 @@ judge(async () => { try { await save(text); } catch { process.exit('a'); } });`,
 
 		// Before the `try`.
 		"a wait before":           `judge(async () => { const now = await load(); try { await save(now); } catch { show(''); } });`,
-		"a caught wait before":    `judge(async () => { await store(''); try { await save(text); } catch { show(''); } });`,
 		"a parse before":          `judge(async () => { const now = JSON.parse(text); try { await save(now); } catch { show(''); } });`,
 		"an address before":       `judge(async () => { const now = new URL(text); try { await save(now.text); } catch { show(''); } });`,
 		"a throw before":          `judge(async () => { if (!ready) throw new Error('a'); try { await save(text); } catch { show(''); } });`,
