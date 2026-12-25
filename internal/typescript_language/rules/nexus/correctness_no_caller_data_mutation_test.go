@@ -187,6 +187,18 @@ func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *t
 	)
 }
 
+// The ordinary case each way, in as few words as it takes, which makes them the two the documentation shows: a function
+// that answers with its caller's own list in another order, and one that's there to add to the list it's handed.
+func TestCorrectnessNoCallerDataMutationTellsAnAnswerFromAHelper(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test,
+		"export function inOrder(names: string[]): string[] {\n    return names.sort();\n}\n")
+	correctnessNoCallerDataMutationExpect(test, result, "names.sort")
+	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test,
+		"export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n"))
+}
+
 func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
 	test.Parallel()
 
