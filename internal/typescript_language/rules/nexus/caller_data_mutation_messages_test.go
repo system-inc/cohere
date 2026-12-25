@@ -185,8 +185,8 @@ var callerDataMutationMessageReactRows = []callerDataMutationMessageRow{
 		}`},
 	},
 	{
-		"what a function with a capital is handed, that draws nothing",
-		`export function Closed(lines: string[]) { return lines.push(''); }`,
+		"what a function with a capital is handed beside something else, which no component is",
+		`export function Closed(lines: string[], line: string) { return lines.push(line); }`,
 		"This changes `lines`, which belongs to this function's caller: if that's meant, say so in its type, " +
 			"`lines: MutatedType<...>`. If it isn't, change a copy, or return what changed and let the caller " +
 			"write it. `type MutatedType<Value> = Value` is all the declaration it needs.",
