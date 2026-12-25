@@ -233,8 +233,8 @@ var correctnessNoCallerDataMutationContractTags = []struct {
 //
 // # No fix
 //
-// The repair is a contract change: return the new value, build a copy, or rename the parameter to say
-// it is an out-parameter and suppress with that reason. Which one is the author's call.
+// The repair is a contract change: return the new value, build a copy, or mark the parameter `MutatedType`.
+// Which one is the author's call.
 var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-caller-data-mutation",
 
