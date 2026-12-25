@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -523,5 +524,28 @@ func TestConsistentTypeDefinitionsKeepsTheDeclarationModifiers(test *testing.T) 
 		result := rule_testing.RunWithOptions(test, ConsistentTypeDefinitions,
 			consistentTypeDefinitionsFile, testCase.sourceText, decoded)
 		rule_testing.ExpectFixedSource(test, result, testCase.want)
+	}
+}
+
+// A comment between an extended type's name and its type arguments: kept on the name's line, held where it ends it.
+func TestConsistentTypeDefinitionsKeepsACommentBeforeTheTypeArguments(test *testing.T) {
+	test.Parallel()
+	kept := runConsistentTypeDefinitions(test, consistentTypeDefinitionsCase{style: "type",
+		sourceText: "interface Shelf extends Array/* why */<{ size: number }> { name: string }"})
+	rule_testing.ExpectFixedSource(test, kept, "type Shelf = { name: string } & Array/* why */<{ size: number }>")
+
+	for comment, source := range map[string]string{
+		"// why":      "interface Shelf extends Array // why\n<{ size: number }> { name: string }",
+		"/* why\n */": "interface Shelf extends Array /* why\n */<{ size: number }> { name: string }",
+	} {
+		result := runConsistentTypeDefinitions(test, consistentTypeDefinitionsCase{style: "type", sourceText: source})
+		if len(result.Diagnostics) != 1 {
+			test.Fatalf("%q: %d findings, want 1", source, len(result.Diagnostics))
+		}
+		diagnostic := result.Diagnostics[0]
+		if len(diagnostic.Fixes) > 0 || !slices.Equal(diagnostic.WouldDelete, []string{comment}) {
+			test.Errorf("%q is held for %q with %d edits left, want it held for %q",
+				source, diagnostic.WouldDelete, len(diagnostic.Fixes), comment)
+		}
 	}
 }
