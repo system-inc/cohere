@@ -392,7 +392,9 @@ func (judgment *schemaSerializationJudgment) answerTokens(node *ast.Node, uses [
 	tokens, from := []string{}, nodeRange.Pos()
 	for _, child := range children {
 		childRange := rule.TokenRange(ruleContext.SourceFile, child)
-		tokens = append(tokens, text.WhitespaceFields(ruleContext.SourceFile.Text()[from:childRange.Pos()])...)
+		// A name that isn't written yet, as in `[ 'failed', .message ]`, can end before the text around it starts.
+		between := ruleContext.SourceFile.Text()[min(from, childRange.Pos()):childRange.Pos()]
+		tokens = append(tokens, text.WhitespaceFields(between)...)
 		tokens = append(tokens, judgment.answerTokens(child, uses)...)
 		from = childRange.End()
 	}

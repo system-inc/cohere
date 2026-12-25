@@ -250,8 +250,11 @@ func (reading *exactReading) heldFieldDeclaration(declaration *ast.Node) bool {
 // heldFieldWrites is whether every write of the field declaration in its class is `this.field = value` with an exact
 // value that fits the declared type. tsc lets a readonly field be written only in its own class's constructor, so the
 // class holds every write; any other form of write, an element access, a destructuring target, a compound assignment
-// or one through a cast, is one this can't judge.
+// or one through a cast, is one this can't judge, and so is every write of a field whose name is computed, `[key]`.
 func (reading *exactReading) heldFieldWrites(class *ast.Node, declaration *ast.Node, declaredType *checker.Type) bool {
+	if declaration.Name().Kind == ast.KindComputedPropertyName {
+		return false
+	}
 	name := declaration.Name().Text()
 	held := true
 	var visit ast.Visitor

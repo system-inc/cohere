@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -303,7 +304,8 @@ func TestPreferEnumInitializersStaysSilentOnShapesTheCorpusDoesNotWrite(test *te
 // 2, and upstream offers `B = 1`. A port that reached for the real value would pass every message-id
 // fixture and write a different edit than the corpus asserts.
 //
-// Every span, message and applied suggestion below was measured against the installed build.
+// Every span, message and applied suggestion below was measured against the installed build, but for the third
+// suggestion of the quoted key, which differs on purpose.
 func TestPreferEnumInitializersFiresOnShapesTheCorpusDoesNotWrite(test *testing.T) {
 	test.Parallel()
 
@@ -312,9 +314,8 @@ func TestPreferEnumInitializersFiresOnShapesTheCorpusDoesNotWrite(test *testing.
 		wantFindings []preferEnumInitializersFinding
 	}{
 		{
-			// A quoted key: `getText(member)` includes the quotes, so upstream renders the name doubled in the message
-			// and emits a syntactically broken third suggestion. Reproduced rather than corrected; the differential
-			// compares the message text.
+			// A quoted key: `getText(member)` includes the quotes, so the message renders them twice, as upstream's
+			// does. The third suggestion differs from upstream's `''quoted''`, which doesn't parse.
 			sourceText: "enum D {\n  'quoted',\n}",
 			wantFindings: []preferEnumInitializersFinding{
 				{
@@ -324,8 +325,8 @@ func TestPreferEnumInitializersFiresOnShapesTheCorpusDoesNotWrite(test *testing.
 						{desc: "Write `'quoted' = 0`.", applied: "enum D {\n  'quoted' = 0,\n}"},
 						{desc: "Write `'quoted' = 1`.", applied: "enum D {\n  'quoted' = 1,\n}"},
 						{
-							desc:    "Write `'quoted' = ''quoted''`.",
-							applied: "enum D {\n  'quoted' = ''quoted'',\n}",
+							desc:    "Write `'quoted' = 'quoted'`.",
+							applied: "enum D {\n  'quoted' = 'quoted',\n}",
 						},
 					},
 				},
@@ -563,15 +564,15 @@ func TestPreferEnumInitializersFiresOnShapesTheCorpusDoesNotWrite(test *testing.
 
 // TestPreferEnumInitializersReportsAComputedKeyUpstreamCannotParse pins a stated divergence.
 //
-// A computed enum key is illegal TypeScript, and upstream's parser refuses the file outright with
-// "Computed property names are not allowed in enums", so the rule never runs and reports nothing.
+// Upstream's parser refuses a file with a computed enum key outright, with "Computed property names
+// are not allowed in enums", so the rule never runs and reports nothing.
 // That silence is a fact about the parser rather than about the rule, and the tell is that every
 // other diagnostic disappears with it.
 //
-// Our parser recovers and hands back a real enum member, so this port reports it and interpolates
-// the member's whole text as the name. The divergence is recorded here rather than papered over
-// with a computed-key skip, because a skip would be a judgment upstream never made and this input
-// cannot occur in source that compiles.
+// Our parser hands back a real enum member, so this port reports it and interpolates the member's
+// whole text as the name. The divergence is recorded here rather than papered over with a computed-key
+// skip, because a skip would be a judgment upstream never made, and TypeScript compiles a computed key
+// that is a literal.
 func TestPreferEnumInitializersReportsAComputedKeyUpstreamCannotParse(test *testing.T) {
 	test.Parallel()
 
@@ -581,5 +582,51 @@ func TestPreferEnumInitializersReportsAComputedKeyUpstreamCannotParse(test *test
 	if got := result.Diagnostics[0].Message.Description; got != "The value of the member '['computed']' "+
 		"should be explicitly defined." {
 		test.Fatalf("message: got %q", got)
+	}
+}
+
+// TestPreferEnumInitializersNamesAMemberInCodeThatParses holds the value the third suggestion gives a member, and that
+// the code each of the three leaves parses. Upstream puts quotes around any key, and so breaks a quoted one.
+func TestPreferEnumInitializersNamesAMemberInCodeThatParses(test *testing.T) {
+	test.Parallel()
+
+	for _, row := range []struct{ name, key, value string }{
+		{"a plain name", "Large", "'Large'"},
+		{"a name in single quotes", "'extra-large'", "'extra-large'"},
+		{"a name in double quotes", `"extra-large"`, `"extra-large"`},
+		{"a single quote in double quotes", `"it's"`, `"it's"`},
+		{"a double quote in single quotes", `'5"'`, `'5"'`},
+		{"an escaped quote", `'it\'s'`, `'it\'s'`},
+		{"a backslash", `'a\\'`, `'a\\'`},
+		{"an empty name", "''", "''"},
+		{"a number", "10", "'10'"},
+		{"a computed string", "['extra-large']", "'extra-large'"},
+		{"a computed template", "[`extra-large`]", "`extra-large`"},
+		{"a computed string beside a comment", "[/* wide */ 'extra-large']", "'extra-large'"},
+		{"a computed read", "[sizes['large']]", "sizes['large']"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			enumOf := func(member string) string { return "export enum SizeOfAThing {\n    " + member + ",\n}\n" }
+			result := rule_testing.Run(test, PreferEnumInitializers, preferEnumInitializersFile, enumOf(row.key))
+			rule_testing.ExpectFindings(test, result, "defineInitializer")
+			suggestions := result.Diagnostics[0].Suggestions
+			if len(suggestions) != 3 {
+				test.Fatalf("%d suggestions, want 3", len(suggestions))
+			}
+			for order, value := range []string{"0", "1", row.value} {
+				member := row.key + " = " + value
+				if got := suggestions[order].Message.Description; got != "Write `"+member+"`." {
+					test.Errorf("suggestion %d says %q, want it to write %s", order, got, member)
+				}
+				applied := applyPreferEnumInitializersSuggestion(test, enumOf(row.key), suggestions[order])
+				if applied != enumOf(member) {
+					test.Errorf("suggestion %d leaves %q, want %q", order, applied, enumOf(member))
+				}
+				if parses, reason := edit.Parses(preferEnumInitializersFile, applied); !parses {
+					test.Errorf("suggestion %d leaves code that doesn't parse: %s", order, reason)
+				}
+			}
+		})
 	}
 }

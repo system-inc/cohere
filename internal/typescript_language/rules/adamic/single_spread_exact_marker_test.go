@@ -232,6 +232,10 @@ func TestExactMarkerHoldsEveryOverloadToOneContract(test *testing.T) {
 		"a marker on the implementation alone": {`function over(shape: { a: number }): object;
 function over(shape: ExactType<{ a: number }>): object { return { ...base, ...shape }; }
 over(wide);`, []string{"unmarkedHere"}, []string{"over"}},
+		"a marker on the implementation alone, the overload taking it apart": {`
+function over({ a }: { a: number }): object;
+function over(shape: ExactType<{ a: number }>): object { return { ...base, ...shape }; }
+over(wide);`, []string{"unmarkedHere"}, []string{"over"}},
 		"a marker on the overload alone": {`function over(shape: ExactType<{ a: number }>): object;
 function over(shape: { a: number }): object { return { ...base, ...shape }; }`,
 			[]string{"unmarkedHere", "laterSpread"}, []string{"over", "...shape"}},

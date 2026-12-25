@@ -172,6 +172,7 @@ func TestConsistencyNoReturnVoidReportsWithoutAFix(test *testing.T) {
 		{"parentheses around the void", []string{"function run() {", "    return (void start());", "}"}},
 		{"a comment between the tokens", []string{"function run() {", "    return void /* log it */ start();", "}"}},
 		{"no closing semicolon", []string{"function run() {", "    return void start()", "}"}},
+		{"an operand that isn't written yet", []string{"function run() {", "    return void ;", "}"}},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {

@@ -68,6 +68,10 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 				published = ambientPublishedNames(file)
 			}
 			symbol := ambientCanonicalSymbol(ruleContext, ruleContext.TypeChecker.GetSymbolAtLocation(node))
+			// A binding pattern has no symbol, and neither does a name the checker can't resolve, so nothing uses it.
+			if symbol == nil {
+				return false
+			}
 			if ruleContext.Program == nil || ambientNamedOnlyInItsFile(file, node, published) {
 				if fileUses == nil {
 					fileUses = ambientRuntimeUses(ruleContext, []*ast.SourceFile{file})

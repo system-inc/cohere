@@ -465,7 +465,8 @@ func insertionAboveStatement(ruleContext rule.Context, statement *ast.Node) int 
 	if statement != nil {
 		start = rule.TokenRange(ruleContext.SourceFile, statement).Pos()
 	}
-	floor = min(floor, len(sourceText))
+	// A statement can follow another on its line, so what is written above it goes between the two.
+	floor = min(floor, start)
 	trivia := sourceText[floor:start]
 	if blankLine := strings.LastIndex(trivia, "\n\n"); blankLine >= 0 {
 		return floor + blankLine + 2
