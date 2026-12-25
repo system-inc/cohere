@@ -455,6 +455,11 @@ onShutdown(async () => {});`,
 		"an empty .catch in a property of a library's options": {
 			`import { start } from './library'; start({ onDone: () => upload('a').catch(() => {}) });`, promiseUnheard,
 		},
+		"a .catch that gives null": {`setInterval(() => upload('a').catch(() => null), 20);`, promiseUnheard},
+		"a .catch that gives null, and an answer": {
+			`setInterval(() => load().catch(() => null), 20);`,
+			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
+		},
 		"a .catch that gives null, waited for": {
 			`setInterval(async () => { await upload('a').catch(() => null); }, 20);`, promiseUnheard,
 		},

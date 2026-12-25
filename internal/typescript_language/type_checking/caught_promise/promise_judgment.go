@@ -59,9 +59,17 @@ type promiseJudgment struct {
 	// isUnheard is whether the `.catch` at the function's end was found to be empty.
 	isUnheard bool
 
+	// beforeCatch is the promise that `.catch` stands on, whether or not a comment in it says why, and nil where the
+	// function doesn't end in one.
+	beforeCatch *ast.Node
+
 	// entered is each function being judged or judged already. One that is asked about again from its own body, as a
 	// job that starts itself over in its `catch`, lets out only what the rest of it does.
 	entered map[*ast.Node]bool
+}
+
+func newPromiseJudgment(ruleContext rule.Context) *promiseJudgment {
+	return &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}}
 }
 
 // functionOf is the function value stands for: written in place, a constant or a function declared in this file, or
@@ -246,8 +254,13 @@ func (judgment *promiseJudgment) givesLoosePromise(expression *ast.Node) bool {
 // isCaught is whether the promise expression gives is seen to be caught: by a `.catch(...)` at its end, with any
 // `.finally(...)` after it, or by the function it calls. What the call is handed runs outside it, so that is calm too.
 //
-// An empty `.catch` is let pass only where stands is atItsEnd, and is remembered. Anywhere else it's one failure of
-// several that goes unheard, and isn't what the function comes to.
+// A `.catch(() => {})`, or one that says the same in other words, `() => undefined`, catches the failure and nobody
+// hears of it. `no-empty` reports an empty `catch {}` and leaves a function's body alone, so this one would go unsaid.
+// With no comment to say why, it is let pass only where stands is atItsEnd, and is remembered. Anywhere else it's one
+// failure of several that goes unheard, and isn't what the function comes to.
+//
+// `() => null` is one too, unless the promise is insideAndRead. In `const old = await load().catch(() => null)` it
+// tells the code after it that there is no `old`.
 func (judgment *promiseJudgment) isCaught(expression *ast.Node, stands standing) bool {
 	call := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
 	if ast.IsAwaitExpression(call) {
@@ -274,11 +287,18 @@ func (judgment *promiseJudgment) isCaught(expression *ast.Node, stands standing)
 			!judgment.isSurelyFunction(handler) || !judgment.isHandlerCalm(handler) {
 			return false
 		}
-		if judgment.isEmptyHandler(handler, stands) {
-			judgment.isUnheard = true
-			return stands == atItsEnd
+		function := judgment.functionOf(handler)
+		if function == nil || !doesNothing(function.Body(), stands != insideAndRead) {
+			return true
 		}
-		return true
+		if stands == atItsEnd {
+			judgment.beforeCatch = promise
+		}
+		if judgment.saysWhy(function) {
+			return true
+		}
+		judgment.isUnheard = true
+		return stands == atItsEnd
 	case "finally":
 		return judgment.isCaught(promise, stands) && judgment.isHandlerCalm(call.Arguments()[0])
 	}
@@ -303,25 +323,15 @@ func (judgment *promiseJudgment) isHandlerCalm(handler *ast.Node) bool {
 	return areParametersCalm(function) && judgment.isCalm(body, waitsForNothing)
 }
 
-// isEmptyHandler is whether handler is `() => {}`, or says the same in other words, `() => undefined`, with no comment
-// to say why. The failure is caught there and nobody hears of it. `no-empty` reports an empty `catch {}` and leaves a
-// function's body alone, so this one would go unsaid.
-//
-// `() => null` is one too, unless the promise is insideAndRead: in `const old = await load().catch(() => null);` it tells
-// the code after it that there is no `old`.
-//
-// The comment may stand anywhere from the handler's body to the end of the call, since a short one has no braces to
-// write it in: `.catch(() => undefined /* tried again in a second */)`.
-func (judgment *promiseJudgment) isEmptyHandler(handler *ast.Node, stands standing) bool {
-	function := judgment.functionOf(handler)
-	if function == nil || !doesNothing(function.Body(), stands != insideAndRead) {
-		return false
-	}
+// saysWhy is whether a comment tells why function, a handler, does nothing. It may stand anywhere from the handler's
+// body to the end of the call, since a short one has no braces to write it in:
+// `.catch(() => undefined /* tried again in a second */)`.
+func (judgment *promiseJudgment) saysWhy(function *ast.Node) bool {
 	end := function.End()
 	if ast.IsCallExpression(function.Parent) {
 		end = function.Parent.End()
 	}
-	return !slices.ContainsFunc(comments.ForFile(judgment.ruleContext), func(comment comments.Comment) bool {
+	return slices.ContainsFunc(comments.ForFile(judgment.ruleContext), func(comment comments.Comment) bool {
 		return comment.Range.Pos() >= function.Body().Pos() && comment.Range.End() <= end
 	})
 }
