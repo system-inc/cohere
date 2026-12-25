@@ -55,10 +55,6 @@ func TestAHelperIsJudgedAtItsCallsWhateverElseItDoes(test *testing.T) {
 			callerDataMutationJoker,
 			"export class Table { deck(cards: string[]): void { joker(cards); } show(cards: string[]): string[] { return joker(cards); } }",
 		}, []string{"call joker(cards)"}},
-		{"a parameter that takes the answer back, which holds either and is let go", []string{
-			callerDataMutationJoker,
-			"export function deck(cards: string[]): string[] { cards = joker(cards); return cards; }",
-		}, nil},
 		{"an element, in a callback", []string{
 			"function strip(entry: EntryInterface): string { entry.status = ''; return entry.status; }",
 			"export function stripped(entries: EntryInterface[]): string[] { return entries.map((entry) => strip(entry)); }",
@@ -85,6 +81,62 @@ func TestAHelperIsJudgedAtItsCallsWhateverElseItDoes(test *testing.T) {
 				"const held = cards[one]!; cards[one] = cards[other]!; cards[other] = held; return one; }",
 			"export function tried(cards: string[]): string { swap(cards, 0, 1); const text = cards.join(); swap(cards, 0, 1); return text; }",
 		}, []string{"call swap(cards, 0, 1)", "call swap(cards, 0, 1)"}},
+	})
+}
+
+// A name that takes a call's answer back still holds what it held before when the call runs. Any other value it's given
+// counts, so what a later call is handed may be new, and nothing is said of that one, whichever is come to first.
+func TestANameThatTakesTheAnswerBack(test *testing.T) {
+	test.Parallel()
+
+	const expand = "function expand(lines: string[]): string[] { lines.push(''); return [...lines]; }"
+	const order = "function order(lines: string[]): void { lines.sort(); }"
+	expanded := []string{"call expand(lines)"}
+	in := func(statements string) string {
+		return "export function tidied(lines: string[], isNew: boolean): string[] { " + statements + " return lines; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a parameter", []string{expand, in("lines = expand(lines);")}, expanded},
+		{"a parameter, and a later call", []string{
+			expand, order, in("lines = expand(lines); order(lines);"),
+		}, expanded},
+		{"a parameter, and a later call whose helper is come to first", []string{
+			order, expand, in("lines = expand(lines); order(lines);"),
+		}, expanded},
+		{"a parameter, in a loop", []string{expand, in("for(let at = 0; at < 2; at += 1) lines = expand(lines);")},
+			expanded},
+		{"a parameter, as a part of the value", []string{
+			expand, in("lines = isNew ? [] : expand(lines).filter((line) => line !== '');"),
+		}, expanded},
+		{"a parameter, waited for", []string{
+			"async function expand(lines: string[]): Promise<string[]> { lines.push(''); return [...lines]; }",
+			"export async function tidied(lines: string[]): Promise<string[]> { lines = await expand(lines); return lines; }",
+		}, expanded},
+		{"a name for a part of one", []string{
+			expand, "export function tidied(cart: { lines: string[] }): string[] { let lines = cart.lines; " +
+				"lines = expand(lines); return lines; }",
+		}, expanded},
+		{"another name for one, which takes nothing back itself", []string{
+			expand, in("const held = lines; lines = expand(held);"),
+		}, []string{"call expand(held)"}},
+		{"in a helper, handed the caller's", []string{
+			expand, "function tidy(lines: string[]): string[] { lines = expand(lines); return lines; }",
+			"export function tidied(lines: string[]): string[] { return tidy(lines); }",
+		}, []string{"call tidy(lines)"}},
+
+		{"a copy given to it first", []string{
+			expand, in("lines = lines.filter((line) => line !== ''); lines = expand(lines);"),
+		}, nil},
+		{"a new list from the start", []string{
+			expand, "export function tidied(given: string[]): string[] { let lines = [...given]; " +
+				"lines = expand(lines); return lines; }",
+		}, nil},
+		{"two calls that each take it back, neither of which is told from the other", []string{
+			expand, in("lines = expand(lines); lines = expand(lines);"),
+		}, nil},
+		{"in a function that runs while the value is worked out", []string{
+			expand, in("lines = ['a'].flatMap(() => expand(lines));"),
+		}, nil},
 	})
 }
 
