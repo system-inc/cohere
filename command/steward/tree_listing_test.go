@@ -56,7 +56,11 @@ func TestABinarysInputsDifferWhenAPackageItLinksDiffers(test *testing.T) {
 				fixture.git(worktreeA, "merge", "-q", "--no-edit", "-m", "Merge main", "main")
 			}
 
-			if differs := buildInputsDiffer(worktreeA, "HEAD", "main", "command/steward", nil, "the binary",
+			froms, tos, treesError := readTreeListings(worktreeA, "HEAD", "main")
+			if treesError != nil {
+				test.Fatal(treesError)
+			}
+			if differs := buildInputsDiffer(worktreeA, froms, tos, "command/steward", nil, "the binary",
 				false); differs != change.wantDiffers {
 				test.Errorf("the binary's inputs differ in %q, want %q", differs, change.wantDiffers)
 			}

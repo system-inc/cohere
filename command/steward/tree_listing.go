@@ -34,25 +34,21 @@ import (
 var buildModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
 
 // buildInputsDiffer names the first input of the binary built from start whose content differs between two
-// revisions, from and to, or is empty when every one is the same: the module and workspace files, every directory of
-// our own modules start's imports reach at either revision, and each of also, a path compared whole. Each directory
-// is compared whole, its tests and subdirectories with it, unless builtOnly, when it is compared by what a build of it
-// reads (builtInputs): a change to a test leaves the binary as it was. what names the binary in a reason the trees
-// couldn't be read for, which counts as differing, since a binary that can't be shown the same is not.
+// revisions' trees, froms and tos, read in worktree (readTreeListings), or is empty when every one is the same: the
+// module and workspace files, every directory of our own modules start's imports reach at either revision, and each of
+// also, a path compared whole. Each directory is compared whole, its tests and subdirectories with it, unless
+// builtOnly, when it is compared by what a build of it reads (builtInputs): a change to a test leaves the binary as it
+// was. what names the binary in a reason its files couldn't be read for, which counts as differing, since a binary that
+// can't be shown the same is not.
 func buildInputsDiffer(
 	worktree string,
-	from string,
-	to string,
+	froms *treeListing,
+	tos *treeListing,
 	start string,
 	also []string,
 	what string,
 	builtOnly bool,
 ) string {
-	froms, fromError := readTreeListing(worktree, from)
-	tos, toError := readTreeListing(worktree, to)
-	if fromError != nil || toError != nil {
-		return "the tree " + what + " is built from, which could not be read"
-	}
 	for _, file := range slices.Concat(buildModuleFiles, also) {
 		if froms.object(file) != tos.object(file) {
 			return file
@@ -217,6 +213,19 @@ func readTreeListing(worktree string, revision string) (*treeListing, error) {
 	return &treeListing{commit: commit, objects: objects, modes: modes}, nil
 }
 
+// readTreeListings is readTreeListing of two revisions, from and to, for a comparison of the one with the other.
+func readTreeListings(worktree string, from string, to string) (*treeListing, *treeListing, error) {
+	froms, fromError := readTreeListing(worktree, from)
+	if fromError != nil {
+		return nil, nil, fromError
+	}
+	tos, toError := readTreeListing(worktree, to)
+	if toError != nil {
+		return nil, nil, toError
+	}
+	return froms, tos, nil
+}
+
 // treeEntries is every path of listing as steward-go's tree.ParseListing reads `git ls-tree -r -t`, its mode as ls-tree
 // prints it and the type of object it names, in no order: what gotest.NamesJudged keys a reader's names part by
 // (wholeTreeKey). The commit itself, which listing keeps under the empty path, is no path of the tree.
@@ -259,7 +268,7 @@ func (listing *treeListing) object(entryPath string) string {
 func (listing *treeListing) modules(worktree string) (map[string]string, error) {
 	directories := []string{"."}
 	if object := listing.objects["go.work"]; object != "" {
-		contents, readError := readObjects(worktree, []string{object})
+		contents, readError := listing.readObjects(worktree, []string{object})
 		if readError != nil {
 			return nil, readError
 		}
@@ -280,7 +289,7 @@ func (listing *treeListing) modules(worktree string) (map[string]string, error) 
 			objects = append(objects, object)
 		}
 	}
-	contents, readError := readObjects(worktree, objects)
+	contents, readError := listing.readObjects(worktree, objects)
 	if readError != nil {
 		return nil, readError
 	}
