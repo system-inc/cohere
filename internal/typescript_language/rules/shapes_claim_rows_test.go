@@ -75,6 +75,7 @@ var shapesClaimRows = slices.Concat(
 	baseShapesClaimRows,
 	coreShapesClaimRows,
 	nexusShapesClaimRows,
+	nexusApiKeyShapesClaimRows,
 	nexusFingerprintedShapesClaimRows,
 	nexusLoopShapesClaimRows,
 	nexusTimeShapesClaimRows,

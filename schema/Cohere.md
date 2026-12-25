@@ -286,7 +286,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 552 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 553 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on.
 
 A name under `rules` that reaches none of them is refused when your settings load, whether it's on or off
@@ -673,7 +673,7 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 
 </details>
 
-<details><summary><code>nexus</code>, 102 rules</summary>
+<details><summary><code>nexus</code>, 103 rules</summary>
 
 - `nexus/boundary-no-internal-import`
 - `nexus/boundary-no-nexus-outside-import`
@@ -711,6 +711,7 @@ nothing here, and `--verbose` counts it. Any other name cohere doesn't have is r
 - `nexus/consistency-no-warning-comment`
 - `nexus/consistency-require-adapter-name`
 - `nexus/consistency-require-api-function-export-name`
+- `nexus/consistency-require-api-key-name`
 - `nexus/consistency-require-assert-reason`
 - `nexus/consistency-require-boolean-name`
 - `nexus/consistency-require-constant-casing`

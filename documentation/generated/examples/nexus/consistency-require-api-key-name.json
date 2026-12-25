@@ -1,0 +1,39 @@
+{
+    "rule": "nexus/consistency-require-api-key-name",
+    "firing": {
+        "file": "source/orders/OrderApi.ts",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nexport const OrderApi = Api.fromEntity(Order, {\n    cancel: Api.write({ description: 'Cancels an order.' }),\n});\n",
+        "findings": [
+            {
+                "line": 4,
+                "column": 5,
+                "endLine": 4,
+                "endColumn": 11,
+                "messageId": "requireUpperCamelCase",
+                "message": "`cancel` is a key of an Api, so it is written `Cancel`, each word opening with a capital and nothing between them. A function's name and address are worked out from this key, so every caller reads it."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/OrderApi.ts",
+        "source": "import * as Api from '@nexus/source/api/Api';\nconst Order = { table: 'order' };\nexport const OrderApi = Api.fromEntity(Order, {\n    Read: Api.read({ description: 'Reads an order.' }),\n    Newest: Api.read({ description: 'Reads the order placed last.' }),\n    Cancel: Api.write({ description: 'Cancels an order.' }),\n});\n"
+    },
+    "assertedMessageIds": [
+        "noTwoFunctions",
+        "requireNameOfWhatIsRead",
+        "requireNameOfWhatIsReadTaken",
+        "requireNameOfWhatIsReadUnnamed",
+        "requirePlainVerb",
+        "requirePlainVerbUnnamed",
+        "requireSpelledVerb",
+        "requireSpelledVerbEither",
+        "requireSpelledVerbUnnamed",
+        "requireUpperCamelCase",
+        "requireUpperCamelCaseRenamed",
+        "requireUpperCamelCaseUnspelled",
+        "requireVerb",
+        "requireVerbApart",
+        "requireVerbFirst",
+        "requireVerbFirstAlone"
+    ]
+}

@@ -100,6 +100,9 @@ const jsonSerializationMethod = "toJSON"
 // kind's members. A kind named `...External`, read as a value union in an External type, or typed by one in its
 // annotation or a `satisfies` mirrors an outside system's values and is left.
 //
+// An Api's keys are judged as well, those of the object handed to Nexus's `Api.fromEntity` or `Api.group` (#2j6jhf3),
+// since a function's name and address are worked out from them: `ReadURL` is told ReadUrl and `CANCEL` Cancel.
+//
 // Not judged yet:
 //   - a string literal type's value, `'GET' | 'POST'`: most such values are someone else's spelling on the wire, an
 //     HTTP method or a provider's status, and judging them waits on deciding how an outside value reaches the project's
@@ -164,12 +167,16 @@ var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 			}
 		}
 		kindReads := &uppercaseInitialismKindReads{readAsExternal: map[*ast.Node]bool{}}
+		callees := apiCalleesOf(ruleContext, ruleContext.Program)
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) { judgeUppercaseInitialismFileName(ruleContext, options) },
 			ast.KindIndexedAccessType: func(node *ast.Node) {
 				noteUppercaseInitialismKindRead(ruleContext, node, kindReads)
 			},
 			ast.KindEndOfFile: func(node *ast.Node) { judgeUppercaseInitialismKinds(ruleContext, kindReads) },
+			ast.KindCallExpression: func(node *ast.Node) {
+				judgeUppercaseInitialismApiKeys(ruleContext, callees, node)
+			},
 			ast.KindParameter: func(node *ast.Node) {
 				judgeUppercaseInitialismParameter(ruleContext, node)
 			},

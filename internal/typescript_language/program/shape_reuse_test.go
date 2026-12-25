@@ -690,13 +690,14 @@ type commentReplayRow struct {
 	names, lib, edited, source string
 }
 
-// commentReplayRows is a row for each of seven rules that read what other files declare, each with its own lib.ts.
+// commentReplayRows is a row for each of eight rules that read what other files declare, each with its own lib.ts.
 func commentReplayRows(test *testing.T) []commentReplayRow {
 	test.Helper()
 	const animals = "export interface Animal { readonly name: string }\n" +
 		"export interface Dog extends Animal { readonly bark: () => string }\n"
 	const first = "export interface Both { a?: number; b?: number }\nexport declare const first: { a: number };\n"
 	const schema = "import type { SchemaInterface } from \"@nexus/source/schema/SchemaInterface\";\n"
+	const nexusApi = "import * as Api from \"@nexus/source/api/Api\";\n"
 	const readAccount = "export declare function getAccount(key: string): { readonly count: number };\n" +
 		"export declare function readRemote(): Promise<number>;\n"
 	return []commentReplayRow{
@@ -738,6 +739,14 @@ func commentReplayRows(test *testing.T) []commentReplayRow {
 			names:   "makeAccount",
 		},
 		{
+			// Whether a key holds a write is said by the call that makes its value, and no type is written on that.
+			subject: rule_testing.EntryOf(test, nexus.ConsistencyRequireApiKeyName),
+			lib:     nexusApi + "export { Api };\nexport const thing = Api.write(1);\n",
+			edited:  nexusApi + "export { Api };\nexport const thing = Api.read(1);\n",
+			source:  "export const OrderApi = Api.fromEntity(\"order\", { Thing: thing });\n",
+			names:   "Api, thing",
+		},
+		{
 			subject: rule_testing.EntryOf(test, nexus.CorrectnessNoDate),
 			lib:     "export declare const box: { readonly at: Date };\n",
 			edited:  "export declare const box: { readonly at: string };\n",
@@ -774,6 +783,16 @@ func TestAPlainCommentRunsNoneOfTheseRulesOnAnImporter(test *testing.T) {
 					"readonly decode: (value: unknown) => Output }\n",
 				"libraries/nexus/source/time/Instant.ts": "export type InstantType = bigint;\n" +
 					"export declare const Instant: { readonly fromDate: (date: Date) => InstantType };\n",
+				"libraries/nexus/source/api/ApiReadFunction.ts": "export class ApiReadFunction { " +
+					"readonly isRead = true; constructor(readonly output: number) {} }\n",
+				"libraries/nexus/source/api/ApiWriteFunction.ts": "export class ApiWriteFunction { " +
+					"readonly isWrite = true; constructor(readonly output: number) {} }\n",
+				"libraries/nexus/source/api/Api.ts": "import { ApiReadFunction } from " +
+					"\"@nexus/source/api/ApiReadFunction\";\n" +
+					"import { ApiWriteFunction } from \"@nexus/source/api/ApiWriteFunction\";\n" +
+					"export const fromEntity = <Keys>(entity: string, keys: Keys): Keys => (void entity, keys);\n" +
+					"export const read = (output: number) => new ApiReadFunction(output);\n" +
+					"export const write = (output: number) => new ApiWriteFunction(output);\n",
 				"store.ts":   commentReplayWrite,
 				"lib.ts":     row.lib,
 				"middle.ts":  "export * from \"./lib\";\n",
