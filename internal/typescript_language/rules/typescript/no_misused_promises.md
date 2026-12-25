@@ -47,9 +47,13 @@ setInterval(async () => {
 Upstream reports this too. Nothing is lost by it, so here it's quiet (#gz30c3q). Three things have to be seen, all of
 them in the one file:
 
-1. **Nothing gets out of the function.** Its work sits in one `try` with a `catch`, or it ends in `.catch(...)`, or it
-   only calls a function that does. React's `useCallback` is looked through.
+1. **Nothing gets out of the function.** Each of its statements looks after itself (#x2ds211): a `try` with a `catch`, a
+   `.catch(...)`, a call of a function in the file that catches everything, and plain work around them. They may stand in
+   a block, an `if`, a `switch` or a loop, and in a `catch` or a `finally`, so a `try` for each turn of a loop is fine.
+   React's `useCallback` is looked through.
 2. **It has no answer to give.** One that gives back `Promise<boolean>` is reported, since the answer is what gets lost.
+   `return response.end('done')` is no answer. That method hands back the `response` it was called on, and nobody asked
+   for it. It's taken for one where the function's type is written out, as `Promise<ServerResponse>`.
 3. **A library calls it:** a timer, a server, a listener, a DOM or a React handler. Nobody there could have waited. A
    function or a component of your own could, so those are reported, whoever's type they take, and so is `forEach`,
    where the code after it runs too early. A `ref.current`, a state, a context's `value`, a `Map` and a list only hold
@@ -60,7 +64,12 @@ them in the one file:
 - A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches. A call that
   gives back `never` is taken to throw. Node's own `process.exit()` and `process.abort()` are not, nor either one
   imported from `node:process`, since nothing comes after the program ends.
-- A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
+- A wait, a throw, `JSON.parse` or `new URL` outside every `try`, and a default value that calls something. What stands
+  in the head of an `if`, a `switch` or a loop is outside the `try` in its body: `if (await isReady())` may fail, and so
+  may `for await (const line of lines)`.
+- A function handed on inside, where whoever takes it has no place for its promise, as `items.forEach(send)` and
+  `setTimeout(async () => { ... })` take one. No `try` around that hears of a failure, so the function handed on has to
+  catch its own. It's often reported too, at its own line.
 - A promise made inside that nothing there waits for: `save();`, `void save()`, `return save()`, `jobs.push(save())`. The
   function goes on, and the `catch` never sees it fail. A call that gives `any` is taken for one, since it may be.
 - A promise kept in a variable, unless the next `await` after it takes it in. After `const answer = load();` you may show
@@ -83,6 +92,19 @@ them in the one file:
   one that is kept, or of `void save()`.
 - `catch {}` is quiet here and reported by `no-empty`. Where that is off, a failure can be lost with no word from
   anyone.
+
+**What it lets go**
+
+Only failures that get out are looked for. A function that catches every one of them can still do the wrong thing next,
+and this rule says nothing of that:
+
+- **A failure told as a success.** `try { await save(); } catch (error) { log(error); } show('Saved');` says "Saved"
+  either way. So does the next step of any function that goes on after an earlier one has failed.
+- **A state left wrong.** After `setSaving(true)`, a `return` in the middle skips the line that sets it back, which a
+  `finally` wouldn't. And a `.catch` goes on: `await connect().catch(show); setConnected(true);` sets it either way.
+- **A `catch` that fails itself,** by reading what isn't there: `show(error.response.data)`, where there was no response.
+  Reading a property is plain work here.
+- **A connection that isn't given back.** One step takes it, a later one fails, and nothing closes it.
 
 **Known limits**
 
