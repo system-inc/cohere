@@ -576,7 +576,8 @@ func correctnessNoCallerDataMutationOrigin(
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			isCallbacks := correctnessNoCallerDataMutationIsCallback(parameter.Parent)
 			if !isCallbacks && !walk.isStateAsked &&
-				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) &&
+				!callerDataMutationIsRestItself(ruleContext, symbol, depth, property) {
 				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
 			if !isCallbacks || !walk.isHandedOver {
