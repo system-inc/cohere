@@ -132,7 +132,8 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 	property string,
 ) (origin *callerDataMutationReached, isNobodys bool) {
 	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
-	if len(declarations) != 1 || correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
+	if len(declarations) != 1 ||
+		correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property) {
 		return nil, true
 	}
 	origin, values, isKnown := callerDataMutationDeclaredWith(ruleContext, walk.program, name, symbol, depth, property)
