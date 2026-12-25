@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/tokens"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -266,7 +267,7 @@ func checkRadixArguments(ruleContext rule.Context, node *ast.Node, call *ast.Cal
 
 	case len(arguments) == 1:
 		ruleContext.ReportNodeWithSuggestions(node, messageRadixMissingRadix,
-			addRadixSuggestion(ruleContext, node))
+			addRadixSuggestion(ruleContext, node, arguments[0]))
 
 	case !isAValidRadix(ruleContext, arguments[1]):
 		ruleContext.ReportNode(node, messageRadixInvalidRadix)
@@ -371,7 +372,7 @@ func integerRadixValue(text string) (int, bool) {
 // The text depends on whether a trailing comma is already there. `parseInt("10",)` becomes
 // `parseInt("10", 10,)` rather than `parseInt("10",, 10)`, which is why the comma is read rather
 // than assumed. Both spellings are in upstream's corpus.
-func addRadixSuggestion(ruleContext rule.Context, node *ast.Node) rule.Suggestion {
+func addRadixSuggestion(ruleContext rule.Context, node *ast.Node, argument *ast.Node) rule.Suggestion {
 	source := ruleContext.SourceFile.Text()
 
 	// The closing parenthesis, found by walking back from the call's end over trivia. The node's
@@ -381,17 +382,9 @@ func addRadixSuggestion(ruleContext rule.Context, node *ast.Node) rule.Suggestio
 		closingParenthesis--
 	}
 
-	// A trailing comma before the closing parenthesis, ignoring whitespace between them.
 	insertion := ", 10"
-	for index := closingParenthesis - 1; index >= 0; index-- {
-		character := source[index]
-		if character == ' ' || character == '\t' || character == '\n' || character == '\r' {
-			continue
-		}
-		if character == ',' {
-			insertion = " 10,"
-		}
-		break
+	if _, hasTrailingComma := tokens.CharacterAfter(source, argument.End(), ','); hasTrailingComma {
+		insertion = " 10,"
 	}
 
 	return rule.Suggestion{

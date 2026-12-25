@@ -280,21 +280,24 @@ func preferTemplateRawHasLegacyEscape(raw string) bool {
 	return false
 }
 
-// preferTemplateRawText reads a node's source text, delimiters included.
+// preferTemplateRawText reads a node's source text from its first token, delimiters included.
 //
 // `Text()` on a string literal returns the cooked value, which is the wrong thing for every
 // question about escapes: by the time it is cooked, `\033` and the character it denotes are the
 // same string.
+//
+// Not from `Pos()`, which is before the comments in front of the node: the text around a `+` carries those already, and
+// a template starts with a curly whatever stands in front of it.
 func preferTemplateRawText(ruleContext rule.Context, node *ast.Node) string {
 	if ruleContext.SourceFile == nil {
 		return ""
 	}
 	source := ruleContext.SourceFile.Text()
-	start, end := node.Pos(), node.End()
+	start, end := preferTemplateTokenStart(ruleContext, node), node.End()
 	if start < 0 || end > len(source) || start >= end {
 		return ""
 	}
-	return strings.TrimLeft(source[start:end], " \t\r\n")
+	return source[start:end]
 }
 
 // preferTemplateFix builds the repair that turns a concatenation into a template literal.
@@ -365,7 +368,7 @@ func preferTemplateLiteralFor(
 		// `/* a */ 'bar'` would carry the comment into the template text -- and since the
 		// replacement span also starts after that comment, the result duplicates it. Upstream reads
 		// `currentNode.raw`, which is the literal alone.
-		raw := preferTemplateRawTextFromToken(ruleContext, node)
+		raw := preferTemplateRawText(ruleContext, node)
 		if len(raw) < 2 {
 			return "", false
 		}
@@ -458,7 +461,7 @@ func preferTemplateLiteralFor(
 	// From the token start for the same reason the literal arm is: the operand's `Pos()` includes
 	// the comment that sat after the `+`, and `textBefore` already carries that comment. Reading
 	// from `Pos()` here emits it twice.
-	return "`${" + textBefore + preferTemplateRawTextFromToken(ruleContext, inner) + textAfter + "}`", true
+	return "`${" + textBefore + preferTemplateRawText(ruleContext, inner) + textAfter + "}`", true
 }
 
 // preferTemplateEscapeForTemplate escapes what a template literal treats specially.
@@ -678,23 +681,4 @@ func preferTemplateOperatorOffset(ruleContext rule.Context, expression *ast.Bina
 		position++
 	}
 	return 0, false
-}
-
-// preferTemplateRawTextFromToken reads a node's source text starting at its first token.
-//
-// `preferTemplateRawText` trims leading whitespace, which is enough for a node with no comment
-// before it and wrong for one with a comment: trimming whitespace leaves the comment in place. This
-// uses the same trivia skip the replacement span uses, so the two agree about where the node begins
-// and neither drops nor duplicates what sits before it.
-func preferTemplateRawTextFromToken(ruleContext rule.Context, node *ast.Node) string {
-	if ruleContext.SourceFile == nil {
-		return ""
-	}
-	text := ruleContext.SourceFile.Text()
-	start := preferTemplateTokenStart(ruleContext, node)
-	end := node.End()
-	if start < 0 || end > len(text) || start >= end {
-		return ""
-	}
-	return text[start:end]
 }

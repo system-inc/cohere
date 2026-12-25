@@ -57,3 +57,15 @@ func TestOfAnImportDeclaration(test *testing.T) {
 		test.Errorf("first closing brace: %+v, %v", brace, found)
 	}
 }
+
+func TestCharacterAfterStepsOverSpacingAndComments(test *testing.T) {
+	test.Parallel()
+	for text, want := range map[string]int{
+		"a,": 1, "a ,": 2, "a /* , */ ,": 10, "a // ,\n,": 7, "a": -1, "a ": -1, "a b,": -1, "a // ,": -1,
+	} {
+		place, isThere := CharacterAfter(text, 1, ',')
+		if isThere != (want >= 0) || isThere && place != want {
+			test.Errorf("the comma of %q is at %d, %v, want %d", text, place, isThere, want)
+		}
+	}
+}
