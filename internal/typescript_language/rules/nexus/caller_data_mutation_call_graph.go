@@ -26,6 +26,10 @@ type callerDataMutationCallGraph struct {
 	// or `export default visit`.
 	escapes  map[*ast.Node]bool
 	exported map[*ast.Node]bool
+	// reduces are, of the references that make a function escape, the calls named `reduce` or `reduceRight` it's handed
+	// to as the reducer, whose caller is kept as well. strays are the functions that escape in any other way.
+	reduces map[*ast.Node][]*ast.Node
+	strays  map[*ast.Node]bool
 }
 
 // callerDataMutationCallGraphOf is the file's calls between its function and method declarations, built on its first
@@ -108,6 +112,8 @@ func callerDataMutationBuildCallGraph(
 		caller:   map[*ast.Node]*ast.Node{},
 		escapes:  map[*ast.Node]bool{},
 		exported: map[*ast.Node]bool{},
+		reduces:  map[*ast.Node][]*ast.Node{},
+		strays:   map[*ast.Node]bool{},
 	}
 	names := map[string]bool{}
 	var collect func(node *ast.Node) bool
@@ -179,6 +185,12 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	if call == nil || call.Kind != ast.KindCallExpression ||
 		ast.SkipParentheses(call.AsCallExpression().Expression) != referring {
 		graph.escapes[function] = true
+		if callerDataMutationReducerIn(call) != referring {
+			graph.strays[function] = true
+			return
+		}
+		graph.reduces[function] = append(graph.reduces[function], call)
+		graph.caller[call] = enclosing
 		return
 	}
 	graph.callee[call] = function

@@ -105,9 +105,7 @@ func callerDataMutationIsOnlyHandedNew(
 		}
 	}
 	isNew := isCalled && !slices.ContainsFunc(gathered, func(current callerDataMutationChange) bool {
-		return slices.ContainsFunc(helpers.handings[current].handed, func(handed callerDataMutationHandedIn) bool {
-			return !only.isNew(handed.expression, handed.place, map[*ast.Node]bool{})
-		})
+		return !only.isEverythingHandedNew(current, helpers.handings[current])
 	})
 	// Of those gathered, the ones that are handed the value on from this one gather the same as it did.
 	helpers.onlyHandedNew[change] = isNew
@@ -128,6 +126,74 @@ func callerDataMutationIsOnlyHandedNew(
 // element or a property's object inside it.
 func callerDataMutationIsToTheValueItself(change callerDataMutationChange) bool {
 	return change == callerDataMutationChange{helper: change.helper, position: change.position}
+}
+
+// isEverythingHandedNew says whether all that the calls of a function hand it for a parameter is new, what it last
+// answered among it where it's a reducer.
+func (only callerDataMutationOnlyNew) isEverythingHandedNew(
+	taking callerDataMutationChange,
+	handings callerDataMutationHandings,
+) bool {
+	return !slices.ContainsFunc(handings.handed, func(handed callerDataMutationHandedIn) bool {
+		return !only.isNew(handed.expression, handed.place, map[*ast.Node]bool{})
+	}) && (!handings.isAnswered || only.isNextTotalNew(taking))
+}
+
+// isNextTotalNew says whether what a reducer answers is new where the running total it's handed is.
+func (only callerDataMutationOnlyNew) isNextTotalNew(taking callerDataMutationChange) bool {
+	total := callerDataMutationParameterOf(taking)
+	question := callerDataMutationNewness{declared: taking.helper, places: 1, isAnswering: only.isAnswering}
+	return only.settle(question, nil, nil, func(asking callerDataMutationOnlyNew, _ map[*ast.Node]bool) bool {
+		asking.taken = maps.Clone(asking.taken)
+		asking.taken[total] = true
+		return asking.isAnswerNew(taking.helper, map[*ast.Node]bool{total: true})
+	})
+}
+
+// isTotalNew says whether the running total a reducer takes is new each time, for a parameter that takes one.
+//
+// Mutates: seen the total is asked about from here on, as isNameNew's names are
+func (only callerDataMutationOnlyNew) isTotalNew(parameter *ast.Node, seen map[*ast.Node]bool) bool {
+	if !callerDataMutationIsTotal(only.ruleContext, only.helpers.graph, parameter) {
+		return false
+	}
+	taking := callerDataMutationChange{
+		helper:   parameter.Parent,
+		position: slices.Index(parameter.Parent.Parameters(), parameter),
+	}
+	handings := callerDataMutationHandingsOf(only.ruleContext, only.helpers, taking)
+	if !handings.isKept || !handings.isCalled {
+		return false
+	}
+	seen[parameter] = true
+	question := callerDataMutationNewness{declared: parameter, isAnswering: only.isAnswering}
+	return only.settle(question, nil, seen, func(asking callerDataMutationOnlyNew, _ map[*ast.Node]bool) bool {
+		asking.taken = maps.Clone(asking.taken)
+		asking.taken[parameter] = true
+		return asking.isEverythingHandedNew(taking, handings)
+	})
+}
+
+// isReducedNew says whether what a `reduce` gives back is new: its start is, and so is whatever its reducer answers.
+//
+// Mutates: seen as isNew does, whose recursion this is part of
+func (only callerDataMutationOnlyNew) isReducedNew(
+	reduce *ast.Node,
+	call *ast.Node,
+	seen map[*ast.Node]bool,
+) bool {
+	reducer := callerDataMutationReducerOf(only.ruleContext, only.helpers.graph, reduce)
+	start := callerDataMutationStartOf(only.ruleContext, only.helpers.program, reduce)
+	if reducer == nil || start == nil {
+		return false
+	}
+	total := callerDataMutationParameterTaking(reducer, 0)
+	if total == nil || !callerDataMutationIsTotal(only.ruleContext, only.helpers.graph, total) {
+		return false
+	}
+	taking := callerDataMutationChange{helper: reducer, position: slices.Index(reducer.Parameters(), total)}
+	return !callerDataMutationFollow(only.ruleContext, only.helpers, taking) && only.isNew(start, call, seen) &&
+		only.isNextTotalNew(taking)
 }
 
 // givenBackBy is what a call of the library's changes and gives back, `items` in `items.sort(byName)` and `notices` in
@@ -236,6 +302,9 @@ func (only callerDataMutationOnlyNew) isResultNew(result *ast.Node, call *ast.No
 	if holder := only.givenBackBy(result); holder != nil {
 		return only.isNew(holder, call, seen)
 	}
+	if callerDataMutationReducerIn(result) != nil {
+		return only.isReducedNew(result, call, seen)
+	}
 	callee := ast.SkipParentheses(result.Expression())
 	switch callee.Kind {
 	case ast.KindPropertyAccessExpression:
@@ -343,7 +412,7 @@ func (only callerDataMutationOnlyNew) isNameNew(name *ast.Node, call *ast.Node, 
 	}
 	if declared.Kind == ast.KindParameter {
 		only.ground.parameters = append(only.ground.parameters, declared)
-		return false
+		return only.isTotalNew(declared, seen)
 	}
 	// How else this name is used is asked of the place the value is, so an answer about another name rests on it.
 	only.ground.isPlaced = only.ground.isPlaced || call == only.ground.place

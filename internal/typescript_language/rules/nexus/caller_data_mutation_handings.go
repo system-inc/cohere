@@ -16,6 +16,8 @@ type callerDataMutationHandings struct {
 	outers []callerDataMutationChange
 	// handed is everything the calls hand over, those values among them.
 	handed []callerDataMutationHandedIn
+	// isAnswered says that the function is handed what it last answered as well, as a reducer is.
+	isAnswered bool
 }
 
 // callerDataMutationHandedIn is a value handed over at a place: the argument of a call, or a default at its own place.
@@ -47,34 +49,61 @@ func callerDataMutationReadHandings(
 	change callerDataMutationChange,
 ) callerDataMutationHandings {
 	unknown := callerDataMutationHandings{}
-	if !callerDataMutationIsKeptInFile(ruleContext, helpers.graph, change.helper) ||
+	// A function written where it's handed to a `reduce` is called by nothing else.
+	isNamed := helpers.graph.holds(change.helper)
+	if isNamed && !callerDataMutationIsKeptInFile(ruleContext, helpers.graph, change.helper) ||
 		callerDataMutationFollow(ruleContext, helpers, change) {
 		return unknown
 	}
 	handings := callerDataMutationHandings{isKept: true}
 	ring := callerDataMutationRingOf(helpers, change.helper)
+	// isIn says that a function is one of the ring, or the one that's asked about, which a reducer is with no call.
+	isIn := func(function *ast.Node) bool { return ring[function] || function == change.helper }
+	// takes notes a value that is handed over at a place, and says whether it can be read.
+	takes := func(handed callerDataMutationHanded, place *ast.Node) bool {
+		if handed.depth != 0 {
+			return false
+		}
+		handings.handed = append(handings.handed, callerDataMutationHandedIn{handed.expression, place})
+		reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
+		if reached == nil {
+			return true
+		}
+		outer, isRead := helpers.changeOf(ruleContext, reached)
+		if !isRead {
+			total, isTotal := helpers.totalOf(ruleContext, reached)
+			if isTotal && !isIn(total.helper) {
+				// Whether another reducer's running total is new is asked of the value itself (isTotalNew).
+				return true
+			}
+			outer, isRead = total, isTotal
+		}
+		if !isRead || !isIn(outer.helper) || !callerDataMutationIsToTheValueItself(outer) {
+			return false
+		}
+		handings.outers = append(handings.outers, outer)
+		return true
+	}
 	for _, call := range helpers.graph.callers[change.helper] {
-		handings.isCalled = handings.isCalled || !ring[helpers.graph.caller[call]]
+		handings.isCalled = handings.isCalled || !isIn(helpers.graph.caller[call])
 		everything := callerDataMutationHandedOver(call, change)
 		if usual := callerDataMutationParameterOf(change).Initializer(); len(everything) == 0 && usual != nil {
 			// A call that leaves the argument out hands over the parameter's default.
 			handings.handed = append(handings.handed, callerDataMutationHandedIn{usual, usual})
 		}
 		for _, handed := range everything {
-			if handed.depth != 0 {
+			if !takes(handed, call) {
 				return unknown
 			}
-			handings.handed = append(handings.handed, callerDataMutationHandedIn{handed.expression, call})
-			reached := handed.origin(ruleContext, callerDataMutationNewWalk(helpers.program, true))
-			if reached == nil {
-				continue
-			}
-			outer, isRead := helpers.changeOf(ruleContext, reached)
-			if !isRead || !ring[outer.helper] || !callerDataMutationIsToTheValueItself(outer) {
-				return unknown
-			}
-			handings.outers = append(handings.outers, outer)
 		}
+	}
+	for _, reduce := range callerDataMutationReducesOf(helpers.graph, change.helper) {
+		start := callerDataMutationStartOf(ruleContext, helpers.program, reduce)
+		if start == nil || !takes(callerDataMutationHanded{expression: start}, reduce) {
+			return unknown
+		}
+		handings.isCalled = handings.isCalled || !isNamed || !isIn(helpers.graph.caller[reduce])
+		handings.isAnswered = true
 	}
 	return handings
 }
