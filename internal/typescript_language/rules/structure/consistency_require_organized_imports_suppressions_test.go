@@ -236,8 +236,6 @@ var organizedImportsMisplacedSuppressions = []organizedImportsRangeSection{
 		"import alpha from 'alpha';\n"},
 	{"on one line with another comment",
 		"import zebra from 'zebra';\n/* eslint-disable-next-line some-rule */ /* why */\nimport alpha from 'alpha';\n"},
-	{"the second comment after an import",
-		"import zebra from 'zebra'; /* why */ // eslint-disable-line some-rule\nimport alpha from 'alpha';\n"},
 	{"above two imports on one line",
 		"// Dependencies - Third-party\n// @ts-ignore\nimport zebra from 'zebra'; import alpha from 'alpha';\n"},
 	{"after two imports on one line",
@@ -276,6 +274,11 @@ func TestConsistencyOrganizeImportsCarriesASuppressionWithItsImport(test *testin
 			name:   "after its import",
 			source: "import zebra from 'zebra'; // eslint-disable-line some-rule\n" + alpha,
 			fixed:  header + alpha + "import zebra from 'zebra'; // eslint-disable-line some-rule\n",
+		},
+		{
+			name:   "after another comment after its import",
+			source: "import zebra from 'zebra'; /* why */ // eslint-disable-line some-rule\n" + alpha,
+			fixed:  header + alpha + "import zebra from 'zebra'; /* why */ // eslint-disable-line some-rule\n",
 		},
 		{
 			name:   "over a comment about the same import, with one trailing it",

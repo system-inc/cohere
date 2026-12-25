@@ -195,6 +195,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * check here, because the rendering never moves one (canonicalBlocks).
 	 */
 	if !canRenderSafely(section.interleaved) || !section.fixable ||
+		losesAComment(ruleContext.SourceFile, comments.ForFile(ruleContext), section) ||
 		movesASuppression(ruleContext.SourceFile, comments.ForFile(ruleContext), section) {
 		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
 		return
@@ -249,6 +250,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		fileComments,
 		importDeclarations,
 		sectionStart,
+		directiveNode,
 		descriptionBlock,
 		pathAliases,
 	)

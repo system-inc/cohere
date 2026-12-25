@@ -74,8 +74,8 @@ func movesASuppression(
 //
 // The rendering writes an import's comments on lines of their own right above it, and drops the headers and blank lines
 // among them. So a comment that wasn't written that way would come to silence something else: one with a blank line or
-// a header under it, one trailing the import before, or one on the line its import begins. No import carries a second
-// comment trailing it, nor any comment above the section.
+// a header under it, one trailing the import before, or one on the line its import begins. No import carries a
+// comment above the section, or one beside a `'use client'` directive.
 func staysOnItsLine(sourceFile *ast.SourceFile, section organizedImportSection, comment comments.Comment) bool {
 	sourceText := sourceFile.Text()
 	disable, isDisable := directives.ParseDisable(comment.Text)

@@ -151,7 +151,9 @@ func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment
 // accident: without a directive there is nothing above the block to separate it from a preamble, so
 // the original leaves it alone. The last such block wins, matching the original's `.pop()`.
 //
-// A block that silences a line is about that line, so it stays with the import under it.
+// A block that silences a line is about that line, so it stays with the import under it. So does one under a group
+// header, since the description is written above every header: taken for one, a comment the fix wrote above its import
+// would leave it on the next run.
 func fileDescriptionBlock(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
@@ -167,13 +169,13 @@ func fileDescriptionBlock(
 	var found *comments.Comment
 	for index := range fileComments {
 		comment := fileComments[index]
-		if !comment.IsBlock {
-			continue
-		}
 		if comment.Range.Pos() < directiveEnd {
 			continue
 		}
-		if comment.Range.End() >= firstImportStart {
+		if comment.Range.End() >= firstImportStart || isImportHeaderComment(comment) {
+			break
+		}
+		if !comment.IsBlock {
 			continue
 		}
 		if isSuppressionComment(sourceFile, comment) && !opensOrClosesARange(comment) {
@@ -191,6 +193,7 @@ func classifyDeclarations(
 	fileComments []comments.Comment,
 	importDeclarations []*ast.Node,
 	sectionStart int,
+	directiveNode *ast.Node,
 	descriptionBlock *comments.Comment,
 	pathAliases imports.PathAliases,
 ) []classifiedImport {
@@ -205,16 +208,13 @@ func classifyDeclarations(
 			fileComments,
 			declaration,
 			sectionStart,
+			directiveNode,
 			descriptionBlock,
 		)
 
 		statement := sourceText[tokenStart(sourceFile, declaration):declaration.End()]
-		importText := statement
-		carried := preserved
-		if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, declaration.End()); hasTrailing {
-			importText += " " + trailing.Text
-			carried = append(slices.Clone(preserved), trailing)
-		}
+		trailing := trailingCommentsFor(sourceText, fileComments, declaration.End())
+		importText := strings.Join(append([]string{statement}, commentTexts(trailing)...), " ")
 		fullText := importText
 		if len(preserved) > 0 {
 			fullText = strings.Join(commentTexts(preserved), "\n") + "\n" + importText
@@ -226,16 +226,16 @@ func classifyDeclarations(
 			text:         fullText,
 			isSideEffect: isSideEffectImport(declaration),
 			statement:    statement,
-			carried:      carried,
+			carried:      slices.Concat(preserved, trailing),
 			hasSemicolon: strings.HasSuffix(statement, ";"),
-			importMerge:  readMergeShape(sourceFile, fileComments, declaration, carried),
+			importMerge:  readMergeShape(sourceFile, fileComments, declaration, slices.Concat(preserved, trailing)),
 		}
 		classified = append(classified, classifiedImport)
 	}
 	return classified
 }
 
-// trailingCommentFor returns a comment written on the same line as an import, after it, given where the import ends.
+// trailingCommentsFor returns the comments written on the same line as a statement, after it, given where it ends.
 //
 // # Why this is not left to preservedCommentsFor
 //
@@ -249,53 +249,58 @@ func classifyDeclarations(
 // declined to ship a fixer at all. Attaching the comment to the import it trails removes it, which
 // is what lets the fixer exist.
 //
-// A comment counts as trailing when it starts after the import ends and no newline separates them.
-// The newline test is the whole predicate: a comment on the next line is a leading comment of the
-// next statement and belongs to it, which is the case this must not steal.
-func trailingCommentFor(sourceText string, fileComments []comments.Comment, end int) (comments.Comment, bool) {
+// A comment counts as trailing when it starts after the import, or after another comment trailing it,
+// and no newline separates them. The newline test is the whole predicate: a comment on the next line is
+// a leading comment of the next statement and belongs to it, which is the case this must not steal.
+func trailingCommentsFor(sourceText string, fileComments []comments.Comment, end int) []comments.Comment {
+	trailing := []comments.Comment{}
+	lineReached := end
 	for _, comment := range fileComments {
 		if comment.Range.Pos() < end {
 			continue
 		}
-		between := sourceText[end:comment.Range.Pos()]
-		if strings.ContainsAny(between, "\n\r") {
-			continue
+		between := sourceText[lineReached:comment.Range.Pos()]
+		if strings.ContainsAny(between, "\n\r") || text.TrimWhitespace(between) != "" {
+			break
 		}
-		if text.TrimWhitespace(between) != "" {
-			continue
-		}
-		return comment, true
+		trailing = append(trailing, comment)
+		lineReached = comment.Range.End()
 	}
-	return comments.Comment{}, false
+	return trailing
 }
 
 // preservedCommentsFor collects the comments that render above one import.
 //
-// Three kinds are dropped rather than preserved, because the rendering regenerates them: a group
-// header, a stray or misspelled one among them (isImportHeaderComment), a directive comment, and
-// the file description. Everything else a reader wrote above an
-// import travels with it.
+// Three kinds are dropped rather than preserved, because the rendering writes them itself: a group
+// header, a stray or misspelled one among them (isImportHeaderComment), a directive's own comment under
+// it (isDirectiveComment), and the file description. Everything else a reader wrote above an import
+// travels with it.
 func preservedCommentsFor(
 	sourceFile *ast.SourceFile,
 	sourceText string,
 	fileComments []comments.Comment,
 	declaration *ast.Node,
 	sectionStart int,
+	directiveNode *ast.Node,
 	descriptionBlock *comments.Comment,
 ) []comments.Comment {
 	preserved := []comments.Comment{}
 	triviaStart := leadingTriviaStart(declaration)
 	declarationStart := tokenStart(sourceFile, declaration)
 
-	for _, comment := range fileComments {
-		if comment.Range.Pos() < triviaStart || comment.Range.End() > declarationStart {
-			continue
+	// The comments on the line the statement above ends trail that statement rather than leading this
+	// one, and trailingCommentsFor has already attached them there. Without this one of them renders
+	// twice: once beside the import it describes and once above the import that happens to sort next.
+	leadingStart := triviaStart
+	if triviaStart > 0 {
+		if above := trailingCommentsFor(sourceText, fileComments, triviaStart); len(above) > 0 {
+			leadingStart = above[len(above)-1].Range.End()
 		}
-		// A comment on the same line as whatever precedes it trails that statement rather than
-		// leading this one, and `trailingCommentFor` has already attached it there. Without this
-		// the comment renders twice: once beside the import it describes and once above the import
-		// that happens to sort next.
-		if trailsPrecedingLine(sourceText, comment.Range.Pos()) {
+	}
+	isUnderDirective := directiveNode != nil && directiveNode.End() == triviaStart
+
+	for _, comment := range fileComments {
+		if comment.Range.Pos() < leadingStart || comment.Range.End() > declarationStart {
 			continue
 		}
 		// A comment above the section start is preamble: a license header, a file banner. It stays
@@ -306,8 +311,7 @@ func preservedCommentsFor(
 		if isImportHeaderComment(comment) {
 			continue
 		}
-		inner := strings.TrimLeft(commentInnerText(comment), " \t")
-		if strings.Contains(inner, "client-only features") || strings.Contains(inner, "server-only features") {
+		if isUnderDirective && isDirectiveComment(comment) {
 			continue
 		}
 		if descriptionBlock != nil && comment.Range.Pos() == descriptionBlock.Range.Pos() {
@@ -316,6 +320,52 @@ func preservedCommentsFor(
 		preserved = append(preserved, comment)
 	}
 	return preserved
+}
+
+// isDirectiveComment reports a comment that says what one of directiveComments says and nothing more, which the
+// rendering writes beside the directive itself.
+func isDirectiveComment(comment comments.Comment) bool {
+	inner := text.TrimWhitespace(commentInnerText(comment))
+	for _, directiveComment := range directiveComments {
+		if inner == strings.TrimPrefix(directiveComment, "// ") {
+			return true
+		}
+	}
+	return false
+}
+
+// losesAComment reports whether the section holds a comment the rendering has no place for, such as one a reader wrote
+// beside the `'use client'` directive, where the rendering writes its own. The section is then reported without a fix.
+//
+// It asks of every comment rather than of the places known to have no room, so that one nobody thought of holds the
+// fix back and isn't deleted.
+func losesAComment(sourceFile *ast.SourceFile, fileComments []comments.Comment, section organizedImportSection) bool {
+	for _, comment := range fileComments {
+		if comment.Range.Pos() < section.sectionStart || comment.Range.Pos() >= section.sectionEnd {
+			continue
+		}
+		isRewritten := isImportHeaderComment(comment) || isDirectiveComment(comment)
+		isDescription := section.descriptionBlock != nil && comment.Range == section.descriptionBlock.Range
+		if !isRewritten && !isDescription && !isWithAnImport(sourceFile, section, comment) {
+			return true
+		}
+	}
+	return false
+}
+
+// isWithAnImport reports a comment inside an import, or one an import carries above it or after it.
+func isWithAnImport(sourceFile *ast.SourceFile, section organizedImportSection, comment comments.Comment) bool {
+	for index, declaration := range section.importDeclarations {
+		if comment.Range.Pos() >= tokenStart(sourceFile, declaration) && comment.Range.End() <= declaration.End() {
+			return true
+		}
+		if slices.ContainsFunc(section.classified[index].carried, func(carried comments.Comment) bool {
+			return carried.Range == comment.Range
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // commentTexts is each comment as written, with its delimiters.
@@ -409,17 +459,17 @@ func interleavedStatements(
 	return interleaved, extendPastNewline(sourceText, fileComments, sectionEnd)
 }
 
-// extendPastNewline swallows the comment trailing the section's last import, then one newline, matching the original.
+// extendPastNewline swallows the comments trailing the section's last import, then one newline, matching the original.
 //
-// The comment is the one trailingCommentFor attaches to that import, a line comment or a block comment, so the
-// rendering carries it with the import and the span takes it out of the source. A span that stopped short of it
+// The comments are the ones trailingCommentsFor attaches to that import, line comments or block comments, so the
+// rendering carries them with the import and the span takes them out of the source. A span that stopped short of one
 // would leave the source's copy beside the rendering's, and the fix would write the comment twice. A block comment
 // running onto later lines is swallowed whole, as the rendering carries it whole. The verdict is unaffected, since
 // the comparison uses the same span on both sides.
 func extendPastNewline(sourceText string, fileComments []comments.Comment, offset int) int {
 	end := offset
-	if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, offset); hasTrailing {
-		end = trailing.Range.End()
+	if trailing := trailingCommentsFor(sourceText, fileComments, offset); len(trailing) > 0 {
+		end = trailing[len(trailing)-1].Range.End()
 	}
 	if end < len(sourceText) && sourceText[end] == '\n' {
 		return end + 1
