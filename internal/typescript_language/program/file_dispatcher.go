@@ -74,7 +74,7 @@ type fileDispatcher struct {
 	replayed *directiveReplay
 
 	// found is every finding the walk has of the file being dispatched, the replayed ones among them. Set by the walk
-	// once, for every file.
+	// once, for every file. A dispatcher with no walk around it has none.
 	found func() []rule.Diagnostic
 }
 
@@ -102,6 +102,7 @@ func newFileDispatcher(graph *Graph, timings *Timings, catalog *ruleNameCatalog)
 		listeners: make([][]listenerCall, ast.KindCount),
 
 		unrunRuleReferences: map[string]int{},
+		found:               func() []rule.Diagnostic { return nil },
 
 		componentFingerprint: graph.componentFingerprint,
 	}

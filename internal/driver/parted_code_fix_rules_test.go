@@ -14,9 +14,8 @@ import (
 type partedCodeRun struct {
 	name, source  string
 	comment, code string
-	// isElement is whether the source is JSX, which only a `.tsx` file holds, and rests on types whether its rule does,
-	// which an editor's save leaves alone.
-	isElement, restsOnTypes bool
+	// isElement is whether the source is JSX, which only a `.tsx` file holds.
+	isElement bool
 }
 
 // partedCodeSetup is what every source stands under.
@@ -63,7 +62,7 @@ func TestFormattingKeepsTheCodeOfAOneLineDisable(test *testing.T) {
 			comment: "no-debugger -- kept on purpose", code: "{debugger;}else{debugger;}"},
 		{name: "a long line", source: joined,
 			comment: "prefer-template -- kept on purpose", code: "'a word and then the number ' + width"},
-		{name: "a long line under a rule with types", source: typed, restsOnTypes: true,
+		{name: "a long line under a rule with types", source: typed,
 			comment: "@typescript-eslint/no-unnecessary-template-expression -- kept on purpose", code: "`${name}`"},
 		{name: "a comment that names no rule", source: "if(Date.now() > 1) { debugger; }", code: "debugger;"},
 		{name: "an element", isElement: true,
@@ -112,9 +111,9 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 
 	root := partedCodeProject(test, fileName, place(comment))
 	path := filepath.Join(root, fileName)
-	output, code := runCohereInProcess(test, root, "--fix", "--format", fileName)
+	output, code := runCohereInProcess(test, root, "--fix")
 	once := readForTest(test, path)
-	expectKept("--fix --format", once)
+	expectKept("--fix", once)
 	if code != 1 || !strings.Contains(output, "may be meant for this code") ||
 		!strings.Contains(output, "It covers only line") {
 		test.Errorf("the run exited %d and should say at both ends what it left:\n%s", code, output)
@@ -122,7 +121,7 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 	if once == partedCodeSetup+place(comment) {
 		test.Errorf("the file wasn't formatted, so nothing was parted:\n%s", once)
 	}
-	runCohereInProcess(test, root, "--fix", "--format", fileName)
+	runCohereInProcess(test, root, "--fix")
 	if twice := readForTest(test, path); twice != once {
 		test.Errorf("a second run changed the file from\n%s\nto\n%s", once, twice)
 	}
@@ -130,7 +129,7 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 	root = partedCodeProject(test, fileName, place(comment))
 	path = filepath.Join(root, fileName)
 	runCohereInProcess(test, root, "--format-only", fileName)
-	runCohereInProcess(test, root, "--fix", "--format", fileName)
+	runCohereInProcess(test, root, "--fix")
 	expectKept("--format-only and then --fix", readForTest(test, path))
 
 	saved, _, _ := runCohereWithStdin(test, inProcessRun{}, root, partedCodeSetup+place(comment), "--fix", "--format",
@@ -138,7 +137,7 @@ func expectPartedCodeKept(test *testing.T, run partedCodeRun, form string, fileN
 	expectKept("an editor's save", saved)
 
 	root = partedCodeProject(test, fileName, place(""))
-	runCohereInProcess(test, root, "--fix", "--format", fileName)
+	runCohereInProcess(test, root, "--fix")
 	written := readForTest(test, filepath.Join(root, fileName))
 	if strings.Contains(withoutBlanks(written), withoutBlanks(run.code)) {
 		test.Errorf("without its comment the code wasn't fixed, so the row shows nothing:\n%s", written)

@@ -146,19 +146,28 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 			source: "if(first()) {\n    second();\n    " + next + "}\nmarked();\n",
 			fixed:  "if(first()) {\n    second();\n}\nfixed();\n"},
 		{name: "over an empty line",
-			source: next + "\nmarked();\n", fixed: "\nfixed();\n"},
+			source: next + "\nmarked();\n", fixed: "fixed();\n"},
 		{name: "over a property before the one with the finding",
 			source: "export const value = {\n    " + next + "    first: 1,\n    second: [\n        marked,\n    " +
 				"],\n};\n",
 			fixed: "export const value = {\n    first: 1,\n    second: [\n        fixed,\n    ],\n};\n"},
 		{name: "after a statement and not the one before it",
-			source: "marked();\nfirst(); // cohere-disable-line test-marked\n", fixed: "fixed();\nfirst();\n"},
+			source: "marked();\nfirst(); // cohere-disable-line test-marked\n", fixed: "fixed();\nfirst(); \n"},
 		{name: "after a brace, over the finding",
 			source: "if(first()) { // cohere-disable-line test-marked\n    marked();\n}\n",
-			fixed:  "if(first()) {\n    fixed();\n}\n"},
+			fixed:  "if(first()) { \n    fixed();\n}\n"},
 		{name: "after a function with a blank line behind the finding",
 			source: "function long(): void {\n    marked();\n\n    first();\n} // cohere-disable-line test-marked\n",
-			fixed:  "function long(): void {\n    fixed();\n\n    first();\n}\n"},
+			fixed:  "function long(): void {\n    fixed();\n\n    first();\n} \n"},
+		{name: "in braces, with a blank line between it and the element before it",
+			source: "export const view = (\n    <div>\n        <b title={marked}></b>\n\n" +
+				"        {/* cohere-disable-line test-marked */}\n    </div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <b title={fixed}></b>\n\n    </div>\n);\n"},
+		{name: "in braces, past the element beside it",
+			source: "export const view = (\n    <div>\n        <b title={marked}></b>\n        <i></i>\n" +
+				"        {/* cohere-disable-line test-marked */}\n    </div>\n);\n",
+			fixed: "export const view = (\n    <div>\n        <b title={fixed}></b>\n        <i></i>\n    " +
+				"</div>\n);\n"},
 		{name: "alone on its line, for its own line",
 			source: "if(first()) {\n    marked();\n}\n// cohere-disable-line test-marked\n",
 			fixed:  "if(first()) {\n    fixed();\n}\n"},
@@ -202,6 +211,23 @@ func TestADisableCommentPartedFromItsCodeKeepsIt(test *testing.T) {
 		{name: "in an element before the comment",
 			source: "export const view = (\n    <div>\n        <section>\n            <b title={marked}></b>\n" +
 				"        </section>{/* cohere-disable-line test-marked */}\n    </div>\n);\n", held: []int{4}},
+		{name: "in an element before the comment, each on a line of its own",
+			source: "export const view = (\n    <div>\n        <section>\n            <b title={marked}></b>\n" +
+				"        </section>{' '}\n        {/* cohere-disable-line test-marked */}\n    </div>\n);\n",
+			held: []int{4}},
+		{name: "in an element after the comment, each on a line of its own",
+			source: "export const view = (\n    <div>\n        {/* cohere-disable-line test-marked */}{' '}\n" +
+				"        <section>\n            <b title={marked}></b>\n        </section>\n    </div>\n);\n",
+			held: []int{5}},
+		{name: "in the opening tag before the comment",
+			source: "export const view = (\n    <div\n        title={marked}\n    >{/* cohere-disable-line " +
+				"test-marked */}\n" +
+				"        <b></b>\n    </div>\n);\n", held: []int{3}},
+		{name: "in a block after the comment",
+			source: "/* cohere-disable-line test-marked */ if(first()) {\n    marked();\n}\n", held: []int{2}},
+		{name: "on both sides of the comment",
+			source: "first(\n    marked,\n).second(/* cohere-disable-line test-marked */ third(\n    marked,\n));\n",
+			held:   []int{2, 4}},
 		{name: "in a block before the comment",
 			source: "if(first()) {\n    marked();\n} // cohere-disable-line test-marked\n", held: []int{2}},
 		{name: "in a property before the comment",
