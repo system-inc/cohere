@@ -256,7 +256,8 @@ type pipeline struct {
 	// load is after the run's last write, and cohere-go writes nothing once the builds start (extraBuildRun), so the
 	// builds take the fingerprints of the bytes they read. A build's own go list still may write, go.work.sum when the
 	// workspace's guard runs it in the tree, and go.mod and go.sum under -mod=mod, so those are never held, and every
-	// load reads them again (load.Fingerprints). One a run, made here, so nothing is carried to the next.
+	// load reads them again (load.Fingerprints). One a run, the description's (openedFingerprints), which has the
+	// folders of the host's kept listing read into it (startReadingFolders), so nothing is carried to the next.
 	fingerprints *load.Fingerprints
 
 	// walks are the package directories each pattern's walk finds, which every load of the run shares, the host's and
@@ -436,7 +437,7 @@ func newPipeline(
 		systemCache:               systemCache,
 		shardStamps:               shardStamps,
 		reads:                     runSharedReads(request.standardLibrary),
-		fingerprints:              load.NewFingerprints(),
+		fingerprints:              described.openedFingerprints(),
 		walks:                     load.NewPackageWalks(),
 		moduleRootWalks:           load.NewModuleRootWalks(),
 	}

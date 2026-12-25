@@ -43,6 +43,10 @@ type describedProject struct {
 	// has it, started none.
 	started *earlyStart
 
+	// fingerprints are the run's first, which started has the folders of the host's listing read into beside the
+	// description (earlyStart.startReadingFolders) and the pipeline's loads read (openedFingerprints).
+	fingerprints *load.Fingerprints
+
 	// systemCache is the run's system cache, opened before the go commands describeProject starts, which keep each
 	// build's build context in it, and handed to the pipeline (newPipeline), with shardStamps, the run's stamps of its
 	// stores' shard directories, which its store holds. Nil, as a test's hand-made project has it, for the pipeline to
@@ -174,6 +178,15 @@ func (described *describedProject) openedSystemCache(request invocation) (*syste
 	}
 	shardStamps := cache.NewShardStamps(nil)
 	return openSystemCache(request, shardStamps), shardStamps
+}
+
+// openedFingerprints are the run's first fingerprints: the ones describeProject has the folders read into
+// (startReadingFolders), or new ones for a test's project, nil or made by hand.
+func (described *describedProject) openedFingerprints() *load.Fingerprints {
+	if described != nil && described.fingerprints != nil {
+		return described.fingerprints
+	}
+	return load.NewFingerprints()
 }
 
 // awaitForked returns once every go command describeProject started that the run's first load waits for has ended,

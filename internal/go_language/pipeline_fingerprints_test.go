@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
@@ -167,4 +168,83 @@ func hostLoad(test *testing.T, root string, run string) (*pipeline, *load.Loaded
 		test.Fatalf("%s: %v", run, loadError)
 	}
 	return pipeline, loaded
+}
+
+// A file outside the paths a run is narrowed to, saved as its first load begins, is judged and parsed from the same
+// bytes (#q6fbag4): the load holds only the files inside the paths, so an import the file gains is listed and resolves,
+// and the run is as clean as the tree.
+func TestAFileSavedOutsideANarrowedRunsPathsIsJudgedAsItIsParsed(test *testing.T) {
+	test.Parallel()
+	root := fingerprintsModule(test)
+	runOverExiting(test, root, rules.All(), nil, "--no-fix")
+	wasSaved := false
+	_, stream, standardError, exitCode := runOverExiting(test, root, rules.All(), func(pipeline *pipeline) {
+		pipeline.watchPrelude = func(step preludeStep) {
+			if step != preludeLoadBegan || wasSaved {
+				return
+			}
+			wasSaved = true
+			// Whatever the description reads early is read by now.
+			pipeline.described.awaitStarted()
+			if writeError := os.WriteFile(filepath.Join(root, "first", "first.go"), []byte("package first\n\n"+
+				"import \"strings\"\n\n// First is one.\nconst First = 1\n\n// Upper is text in capitals.\n"+
+				"func Upper(text string) string {\n\treturn strings.ToUpper(text)\n}\n"), 0o644); writeError != nil {
+				test.Error(writeError)
+			}
+		}
+	}, "--no-fix", filepath.Join(root, "second"))
+	if !wasSaved {
+		test.Fatal("no load began, so nothing was saved")
+	}
+	if exitCode != 0 || strings.Contains(stream, "could not import") {
+		test.Errorf("the run exited %d over a tree that is clean:\n%s\n%s", exitCode, stream, standardError)
+	}
+}
+
+// The description has the folders of the host's kept listing read beside it, into the fingerprints the run's loads read
+// (#q6fbag4), in every run whose first load looks for one and in no other, nor in the first run, which finds none.
+func TestTheDescriptionReadsTheFoldersOfARunThatLooksForAKeptListing(test *testing.T) {
+	test.Parallel()
+	for name, each := range map[string]struct {
+		arguments   []string
+		isFirst     bool
+		directories int
+	}{
+		"the first run":             {isFirst: true},
+		"a run":                     {directories: 3},
+		"one that writes nothing":   {arguments: []string{"--no-fix"}, directories: 3},
+		"one of the types alone":    {arguments: []string{"--types"}, directories: 3},
+		"one that keeps nothing":    {arguments: []string{"--no-cache"}},
+		"one that times its steps":  {arguments: []string{"--timing"}},
+		"one that formats alone":    {arguments: []string{"--format-only"}},
+		"one narrowed to a path":    {arguments: []string{"ROOT/second"}},
+		"the save of a file's text": {arguments: []string{"--fix", "--stdin-filepath", "ROOT/first/first.go"}},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := fingerprintsModule(test)
+			if !each.isFirst {
+				hostLoad(test, root, "an earlier run")
+			}
+			arguments := []string{"--contract", fmt.Sprint(contract.Version), "--root", root}
+			for _, argument := range each.arguments {
+				arguments = append(arguments, strings.Replace(argument, "ROOT", root, 1))
+			}
+			request, parseError := parseInvocation(arguments)
+			if parseError != nil {
+				test.Fatal(parseError)
+			}
+			described, describeError := describeProject(request)
+			if describeError != nil {
+				test.Fatal(describeError)
+			}
+			described.awaitStarted()
+			pipeline := newPipeline(request, described, settings.Settings{}, nil, io.Discard, io.Discard, nil)
+			directories, computed := pipeline.fingerprints.DirectoriesFingerprinted()
+			if directories != each.directories || computed != int64(directories) {
+				test.Errorf("the description had %d folders read, %d times, want %d once each", directories, computed,
+					each.directories)
+			}
+		})
+	}
 }

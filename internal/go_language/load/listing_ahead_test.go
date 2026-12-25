@@ -100,6 +100,30 @@ func (runs *aheadRuns) holdToFresh(test *testing.T) {
 	}
 }
 
+// movedSaves are saves to movedFiles' workspace, by what each does.
+var movedSaves = map[string]func(test *testing.T, root string){
+	"nothing":                       func(*testing.T, string) { /* The workspace stays as it was listed. */ },
+	"a file added":                  written("alone/added.go", "package alone\n"),
+	"a test added":                  written("alone/alone_test.go", "package alone\n"),
+	"an assembly file added":        written("alone/added.s", "// Nothing.\n"),
+	"a file added for windows":      written("alone/added_windows.go", "package alone\n"),
+	"a file added beside windows's": written("windowed/windowed.go", "package windowed\n"),
+	"a package added":               written("fresh/fresh.go", "package fresh\n"),
+	"an import added":               written("alone/alone.go", "package alone\n\nimport _ \"strings\"\n"),
+	"an import of the replaced module added": written("replaced/replaced.go",
+		"package replaced\n\nimport _ \"strings\"\n\n// Replaced is one.\nconst Replaced = 1\n"),
+	"a file removed":                removed("more.go"),
+	"a package removed":             removed("alone/alone.go"),
+	"an embedded file added":        written("assets/three.txt", "Three.\n"),
+	"an embedded file added below":  written("assets/below/three.txt", "Three.\n"),
+	"an embedded file removed":      removed("assets/below/two.txt"),
+	"a go.mod made in a folder":     written("alone/go.mod", "module example.com/moved/alone\n\ngo 1.27\n"),
+	"the go.mod's replace changed":  written("go.mod", movedGoMod("./other")),
+	"the go.work's use added":       written("go.work", "go 1.27\n\nuse (\n\t.\n\t./beside\n\t./later\n)\n"),
+	"the replaced go.mod saved":     appended("replaced/go.mod", "\n// Saved.\n"),
+	"the go.mod of a module beside": appended("beside/go.mod", "\n// Saved.\n"),
+}
+
 // Whatever is saved around a listing, the next run lists what a run that keeps nothing lists (#ybe1md5): saved the
 // moment the listing is made, too late for it to see; saved once what it is kept under is read and before it lists; and
 // saved there and put back once the run is over, as `git stash` and `git stash pop` do, when the listing saw what the
@@ -107,29 +131,7 @@ func (runs *aheadRuns) holdToFresh(test *testing.T) {
 func TestWhateverIsSavedAroundAListingIsListedByTheNextRun(test *testing.T) {
 	test.Parallel()
 
-	saves := map[string]func(test *testing.T, root string){
-		"nothing":                       func(*testing.T, string) { /* The workspace stays as it was listed. */ },
-		"a file added":                  written("alone/added.go", "package alone\n"),
-		"a test added":                  written("alone/alone_test.go", "package alone\n"),
-		"an assembly file added":        written("alone/added.s", "// Nothing.\n"),
-		"a file added for windows":      written("alone/added_windows.go", "package alone\n"),
-		"a file added beside windows's": written("windowed/windowed.go", "package windowed\n"),
-		"a package added":               written("fresh/fresh.go", "package fresh\n"),
-		"an import added":               written("alone/alone.go", "package alone\n\nimport _ \"strings\"\n"),
-		"an import of the replaced module added": written("replaced/replaced.go",
-			"package replaced\n\nimport _ \"strings\"\n\n// Replaced is one.\nconst Replaced = 1\n"),
-		"a file removed":                removed("more.go"),
-		"a package removed":             removed("alone/alone.go"),
-		"an embedded file added":        written("assets/three.txt", "Three.\n"),
-		"an embedded file added below":  written("assets/below/three.txt", "Three.\n"),
-		"an embedded file removed":      removed("assets/below/two.txt"),
-		"a go.mod made in a folder":     written("alone/go.mod", "module example.com/moved/alone\n\ngo 1.27\n"),
-		"the go.mod's replace changed":  written("go.mod", movedGoMod("./other")),
-		"the go.work's use added":       written("go.work", "go 1.27\n\nuse (\n\t.\n\t./beside\n\t./later\n)\n"),
-		"the replaced go.mod saved":     appended("replaced/go.mod", "\n// Saved.\n"),
-		"the go.mod of a module beside": appended("beside/go.mod", "\n// Saved.\n"),
-	}
-	for name, save := range saves {
+	for name, save := range movedSaves {
 		for _, moment := range []struct {
 			name      string
 			hooks     *listedHooks

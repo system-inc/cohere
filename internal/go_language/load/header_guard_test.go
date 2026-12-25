@@ -203,6 +203,7 @@ var childStarters = []childStarter{
 	{name: "(*" + loadPackagePath + ".GoEnvironment).BuildListFailed", handed: true},
 	{name: "(*" + loadPackagePath + ".GoEnvironment).FetchListerState", handed: true},
 	{name: "(*" + loadPackagePath + ".GoEnvironment).ListEarly", handed: true},
+	{name: "(*" + loadPackagePath + ".GoEnvironment).ReadFoldersEarly", handed: true},
 	{name: "(*" + loadPackagePath + ".listerState).fetch", handed: true},
 	{name: "(*" + loadPackagePath + ".listerState).ran", handed: true},
 	{name: "(*" + loadPackagePath + ".workspaceSumGuard).output", handed: true},
