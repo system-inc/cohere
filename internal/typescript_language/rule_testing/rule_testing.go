@@ -151,6 +151,7 @@ func runParsed(
 	}
 
 	expectEachFixParses(test, sourceFile, diagnostics)
+	listCommentsLeftOut(test, sourceFile, diagnostics)
 	expectEachSuggestionHasAnEdit(test, diagnostics)
 	expectMessagesInWholeCharacters(test, diagnostics)
 	// A file with no program can import neither library.
