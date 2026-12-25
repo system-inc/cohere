@@ -18,10 +18,11 @@ type keptPromise struct {
 }
 
 // takenNext is what becomes of the promises that declaration, a variable's, starts with. One that isn't among other
-// statements, as in `if (ready) var answer = load();`, is letGo.
+// statements, as in `if (ready) var answer = load();`, is letGo. So is the one of `catch (error = load())`, which
+// parses with no list around it, and only the checker rejects it.
 func (loose loosePromises) takenNext(declaration *ast.Node) taking {
 	list := declaration.Parent
-	if !list.Parent.Parent.CanHaveStatements() {
+	if !ast.IsVariableDeclarationList(list) || !list.Parent.Parent.CanHaveStatements() {
 		return letGo
 	}
 	beside := list.AsVariableDeclarationList().Declarations.Nodes

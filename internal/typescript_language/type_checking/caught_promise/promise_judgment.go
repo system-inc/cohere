@@ -180,8 +180,11 @@ func (judgment *promiseJudgment) isQuiet(code *ast.Node, waits waiting) bool {
 	})
 }
 
-// isParse is whether call is `JSON.parse(...)`.
+// isParse is whether call is `JSON.parse(...)`. A tagged template is asked about too, and has no expression to read.
 func isParse(call *ast.Node) bool {
+	if !ast.IsCallExpression(call) {
+		return false
+	}
 	callee := call.Expression()
 	return ast.IsPropertyAccessExpression(callee) && callee.Name().Text() == "parse" &&
 		ast.IsIdentifier(callee.Expression()) && callee.Expression().Text() == "JSON"

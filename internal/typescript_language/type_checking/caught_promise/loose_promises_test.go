@@ -8,6 +8,7 @@ func insideATry(body string) string {
 declare const texts: string[];
 declare const holder: { loading?: Promise<string> };
 declare function keep(given: unknown): void;
+declare function query(text: TemplateStringsArray, ...given: unknown[]): Promise<string>;
 judge(async () => { try { ` + body + ` } catch (error) { show(error); } });`
 }
 
@@ -51,8 +52,13 @@ func TestAPromiseMadeInsideIsWaitedFor(test *testing.T) {
 		"let go, caught itself":      `store(text);`,
 		"let go with a .catch":       `save(text).catch(show); await save('');`,
 		"in a list, caught itself":   `const all: Promise<void>[] = []; all.push(save(text).catch(show)); await Promise.all(all);`,
+		"a query by its tag":         "await query`a ${text}`;",
+		"a plain text by its tag":    "show(String.raw`a`); await save(text);",
 	}
-	programs := map[string]string{}
+	programs := map[string]string{
+		// This parses, and only the checker rejects it.
+		"an error with a plain default": `judge(async () => { try { await save(text); } catch (error = read()) { show(error); } });`,
+	}
 	for name, body := range rows {
 		programs[name] = insideATry(body)
 	}
@@ -101,8 +107,11 @@ func TestAPromiseMadeInsideIsLetGo(test *testing.T) {
 		"in a class written there":       `class Job { running = load(); } show(new Job());`,
 		"a loop that awaits a list":      `for await (const each of [load(), load()]) { show(each); }`,
 		"made as it is called":           `(async () => { await save(text); })();`,
+		"a query by its tag, let go":     "query`a ${text}`;",
+		"a query by its tag, kept":       "const answer = query`a`; await save('a'); await answer;",
 	}
 	programs := map[string]string{
+		"an error with a default":     `judge(async () => { try { await save(text); } catch (error = load()) { show(error); } });`,
 		"in the catch":                `judge(async () => { try { await save(text); } catch (error) { const telling = report(error); show(telling); } });`,
 		"in the finally":              `judge(async () => { try { await save(text); } catch { show(''); } finally { show(save('')); } });`,
 		"before the try":              `judge(async () => { const early = load(); try { await save(text); } catch { show(early); } });`,
