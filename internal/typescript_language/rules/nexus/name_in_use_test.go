@@ -303,6 +303,9 @@ func TestTheInitialismRuleSuggestsNoInheritedName(test *testing.T) {
 			"{ key?: KeyID }\n", free, `Use "KeyId"`},
 		{"an implemented interface", shelf + "export class Book implements Lending { dueURL = ''; }\n", taken,
 			`Its class implements "Lending", which already has a "dueUrl" that this one would be taken for`},
+		{"an implemented interface named through its module",
+			"import * as Shelves from './Shelf';\nexport class Book implements Shelves.Lending { dueURL = ''; }\n",
+			taken, `implements "Lending"`},
 		{"an interface that extends one", shelf + "export interface Loan extends Lending { dueURL: string }\n", taken,
 			`Its interface extends "Lending", which already has a "dueUrl" that this one would be taken for`},
 		{"a base that doesn't resolve", "import { Rack } from './Gone';\n" +

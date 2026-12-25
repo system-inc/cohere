@@ -40,12 +40,9 @@ func uppercaseInitialismInheritedMessage(
 	case clause.AsHeritageClause().Token == ast.KindImplementsKeyword:
 		inherited = uppercaseInitialismInheritedImplemented
 	}
-	switch named := base.Expression(); named.Kind {
-	case ast.KindIdentifier:
-		values["baseName"] = named.Text()
-	case ast.KindPropertyAccessExpression:
-		values["baseName"] = named.Name().Text()
-	default:
+	if baseName := heritageName(base); baseName != "" {
+		values["baseName"] = baseName
+	} else {
 		// Only a class can extend something with no name, what a call returns.
 		inherited = uppercaseInitialismInheritedByUnnamed
 	}
@@ -53,6 +50,27 @@ func uppercaseInitialismInheritedMessage(
 		Id:          uppercaseInitialismInheritedText.Id,
 		Description: uppercaseInitialismInheritedText.Render(values, inherited),
 	}, true
+}
+
+// heritageName is the name base, one thing a class or interface extends or implements, is written with, its last part
+// where it is named through a module or a namespace, or "" for one with no name. A class extends an expression, and an
+// implemented or extended type is a reference to one.
+func heritageName(base *ast.Node) string {
+	var named *ast.Node
+	if base.Kind == ast.KindTypeReference {
+		named = base.AsTypeReferenceNode().TypeName
+	} else {
+		named = base.Expression()
+	}
+	switch named.Kind {
+	case ast.KindIdentifier:
+		return named.Text()
+	case ast.KindPropertyAccessExpression:
+		return named.Name().Text()
+	case ast.KindQualifiedName:
+		return named.AsQualifiedName().Right.Text()
+	}
+	return ""
 }
 
 // baseHavingMember is what the class or interface of name's member extends or implements that has a member called
