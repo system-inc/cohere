@@ -827,6 +827,10 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 			"function empty(cart: CartInterface): void { cart.items = []; }",
 			inFunction("empty(Object.assign({}, cart));"),
 		}, nil},
+		{"Object.assign of a table to a helper that sets a key of it", []string{
+			"function reset(counts: Record<string, number>): void { counts['a'] = 0; }",
+			"export function without(counts: Record<string, number>): number { reset(Object.assign({}, counts)); return 1; }",
+		}, nil},
 
 		{"Array.from", []string{settleAll, inFunction("settleAll(Array.from(entries));")},
 			[]string{"call settleAll(Array.from(entries))"}},
