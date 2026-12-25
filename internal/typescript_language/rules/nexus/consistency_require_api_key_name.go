@@ -8,17 +8,17 @@ import (
 
 // The rule's messages, whose wording lives in `policy/messages/typescript/consistency-require-api-key-name.json`.
 var (
-	apiKeyCasingText            = apiKeyMessage("requireUpperCamelCase")
-	apiKeyCasingUnspelledText   = apiKeyMessage("requireUpperCamelCaseUnspelled")
-	apiKeyTwoFunctionsText      = apiKeyMessage("noTwoFunctions")
-	apiKeyReadGoesOnText        = apiKeyMessage("requireNameOfWhatIsRead")
-	apiKeyReadGoesOnTakenText   = apiKeyMessage("requireNameOfWhatIsReadTaken")
-	apiKeyNoVerbText            = apiKeyMessage("requireVerb")
-	apiKeyRunTogetherText       = apiKeyMessage("requireVerbApart")
-	apiKeyOtherFormText         = apiKeyMessage("requirePlainVerb")
-	apiKeyMisspelledText        = apiKeyMessage("requireSpelledVerb")
-	apiKeyMisspelledEitherText  = apiKeyMessage("requireSpelledVerbEither")
-	apiKeyMisspelledUnnamedText = apiKeyMessage("requireSpelledVerbUnnamed")
+	apiKeyCasingText           = apiKeyMessage("requireUpperCamelCase")
+	apiKeyCasingUnspelledText  = apiKeyMessage("requireUpperCamelCaseUnspelled")
+	apiKeyTwoFunctionsText     = apiKeyMessage("noTwoFunctions")
+	apiKeyReadGoesOnText       = apiKeyMessage("requireNameOfWhatIsRead")
+	apiKeyReadGoesOnTakenText  = apiKeyMessage("requireNameOfWhatIsReadTaken")
+	apiKeyNoVerbText           = apiKeyMessage("requireVerb")
+	apiKeyRunTogetherText      = apiKeyMessage("requireVerbApart")
+	apiKeyOtherFormText        = apiKeyMessage("requirePlainVerb")
+	apiKeyVerbLastText         = apiKeyMessage("requireVerbFirst")
+	apiKeyMisspelledText       = apiKeyMessage("requireSpelledVerb")
+	apiKeyMisspelledEitherText = apiKeyMessage("requireSpelledVerbEither")
 )
 
 // apiKeyMessage is one of the rule's messages by its id.
@@ -52,7 +52,7 @@ func apiKeyMessage(id string) policy.MessageHandle {
 // The key's first word is judged and no other, `CheckOut` by Check. It is refused only when something shows it is no
 // verb (verb_words.Read): a thing, `Thing`; a slip, `Publsh`; a verb in another form, `Cancelled`; or a verb and a
 // small word run together, `Checkout`. A word nobody knows passes, so a project never has to teach the rule a word, and
-// so does a thing that is a verb too, `Order`.
+// so do a thing that is a verb too, `Order`, initials, `OtpSend`, and a word with a number in it, `E2eRun`.
 //
 // `Or` and `And` as a word of a write's key say it is two functions. A read's key may hold one, since a thing's own
 // name can: `TermsAndConditions`.

@@ -24,9 +24,14 @@ const (
 const apiKeyTree = `
 import { ApiFunction } from '@nexus/source/api/ApiFunction';
 export interface EntityInterface { readonly table: string }
+export interface PlacementInterface { readonly within: string }
 export interface ApiInterface { readonly [key: string]: ApiFunction | ApiInterface }
-export function entityTree<const Keys extends ApiInterface>(entity: EntityInterface, keys: Keys): Keys { return keys; }
-export function groupTree<const Keys extends ApiInterface>(name: string, keys: Keys): Keys { return keys; }
+export function entityTree<const Keys extends ApiInterface>(
+    entity: EntityInterface, keys: Keys, placement?: PlacementInterface,
+): Keys { return keys; }
+export function groupTree<const Keys extends ApiInterface>(
+    name: string, keys: Keys, placement?: PlacementInterface,
+): Keys { return keys; }
 `
 
 // apiKeyApi stands in for Nexus's Api module: what makes an Api, each a const over a function of another module, and
@@ -187,8 +192,19 @@ func TestConsistencyRequireApiKeyNameReportsEachMistake(test *testing.T) {
 			one("requireSpelledVerb", "PublshDraft", "`PublishDraft`")},
 		{"a slip near two verbs", orderApi("AproveAll: Api.write(true)"),
 			one("requireSpelledVerbEither", "AproveAll", "`ApproveAll` or `ProveAll`")},
-		{"a slip near only a rare verb", orderApi("Forkk: Api.write(true)"),
-			one("requireSpelledVerbUnnamed", "Forkk", "Check its spelling")},
+		{"a verb run together before another verb", orderApi("BackupDelete: Api.write(true)"),
+			one("requireVerbFirst", "BackupDelete",
+				"If `Delete` is what the function does, write `DeleteBackup`. If `BackUp` is, write `BackUpDelete`.")},
+		{"a verb's form before another verb", orderApi("NotesUpdate: Api.write(true)"),
+			one("requireVerbFirst", "NotesUpdate", "write `UpdateNotes`. If `Note` is, write `NoteUpdate`.")},
+		{"a verb's form before its particle", orderApi("SignedOut: Api.write(true)"),
+			one("requirePlainVerb", "SignedOut", "`SignOut`")},
+		{"an Api placed in another, whose placement holds no key",
+			"export const OrderApi = Api.fromEntity(Order, { Thing: Api.write(true) }, { within: 'chat_room' });\n",
+			one("requireVerb", "Thing", "`Create`")},
+		{"a group placed in another",
+			"export const OrdersApi = Api.group('Orders', { Thing: Api.write(true) }, { within: 'chat_room' });\n",
+			one("requireVerb", "Thing", "`Create`")},
 		{"a write's verb in another form", orderApi("CancelledToday: Api.write(true)"),
 			one("requirePlainVerb", "CancelledToday", "`CancelToday`")},
 		{"a write named for the thing a verb makes", orderApi("Checkout: Api.write(true)"),
@@ -221,6 +237,14 @@ func TestConsistencyRequireApiKeyNameStaysQuiet(test *testing.T) {
 		quiet("a write named for a thing that is a verb too", orderApi("Order: Api.write(true)")),
 		quiet("a verb no dictionary has", orderApi("Upsert: Api.write(true), Unarchive: Api.write(true), "+
 			"Slugify: Api.write(true)")),
+		quiet("verbs of software's that a dictionary has as things", orderApi("TriageTicket: Api.write(true), "+
+			"Favorite: Api.write(true), CheckpointRun: Api.write(true)")),
+		quiet("a verb the boolean rule knows and a dictionary has as a thing",
+			orderApi("UppercaseTitle: Api.write(true)")),
+		quiet("initials, each one letter from a verb", orderApi("OtpSend: Api.write(true), "+
+			"SeoRefresh: Api.write(true), SsnVerify: Api.write(true), ErpSync: Api.write(true)")),
+		quiet("a word with a number in it", orderApi("E2eRun: Api.write(true), Thing2All: Api.write(true)")),
+		quiet("a name near only a rare verb", orderApi("VimeoSync: Api.write(true)")),
 		quiet("a word nobody knows", orderApi("Xyzzyx: Api.write(true)")),
 		quiet("a nested Api named for a thing", orderApi("Thing: Api.group('Thing', { Read: Api.read(1) })")),
 		quiet("a key Nexus refuses itself", orderApi("XThing: Api.write(true), ReadXPost: Api.read(1)")),
@@ -325,6 +349,8 @@ func TestConsistencyNoUppercaseInitialismJudgesAnApisKeys(test *testing.T) {
 		{"an object with no Api about it", "export const functions = { ReadURL: Api.read(1) };\n", "", ""},
 		{"the object another call takes",
 			"export const Described = Api.described('Orders', { ReadURL: Api.read(1) });\n", "", ""},
+		{"where an Api is placed",
+			"export const OrderApi = Api.fromEntity(Order, { Read: Api.read(1) }, { within: 'CHAT' });\n", "", ""},
 		{"a key spelled as words", orderApi("ReadUrl: Api.read(1)"), "", ""},
 	} {
 		test.Run(row.name, func(test *testing.T) {

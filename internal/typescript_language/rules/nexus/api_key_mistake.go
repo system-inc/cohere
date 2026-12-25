@@ -24,6 +24,9 @@ var apiKeyConjunctions = []string{"Or", "And"}
 // or digit. It refuses `XPost`, whose first word is one capital alone, which UpperCamelCase allows.
 var apiKeyPattern = regexp.MustCompile(`^(?:[A-Z][a-z0-9]+)+$`)
 
+// apiKeyWord is one word of a key that fits apiKeyPattern, the digits after its letters with it.
+var apiKeyWord = regexp.MustCompile(`[A-Z][a-z0-9]+`)
+
 // apiKeyReadVerbs are the verbs a read is named by, each alone: one thing, or many.
 var apiKeyReadVerbs = []string{"Read", "List"}
 
@@ -41,7 +44,7 @@ func apiKeyMistake(text string, siblings []apiKey, holds func() apiFunctionKind)
 		// to refuse. So every name suggested below is one Nexus takes.
 		return rule.Message{}, false
 	}
-	words := file_name_words.WordsOf(text)
+	words := apiKeyWord.FindAllString(text, -1)
 	switch holds() {
 	case apiHoldsWrite:
 		return writeKeyMistake(text, words)
@@ -77,7 +80,9 @@ func casedApiKey(text string) (string, bool) {
 	return suggestion, isCertain && apiKeyPattern.MatchString(suggestion)
 }
 
-// writeKeyMistake is what is wrong with a write's key: two functions in one, or a first word that is no verb.
+// writeKeyMistake is what is wrong with a write's key: two functions in one, or a first word that is no verb. Where the
+// first word is a verb's form or a verb run together and the last word is a verb itself, `BackupDelete`, either may be
+// what the function does, so both names are told.
 func writeKeyMistake(text string, words []string) (rule.Message, bool) {
 	for _, word := range words[1:] {
 		if slices.Contains(apiKeyConjunctions, word) {
@@ -88,23 +93,32 @@ func writeKeyMistake(text string, words []string) (rule.Message, bool) {
 		}
 	}
 	rest := strings.TrimPrefix(text, words[0])
-	reading := verb_words.Read(strings.ToLower(words[0]), booleanCommandVerbs)
+	reading := verb_words.Read(strings.ToLower(words[0]), apiWriteVerbs())
 	suggestions := make([]string, 0, len(reading.Words))
 	for _, word := range reading.Words {
 		suggestions = append(suggestions, abbreviation.Capitalize(word))
 	}
 	switch reading.Kind {
-	case verb_words.RunTogether:
-		return renderedApiKeyMessage(apiKeyRunTogetherText, text, strings.Join(suggestions, "")+rest), true
-	case verb_words.OtherForm:
-		return renderedApiKeyMessage(apiKeyOtherFormText, text, suggestions[0]+rest), true
+	case verb_words.RunTogether, verb_words.OtherForm:
+		verb := strings.Join(suggestions, "")
+		if last := words[len(words)-1]; len(words) > 1 &&
+			verb_words.IsVerbAlone(strings.ToLower(last), apiWriteVerbs()) {
+			return rule.Message{
+				Id: apiKeyVerbLastText.Id,
+				Description: apiKeyVerbLastText.Render(map[string]string{
+					"name": text, "lastVerb": last, "lastVerbName": last + strings.TrimSuffix(text, last),
+					"firstVerb": verb, "firstVerbName": verb + rest,
+				}),
+			}, true
+		}
+		if reading.Kind == verb_words.RunTogether {
+			return renderedApiKeyMessage(apiKeyRunTogetherText, text, verb+rest), true
+		}
+		return renderedApiKeyMessage(apiKeyOtherFormText, text, verb+rest), true
 	case verb_words.NoVerb:
 		return renderedApiKeyMessage(apiKeyNoVerbText, text), true
 	case verb_words.Misspelled:
-		switch len(suggestions) {
-		case 0:
-			return renderedApiKeyMessage(apiKeyMisspelledUnnamedText, text), true
-		case 1:
+		if len(suggestions) == 1 {
 			return renderedApiKeyMessage(apiKeyMisspelledText, text, suggestions[0]+rest), true
 		}
 		return renderedApiKeyMessage(apiKeyMisspelledEitherText, text, suggestions[0]+rest, suggestions[1]+rest), true

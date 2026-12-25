@@ -21,13 +21,13 @@ import (
 //
 // The object's own type can't say it is an Api's, since `fromEntity` returns the object it was handed. So an Api is
 // told by the call, and a function by its class, each by where Nexus declares it, as the program's `paths` map its
-// module.
-// No file is looked up to know it, so a rule asking reads the compiler options alone.
+// module. No file is looked up to know it, so a rule asking reads the compiler options alone.
 
 // apiModule is the module Nexus declares fromEntity and group in, as every file imports it.
 const apiModule = "@nexus/source/api/Api"
 
-// apiMakers are the functions of apiModule that take an Api's keys, an object, as their second argument.
+// apiMakers are the functions of apiModule that take an Api's keys, an object, as their second argument. A third says
+// where the Api is placed, `{ within: 'Chat' }`, and holds no key.
 var apiMakers = []string{"fromEntity", "group"}
 
 // apiMakerAliasDepth bounds the walk along a callee's aliases, so a chain the checker can't break still ends.

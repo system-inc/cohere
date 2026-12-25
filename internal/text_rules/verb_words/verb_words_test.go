@@ -50,7 +50,7 @@ func TestReadJudgesAWordByWhatShowsItIsNoVerb(test *testing.T) {
 		{"a letter too many", "publishh", Reading{Kind: Misspelled, Words: []string{"publish"}}},
 		{"a wrong letter", "publosh", Reading{Kind: Misspelled, Words: []string{"publish"}}},
 		{"two letters swapped", "dleete", Reading{Kind: Misspelled, Words: []string{"delete"}}},
-		{"two words joined, one letter from a verb", "blocklist", Reading{Kind: MayBeVerb}},
+		{"two words joined, near only a rare verb", "blocklist", Reading{Kind: MayBeVerb}},
 		{"two slips", "pblsh", Reading{Kind: MayBeVerb}},
 		{"the same first letter before a more used verb", "aprove", Reading{
 			Kind: Misspelled, Words: []string{"approve", "prove"},
@@ -58,10 +58,13 @@ func TestReadJudgesAWordByWhatShowsItIsNoVerb(test *testing.T) {
 		{"the same letters before the same first letter", "lsit", Reading{
 			Kind: Misspelled, Words: []string{"list", "slit"},
 		}},
-		{"a slip of three letters", "snd", Reading{Kind: Misspelled, Words: []string{"send", "sand"}}},
-		{"two letters one slip from a verb, as likely initials", "bq", Reading{Kind: MayBeVerb}},
+		{"three letters one slip from a verb, as likely initials", "otp", Reading{Kind: MayBeVerb}},
 		{"a letter alone, which is a noun to WordNet", "b", Reading{Kind: MayBeVerb}},
-		{"a word near only a rare verb", "forkk", Reading{Kind: Misspelled}},
+		{"a word near only a rare verb", "vimeo", Reading{Kind: MayBeVerb}},
+		{"a word with a number in it, one letter from a verb", "publ1sh", Reading{Kind: MayBeVerb}},
+		{"a verb made with -ify, one letter from modify", "podify", Reading{Kind: MayBeVerb}},
+		{"a verb made with -ize, one letter from itemize", "stemize", Reading{Kind: MayBeVerb}},
+		{"a verb made with -ise, one letter from poise", "podise", Reading{Kind: MayBeVerb}},
 		{"a word near nothing", "xyzzyx", Reading{Kind: MayBeVerb}},
 	} {
 		got := Read(row.word, commands)

@@ -11,13 +11,13 @@ import (
 // every slip, and a longer list says only that we don't know.
 const suggestionLimit = 2
 
-// nearestVerbs is the verbs a word is one slip from, the likeliest first and at most suggestionLimit, and whether it is
-// one slip from any verb at all. Only a verb WordNet's texts use, or one of the caller's, is named, so a word near
-// nothing but rare verbs is a slip with nothing suggested.
+// nearestVerbs is the verbs a word is one slip from, the likeliest first and at most suggestionLimit. Only a verb
+// WordNet's texts use, or one of the caller's, counts: a word near nothing but rare verbs is a name or a new word far
+// more often than a slip, as `vimeo` is.
 //
 // The likeliest is one of the same letters in another order, as two letters swapped are the commonest slip, then one
 // with the same first letter, which people rarely miss, then the one used most.
-func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) ([]string, bool) {
+func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) []string {
 	var near []string
 	for _, verb := range verbs.Used() {
 		if isOneSlip(word, verb) {
@@ -29,13 +29,10 @@ func nearestVerbs(word string, verbs policy.Verbs, commands map[string]bool) ([]
 			near = append(near, verb)
 		}
 	}
-	if len(near) == 0 {
-		return nil, verbs.HasMatch(func(verb string) bool { return isOneSlip(word, verb) })
-	}
 	slices.SortStableFunc(near, func(left string, right string) int {
 		return slipRank(word, left) - slipRank(word, right)
 	})
-	return near[:min(len(near), suggestionLimit)], true
+	return near[:min(len(near), suggestionLimit)]
 }
 
 // slipRank orders the verbs near a word: 0 for the same letters in another order, 1 for the same first letter, 2 for

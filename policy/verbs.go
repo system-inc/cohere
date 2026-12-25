@@ -43,16 +43,6 @@ func (verbs Verbs) Used() []string {
 	return verbs.used
 }
 
-// HasMatch reports whether any verb, a rare one included, is one matches accepts.
-func (verbs Verbs) HasMatch(matches func(verb string) bool) bool {
-	for verb := range verbs.known {
-		if matches(verb) {
-			return true
-		}
-	}
-	return false
-}
-
 // OfIrregularForm is the verb an irregular form is of, and whether word is one: send for `sent`.
 func (verbs Verbs) OfIrregularForm(word string) (string, bool) {
 	verb, isForm := verbs.verbOfForm[word]

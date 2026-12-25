@@ -30,14 +30,14 @@
         "requirePlainVerb": {
             "text": "`{{name}}` holds a write, so its verb is in the plain form: `{{suggestedName}}`. <<consequence>>"
         },
+        "requireVerbFirst": {
+            "text": "`{{name}}` holds a write, and its first word is no verb in its plain form. If `{{lastVerb}}` is what the function does, write `{{lastVerbName}}`. If `{{firstVerb}}` is, write `{{firstVerbName}}`. <<consequence>>"
+        },
         "requireSpelledVerb": {
             "text": "`{{name}}` holds a write, and its first word is no word we know. Did you mean `{{suggestedName}}`? <<consequence>>"
         },
         "requireSpelledVerbEither": {
             "text": "`{{name}}` holds a write, and its first word is no word we know. Did you mean `{{suggestedName}}` or `{{otherName}}`? <<consequence>>"
-        },
-        "requireSpelledVerbUnnamed": {
-            "text": "`{{name}}` holds a write, and its first word is no word we know, though it is one letter from a verb. Check its spelling. <<consequence>>"
         }
     }
 }
