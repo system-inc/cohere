@@ -373,6 +373,7 @@ var pinnedCacheTableShapes = map[int]string{
 	24: "9dfa8a8cd13560017a69e46394f3960bcdb5db87baa8f22b3111e3faeef1d5ca",
 	25: "25dc400e9a576231dfb7e21afe711439c33b80d3e546d36cc7c4fe6e6b34d8d4",
 	26: "d6153399da787bcbcbe6d40e1d8f5bae3fdd44e9d4463a6cf1cbcc29c9f3fa10",
+	28: "c10d61bf8b6166e5920abe3d347a52ede5e4b1c07b264f633dc018009df2bbef",
 }
 
 func TestCacheTableShapeIsPinnedToItsVersion(test *testing.T) {

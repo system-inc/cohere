@@ -158,22 +158,28 @@ func (layout *Layout) Find(formatted *Layout, position int) int {
 	if opening := len(to) - 1; layout.isBareParameter(next) && opening >= 0 && to[opening].character == '(' {
 		to = to[:opening]
 	}
+	// The signs nearest the word that are the same in both are each other's, and the others are counted.
+	same := 0
+	for same < min(len(from), len(to)) && from[len(from)-1-same].character == to[len(to)-1-same].character {
+		same++
+	}
+	other, otherTo := len(from)-same, to[:len(to)-same]
 	for index, sign := range from {
 		if sign.position < position {
 			continue
 		}
+		if index >= other {
+			return to[len(to)-len(from)+index].position
+		}
 		if sign.character == '"' && index == len(from)-1 {
-			if len(to) > 0 && to[len(to)-1].character == '"' {
-				return to[len(to)-1].position
-			}
 			break
 		}
 		// Parentheses are added around an expression, so in front of its own.
 		skipped := countOf(from[:index], sign.character)
 		if sign.character == '(' {
-			skipped += max(0, countOf(to, '(')-countOf(from, '('))
+			skipped += max(0, countOf(otherTo, '(')-countOf(from[:other], '('))
 		}
-		if found := nthOf(to, sign.character, skipped); found >= 0 {
+		if found := nthOf(otherTo, sign.character, skipped); found >= 0 {
 			return found
 		}
 	}

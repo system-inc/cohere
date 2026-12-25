@@ -1,0 +1,189 @@
+//go:build cohere_rules
+
+package driver
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// silencedCodeRow is one source whose comments cover code that formatting would move away from them.
+type silencedCodeRow struct {
+	name, fileName, source string
+	// fixed is what the rules make of it without formatting it, or empty where they change nothing.
+	fixed string
+	// pair is the source as the words tell a person to write it.
+	pair string
+}
+
+// silencedCodeSays is what the run says at such a comment.
+const silencedCodeSays = "This file isn't formatted, because that would move the code this comment covers on line "
+
+// silencedCodeRows is every shape of formatting that parts a comment from its code.
+func silencedCodeRows() []silencedCodeRow {
+	const debuggerNext = "cohere-disable-next-line no-debugger -- kept on purpose"
+	const templateNext = "cohere-disable-next-line prefer-template -- kept on purpose"
+	const typedRule = "@typescript-eslint/no-unnecessary-template-expression"
+	around := func(rules string, source string) string {
+		return "/* cohere-disable " + rules + " -- why */\n" + source + "/* cohere-enable " + rules + " -- why */\n"
+	}
+	block := "if(pick(word)) { debugger; }\n"
+	joined := "record([word, 'a few words that make this line long', 'total ' + width, 'and some more of them', " +
+		"word, word]);\n"
+	typed := "record([word, 'a few words that make this line long', `${word}`, 'and some more of them', word, word, " +
+		"word]);\n"
+	element := "<section title=\"a title long enough to make this line break, with more words in it\" id=\"first\">" +
+		"<div title=\"empty on purpose\"></div></section>\n"
+	inPage := func(source string) string {
+		return "export const view = (\n    <main>\n        " + source + "    </main>\n);\n"
+	}
+	return []silencedCodeRow{
+		{name: "a block", source: "// " + debuggerNext + "\n" + block, pair: around("no-debugger", block)},
+		{name: "a block, for its own line", source: strings.TrimSuffix(block, "\n") +
+			" // cohere-disable-line no-debugger -- kept on purpose\n", pair: around("no-debugger", block)},
+		{name: "a comment that names no rule", source: "// cohere-disable-next-line\n" + block,
+			pair: around("no-debugger", block)},
+		{name: "a long line", source: "// " + templateNext + "\n" + joined, pair: around("prefer-template", joined)},
+		{name: "a rule that needs types", source: "// cohere-disable-next-line " + typedRule + " -- kept\n" + typed,
+			pair: around(typedRule, typed)},
+		{name: "two statements", source: "// " + debuggerNext + "\nrecord(1); debugger;\n",
+			pair: around("no-debugger", "record(1); debugger;\n")},
+		{name: "two findings, one that stays", source: "// " + templateNext + "\nif(pick('one ' + width)) { " +
+			"record('total ' + width); }\n",
+			pair: around("prefer-template", "if(pick('one ' + width)) { record('total ' + width); }\n")},
+		{name: "a comment for two rules", source: "// cohere-disable-next-line no-debugger, prefer-template -- kept\n" +
+			"if(pick('one ' + width)) { debugger; }\n",
+			pair: around("no-debugger, prefer-template", "if(pick('one ' + width)) { debugger; }\n")},
+		{name: "a declaration of two", source: "// " + templateNext + "\nexport const first = 1, second = 'total ' + " +
+			"width;\n", pair: around("prefer-template", "export const first = 1, second = 'total ' + width;\n")},
+		{name: "an object", source: "// " + templateNext + "\nrecord({ first: 'a few words that make this line " +
+			"long', second: word, third: 'total ' + width, fourth: word });\n",
+			pair: around("prefer-template", "record({ first: 'a few words that make this line long', "+
+				"second: word, third: 'total ' + width, fourth: word });\n")},
+		{name: "an element", fileName: "Probe.tsx",
+			source: inPage("{/* cohere-disable-next-line react/self-closing-comp -- kept */}\n        " + element),
+			pair:   around("react/self-closing-comp", inPage(element))},
+		{name: "behind a brace", source: "if(pick('total ' + width)) { // cohere-disable-line prefer-template -- " +
+			"kept\n    record(1);\n}\n",
+			pair: around("prefer-template", "if(pick('total ' + width)) {\n    record(1);\n}\n")},
+		{name: "beside a fix above it", source: "export const other = 'other ' + width;\n// " + debuggerNext + "\n" +
+			block, fixed: "export const other = `other ${width}`;\n// " + debuggerNext + "\n" + block,
+			pair: "export const other = `other ${width}`;\n" + around("no-debugger", block)},
+		{name: "a rule that needs types, beside a fix above it", source: "export const other = 'other ' + width;\n" +
+			"// cohere-disable-next-line " + typedRule + " -- kept\n" + typed,
+			fixed: "export const other = `other ${width}`;\n// cohere-disable-next-line " + typedRule + " -- kept\n" +
+				typed,
+			pair: "export const other = `other ${width}`;\n" + around(typedRule, typed)},
+		{name: "a rule that needs types, beside a fix on its line", source: "// cohere-disable-next-line " + typedRule +
+			" -- kept\nrecord([word, 'a few words that make this line long', 'total ' + width, `${word}`, 'and " +
+			"more', word, word]);\n",
+			fixed: "// cohere-disable-next-line " + typedRule + " -- kept\nrecord([word, 'a few words that make this " +
+				"line long', `total ${width}`, `${word}`, 'and more', word, word]);\n",
+			pair: around(typedRule, "record([word, 'a few words that make this line long', `total ${width}`, "+
+				"`${word}`, 'and more', word, word]);\n")},
+	}
+}
+
+// TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode: the code and the comment stay as they were in a whole
+// run, in a second one that replays what the first found, with `--fix`, and on an editor's save. The rules' own fixes
+// land. Without the comment the same code is fixed or formatted, and as the words say to write it, it is formatted.
+func TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode(test *testing.T) {
+	test.Parallel()
+	for _, row := range silencedCodeRows() {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fileName := row.fileName
+			if fileName == "" {
+				fileName = "Probe.ts"
+			}
+			head := partedCodeSetup + partedCodeHelpers
+			want := head + row.source
+			if row.fixed != "" {
+				want = head + row.fixed
+			}
+			expect := func(way string, got string) {
+				test.Helper()
+				if got != want {
+					test.Errorf("%s wrote\n%s\nwant\n%s", way, got, want)
+				}
+			}
+
+			root := partedCodeProject(test, fileName, partedCodeHelpers+row.source)
+			path := filepath.Join(root, fileName)
+			output, _ := runInProcess(test, root, nil, "--no-fix")
+			if readForTest(test, path) != head+row.source || strings.Count(output, silencedCodeSays) != 1 {
+				test.Errorf("--no-fix should say it once, and write nothing:\n%s", output)
+			}
+			for _, way := range []string{"a whole run", "a second run"} {
+				output, code := runCohereInProcess(test, root)
+				expect(way, readForTest(test, path))
+				if code != 1 || strings.Count(output, silencedCodeSays) != 1 {
+					test.Errorf("%s exited %d and should say once why the file isn't formatted:\n%s", way, code, output)
+				}
+			}
+
+			root = partedCodeProject(test, fileName, partedCodeHelpers+row.source)
+			runCohereInProcess(test, root, "--fix")
+			expect("--fix", readForTest(test, filepath.Join(root, fileName)))
+			saved, errors, _ := runCohereWithStdin(test, inProcessRun{}, root, head+row.source, "--fix", "--format",
+				"--stdin-filepath", fileName)
+			expect("a save", saved)
+			if strings.Count(errors, silencedCodeSays) != 1 {
+				test.Errorf("a save should say it once:\n%s", errors)
+			}
+
+			root = partedCodeProject(test, fileName, partedCodeHelpers+row.pair)
+			path = filepath.Join(root, fileName)
+			output, _ = runCohereInProcess(test, root)
+			once := readForTest(test, path)
+			if once == head+row.pair || strings.Contains(output, silencedCodeSays) ||
+				strings.Contains(output, "unused-disable") || strings.Contains(output, "require-description") {
+				test.Errorf("written as told, the file should be formatted and settled:\n%s\n%s", once, output)
+			}
+			for _, kept := range []string{"debugger;", "'total ' + width", "${word}", "></div>"} {
+				if strings.Contains(row.pair, kept) != strings.Contains(once, kept) {
+					test.Errorf("written as told, the file lost or gained %q:\n%s", kept, once)
+				}
+			}
+			runCohereInProcess(test, root)
+			if twice := readForTest(test, path); twice != once {
+				test.Errorf("a second run changed the file from\n%s\nto\n%s", once, twice)
+			}
+		})
+	}
+}
+
+// TestAFileWhoseCommentsKeepTheirCodeIsFormatted is the other side: each of these is formatted, and nothing is said.
+func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
+	test.Parallel()
+	const next = "// cohere-disable-next-line prefer-template -- kept\n"
+	const line = " // cohere-disable-line prefer-template -- kept"
+	for _, row := range []struct{ name, source, want string }{
+		{"the code stays on the line", next + "record( 'total '+width )\n", next + "record('total ' + width);\n"},
+		{"the code stays before the comment", "record( 'total '+width )" + line + "\n",
+			"record('total ' + width);" + line + "\n"},
+		{"other code on the line moves", next + "record('total ' + width, () => { debugger; record(1); });\n",
+			next + "record('total ' + width, () => {\n    record(1);\n});\n"},
+		{"both lines move down", "record( [ word,word ] );record(1);\n" + next + "record( 'total '+width );\n",
+			"record([word, word]);\nrecord(1);\n" + next + "record('total ' + width);\n"},
+		{"quotes and signs change", next + "record( \"total \"+(width) )\n", next + "record('total ' + width);\n"},
+		{"a stale comment above code that moves", next + "if(pick(word)) { record(1); }\n",
+			"if(pick(word)) {\n    record(1);\n}\n"},
+		{"a pair around code that moves", "/* cohere-disable prefer-template -- kept */\nif(pick(word)) { " +
+			"record('total ' + width); }\n/* cohere-enable prefer-template -- kept */\n",
+			"/* cohere-disable prefer-template -- kept */\nif(pick(word)) {\n    record('total ' + width);\n}\n" +
+				"/* cohere-enable prefer-template -- kept */\n"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := partedCodeProject(test, "Probe.ts", partedCodeHelpers+row.source)
+			output, _ := runCohereInProcess(test, root)
+			written := readForTest(test, filepath.Join(root, "Probe.ts"))
+			got := strings.TrimPrefix(written, partedCodeSetup+partedCodeHelpers)
+			if got != row.want || strings.Contains(output, silencedCodeSays) {
+				test.Errorf("wrote\n%s\nwant\n%s\n%s", got, row.want, output)
+			}
+		})
+	}
+}
