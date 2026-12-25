@@ -982,3 +982,44 @@ func TestJsxCurlyBracePresenceReportsAnEmptyString(test *testing.T) {
 	rule_testing.ExpectClean(test, jsxCurlyBracePresenceRun(test, `<X label={' '} />`, ""))
 	rule_testing.ExpectClean(test, jsxCurlyBracePresenceRun(test, "<X label={`${b}`} />", ""))
 }
+
+// A string or a template that jsx-no-comment-textnodes would report bare keeps its braces, and any other loses them.
+// Each row is judged by both rules, so what one writes is never what the other refuses.
+func TestJsxCurlyBracePresenceKeepsBracesAroundWhatReadsAsAComment(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		source string
+		bare   string
+		keeps  bool
+	}{
+		{"a line comment", `<p>{'// words'}</p>`, `<p>// words</p>`, true},
+		{"a line comment alone", `<p>{"//"}</p>`, `<p>//</p>`, true},
+		{"a line comment in a template", "<p>{`// words`}</p>", `<p>// words</p>`, true},
+		{"a line comment in parentheses", `<p>{('// words')}</p>`, `<p>// words</p>`, true},
+		{"a line comment in a fragment", `<>{'// words'}</>`, `<>// words</>`, true},
+		{"a line comment after an element", `<p><b />{'// words'}</p>`, `<p><b />// words</p>`, true},
+		{"a block comment", `<p>{'/* words */'}</p>`, `<p>/* words */</p>`, true},
+		{"a block comment in a template", "<p>{`/* words */`}</p>", `<p>/* words */</p>`, true},
+		{"a web address", `<p>{'https://a.b'}</p>`, `<p>https://a.b</p>`, false},
+		{"slashes after a word", `<p>{'words // more'}</p>`, `<p>words // more</p>`, false},
+		{"one slash", `<p>{'/ words'}</p>`, `<p>/ words</p>`, false},
+		{"a line comment in an attribute", `<p title={'// words'} />`, `<p title="// words" />`, false},
+		{"a template in an attribute", "<p title={`/* words */`} />", `<p title="/* words */" />`, false},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := jsxCurlyBracePresenceRun(test, testCase.source, "")
+			bare := rule_testing.Run(test, JsxNoCommentTextnodes, "component.tsx", testCase.bare)
+			if testCase.keeps {
+				rule_testing.ExpectClean(test, result)
+				rule_testing.ExpectFindings(test, bare, "putCommentInBraces")
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "UnnecessaryCurly")
+			rule_testing.ExpectFixedSource(test, result, testCase.bare)
+			rule_testing.ExpectClean(test, bare)
+		})
+	}
+}
