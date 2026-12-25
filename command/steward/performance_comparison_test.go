@@ -139,6 +139,84 @@ func TestALandingIsJudgedByItsInstructionsAndNeverItsSeconds(test *testing.T) {
 	}
 }
 
+// A row that reads level is said to wait longer or less only when its seconds moved further than a Mac moves them and
+// its CPU time didn't. Each spread is a landing's own: the two that took a wait out of the warm run (#1840), that
+// change the other way round, and the Mac's load that moved seconds the furthest.
+func TestALevelRowThatWaitsSaysSo(test *testing.T) {
+	test.Parallel()
+	row := func(wall performanceSpread, cpu int64) performanceRow {
+		return performanceRow{Wall: wall, User: performanceSpreadOf(cpu, cpu, cpu)}
+	}
+	shacklerBefore, shacklerAfter := row(performanceSpreadOf(1300, 1300, 1300), 5560),
+		row(performanceSpreadOf(770, 760, 770), 5400)
+	sunBefore, sunAfter := row(performanceSpreadOf(1200, 1200, 1200), 5180),
+		row(performanceSpreadOf(720, 710, 730), 5010)
+	for _, each := range []struct {
+		name        string
+		now, before performanceRow
+		change      float64
+		moved, cpu  float64
+		isWaited    bool
+	}{
+		{"#1840 on Shackler", shacklerAfter, shacklerBefore, 0.2, -40.8, -2.9, true},
+		{"#1840 on Sun1", sunAfter, sunBefore, 0.5, -40, -3.3, true},
+		{"#1840 the other way round", sunBefore, sunAfter, -0.5, 66.7, 3.4, true},
+		{"it reads slower", sunBefore, sunAfter, 1.5, 0, 0, false},
+		{"it reads faster", sunAfter, sunBefore, -1.5, 0, 0, false},
+		{"a loaded Mac", row(performanceSpreadOf(11110, 11000, 11200), 74000),
+			row(performanceSpreadOf(5630, 5600, 5700), 50000), 0.1, 97.3, 48, false},
+		{"seconds moved by as much as a Mac's do", row(performanceSpreadOf(9680, 9600, 9700), 52950),
+			row(performanceSpreadOf(7920, 7900, 8000), 50000), 0.1, 22.2, 5.9, false},
+		{"rounds that overlap", row(performanceSpreadOf(1800, 1190, 1900), 5000),
+			row(performanceSpreadOf(1200, 1100, 1200), 5000), 0, 0, 0, false},
+		{"CPU time a tenth more", row(performanceSpreadOf(1800, 1800, 1800), 5500),
+			row(performanceSpreadOf(1200, 1200, 1200), 5000), 0, 50, 10, false},
+		{"seconds just enough", row(performanceSpreadOf(1300, 1300, 1300), 5000),
+			row(performanceSpreadOf(1000, 1000, 1000), 5000), 0, 30, 0, true},
+	} {
+		moved, cpu, isWaited := performanceRowWaited(each.now, each.before, each.change, performanceWarmLevelPercent)
+		if moved != each.moved || cpu != each.cpu || isWaited != each.isWaited {
+			test.Errorf("%s: its seconds moved %v%% and its CPU time %v%%, said %t, want %v%%, %v%% and %t", each.name,
+				moved, cpu, isWaited, each.moved, each.cpu, each.isWaited)
+		}
+	}
+}
+
+// The note says a wait beside the row's verdict, which stays level, and the record names the row. One that waits for
+// nothing leaves the key out.
+func TestTheNoteSaysAWaitBesideTheVerdict(test *testing.T) {
+	test.Parallel()
+	current, last, _ := creepRecords(test)
+	last.Checks.Warm.Reference.Wall = performanceSpreadOf(1200, 1200, 1200)
+	for _, row := range []struct {
+		name   string
+		wall   int64
+		waited map[string]float64
+		said   string
+	}{
+		{"longer", 1800, map[string]float64{"warm.reference": 50},
+			", and it waits longer for the same work: its seconds moved +50.0% and its user plus system time +0.0%"},
+		{"less", 720, map[string]float64{"warm.reference": -40},
+			", and it waits less for the same work: its seconds moved -40.0% and its user plus system time +0.0%"},
+		{"as long", 1200, nil, ""},
+	} {
+		landing := copiedRecord(current)
+		landing.Checks.Warm.Reference.Wall = performanceSpreadOf(row.wall, row.wall, row.wall)
+		read := performanceCompared(landing, performanceBaseline{record: last, found: true})
+		written, marshalError := json.Marshal(read)
+		if marshalError != nil {
+			test.Fatal(marshalError)
+		}
+		if !maps.Equal(read.Waited, row.waited) ||
+			strings.Contains(string(written), `"waited"`) != (row.waited != nil) ||
+			strings.Count(read.Note, "it waits") != len(row.waited) || !strings.Contains(read.Note, row.said) ||
+			read.Compared["warm.reference"] != 0 || strings.Count(read.Note, "(level)") != 3 {
+			test.Errorf("%s: waited reads %v, want %v, with the note saying %q beside a level row:\n%s", row.name,
+				read.Waited, row.waited, row.said, read.Note)
+		}
+	}
+}
+
 // Cycles decide only past their own bound, 10%, with every round of them apart from main's, and only when instructions
 // read level or moved apart in the opposite direction. Otherwise instructions decide, however far the cycles went. A
 // row says the bound of the count that decided it, so one its cycles decided never reads level.
