@@ -227,6 +227,7 @@ func TestWhatWasSaidOfACreepIsCarriedOnUntilItIsOver(test *testing.T) {
 			news(2, otherOldest.Commit, 1.002, 1.0225)},
 		{"back under half the bound, with a later oldest", last, laterOldest, 1.004, true, said, nil},
 		{"said with no counts", last, laterOldest, 1.0125, true, uncounted, news(1, otherOldest.Commit, 1.002, 1.0125)},
+		{"said with no counts, of a row that isn't creeping", last, oldest, 1.004, true, uncounted, nil},
 		{"another Mac's last", otherLast, oldest, 1.015, true, said, news(1.5, oldest.Commit, 1, 1.015)},
 	} {
 		// Main's last is as large as this landing, so it is level with it, and marked new, as the landing that said it.
