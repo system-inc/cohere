@@ -352,7 +352,7 @@ func correctnessNoCallerDataMutationCheckWrite(
 		ruleContext.Note(accessor)
 	}
 	if isData {
-		callerDataMutationJudgeWrite(ruleContext, markers, reached, write)
+		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, write)
 	}
 }
 
@@ -373,6 +373,7 @@ func correctnessNoCallerDataMutationExemption(
 	}
 	if accumulator, isAccumulator := correctnessNoCallerDataMutationAccumulatorOf(
 		ruleContext,
+		ruleContext.Program,
 		parameter,
 	); isAccumulator {
 		return accumulator, true

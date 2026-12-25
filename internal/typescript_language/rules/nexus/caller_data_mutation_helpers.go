@@ -24,6 +24,7 @@ import (
 
 // callerDataMutationHelpers is what the rule has worked out about a file's helpers, kept while the file is judged.
 type callerDataMutationHelpers struct {
+	program rule.Program
 	markers *type_checking.ContractMarkers
 	graph   *callerDataMutationCallGraph
 	// acts are what each function read so far does in its own body, and doingMore and changing whether it or any
@@ -55,13 +56,15 @@ const callerDataMutationDeepest = 4
 // callerDataMutationHelpersOf is the file's helpers, made on the first change that asks.
 func callerDataMutationHelpersOf(
 	ruleContext rule.Context,
+	program rule.Program,
 	markers *type_checking.ContractMarkers,
 ) *callerDataMutationHelpers {
 	return rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/helpers",
 		func() *callerDataMutationHelpers {
 			return &callerDataMutationHelpers{
+				program:      program,
 				markers:      markers,
-				graph:        callerDataMutationHelperGraphOf(ruleContext),
+				graph:        callerDataMutationHelperGraphOf(ruleContext, program),
 				acts:         map[*ast.Node]callerDataMutationActs{},
 				doingMore:    map[*ast.Node]bool{},
 				changing:     map[*ast.Node]bool{},
@@ -77,6 +80,7 @@ func callerDataMutationHelpersOf(
 // there, though a call that hands over its caller's list to have them changed is.
 func callerDataMutationJudgeWrite(
 	ruleContext rule.Context,
+	program rule.Program,
 	markers *type_checking.ContractMarkers,
 	reached *callerDataMutationReached,
 	write callerDataMutationWrite,
@@ -85,7 +89,7 @@ func callerDataMutationJudgeWrite(
 		ruleContext.Note(note)
 		return
 	}
-	helpers := callerDataMutationHelpersOf(ruleContext, markers)
+	helpers := callerDataMutationHelpersOf(ruleContext, program, markers)
 	changed := reached
 	if callerDataMutationIsInItsOwn(ruleContext, helpers, reached, write) {
 		changed = &callerDataMutationReached{parameter: reached.parameter}
@@ -120,7 +124,7 @@ func (helpers *callerDataMutationHelpers) isLeftToCalls(
 	if !helpers.graph.holds(function) || helpers.graph.escapes[function] || ast.HasDecorators(function) ||
 		function.Parent.Kind == ast.KindObjectLiteralExpression ||
 		!helpers.graph.isKeptInFile(ruleContext, function) && !helpers.isThereForTheChange(ruleContext, function) {
-		return callerDataMutationIsInKeptRecord(ruleContext, function)
+		return helpers.graph.isInKeptRecord(ruleContext, function)
 	}
 	// A name taken from an array pattern, `function strip([entry]: EntryInterface[])`, is an element of what the
 	// parameter was handed.
@@ -149,14 +153,14 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 		for _, handed := range callerDataMutationHandedOver(call, change) {
 			var reached *callerDataMutationReached
 			if helpers.mayHoldState {
-				toState := callerDataMutationNewWalk(ruleContext.Program, helpers.markers, true)
+				toState := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
 				toState.isStateAsked = true
 				reached = handed.origin(ruleContext, toState)
 			}
 			if reached == nil {
 				reached = handed.origin(
 					ruleContext,
-					callerDataMutationNewWalk(ruleContext.Program, helpers.markers, true),
+					callerDataMutationNewWalk(helpers.program, helpers.markers, true),
 				)
 				if reached == nil {
 					continue
@@ -213,7 +217,7 @@ func callerDataMutationIsInItsOwn(
 			given.value,
 			0,
 			"",
-			callerDataMutationNewWalk(ruleContext.Program, helpers.markers, true),
+			callerDataMutationNewWalk(helpers.program, helpers.markers, true),
 		) != nil {
 			return false
 		}
@@ -259,7 +263,7 @@ func callerDataMutationPatternHolder(declaration *ast.Node, depth int, property 
 // where that function, or one it reaches, changes anything.
 func (helpers *callerDataMutationHelpers) isThereForTheChange(ruleContext rule.Context, function *ast.Node) bool {
 	changes := func(acts callerDataMutationActs) bool { return acts.changes }
-	return callerDataMutationGivesNothingBack(ruleContext.Program, ruleContext.TypeChecker, function) &&
+	return callerDataMutationGivesNothingBack(helpers.program, ruleContext.TypeChecker, function) &&
 		!helpers.anyReached(ruleContext, helpers.doingMore, function, func(acts callerDataMutationActs) bool {
 			return acts.more || slices.ContainsFunc(acts.lends, func(borrower *ast.Node) bool {
 				return helpers.anyReached(ruleContext, helpers.changing, borrower, changes)
@@ -291,7 +295,7 @@ func (helpers *callerDataMutationHelpers) anyReached(
 		acts, isRead := helpers.acts[current]
 		if !isRead {
 			acts = callerDataMutationReadActs(
-				ruleContext, ruleContext.Program, helpers.markers, helpers.graph, current,
+				ruleContext, helpers.program, helpers.markers, helpers.graph, current,
 			)
 			helpers.acts[current] = acts
 		}
