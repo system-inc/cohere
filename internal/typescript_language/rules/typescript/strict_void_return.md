@@ -88,6 +88,17 @@ that catches everything itself, and then this one is too (#gz30c3q). This rule s
 A comment that turns `no-misused-promises` off for a line leaves the line with no finding, since this rule reads the
 settings and not the comments.
 
+## Deliberate divergence: a call that waits, and one that never runs the function
+
+```ts
+await load().finally(async () => { await close(); }); // quiet: `finally` waits
+button.removeEventListener('click', onClick); // quiet: it never runs `onClick`
+```
+
+Upstream reports both, where `onClick` is `async`. No promise is lost there, so this rule is quiet about it, even where
+`no-misused-promises` is off (#22f3kh5). That rule's page says which calls these are. A plain value, or a list of
+promises, is still reported: `load().finally(() => names.map(save))` waits for none of them.
+
 ## Why this recommendation
 
 Catches a defect rather than a preference. The cleanup is real but bounded.

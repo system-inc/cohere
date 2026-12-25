@@ -269,9 +269,9 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 	if !state.isNonVoidFunctionValue(node) {
 		return
 	}
-	if state.isLeftToPromiseRule(node) {
-		// The promise is left, and it is the whole of an async function and of one that says what it gives back. Any
-		// other may give back a plain value on a line of its own, which that rule says nothing of.
+	if state.isLeftToPromiseRule(node) || state.isPromiseKept(node) {
+		// The promise is passed over, and it is the whole of an async function and of one that says what it gives
+		// back. Any other may give back a plain value on a line of its own, which no-misused-promises says nothing of.
 		if !strictVoidReturnIsAsync(node) && strictVoidReturnTypeAnnotation(node) == nil {
 			state.reportReturns(node, true)
 		}
@@ -344,7 +344,7 @@ func (state *strictVoidReturnState) reportIfNonVoidFunction(node *ast.Node) {
 }
 
 // reportReturns reports each `return` of a value in the braces of function, at the keyword. arePromisesLeft passes over
-// a promise, where no-misused-promises has reported the function for it.
+// a promise, where no-misused-promises has judged the function for it, or none is lost.
 func (state *strictVoidReturnState) reportReturns(function *ast.Node, arePromisesLeft bool) {
 	body := strictVoidReturnBody(function)
 	if body == nil || body.Kind != ast.KindBlock {
@@ -376,6 +376,14 @@ func (state *strictVoidReturnState) reportReturns(function *ast.Node, arePromise
 // bring the finding back under another name.
 func (state *strictVoidReturnState) isLeftToPromiseRule(node *ast.Node) bool {
 	return voidPlaces{typeChecker: state.ruleContext.TypeChecker}.isJudged(node, state.placesLeft())
+}
+
+// isPromiseKept is whether node is a function that gives back a promise, handed to a call that waits for it or never
+// runs it (libraryCalls). That holds whatever no-misused-promises is set to, so this rule sees it for itself.
+func (state *strictVoidReturnState) isPromiseKept(node *ast.Node) bool {
+	calls := libraryCalls{typeChecker: state.ruleContext.TypeChecker, program: state.program}
+	return calls.isLosslessFor(node) &&
+		voidPlaces{typeChecker: state.ruleContext.TypeChecker}.returnsThenable(node)
 }
 
 // placesLeftToPromiseRule is the kinds of place no-misused-promises looks at in this file, by its own options, and none

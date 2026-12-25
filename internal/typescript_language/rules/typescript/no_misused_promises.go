@@ -187,6 +187,11 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // Upstream reports `setInterval(async () => { try { await poll(); } catch (error) { show(error); } }, 1000)`. Nothing
 // is lost there, and here it's quiet (losesNothing, #gz30c3q).
 //
+// # Deliberate divergence: a call that waits, and one that never runs the function
+//
+// Upstream reports `load().finally(async () => { await close(); })` and `button.removeEventListener('click', onClick)`.
+// `finally` waits, and `removeEventListener` never runs the function, so here both are quiet (libraryCalls, #22f3kh5).
+//
 // # There are no fixes and no suggestions
 //
 // tsgolint ships neither for this rule, and neither does the corpus assert any. There is nothing for
@@ -231,18 +236,8 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// ProgramReads is deliberately absent, and that is a measurement rather than an omission. The
-	// program handle appears nowhere in this body: the rule asks the checker questions about nodes in
-	// the file it was handed, and the checker resolves across module boundaries on its own without the
-	// rule reaching past its own file. While this family was adapted, `upstream.Adapt` declared the
-	// flag on every rule it wrapped by assumption; absorbing makes it answerable per rule, and the
-	// honest answer here is no.
-	//
-	// Worth knowing for whoever writes the next one of these: the guard in `internal/dispatch` that
-	// enforces the flag is textual, a grep for the selector over the rule's whole file, comments
-	// included. So a doc comment that merely names the thing it is declining to use fails the guard
-	// with a message asserting the opposite of the truth. This paragraph is worded around the token
-	// for that reason, rather than because the phrasing reads better.
+	// Whether what is called is declared by the default library or by Node's types (libraryCalls).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoMisusedPromisesOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
@@ -265,6 +260,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		checked := settings.checkedVoidPlaces()
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
+		calls := libraryCalls{typeChecker: ruleContext.TypeChecker, program: ruleContext.Program}
 		words := voidPlaceWords{ruleContext: ruleContext}
 
 		checkArrayPredicates := func(node *ast.Node) {
@@ -426,6 +422,9 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 
 		checkArguments := func(node *ast.Expression) {
 			misused := places.ofArguments(node)
+			if len(misused) == 0 || calls.areLossless(node) {
+				return
+			}
 			for index, argument := range node.Arguments() {
 				if wanted := misused[index]; wanted != nil && !losesNothing(ruleContext, argument) {
 					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(

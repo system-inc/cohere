@@ -100,8 +100,8 @@ var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// The compiler options, and the default library, which strict-void-return reads where this rule asks what it says.
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	// What strict-void-return reads, where this rule asks what it says.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	// That rule, and the two it leaves places to in turn.
 	Guards: []string{strictVoidReturnName, strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard},

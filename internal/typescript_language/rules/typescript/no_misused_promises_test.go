@@ -65,23 +65,15 @@ if (p) {
 	rule_testing.ExpectFindings(test, typed, "conditional")
 }
 
-// TestNoMisusedPromisesDoesNotReadTheProgram pins ProgramReads as a per-rule measurement.
-//
-// The wave this rule landed in replaced an adapter that declared a program read on every rule it
-// wrapped by assumption. Absorbing makes the question answerable, and the answer here is no: the body
-// never names ctx.Program. Under-declaring serves stale cached findings forever, which is the failure
-// the flag exists to prevent, so the claim is worth a guard rather than a comment.
-//
-// The test runs the rule with a Context whose Program is nil and asserts it still reports. A rule
-// that reached for the program would panic here, which is the loud direction.
-func TestNoMisusedPromisesDoesNotReadTheProgram(test *testing.T) {
+// TestNoMisusedPromisesReadsOnlyWhoDeclaresACall: the rule asks the program whether what is called is the default
+// library's or Node's (libraryCalls), and nothing else, so its findings can still be cached. A read it makes and
+// doesn't declare stops it in the rows of TestACallThatLosesNoPromiseIsLeftAlone.
+func TestNoMisusedPromisesReadsOnlyWhoDeclaresACall(test *testing.T) {
 	test.Parallel()
 
-	if NoMisusedPromises.ProgramReads != 0 {
-		test.Fatalf(
-			"the rule body never names ctx.Program, so it must declare no ProgramReads; declares %s",
-			NoMisusedPromises.ProgramReads,
-		)
+	want := rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution
+	if NoMisusedPromises.ProgramReads != want {
+		test.Fatalf("declares %s, want %s", NoMisusedPromises.ProgramReads, want)
 	}
 }
 

@@ -94,6 +94,28 @@ them in the one file:
   `ready && save().catch(() => null);`, and `.catch((error) => report(error).catch(() => null))`.
 - Without `strictNullChecks` a type doesn't say that a handler may be left out, so `.catch(options.onError)` is quiet.
 
+## Deliberate divergence: a call that waits, and one that never runs the function
+
+```ts
+await load().finally(async () => { await close(); }); // quiet: `finally` waits
+button.addEventListener('click', onClick); // reported, where `onClick` is `async`
+button.removeEventListener('click', onClick); // quiet: it never runs `onClick`
+```
+
+Upstream reports all three, going by the type alone, which gives nothing back. Here a call is quiet where nothing is
+lost by it (#22f3kh5):
+
+- **It waits.** `finally` waits for what its function gives back, and a failure in it fails the promise that `finally`
+  gives. Where nobody takes that promise, `no-floating-promises` reports it. A Node stream's `compose` waits too, and a
+  failure is the stream's `'error'`.
+- **It never runs the function.** It takes a listener away or looks for one: `removeEventListener`, Node's `off`,
+  `removeListener`, `listenerCount`, `unsubscribe` and `unwatchFile`, `has`, `get` and `delete` of a `Set` or a `Map`,
+  and `includes`, `indexOf` and `lastIndexOf` of a list.
+
+It goes by who declares the method: TypeScript's own library files, or `@types/node`. An `off` or a `finally` of your own
+may well start the function, so it's reported as before. So is one of another package, and one of the library's that you
+declare another way to call.
+
 ## Who speaks where
 
 `strict-void-return` also reports a function that gives back a value where none is wanted. Where this rule finds a
@@ -109,3 +131,4 @@ only the places this one judges, and it doesn't pick up a promise this one sees 
 | A kind of place this rule is told not to look at with `checksVoidReturn` | `strict-void-return` |
 | Any place in a file where this rule is off, or only warns beside it      | `strict-void-return` |
 | A list of promises, `any` or `unknown`                                   | `strict-void-return` |
+| A call that waits for the function, or never runs it (above)             | neither              |
