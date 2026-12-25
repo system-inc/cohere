@@ -220,9 +220,9 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 			source: "export const values = [\n    marked,\n    {\n        " + line + "        size: 1,\n    },\n];\n",
 			fixed:  "export const values = [\n    fixed,\n    {\n        size: 1,\n    },\n];\n"},
 		{name: "first in a class member, and not the one before it",
-			source: "class Holder {\n    first = marked;\n    second(): void {\n        " + line +
+			source: "class Holder {\n    first = marked;\n    constructor() {\n        " + line +
 				"        third();\n    }\n}\n",
-			fixed: "class Holder {\n    first = fixed;\n    second(): void {\n        third();\n    }\n}\n"},
+			fixed: "class Holder {\n    first = fixed;\n    constructor() {\n        third();\n    }\n}\n"},
 		{name: "first in an element's handler, and not the attribute before it",
 			source: "export const view = (\n    <b\n        title={marked}\n        onClick={() => {\n            " +
 				"" + line +
