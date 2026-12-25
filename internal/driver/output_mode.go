@@ -120,7 +120,7 @@ func ruleFinding(diagnostic rule.Diagnostic, lintConfiguration *settings.Configu
 		Severity:  "error",
 		Rule:      diagnostic.RuleName,
 		MessageId: diagnostic.Message.Id,
-		Message:   singleLineDescription(diagnostic.Message.Description),
+		Message:   singleLineDescription(diagnostic.Words()),
 	}
 	if diagnostic.RuleName == settings.UnusedDisable {
 		path, _, _ := diagnostic.Location()
