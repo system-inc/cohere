@@ -14,6 +14,38 @@ func callerDataMutationChanging(statement string) string {
 		"patch: Partial<EntryInterface>): number { " + statement + " return entries.length; }"
 }
 
+// A `!` says that a value is there and changes nothing about whose it is, so a collection behind one is judged as the
+// same one without it. A cast isn't followed, by a method's call or by a property's write.
+func TestACollectionThatIsSaidToBeThereIsJudgedAsAnyOther(test *testing.T) {
+	test.Parallel()
+
+	// inHeld is a function that gives an answer around some statements, handed collections that may be missing.
+	inHeld := func(statements string) []string {
+		return []string{
+			"interface HeldInterface { names?: string[]; counts?: Map<string, number>; element: HostElementInterface }",
+			"export function changed(held: HeldInterface, list: string[] | undefined, rows: string[][], " +
+				"element: HostElementInterface | undefined): number { " + statements + " return 1; }",
+		}
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a parameter", inHeld("list!.push('a');"), []string{"list!.push"}},
+		{"a parameter, in parentheses", inHeld("(list!).push('a'); (list)!.sort();"),
+			[]string{"(list!).push", "(list)!.sort"}},
+		{"a name for a property", inHeld("const names = held.names; names!.push('a');"), []string{"names!.push"}},
+		{"a name taken by a pattern", inHeld("const { counts } = held; counts!.set('a', 1);"),
+			[]string{"counts!.set"}},
+		{"a name for an element", inHeld("const row = rows[0]; row!.push('a');"), []string{"row!.push"}},
+		{"a property", inHeld("held.names!.push('a');"), []string{"held.names!.push"}},
+
+		{"a host's list", inHeld("element!.classNames.push('a'); held.element.classNames!.push('a');"), nil},
+		{"a name for a host's list", inHeld("const { classNames } = element!; classNames!.push('a');"), nil},
+		{"a copy", inHeld("const copy = list?.slice(); copy!.push('a');"), nil},
+		{"a parameter written again", inHeld("list = [...(list ?? [])]; list!.push('a');"), nil},
+		{"one that may be new", inHeld("const { names = [] } = held; names!.push('a');"), nil},
+		{"a cast", inHeld("(list as string[]).push('a'); (held as HeldInterface).names = [];"), nil},
+	})
+}
+
 // Every target of a pattern and of a loop's head is a write to what holds it, however deep in the pattern it stands and
 // whatever is written around it that TypeScript erases.
 func TestAWriteByAPatternOrALoopReports(test *testing.T) {

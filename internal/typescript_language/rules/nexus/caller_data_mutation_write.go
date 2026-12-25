@@ -206,7 +206,7 @@ func (write callerDataMutationWrite) landsInData(
 		return !isInstalled, note
 	case !write.isHanded:
 		// The collection is the parameter itself, or data reached from it.
-		receiver := ast.SkipParentheses(write.holder)
+		receiver := ast.SkipOuterExpressions(write.holder, ast.OEKParentheses|ast.OEKNonNullAssertions)
 		return receiver.Kind == ast.KindIdentifier ||
 			correctnessNoCallerDataMutationWritesData(ruleContext, receiver), ""
 	}
