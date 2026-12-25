@@ -178,8 +178,9 @@ func TestAFunctionHandedToACallThatNeverRunsIt(test *testing.T) {
 		call string
 		runs bool
 	}{
-		"Node's off":                    {`emitter.off('end', save);`, false},
-		"the DOM's removeEventListener": {`button.removeEventListener('click', save);`, false},
+		"Node's off": {`emitter.off('end', save);`, false},
+		// For an event the DOM knows by name, a listener's type gives back `any`, and nothing is handed on there.
+		"the DOM's removeEventListener": {`button.removeEventListener('other', save);`, false},
 		"a set's delete":                {`new Set<() => void>().delete(save);`, false},
 		"Node's on":                     {`emitter.on('end', save);`, true},
 		"an off of ours":                {`own.off('end', save);`, true},
@@ -197,6 +198,26 @@ func TestAFunctionHandedToACallThatNeverRunsIt(test *testing.T) {
 			runLibraryCallsRow(test, source, libraryCallsSettings{}, told)
 			runLibraryCallsRow(test, source,
 				libraryCallsSettings{promisesOptions: `{"checksVoidReturn": {"arguments": false}}`}, untold)
+		})
+	}
+}
+
+// TestAnAssertedFunctionHandedToACall: asserted to give nothing back, a function handed on is no place
+// no-misused-promises looks at, whatever its options. So the function around the call answers for it where the call may
+// run it, and nobody has to where the call never does.
+func TestAnAssertedFunctionHandedToACall(test *testing.T) {
+	test.Parallel()
+	for method, isReported := range map[string]bool{"off": false, "on": true} {
+		test.Run(method, func(test *testing.T) {
+			test.Parallel()
+			outer := `async () => { try { emitter.` + method + `('end', save as () => void); await load(); } ` +
+				`catch (error) { show(error); } }`
+			var want libraryCallsReported
+			if isReported {
+				want.promises = []string{outer}
+			}
+			runLibraryCallsRow(test, `import { doorbell } from 'doorbell'; doorbell.onpress = `+outer+`;`,
+				libraryCallsSettings{}, want)
 		})
 	}
 }
