@@ -188,7 +188,8 @@ func TestAFunctionHandedToACallThatNeverRunsIt(test *testing.T) {
 			test.Parallel()
 			outer := `async () => { try { ` + row.call + ` await load(); } catch (error) { show(error); } }`
 			source := `import { doorbell } from 'doorbell'; doorbell.onpress = ` + outer + `;`
-			var told, untold libraryCallsReported
+			var told libraryCallsReported
+			var untold libraryCallsReported
 			if row.runs {
 				told = libraryCallsReported{promises: []string{"save"}}
 				untold = libraryCallsReported{promises: []string{outer}, voids: []string{"save"}}
