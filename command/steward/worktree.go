@@ -116,7 +116,7 @@ func namedWorktree(arguments []string) int {
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
-	finishRemovals(mainCheckout, deletionOfAMake())
+	finishRemovals(mainCheckout)
 	// As the verb ends, however it does, so what an earlier one left is deleted though this one is refused.
 	defer startDeleter(mainCheckout)
 	base, code := fetchOriginMain(mainCheckout)
@@ -821,7 +821,9 @@ func removeNamedWorktree(arguments []string) int {
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
-	finishRemovals(mainCheckout, deletionBeforeReturning)
+	finishRemovals(mainCheckout)
+	// This one's own files go before it returns. What an earlier steward left isn't this caller's to wait for.
+	defer startDeleter(mainCheckout)
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to remove\n", name, path)
 		return 2

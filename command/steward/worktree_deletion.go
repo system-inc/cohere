@@ -21,8 +21,8 @@ import (
 //
 // The verb takes what leaves up to the decision to delete it and has git forget it (worktreeRemoval). As it ends it
 // starts one deleter, which deletes every attempt that is decided on and nobody holds, and looks again until none is
-// left. `worktree remove` and `worktree archive` delete before they return, since whoever asks for those wants the disk
-// back.
+// left. `worktree remove` and `worktree archive` delete the one they were asked for before they return, since whoever
+// asks wants the disk back, and leave what an earlier steward left to the deleter as well.
 //
 // One deleter works at a time, by a lock in the pool's directory. The steward that starts it takes the lock and hands
 // it over with the open file, so at no moment is a deleter started and the lock free. One that finds the lock taken

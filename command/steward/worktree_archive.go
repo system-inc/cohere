@@ -102,7 +102,9 @@ func archiveNamedWorktree(arguments []string) int {
 	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
-	finishRemovals(mainCheckout, deletionBeforeReturning)
+	finishRemovals(mainCheckout)
+	// Its own files go before it returns, as a removal's do, and what an earlier steward left goes in the background.
+	defer startDeleter(mainCheckout)
 	if registered, registeredError := isWorktreeOf(mainCheckout, path); registeredError != nil || !registered {
 		fmt.Fprintf(streams.Errors, "steward: there is no worktree named %s, at %s, to archive%s\n", name, path,
 			unlessNil(registeredError))

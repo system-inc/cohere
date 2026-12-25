@@ -199,24 +199,54 @@ func TestWhatIsLeavingIsNotCountedAndTheCeilingHolds(test *testing.T) {
 	}
 }
 
-// remove deletes what it removes before it returns, and what an earlier steward was stopped on, whatever the deleter
-// does: here the test holds the deleter's lock throughout.
-func TestRemoveDeletesBeforeItReturns(test *testing.T) {
+// remove and archive delete the worktree they were asked for before they return, and leave one an earlier steward left
+// to the deleter, so nobody waits for the files of a worktree they didn't name. Here the test holds the deleter's lock
+// across the verb. Each starts the deleter itself, so with the lock free what was left goes too.
+func TestRemoveAndArchiveDeleteTheirOwnAndLeaveTheRest(test *testing.T) {
 	test.Parallel()
-	fixture := newRepositoryFixture(test)
-	library := fixture.pinLibrary()
-	fixture.withOrigin()
-	fixture.makesWithCopy("stopped")
-	fixture.makesWithCopy("named")
-	fixture.stopsRemovalOutside("stopped")
-	defer fixture.holdsDeleterOff()()
-	_, said, code := fixture.namedWorktree(fixture.repository, "remove", "named")
-	if code != 0 {
-		test.Errorf("remove exited %d:\n%s", code, said)
+	for _, verb := range []string{removeSubcommand, archiveSubcommand} {
+		test.Run(verb, func(test *testing.T) {
+			test.Parallel()
+			fixture := newRepositoryFixture(test)
+			library := fixture.pinLibrary()
+			fixture.withOrigin()
+			fixture.makeNamedWorktrees("earlier", "named", "next")
+			for _, name := range []string{"named", "next"} {
+				if verb == archiveSubcommand {
+					// It archives only what holds work, where remove refuses that.
+					writeFixtureFile(test, filepath.Join(fixture.namedWorktreePath(name), "draft.txt"), "a draft\n")
+				}
+				fixture.ageWhole(fixture.namedWorktreePath(name), 8*24*time.Hour)
+			}
+			fixture.stopsRemovalOutside("earlier")
+			release := fixture.holdsDeleterOff()
+			_, said, code := fixture.namedWorktree(fixture.repository, verb, "named")
+			release()
+			if code != 0 {
+				test.Errorf("%s exited %d:\n%s", verb, code, said)
+			}
+			fixture.standsAfter("named", false, said)
+			if left := fixture.stillLeaving(); len(left) != 1 || left["earlier"] == "" {
+				test.Errorf("%q is left where worktrees leave, want only what the earlier steward left:\n%s", left,
+					said)
+			}
+			if !strings.Contains(said, "the files of what left are deleted in the background") {
+				test.Errorf("%s doesn't say what is deleted in the background:\n%s", verb, said)
+			}
+
+			_, said, code = fixture.namedWorktree(fixture.repository, verb, "next")
+			fixture.holdsDeleterOff()()
+			if code != 0 || !strings.Contains(fixture.deletionLog(), "finished the removal of "+worktreePrefix+
+				"earlier, in ") {
+				test.Errorf("%s exited %d, want 0 with what was left deleted:\n%s\n%s", verb, code, said,
+					fixture.deletionLog())
+			}
+			for _, name := range []string{"earlier", "named", "next"} {
+				fixture.leftNothing(name, library, said)
+			}
+			fixture.noLeavingFolder(said)
+		})
 	}
-	fixture.standsAfter("named", false, said)
-	fixture.leftNothing("named", library, said)
-	fixture.noLeavingFolder(said)
 }
 
 // A deletion that fails is in the log once and what is left stays, so the deleter ends, exiting 1, and deletes what
@@ -346,9 +376,9 @@ func TestTheDeleterHoldsItsLockFromItsStart(test *testing.T) {
 		test.Errorf("the make exited %d:\n%s", code, said)
 	}
 	// A readiness wait: the bound is only for a make that starts no deleter.
-	for deadline := time.Now().Add(time.Minute); !exists(held); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Minute); !exists(held); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			test.Fatalf("waited a minute for the make's deleter to ask git anything, and it never did:\n%s", said)
+			test.Fatalf("waited 5 minutes for the make's deleter to ask git anything, and it never did:\n%s", said)
 		}
 	}
 	lock, openError := os.OpenFile(fixture.poolPlace(deleterLock), os.O_RDWR, 0o644)

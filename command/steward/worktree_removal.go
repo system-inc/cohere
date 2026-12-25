@@ -29,12 +29,13 @@ import (
 //     it back.
 //  4. Rename the attempt to end in goingSuffix. That name is the decision to delete, and a rename is never half done.
 //  5. Have git forget it, which touches no file, since the place git was told is gone since step 4.
-//  6. Delete it. `worktree remove` and `worktree archive` do so before they return. A make or a move stops after step 5
-//     and leaves the files to one deleter in the background, which it starts as it ends (worktree_deletion.go).
+//  6. Delete it. `worktree remove` and `worktree archive` do so before they return, for the one they were asked for. A
+//     make or a move stops after step 5 and leaves the files to one deleter in the background, which each of these
+//     verbs starts as it ends when anything is left (worktree_deletion.go).
 //
 // Stopped before step 4 it is whole, in its place or out of it, and the next steward puts it back (finishRemovals),
-// where it is judged as any other. Stopped after, the next steward finishes it, or has the deleter finish it. Nothing
-// in leavingFolderName sits where a named worktree does, so none is counted, moved, retired or archived there.
+// where it is judged as any other. Stopped after, the next steward has the deleter finish it. Nothing in
+// leavingFolderName sits where a named worktree does, so none is counted, moved, retired or archived there.
 
 // leavingFolderName is the folder worktrees leave through, beside the named worktrees.
 const leavingFolderName = ".cohere-wt-leaving"
@@ -541,10 +542,11 @@ func checkoutsIn(mainCheckout string, path string) ([]registeredCheckout, error)
 }
 
 // finishRemovals finishes every removal beside the checkout of main whose steward was stopped, and says each: a
-// worktree still whole goes back to its place, and one decided on is deleted, or left for the background, by deletion.
-// An attempt another steward holds is that steward's, and passed by without a word. One that can't be read, or holds
-// what no removal puts there, is left as it is and named, and nothing here fails the verb that asked.
-func finishRemovals(mainCheckout string, deletion fileDeletion) {
+// worktree still whole goes back to its place, and one decided on is left for the deleter the verb starts as it ends
+// (startDeleter), so no caller waits for the files of a worktree it didn't name. An attempt another steward holds is
+// that steward's, and passed by without a word. One that can't be read, or holds what no removal puts there, is left
+// as it is and named, and nothing here fails the verb that asked.
+func finishRemovals(mainCheckout string) {
 	leaving := filepath.Join(filepath.Dir(mainCheckout), leavingFolderName)
 	entries, readError := os.ReadDir(leaving)
 	if errors.Is(readError, fs.ErrNotExist) || !filesLock {
@@ -564,7 +566,7 @@ func finishRemovals(mainCheckout string, deletion fileDeletion) {
 			fmt.Fprintf(streams.Errors, "steward: %s is no removal of steward's, so it is left as it is\n", attempt)
 			continue
 		}
-		said, finishError := finishRemoval(mainCheckout, attempt, deletion)
+		said, finishError := finishRemoval(mainCheckout, attempt, deletionInBackground)
 		if finishError != nil {
 			said = fmt.Sprintf("%s, a removal that was stopped, is left as it is: %v", attempt, finishError)
 		}
