@@ -297,7 +297,10 @@ total that is given back is. These stay reported:
 - a start that's somebody else's, `sales.reduce(addSale, totals)`, or none at all, `sales.reduce(join)`, where the first
   total is the list's own first element;
 - a change to the sale, or to something old in a new total: `shelf.list.push(sale)` in `sales.reduce(put, { list })`;
-- a reducer that another function makes, `sales.reduce(adding(2), {})`.
+- a reducer that another function makes, `sales.reduce(adding(2), {})`;
+- a reducer whose total has a default, `(total = totals, sale) => ...`, or that may answer nothing, by a bare `return;`
+  say. The next total is `undefined` then, and a default that's the caller's may take its place. What may be missing is
+  read from the types, so in a project without `strictNullChecks` every such reducer is reported.
 
 What it can't tell is that a change is meant. `takeLine(words)` below uses up a list its caller made, line by line, and
 gives an answer besides. It's reported, since the caller goes on reading `words`. Where that is the plan, the type can say

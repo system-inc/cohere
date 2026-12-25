@@ -169,7 +169,7 @@ func (only callerDataMutationOnlyNew) isNextTotalNew(taking callerDataMutationCh
 //
 // Mutates: seen the total is asked about from here on, as isNameNew's names are
 func (only callerDataMutationOnlyNew) isTotalNew(parameter *ast.Node, seen map[*ast.Node]bool) bool {
-	if only.isInAnswer || !callerDataMutationIsTotal(only.ruleContext, only.helpers.graph, parameter) {
+	if only.isInAnswer || !callerDataMutationIsTotal(only.ruleContext, only.helpers, parameter) {
 		return false
 	}
 	taking := callerDataMutationChange{
@@ -203,7 +203,7 @@ func (only callerDataMutationOnlyNew) isReducedNew(
 		return false
 	}
 	total := callerDataMutationParameterTaking(reducer, 0)
-	if total == nil || !callerDataMutationIsTotal(only.ruleContext, only.helpers.graph, total) {
+	if total == nil || !callerDataMutationIsTotal(only.ruleContext, only.helpers, total) {
 		return false
 	}
 	taking := callerDataMutationChange{helper: reducer, position: slices.Index(reducer.Parameters(), total)}

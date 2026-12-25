@@ -221,7 +221,7 @@ func (helpers *callerDataMutationHelpers) totalOf(
 ) (callerDataMutationChange, bool) {
 	change, isRead := helpers.changeUnless(ruleContext, reached, helpers.graph.strays)
 	return change, isRead && callerDataMutationIsToTheValueItself(change) &&
-		callerDataMutationIsTotal(ruleContext, helpers.graph, callerDataMutationParameterOf(change))
+		callerDataMutationIsTotal(ruleContext, helpers, callerDataMutationParameterOf(change))
 }
 
 // changeUnless is changeOf's answer, where the function isn't one of those that can't be read.

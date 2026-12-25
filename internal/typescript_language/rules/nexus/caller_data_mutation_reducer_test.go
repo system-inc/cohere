@@ -1,7 +1,11 @@
 package nexus
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
 // callerDataMutationAdd is a reducer with a name, which counts an entry in the total it's handed and gives the total
@@ -256,6 +260,109 @@ func TestAReducerIsJudgedByWhatItAnswers(test *testing.T) {
 			callerDataMutationTotalling("return entries.reduce(add as never, {});"),
 		}, written},
 	})
+}
+
+// A reducer that answers nothing leaves `undefined` for the next total. The language puts a parameter's default in its
+// place, there or in a helper the total is handed on to, and here that default is the caller's.
+func TestAReducerThatMayAnswerNothing(test *testing.T) {
+	test.Parallel()
+
+	// within is a function that keeps a total of its caller's, which orKept gives back for one that is missing.
+	within := func(listed string, statements ...string) []string {
+		return append(append([]string{
+			"function made(entry: EntryInterface): TotalInterface | undefined { if(entry.position > 0) return; return {}; }",
+			"export function totalled(entries: " + listed + "[], first: EntryInterface, kept: TotalInterface): unknown {",
+			"    use(made);",
+			"    function orKept(total: TotalInterface | undefined = kept): TotalInterface { return total; }",
+		}, statements...), "}")
+	}
+	// passing is a reducer without a default, which hands its total to orKept once it has written to it.
+	passing := func(takes string, gives string, statement string) string {
+		return "    function add" + takes + ", entry: EntryInterface)" + gives +
+			" { if(total) total[entry.status] = 1; " + statement +
+			" let next: TotalInterface | undefined = total; next = orKept(next); return next; }"
+	}
+	const bare = "if(entry.position > 0) return;"
+	const reduced = "    use(orKept); return entries.reduce(add, {});"
+	written := []string{"total[entry.status]"}
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"by a bare return, and has a default", within("EntryInterface",
+			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface | undefined { "+
+				"total[entry.status] = 1; "+bare+" return total; }", reduced), written},
+		{"by coming to its end, and has a default", within("EntryInterface",
+			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface | undefined { "+
+				"total[entry.status] = 1; if(entry.position > 0) return total; }", reduced), written},
+		{"where another function answers nothing, and has a default", within("EntryInterface",
+			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface | undefined { "+
+				"total[entry.status] = 1; return made(entry); }", reduced), written},
+		{"in a callback with a default", within("EntryInterface",
+			"    function book(ledger: TotalInterface, entry: EntryInterface): TotalInterface { "+
+				"ledger[entry.status] = 1; return ledger; }",
+			"    use(orKept); return entries.reduce<TotalInterface | undefined>((total = kept, entry) => { "+
+				"book(total, entry); "+bare+" return total; }, {});"), []string{"ledger[entry.status]"}},
+		{"in a callback, whose helper has a default", within("EntryInterface",
+			"    function fill(total: TotalInterface | undefined = kept): TotalInterface { total['a'] = 1; return total; }",
+			"    use(orKept); return entries.reduce<TotalInterface | undefined>((total, entry) => { "+
+				"fill(total); "+bare+" return total; }, {});"), []string{"total['a']"}},
+		{"what it answers last goes to a helper with a default", within("EntryInterface",
+			"    function add(total: TotalInterface | undefined, entry: EntryInterface): TotalInterface | undefined { "+
+				bare+" return total; }",
+			"    function fill(total: TotalInterface | undefined = kept): TotalInterface { total['a'] = 1; return total; }",
+			"    use(orKept); return fill(entries.reduce(add, {}));"), []string{"total['a']"}},
+
+		{"only a call of its own may hand it nothing, and it has a default", within("EntryInterface",
+			"    function add(total: TotalInterface | undefined = kept, entry: EntryInterface): TotalInterface { "+
+				"total[entry.status] = 1; return total; }",
+			"    use(add(made(first), first));", reduced), written},
+		{"only a call of its own may hand it nothing", within("EntryInterface",
+			passing("(total: TotalInterface | undefined", ": TotalInterface", ""),
+			"    use(add(made(first), first));", reduced), written},
+		{"only a call of its own may hand it nothing, by a type left open", within("EntryInterface",
+			passing("<Total extends TotalInterface | undefined>(total: Total", ": TotalInterface", ""),
+			"    use(add(made(first), first));", reduced), written},
+		{"in a list of anything", within("any",
+			passing("(total: TotalInterface", ": TotalInterface | undefined", bare), reduced), written},
+		{"in a list of anything, and its answer may be anything", within("any",
+			passing("(total: TotalInterface", ": any", bare), reduced), written},
+		{"only the start may be missing, in a list of anything", within("any",
+			passing("(total: TotalInterface", ": TotalInterface", ""),
+			"    return entries.reduce(add, made(first));"), written},
+
+		{"never, in a list of anything", within("any",
+			passing("(total: TotalInterface", ": TotalInterface", ""), reduced), nil},
+		{"never, where a switch has a case for each kind", []string{
+			"interface MoveInterface { kind: 'Up' | 'Down' }",
+			"function add(total: TotalInterface, move: MoveInterface): TotalInterface {",
+			"    switch(move.kind) { case 'Up': total['a'] = 1; return total; case 'Down': return total; }",
+			"}",
+			"export function moved(moves: MoveInterface[]): unknown { return moves.reduce(add, {}); }",
+		}, nil},
+	})
+}
+
+// Without strict null checks no type says that a reducer may answer nothing, so it's read as it is without a reduce.
+func TestAReducerWithoutStrictNullChecksReports(test *testing.T) {
+	test.Parallel()
+
+	const source = "interface TotalInterface { [name: string]: number }\n" +
+		"function add(total: TotalInterface, name: string): TotalInterface { total[name] = 1; return total; }\n" +
+		"export function totalled(names: string[]): TotalInterface { return names.reduce(add, {}); }\n"
+	for _, isStrict := range []bool{true, false} {
+		result := rule_testing.RunTypedFilesWithSetup(test, CorrectnessNoCallerDataMutation,
+			map[string]string{"Case.ts": source}, "Case.ts",
+			func(directory string) {
+				configuration := []byte(implicitReturnConfiguration(false, isStrict))
+				failure := os.WriteFile(filepath.Join(directory, "tsconfig.json"), configuration, 0o644)
+				if failure != nil {
+					test.Fatal(failure)
+				}
+			})
+		if isStrict {
+			rule_testing.ExpectClean(test, result)
+		} else {
+			rule_testing.ExpectFindings(test, result, correctnessNoCallerDataMutationId)
+		}
+	}
 }
 
 // A value that a reduce starts from is followed into its reducer, so a reducer may go on through a tree with the total
