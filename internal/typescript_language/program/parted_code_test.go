@@ -343,6 +343,20 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 					"comment to " +
 					"the end of its line. If the comment is stale, delete it. Until then, --fix changes neither.",
 			}},
+		{name: "a message with no full stop",
+			source: "// cohere-disable-next-line test-live\nif(first()) {\n    debugger;\n}\n",
+			want: []string{
+				"Unused disable directive for test-live (no findings from these rules were suppressed). It covers " +
+					"only " +
+					"line 2, and line 3 has a finding it may be meant for. To keep that code as it is, move the " +
+					"comment " +
+					"to the line above it. If the comment is stale, delete it. Until then, --fix changes neither.",
+				"debugger. The disable comment on line 1 may be meant for this code, but it covers only line 2. To " +
+					"keep " +
+					"the code as it is, move the comment to the line above it. If the comment is stale, delete it. " +
+					"Until " +
+					"then, --fix changes neither.",
+			}},
 		{name: "code on two lines",
 			source: "// cohere-disable-next-line test-marked\nfirst(\n    marked,\n    marked,\n    second,\n    " +
 				"marked,\n);\n",

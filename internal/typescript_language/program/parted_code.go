@@ -103,6 +103,10 @@ func (code *PartedCode) Hold(findings []rule.Diagnostic) {
 		}
 		finding := &findings[parted.finding]
 		finding.Fixes = nil
+		// A rule may end its message with no full stop, and then the two sentences would run together.
+		if !strings.HasSuffix(finding.Message.Description, ".") {
+			finding.Message.Description += "."
+		}
 		finding.Message.Description += fmt.Sprintf(" The disable comment on line %d may be meant for this code, but "+
 			"it covers only line %d. To keep the code as it is, move the comment %s. If the comment is stale, delete "+
 			"it. Until then, --fix changes neither.", directive.Line+1, directive.StartLine+1, place)
