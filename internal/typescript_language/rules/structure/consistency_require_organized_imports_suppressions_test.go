@@ -198,21 +198,19 @@ func TestConsistencyOrganizeImportsNeverMovesTheEndsOfARange(test *testing.T) {
 	}
 }
 
-// Under a `'use client'` directive, the last block comment above the first import is written back above every import,
-// so a range that opens there still holds the whole section. One in any other comment there travels with the first
-// import.
+// Under a `'use client'` directive, the comments above every import are written back there, so a range that opens
+// there still holds the whole section.
 func TestConsistencyOrganizeImportsReadsARangeUnderADirective(test *testing.T) {
 	test.Parallel()
 	const useClient = "'use client'; // Uses client-only features\n\n"
 	const disable = "/* eslint-disable some-rule */\n"
-	expectOrganizedFix(test, organizedImportsFixCase{
-		tree:   structureTree,
-		source: useClient + disable + importsOutOfOrder,
-		fixed:  useClient + disable + "\n" + importsInOrder,
-	})
-	result := runOrganized(test, structureTree, useClient+disable+"/* About this file. */\n"+importsOutOfOrder)
-	rule_testing.ExpectFindings(test, result, "importsNotOrganized")
-	rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+	for _, above := range []string{disable, disable + "/* About this file. */\n"} {
+		expectOrganizedFix(test, organizedImportsFixCase{
+			tree:   structureTree,
+			source: useClient + above + importsOutOfOrder,
+			fixed:  useClient + above + "\n" + importsInOrder,
+		})
+	}
 }
 
 // organizedImportsMisplacedSuppressions silence one line from a place the fix can't keep: written back, each would

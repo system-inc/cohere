@@ -129,6 +129,8 @@ func TestConsistencyOrganizeImportsIsQuietAboutCommentsInOrder(test *testing.T) 
 		"'use client'; // Uses client-only features\n\n" + header + "import alpha from 'alpha';\n" +
 			"// Uses client-only features\nimport zebra from 'zebra';\n",
 		"'use client'; // Uses client-only features\n\n" + header + "/* About alpha. */\nimport alpha from 'alpha';\n",
+		"'use client'; // Uses client-only features\n\n" + header + "// Uses client-only features\n" +
+			"import alpha from 'alpha';\n",
 	} {
 		rule_testing.ExpectClean(test, runOrganized(test, structureTree, source))
 	}

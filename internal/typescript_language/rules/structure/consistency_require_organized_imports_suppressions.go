@@ -54,9 +54,7 @@ func movesASuppression(
 		if comment.Range.Pos() >= section.sectionEnd {
 			return false
 		}
-		// The file's description is written back above every import, where a directive like `'use client'` had it.
-		isDescription := section.descriptionBlock != nil && comment.Range == section.descriptionBlock.Range
-		isAmongImports := comment.Range.Pos() >= section.sectionStart && !isDescription
+		isAmongImports := comment.Range.Pos() >= section.importsStart
 		isRange := opensOrClosesARange(comment)
 		if isAmongImports && (isRange || isReadForTheWholeFile(comment)) {
 			return true

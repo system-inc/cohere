@@ -60,8 +60,10 @@ func messageImportsNotOrganized() rule.Message {
 // One statement per module: a module's imports merge into one, type-only names inline,
 // `import { AnimatedButton, type AnimatedButtonProperties }`, where the language allows it (planMerges).
 //
-// A `'use client'` or `'use server'` directive, when it is the first statement, is re-emitted with a
-// fixed trailing comment and a blank line under it, above every group header.
+// A `'use client'` or `'use server'` directive, when it is the first statement and an import is the second, is
+// re-emitted with a fixed trailing comment and a blank line under it, above every group header. The comments between
+// the two stay there, as they were written. With another directive or any code between, nothing above the imports is
+// part of the section.
 //
 // # A side-effect import is a barrier
 //
@@ -154,12 +156,14 @@ type organizedImportSection struct {
 	classified   []classifiedImport
 	sectionStart int
 	sectionEnd   int
+	// importsStart is where the imports begin: at sectionStart, or below it when the section opens with directiveNode,
+	// with the preamble between (importsUnderDirective).
+	importsStart  int
+	directiveNode *ast.Node
+	preamble      []comments.Comment
 	// rendering is the canonical text of the span from sectionStart to sectionEnd, which is also what
 	// the fix writes there.
-	rendering   string
-	interleaved []string
-	// descriptionBlock is the file's description, or nil (fileDescriptionBlock).
-	descriptionBlock *comments.Comment
+	rendering string
 	// fixable is false when the rendering merges a statement it cannot write back safely (planMerges).
 	fixable bool
 }
@@ -185,7 +189,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * verdict that produced it, and a rule that reports one thing and writes another is worse than
 	 * one that only reports.
 	 *
-	 * `canRenderSafely` is what makes this shippable. Two of the original fixer's three defects are
+	 * `losesAStatement` is what makes this shippable. Two of the original fixer's three defects are
 	 * repaired at the rendering (a trailing comment now travels with the import it trails, and a
 	 * comment above the section is either the first import's own next-line suppression, which travels
 	 * with it, or outside the replaced span), and the third cannot be: a statement written between two
@@ -194,7 +198,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * means, a suppression that would come to cover something else. A side-effect import needs no
 	 * check here, because the rendering never moves one (canonicalBlocks).
 	 */
-	if !canRenderSafely(section.interleaved) || !section.fixable ||
+	if losesAStatement(ruleContext.SourceFile, section) || !section.fixable ||
 		losesAComment(ruleContext.SourceFile, comments.ForFile(ruleContext), section) ||
 		movesASuppression(ruleContext.SourceFile, comments.ForFile(ruleContext), section) {
 		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
@@ -238,10 +242,18 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		fileComments,
 		importDeclarations[0],
 		comments.LeadingRunFor(ruleContext, importDeclarations[0]),
-		directiveNode,
 	)
-
-	descriptionBlock := fileDescriptionBlock(sourceFileNode, fileComments, importDeclarations[0], directiveNode)
+	importsStart := sectionStart
+	var preamble []comments.Comment
+	if directiveNode != nil {
+		sectionStart = tokenStart(sourceFileNode, directiveNode)
+		preamble, importsStart = importsUnderDirective(
+			sourceFileNode,
+			fileComments,
+			importDeclarations[0],
+			directiveNode,
+		)
+	}
 
 	pathAliases := imports.PathAliasesFor(ruleContext)
 	classified := classifyDeclarations(
@@ -249,9 +261,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		sourceText,
 		fileComments,
 		importDeclarations,
-		sectionStart,
-		directiveNode,
-		descriptionBlock,
+		importsStart,
 		pathAliases,
 	)
 
@@ -273,9 +283,10 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		classified:         classified,
 		sectionStart:       sectionStart,
 		sectionEnd:         sectionEnd,
-		rendering:          renderSection(directive, descriptionBlock, blocks, interleaved),
-		interleaved:        interleaved,
-		descriptionBlock:   descriptionBlock,
+		importsStart:       importsStart,
+		directiveNode:      directiveNode,
+		preamble:           preamble,
+		rendering:          renderSection(directive, preambleText(sourceText, preamble), blocks, interleaved),
 		fixable:            fixable,
 	}, true
 }

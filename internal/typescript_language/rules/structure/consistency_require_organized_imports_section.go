@@ -39,12 +39,16 @@ type classifiedImport struct {
 }
 
 // leadingDirective returns the `'use client'` or `'use server'` directive when it is the file's
-// first statement, along with the statement node.
+// first statement and the first import comes right after it, along with the statement node.
 //
 // Only the first statement counts. A directive written after an import is not a directive to the
 // runtime either, so declining it is fidelity to the language rather than to the original.
+//
+// With anything else between the two, such as a `'use no memo'` or a line of code, the rendering has no place for it.
+// So the directive is left alone, and the section starts at the imports as it does in a file with no directive, below
+// everything that stands above them.
 func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
-	if statements == nil || len(statements.Nodes) == 0 {
+	if statements == nil || len(statements.Nodes) < 2 || statements.Nodes[1].Kind != ast.KindImportDeclaration {
 		return "", nil
 	}
 	first := statements.Nodes[0]
@@ -62,12 +66,12 @@ func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
 	return text, first
 }
 
-// importSectionStart is the offset the canonical rendering is compared from.
+// importSectionStart is the offset the canonical rendering is compared from in a file whose section opens with no
+// directive. One that opens with a directive starts there (importsUnderDirective).
 //
-// Three answers, in the original's order. With a directive the section starts at the directive. With
-// no directive it starts at the earliest header line comment above the first import (isImportHeaderComment), if
-// there is one. Otherwise it starts at the first import's own text, counting the next-line
-// suppressions it owns as part of that text (ownedSuppressionsStart).
+// Two answers, in the original's order. It starts at the earliest header line comment above the first
+// import (isImportHeaderComment), if there is one. Otherwise it starts at the first import's own text,
+// counting the next-line suppressions it owns as part of that text (ownedSuppressionsStart).
 //
 // **That last case is where the original's fixer displaces a suppression**: it starts at the import
 // itself, so a suppression above the first import stays above the first group header the rewrite
@@ -81,12 +85,7 @@ func importSectionStart(
 	fileComments []comments.Comment,
 	firstImport *ast.Node,
 	firstImportRun []comments.Comment,
-	directiveNode *ast.Node,
 ) int {
-	if directiveNode != nil {
-		return tokenStart(sourceFile, directiveNode)
-	}
-
 	firstImportStart := tokenStart(sourceFile, firstImport)
 	earliest := -1
 	for _, comment := range fileComments {
@@ -145,45 +144,70 @@ func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment
 	return start
 }
 
-// fileDescriptionBlock is the block comment that describes the whole file rather than one import.
+// importsUnderDirective parts the comments between a directive's line and the first import: the ones about the file,
+// its preamble, and the ones about its imports, which begin at the offset it answers.
 //
-// Only present when the file opens with a directive, which is the original's condition and not an
-// accident: without a directive there is nothing above the block to separate it from a preamble, so
-// the original leaves it alone. The last such block wins, matching the original's `.pop()`.
+// The imports begin at the first header. With no header they begin at the first import, counting the comments right
+// above it that silence the next line, which go along with it: the disables ownedSuppressionsStart counts, and a
+// `@ts-ignore` or `@ts-expect-error`. Everything above is the preamble: what the file is, its license, a note on it.
+// The rendering writes it back above every header as it was written, blank lines and all, so it stays at the top as it
+// does in a file with no directive.
 //
-// A block that silences a line is about that line, so it stays with the import under it. So does one under a group
-// header, since the description is written above every header: taken for one, a comment the fix wrote above its import
-// would leave it on the next run.
-func fileDescriptionBlock(
+// The directive's own comment on a line of its own is left out at either end of the preamble, since the rendering
+// writes it beside the directive. Another comment on the directive's line is in neither, and has no place there
+// (losesAComment).
+func importsUnderDirective(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
 	firstImport *ast.Node,
 	directiveNode *ast.Node,
-) *comments.Comment {
-	if directiveNode == nil {
-		return nil
+) (preamble []comments.Comment, importsStart int) {
+	lineEnd := directiveNode.End()
+	if beside := trailingCommentsFor(sourceFile.Text(), fileComments, lineEnd); len(beside) > 0 {
+		lineEnd = beside[len(beside)-1].Range.End()
 	}
-	directiveEnd := directiveNode.End()
-	firstImportStart := tokenStart(sourceFile, firstImport)
+	importsStart = tokenStart(sourceFile, firstImport)
+	for _, comment := range fileComments {
+		if comment.Range.Pos() >= lineEnd && comment.Range.End() <= importsStart {
+			preamble = append(preamble, comment)
+		}
+	}
 
-	var found *comments.Comment
-	for index := range fileComments {
-		comment := fileComments[index]
-		if comment.Range.Pos() < directiveEnd {
-			continue
+	count := slices.IndexFunc(preamble, isImportHeaderComment)
+	if count < 0 {
+		count = len(preamble)
+		for count > 0 && silencesTheNextLine(sourceFile, preamble[count-1]) {
+			count--
 		}
-		if comment.Range.End() >= firstImportStart || isImportHeaderComment(comment) {
-			break
-		}
-		if !comment.IsBlock {
-			continue
-		}
-		if isSuppressionComment(sourceFile, comment) && !opensOrClosesARange(comment) {
-			continue
-		}
-		found = &fileComments[index]
 	}
-	return found
+	if count < len(preamble) {
+		importsStart = preamble[count].Range.Pos()
+	}
+	preamble = preamble[:count]
+
+	for len(preamble) > 0 && isDirectiveComment(preamble[0]) {
+		preamble = preamble[1:]
+	}
+	for len(preamble) > 0 && isDirectiveComment(preamble[len(preamble)-1]) {
+		preamble = preamble[:len(preamble)-1]
+	}
+	return preamble, importsStart
+}
+
+// silencesTheNextLine reports a next-line disable, a `@ts-ignore` or a `@ts-expect-error`.
+func silencesTheNextLine(sourceFile *ast.SourceFile, comment comments.Comment) bool {
+	if disable, isDisable := directives.ParseDisable(comment.Text); isDisable {
+		return disable.Scope == directives.ScopeNextLine
+	}
+	return isSuppressionComment(sourceFile, comment)
+}
+
+// preambleText is the source from a preamble's first comment to the end of its last.
+func preambleText(sourceText string, preamble []comments.Comment) string {
+	if len(preamble) == 0 {
+		return ""
+	}
+	return sourceText[preamble[0].Range.Pos():preamble[len(preamble)-1].Range.End()]
 }
 
 // classifyDeclarations turns each import into its heading, its rendered text, and what a merge reads of it.
@@ -192,9 +216,7 @@ func classifyDeclarations(
 	sourceText string,
 	fileComments []comments.Comment,
 	importDeclarations []*ast.Node,
-	sectionStart int,
-	directiveNode *ast.Node,
-	descriptionBlock *comments.Comment,
+	importsStart int,
 	pathAliases imports.PathAliases,
 ) []classifiedImport {
 	classified := make([]classifiedImport, 0, len(importDeclarations))
@@ -207,9 +229,7 @@ func classifyDeclarations(
 			sourceText,
 			fileComments,
 			declaration,
-			sectionStart,
-			directiveNode,
-			descriptionBlock,
+			importsStart,
 		)
 
 		statement := sourceText[tokenStart(sourceFile, declaration):declaration.End()]
@@ -271,18 +291,15 @@ func trailingCommentsFor(sourceText string, fileComments []comments.Comment, end
 
 // preservedCommentsFor collects the comments that render above one import.
 //
-// Three kinds are dropped rather than preserved, because the rendering writes them itself: a group
-// header, a stray or misspelled one among them (isImportHeaderComment), a directive's own comment under
-// it (isDirectiveComment), and the file description. Everything else a reader wrote above an import
-// travels with it.
+// A group header is dropped rather than preserved, because the rendering writes them itself, and a stray or
+// misspelled one with it (isImportHeaderComment). Everything else a reader wrote above an import, and below where
+// the imports begin, travels with it.
 func preservedCommentsFor(
 	sourceFile *ast.SourceFile,
 	sourceText string,
 	fileComments []comments.Comment,
 	declaration *ast.Node,
-	sectionStart int,
-	directiveNode *ast.Node,
-	descriptionBlock *comments.Comment,
+	importsStart int,
 ) []comments.Comment {
 	preserved := []comments.Comment{}
 	triviaStart := leadingTriviaStart(declaration)
@@ -297,24 +314,17 @@ func preservedCommentsFor(
 			leadingStart = above[len(above)-1].Range.End()
 		}
 	}
-	isUnderDirective := directiveNode != nil && directiveNode.End() == triviaStart
 
 	for _, comment := range fileComments {
 		if comment.Range.Pos() < leadingStart || comment.Range.End() > declarationStart {
 			continue
 		}
-		// A comment above the section start is preamble: a license header, a file banner. It stays
-		// where it is rather than being pulled into a group.
-		if comment.Range.Pos() < sectionStart {
+		// A comment above where the imports begin is preamble: a license header, a file banner, a note on the
+		// file. It stays where it is rather than being pulled into a group.
+		if comment.Range.Pos() < importsStart {
 			continue
 		}
 		if isImportHeaderComment(comment) {
-			continue
-		}
-		if isUnderDirective && isDirectiveComment(comment) {
-			continue
-		}
-		if descriptionBlock != nil && comment.Range.Pos() == descriptionBlock.Range.Pos() {
 			continue
 		}
 		preserved = append(preserved, comment)
@@ -345,8 +355,10 @@ func losesAComment(sourceFile *ast.SourceFile, fileComments []comments.Comment, 
 			continue
 		}
 		isRewritten := isImportHeaderComment(comment) || isDirectiveComment(comment)
-		isDescription := section.descriptionBlock != nil && comment.Range == section.descriptionBlock.Range
-		if !isRewritten && !isDescription && !isWithAnImport(sourceFile, section, comment) {
+		isPreamble := slices.ContainsFunc(section.preamble, func(above comments.Comment) bool {
+			return above.Range == comment.Range
+		})
+		if !isRewritten && !isPreamble && !isWithAnImport(sourceFile, section, comment) {
 			return true
 		}
 	}
@@ -553,7 +565,7 @@ func runBlocks(classified []classifiedImport, plan mergePlan, headings []string,
 // renderSection builds the canonical text the real section is compared against.
 func renderSection(
 	directive string,
-	descriptionBlock *comments.Comment,
+	preamble string,
 	blocks []sectionBlock,
 	interleaved []string,
 ) string {
@@ -562,8 +574,8 @@ func renderSection(
 	if directive != "" {
 		lines = append(lines, "'"+directive+"'; "+directiveComments[directive], "")
 	}
-	if descriptionBlock != nil {
-		lines = append(lines, descriptionBlock.Text, "")
+	if preamble != "" {
+		lines = append(lines, preamble, "")
 	}
 
 	// Every block opens with its header, and every header but the first has a blank line above it.
@@ -597,7 +609,8 @@ func renderSection(
 	return rendered
 }
 
-// canRenderSafely reports whether the rendered section can be written back over the source.
+// losesAStatement reports whether the span the fix replaces holds a statement the rendering has no place for: any but
+// an import and the directive the section opens with. The section is then reported without a fix.
 //
 // # Why a rendering that is correct to compare is not always correct to apply
 //
@@ -606,19 +619,21 @@ func renderSection(
 // repaired never enters the question. A fixer asks a second thing of the same string, which is that
 // writing it back preserves what the file meant.
 //
-// One shape fails that. A statement written between two imports runs before the imports below it,
-// and the rendering appends it after every one of them, so applying the text would move code across
-// an evaluation boundary. That is upstream's third fixer defect, reproduced here deliberately
-// because the verdict has to match, and it is the one thing that cannot simply be corrected: the
-// canonical form has no place to put a statement mid-section, since the imports around it are being
-// reordered relative to each other.
+// A statement written between two imports runs before the imports below it, and the rendering appends it after every
+// one of them, so applying the text would move code across an evaluation boundary. That is upstream's third fixer
+// defect, reproduced here deliberately because the verdict has to match, and it is the one thing that cannot simply be
+// corrected: the canonical form has no place to put a statement mid-section, since the imports around it are being
+// reordered relative to each other. So the fixer declines these files, and a reader moves the statement.
 //
-// So the fixer declines these files rather than guessing. The finding still reports and a reader
-// still moves the statement, which is the same outcome the rule had before it could fix anything at
-// all. Measured on one of our own repositories: zero files carry the shape, so the decline costs nothing today and
-// exists for the file somebody writes next.
-func canRenderSafely(interleaved []string) bool {
-	return len(interleaved) == 0
+// It asks of every statement in the span rather than of the places known to hold one, so that one nobody thought of
+// holds the fix back and isn't deleted.
+func losesAStatement(sourceFile *ast.SourceFile, section organizedImportSection) bool {
+	return slices.ContainsFunc(sourceFile.Statements.Nodes, func(statement *ast.Node) bool {
+		if statement.Kind == ast.KindImportDeclaration || statement == section.directiveNode {
+			return false
+		}
+		return tokenStart(sourceFile, statement) < section.sectionEnd && statement.End() > section.sectionStart
+	})
 }
 
 // sortGroup orders one heading's statements, given as indices into `classified`, by module path
