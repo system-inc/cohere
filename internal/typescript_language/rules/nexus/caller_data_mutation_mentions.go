@@ -95,7 +95,8 @@ func (mentions *callerDataMutationMentions) areHarmless(
 		return mention != name && !only.isHarmless(mention, call, mentions.symbol)
 	}
 	index, isRead := mentions.places[name]
-	if !isRead || !ast.IsNodeDescendantOf(name, call) {
+	if !isRead || !ast.IsNodeDescendantOf(name, call) || callerDataMutationIsReturned(call) {
+		// Which of them the function comes to before it goes out by call is each one's to say.
 		return !slices.ContainsFunc(mentions.reads, isShown)
 	}
 	first, last := index, index+1

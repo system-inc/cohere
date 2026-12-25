@@ -45,9 +45,10 @@ type callerDataMutationHelpers struct {
 	// the calls of one hand over.
 	rings    map[*ast.Node]map[*ast.Node]bool
 	handings map[callerDataMutationChange]callerDataMutationHandings
-	// isLetOut says of a change that somebody may see the value it's made to, however new that was. mentions are the
-	// places that read a name, and questions what is known of whether an answer or a name's values are new.
-	isLetOut  map[callerDataMutationChange]bool
+	// isExposed says of a change that the value it's made to may be one that code elsewhere handed in, or that others
+	// see. mentions are the places that read a name, and questions what is known of whether an answer or a name's
+	// values are new.
+	isExposed map[callerDataMutationChange]bool
 	mentions  map[*ast.Symbol]*callerDataMutationMentions
 	questions callerDataMutationQuestions
 }
@@ -78,7 +79,7 @@ func callerDataMutationHelpersOf(ruleContext rule.Context, program rule.Program)
 				holders:       map[*ast.Symbol][]*ast.Node{},
 				rings:         map[*ast.Node]map[*ast.Node]bool{},
 				handings:      map[callerDataMutationChange]callerDataMutationHandings{},
-				isLetOut:      map[callerDataMutationChange]bool{},
+				isExposed:     map[callerDataMutationChange]bool{},
 				mentions:      map[*ast.Symbol]*callerDataMutationMentions{},
 				questions: callerDataMutationQuestions{
 					settled: map[callerDataMutationNewness]callerDataMutationSettled{},

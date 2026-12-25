@@ -589,6 +589,16 @@ func TestAHelperHandedWhatAFunctionMakes(test *testing.T) {
 		{"a list it fills", from(
 			"const made: number[] = []; for(let at = 0; at < count; at += 1) made.push(at); return made;"), true},
 		{"one of two", from("if(count > 1) return []; return count > 0 ? [count] : [...given];"), true},
+		{"a list with an early way out", from(
+			"const made: number[] = []; if(count === 0) return made; made.push(count); return made;"), true},
+		{"a list with two early ways out", from("const made = [count]; if(count === 0) return made; " +
+			"if(count > 9) return (made); made.push(count); return made;"), true},
+		{"a list with an early way out, turned at last", from(
+			"const made = [count]; if(count === 0) return made; return turn(made);"), true},
+		{"a list turned in a `try`, which may fail half done", from(
+			"const made = [count]; try { return turn(made); } catch { return made; }"), false},
+		{"a list with an early way out in a `try`", from(
+			"const made = [count]; try { return made; } catch { return made; }"), true},
 		{"an arrow with no braces", []string{
 			"const fresh = (count: number): number[] => [count];", "use(turn(fresh(1)));",
 		}, true},
@@ -602,6 +612,15 @@ func TestAHelperHandedWhatAFunctionMakes(test *testing.T) {
 		{"what the module holds", from("return count > 1 ? held : [];"), false},
 		{"a list it also keeps", from("const made = [count]; last = made; return made;"), false},
 		{"a list it keeps as it's made", from("return last = [count];"), false},
+		{"a list with an early way out that it keeps before the last", from(
+			"const made = [count]; if(count === 0) return made; last = made; return made;"), false},
+		{"a list that it keeps on an earlier turn of a loop", from(
+			"const made = [count]; for(let at = 0; at < 9; at += 1) { if(at > count) return made; last = made; } " +
+				"return [];"), false},
+		{"a list that it keeps in a `finally`", from(
+			"const made = [count]; try { return made; } finally { last = made; }"), false},
+		{"a list that a callback gives back as well", from(
+			"const made = [count]; use([1].map(() => { return made; })); return made;"), false},
 		{"a list a function it leaves behind reads", from(
 			"const made = [count]; use(() => made.length); return made;"), false},
 		{"a method that a subclass may change", []string{
