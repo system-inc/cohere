@@ -193,15 +193,21 @@ func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *t
 }
 
 // The ordinary case each way, in as few words as it takes, which makes them the two the documentation shows: a function
-// that answers with its caller's own list in another order, and one that's there to add to the list it's handed.
+// that answers with its caller's own list in another order, and one that's there to add to the list it's handed. Each
+// is a program by itself, since the documentation shows one of those before any that has other files.
 func TestCorrectnessNoCallerDataMutationTellsAnAnswerFromAHelper(test *testing.T) {
 	test.Parallel()
 
-	result := correctnessNoCallerDataMutationRun(test,
-		"export function inOrder(names: string[]): string[] {\n    return names.sort();\n}\n")
+	run := func(source string) rule_testing.Result {
+		return rule_testing.RunTyped(
+			test, CorrectnessNoCallerDataMutation, correctnessNoCallerDataMutationFile, source,
+		)
+	}
+	result := run("export function inOrder(names: string[]): string[] {\n    return names.sort();\n}\n")
 	correctnessNoCallerDataMutationExpect(test, result, "names.sort")
-	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test,
-		"export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n"))
+	rule_testing.ExpectClean(test, run(
+		"export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n",
+	))
 }
 
 func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
