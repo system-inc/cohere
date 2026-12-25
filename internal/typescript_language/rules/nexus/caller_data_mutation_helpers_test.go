@@ -899,7 +899,7 @@ func TestAHelperHandedReactsStateReportsItsWrite(test *testing.T) {
 				"copyOwner(next, cart);", "setCart(next);",
 			),
 		}, nil},
-		{"what `useState` of the file's gives back", []string{add, item, start,
+		{"what a function of the file's by that name gives back", []string{add, item, start,
 			"function useState(initial: CartInterface): [CartInterface, (next: CartInterface) => void] { return [{ ...initial }, use]; }",
 			inComponent("const [cart, setCart] = useState(start);", "add(cart, item);", "setCart(cart);"),
 		}, nil},
@@ -1102,6 +1102,15 @@ func TestANameWrittenAgainIsFollowedWhereEveryValueIsTheCallers(test *testing.T)
 			"strip(one!);",
 			"strip(other);",
 		)}, nil},
+		{"the caller's at first, and then a new one by a pattern", []string{strip, inFunction(
+			"let one = entry;",
+			"[one] = [{ status: '', position: 0 }];",
+			"strip(one);",
+		)}, nil},
+		{"the caller's at first, and then a new one by a loop's head", []string{strip, inFunction(
+			"let one = entry;",
+			"for(one of [{ status: '', position: 0 }]) strip(one);",
+		)}, nil},
 		{"one an inner function keeps what it's handed in", []string{strip, inFunction(
 			"let last: EntryInterface | undefined;",
 			"const keep = (each: EntryInterface): void => { last = each; };",
@@ -1265,6 +1274,54 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 			settleAll,
 			"interface ShelfInterface { toSorted(): EntryInterface[]; entries: EntryInterface[] }",
 			"export function settled(shelf: ShelfInterface): number { settleAll(shelf.toSorted()); return 1; }",
+		}, nil},
+	})
+}
+
+// A copy of a table has the same members as the table, so a helper that changes something in one of them changes the
+// caller's. One that sets a key of the copy doesn't, and neither does one handed a table whose members are new.
+func TestACopyOfATableSharesItsMembers(test *testing.T) {
+	test.Parallel()
+
+	const table = "type TableType = Record<string, EntryInterface>;"
+	const clearOne = "function clearOne(entries: TableType): void { entries['ada']!.status = ''; }"
+	const clearAt = "function clearAt(entries: TableType, key: string): void { const found = entries[key]; if(found) found.status = ''; }"
+	const clearAll = "function clearAll(entries: TableType): void { for(const key of Object.keys(entries)) entries[key]!.status = ''; }"
+	// inFunction is a function that gives an answer around one statement, handed a table and a key.
+	inFunction := func(statement string) string {
+		return "export function changed(entries: TableType, key: string): number { " + statement + " return 1; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"by a key written out", []string{table, clearOne, inFunction("clearOne({ ...entries });")},
+			[]string{"copy clearOne({ ...entries })"}},
+		{"by a key it's handed", []string{table, clearAt, inFunction("clearAt({ ...entries }, key);")},
+			[]string{"copy clearAt({ ...entries }, key)"}},
+		{"by each of its keys", []string{table, clearAll, inFunction("const copy = { ...entries }; clearAll(copy);")},
+			[]string{"copy clearAll(copy)"}},
+		{"copied by Object.assign", []string{table, clearOne, inFunction("clearOne(Object.assign({}, entries));")},
+			[]string{"copy clearOne(Object.assign({}, entries))"}},
+		{"copied after a member of its own, which it may replace", []string{
+			table, clearOne, inFunction("clearOne({ ada: { status: '', position: 0 }, ...entries });"),
+		}, []string{"copy clearOne({ ada: { status: '', position: 0 }, ...entries })"}},
+		{"with members that have names", []string{
+			"interface PairInterface { ada: EntryInterface; eve: EntryInterface }",
+			"function clearOf(pair: PairInterface, key: 'ada' | 'eve'): void { pair[key].status = ''; }",
+			"export function changed(pair: PairInterface): number { clearOf({ ...pair }, 'ada'); return 1; }",
+		}, []string{"copy clearOf({ ...pair }, 'ada')"}},
+
+		{"to a helper that sets a key of the copy", []string{
+			table, "function reset(entries: TableType): void { entries['ada'] = { status: '', position: 0 }; }",
+			inFunction("reset({ ...entries }); reset(Object.assign({}, entries));"),
+		}, nil},
+		{"with new members", []string{
+			table, clearAll,
+			inFunction("clearAll({ ada: { status: '', position: 0 }, eve: { ...entries['eve']! } });"),
+		}, nil},
+		{"with a member of its own at the key", []string{
+			table, clearAt, inFunction("clearAt({ ...entries, [key]: { ...entries[key]! } }, key);"),
+		}, nil},
+		{"with a member of its own at the key, by Object.assign", []string{
+			table, clearAt, inFunction("clearAt(Object.assign({}, entries, { [key]: { ...entries[key]! } }), key);"),
 		}, nil},
 	})
 }
