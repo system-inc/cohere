@@ -205,6 +205,11 @@ func noLonelyIfFix(ruleContext rule.Context, node *ast.Node, block *ast.Node, en
 	innerStart := rule.TokenRange(ruleContext.SourceFile, node).Pos()
 	innerEnd := node.End()
 
+	// A block whose closing brace isn't written yet ends where the inner `if` does, so there is no brace to leave out.
+	if innerEnd >= blockEnd {
+		return rule.Fix{}, false
+	}
+
 	// A comment on either side of the inner statement would be discarded by the rewrite, and
 	// upstream declines rather than dropping it. The test is upstream's own: whether the text
 	// between the brace and the statement is anything but whitespace.

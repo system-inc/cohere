@@ -407,3 +407,11 @@ func TestForwardRefUsesRefRewritesAwkwardParameterLists(test *testing.T) {
 		}
 	}
 }
+
+// A parameter whose name isn't written yet has no text of its own.
+func TestForwardRefUsesRefReadsAParameterNotWrittenYet(test *testing.T) {
+	test.Parallel()
+	source := "forwardRef(function ( = 1) {});"
+	rule_testing.ExpectFindings(test,
+		rule_testing.Run(test, ForwardRefUsesReference, "input.tsx", source), "forwardRefUsesRef")
+}

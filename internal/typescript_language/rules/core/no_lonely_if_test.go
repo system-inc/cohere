@@ -187,6 +187,26 @@ func TestNoLonelyIfInsertsASpaceWhenElseTouchesTheBrace(test *testing.T) {
 	}
 }
 
+// A block whose closing brace isn't written yet ends where the inner `if` does, and the finding there has no fix.
+func TestNoLonelyIfOffersNoFixWithoutTheClosingBrace(test *testing.T) {
+	test.Parallel()
+
+	for _, source := range []string{
+		"if (1) {} else { if (2) {}",
+		"if (1) {} else { if (2) {}\n",
+		"if (1) {} else { if (2) {} // why",
+	} {
+		test.Run(source, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoLonelyIf, noLonelyIfFile, source)
+			rule_testing.ExpectFindings(test, result, "unexpectedLonelyIf")
+			if len(result.Diagnostics[0].Fixes) != 0 {
+				test.Errorf("offers a fix with no closing brace to take out: %v", result.Diagnostics[0].Fixes)
+			}
+		})
+	}
+}
+
 // TestNoLonelyIfBracedConsequentIsExemptFromTheSemicolonInsertionTest covers the guard that opens
 // upstream's automatic-semicolon-insertion check, and which no imported fixture can reach.
 //

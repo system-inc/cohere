@@ -2,15 +2,19 @@ package program_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/javascript"
 	"github.com/system-inc/cohere/internal/testing/format_testing"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -42,6 +46,17 @@ func deadRemovalGraph(test *testing.T, root string, source string) *program.Grap
 		test.Fatal(buildError)
 	}
 	return graph
+}
+
+// typeErrorsOf is how many errors TypeScript reports in source.
+func typeErrorsOf(test *testing.T, root string, source string) int {
+	test.Helper()
+	graph := deadRemovalGraph(test, root, source)
+	count := 0
+	for _, sourceFile := range graph.ProjectFiles() {
+		count += len(graph.Diagnostics(context.Background(), sourceFile))
+	}
+	return count
 }
 
 // lintDeadRemoval lints source under deadDirectiveRules and test-words, which reports each `TODO`, wherever it is
@@ -388,20 +403,14 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 			"// @ts-ignore\nexport const b = 1;\n" + bad, "", 1},
 		{"a dead block after code", "// @ts-ignore\nexport const b = 1; " + deadBlock + bad,
 			"// @ts-ignore\nexport const b = 1;  \n" + bad, "", 1},
+		{"a dead line behind a comment", "// @ts-ignore\n/* words */ " + deadLine + bad,
+			"// @ts-ignore\n/* words */ \n" + bad, "", 1},
 		{"a dead line over a dead block that stays", "// @ts-ignore\n" + deadBlock + deadLine + bad,
 			"// @ts-ignore\n" + deadBlock + "\n" + bad, "@ts-ignore", 1},
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
-			typeErrors := func(source string) int {
-				graph := deadRemovalGraph(test, root, source)
-				count := 0
-				for _, sourceFile := range graph.ProjectFiles() {
-					count += len(graph.Diagnostics(context.Background(), sourceFile))
-				}
-				return count
-			}
 			fixed, fixTextError := edit.FixText(filepath.Join(root, "main.ts"), fixture.source,
 				func(_, text string) ([]edit.Proposal, error) {
 					return edit.ProposalsFrom(lintDeadRemoval(test, root, text)), nil
@@ -416,8 +425,8 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 			if fixed.Text != want {
 				test.Errorf("fixed text\n got %q\nwant %q", fixed.Text, want)
 			}
-			if before, after := typeErrors(fixture.source), typeErrors(fixed.Text); before != fixture.typeErrors ||
-				after != fixture.typeErrors {
+			before, after := typeErrorsOf(test, root, fixture.source), typeErrorsOf(test, root, fixed.Text)
+			if before != fixture.typeErrors || after != fixture.typeErrors {
 				test.Errorf("%d type errors before the fix and %d after, want %d", before, after, fixture.typeErrors)
 			}
 			left := lintDeadRemoval(test, root, fixed.Text)
@@ -438,5 +447,64 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A blank TypeScript doesn't read past keeps an unused `@ts-ignore` from the code, until the formatter takes it out. So
+// beside a dead directive or above one it counts for nothing, and the directive has no fix.
+func TestABlankBesideADeadDirectiveHidesNoTypeError(test *testing.T) {
+	test.Parallel()
+	const bad = "export const a: number = 'a';\n"
+	const line = "// eslint-disable-next-line test-quiet\n"
+	const block = "/* eslint-disable-next-line test-quiet */"
+	for _, blank := range []string{"\u00a0", "\u3000", "\f", "\ufeff", "\u200b", "\u0085", " \u00a0\t"} {
+		for _, fixture := range []struct {
+			name, between string
+			// outlivesFormatting is whether the error is still reported once the formatter has been over the file. The
+			// formatter alone can bring the ignore to the code in the other two, whatever stays here (#yshjwpg).
+			outlivesFormatting bool
+		}{
+			{"before a block", blank + block + "\n", true},
+			{"after a block", block + blank + "\n", false},
+			{"before a block and a comment", blank + block + " // words\n", true},
+			{"between a block and a comment", block + blank + "// words\n", true},
+			{"on a line of its own above a block", blank + "\n" + block + "\n", true},
+			{"before a comment above a block", blank + "// words\n" + block + "\n", true},
+			{"before a line comment", blank + line, false},
+		} {
+			test.Run(fmt.Sprintf("%q %s", blank, fixture.name), func(test *testing.T) {
+				test.Parallel()
+				root := test.TempDir()
+				source := "// @ts-ignore\n" + fixture.between + bad
+				findings := lintDeadRemoval(test, root, source)
+				const says = "It has no fix, since without it the `@ts-ignore`"
+				if len(findings) != 1 || len(findings[0].Fixes) != 0 ||
+					!strings.Contains(findings[0].Message.Description, says) {
+					test.Errorf("%+v, want one finding with no fix that names the ignore", findings)
+				}
+				if count := typeErrorsOf(test, root, source); count != 1 {
+					test.Errorf("%d type errors, want 1, or this shows nothing", count)
+				}
+				formatted, formatError := javascript.Format("main.ts", source,
+					format_testing.StandardForPrinterTests(), nil)
+				if formatError != nil {
+					test.Fatal(formatError)
+				}
+				if fixture.outlivesFormatting && typeErrorsOf(test, root, formatted) != 1 {
+					test.Errorf("the formatter leaves %q, and no type error is reported", formatted)
+				}
+			})
+		}
+	}
+}
+
+// What takes a directive's line out and what asks whether it may go agree on what a blank is.
+func TestTypeScriptReadsPastEveryBlankAWholeLineMayHold(test *testing.T) {
+	test.Parallel()
+	for character := range unicode.MaxRune + 1 {
+		blank := string(character)
+		if text.IsWhitespace(character) && scanner.SkipTrivia(blank, 0) != len(blank) {
+			test.Errorf("%q is whitespace to text.WholeLines and code to TypeScript's scanner", blank)
+		}
 	}
 }

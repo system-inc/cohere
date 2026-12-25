@@ -1208,3 +1208,19 @@ func TestNoUnusedStateReceiverMustBeThis(test *testing.T) {
 		})
 	}
 }
+
+// A `getDerivedStateFromProps` whose value is no function written there has no parameters to read state from, so the
+// state it might read counts as unused, as it does without the property.
+func TestNoUnusedStateReadsADerivedStatePropertyThatIsNoFunction(test *testing.T) {
+	test.Parallel()
+
+	for _, value := range []string{"derive", "createDerive()", "null", "(props) = null"} {
+		test.Run(value, func(test *testing.T) {
+			test.Parallel()
+			source := "class Row extends React.Component {\n    state = { unread: 1 };\n" +
+				"    static getDerivedStateFromProps = " + value + ";\n    render() { return null; }\n}\n"
+			rule_testing.ExpectFindings(test,
+				rule_testing.Run(test, NoUnusedState, noUnusedStateFile, source), "unusedStateField")
+		})
+	}
+}

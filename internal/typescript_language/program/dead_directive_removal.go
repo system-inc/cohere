@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
@@ -69,13 +70,20 @@ func (removal *deadDirectiveRemoval) fixOf(directiveIndex int) (fixes []rule.Fix
 // below once source[start:end] is taken out, or "". TypeScript looks for one upward from the error, past blank lines
 // and lines that open with `//` and no others, so a block comment is what keeps one above it from reaching the code.
 // Comments that share the block's lines don't count as keeping it, since they may be taken out in the same pass.
+//
+// TypeScript looks past spaces and tabs alone, so a line that opens with another blank, a no-break space say, keeps one
+// from the code too. That line doesn't count either, since the formatter takes such a blank out. A line comment behind
+// one keeps a directive away as a block does. A line comment behind a block may go, since the block stays.
 func (removal *deadDirectiveRemoval) typeScriptDirectiveFreed(start int, end int) string {
 	source := removal.sourceFile.Text()
 	taken := source[start:end]
 	lineStart := strings.LastIndexByte(source[:start], '\n') + 1
+	before := source[lineStart:start]
 	after, _, _ := strings.Cut(source[end:], "\n")
 	switch {
-	case strings.HasPrefix(taken, "//") || !holdsOnlyComments(source[lineStart:start]):
+	case !holdsOnlyComments(before):
+		return ""
+	case strings.HasPrefix(taken, "//") && (strings.Trim(before, " \t") == "" || withoutBlanks(before) != ""):
 		return ""
 	case !holdsOnlyComments(after) && !strings.Contains(taken, "\n"):
 		// The code beside the block is on the line the directive reaches already.
@@ -93,8 +101,7 @@ func (removal *deadDirectiveRemoval) typeScriptDirectiveFreed(start int, end int
 			}
 			return "@ts-ignore"
 		}
-		line := strings.TrimLeft(source[lineStart:lineEnd], " \t\r")
-		if line != "" && !strings.HasPrefix(line, "//") {
+		if line := withoutBlanks(source[lineStart:lineEnd]); line != "" && !strings.HasPrefix(line, "//") {
 			return ""
 		}
 	}
@@ -104,18 +111,13 @@ func (removal *deadDirectiveRemoval) typeScriptDirectiveFreed(start int, end int
 // holdsOnlyComments is whether part of a line has nothing but comments and blanks in it, the last comment closed there
 // or not.
 func holdsOnlyComments(line string) bool {
-	rest := line
-	for {
-		rest = strings.TrimLeft(rest, " \t\r")
-		if rest == "" || strings.HasPrefix(rest, "//") {
-			return true
-		}
-		comment, isBlock := strings.CutPrefix(rest, "/*")
-		if !isBlock {
-			return false
-		}
-		_, rest, _ = strings.Cut(comment, "*/")
-	}
+	return scanner.SkipTrivia(line, 0) == len(line)
+}
+
+// withoutBlanks is part of a line from its first character that is no blank to TypeScript's scanner, which knows each
+// one text.WholeLines does.
+func withoutBlanks(line string) string {
+	return line[scanner.SkipTriviaEx(line, 0, &scanner.SkipTriviaOptions{StopAtComments: true}):]
 }
 
 // withBraces is the comment from start to end with the braces that hold it and nothing else, where it is a child of a
