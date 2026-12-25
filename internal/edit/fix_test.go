@@ -549,3 +549,36 @@ func TestTransformFailuresAreTalliedAsOneReason(test *testing.T) {
 		test.Errorf("the summary line does not collapse them: %s", line)
 	}
 }
+
+// A repair that lost its bytes and is asked for again isn't refused once it lands. One no later pass can ask for is.
+func TestARepairThatLandsOnALaterPassIsNotRefused(test *testing.T) {
+	test.Parallel()
+	for _, isAskedOnce := range []bool{false, true} {
+		pass := 0
+		propose := func(string, string) ([]Proposal, error) {
+			pass++
+			switch pass {
+			case 1:
+				lost := proposal("lower", 0, 26, "")
+				lost.AskedOnce = isAskedOnce
+				won := proposal("upper", 0, 13, "")
+				won.AskedOnce = isAskedOnce
+				return []Proposal{won, lost}, nil
+			case 2:
+				if !isAskedOnce {
+					return []Proposal{proposal("lower", 0, 13, "")}, nil
+				}
+			}
+			return nil, nil
+		}
+		result, fixTextError := FixText("a.ts", "const a = 1;\nconst b = 2;\n", propose, 0)
+		want := 0
+		if isAskedOnce {
+			want = 1
+		}
+		if fixTextError != nil || !result.Converged || len(result.Rejected) != want {
+			test.Errorf("asked once %t: %d refused, converged %t (%v), want %d and true", isAskedOnce,
+				len(result.Rejected), result.Converged, fixTextError, want)
+		}
+	}
+}
