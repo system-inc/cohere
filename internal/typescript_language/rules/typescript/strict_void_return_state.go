@@ -28,6 +28,8 @@ type strictVoidReturnState struct {
 	// placesLeft is placesLeftToPromiseRule, asked of the settings once for the file and only where a function gives
 	// back a value, since most files hold none that does.
 	placesLeft func() checkedVoidPlaces
+
+	calls libraryCalls
 }
 
 func newStrictVoidReturnState(
@@ -40,6 +42,7 @@ func newStrictVoidReturnState(
 		program:     program,
 		settings:    settings,
 		placesLeft:  sync.OnceValue(func() checkedVoidPlaces { return placesLeftToPromiseRule(ruleContext) }),
+		calls:       newLibraryCalls(ruleContext, program, strictVoidReturnName),
 	}
 }
 
@@ -378,12 +381,11 @@ func (state *strictVoidReturnState) isLeftToPromiseRule(node *ast.Node) bool {
 	return voidPlaces{typeChecker: state.ruleContext.TypeChecker}.isJudged(node, state.placesLeft())
 }
 
-// isPromiseKept is whether node is a function that gives back a promise, handed to a call that waits for it or never
-// runs it (libraryCalls). That holds whatever no-misused-promises is set to, so this rule sees it for itself.
+// isPromiseKept is whether node is a function that gives back a promise, handed to a call that loses none by it
+// (libraryCalls). That holds whatever no-misused-promises is set to, so this rule sees it for itself.
 func (state *strictVoidReturnState) isPromiseKept(node *ast.Node) bool {
-	calls := libraryCalls{typeChecker: state.ruleContext.TypeChecker, program: state.program}
-	return calls.isLosslessFor(node) &&
-		voidPlaces{typeChecker: state.ruleContext.TypeChecker}.returnsThenable(node)
+	return voidPlaces{typeChecker: state.ruleContext.TypeChecker}.returnsThenable(node) &&
+		state.calls.isLosslessFor(node)
 }
 
 // placesLeftToPromiseRule is the kinds of place no-misused-promises looks at in this file, by its own options, and none

@@ -99,6 +99,9 @@ Upstream reports both, where `onClick` is `async`. No promise is lost there, so 
 `no-misused-promises` is off (#22f3kh5). That rule's page says which calls these are. A plain value, or a list of
 promises, is still reported: `load().finally(() => names.map(save))` waits for none of them.
 
+`load().catch(show).finally(close);` does lose something, since nothing catches a failure of `close`.
+`no-misused-promises` reports it, and with that rule off, this one does.
+
 ## Why this recommendation
 
 Catches a defect rather than a preference. The cleanup is real but bounded.

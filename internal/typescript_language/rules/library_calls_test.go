@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"testing"
@@ -80,6 +81,8 @@ declare const ready: boolean;
 declare const names: string[];
 declare function load(): Promise<string>;
 declare function loose(): any;
+declare function show(what: unknown): void;
+declare function later(run: () => void): void;
 declare const save: () => Promise<void>;
 declare const button: HTMLButtonElement;
 declare const emitter: EventEmitter;
@@ -89,6 +92,7 @@ class Bus extends EventEmitter {}
 class Own extends EventEmitter { override off(name: string, listener: () => void): this { listener(); return this; } }
 declare const own: Own;
 declare class Job { finally(run: () => void): void; delete(run: () => void): void }
+async function tidy(): Promise<void> { try { await save(); } catch (error) { show(error); } }
 `
 
 // libraryCallsReported is what each rule that speaks of a promise reports, by the text it points at.
@@ -98,29 +102,58 @@ type libraryCallsReported struct {
 	floating []string
 }
 
-// runLibraryCallsRow holds what is reported of source, with no-misused-promises set as setting says.
+// floatingRuleName is the rule that reports a promise nobody takes.
+const floatingRuleName = "@typescript-eslint/no-floating-promises"
+
+// libraryCallsSettings is how no-misused-promises and no-floating-promises are set, each on where it says nothing, and
+// the options of the second as JSON.
+type libraryCallsSettings struct {
+	promises        rule_testing.GuardSetting
+	floating        rule_testing.GuardSetting
+	floatingOptions string
+}
+
+// runLibraryCallsRow holds what is reported of source under settings.
 func runLibraryCallsRow(
 	test *testing.T,
 	source string,
-	setting rule_testing.GuardSetting,
+	settings libraryCallsSettings,
 	want libraryCallsReported,
 ) {
 	test.Helper()
 	files := maps.Clone(libraryCallsFiles)
 	files["file.ts"] = libraryCallsDeclarations + source
 	text := rule_testing.FixtureText(files["file.ts"])
-	given := rule.Given[typescript.NoMisusedPromisesOptions]{}
+	given := rule.Given[typescript.NoFloatingPromisesOptions]{}
+	if settings.floatingOptions != "" {
+		decoded, decodeError := typescript.DecodeNoFloatingPromisesOptions([]byte(settings.floatingOptions))
+		if decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		given = rule.Configured(decoded)
+	}
+	guards := rule_testing.Guards{
+		"no-promise-executor-return": rule_testing.GuardOffHere,
+		promiseRuleName:              cmp.Or(settings.promises, rule_testing.GuardOnEverywhere),
+		floatingRuleName:             cmp.Or(settings.floating, rule_testing.GuardOnEverywhere),
+	}
+	options := rule_testing.GuardOptions{
+		promiseRuleName: rule.Bind(
+			typescript.NoMisusedPromises, rule.Given[typescript.NoMisusedPromisesOptions]{}),
+		floatingRuleName: rule.Bind(typescript.NoFloatingPromises, given),
+	}
 	var promises []string
-	if setting != rule_testing.GuardOffHere {
-		promises = reportedTexts(rule_testing.RunTypedFilesGuarded(test, typescript.NoMisusedPromises, files,
-			"file.ts", given, rule_testing.Guards{}).Diagnostics, text)
+	var floating []string
+	if guards[promiseRuleName] != rule_testing.GuardOffHere {
+		promises = reportedTexts(rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.NoMisusedPromises,
+			files, "file.ts", rule.Given[typescript.NoMisusedPromisesOptions]{}, guards, options).Diagnostics, text)
+	}
+	if guards[floatingRuleName] != rule_testing.GuardOffHere {
+		floating = reportedTexts(rule_testing.RunTypedFilesGiven(test, typescript.NoFloatingPromises,
+			files, "file.ts", given).Diagnostics, text)
 	}
 	voids := reportedTexts(rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.StrictVoidReturn, files,
-		"file.ts", rule.Given[typescript.StrictVoidReturnOptions]{},
-		rule_testing.Guards{promiseRuleName: setting, "no-promise-executor-return": rule_testing.GuardOffHere},
-		rule_testing.GuardOptions{promiseRuleName: rule.Bind(typescript.NoMisusedPromises, given)}).Diagnostics, text)
-	floating := reportedTexts(rule_testing.RunTypedFiles(test, typescript.NoFloatingPromises, files,
-		"file.ts").Diagnostics, text)
+		"file.ts", rule.Given[typescript.StrictVoidReturnOptions]{}, guards, options).Diagnostics, text)
 	if !slices.Equal(promises, want.promises) {
 		test.Errorf("no-misused-promises reported %q, want %q", promises, want.promises)
 	}
@@ -176,7 +209,7 @@ func TestACallThatLosesNoPromiseIsLeftAlone(test *testing.T) {
 	for name, source := range losslessCalls {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			runLibraryCallsRow(test, source, rule_testing.GuardOnEverywhere, libraryCallsReported{})
+			runLibraryCallsRow(test, source, libraryCallsSettings{}, libraryCallsReported{})
 		})
 	}
 }
@@ -188,7 +221,8 @@ func TestACallThatLosesNoPromiseIsLeftAloneByEither(test *testing.T) {
 	for name, source := range losslessCalls {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			runLibraryCallsRow(test, source, rule_testing.GuardOffHere, libraryCallsReported{})
+			runLibraryCallsRow(test, source,
+				libraryCallsSettings{promises: rule_testing.GuardOffHere}, libraryCallsReported{})
 		})
 	}
 }
@@ -204,6 +238,7 @@ func TestACallThatMayLoseAPromiseIsStillReported(test *testing.T) {
 		"a set's add":                               `new Set<() => void>().add(save);`,
 		"an off of ours":                            `own.off('a', save);`,
 		"a finally of ours":                         `declare const job: Job; job.finally(save);`,
+		"a finally of ours, and awaited":            `declare const job: Job; await job.finally(save);`,
 		"a delete of ours":                          `declare const job: Job; job.delete(save);`,
 		"an off of ours, in a file of declarations": `hub.off('a', save);`,
 		"an off of another package":                 `new OtherEmitter().off('a', save);`,
@@ -231,7 +266,7 @@ new Set<() => void>().has(save);`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			runLibraryCallsRow(test, source, rule_testing.GuardOnEverywhere,
+			runLibraryCallsRow(test, source, libraryCallsSettings{},
 				libraryCallsReported{promises: []string{"save"}})
 		})
 	}
@@ -268,28 +303,42 @@ func TestWhatGoesWrongBesideALosslessCallIsStillReported(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			runLibraryCallsRow(test, row.source, rule_testing.GuardOnEverywhere, row.want)
+			runLibraryCallsRow(test, row.source, libraryCallsSettings{}, row.want)
 		})
 	}
 }
 
-// TestAnAnyForACallThatLosesNoPromise: no-unsafe-return asks strict-void-return what it says of the place, and that one
-// asks who declares what is called.
+// TestAnAnyForACallThatLosesNoPromise: no-unsafe-return asks strict-void-return what it says of the place. That one
+// asks who declares what is called, and for a `finally`, what no-floating-promises says. The `any` of a short function
+// is strict-void-return's to report. An `async` one it reports by its head, so there this rule speaks too.
 func TestAnAnyForACallThatLosesNoPromise(test *testing.T) {
 	test.Parallel()
-	files := maps.Clone(libraryCallsFiles)
-	files["file.ts"] = libraryCallsDeclarations + `emitter.off('a', () => loose());`
-	result := rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.NoUnsafeReturn, files, "file.ts",
-		rule.Given[rule.NoOptions]{},
-		rule_testing.Guards{
-			"@typescript-eslint/strict-void-return": rule_testing.GuardOnEverywhere,
-			"no-promise-executor-return":            rule_testing.GuardOffHere,
-			promiseRuleName:                         rule_testing.GuardOnEverywhere,
-		},
-		rule_testing.GuardOptions{
-			"@typescript-eslint/strict-void-return": rule.Bind(typescript.StrictVoidReturn,
-				rule.Given[typescript.StrictVoidReturnOptions]{}),
-			promiseRuleName: rule.Bind(typescript.NoMisusedPromises, rule.Given[typescript.NoMisusedPromisesOptions]{}),
+	for name, row := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"a listener taken away":  {`emitter.off('a', () => loose());`, nil},
+		"a finally nobody hears": {`load().catch(show).finally(async () => loose());`, []string{"unsafeReturn"}},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := maps.Clone(libraryCallsFiles)
+			files["file.ts"] = libraryCallsDeclarations + row.source
+			result := rule_testing.RunTypedFilesGuardedWithOptions(test, typescript.NoUnsafeReturn, files, "file.ts",
+				rule.Given[rule.NoOptions]{},
+				rule_testing.Guards{
+					"@typescript-eslint/strict-void-return": rule_testing.GuardOnEverywhere,
+					"no-promise-executor-return":            rule_testing.GuardOffHere,
+					promiseRuleName:                         rule_testing.GuardOffHere,
+					floatingRuleName:                        rule_testing.GuardOnEverywhere,
+				},
+				rule_testing.GuardOptions{
+					"@typescript-eslint/strict-void-return": rule.Bind(
+						typescript.StrictVoidReturn, rule.Given[typescript.StrictVoidReturnOptions]{}),
+					floatingRuleName: rule.Bind(
+						typescript.NoFloatingPromises, rule.Given[typescript.NoFloatingPromisesOptions]{}),
+				})
+			rule_testing.ExpectFindings(test, result, row.want...)
 		})
-	rule_testing.ExpectFindings(test, result)
+	}
 }

@@ -106,7 +106,8 @@ func DecodeStrictVoidReturnOptions(raw []byte) (StrictVoidReturnOptions, error) 
 //
 // Upstream reports `load().finally(async () => {})` and `button.removeEventListener('click', onClick)`. `finally`
 // waits, and `removeEventListener` never runs the function, so here both are quiet, whatever no-misused-promises is set
-// to (isPromiseKept, #22f3kh5).
+// to (isPromiseKept, #22f3kh5). A `finally` hands a failure on, so where nobody takes it the function is still reported
+// (promiseChains).
 var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	Name: "@typescript-eslint/strict-void-return",
 
@@ -118,7 +119,8 @@ var StrictVoidReturn = rule.Rule[StrictVoidReturnOptions]{
 	// is that library's or declared by Node's types (libraryCalls).
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
-	Guards: []string{strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard},
+	// The two it leaves places to, and the one that may report a statement that ends in a `finally` (promiseChains).
+	Guards: []string{strictVoidReturnExecutorGuard, strictVoidReturnPromiseGuard, noFloatingPromisesName},
 
 	Run: func(ruleContext rule.Context, options rule.Given[StrictVoidReturnOptions]) rule.Listeners {
 		settings, isSettings := options.Read()
