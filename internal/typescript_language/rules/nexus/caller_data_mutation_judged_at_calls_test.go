@@ -248,6 +248,9 @@ func TestANameThatIsWrittenAfterTheCall(test *testing.T) {
 		{"afterwards, in a loop", []string{
 			strip, in("while(lines.length > 1) { strip(lines); lines = ['']; }"),
 		}, nil},
+		{"afterwards, once a loop that makes the call is through", []string{
+			strip, in("for(let at = 0; at < 2; at += 1) strip(lines); lines = [];"),
+		}, stripped},
 		{"by the loop itself as it starts a turn", []string{
 			strip, in("for(lines of [['a']]) strip(lines);"),
 		}, nil},
