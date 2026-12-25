@@ -443,7 +443,7 @@ func correctnessNoCallerDataMutationOrigin(
 		if unwrapped.Kind == ast.KindIdentifier {
 			symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 			if symbol != nil && correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
-				return walk.originOfWrittenAgain(ruleContext, unwrapped, symbol, depth, property)
+				return walk.originOfWrittenAgain(ruleContext, symbol, depth, property)
 			}
 		}
 		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
@@ -572,14 +572,19 @@ func correctnessNoCallerDataMutationOrigin(
 	case ast.KindIdentifier:
 		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
-			function := parameter.Parent
-			if function != nil && !walk.isStateAsked && !correctnessNoCallerDataMutationIsCallback(function) &&
+			isCallbacks := correctnessNoCallerDataMutationIsCallback(parameter.Parent)
+			if !isCallbacks && !walk.isStateAsked &&
 				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
-			return nil
+			if !isCallbacks || !walk.isHandedOver {
+				return nil
+			}
 		}
 		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+			if declaration.Kind == ast.KindParameter {
+				return next(declaration, depth)
+			}
 			isInPattern := declaration.Kind == ast.KindBindingElement
 			if !isInPattern &&
 				(declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier) {
@@ -639,6 +644,8 @@ func correctnessNoCallerDataMutationOrigin(
 				return origin
 			}
 		}
+	case ast.KindParameter:
+		return next(callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped), depth+1)
 	case ast.KindVariableDeclaration:
 		// What a variable is declared with, or an element of what a loop goes through.
 		if initializer := unwrapped.Initializer(); initializer != nil {
