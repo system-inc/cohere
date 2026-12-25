@@ -20,8 +20,8 @@ const (
 	commentedDebugger = "export function stop(): void {\n    debugger /* why */;\n}\n"
 	// commentedCoercion is one the formatter leaves as it is.
 	commentedCoercion = "export function isSet(count: number): boolean {\n    return !!(/* why */ count);\n}\n"
-	// commentedTernary has a finding whose fix keeps the comment and writes commentedCoercion, whose rule needs types. So
-	// the round after meets the fix that deletes the comment, in its walk.
+	// commentedTernary has a finding whose fix keeps the comment and writes commentedCoercion. That one's rule needs
+	// types, so the round after meets the fix that deletes the comment, in its walk.
 	commentedTernary = "export function isSet(count: number): boolean {\n" +
 		"    return !(/* why */ count) ? false : true;\n}\n"
 
@@ -58,7 +58,7 @@ func TestARunWithFixesKeepsACommentAndSaysWhy(test *testing.T) {
 	}{
 		"a fix of the walk":           {"Source.ts", commentedCoercion, commentedCoercion, everyWay},
 		"a fix of the walk after":     {"Source.ts", commentedTernary, commentedCoercion, everyWay},
-		"a fix met in the pass after": {"Source.tsx", commentedFragment, commentedFragmentFixed, unformatted},
+		"a fix met in the pass after": {"Paragraph.tsx", commentedFragment, commentedFragmentFixed, unformatted},
 	} {
 		for _, arguments := range row.runs {
 			test.Run(name+" "+strings.Join(append([]string{"cohere"}, arguments...), " "), func(test *testing.T) {
