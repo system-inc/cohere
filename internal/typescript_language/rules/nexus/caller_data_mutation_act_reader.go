@@ -212,7 +212,7 @@ func (reader *callerDataMutationActReader) areReadable(arguments []*ast.Node) bo
 		}
 		given := typeChecker.GetTypeAtLocation(argument)
 		if len(type_checking.CollectAllCallSignatures(typeChecker, given)) != 0 {
-			if helper := reader.helperNamed(argument); helper != nil {
+			if helper := reader.graph.functionNamed(reader.ruleContext, argument); helper != nil {
 				reader.acts.reaches = append(reader.acts.reaches, helper)
 				continue
 			}
@@ -234,24 +234,6 @@ func (reader *callerDataMutationActReader) areReadable(arguments []*ast.Node) bo
 		}
 	}
 	return true
-}
-
-// helperNamed is the function of the file an expression names, nil where it names none.
-func (reader *callerDataMutationActReader) helperNamed(expression *ast.Node) *ast.Node {
-	name := expression
-	if name.Kind == ast.KindPropertyAccessExpression {
-		name = name.AsPropertyAccessExpression().Name()
-	}
-	if !callerDataMutationIsReferenceName(name) {
-		return nil
-	}
-	symbol := reader.ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	for _, declaration := range rule.DeclarationsIn(reader.ruleContext.SourceFile, symbol) {
-		if helper := reader.graph.declaredBy(declaration); helper != nil {
-			return helper
-		}
-	}
-	return nil
 }
 
 // isReadableSequence says whether going through a value runs nobody's code: a string, an array, or one of the
@@ -371,7 +353,8 @@ func (reader *callerDataMutationActReader) isHostsOwn(member *ast.Symbol, holder
 // Mutates: seen the recursion keeps what it found of each variable's declaration, so one written from itself ends
 func (reader *callerDataMutationActReader) isHandedOrMade(expression *ast.Node, seen map[*ast.Node]bool) bool {
 	value := ast.SkipOuterExpressions(expression, ast.OEKParentheses|ast.OEKAssertions)
-	return reader.isWrittenAsHandedOrMade(value, seen) || reader.isPrimitive(value)
+	return reader.isWrittenAsHandedOrMade(value, seen) ||
+		callerDataMutationIsPrimitive(reader.ruleContext.TypeChecker, value)
 }
 
 // isWrittenAsHandedOrMade is isHandedOrMade's answer from how a value is written, its type aside.
@@ -423,9 +406,9 @@ func (reader *callerDataMutationActReader) isWrittenAsHandedOrMade(value *ast.No
 	return false
 }
 
-// isPrimitive says whether an expression's type holds nothing that can be changed.
-func (reader *callerDataMutationActReader) isPrimitive(expression *ast.Node) bool {
-	given := reader.ruleContext.TypeChecker.GetTypeAtLocation(expression)
+// callerDataMutationIsPrimitive says whether an expression's type holds nothing that can be changed.
+func callerDataMutationIsPrimitive(typeChecker *checker.Checker, expression *ast.Node) bool {
+	given := typeChecker.GetTypeAtLocation(expression)
 	if given == nil {
 		return false
 	}
@@ -449,7 +432,8 @@ func (reader *callerDataMutationActReader) areMembersHandedOrMade(literal *ast.N
 				return false
 			}
 		case ast.KindShorthandPropertyAssignment:
-			if !reader.isNameHandedOrMade(member.Name(), seen) && !reader.isPrimitive(member.Name()) {
+			if !reader.isNameHandedOrMade(member.Name(), seen) &&
+				!callerDataMutationIsPrimitive(reader.ruleContext.TypeChecker, member.Name()) {
 				return false
 			}
 		case ast.KindSpreadAssignment:
@@ -472,7 +456,8 @@ func (reader *callerDataMutationActReader) isResultHandedOrMade(call *ast.Node, 
 		return false
 	}
 	for _, argument := range call.Arguments() {
-		if !reader.isHandedOrMade(argument, seen) && reader.helperNamed(argument) == nil {
+		if !reader.isHandedOrMade(argument, seen) &&
+			reader.graph.functionNamed(reader.ruleContext, argument) == nil {
 			return false
 		}
 	}

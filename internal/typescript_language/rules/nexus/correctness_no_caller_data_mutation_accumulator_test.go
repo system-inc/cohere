@@ -212,12 +212,13 @@ func TestCorrectnessNoCallerDataMutationSeesARecursionHandedOn(test *testing.T) 
 
 // A recursion through a `const` that holds an arrow owns nothing: the graph its ownership is read from holds the file's
 // function and method declarations alone, so its write reports. An arrow inside a declared function takes no call away
-// from that function, so the recursion through it still owns its set.
+// from that function, so the recursion through it still owns its set. The first is exported, since one the file keeps
+// to itself is quiet for only ever being handed new sets (callerDataMutationOnlyNew).
 func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *testing.T) {
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
-		"const visit = (node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void => {",
+		"export const visit =(node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void => {",
 		"    seen.add(node);",
 		"    for(const child of node.children) visit(child, seen);",
 		"};",
@@ -235,7 +236,8 @@ func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *test
 // resolved through the checker as any call is, so a recursion through `#subquery` owns its accumulator as one
 // through `private subquery` does. Every case runs in both spellings and expects one verdict, `{declare}` and
 // `{declareStatic}` standing where a member is declared and `{access}` where it is reached; want is the writes that
-// report.
+// report. In two of those the caller reads its set again, since a set that nothing reads is nobody's to miss
+// (callerDataMutationOnlyNew).
 func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *testing.T) {
 	test.Parallel()
 
@@ -338,7 +340,12 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 		}, []string{"seen.add"}},
 		{"a private method whose recursion passes a copy", []string{
 			"export class Walker {",
-			"    names(root: TreeNodeInterface): string[] { return this.{access}visit(root, new Set()); }",
+			"    names(root: TreeNodeInterface): string[] {",
+			"        const met = new Set<TreeNodeInterface>();",
+			"        const names = this.{access}visit(root, met);",
+			"        use(met);",
+			"        return names;",
+			"    }",
 			"    {declare}visit(node: TreeNodeInterface, seen: Set<TreeNodeInterface>): string[] {",
 			"        seen.add(node);",
 			"        return [node.name, ...node.children.flatMap((child) => this.{access}visit(child, new Set(seen)))];",
@@ -347,7 +354,11 @@ func TestCorrectnessNoCallerDataMutationReadsPrivateNamesAsTheirTwins(test *test
 		}, []string{"seen.add"}},
 		{"a private method that never calls itself", []string{
 			"export class Walker {",
-			"    names(root: TreeNodeInterface): void { this.{access}mark(root, new Set()); }",
+			"    names(root: TreeNodeInterface): void {",
+			"        const met = new Set<TreeNodeInterface>();",
+			"        this.{access}mark(root, met);",
+			"        use(met);",
+			"    }",
 			"    {declare}mark(node: TreeNodeInterface, seen: Set<TreeNodeInterface>): void {",
 			"        seen.add(node);",
 			"    }",

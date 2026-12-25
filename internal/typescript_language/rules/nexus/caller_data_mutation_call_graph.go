@@ -205,6 +205,25 @@ func (graph *callerDataMutationCallGraph) declaredBy(declaration *ast.Node) *ast
 	return function
 }
 
+// functionNamed is the function of the graph an expression names, by itself or as the end of a member access. Nil where
+// it names none.
+func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context, expression *ast.Node) *ast.Node {
+	name := expression
+	if name.Kind == ast.KindPropertyAccessExpression {
+		name = name.AsPropertyAccessExpression().Name()
+	}
+	if !callerDataMutationIsReferenceName(name) {
+		return nil
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+		if function := graph.declaredBy(declaration); function != nil {
+			return function
+		}
+	}
+	return nil
+}
+
 // cycle is the functions on a cycle of calls through function, itself among them, or nil where no call path
 // leads back to it.
 func (graph *callerDataMutationCallGraph) cycle(function *ast.Node) []*ast.Node {

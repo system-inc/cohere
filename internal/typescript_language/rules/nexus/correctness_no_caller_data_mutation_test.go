@@ -687,9 +687,9 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 		{"a nested function's own parameter of the marked name", "into", "TallyInterface", []string{
 			"function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function reset(into: TallyInterface): void { into.count = 0; }",
-			"    use(names);",
-			"    reset({ count: 1, log: [] });",
-			"    use(into);",
+			"    const made = { count: 1, log: [] };",
+			"    reset(made);",
+			"    use([names, made, into]);",
 			"}",
 		}, []string{"into.count"}, []string{"into.count"}},
 		{"an element found inside a filter callback", "exclusions", "TallyInterface[]", []string{

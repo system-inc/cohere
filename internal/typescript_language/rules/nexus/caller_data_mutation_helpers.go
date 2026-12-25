@@ -17,8 +17,8 @@ import (
 // itself, and is judged the same way, at the call.
 //
 // One that also prints, sends, saves or gives an answer back may be there for that, and its change may be a slip, so
-// its writes stay reported. What counts as doing something more is callerDataMutationActReader's to say. One that gives
-// back the very value it changed is quiet only where nobody can be surprised (callerDataMutationOnlyNew).
+// its writes stay reported. What counts as doing something more is callerDataMutationActReader's to say. Whatever a
+// helper does, it's quiet where nobody outside it can see the change (callerDataMutationOnlyNew).
 
 // callerDataMutationHelpers is what the rule has worked out about a file's helpers, kept while the file is judged.
 type callerDataMutationHelpers struct {
@@ -80,12 +80,16 @@ func callerDataMutationJudgeWrite(
 	}
 	helpers := callerDataMutationHelpersOf(ruleContext, program)
 	change, isRead := helpers.changeOf(ruleContext, reached)
-	if isRead && callerDataMutationIsInItsOwn(ruleContext, program, reached, write) {
+	isInItsOwn := isRead && callerDataMutationIsInItsOwn(ruleContext, program, reached, write)
+	if isInItsOwn {
 		change, isRead = helpers.changeOf(ruleContext, &callerDataMutationReached{parameter: reached.parameter})
 	}
 	isQuiet := isRead && helpers.isQuiet(ruleContext, markers, change.helper)
-	if isQuiet && helpers.isMadeToState(ruleContext, markers, change) ||
-		!isQuiet && !(isRead && callerDataMutationIsOnlyHandedNew(ruleContext, markers, helpers, change)) {
+	// What the helper put under a property may leave it where the parameter's own value doesn't, `held = cart.items`,
+	// and callerDataMutationLeaving follows the parameter's alone.
+	isOnlyHandedNew := isRead && !isQuiet && callerDataMutationIsOnlyHandedNew(ruleContext, helpers, change) &&
+		!(isInItsOwn && helpers.doesMore(ruleContext, markers, change.helper))
+	if isQuiet && helpers.isMadeToState(ruleContext, markers, change) || !isQuiet && !isOnlyHandedNew {
 		ruleContext.ReportNode(write.at, correctnessNoCallerDataMutationMessage())
 		return
 	}
@@ -302,7 +306,7 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 				helpers.judgeCalls(ruleContext, markers, outer)
 				continue
 			}
-			if isRead && callerDataMutationIsOnlyHandedNew(ruleContext, markers, helpers, outer) {
+			if isRead && callerDataMutationIsOnlyHandedNew(ruleContext, helpers, outer) {
 				continue
 			}
 			if !helpers.reported[call] {
