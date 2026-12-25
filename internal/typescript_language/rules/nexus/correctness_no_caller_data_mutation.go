@@ -635,6 +635,7 @@ func correctnessNoCallerDataMutationOrigin(
 	case ast.KindBindingElement:
 		for _, source := range callerDataMutationUnpatterned(
 			ruleContext,
+			walk.program,
 			unwrapped,
 			depth,
 			property,
