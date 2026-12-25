@@ -119,11 +119,13 @@ var messageForwardRefRemoveWrapper = rule.Message{
 // Both repairs are suggestions rather than fixes: each changes what the code means. Removing the
 // wrapper changes the component's identity, and adding a parameter changes its signature.
 //
-// The wrapper-removal suggestion is withheld for exactly one shape: an *anonymous* function
+// The wrapper-removal suggestion is withheld for two shapes. One is an *anonymous* function
 // expression whose call sits directly in an expression statement. Unwrapping there would leave
-// `function (a) {}` as a statement, which does not parse. Every other shape gets both.
+// `function (a) {}` as a statement, which does not parse. The other is a member read or set straight
+// on the call, as in `forwardRef((props) => null).displayName = 'One'`, where upstream offers it: a
+// plain function has no such member, or another one by that name. Every other shape gets both.
 //
-// Upstream guards only the anonymous case, and the named one is a real wart that is reproduced
+// Upstream guards only the anonymous case of a whole statement, and the named one is a real wart that is reproduced
 // rather than improved on. `forwardRef(function Named(a) {});` at statement level offers a removal
 // producing `function Named(a) {};`, which parses but is now a hoisted function *declaration*
 // rather than an expression. That is a meaning change beyond the one intended, and it is a
@@ -292,14 +294,18 @@ func suggestionsFor(
 	return suggestions
 }
 
-// canRemoveForwardReference answers whether unwrapping would still parse.
+// canRemoveForwardReference answers whether unwrapping would still parse, and whether nothing is asked of the wrapper
+// that the function would answer differently.
 //
-// Only one shape fails: an anonymous function expression directly inside an expression statement,
+// Only one shape fails to parse: an anonymous function expression directly inside an expression statement,
 // where the unwrapped `function (a) {}` would be read as a declaration missing its name. A named
 // function expression is *not* guarded upstream even though unwrapping turns it into a declaration,
 // which is reproduced deliberately. The walk to the parent skips parentheses, matching
 // `outermost_paren_parent`, so `(forwardRef(function (a) {}));` is still statement context.
 func canRemoveForwardReference(function *ast.Node, call *ast.Node) bool {
+	if isAskedForAMember(call) {
+		return false
+	}
 	if function.Kind != ast.KindFunctionExpression {
 		return true
 	}
@@ -307,6 +313,24 @@ func canRemoveForwardReference(function *ast.Node, call *ast.Node) bool {
 		return true
 	}
 	return !isInExpressionStatement(call)
+}
+
+// isAskedForAMember reports whether a member is read or set straight on an expression, through what leaves its type as
+// it is: parentheses, a `!` and a `satisfies`.
+//
+// Any member counts, and not `displayName` alone. What `forwardRef` returns is an object with `$$typeof`, `render` and
+// `displayName`, though its type can be called. So `propTypes` is on its type and on no function's, and `name` is on
+// every function and undefined on it.
+func isAskedForAMember(expression *ast.Node) bool {
+	for value := expression; ; value = value.Parent {
+		switch value.Parent.Kind {
+		case ast.KindParenthesizedExpression, ast.KindNonNullExpression, ast.KindSatisfiesExpression:
+			continue
+		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+			return value.Parent.Expression() == value
+		}
+		return false
+	}
 }
 
 // isInExpressionStatement walks out through parentheses to the first node that is not one.
@@ -408,6 +432,7 @@ func unwrappedFunctionText(ruleContext rule.Context, call *ast.Node, function *a
 }
 
 // isOperand reports whether an expression stands where an operand does, which an arrow function is only in parentheses.
+// A call with a member behind it isn't unwrapped, so that place isn't among these.
 func isOperand(expression *ast.Node) bool {
 	parent := expression.Parent
 	switch parent.Kind {
@@ -417,9 +442,9 @@ func isOperand(expression *ast.Node) bool {
 			!(binary.Right == expression && ast.IsAssignmentOperator(binary.OperatorToken.Kind))
 	case ast.KindConditionalExpression:
 		return parent.AsConditionalExpression().Condition == expression
-	case ast.KindElementAccessExpression, ast.KindCallExpression, ast.KindNewExpression:
+	case ast.KindCallExpression, ast.KindNewExpression:
 		return parent.Expression() == expression
-	case ast.KindPropertyAccessExpression, ast.KindTaggedTemplateExpression, ast.KindNonNullExpression,
+	case ast.KindTaggedTemplateExpression, ast.KindNonNullExpression,
 		ast.KindAsExpression, ast.KindSatisfiesExpression, ast.KindTypeAssertionExpression,
 		ast.KindPrefixUnaryExpression, ast.KindPostfixUnaryExpression, ast.KindTypeOfExpression,
 		ast.KindVoidExpression, ast.KindDeleteExpression, ast.KindAwaitExpression,
