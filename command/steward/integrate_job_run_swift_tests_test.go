@@ -198,6 +198,31 @@ func TestTheSwiftTestsReplayWhenNothingTheyReadChanged(test *testing.T) {
 	}
 }
 
+// swift test runs without the runner's Go cache, neither its program nor its folder, on the road Shackler's runner
+// takes, both set for the job, so nothing a Swift test starts puts a result under the job's name (#fm9c50d). The rest
+// of the job's environment reaches it, the folder's shared name among it.
+func TestTheSwiftTestsRunWithoutTheRunnersGoCache(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	kept := filepath.Join(test.TempDir(), "kept")
+	gocache := filepath.Join(kept, "gocache")
+	environment := append(append(fixture.withSwiftTests(true, swiftTestsPassing), keptSettings(kept)...),
+		"GOCACHEPROG=/usr/local/sbin/loom-job-runner verdict-cache /snapshots/main --owned "+gocache+" "+test.TempDir())
+	if ran := fixture.integrateJob(fixture.merged(), environment...); ran.exit != 0 {
+		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
+	}
+	handed := strings.Split(string(readMaybeMissing(test, filepath.Join(fixture.replies, "swift.environment"))), "\n")
+	for _, name := range []string{"GOCACHEPROG", "GOCACHE"} {
+		if value := environmentValue(handed, name); value != "" {
+			test.Errorf("swift was handed %s=%s, want none of the runner's Go cache", name, value)
+		}
+	}
+	// The control: what the job was handed did reach the stand-in.
+	if value := environmentValue(handed, runnerSharedCacheVariable); value != gocache {
+		test.Errorf("swift was handed %s=%q, want %q, as the job was", runnerSharedCacheVariable, value, gocache)
+	}
+}
+
 // A tree with no Swift package checks nothing: swift never runs, the account says why, and the merge passes.
 func TestTheSwiftTestsCheckNothingInATreeWithNoSwiftPackage(test *testing.T) {
 	test.Parallel()
