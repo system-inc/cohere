@@ -58,6 +58,9 @@ type FileResult struct {
 	// TransformSkipReason is why, in the transform's own words. Empty when it did not say.
 	TransformSkipReason string
 
+	// TransformHolds is what in the file a skip was for, where it was for that (HeldError).
+	TransformHolds []TransformHold
+
 	// ChangedDuringRun is whether a proposal arrived measured against text other than the file's when the
 	// fix pass read it: the file changed between the walk and the fix (#bxmcf34). Those proposals were
 	// refused and the fixes asked for again against the text in hand, so what was written is right for

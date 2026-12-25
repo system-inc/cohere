@@ -5,10 +5,12 @@ package program
 // directives and withheld are one file's, for the findings cache, and add leaves them out: whether the file has
 // a directive, names a rule in one or writes a range as a line comment, and which of its findings the directives
 // withheld. parted is one file's too, for the walk to hold its findings once the cache has them as they were judged.
+// So is onOneLine, what its comments for one line withheld, from the rules replayed as well.
 type suppressionTally struct {
 	directives bool
 	withheld   []LintCacheWithheld
 	parted     *PartedCode
+	onOneLine  []SilencedFinding
 
 	applied          int
 	appliedNoReason  int

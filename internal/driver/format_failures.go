@@ -42,7 +42,10 @@ func reportFormatFailures(
 		invocation.unparsed = append(invocation.unparsed, unparsedFile(formatter, fileName, notProcessedReason))
 	}
 	var refused []uncheckedFile
+	held := 0
 	for _, file := range summary.NotTransformed {
+		printTransformHolds(invocation, out, file)
+		held += len(file.Holds)
 		if isUnreadSkip(file.Reason) {
 			invocation.unparsed = append(invocation.unparsed, unparsedFile(formatter, file.FileName, file.Reason))
 		}
@@ -61,8 +64,23 @@ func reportFormatFailures(
 		})
 	}
 	printUnchecked(invocation, out, refused)
-	invocation.summary.Findings += len(refused)
-	return len(refused)
+	invocation.summary.Findings += held + len(refused)
+	return held + len(refused)
+}
+
+// printTransformHolds reports what a file wasn't formatted for, each where it stands.
+func printTransformHolds(invocation *cohereInvocation, out *bufio.Writer, file edit.NotTransformedFile) {
+	for _, hold := range file.Holds {
+		printFinding(invocation, out, runFinding{
+			Path:      file.FileName,
+			Line:      hold.Line,
+			Column:    hold.Column,
+			Severity:  "error",
+			Rule:      "format",
+			MessageId: "parted",
+			Message:   hold.Words,
+		}, fmt.Sprintf("%s:%d:%d - %s [format/parted]\n", file.FileName, hold.Line, hold.Column, hold.Words))
+	}
 }
 
 // formatFailureCause is why the formatter failed on file, without the words that say only that it did and without the

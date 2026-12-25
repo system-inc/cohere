@@ -12,6 +12,8 @@ func (round *fixRound) settle() {
 	// A speculative result stands for a file only where the parallel pass below would have computed the
 	// same one: no proposal, and the bytes the walk read. The rest are formatted here, as before.
 	speculated := round.speculation.keepable(round.proposed.byFileName, round.graph)
+	silenced := newSilencedCode(round.result.Silenced, typedRules(round.rules))
+	transform := silenced.holding(round.transform)
 	// Every other text it holds goes, before the guard builds the program over the fixes.
 	round.speculation = nil
 	if round.early != nil {
@@ -26,7 +28,9 @@ func (round *fixRound) settle() {
 	// where it really is (#td3zta2). A run that writes nothing never asks.
 	round.judged = &judgedFiles{files: map[string]edit.SettledFile{}}
 	attempts := settleInParallel(round.fileNames, speculated, round.write, func() fileSettler {
-		relint := newRelinter(round.graph, round.rules, round.crashes.add).proposals
+		asked := newRelinter(round.graph, round.rules, round.crashes.add)
+		asked.silenced = silenced
+		relint := asked.proposals
 		return fileSettler{
 			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
 			keep: func(settled edit.SettledFile) bool {
@@ -41,7 +45,7 @@ func (round *fixRound) settle() {
 				_, settleError := round.watched(fileName, func() (edit.FileResult, error) {
 					var fileError error
 					settled, fileError = edit.SettleFile(fileName, round.proposed.propose(fileName, relint),
-						round.transform, round.maximumPasses)
+						transform, round.maximumPasses)
 					return settled.Result, fileError
 				})
 				return settled, settleError

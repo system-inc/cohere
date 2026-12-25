@@ -49,6 +49,8 @@ func TestAnEntryWhoseWithheldFindingsDoNotFitIsAMiss(test *testing.T) {
 	}{
 		{"a directive index past the file's directives", LintCacheWithheld{RuleName: "no-var", Directive: 2}},
 		{"a negative directive index", LintCacheWithheld{RuleName: "no-var", Directive: -1}},
+		{"a place before the file", LintCacheWithheld{RuleName: "no-var", Directive: 0, Position: -1}},
+		{"a place past the file's end", LintCacheWithheld{RuleName: "no-var", Directive: 0, Position: 1 << 20}},
 		{"a directive that names another rule", LintCacheWithheld{RuleName: "no-debugger", Directive: 0}},
 		{"a rule the entry did not run", LintCacheWithheld{RuleName: "no-empty", Directive: 1}},
 	} {

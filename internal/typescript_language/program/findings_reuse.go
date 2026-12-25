@@ -532,6 +532,7 @@ func withheldFits(entry LintCacheEntry, sourceFile *ast.SourceFile, spelling sup
 	directives := index.Directives()
 	for _, withheld := range entry.Withheld {
 		if !ran[withheld.RuleName] || withheld.Directive < 0 || int(withheld.Directive) >= len(directives) ||
+			withheld.Position < 0 || int(withheld.Position) > len(sourceFile.Text()) ||
 			!directives[withheld.Directive].Names(withheld.RuleName) {
 			return false
 		}
