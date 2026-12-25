@@ -43,14 +43,19 @@ import (
 // one difference in the tree is postprocess's: Babel keeps a parenthesized expression as a node
 // when a type cast comment, `/** @type {T} */ (value)`, comes right before it.
 func ConvertForBabel(sourceFile *ast.SourceFile, nodes *Arena) (*Node, []*Node, error) {
-	// postprocess merges nestled JSDoc comments before it looks for casts, so this does too.
+	return convert(sourceFile, typeCastCommentEndsOf(collectComments(sourceFile)), nodes)
+}
+
+// typeCastCommentEndsOf is where each type cast comment among comments ends, in order. postprocess merges nestled
+// JSDoc comments before it looks for casts, so this does too.
+func typeCastCommentEndsOf(comments []*Node) []int {
 	ends := []int{}
-	for _, comment := range mergeNestledJsdocComments(collectComments(sourceFile)) {
+	for _, comment := range mergeNestledJsdocComments(comments) {
 		if IsTypeCastComment(comment) {
 			ends = append(ends, LocEnd(comment))
 		}
 	}
-	return convert(sourceFile, ends, nodes)
+	return ends
 }
 
 var typeCastCommentPattern = regexp.MustCompile(`@(?:type|satisfies)\b`)
