@@ -4,6 +4,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -71,13 +72,21 @@ func (reporter booleanCastReporter) reportDoubleNegation(node *ast.Node) {
 // whole `!Boolean()` collapses to `true` instead. More than one argument, or a spread, is declined
 // outright: `Boolean(...foo)` cannot be reduced to any single expression without knowing what `foo`
 // holds, so upstream emits the finding with no repair and so does this.
+//
+// A repair that would take a comment away with the call is declined too, as ESLint declines it.
 func (reporter booleanCastReporter) booleanCallFix(node *ast.Node) (rule.Fix, bool) {
 	arguments := argumentNodes(node)
 
 	if len(arguments) == 0 {
 		if parent := reporter.realParent(node); parent != nil && isLogicalNot(parent) {
+			if reporter.takesAwayAComment(parent, nil) {
+				return rule.Fix{}, false
+			}
 			replacement := reporter.padForTokenBoundary(parent, "true")
 			return reporter.context.ReplaceNode(parent, replacement), true
+		}
+		if reporter.takesAwayAComment(node, nil) {
+			return rule.Fix{}, false
 		}
 		return reporter.context.ReplaceNode(node, "false"), true
 	}
@@ -87,8 +96,33 @@ func (reporter booleanCastReporter) booleanCallFix(node *ast.Node) (rule.Fix, bo
 	}
 
 	argument := ast.SkipParentheses(removeDoubleNegation(arguments[0]))
+	if reporter.takesAwayAComment(node, argument) {
+		return rule.Fix{}, false
+	}
 	replacement := reporter.replacementText(argument, node, reporter.tokenText(argument))
 	return reporter.context.ReplaceNode(node, replacement), true
+}
+
+// takesAwayAComment is whether replacing target with the text of kept, or with a literal when kept is nil, would delete
+// a comment.
+//
+// ESLint declines its fix for a comment anywhere inside the call. One inside the argument, as in
+// `Boolean(a /* why */ && b)`, is part of the text that is kept, so the repair goes ahead here.
+func (reporter booleanCastReporter) takesAwayAComment(target *ast.Node, kept *ast.Node) bool {
+	replaced := rule.TokenRange(reporter.context.SourceFile, target)
+	for _, comment := range comments.ForFile(reporter.context) {
+		if comment.Range.Pos() < replaced.Pos() || comment.Range.End() > replaced.End() {
+			continue
+		}
+		if kept == nil {
+			return true
+		}
+		keptRange := rule.TokenRange(reporter.context.SourceFile, kept)
+		if comment.Range.Pos() < keptRange.Pos() || comment.Range.End() > keptRange.End() {
+			return true
+		}
+	}
+	return false
 }
 
 // isFlaggedContext answers whether a cast at this node sits somewhere that coerces.

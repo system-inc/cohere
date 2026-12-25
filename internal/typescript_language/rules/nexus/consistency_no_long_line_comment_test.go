@@ -180,6 +180,158 @@ func TestConsistencyNoLongLineCommentFixPreservesIndentation(test *testing.T) {
 	}
 }
 
+// proseLines is count line comments of plain words, and proseBlock the block the fix makes of them.
+func proseLines(count int) string {
+	return strings.Repeat("// words\n", count)
+}
+
+func proseBlock(count int) string {
+	return "/*\n" + strings.Repeat(" * words\n", count) + " */\n"
+}
+
+// commentsAToolReads are line comments that work only as line comments, in every spelling with a reader.
+var commentsAToolReads = []string{
+	"// cohere-disable-next-line no-eval -- why",
+	"// verify-disable-next-line no-eval -- why",
+	"// oxlint-disable-next-line no-eval -- why",
+	"// eslint-disable-next-line no-eval -- why",
+	"//cohere-disable-next-line",
+	"// cohere-disable-line no-eval -- why",
+	"// cohere-disable no-eval -- why",
+	"// oxlint-disable no-eval",
+	"// verify-enable no-eval",
+	"// eslint-enable",
+	"// @ts-ignore why",
+	"// @ts-expect-error why",
+	"///@ts-ignore",
+	"// @ts-nocheck",
+	"// @ts-check",
+	`/// <reference path="./Globals.d.ts" />`,
+	`/// <reference lib="dom" />`,
+	"// cohere-format-ignore",
+	"// cohere-format-ignore: laid out by hand",
+	"// istanbul ignore next",
+	"// c8 ignore next",
+	"// #region Words",
+	"// #endregion",
+	"// tslint:disable-next-line:no-eval",
+}
+
+// A comment a tool reads stays a line comment wherever it stands in a stack, right above what it stood above, and the
+// words over it fold by themselves (#s0ywd50).
+func TestConsistencyNoLongLineCommentFoldsAroundADirective(test *testing.T) {
+	test.Parallel()
+	const code = "export const value = 1;\n"
+	for _, comment := range commentsAToolReads {
+		reachesDown := strings.Contains(comment, "@ts-ignore") || strings.Contains(comment, "@ts-expect-error")
+		below := proseBlock(5)
+		if reachesDown {
+			below = proseLines(5)
+		}
+		places := []struct{ name, source, fixed string }{
+			{"last of five", proseLines(4) + comment + "\n" + code, ""},
+			{"first of five", comment + "\n" + proseLines(4) + code, ""},
+			{"between two and two", proseLines(2) + comment + "\n" + proseLines(2) + code, ""},
+			{"under five", proseLines(5) + comment + "\n" + code, proseBlock(5) + comment + "\n" + code},
+			{"over five", comment + "\n" + proseLines(5) + code, comment + "\n" + below + code},
+			{"between five and five", proseLines(5) + comment + "\n" + proseLines(5) + code,
+				proseBlock(5) + comment + "\n" + below + code},
+		}
+		for _, place := range places {
+			test.Run(place.name+", "+comment, func(test *testing.T) {
+				test.Parallel()
+				result := rule_testing.Run(test, ConsistencyNoLongLineComment, longCommentFile, place.source)
+				if place.fixed == "" {
+					rule_testing.ExpectClean(test, result)
+					return
+				}
+				if len(result.Diagnostics) == 0 {
+					test.Fatal("the run of five is not reported")
+				}
+				if place.fixed == place.source {
+					expectReportedWithoutAFix(test, result)
+					return
+				}
+				rule_testing.ExpectFixedSource(test, result, place.fixed)
+			})
+		}
+	}
+}
+
+// TypeScript looks for a `@ts-ignore` upward from an error, over blank lines and line comments and no further, so a
+// block between the two would switch it off (#s0ywd50).
+func TestConsistencyNoLongLineCommentLeavesARunATypeScriptDirectiveReachesOver(test *testing.T) {
+	test.Parallel()
+	const code = "export const value = 1;\n"
+	cases := []struct {
+		name, above string
+		isFixed     bool
+	}{
+		{"over a blank line", "// @ts-ignore\n\n", false},
+		{"over a blank line of spaces", "// @ts-expect-error\n  \n", false},
+		{"over a comment in another column", "// @ts-ignore\n  // words\n", false},
+		{"from a block", "/* @ts-ignore */\n", false},
+		{"from a block's last line", "/*\n * words\n * @ts-ignore */\n", false},
+		{"from the end of a line of code", "export const other = 2; // @ts-ignore\n", false},
+		{"not over code", "// @ts-ignore\n" + code, true},
+		{"not over a block", "// @ts-ignore\n/* words */\n", true},
+		{"not from nowhere", "\n\n", true},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			source := testCase.above + proseLines(5) + code
+			result := rule_testing.Run(test, ConsistencyNoLongLineComment, longCommentFile, source)
+			if testCase.isFixed {
+				rule_testing.ExpectFixedSource(test, result, testCase.above+proseBlock(5)+code)
+				return
+			}
+			expectReportedWithoutAFix(test, result)
+		})
+	}
+}
+
+// Words that do nothing in a line comment can do something in a block, and the fix must not begin it (#s0ywd50).
+func TestConsistencyNoLongLineCommentNeverWritesADirective(test *testing.T) {
+	test.Parallel()
+	const code = "export const value = 1;\n"
+	cases := []struct {
+		name, source, fixed string
+	}{
+		{"a sentence that opens with a disable", "// eslint-disable no-eval, or so we thought\n" + proseLines(4), ""},
+		{"the same under an empty line", "//\n// cohere-disable no-eval, or so we thought\n" + proseLines(3), ""},
+		{"a @jsx among the words", proseLines(4) + "// @jsx h\n", ""},
+		{"a @jsxImportSource first", "// @jsxImportSource preact\n" + proseLines(4), ""},
+		{"the sentence further down", proseLines(4) + "// eslint-disable no-eval, or so we thought\n",
+			"/*\n" + strings.Repeat(" * words\n", 4) + " * eslint-disable no-eval, or so we thought\n */\n"},
+		{"a biome-ignore, which Biome reads on any line of a block",
+			proseLines(4) + "// biome-ignore lint/security/noGlobalEval: why\n",
+			"/*\n" + strings.Repeat(" * words\n", 4) + " * biome-ignore lint/security/noGlobalEval: why\n */\n"},
+		{"a word that is no directive", "// eslint-disabled\n" + proseLines(4),
+			"/*\n * eslint-disabled\n" + strings.Repeat(" * words\n", 4) + " */\n"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConsistencyNoLongLineComment, longCommentFile, testCase.source+code)
+			if testCase.fixed == "" {
+				expectReportedWithoutAFix(test, result)
+				return
+			}
+			rule_testing.ExpectFixedSource(test, result, testCase.fixed+code)
+		})
+	}
+}
+
+// expectReportedWithoutAFix fails unless there is one finding and it carries no fix.
+func expectReportedWithoutAFix(test *testing.T, result rule_testing.Result) {
+	test.Helper()
+	rule_testing.ExpectFindings(test, result, "longLineComment")
+	if len(result.Diagnostics[0].Fixes) != 0 {
+		test.Fatalf("expected no fix, got %q", result.Diagnostics[0].Fixes[0].Text)
+	}
+}
+
 // TestConsistencyNoLongLineCommentWithholdsUnsafeFix covers the one case the fix must refuse: a
 // star-slash in the text would close the block early and change what the rest of the run means.
 func TestConsistencyNoLongLineCommentWithholdsUnsafeFix(test *testing.T) {

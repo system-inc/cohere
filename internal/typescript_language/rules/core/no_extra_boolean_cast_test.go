@@ -233,6 +233,70 @@ func TestNoExtraBooleanCastFixesBooleanCalls(test *testing.T) {
 	}
 }
 
+// A comment the repair would delete holds it back, and the finding still comes.
+//
+// The corpus holds ESLint's rows for a comment before the call's parentheses and beside its argument. A comment behind
+// the `!!` of the argument, or in parentheses around it, and a `//` comment have no row there.
+func TestNoExtraBooleanCastKeepsACommentTheRepairWouldDelete(test *testing.T) {
+	test.Parallel()
+
+	sourceTexts := []string{
+		"if (Boolean(/* why */ a)) {}",
+		"if (Boolean(a /* why */)) {}",
+		"if (Boolean /* why */ (a)) {}",
+		"if (Boolean(\n    // why\n    a,\n)) {}",
+		"if (Boolean(!!/* why */ a)) {}",
+		"if (Boolean((/* why */ a))) {}",
+		"if (Boolean(/* why */)) {}",
+		"if (!/* why */ Boolean()) {}",
+		"if (!(/* why */ Boolean())) {}",
+	}
+
+	for _, sourceText := range sourceTexts {
+		test.Run(sourceText, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunGiven(test, NoExtraBooleanCast, extraBooleanCastFile, sourceText,
+				rule.Given[NoExtraBooleanCastOptions]{})
+			calls := []rule.Diagnostic{}
+			for _, finding := range result.Diagnostics {
+				if finding.Message.Id == messageRedundantBooleanCall.Id {
+					calls = append(calls, finding)
+				}
+			}
+			if len(calls) != 1 {
+				test.Fatalf("%d findings about the call, wanted 1", len(calls))
+			}
+			rule_testing.ExpectNoRewrite(test, calls)
+		})
+	}
+}
+
+// A comment the repair keeps doesn't hold it back: one beside the call, or inside the argument's own text, where ESLint
+// makes no fix.
+func TestNoExtraBooleanCastFixesPastACommentItKeeps(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		sourceText string
+		wantSource string
+	}{
+		{"if (Boolean(a /* why */ && b)) {}", "if (a /* why */ && b) {}"},
+		{"if (Boolean(f(/* why */ a))) {}", "if (f(/* why */ a)) {}"},
+		{"if (/* why */ Boolean(a) /* not */) {}", "if (/* why */ a /* not */) {}"},
+		{"if (/* why */ !Boolean()) {}", "if (/* why */ true) {}"},
+		{"if (Boolean('/* no comment */' + a)) {}", "if ('/* no comment */' + a) {}"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.sourceText, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFixedSource(test,
+				rule_testing.RunGiven(test, NoExtraBooleanCast, extraBooleanCastFile, testCase.sourceText,
+					rule.Given[NoExtraBooleanCastOptions]{}), testCase.wantSource)
+		})
+	}
+}
+
 // The repairs that involve a double negation, one row for each shape the `!!` repair reaches.
 //
 // The corpus never applies a suggestion, so these are the only check of what the `!!` repair writes:
