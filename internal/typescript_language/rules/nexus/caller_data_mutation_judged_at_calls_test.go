@@ -135,11 +135,68 @@ func TestANameThatTakesTheAnswerBack(test *testing.T) {
 			expand, "export function tidied(given: string[]): string[] { let lines = [...given]; " +
 				"lines = expand(lines); return lines; }",
 		}, nil},
-		{"two calls that each take it back, neither of which is told from the other", []string{
-			expand, in("lines = expand(lines); lines = expand(lines);"),
-		}, nil},
 		{"in a function that runs while the value is worked out", []string{
 			expand, in("lines = ['a'].flatMap(() => expand(lines));"),
+		}, nil},
+	})
+}
+
+// What a name is only given after a call doesn't count against that call, and what it's given before it does, or on an
+// earlier turn of a loop, or by another function that may have run by then.
+func TestANameThatIsWrittenAfterTheCall(test *testing.T) {
+	test.Parallel()
+
+	const expand = "function expand(lines: string[]): string[] { lines.push(''); return [...lines]; }"
+	const collapse = "function collapse(lines: string[]): string[] { lines.pop(); return [...lines]; }"
+	const strip = "function strip(lines: string[]): void { lines.pop(); }"
+	in := func(statements string) string {
+		return "export function tidied(lines: string[], isLong: boolean): string[] { " + statements + " return lines; }"
+	}
+	const both = "lines = expand(lines); lines = collapse(lines);"
+	stripped := []string{"call strip(lines)"}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"two calls that each take it back, the first of which has the caller's", []string{
+			expand, collapse, in(both),
+		}, []string{"call expand(lines)"}},
+		{"two such calls, the second one's helper come to first", []string{
+			collapse, expand, in(both),
+		}, []string{"call expand(lines)"}},
+		{"a new list given to it afterwards", []string{strip, in("strip(lines); lines = [];")}, stripped},
+		{"a new list given to it afterwards, by a pattern", []string{strip, in("strip(lines); [lines] = [[]];")},
+			stripped},
+		{"a new list given to it after a call in an `if`", []string{strip, in("if(isLong) strip(lines); lines = [];")},
+			stripped},
+		{"a new list given to another name for it afterwards", []string{
+			strip, in("let held = lines; strip(held); held = []; lines = held;"),
+		}, []string{"call strip(held)"}},
+		{"afterwards, where a loop makes the name anew each turn", []string{
+			strip, "export function tidied(rows: string[][]): number { for(const row of rows) { let lines = row; " +
+				"strip(lines); lines = []; use(lines); } return rows.length; }",
+		}, stripped},
+		{"afterwards, in a function that runs in a loop", []string{
+			strip, "export function tidied(rows: string[][]): number { for(const at of [1, 2]) { use(at); " +
+				"rows.forEach((row) => { let lines = row; strip(lines); lines = []; use(lines); }); } return 1; }",
+		}, stripped},
+
+		{"two calls that each take it back, in a loop", []string{
+			expand, collapse, in("for(let at = 0; at < 2; at += 1) { " + both + " }"),
+		}, nil},
+		{"afterwards, in a loop", []string{
+			strip, in("while(lines.length > 1) { strip(lines); lines = ['']; }"),
+		}, nil},
+		{"by the loop itself as it starts a turn", []string{
+			strip, in("for(lines of [['a']]) strip(lines);"),
+		}, nil},
+		{"before it", []string{strip, in("lines = []; strip(lines);")}, nil},
+		{"afterwards, in a callback", []string{
+			strip, in("strip(lines); [1].forEach(() => { lines = []; });"),
+		}, nil},
+		{"afterwards, and the call in a callback", []string{
+			strip, in("const run = (): void => { strip(lines); }; lines = []; run();"),
+		}, nil},
+		{"a name of the function around it", []string{
+			strip, "export function tidier(lines: string[]): () => void { let held = lines; " +
+				"return () => { strip(held); held = []; }; }",
 		}, nil},
 	})
 }
