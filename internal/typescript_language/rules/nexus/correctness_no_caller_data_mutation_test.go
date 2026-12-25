@@ -21,6 +21,7 @@ var correctnessNoCallerDataMutationHost = strings.Join([]string{
 	"interface CanvasContextInterface { fillStyle: string; lineWidth: number }",
 	"interface PortInterface { onmessage: ((data: unknown) => void) | null }",
 	"interface HostElementInterface { style: { color: string }; dataset: Record<string, string>; classNames: string[] }",
+	"declare function structuredClone<Value>(value: Value): Value;",
 	"declare module 'react' {",
 	"    export function useState<State>(initial: State | (() => State)): [State, (next: State | ((held: State) => State)) => void];",
 	"    export function useReducer<State, Action>(reducer: (held: State, action: Action) => State, initial: State): [State, (action: Action) => void];",
@@ -686,9 +687,9 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 		{"a nested function's own parameter of the marked name", "into", "TallyInterface", []string{
 			"function tallyAll(into: TallyInterface, names: string[]): void {",
 			"    function reset(into: TallyInterface): void { into.count = 0; }",
-			"    use(names);",
-			"    reset({ count: 1, log: [] });",
-			"    use(into);",
+			"    const made = { count: 1, log: [] };",
+			"    reset(made);",
+			"    use([names, made, into]);",
 			"}",
 		}, []string{"into.count"}, []string{"into.count"}},
 		{"an element found inside a filter callback", "exclusions", "TallyInterface[]", []string{

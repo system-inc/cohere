@@ -1227,7 +1227,7 @@ func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
 		{"Object.assign onto the caller's own", []string{
 			"function strip(entry: EntryInterface): void { entry.status = ''; }",
 			"export function toPublic(entry: EntryInterface): EntryInterface { strip(Object.assign(entry, { position: 0 })); return entry; }",
-		}, []string{"call strip(Object.assign(entry, { position: 0 }))"}},
+		}, []string{"call strip(Object.assign(entry, { position: 0 }))", "entry"}},
 		{"Object.assign with something after that may leave the object as it is", []string{
 			rename,
 			inFunction("const made: Partial<CartInterface> = {}; rename(Object.assign({}, cart, made));"),

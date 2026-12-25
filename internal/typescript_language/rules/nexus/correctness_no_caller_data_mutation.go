@@ -65,12 +65,16 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 }
 
 // CorrectnessNoCallerDataMutation reports a write through a parameter into data declared in project
-// code: a property assignment, an update, a `delete`, or a call of a mutating collection method.
+// code: a property assigned, by itself, in a pattern or in a loop's head, an update, a `delete`, a call of a
+// mutating collection method, or an `Object.assign`.
 //
 //	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); console.log(path); }
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
 //	invalid: function sign(request: RequestInterface) { request.headers['host'] = host; return request; }
-//	valid:   function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
+//	invalid: function patched(order: OrderInterface, patch: PatchInterface) { return Object.assign(order, patch); }
+//	invalid: function headed(lines: string[], title: string) { [lines[0], lines[1]] = [title, '']; return lines; }
+//	valid:   function swapped(lines: string[]) { [lines[0], lines[1]] = [lines[1], lines[0]]; return lines; }
+//	valid:  function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
 //	valid:   function addItem(cart: CartInterface, item: ItemInterface): void { cart.items.push(item); }
@@ -89,14 +93,18 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //
 // # The shape, exactly
 //
-//  1. A write. The left side of any assignment operator, the operand of `++` or `--`, the operand of
-//     `delete`, or the receiver of a call of a mutating collection method: for an array `push`,
+//  1. A write (callerDataMutationWrite). The left side of any assignment operator, each target in a pattern
+//     that is assigned to, `[lines[0], lines[1]] = [lines[1], lines[0]]`, or that stands in the head of a
+//     `for...of` or a `for...in`, the operand of `++` or `--`, the operand of `delete`, what is handed to
+//     `Object.assign`, `Object.defineProperty` or another of callerDataMutationHandedWriters to be changed, or
+//     the receiver of a call of a mutating collection method: for an array `push`,
 //     `unshift`, `pop`, `shift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`; for a Map or
 //     WeakMap `set`, `delete`, and a Map's `clear`; for a Set or WeakSet `add`, `delete`, and a Set's
 //     `clear`. Each method is resolved to the default library's declaration, so a project type with a
 //     `push` of its own is not read as one. `sort` and `reverse` count although they return the array:
 //     they sort it in place, and `return messages.sort(...)` hands the caller back its own list
-//     reordered.
+//     reordered. `Object.assign` gives back its first argument as well, so what is written through its
+//     answer is written to that.
 //  2. Reached from a parameter. The written expression is a chain of property accesses, element
 //     accesses and non-null assertions whose root is an identifier resolving, by symbol, to a parameter
 //     of a function in this file, or to a name destructured from one (`function f({ entry })`).
@@ -115,12 +123,18 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     resolved as a property: `buffer[offset]` resolves `offset` to the variable, which a source file
 //     declares. For a collection call, the collection is either the parameter itself or a property
 //     reached from it that passes the same test. `param.canvas.width = 10` is silent: `width` is the
-//     DOM's, and so is `element.dataset['x']`, a Record the DOM declares.
+//     DOM's, and so is `element.dataset['x']`, a Record the DOM declares. An `Object.assign` writes each
+//     property its other arguments have, by their types, and counts when any one of those would. One that
+//     the first argument's type doesn't declare is a write as an undeclared key is, except in a function
+//     or a class, `Object.assign(run, { label })`, which is how one is given a property.
 //  4. Not in a helper. A function that gives nothing back and only changes what it was handed can be there for
 //     nothing but the change, so its writes are quiet, and a call that hands it the data of the calling
 //     function's own caller is judged in their place (caller_data_mutation_helpers.go, and
 //     caller_data_mutation_act_reader.go for what counts as doing something more). A write that some call makes to
-//     React's state is reported where it stands (caller_data_mutation_react_state.go).
+//     React's state is reported where it stands (caller_data_mutation_react_state.go). Any other helper is quiet
+//     where nobody outside it can see the change: the file keeps the helper to itself, every call hands it something
+//     new that nothing else reads, `shuffle([...cards])` (caller_data_mutation_only_new.go), and the helper lets
+//     nobody else have it (caller_data_mutation_leaving.go).
 //
 // # What it declines
 //
@@ -275,39 +289,22 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 					}
 				}
 			},
-			ast.KindBinaryExpression: func(node *ast.Node) {
-				binary := node.AsBinaryExpression()
-				if !ast.IsAssignmentOperator(binary.OperatorToken.Kind) {
-					return
-				}
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, markers, binary.Left)
+			ast.KindPropertyAccessExpression: func(node *ast.Node) {
+				correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, node)
 			},
-			ast.KindPrefixUnaryExpression: func(node *ast.Node) {
-				prefix := node.AsPrefixUnaryExpression()
-				if prefix.Operator != ast.KindPlusPlusToken && prefix.Operator != ast.KindMinusMinusToken {
-					return
-				}
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, markers, prefix.Operand)
-			},
-			ast.KindPostfixUnaryExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckTarget(
-					ruleContext,
-					markers,
-					node.AsPostfixUnaryExpression().Operand,
-				)
-			},
-			ast.KindDeleteExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, markers, node.AsDeleteExpression().Expression)
+			ast.KindElementAccessExpression: func(node *ast.Node) {
+				correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, node)
 			},
 			ast.KindCallExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckCall(ruleContext, markers, node)
+				correctnessNoCallerDataMutationCheckWrite(ruleContext, markers, node)
 			},
 		}
 	},
 }
 
 // correctnessNoCallerDataMutationWriters are the mutating methods of the default library's
-// collections, by the interface that declares them.
+// collections, by the interface that declares them. The functions that change what they're handed are
+// callerDataMutationHandedWriters.
 var correctnessNoCallerDataMutationWriters = map[string]map[string]bool{
 	"Array": {"push": true, "unshift": true, "pop": true, "shift": true, "splice": true, "sort": true,
 		"reverse": true, "fill": true, "copyWithin": true},
@@ -326,76 +323,32 @@ var correctnessNoCallerDataMutationDataShapes = map[string]bool{
 
 // correctnessNoCallerDataMutationWriterNames is every writer's name, the cheap gate a call passes
 // before any checker question.
-var correctnessNoCallerDataMutationWriterNames = func() map[string]bool {
-	names := map[string]bool{}
-	for _, writers := range correctnessNoCallerDataMutationWriters {
-		for name := range writers {
-			names[name] = true
-		}
-	}
-	return names
-}()
+var correctnessNoCallerDataMutationWriterNames = callerDataMutationNamesOf(correctnessNoCallerDataMutationWriters)
 
-// correctnessNoCallerDataMutationCheckTarget judges the target of an assignment, an update or a
-// `delete`.
-func correctnessNoCallerDataMutationCheckTarget(
+// correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one. Elements that only
+// change places in their lists aren't judged by themselves.
+func correctnessNoCallerDataMutationCheckWrite(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
-	target *ast.Node,
+	node *ast.Node,
 ) {
-	unwrapped := ast.SkipParentheses(target)
-	if unwrapped.Kind != ast.KindPropertyAccessExpression && unwrapped.Kind != ast.KindElementAccessExpression {
+	write, isWritten := callerDataMutationWriteAt(node)
+	if !isWritten || callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at) {
 		return
 	}
-	// The receiver, not the slot being replaced, must be shared. A copied array owns its
+	// The holder, not the slot being replaced, must be shared. A copied array owns its
 	// slots even when those slots still contain the caller's objects.
-	receiver := unwrapped.Expression()
-	reached := correctnessNoCallerDataMutationReach(ruleContext, receiver, 0)
-	if reached == nil {
+	reached := correctnessNoCallerDataMutationReach(ruleContext, write.holder, 0)
+	if reached == nil || !write.isMade(ruleContext) {
 		return
 	}
-	if !correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
-		return
-	}
-	if accessor, throughAccessor := correctnessNoCallerDataMutationInstalledAccessorOf(
-		ruleContext,
-		markers,
-		unwrapped,
-	); throughAccessor {
+	isData, accessor := write.landsInData(ruleContext, markers)
+	if accessor != "" {
 		ruleContext.Note(accessor)
-		return
 	}
-	callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, unwrapped)
-}
-
-// correctnessNoCallerDataMutationCheckCall judges a call of a mutating collection method.
-func correctnessNoCallerDataMutationCheckCall(
-	ruleContext rule.Context,
-	markers *type_checking.ContractMarkers,
-	call *ast.Node,
-) {
-	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
-	if callee.Kind != ast.KindPropertyAccessExpression {
-		return
+	if isData {
+		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, write)
 	}
-	access := callee.AsPropertyAccessExpression()
-	method := access.Name()
-	if method.Kind != ast.KindIdentifier || !correctnessNoCallerDataMutationWriterNames[method.Text()] {
-		return
-	}
-	receiver := ast.SkipParentheses(access.Expression)
-	reached := correctnessNoCallerDataMutationReach(ruleContext, receiver, 0)
-	if reached == nil {
-		return
-	}
-	if !correctnessNoCallerDataMutationIsWriter(ruleContext, method) {
-		return
-	}
-	// The collection is the parameter itself, or data reached from it.
-	if receiver.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, receiver) {
-		return
-	}
-	callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, callee)
 }
 
 // correctnessNoCallerDataMutationExemption is what makes a change through a parameter somebody's stated intent, as the
@@ -546,6 +499,26 @@ func correctnessNoCallerDataMutationOrigin(
 			return nil
 		}
 		access := callee.AsPropertyAccessExpression()
+		if write, isWritten := callerDataMutationWriteAt(unwrapped); isWritten && write.isHanded &&
+			write.isMade(ruleContext) {
+			if write.method.Text() != "assign" {
+				// `Object.defineProperty(order, key, descriptor)` and its kin give back order.
+				return next(write.holder, depth)
+			}
+			// `Object.assign(order, patch)` gives back order itself. What it copied from the others is followed only
+			// for a value that is handed over, as what a spread copies is.
+			for _, source := range callerDataMutationAssignedOnto(
+				ruleContext.TypeChecker,
+				call.Arguments.Nodes,
+				depth,
+				property,
+			) {
+				if source.step == callerDataMutationSame {
+					return follow(source)
+				}
+			}
+			return nil
+		}
 		if !correctnessNoCallerDataMutationArrayMethod(ruleContext, access.Name()) {
 			return nil
 		}
@@ -943,7 +916,8 @@ func correctnessNoCallerDataMutationIsReassigned(ruleContext rule.Context, symbo
 const callerDataMutationAnyKey = "[]"
 
 // correctnessNoCallerDataMutationIsPropertyWritten says whether a variable's property is given another value,
-// `copy.address = { ...copy.address }`, after which a copy no longer shares the one it was made with. Where in the
+// `copy.address = { ...copy.address }` or `Object.assign(copy, { address: { ...copy.address } })`
+// (callerDataMutationWrite.gives), after which a copy no longer shares the one it was made with. Where in the
 // function that stands isn't asked. For a change in a member that no property names, a table's or a list's, it's
 // whether any is given by a key in brackets, `copy[id] = { ...copy[id] }`, and which one isn't asked either.
 func correctnessNoCallerDataMutationIsPropertyWritten(
@@ -958,40 +932,54 @@ func correctnessNoCallerDataMutationIsPropertyWritten(
 	return property != "" && len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, property)) != 0
 }
 
-// correctnessNoCallerDataMutationWritten is a name that is written, or a name whose property is given a value by a
-// plain `=`. property is empty for the name itself, and callerDataMutationAnyKey for one given by a key in brackets.
+// correctnessNoCallerDataMutationWritten is a name that is written, or a name whose property is given a value
+// (callerDataMutationWrite.gives). property is empty for the name itself, and callerDataMutationAnyKey for one given by
+// a key in brackets.
 type correctnessNoCallerDataMutationWritten struct {
 	name     string
 	property string
 }
 
-// correctnessNoCallerDataMutationWritesTo is every mention of a variable or a parameter that writes it, or that writes
-// property of it where one is named, in the order they stand. The file's are found in one walk, on the first ask: a
+// correctnessNoCallerDataMutationGiven is one place a variable, or a property of it, is given a value: the mention of
+// the variable there, the value, nil where a pattern, a loop's head or `??=` doesn't show it, and the assignment, the
+// call or the loop that gives it.
+type correctnessNoCallerDataMutationGiven struct {
+	name  *ast.Node
+	value *ast.Node
+	by    *ast.Node
+}
+
+// correctnessNoCallerDataMutationWritesTo is every place that writes a variable or a parameter, or that gives property
+// of it a value where one is named, in the order they stand. The file's are found in one walk, on the first ask: a
 // long function asks about each of its names, and a walk for each would cost its length squared.
 func correctnessNoCallerDataMutationWritesTo(
 	ruleContext rule.Context,
 	symbol *ast.Symbol,
 	property string,
-) []*ast.Node {
+) []correctnessNoCallerDataMutationGiven {
 	inFile := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-names",
-		func() map[correctnessNoCallerDataMutationWritten][]*ast.Node {
-			names := map[correctnessNoCallerDataMutationWritten][]*ast.Node{}
+		func() map[correctnessNoCallerDataMutationWritten][]correctnessNoCallerDataMutationGiven {
+			names := map[correctnessNoCallerDataMutationWritten][]correctnessNoCallerDataMutationGiven{}
+			add := func(name *ast.Node, property string, value *ast.Node, by *ast.Node) {
+				written := correctnessNoCallerDataMutationWritten{name.Text(), property}
+				names[written] = append(names[written], correctnessNoCallerDataMutationGiven{name, value, by})
+			}
 			var visit ast.Visitor
 			visit = func(node *ast.Node) bool {
 				if node.Kind == ast.KindIdentifier && reference.WritesToBinding(node) {
-					written := correctnessNoCallerDataMutationWritten{name: node.Text()}
-					names[written] = append(names[written], node)
+					add(node, "", type_checking.AssignedValue(node), type_checking.WriteOf(node))
 				}
-				if node.Kind == ast.KindPropertyAccessExpression && type_checking.AssignedValue(node) != nil {
-					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
-						written := correctnessNoCallerDataMutationWritten{holder.Text(), node.Name().Text()}
-						names[written] = append(names[written], holder)
-					}
-				}
-				if node.Kind == ast.KindElementAccessExpression && type_checking.AssignedValue(node) != nil {
-					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
-						written := correctnessNoCallerDataMutationWritten{holder.Text(), callerDataMutationAnyKey}
-						names[written] = append(names[written], holder)
+				if write, isWritten := callerDataMutationWriteAt(node); isWritten {
+					holder := ast.SkipParentheses(write.holder)
+					if gifts := write.gives(); holder.Kind == ast.KindIdentifier && len(gifts) != 0 &&
+						write.isMade(ruleContext) {
+						by := node
+						if write.method == nil {
+							by = type_checking.WriteOf(node)
+						}
+						for _, gift := range gifts {
+							add(holder, gift.property, gift.value, by)
+						}
 					}
 				}
 				return node.ForEachChild(visit)
@@ -999,13 +987,26 @@ func correctnessNoCallerDataMutationWritesTo(
 			ruleContext.SourceFile.AsNode().ForEachChild(visit)
 			return names
 		})
-	var written []*ast.Node
-	for _, name := range inFile[correctnessNoCallerDataMutationWritten{symbol.Name(), property}] {
-		if reference.ReadSymbol(ruleContext.TypeChecker, name) == symbol {
-			written = append(written, name)
-		}
+	// Which variable each write of one spelling is to is asked once for all of them, since many variables may share it.
+	variables := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-variables",
+		func() map[correctnessNoCallerDataMutationWritten]map[*ast.Symbol][]correctnessNoCallerDataMutationGiven {
+			return map[correctnessNoCallerDataMutationWritten]map[*ast.Symbol][]correctnessNoCallerDataMutationGiven{}
+		})
+	written := correctnessNoCallerDataMutationWritten{symbol.Name(), property}
+	givens := inFile[written]
+	if len(givens) == 0 {
+		return nil
 	}
-	return written
+	bySymbol, isKnown := variables[written]
+	if !isKnown {
+		bySymbol = map[*ast.Symbol][]correctnessNoCallerDataMutationGiven{}
+		for _, given := range givens {
+			variable := reference.ReadSymbol(ruleContext.TypeChecker, given.name)
+			bySymbol[variable] = append(bySymbol[variable], given)
+		}
+		variables[written] = bySymbol
+	}
+	return bySymbol[symbol]
 }
 
 // correctnessNoCallerDataMutationWritesData says whether a written access lands in data project code
@@ -1042,12 +1043,23 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	// the variable, which a source file declares, and would make every element write look like data.
 	if written.Kind == ast.KindPropertyAccessExpression || ast.IsStringOrNumericLiteralLike(key) {
 		if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(key); symbol != nil && len(symbol.Declarations()) > 0 {
-			return symbol.Flags()&ast.SymbolFlagsSetAccessor == 0 && rule.IsDeclaredInASourceFile(symbol)
+			return correctnessNoCallerDataMutationIsDataProperty(symbol)
 		}
 	}
-	// No declared property, so the receiver's type decides, and only for a receiver that is itself the
-	// caller's data: the parameter, or a property of it that passes this test. `element.dataset['x']` is
-	// a Record the host declares.
+	return correctnessNoCallerDataMutationHoldsData(ruleContext, receiver)
+}
+
+// correctnessNoCallerDataMutationIsDataProperty says whether a declared property is data of the project's: one a
+// source file declares, and no setter, whose code the project wrote to be run that way.
+func correctnessNoCallerDataMutationIsDataProperty(property *ast.Symbol) bool {
+	return property.Flags()&ast.SymbolFlagsSetAccessor == 0 && rule.IsDeclaredInASourceFile(property)
+}
+
+// correctnessNoCallerDataMutationHoldsData says whether what is written in a receiver with no declared property for it
+// is data. The receiver's type decides, and only for a receiver that is itself the caller's data: the parameter, or a
+// property of it that passes correctnessNoCallerDataMutationWritesData. `element.dataset['x']` is a Record the host
+// declares.
+func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver *ast.Node) bool {
 	owner := receiver
 	for {
 		owner = ast.SkipParentheses(owner)
@@ -1079,19 +1091,27 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(receiverType))
 }
 
-// correctnessNoCallerDataMutationIsWriter says whether a method name resolves to a mutating method of
-// a default-library collection, with every declaration there.
-func correctnessNoCallerDataMutationIsWriter(ruleContext rule.Context, name *ast.Node) bool {
+// correctnessNoCallerDataMutationIsWriter says whether a method name resolves to one of writers, the default library's
+// own by the interface or the namespace that declares them, with every declaration there.
+func correctnessNoCallerDataMutationIsWriter(
+	ruleContext rule.Context,
+	name *ast.Node,
+	writers map[string]map[string]bool,
+) bool {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
 	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
-		if owner == nil || owner.Kind != ast.KindInterfaceDeclaration || owner.Name() == nil {
+		if owner != nil && owner.Kind == ast.KindModuleBlock {
+			owner = owner.Parent
+		}
+		if owner == nil || owner.Name() == nil ||
+			owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindModuleDeclaration {
 			return false
 		}
-		if !correctnessNoCallerDataMutationWriters[owner.Name().Text()][name.Text()] {
+		if !writers[owner.Name().Text()][name.Text()] {
 			return false
 		}
 		file := ast.GetSourceFileOfNode(declaration)
@@ -1133,40 +1153,19 @@ func correctnessNoCallerDataMutationProcessStateOf(
 	return text.TrimWhitespace(annotated) + " in " + ruleContext.SourceFile.FileName().AsString(), true
 }
 
-// correctnessNoCallerDataMutationInstalledAccessorOf says whether a written access assigns a property
-// through the accessor its decorator installs: the access names the property by a name or a literal key,
-// it is assigned or updated rather than deleted, and one of the property's declarations carries a
-// decorator that resolves, through any import alias, to a function declaration whose return type is
-// marked InstallsAccessorType, read from the annotation as written.
+// correctnessNoCallerDataMutationInstalledAccessorOf says whether a property is assigned through an
+// accessor its decorator installs: one of the property's declarations carries a decorator that resolves,
+// through any import alias, to a function declaration whose return type is marked InstallsAccessorType,
+// read from the annotation as written.
 //
 // It answers with the note key the exemption is counted under: the decorator's name and the file
 // declaring it.
 func correctnessNoCallerDataMutationInstalledAccessorOf(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
-	written *ast.Node,
+	property *ast.Symbol,
 ) (string, bool) {
-	if ast.WalkUpParenthesizedExpressions(written.Parent).Kind == ast.KindDeleteExpression {
-		// A delete removes the accessor itself, and no setter runs.
-		return "", false
-	}
-	var key *ast.Node
-	switch written.Kind {
-	case ast.KindPropertyAccessExpression:
-		key = written.AsPropertyAccessExpression().Name()
-	case ast.KindElementAccessExpression:
-		key = written.AsElementAccessExpression().ArgumentExpression
-		if !ast.IsStringOrNumericLiteralLike(key) {
-			return "", false
-		}
-	default:
-		return "", false
-	}
 	typeChecker := ruleContext.TypeChecker
-	property := typeChecker.GetSymbolAtLocation(key)
-	if property == nil {
-		return "", false
-	}
 	for _, declaration := range property.Declarations() {
 		if declaration.Kind != ast.KindPropertyDeclaration || declaration.Modifiers() == nil {
 			continue

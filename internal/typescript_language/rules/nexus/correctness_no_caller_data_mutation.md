@@ -13,8 +13,20 @@ A write through a parameter into data project code declares: an assignment (any 
 `delete`, or a call of a mutating default-library collection method (`push`, `unshift`, `pop`, `shift`,
 `splice`, `sort`, `reverse`, `fill`, `copyWithin`; a Map's or WeakMap's `set` and `delete`, a Set's or
 WeakSet's `add` and `delete`, and `clear`), on a chain of property accesses, element accesses and
-non-null assertions whose root is a parameter, or a name destructured from one. Unreassigned
-local aliases and `for...of` bindings preserve that origin too.
+non-null assertions whose root is a parameter, or a name the parameter's own pattern takes from it,
+`function shorten({ stops }: RouteType)`. Unreassigned local aliases and `for...of` bindings preserve that
+origin too. A name that a pattern in the body takes, `const { stops } = route; stops.pop();`, isn't followed.
+
+These are writes as well:
+
+- **`Object.assign(member, patch)`** changes its first argument and gives it back, so the finding points at `member`.
+  `Object.assign({}, member, patch)` makes a new object and is silent.
+- **Any target in a pattern** that is assigned to, `[card.isSeen] = [true]`, or in the head of a loop,
+  `for (card.name of names)`. Elements that only change places, `[cards[0], cards[1]] = [cards[1], cards[0]]`, aren't
+  reported by themselves, in whatever list they stand.
+- **The language's other ways to change an object it's handed**: `Object.defineProperty`, `Object.defineProperties` and
+  `Object.setPrototypeOf`, and `Reflect.set`, `Reflect.defineProperty`, `Reflect.deleteProperty` and
+  `Reflect.setPrototypeOf`.
 
 ### Array copies preserve element identity
 
@@ -139,7 +151,8 @@ function, where the setter is taken as well and the value is a plain object or a
 be changed, and so is an object of a class or a Map kept by `useState`. A copy made first is as good here as it is
 above: `{ ...current }` still shares its `items`, and `{ ...current, items: [...current.items] }` doesn't.
 
-A function is such a helper when all three hold. A write in any other function is reported where it's written.
+A function is such a helper when all three hold. A write in any other function is reported where it's written, unless
+nobody outside the function can see it (the next section).
 
 - **It gives nothing back**: `void`, `undefined`, or a promise of either, written or worked out by the checker. One that
   asserts, `asserts parcel is SealedParcelType`, gives an answer: its caller goes on from there knowing something new.
@@ -205,9 +218,89 @@ What this lets go:
 - React's state from a hook that another file exports under a name of its own, neither `useState` nor `useReducer`;
 - a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
   the rule doesn't ask which comes first;
+- a copy that's given the caller's address again, `copy = { ...member }; copy.address = member.address; moveOut(copy)`;
+- a value handed over through something else: `strip(held = member)`, `(log(name), member)`, `await member`,
+  `Object.seal(member)`, `new Proxy(member, {})` or `arguments[0]`, and a call by a name in quotes,
+  `this['strip'](member)`;
 - a method a subclass overrides, which is read as the class wrote it;
 - a `toString` or a `toJSON` of the project's that `String(order)` or `JSON.stringify(order)` runs;
-- a `Date`'s setter or an `Object.assign` on a module's own value, neither of which the rule reads as a write.
+- a `Date`'s setter on a module's own value, which the rule doesn't read as a write;
+- a helper that is generic over what it changes, `merge<Target extends object>(target: Target, patch: Partial<Target>)`,
+  whether it writes `Object.assign(target, patch)` or `target[key] = patch[key]`. Its type says nothing of whose data
+  that is, so neither the write nor a call that hands it a caller's data is reported. One that is generic over a type
+  of the project's, `<Target extends MemberType>`, is judged as any other.
+
+## A change nobody outside the helper can see
+
+Any other helper may print, save or give an answer. For those the rule asks one question: can anybody outside the helper
+see the change?
+
+```ts
+function withJoker(items: CardType[]): CardType[] {
+    items.push({ name: 'Joker' });
+    return items;
+}
+
+// Quiet: the copy is made in the call, and nobody else has it.
+const deck = withJoker([...cards]);
+```
+
+Hand it a list that's read again, and the `push` in `withJoker` is reported. `withJoker` looks as if it made a second
+list, and `compare` is handed one list twice:
+
+```ts
+const kept = [...cards];
+const deck = withJoker(kept);
+compare(kept, deck);
+```
+
+Nobody can see the change when all three hold:
+
+- **The file keeps the helper to itself.** It isn't exported, nor handed on by its name, and isn't a method that code
+  outside the class can call. A `private` method counts where the file only calls it by a dot, and not where it's also
+  reached by `hand['add']` or `const { add } = this`. What another file does with `hand['add'](cards)` can't be seen, so
+  `private` is taken at its word there. Nor is a decorator seen that keeps the class or its prototype and calls the
+  method through a cast to another type, `(kept as AdderType).add(cards)`, or from another file.
+- **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
+  `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
+  `withJoker(freshDeck())`. So does `new Dial()` where the file declares the class with no base class, decorator or
+  accessor, and nothing in it hands on `this` as the object is made. A name counts where the call is the only thing that
+  reads it, or where it takes the answer back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a
+  statement of its own, isn't reading it. These are reported:
+    - a call in a loop, with the list made outside it or kept in a `var`, which hands over a changed list on the second
+      turn;
+    - `try { deck = withJoker(deck); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may still be
+      the old list, half changed. Only what follows the call in the same block may read it;
+    - an object with a getter, a setter or a `__proto__` of its own, since writing to it runs code;
+    - a value that may be missing, where the parameter has a default that isn't new, `function fill(table = totals)`.
+- **The helper lets nobody else have it.** Reading it, taking parts of it, copying it and giving it back are fine. These
+  hand it on:
+    - giving it to a function that can't be read, `console.log(items)` or an imported `save(items)`. A function of the
+      file is read in turn;
+    - putting it in a list, an object, a field or a variable outside the helper, `return { items }` among them;
+    - using it in a function that may run after the call: a timer's, a listener's, or one that is given back.
+
+Only the new value itself counts. In `cards[0].isSeen = true` the card is still the caller's, however new the list is, so
+that is reported.
+
+What it can't tell is that a change is meant. `takeLine(words)` below uses up a list its caller made, line by line, and
+gives an answer besides. It's reported, since the caller goes on reading `words`. Where that is the plan, the type can say
+so, `words: MutatedType<string[]>` (below):
+
+```ts
+function takeLine(words: string[]): string {
+    let line = '';
+    while (words.length > 0 && line.length < 80) line += `${words.shift()} `;
+    return line;
+}
+
+const words = text.split(' ');
+while (words.length > 0) lines.push(takeLine(words));
+```
+
+What this lets go: a callback from another file, or one the helper is handed, is taken to be what its type says. In
+`items.filter(isLive)` the language hands `isLive` the whole list as a third argument, so one that keeps it, behind a type
+that shows only the first, isn't seen.
 
 `cohere-go/correctness-no-caller-data-mutation` is stricter: it reports every such write, and a Go function whose
 contract is to fill a parameter says so in its doc comment.
