@@ -266,7 +266,7 @@ func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *tes
 	result := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, contractMarkerProgram(map[string]string{
 		correctnessNoCallerDataMutationFile: strings.Join([]string{
 			"import { Invoice } from './Invoice';",
-			"export function settle(invoice: Invoice) {",
+			"export function settle(invoice: Invoice): Invoice {",
 			"    invoice.status = 'settled';",
 			"    invoice.note = 'paid';",
 			"    invoice.title = 'Invoice';",
@@ -276,6 +276,7 @@ func TestCorrectnessNoCallerDataMutationReadsTheInstallsAccessorMarker(test *tes
 			"    invoice.memo = 'x';",
 			"    invoice.reference = 'x';",
 			"    invoice.label = 'x';",
+			"    return invoice;",
 			"}",
 			"",
 		}, "\n"),

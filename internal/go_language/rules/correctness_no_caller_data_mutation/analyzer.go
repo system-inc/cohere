@@ -10,7 +10,8 @@
 //
 // This is the twin of nexus/correctness-no-caller-data-mutation, read for Go: a method writing its own receiver is the
 // type's API and is never judged, and only a direct write at the parameter is, since that is the write a reader can
-// see is the caller's without following the data further.
+// see is the caller's without following the data further. It is stricter than its twin, which is quiet about a function
+// that gives nothing back and only changes what it was handed, and judges that function's callers.
 package correctness_no_caller_data_mutation
 
 import (

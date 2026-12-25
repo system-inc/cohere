@@ -12,13 +12,20 @@ const correctnessNoCallerDataMutationFile = "/repository/source/CorrectnessNoCal
 
 // correctnessNoCallerDataMutationHostFile stands in for a host's types: a declaration file, which is
 // where the DOM's, a package's and `@types/*` declarations live. The fixture program's lib is ES2022,
-// so the DOM itself is not there to write to.
+// so the DOM itself is not there to write to. It brings in the array methods of ES2023, `toSorted` and
+// its kin, which that lib is a year too old for.
 const correctnessNoCallerDataMutationHostFile = "/repository/source/Host.d.ts"
 
 var correctnessNoCallerDataMutationHost = strings.Join([]string{
+	"/// <reference lib=\"es2023.array\" />",
 	"interface CanvasContextInterface { fillStyle: string; lineWidth: number }",
 	"interface PortInterface { onmessage: ((data: unknown) => void) | null }",
 	"interface HostElementInterface { style: { color: string }; dataset: Record<string, string>; classNames: string[] }",
+	"declare module 'react' {",
+	"    export function useState<State>(initial: State | (() => State)): [State, (next: State | ((held: State) => State)) => void];",
+	"    export function useReducer<State, Action>(reducer: (held: State, action: Action) => State, initial: State): [State, (action: Action) => void];",
+	"    export function useRef<Value>(initial: Value): { current: Value };",
+	"}",
 	"",
 }, "\n")
 
@@ -34,8 +41,24 @@ var correctnessNoCallerDataMutationPrelude = strings.Join([]string{
 	"",
 }, "\n")
 
-func correctnessNoCallerDataMutationSource(lines ...string) string {
+// correctnessNoCallerDataMutationHelperSource is the prelude and lines as they are written, for a row about helpers: a
+// function that gives nothing back and only changes what it was handed is quiet, and its callers are judged.
+func correctnessNoCallerDataMutationHelperSource(lines ...string) string {
 	return correctnessNoCallerDataMutationPrelude + strings.Join(lines, "\n") + "\n"
+}
+
+// correctnessNoCallerDataMutationSource is the prelude and lines, for a row about which writes count. Every block that
+// follows a parenthesis, so every function that gives nothing back, starts with a call of `use`, which can't be read.
+// None of them is then a quiet helper, and a row that stays silent does so for the reason it names. A block that starts
+// by giving an answer is left as it's written, since its function is no helper and may be a callback read by its shape.
+func correctnessNoCallerDataMutationSource(lines ...string) string {
+	return correctnessNoCallerDataMutationPrelude + strings.NewReplacer(
+		") { return ", ") { return ",
+		") {", ") { use(0);",
+		"): void {", "): void { use(0);",
+		"): void => {", "): void => { use(0);",
+		"): Promise<void> {", "): Promise<void> { use(0);",
+	).Replace(strings.Join(lines, "\n")) + "\n"
 }
 
 func correctnessNoCallerDataMutationRun(test *testing.T, sourceText string) rule_testing.Result {
@@ -63,7 +86,9 @@ func correctnessNoCallerDataMutationRunMarked(test *testing.T, sourceText string
 
 // correctnessNoCallerDataMutationExpect asserts the reported text in source order, and that no
 // finding carries a fix. A refused contract tag (`contractTag`) is named by its tag alone, `@mutates`,
-// since its range runs on through the tag's comment.
+// since its range runs on through the tag's comment. A call that hands a helper the caller's data
+// (`callerDataHandedOn`) is named with `call ` before it, and one that hands it a copy that still shares some
+// (`sharedInsideCopy`) with `copy `.
 func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.Result, want ...string) {
 	test.Helper()
 	// The shared assertion by message id, which proves the rule can fire; the checks below hold each
@@ -74,6 +99,12 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 			wantIds[index] = correctnessNoCallerDataMutationId
 			if strings.HasPrefix(want[index], "@") {
 				wantIds[index] = correctnessNoCallerDataMutationContractTag.Id
+			}
+			if strings.HasPrefix(want[index], "call ") {
+				wantIds[index] = correctnessNoCallerDataMutationHandedOn.Id
+			}
+			if strings.HasPrefix(want[index], "copy ") {
+				wantIds[index] = correctnessNoCallerDataMutationSharedInsideCopy.Id
 			}
 		}
 		rule_testing.ExpectFindings(test, result, wantIds...)
@@ -90,6 +121,10 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 		case correctnessNoCallerDataMutationId:
 		case correctnessNoCallerDataMutationContractTag.Id:
 			covered = strings.Fields(covered)[0]
+		case correctnessNoCallerDataMutationHandedOn.Id:
+			covered = "call " + covered
+		case correctnessNoCallerDataMutationSharedInsideCopy.Id:
+			covered = "copy " + covered
 		default:
 			test.Fatalf("unexpected message id %q", diagnostic.Message.Id)
 		}
@@ -126,7 +161,7 @@ func correctnessNoCallerDataMutationAddCirculation(fixed bool) string {
 			"}",
 		)
 	}
-	return correctnessNoCallerDataMutationSource(
+	return correctnessNoCallerDataMutationHelperSource(
 		"declare function assessLateFees(circulation: CirculationInterface): number;",
 		"export function addCirculation(into: CirculationInterface, from: CirculationInterface): void {",
 		"    into.checkouts += from.checkouts;",
@@ -150,6 +185,18 @@ func TestCorrectnessNoCallerDataMutationStaysSilentOnFixedAddCirculation(test *t
 		test,
 		correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationAddCirculation(true)),
 	)
+}
+
+// The ordinary case each way, in as few words as it takes, which makes them the two the documentation shows: a function
+// that answers with its caller's own list in another order, and one that's there to add to the list it's handed.
+func TestCorrectnessNoCallerDataMutationTellsAnAnswerFromAHelper(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test,
+		"export function inOrder(names: string[]): string[] {\n    return names.sort();\n}\n")
+	correctnessNoCallerDataMutationExpect(test, result, "names.sort")
+	rule_testing.ExpectClean(test, correctnessNoCallerDataMutationRun(test,
+		"export function addName(names: string[], name: string): void {\n    names.push(name);\n}\n"))
 }
 
 func TestCorrectnessNoCallerDataMutationFires(test *testing.T) {
@@ -514,6 +561,46 @@ func TestCorrectnessNoCallerDataMutationHonorsAMethodsOwnContract(test *testing.
 		"}",
 	))
 	correctnessNoCallerDataMutationExpect(test, result, "from.checkouts")
+}
+
+// A method whose name stands in brackets, `[Symbol.dispose]` or `['close']`, honors its own marker as any
+// other does, in a class and in an object. The exemption is counted under the name as it's written.
+func TestCorrectnessNoCallerDataMutationHonorsAContractOfAMethodNamedInBrackets(test *testing.T) {
+	test.Parallel()
+
+	const written = "(entry: MutatedType<EntryInterface>, other: EntryInterface): void { use(0); entry.status = ''; other.status = ''; }"
+	const keyed = "declare const key: unique symbol;"
+	for _, row := range []struct {
+		name  string
+		lines []string
+		noted string
+	}{
+		{"by a symbol, in a class",
+			[]string{keyed, "export class Shelf { [key]" + written + " }"}, "Shelf.[ key ](entry)"},
+		{"by a symbol's own name, in a class",
+			[]string{"export class Shelf { [Symbol.iterator]" + written + " }"}, "Shelf.[ Symbol . iterator ](entry)"},
+		{"by a text, in a class",
+			[]string{"export class Shelf { ['close']" + written + " }"}, "Shelf.[ 'close' ](entry)"},
+		{"by a symbol, in an object",
+			[]string{keyed, "export const shelf = { [key]" + written + " };"}, "[ key ](entry)"},
+		{"by a text, in an object",
+			[]string{"export const shelf = { ['close']" + written + " };"}, "[ 'close' ](entry)"},
+		{"by a private name", []string{"export class Shelf { #close" + written + " }"}, "Shelf.#close(entry)"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+
+			result := correctnessNoCallerDataMutationRunMarked(test,
+				correctnessNoCallerDataMutationHelperSource(row.lines...))
+			correctnessNoCallerDataMutationExpect(test, result, "other.status")
+			for note := range result.Notes {
+				if strings.HasPrefix(note, row.noted+" in ") {
+					return
+				}
+			}
+			test.Errorf("want the exemption counted under %q, got notes %v", row.noted, result.Notes)
+		})
+	}
 }
 
 // A function declaration's own marker exempts the parameter it marks, in that function alone, as a Go
@@ -1104,11 +1191,12 @@ func TestCorrectnessNoCallerDataMutationReportsAPropertyNoDecoratorInstallsAnAcc
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order) {",
+		"export function settle(order: Order): Order {",
 		"    order.label = 'settled';",
 		"    order.customer = { name: 'Ada' };",
 		"    order.tracked = 'yes';",
 		"    order.plain = 'yes';",
+		"    return order;",
 		"}",
 	)
 	correctnessNoCallerDataMutationExpect(test, result, "order.label", "order.customer", "order.tracked", "order.plain")
@@ -1122,7 +1210,7 @@ func TestCorrectnessNoCallerDataMutationDeclinesAPropertyWrittenThroughAnInstall
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order) {",
+		"export function settle(order: Order): Order {",
 		"    order.id = 'order-1';",
 		"    order.status = 'settled';",
 		"    order.attempts += 1;",
@@ -1130,6 +1218,7 @@ func TestCorrectnessNoCallerDataMutationDeclinesAPropertyWrittenThroughAnInstall
 		"    order.note = 'paid';",
 		"    order.title = 'Order';",
 		"    order['status'] = 'closed';",
+		"    return order;",
 		"}",
 	)
 	rule_testing.ExpectClean(test, result)
@@ -1150,11 +1239,12 @@ func TestCorrectnessNoCallerDataMutationInstalledAccessorReachesOnlyTheProperty(
 	test.Parallel()
 
 	result := correctnessNoCallerDataMutationRunEntity(test,
-		"export function settle(order: Order) {",
+		"export function settle(order: Order): Order {",
 		"    order.meta.reason = 'paid';",
 		"    order.tags.push('paid');",
 		"    delete (order as { status?: string }).status;",
 		"    delete order.meta;",
+		"    return order;",
 		"}",
 	)
 	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "order.tags.push", "order.meta")
@@ -1167,8 +1257,9 @@ func TestCorrectnessNoCallerDataMutationReportsAnInstallsAccessorTag(test *testi
 	test.Parallel()
 
 	written := correctnessNoCallerDataMutationRunEntity(test,
-		"export function archive(order: Order) {",
+		"export function archive(order: Order): Order {",
 		"    order.archived = true;",
+		"    return order;",
 		"}",
 	)
 	correctnessNoCallerDataMutationExpect(test, written, "order.archived")
