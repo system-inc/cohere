@@ -1397,3 +1397,33 @@ func TestDecodeConsistentIndexedObjectStyleOptionsRefusesAValueUpstreamRefuses(t
 		})
 	}
 }
+
+// A comment the record has no place for holds the fix back wherever it stands, and one inside the value's type goes
+// with it. Slashes in a string are no comment.
+func TestConsistentIndexedObjectStyleHoldsBackForACommentOutsideTheTypesItCopies(test *testing.T) {
+	test.Parallel()
+	for _, sourceText := range []string{
+		"interface Shelf<Book> /* by title */ {\n  [title: string]: Book;\n}\n",
+		"type Shelf = { readonly /* by title */ [title: string]: number };\n",
+		"type Shelf = { [title: string] /* pages */ : number };\n",
+		"type Shelf = { [title: string]: number; /* pages */ };\n",
+	} {
+		result := rule_testing.RunTyped(test, ConsistentIndexedObjectStyle,
+			consistentIndexedObjectStyleFile, sourceText)
+		rule_testing.ExpectFindings(test, result, "preferRecord")
+		rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+	}
+	for sourceText, wantFixed := range map[string]string{
+		"type Shelf = { [title: string]: { pages: /* all */ 1 } };\n": "type Shelf = " +
+			"Record<string, { pages: /* all */ 1 }>;\n",
+		"type Shelf = { [title: string]: 'http://books' }; // all\n": "type Shelf = " +
+			"Record<string, 'http://books'>; // all\n",
+		"/* all */ type Shelf = { [title: string]: 'http://books' };\n": "/* all */ type Shelf = " +
+			"Record<string, 'http://books'>;\n",
+	} {
+		result := rule_testing.RunTyped(test, ConsistentIndexedObjectStyle,
+			consistentIndexedObjectStyleFile, sourceText)
+		rule_testing.ExpectFindings(test, result, "preferRecord")
+		rule_testing.ExpectFixedSource(test, result, wantFixed)
+	}
+}

@@ -137,3 +137,18 @@ func TestConsistencyNoSingleLineJsDocWithholdsUnsafeFixes(test *testing.T) {
 		})
 	}
 }
+
+// A comment between two tokens where no node starts or ends is read as any other: fixed at the end of its line, and
+// only reported in front of code.
+func TestConsistencyNoSingleLineJsDocReadsACommentBetweenTokensThatAreNoNodes(test *testing.T) {
+	test.Parallel()
+	source := "if(isOpen) {} else if /** The other way. */\n(isShut) {}\n"
+	result := rule_testing.Run(test, ConsistencyNoSingleLineJsDoc, jsDocFile, source)
+	rule_testing.ExpectFindings(test, result, "useSimpleComment")
+	rule_testing.ExpectFixedSource(test, result, "if(isOpen) {} else if // The other way.\n(isShut) {}\n")
+
+	source = "class Shelf<Book> /** Holds books. */ { size = 1; }\n"
+	result = rule_testing.Run(test, ConsistencyNoSingleLineJsDoc, jsDocFile, source)
+	rule_testing.ExpectFindings(test, result, "useSimpleComment")
+	rule_testing.ExpectNoRewrite(test, result.Diagnostics)
+}

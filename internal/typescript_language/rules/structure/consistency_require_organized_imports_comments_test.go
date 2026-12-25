@@ -173,3 +173,15 @@ func TestConsistencyOrganizeImportsHoldsBackWhereItWouldLoseAComment(test *testi
 		})
 	}
 }
+
+// A comment inside an import, between two tokens where no node starts or ends, moves with its import.
+func TestConsistencyOrganizeImportsMovesACommentInsideAnImport(test *testing.T) {
+	test.Parallel()
+	source := "import * /* one */ as zebra from 'zebra'; // two\nimport alpha from 'alpha';\n"
+	result := runOrganized(test, structureTree, source)
+	rule_testing.ExpectFindings(test, result, "importsNotOrganized")
+	if comments := writtenComments(result.SourceFile); len(comments) != 2 {
+		test.Fatalf("the source holds the comments %q, want both", comments)
+	}
+	expectEveryCommentKept(test, source, result)
+}
