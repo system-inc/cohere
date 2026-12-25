@@ -112,6 +112,78 @@ func callerDataMutationIsDeleted(expression *ast.Node) bool {
 	return ast.WalkUpParenthesizedExpressions(expression.Parent).Kind == ast.KindDeleteExpression
 }
 
+// callerDataMutationOnlyChangesPlaces says whether what is written to is an element of a list, in an assignment that
+// gives elements of lists each other's places and does nothing else, `[cards[0], cards[1]] = [cards[1]!, cards[0]!]`:
+// each target is one of the values, and each value one of the targets. The rule doesn't judge such a write by itself.
+// Everything else that asks what a node writes to still sees it.
+func callerDataMutationOnlyChangesPlaces(typeChecker *checker.Checker, target *ast.Node) bool {
+	pattern := callerDataMutationOutermost(target).Parent
+	if pattern.Kind != ast.KindArrayLiteralExpression || pattern.Parent.Kind != ast.KindBinaryExpression {
+		return false
+	}
+	assignment := pattern.Parent.AsBinaryExpression()
+	given := ast.SkipOuterExpressions(assignment.Right, ast.OEKParentheses|ast.OEKAssertions)
+	if assignment.Left != pattern || assignment.OperatorToken.Kind != ast.KindEqualsToken ||
+		given.Kind != ast.KindArrayLiteralExpression || len(given.Elements()) != len(pattern.Elements()) {
+		return false
+	}
+	countIn := func(elements []*ast.Node, sought *ast.Node) int {
+		count := 0
+		for _, element := range elements {
+			if callerDataMutationIsReadAlike(element, sought) {
+				count++
+			}
+		}
+		return count
+	}
+	isAnyMoved := false
+	for index, element := range pattern.Elements() {
+		written := ast.SkipOuterExpressions(element, ast.OEKParentheses|ast.OEKAssertions)
+		value := given.Elements()[index]
+		if written.Kind != ast.KindElementAccessExpression || !checker.CheckerIsArrayOrTupleType(
+			typeChecker,
+			type_checking.GetConstrainedTypeAtLocation(typeChecker, written.Expression()),
+		) || countIn(given.Elements(), written) != 1 || countIn(pattern.Elements(), value) != 1 {
+			return false
+		}
+		isAnyMoved = isAnyMoved || !callerDataMutationIsReadAlike(written, value)
+	}
+	return isAnyMoved
+}
+
+// callerDataMutationIsReadAlike says whether two expressions in one statement read the same thing, by how they're
+// written, whatever parentheses, casts and `!` stand in them: the same variable, and the same property or place in it.
+// One that runs or changes something on the way, `cards[at++]`, reads another thing each time.
+func callerDataMutationIsReadAlike(one *ast.Node, other *ast.Node) bool {
+	first := ast.SkipOuterExpressions(one, ast.OEKParentheses|ast.OEKAssertions)
+	second := ast.SkipOuterExpressions(other, ast.OEKParentheses|ast.OEKAssertions)
+	if first.Kind != second.Kind {
+		return false
+	}
+	switch first.Kind {
+	case ast.KindIdentifier, ast.KindStringLiteral, ast.KindNumericLiteral:
+		return first.Text() == second.Text()
+	case ast.KindThisKeyword:
+		return true
+	case ast.KindPropertyAccessExpression:
+		return first.Name().Text() == second.Name().Text() &&
+			callerDataMutationIsReadAlike(first.Expression(), second.Expression())
+	case ast.KindElementAccessExpression:
+		return callerDataMutationIsReadAlike(first.Expression(), second.Expression()) &&
+			callerDataMutationIsReadAlike(
+				first.AsElementAccessExpression().ArgumentExpression,
+				second.AsElementAccessExpression().ArgumentExpression,
+			)
+	case ast.KindBinaryExpression:
+		left, right := first.AsBinaryExpression(), second.AsBinaryExpression()
+		return left.OperatorToken.Kind == right.OperatorToken.Kind &&
+			!ast.IsAssignmentOperator(left.OperatorToken.Kind) &&
+			callerDataMutationIsReadAlike(left.Left, right.Left) &&
+			callerDataMutationIsReadAlike(left.Right, right.Right)
+	}
+	return false
+}
+
 // isMade says whether the change is made at all: a call only looks like one until its method is the library's own.
 func (write callerDataMutationWrite) isMade(ruleContext rule.Context) bool {
 	writers := correctnessNoCallerDataMutationWriters

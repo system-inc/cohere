@@ -72,7 +72,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
 //	invalid: function sign(request: RequestInterface) { request.headers['host'] = host; return request; }
 //	invalid: function patched(order: OrderInterface, patch: PatchInterface) { return Object.assign(order, patch); }
-//	invalid: function swapped(lines: string[]) { [lines[0], lines[1]] = [lines[1], lines[0]]; return lines; }
+//	invalid: function headed(lines: string[], title: string) { [lines[0], lines[1]] = [title, '']; return lines; }
+//	valid:   function swapped(lines: string[]) { [lines[0], lines[1]] = [lines[1], lines[0]]; return lines; }
 //	valid:  function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
@@ -324,14 +325,15 @@ var correctnessNoCallerDataMutationDataShapes = map[string]bool{
 // before any checker question.
 var correctnessNoCallerDataMutationWriterNames = callerDataMutationNamesOf(correctnessNoCallerDataMutationWriters)
 
-// correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one.
+// correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one. Elements that only
+// change places in their lists aren't judged by themselves.
 func correctnessNoCallerDataMutationCheckWrite(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	node *ast.Node,
 ) {
 	write, isWritten := callerDataMutationWriteAt(node)
-	if !isWritten {
+	if !isWritten || callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at) {
 		return
 	}
 	// The holder, not the slot being replaced, must be shared. A copied array owns its

@@ -409,7 +409,7 @@ func TestAHelperThatDoesMoreIsQuietWhereNobodyCanSee(test *testing.T) {
 	const shuffle = "function shuffle<Item>(items: Item[], random: () => number): Item[] {\n" +
 		"    for(let last = items.length - 1; last > 0; last -= 1) {\n" +
 		"        const other = Math.floor(random() * (last + 1));\n" +
-		"        [items[last], items[other]] = [items[other]!, items[last]!];\n" +
+		"        const held = items[last]!; items[last] = items[other]!; items[other] = held;\n" +
 		"    }\n" +
 		"    return items;\n" +
 		"}"

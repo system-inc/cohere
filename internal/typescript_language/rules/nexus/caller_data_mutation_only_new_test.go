@@ -1265,7 +1265,7 @@ func TestARecursiveHelperIsJudgedByTheCallsFromOutside(test *testing.T) {
 	test.Parallel()
 
 	const sortRange = "const sortRange = (items: number[], low: number, high: number): number[] => { " +
-		"if(low >= high) return items; [items[low], items[high]] = [items[high]!, items[low]!]; " +
+		"if(low >= high) return items; const held = items[low]!; items[low] = items[high]!; items[high] = held; " +
 		"sortRange(items, low, high - 1); return sortRange(items, low + 1, high); };"
 	const pair = "const odd = (items: number[], left: number): number[] => { items.push(left); " +
 		"return left > 0 ? even(items, left - 1) : items; };\n" +
@@ -1337,7 +1337,7 @@ func TestAHelperThatIsOnlyHandedNewValues(test *testing.T) {
 			"function shuffle<Item>(items: Item[]): Item[] {",
 			"    for(let last = items.length - 1; last > 0; last -= 1) {",
 			"        const other = Math.floor(Math.random() * (last + 1));",
-			"        [items[last], items[other]] = [items[other]!, items[last]!];",
+			"        const held = items[last]!; items[last] = items[other]!; items[other] = held;",
 			"    }",
 			"    return items;",
 			"}",
@@ -1356,12 +1356,12 @@ func TestAHelperThatIsOnlyHandedNewValues(test *testing.T) {
 			"export function patched(entry: EntryInterface): EntryInterface { return patch({ ...entry }, { position: 0 }); }",
 		}, nil},
 		{"through a helper of its own that gives nothing back", []string{
-			"function swap(items: number[], one: number, other: number): void { [items[one], items[other]] = [items[other]!, items[one]!]; }",
+			"function swap(items: number[], one: number, other: number): void { const held = items[one]!; items[one] = items[other]!; items[other] = held; }",
 			"function turn(items: number[]): number[] { swap(items, 0, 1); return items; }",
 			"use(turn([1, 2]));",
 		}, nil},
 		{"through a helper of its own, handed the caller's", []string{
-			"function swap(items: number[], one: number, other: number): void { [items[one], items[other]] = [items[other]!, items[one]!]; }",
+			"function swap(items: number[], one: number, other: number): void { const held = items[one]!; items[one] = items[other]!; items[other] = held; }",
 			"function turn(items: number[]): number[] { swap(items, 0, 1); return items; }",
 			"export function turned(items: number[]): number[] { return turn(items); }",
 		}, []string{"call swap(items, 0, 1)"}},

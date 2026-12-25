@@ -21,8 +21,9 @@ These are writes as well:
 
 - **`Object.assign(member, patch)`** changes its first argument and gives it back, so the finding points at `member`.
   `Object.assign({}, member, patch)` makes a new object and is silent.
-- **A swap**, `[cards[0], cards[1]] = [cards[1], cards[0]]`, and any other target in a pattern that is assigned to or in
-  the head of a loop, `for (card.name of names)`.
+- **Any target in a pattern** that is assigned to, `[card.isSeen] = [true]`, or in the head of a loop,
+  `for (card.name of names)`. Elements that only change places, `[cards[0], cards[1]] = [cards[1], cards[0]]`, aren't
+  reported by themselves, in whatever list they stand.
 - **The language's other ways to change an object it's handed**: `Object.defineProperty`, `Object.defineProperties` and
   `Object.setPrototypeOf`, and `Reflect.set`, `Reflect.defineProperty`, `Reflect.deleteProperty` and
   `Reflect.setPrototypeOf`.
@@ -235,25 +236,22 @@ Any other helper may print, save or give an answer. For those the rule asks one 
 see the change?
 
 ```ts
-function shuffle(items: CardType[], random: () => number): CardType[] {
-    for (let last = items.length - 1; last > 0; last -= 1) {
-        const other = Math.floor(random() * (last + 1));
-        [items[last], items[other]] = [items[other]!, items[last]!];
-    }
+function withJoker(items: CardType[]): CardType[] {
+    items.push({ name: 'Joker' });
     return items;
 }
 
 // Quiet: the copy is made in the call, and nobody else has it.
-const dealt = shuffle([...cards], Math.random);
+const deck = withJoker([...cards]);
 ```
 
-Hand it a list that's read again, and the swap in `shuffle` is reported. `shuffle` looks as if it made a second list,
-and `compare` is handed one list twice:
+Hand it a list that's read again, and the `push` in `withJoker` is reported. `withJoker` looks as if it made a second
+list, and `compare` is handed one list twice:
 
 ```ts
 const kept = [...cards];
-const dealt = shuffle(kept, Math.random);
-compare(kept, dealt);
+const deck = withJoker(kept);
+compare(kept, deck);
 ```
 
 Nobody can see the change when all three hold:
@@ -264,13 +262,13 @@ Nobody can see the change when all three hold:
   `private` is taken at its word there.
 - **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
   `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
-  `shuffle(freshDeck(), Math.random)`. A name counts where the call is the only thing that reads it, or where it takes the
-  answer back, `deck = shuffle(deck, Math.random)`. Filling the value first, `deck.push(card);` as a statement of its own,
-  isn't reading it. These are reported:
+  `withJoker(freshDeck())`. A name counts where the call is the only thing that reads it, or where it takes the answer
+  back, `deck = withJoker(deck)`. Filling the value first, `deck.push(card);` as a statement of its own, isn't reading
+  it. These are reported:
     - a call in a loop, with the list made outside it or kept in a `var`, which hands over a changed list on the second
       turn;
-    - `try { deck = shuffle(deck, Math.random); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may
-      still be the old list, half shuffled. Only what follows the call in the same block may read it;
+    - `try { deck = withJoker(deck); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may still be
+      the old list, half changed. Only what follows the call in the same block may read it;
     - an object with a getter, a setter or a `__proto__` of its own, since writing to it runs code;
     - a value that may be missing, where the parameter has a default that isn't new, `function fill(table = totals)`.
 - **The helper lets nobody else have it.** Reading it, taking parts of it, copying it and giving it back are fine. These

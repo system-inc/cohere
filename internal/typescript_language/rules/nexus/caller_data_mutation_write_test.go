@@ -20,8 +20,8 @@ func TestAWriteByAPatternOrALoopReports(test *testing.T) {
 	test.Parallel()
 
 	callerDataMutationRunRows(test, []callerDataMutationRow{
-		{"two elements that change places", []string{
-			callerDataMutationChanging("[entries[0], entries[1]] = [entries[1]!, entries[0]!];"),
+		{"two elements", []string{
+			callerDataMutationChanging("[entries[0], entries[1]] = [entry, entry];"),
 		}, []string{"entries[0]", "entries[1]"}},
 		{"a property in an object's pattern", []string{
 			callerDataMutationChanging("({ position: entry.position } = { position: 1 });"),
@@ -68,23 +68,152 @@ func TestAWriteByAPatternOrALoopReports(test *testing.T) {
 			callerDataMutationChanging("let first = 0; [first = entry.position] = [entries.length]; " +
 				"({ [entry.status]: first } = { a: 1 } as Record<string, number>); use(first);"),
 		}, nil},
-		{"a swap in a list made here", []string{
-			callerDataMutationChanging("const made = ['a', 'b']; " +
-				"[made[0], made[1]] = [made[1]!, made[0]!]; use(made);"),
+		{"elements of a list made here", []string{
+			callerDataMutationChanging("const made = ['a', 'b']; [made[0], made[1]] = ['c', 'd']; use(made);"),
 		}, nil},
-		{"a swap in a copy of the caller's list", []string{
-			callerDataMutationChanging("const copy = [...entries]; " +
-				"[copy[0], copy[1]] = [copy[1]!, copy[0]!]; use(copy);"),
+		{"elements of a copy of the caller's list", []string{
+			callerDataMutationChanging("const copy = [...entries]; [copy[0], copy[1]] = [entry, entry]; use(copy);"),
 		}, nil},
 		{"a host's own property in a pattern", []string{
 			"export function paint(context: CanvasContextInterface): string { [context.fillStyle] = ['red']; return context.fillStyle; }",
 		}, nil},
 		{"a marked parameter", []string{
-			"export function swap(entries: MutatedType<EntryInterface[]>): number {",
-			"    [entries[0], entries[1]] = [entries[1]!, entries[0]!];",
+			"export function double(entries: MutatedType<EntryInterface[]>): number {",
+			"    [entries[0], entries[1]] = [entries[1]!, entries[1]!];",
 			"    return entries.length;",
 			"}",
 		}, nil},
+	})
+}
+
+// An assignment that only gives elements of lists each other's places isn't judged by itself. Whatever else is written
+// in one, or beside one, is.
+func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
+	test.Parallel()
+
+	quiet := func(name string, statement string) callerDataMutationRow {
+		return callerDataMutationRow{name, []string{callerDataMutationChanging(statement)}, nil}
+	}
+	reported := func(name string, statement string, want ...string) callerDataMutationRow {
+		return callerDataMutationRow{name, []string{callerDataMutationChanging(statement)}, want}
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		quiet("two", "[entries[0], entries[1]] = [entries[1]!, entries[0]!];"),
+		quiet("three", "[entries[0], entries[1], entries[2]] = [entries[1]!, entries[2]!, entries[0]!];"),
+		quiet("two of three", "[entries[0], entries[1], entries[2]] = [entries[1]!, entries[0]!, entries[2]!];"),
+		quiet("by places that are worked out", "for(let at = 0; at < 2; at += 1) "+
+			"[entries[at], entries[entries.length - 1 - at]] = [entries[entries.length - 1 - at]!, entries[at]!];"),
+		quiet("with casts and parentheses", "[(entries[0] as unknown), entries[(1)]] = "+
+			"([(entries)[1], entries[0] as EntryInterface] as EntryInterface[]);"),
+		{"in a list that a property holds", []string{
+			"export function turned(cart: CartInterface): number { " +
+				"[cart.items[0], cart.items[1]] = [cart.items[1]!, cart.items[0]!]; return cart.items.length; }",
+		}, nil},
+		{"in a list inside a list", []string{
+			"export function turned(rows: string[][], at: number): number { " +
+				"[rows[at]![0], rows[at]![1]] = [rows[at]![1]!, rows[at]![0]!]; return rows.length; }",
+		}, nil},
+		{"in a list of a type left open", []string{
+			"export function turned<List extends string[]>(names: List): number { " +
+				"[names[0], names[1]] = [names[1]!, names[0]!]; return names.length; }",
+		}, nil},
+		{"in a helper that is handed the caller's list", []string{
+			"function swap(names: string[], one: number, other: number): void { " +
+				"[names[one], names[other]] = [names[other]!, names[one]!]; }",
+			"export function turned(names: string[]): number { swap(names, 0, 1); return names.length; }",
+		}, nil},
+		{"a quicksort", []string{
+			"export function sorted(list: number[], low = 0, high = list.length - 1): number[] {",
+			"    if(low >= high) return list;",
+			"    const pivot = list[high]!;",
+			"    let at = low;",
+			"    for(let index = low; index < high; index += 1) {",
+			"        if(list[index]! < pivot) { [list[at], list[index]] = [list[index]!, list[at]!]; at += 1; }",
+			"    }",
+			"    [list[at], list[high]] = [list[high]!, list[at]!];",
+			"    sorted(list, low, at - 1);",
+			"    return sorted(list, at + 1, high);",
+			"}",
+		}, nil},
+		{"a median", []string{
+			"export function median(values: number[]): number {",
+			"    const middle = Math.floor(values.length / 2);",
+			"    let low = 0;",
+			"    let high = values.length - 1;",
+			"    while(low < high) {",
+			"        let at = low;",
+			"        for(let index = low; index < high; index += 1) {",
+			"            if(values[index]! < values[high]!) {",
+			"                [values[at], values[index]] = [values[index]!, values[at]!];",
+			"                at += 1;",
+			"            }",
+			"        }",
+			"        [values[at], values[high]] = [values[high]!, values[at]!];",
+			"        if(at === middle) break;",
+			"        if(at < middle) low = at + 1; else high = at - 1;",
+			"    }",
+			"    return values[middle] ?? 0;",
+			"}",
+		}, nil},
+		{"a next permutation", []string{
+			"export function nextPermutation(list: number[]): boolean {",
+			"    let at = list.length - 2;",
+			"    while(at >= 0 && list[at]! >= list[at + 1]!) at -= 1;",
+			"    if(at < 0) return false;",
+			"    let other = list.length - 1;",
+			"    while(list[other]! <= list[at]!) other -= 1;",
+			"    [list[at], list[other]] = [list[other]!, list[at]!];",
+			"    for(let left = at + 1, right = list.length - 1; left < right; left += 1, right -= 1) {",
+			"        [list[left], list[right]] = [list[right]!, list[left]!];",
+			"    }",
+			"    return true;",
+			"}",
+		}, nil},
+
+		reported("one", "[entries[0]] = [entry];", "entries[0]"),
+		reported("two that keep their places", "[entries[0], entries[1]] = [entries[0]!, entries[1]!];",
+			"entries[0]", "entries[1]"),
+		reported("one for both", "[entries[0], entries[1]] = [entries[1]!, entries[1]!];", "entries[0]", "entries[1]"),
+		reported("one place twice", "[entries[0], entries[1], entries[0]] = [entries[1]!, entries[0]!, entries[0]!];",
+			"entries[0]", "entries[1]", "entries[0]"),
+		reported("another place", "[entries[0], entries[1]] = [entries[2]!, entries[0]!];", "entries[0]", "entries[1]"),
+		reported("another list", "const copy = [...entries]; [entries[0], entries[1]] = [copy[1]!, copy[0]!];",
+			"entries[0]", "entries[1]"),
+		reported("one more value", "[entries[0], entries[1]] = [entries[1]!, entries[0]!, entry];",
+			"entries[0]", "entries[1]"),
+		reported("a place that moves on as it's read", "let at = 0; "+
+			"[entries[at++], entries[1]] = [entries[1]!, entries[at++]!];", "entries[at++]", "entries[1]"),
+		reported("a place that is stepped as it's read", "let at = 0; "+
+			"[entries[++at], entries[1]] = [entries[1]!, entries[++at]!];", "entries[++at]", "entries[1]"),
+		reported("a place that is set as it's read", "let at = 0; "+
+			"[entries[at += 1], entries[1]] = [entries[1]!, entries[at += 1]!];", "entries[at += 1]", "entries[1]"),
+		reported("a place that is asked for", "[entries[Math.random()], entries[1]] = "+
+			"[entries[1]!, entries[Math.random()]!];", "entries[Math.random()]", "entries[1]"),
+		reported("places worked out in two ways", "const at = 1; "+
+			"[entries[at + 1], entries[at - 1]] = [entries[at - 1]!, entries[1 + at]!];",
+			"entries[at + 1]", "entries[at - 1]"),
+		reported("places by two operators", "const at = 1; "+
+			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at - 1]!];", "entries[at + 1]", "entries[0]"),
+		reported("with a default", "[entries[0] = entry, entries[1]] = [entries[1]!, entries[0]!];",
+			"entries[0]", "entries[1]"),
+		reported("inside a longer pattern", "[[entries[0], entries[1]]] = [[entries[1]!, entries[0]!]];",
+			"entries[0]", "entries[1]"),
+		reported("from a list that isn't written out", "const pair = [entries[1]!, entries[0]!]; "+
+			"[entries[0], entries[1]] = pair;", "entries[0]", "entries[1]"),
+		reported("through a name", "const first = entries[0]!; entries[0] = entries[1]!; entries[1] = first;",
+			"entries[0]", "entries[1]"),
+		reported("beside another write", "[entries[0], entries[1]] = [entries[1]!, entries[0]!]; entries.pop();",
+			"entries.pop"),
+		reported("two properties", "[entry.status, entry.child!.status] = [entry.child!.status, entry.status];",
+			"entry.status", "entry.child!.status"),
+		{"two members of a table", []string{
+			"export function turned(table: Record<string, number>): number { " +
+				"[table['a'], table['b']] = [table['b']!, table['a']!]; return 1; }",
+		}, []string{"table['a']", "table['b']"}},
+		{"in the module's own list, by a helper that also changes what it's handed", []string{
+			"const held = ['a', 'b'];",
+			"export function change(entry: EntryInterface): void { [held[0], held[1]] = [held[1]!, held[0]!]; entry.status = 'a'; }",
+		}, []string{"entry.status"}},
 	})
 }
 
@@ -376,7 +505,7 @@ func TestAHelperIsQuietHoweverItWrites(test *testing.T) {
 		{"it assigns them at once", "Object.assign(entry, { status: 'a', position: 1 });", 1},
 		{"it assigns them by a pattern", "[entry.status, entry.position] = ['a', 1];", 2},
 		{"it assigns one in a loop's head", "for(entry.position of [1, 2]) { if(entry.position > 1) break; }", 1},
-		{"it swaps two elements", "[entries[0], entries[1]] = [entries[1]!, entries[0]!];", 2},
+		{"it assigns elements by a pattern", "[entries[0], entries[1]] = [entry, entry];", 2},
 		{"it changes an object it made as well", "const made = {}; Object.assign(made, { a: 1 }); " +
 			"Object.assign(entry, made, { position: 1 });", 1},
 		{"it defines one", "Object.defineProperty(entry, 'position', { value: 1 });", 1},
@@ -580,7 +709,7 @@ func TestAHelperHandedReactsStateReportsHoweverItWrites(test *testing.T) {
 	}
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"by `Object.assign`", page("Object.assign(entries[0]!, { position: 0 });"), []string{"entries[0]!"}},
-		{"by a pattern", page("[entries[0], entries[1]] = [entries[1]!, entries[0]!];"),
+		{"by a pattern", page("[entries[0], entries[1]] = [entries[1]!, entries[1]!];"),
 			[]string{"entries[0]", "entries[1]"}},
 	})
 }
