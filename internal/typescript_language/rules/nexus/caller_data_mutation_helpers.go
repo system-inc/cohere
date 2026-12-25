@@ -150,17 +150,16 @@ func (helpers *callerDataMutationHelpers) judgeCalls(ruleContext rule.Context, c
 	}
 	helpers.walked[change] = true
 	for _, call := range helpers.graph.callers[change.helper] {
-		takenBack := callerDataMutationTakenBack(call)
 		for _, handed := range callerDataMutationHandedOver(call, change) {
 			var reached *callerDataMutationReached
 			if helpers.mayHoldState {
 				toState := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
-				toState.isStateAsked, toState.takenBack = true, takenBack
+				toState.isStateAsked, toState.call = true, call
 				reached = handed.origin(ruleContext, toState)
 			}
 			if reached == nil {
 				toParameter := callerDataMutationNewWalk(helpers.program, helpers.markers, true)
-				toParameter.takenBack = takenBack
+				toParameter.call = call
 				reached = handed.origin(ruleContext, toParameter)
 				if reached == nil {
 					continue

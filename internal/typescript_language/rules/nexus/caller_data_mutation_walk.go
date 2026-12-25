@@ -21,9 +21,9 @@ type callerDataMutationWalk struct {
 	// isStateAsked says the walk ends at React's state (callerDataMutationIsStateCall) and not at a parameter. It asks
 	// only of a value that is handed over.
 	isStateAsked bool
-	// takenBack is the value being assigned that the call asked about stands in, `expand(lines)` in `lines =
-	// expand(lines)`, and nil where it stands in none. A name still holds what it held before when the call runs.
-	takenBack *ast.Node
+	// call is the call that hands the value over, nil for a value that isn't. What a name is given only after it runs
+	// doesn't count (isYetToRun).
+	call *ast.Node
 	// expressions are the ones between the value and where the walk is, which bounds its cycles.
 	expressions map[*ast.Node]bool
 	// names are the names written again that are being asked about, and met those of them that came up once more since
@@ -36,13 +36,13 @@ type callerDataMutationWalk struct {
 }
 
 // callerDataMutationAskedName is a name written again and the place in its value a change lies, as
-// callerDataMutationReached has it, which of the two a walk ends at was asked, and the value it passes over.
+// callerDataMutationReached has it, which of the two a walk ends at was asked, and of which call.
 type callerDataMutationAskedName struct {
 	symbol       *ast.Symbol
 	depth        int
 	property     string
 	isStateAsked bool
-	takenBack    *ast.Node
+	call         *ast.Node
 }
 
 // callerDataMutationNameAnswer is whose data a name written again holds, nil for none that is known, and the names
@@ -70,16 +70,25 @@ func callerDataMutationNewWalk(
 	}
 }
 
-// callerDataMutationTakenBack is the value being assigned that a call stands in, in the same function, nil for none.
-func callerDataMutationTakenBack(call *ast.Node) *ast.Node {
-	for node := call; node.Parent != nil && !ast.IsFunctionLike(node); node = node.Parent {
-		if around := node.Parent; around.Kind == ast.KindBinaryExpression &&
-			around.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken &&
-			around.AsBinaryExpression().Right == node {
-			return node
-		}
+// isYetToRun says whether a value given to a name comes after the walk's call has run, so the name can't hold it by
+// then: the call stands in the value itself, `lines = expand(lines)`, or before it, `strip(lines); lines = [];`, and no
+// loop goes round between the two. All of it has to be in one function, the name's declaration too, since a name that
+// outlives the function may hold what an earlier run gave it.
+func (walk *callerDataMutationWalk) isYetToRun(
+	given correctnessNoCallerDataMutationGiven,
+	declaration *ast.Node,
+) bool {
+	if walk.call == nil || ast.GetContainingFunction(declaration) != ast.GetContainingFunction(walk.call) ||
+		ast.GetContainingFunction(given.name) != ast.GetContainingFunction(walk.call) {
+		return false
 	}
-	return nil
+	if given.value != nil && ast.IsNodeDescendantOf(walk.call, given.value) {
+		return true
+	}
+	return given.by.End() > walk.call.End() && ast.FindAncestor(walk.call, func(around *ast.Node) bool {
+		return ast.IsIterationStatement(around, false) && ast.IsNodeDescendantOf(given.name, around) &&
+			!ast.IsNodeDescendantOf(declaration, around)
+	}) == nil
 }
 
 // isOutParameter says whether a callback's parameter is annotated MutatedType, `rows.forEach((row:
@@ -95,8 +104,8 @@ func (walk *callerDataMutationWalk) isOutParameter(parameter *ast.Node) bool {
 
 // originOfWrittenAgain is the caller's data a name that is written again holds, where every value it's ever given is
 // the caller's: `let stop = first; while(stop) { visit(stop); stop = stop.next; }`. Where one of them is something
-// else, `row = { ...row }`, which of them it holds at the call isn't known, so it's nobody's. What the very call asked
-// about is to give it, `lines = expand(lines)`, it doesn't hold yet, and that value is passed over (takenBack).
+// else, `row = { ...row }`, which of them it holds at the call isn't known, so it's nobody's. A value it's only given
+// once the call has run doesn't count (isYetToRun).
 //
 // A name written from itself, `stop = stop.next`, is asked about while it's being asked about. That value adds nothing
 // either way, so the others answer for it.
@@ -118,7 +127,7 @@ func (walk *callerDataMutationWalk) originOfWrittenAgain(
 		func() map[callerDataMutationAskedName]*callerDataMutationReached {
 			return map[callerDataMutationAskedName]*callerDataMutationReached{}
 		})
-	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked, walk.takenBack}
+	asked := callerDataMutationAskedName{symbol, depth, property, walk.isStateAsked, walk.call}
 	if origin, known := settled[asked]; known {
 		return origin
 	}
@@ -175,11 +184,11 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 		return nil, true
 	}
 	for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
+		if walk.isYetToRun(given, declarations[0]) {
+			continue
+		}
 		if given.value == nil {
 			return nil, true
-		}
-		if given.value == walk.takenBack {
-			continue
 		}
 		values = append(values, callerDataMutationOneOf(depth, property, given.value)...)
 	}
