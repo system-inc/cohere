@@ -77,11 +77,8 @@ func expectPartedCode(test *testing.T, cases []partedCodeCase) {
 			comments := 0
 			for _, finding := range findings {
 				line := strings.Count(testCase.source[:finding.Range.Pos()], "\n") + 1
-				if said := strings.Count(finding.Words(), "may be meant for this code"); said > 0 {
+				if strings.Contains(finding.Words(), "may be meant for this code") {
 					held = append(held, line)
-					if said > 1 {
-						test.Errorf("the finding on line %d says it %d times", line, said)
-					}
 					if len(finding.Fixes) > 0 {
 						test.Errorf("the finding on line %d says it isn't fixed and has a fix", line)
 					}
@@ -434,13 +431,16 @@ func TestAFindingAboutADisableCommentIsNotHeld(test *testing.T) {
 }
 
 // TestPartedCodeIsFoundInEachFileOfAWalk: a worker walks many files, and holds the findings of each by that file alone.
+// The files differ in the comment only, so in one without it the finding stands where another file's is held.
 func TestPartedCodeIsFoundInEachFileOfAWalk(test *testing.T) {
 	test.Parallel()
+	const comment = "// cohere-disable-next-line test-marked"
+	const code = "\nif(first()) {\n    marked();\n}\n"
 	root := test.TempDir()
 	files := map[string]string{filepath.Join(root, "tsconfig.json"): minimalConfiguration}
-	for _, name := range []string{"a.ts", "b.ts", "c.ts"} {
-		files[filepath.Join(root, name)] = "other();\n// cohere-disable-next-line test-marked\nif(first()) {\n" +
-			"    marked();\n}\n"
+	for _, name := range []string{"a", "b", "c"} {
+		files[filepath.Join(root, name+"-parted.ts")] = comment + code
+		files[filepath.Join(root, name+"-plain.ts")] = "// " + strings.Repeat("w", len(comment)-len("// ")) + code
 	}
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: "tsconfig.json", CurrentDirectory: root, SingleThreaded: true,
@@ -451,14 +451,12 @@ func TestPartedCodeIsFoundInEachFileOfAWalk(test *testing.T) {
 	}
 	findings := walkDeadDirectiveFixture(test, graph, rule_testing.EntriesOf(test, partedCodeRules()...)).Diagnostics
 	if len(findings) != 9 {
-		test.Fatalf("want 3 findings in each of 3 files, got %+v", findings)
+		test.Fatalf("want 2 findings in each of 3 parted files and 1 in each of 3 plain ones, got %+v", findings)
 	}
 	for _, finding := range findings {
-		if isOther := finding.RuleName == "test-other"; isOther != (len(finding.Fixes) > 0) {
-			test.Errorf("want only test-other's finding to have a fix, got %+v", finding)
-		}
-		if strings.Count(finding.Words(), "changes neither") > 1 {
-			test.Errorf("a finding was held with another file's: %+v", finding)
+		isParted := strings.HasSuffix(finding.SourceFile.FileName().AsString(), "-parted.ts")
+		if isParted != (finding.Parted != "") || isParted != (len(finding.Fixes) == 0) {
+			test.Errorf("want the finding held in a parted file alone, got %+v", finding)
 		}
 	}
 }

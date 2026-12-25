@@ -90,12 +90,7 @@ func (code *PartedCode) Hold(findings []rule.Diagnostic) {
 	if code == nil {
 		return
 	}
-	held := map[int]bool{}
 	for _, parted := range code.parted {
-		if held[parted.finding] {
-			continue
-		}
-		held[parted.finding] = true
 		directive := code.index.Directives()[parted.directive]
 		place := "to the line above it"
 		if directive.Kind == suppression.KindSameLine {
