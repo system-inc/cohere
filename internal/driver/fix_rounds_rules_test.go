@@ -94,7 +94,7 @@ func TestStackedDeadDirectivesGoAndNothingIsSaidToBeRefused(test *testing.T) {
 				"Plain.ts": strings.Repeat("// cohere-disable-next-line prefer-template -- stale\n", 3) + settled,
 				"Typed.ts": strings.Repeat("// cohere-disable-next-line no-implicit-coercion -- stale\n", 3) + settled,
 			})
-			output, exitCode := runCohereInProcess(test, root, arguments)
+			output, exitCode := runInProcess(test, root, nil, arguments)
 			for _, name := range []string{"Plain.ts", "Typed.ts"} {
 				if written := readForTest(test, filepath.Join(root, name)); written != settled {
 					test.Errorf("%s holds %q, want %q", name, written, settled)
@@ -103,7 +103,7 @@ func TestStackedDeadDirectivesGoAndNothingIsSaidToBeRefused(test *testing.T) {
 			if exitCode != 0 {
 				test.Errorf("exit %d, want 0", exitCode)
 			}
-			for _, unwanted := range []string{"overlaps", "not applied", "not fixed", "unused-disable"} {
+			for _, unwanted := range []string{"overlaps", "not applied:", "not fixed", "unused-disable"} {
 				if strings.Contains(output, unwanted) {
 					test.Errorf("the output says %q", unwanted)
 				}

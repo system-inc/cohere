@@ -28,9 +28,8 @@ func deadRemovalFile(source string) string {
 	return "main.ts"
 }
 
-// lintDeadRemoval lints source under deadDirectiveRules and test-words, which reports each `TODO`, wherever it is
-// written, so a directive can silence a line that holds only a comment.
-func lintDeadRemoval(test *testing.T, root string, source string) (*program.Graph, []rule.Diagnostic) {
+// deadRemovalGraph is the program of source alone.
+func deadRemovalGraph(test *testing.T, root string, source string) *program.Graph {
 	test.Helper()
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: "tsconfig.json", CurrentDirectory: root,
@@ -42,6 +41,13 @@ func lintDeadRemoval(test *testing.T, root string, source string) (*program.Grap
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
+	return graph
+}
+
+// lintDeadRemoval lints source under deadDirectiveRules and test-words, which reports each `TODO`, wherever it is
+// written, so a directive can silence a line that holds only a comment.
+func lintDeadRemoval(test *testing.T, root string, source string) []rule.Diagnostic {
+	test.Helper()
 	words := rule.Rule[rule.NoOptions]{
 		Name: "test-words",
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -59,7 +65,7 @@ func lintDeadRemoval(test *testing.T, root string, source string) (*program.Grap
 		},
 	}
 	rules := rule_testing.EntriesOf(test, append(deadDirectiveRules(), words)...)
-	return graph, walkDeadDirectiveFixture(test, graph, rules).Diagnostics
+	return walkDeadDirectiveFixture(test, deadRemovalGraph(test, root, source), rules).Diagnostics
 }
 
 // reportedDebuggers is how many findings of test-live reach the reader.
@@ -82,19 +88,18 @@ func expectDeadRemovals(test *testing.T, removals []deadRemoval) {
 		test.Run(removal.name, func(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
-			_, findings := lintDeadRemoval(test, root, removal.source)
+			findings := lintDeadRemoval(test, root, removal.source)
 			debuggers := reportedDebuggers(findings)
 			for _, proposal := range edit.ProposalsFrom(findings) {
 				alone, _ := edit.Apply(removal.source, []edit.Proposal{proposal})
-				if _, after := lintDeadRemoval(test, root, alone); reportedDebuggers(after) != debuggers {
+				if after := lintDeadRemoval(test, root, alone); reportedDebuggers(after) != debuggers {
 					test.Errorf("one repair alone leaves %q, where %d of %d debugger findings are reported", alone,
 						reportedDebuggers(after), debuggers)
 				}
 			}
 			fixed, fixTextError := edit.FixText(filepath.Join(root, deadRemovalFile(removal.source)), removal.source,
 				func(_, text string) ([]edit.Proposal, error) {
-					_, findings := lintDeadRemoval(test, root, text)
-					return edit.ProposalsFrom(findings), nil
+					return edit.ProposalsFrom(lintDeadRemoval(test, root, text)), nil
 				}, 0)
 			if fixTextError != nil {
 				test.Fatal(fixTextError)
@@ -105,7 +110,7 @@ func expectDeadRemovals(test *testing.T, removals []deadRemoval) {
 			if !fixed.Converged || len(fixed.Rejected) != 0 {
 				test.Errorf("converged %t with %d refused, want true and none", fixed.Converged, len(fixed.Rejected))
 			}
-			if _, after := lintDeadRemoval(test, root, fixed.Text); reportedDebuggers(after) != debuggers {
+			if after := lintDeadRemoval(test, root, fixed.Text); reportedDebuggers(after) != debuggers {
 				test.Errorf("%d debugger findings are reported after the fix, want %d", reportedDebuggers(after),
 					debuggers)
 			}
@@ -274,7 +279,7 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			typeErrors := func(source string) int {
-				graph, _ := lintDeadRemoval(test, root, source)
+				graph := deadRemovalGraph(test, root, source)
 				count := 0
 				for _, sourceFile := range graph.ProjectFiles() {
 					count += len(graph.Diagnostics(context.Background(), sourceFile))
@@ -283,8 +288,7 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 			}
 			fixed, fixTextError := edit.FixText(filepath.Join(root, "main.ts"), fixture.source,
 				func(_, text string) ([]edit.Proposal, error) {
-					_, findings := lintDeadRemoval(test, root, text)
-					return edit.ProposalsFrom(findings), nil
+					return edit.ProposalsFrom(lintDeadRemoval(test, root, text)), nil
 				}, 0)
 			if fixTextError != nil {
 				test.Fatal(fixTextError)
@@ -300,7 +304,7 @@ func TestADeadDirectiveLeavesTypeScriptsDirectivesTheirLine(test *testing.T) {
 				after != fixture.typeErrors {
 				test.Errorf("%d type errors before the fix and %d after, want %d", before, after, fixture.typeErrors)
 			}
-			_, left := lintDeadRemoval(test, root, fixed.Text)
+			left := lintDeadRemoval(test, root, fixed.Text)
 			if fixture.blockedBy == "" {
 				if len(left) != 0 {
 					test.Errorf("%v left after the fix, want none", diagnosticKeys(left))
