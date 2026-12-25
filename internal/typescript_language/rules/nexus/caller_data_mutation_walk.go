@@ -5,7 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // callerDataMutationWalk is one walk from a value back to whose data it is (correctnessNoCallerDataMutationOrigin), and
@@ -140,13 +139,11 @@ func (walk *callerDataMutationWalk) originOfEveryValue(
 	if !isKnown || origin != nil && walk.isStateAsked {
 		return nil, true
 	}
-	for _, written := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
-		assigned := type_checking.AssignedValue(written)
-		if assigned == nil {
-			// A pattern, a loop's head or `??=`, which doesn't show the value.
+	for _, given := range correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "") {
+		if given.value == nil {
 			return nil, true
 		}
-		values = append(values, callerDataMutationOneOf(depth, property, assigned)...)
+		values = append(values, callerDataMutationOneOf(depth, property, given.value)...)
 	}
 	for _, value := range values {
 		if callerDataMutationHoldsNothing(value.expression) {
@@ -191,7 +188,7 @@ func callerDataMutationDeclaredWith(
 	property string,
 ) (parameter *callerDataMutationReached, values []callerDataMutationHanded, isKnown bool) {
 	declared := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol)
-	if declared != nil && !correctnessNoCallerDataMutationIsCallback(declared.Parent) {
+	if declared != nil && !correctnessNoCallerDataMutationIsCallback(ruleContext, declared.Parent) {
 		return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}, nil, true
 	}
 	declaration := rule.DeclarationsIn(ruleContext.SourceFile, symbol)[0]
