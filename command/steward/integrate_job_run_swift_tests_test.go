@@ -109,6 +109,9 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 			"testFails] : XCTAssertEqual failed\nExecuted 1 test, with 1 failure (0 unexpected) in 0.001 (0.001) " +
 			"seconds\n", "1", "its first failing test CohereSwiftTests.PlantedTests testFails"},
 		{"no tests", swiftTestsNone, "0", "swift test exited 0 after "},
+		{"every test skipped", swiftTestsAllSkipping, "0",
+			"and every test skipped itself, 1 tests in 0 suites, 1 of them skipped: alone(), which vouches for " +
+				"nothing"},
 		{"an issue long before the run's end", swiftTestsBuriedIssue, "1",
 			"swift test ended (exit status 1) after"},
 	} {

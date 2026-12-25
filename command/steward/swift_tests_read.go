@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,21 +15,37 @@ import (
 
 // Swift Testing's and XCTest's own lines: Swift Testing's summary of a run that passed, `Test run with N tests in M
 // suites passed`, singular for one, and its line of a test that failed or recorded an issue, `✘ Test "<name>" failed`,
-// the name a display name in quotes or a function's own; XCTest's count, `Executed N tests, with F failures`, its last
-// the whole run's, and its line of a failing test, `error: -[<Suite> <test>] :`.
+// the name a display name in quotes or a function's own; XCTest's count, `Executed N tests, with F failures`, or, when
+// any skipped, `with S tests skipped and F failures`, its last the whole run's, and its line of a failing test,
+// `error: -[<Suite> <test>] :`.
+//
+// And each one's line of a test that skipped itself: Swift Testing's `➜ Test <name> skipped.`, or `skipped: "<why>"`
+// with a reason, one for each test of a suite that skipped, and XCTest's `Test Case '-[<Suite> <test>]' skipped (`.
+// Both counts hold the tests that skipped.
 var (
 	swiftTestingPassed  = regexp.MustCompile(`Test run with (\d+) tests? (?:in (\d+) suites? )?passed`)
 	swiftTestingFailing = regexp.MustCompile(`✘ Test ("[^"]*"|[^\s"]+) (?:failed|recorded an issue)`)
-	xcTestExecuted      = regexp.MustCompile(`Executed (\d+) tests?, with (\d+) failures?`)
-	xcTestFailing       = regexp.MustCompile(`error: -\[(\S+ \S+)\] :`)
+	swiftTestingSkipped = regexp.MustCompile(`^\S+ Test (.+?) skipped(?:\.$|: ")`)
+	xcTestExecuted      = regexp.MustCompile(
+		`Executed (\d+) tests?, with (?:\d+ tests? skipped and )?(\d+) failures?`,
+	)
+	xcTestFailing = regexp.MustCompile(`error: -\[(\S+ \S+)\] :`)
+	xcTestSkipped = regexp.MustCompile(`^Test Case '-\[(\S+ \S+)\]' skipped \(`)
 )
 
 // swiftTestsRead is what swift test's output says ran: Swift Testing's tests and suites from its passing summary, and
-// XCTest's tests from its last count, each 0 when it said none.
+// XCTest's tests from its last count, each 0 when it said none, and the names of those among them that skipped
+// themselves, in byte order, since each framework counts a skipped test among its tests.
 type swiftTestsRead struct {
 	tests   int
 	suites  int
 	xcTests int
+	skipped []string
+}
+
+// ran is how many tests ran, those that skipped themselves left out.
+func (read swiftTestsRead) ran() int {
+	return read.tests + read.xcTests - len(read.skipped)
 }
 
 // readSwiftTests reads what swift test's output says passed, and the first failing test it names, empty when it names
@@ -48,6 +65,14 @@ func readSwiftTests(output string) (swiftTestsRead, string) {
 	}
 	failing := ""
 	for _, line := range strings.Split(output, "\n") {
+		if named := swiftTestingSkipped.FindStringSubmatch(line); named != nil {
+			read.skipped = append(read.skipped, named[1])
+		} else if named := xcTestSkipped.FindStringSubmatch(line); named != nil {
+			read.skipped = append(read.skipped, named[1])
+		}
+	}
+	slices.Sort(read.skipped)
+	for _, line := range strings.Split(output, "\n") {
 		if named := swiftTestingFailing.FindStringSubmatch(line); named != nil {
 			failing = named[1]
 			break
@@ -60,12 +85,23 @@ func readSwiftTests(output string) (swiftTestsRead, string) {
 	return read, failing
 }
 
-// said is what the account and the landing say ran: Swift Testing's tests in their suites, and XCTest's beside them
-// when it ran any.
+// swiftTestsSkippedNamed is the most skipped tests said by name, the rest counted, so a suite that skips whole still
+// leaves a landing's message one line to read.
+const swiftTestsSkippedNamed = 10
+
+// said is what the account and the landing say ran: Swift Testing's tests in their suites, XCTest's beside them when
+// it ran any, and, when any of them skipped itself, how many did and which.
 func (read swiftTestsRead) said() string {
 	said := fmt.Sprintf("%d tests in %d suites", read.tests, read.suites)
 	if read.xcTests > 0 {
 		said += fmt.Sprintf(" and %d XCTest tests", read.xcTests)
+	}
+	if len(read.skipped) > 0 {
+		named := read.skipped[:min(swiftTestsSkippedNamed, len(read.skipped))]
+		said += fmt.Sprintf(", %d of them skipped: %s", len(read.skipped), strings.Join(named, ", "))
+		if left := len(read.skipped) - len(named); left > 0 {
+			said += fmt.Sprintf(" and %d more", left)
+		}
 	}
 	return said
 }

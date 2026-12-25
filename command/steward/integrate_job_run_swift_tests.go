@@ -119,8 +119,9 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 // returns its exit code, what the landing says of it, empty when it checked nothing, and whether it ran. It builds
 // offline from the installed set release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own
 // environment without the runner's Go cache (swiftTestsWithoutGoCache) and with swiftTestsXcodegen first on its path,
-// and passes only when swift test exits 0 and says a test ran: a run of no tests vouches for nothing. A refusal names
-// the first failing test and prints swift test's last lines. It runs on a goroutine of its own (startBeside), so it
+// and passes only when swift test exits 0 and says a test ran, one that didn't skip itself: a run of none vouches for
+// nothing. A pass names each test that skipped (swiftTestsRead.said), and a refusal the first failing test, printing
+// swift test's last lines. It runs on a goroutine of its own (startBeside), so it
 // says its lines on errorStream and its account's through say, never on a stream of the package's, and it is stopped
 // when stopping ends, saying so rather than refusing. While swift runs, the processes under it are sampled
 // (runSampled): a refusal writes them after swift's own lines, one at the bound first naming each test still running
@@ -189,6 +190,9 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		}
 	case read.tests+read.xcTests == 0:
 		refusal = "swift test exited 0 after " + spent + " and said no test ran, which vouches for nothing"
+	case read.ran() <= 0:
+		refusal = "swift test exited 0 after " + spent + " and every test skipped itself, " + read.said() +
+			", which vouches for nothing"
 	}
 	if refusal != "" {
 		// Every issue the run recorded, whole, then its last lines: a long suite's issues come minutes before its end.
