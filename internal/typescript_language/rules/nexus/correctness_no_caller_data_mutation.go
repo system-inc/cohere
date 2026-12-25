@@ -25,6 +25,24 @@ var (
 		"nexus/correctness-no-caller-data-mutation",
 		"contractTag",
 	)
+	correctnessNoCallerDataMutationHandedOn = policy.MessageOf(
+		"nexus/correctness-no-caller-data-mutation",
+		"callerDataHandedOn",
+	)
+	correctnessNoCallerDataMutationSharedInsideCopy = policy.MessageOf(
+		"nexus/correctness-no-caller-data-mutation",
+		"sharedInsideCopy",
+	)
+
+	// What a copy still shares, for sharedInsideCopy: a property of an object's, or a list's elements.
+	correctnessNoCallerDataMutationSharedProperty = correctnessNoCallerDataMutationSharedInsideCopy.Option(
+		"shared",
+		"property",
+	)
+	correctnessNoCallerDataMutationSharedElements = correctnessNoCallerDataMutationSharedInsideCopy.Option(
+		"shared",
+		"elements",
+	)
 )
 
 // correctnessNoCallerDataMutationContractTags are the doc tags this rule's contracts were once written in, each
@@ -49,14 +67,14 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // CorrectnessNoCallerDataMutation reports a write through a parameter into data declared in project
 // code: a property assignment, an update, a `delete`, or a call of a mutating collection method.
 //
-//	invalid: function addCirculation(into: CirculationInterface, from: CirculationInterface) {
-//	             into.checkouts += from.checkouts; }
-//	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); }
+//	invalid: function check(diffs: DiffInterface[]) { diffs.push({ path }); console.log(path); }
 //	invalid: function merge(messages: MessageInterface[]) { return messages.sort(byDate); }
-//	invalid: function sign(request: { headers: Record<string, string> }) { request.headers['host'] = host; }
+//	invalid: function sign(request: RequestInterface) { request.headers['host'] = host; return request; }
 //	valid:   function paint(context: CanvasRenderingContext2D) { context.fillStyle = 'red'; }
 //	valid:   function listen(port: MessagePort) { port.onmessage = handle; }
 //	valid:   rows.forEach(function(row) { row.seen = true; });
+//	valid:   function addItem(cart: CartInterface, item: ItemInterface): void { cart.items.push(item); }
+//	invalid: function withItem(cart: CartInterface, item: ItemInterface) { addItem(cart, item); return cart; }
 //
 // # Where it came from
 //
@@ -98,6 +116,11 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     declares. For a collection call, the collection is either the parameter itself or a property
 //     reached from it that passes the same test. `param.canvas.width = 10` is silent: `width` is the
 //     DOM's, and so is `element.dataset['x']`, a Record the DOM declares.
+//  4. Not in a helper. A function that gives nothing back and only changes what it was handed can be there for
+//     nothing but the change, so its writes are quiet, and a call that hands it the data of the calling
+//     function's own caller is judged in their place (caller_data_mutation_helpers.go, and
+//     caller_data_mutation_act_reader.go for what counts as doing something more). A write that some call makes to
+//     React's state is reported where it stands (caller_data_mutation_react_state.go).
 //
 // # What it declines
 //
@@ -327,8 +350,8 @@ func correctnessNoCallerDataMutationCheckTarget(
 	// The receiver, not the slot being replaced, must be shared. A copied array owns its
 	// slots even when those slots still contain the caller's objects.
 	receiver := unwrapped.Expression()
-	parameter := correctnessNoCallerDataMutationParameterReached(ruleContext, receiver)
-	if parameter == nil {
+	reached := correctnessNoCallerDataMutationReach(ruleContext, receiver, 0)
+	if reached == nil {
 		return
 	}
 	if !correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
@@ -342,30 +365,7 @@ func correctnessNoCallerDataMutationCheckTarget(
 		ruleContext.Note(accessor)
 		return
 	}
-	if marked, isProcessState := correctnessNoCallerDataMutationProcessStateOf(
-		ruleContext,
-		markers,
-		parameter,
-	); isProcessState {
-		ruleContext.Note(marked)
-		return
-	}
-	if accumulator, isAccumulator := correctnessNoCallerDataMutationAccumulatorOf(
-		ruleContext,
-		parameter,
-	); isAccumulator {
-		ruleContext.Note(accumulator)
-		return
-	}
-	if contract, isOutParameter := correctnessNoCallerDataMutationOutParameterOf(
-		ruleContext,
-		markers,
-		parameter,
-	); isOutParameter {
-		ruleContext.Note(contract)
-		return
-	}
-	ruleContext.ReportNode(unwrapped, correctnessNoCallerDataMutationMessage())
+	callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, unwrapped)
 }
 
 // correctnessNoCallerDataMutationCheckCall judges a call of a mutating collection method.
@@ -384,8 +384,8 @@ func correctnessNoCallerDataMutationCheckCall(
 		return
 	}
 	receiver := ast.SkipParentheses(access.Expression)
-	parameter := correctnessNoCallerDataMutationParameterReached(ruleContext, receiver)
-	if parameter == nil {
+	reached := correctnessNoCallerDataMutationReach(ruleContext, receiver, 0)
+	if reached == nil {
 		return
 	}
 	if !correctnessNoCallerDataMutationIsWriter(ruleContext, method) {
@@ -395,58 +395,115 @@ func correctnessNoCallerDataMutationCheckCall(
 	if receiver.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, receiver) {
 		return
 	}
+	callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, callee)
+}
+
+// correctnessNoCallerDataMutationExemption is what makes a change through a parameter somebody's stated intent, as the
+// note key it's counted under: the parameter is process state, the accumulator of a recursion that owns it, or an
+// out-parameter by contract. False where the change is one to judge.
+func correctnessNoCallerDataMutationExemption(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	parameter *ast.Symbol,
+) (string, bool) {
 	if marked, isProcessState := correctnessNoCallerDataMutationProcessStateOf(
 		ruleContext,
 		markers,
 		parameter,
 	); isProcessState {
-		ruleContext.Note(marked)
-		return
+		return marked, true
 	}
 	if accumulator, isAccumulator := correctnessNoCallerDataMutationAccumulatorOf(
 		ruleContext,
 		parameter,
 	); isAccumulator {
-		ruleContext.Note(accumulator)
-		return
+		return accumulator, true
 	}
-	if contract, isOutParameter := correctnessNoCallerDataMutationOutParameterOf(
-		ruleContext,
-		markers,
-		parameter,
-	); isOutParameter {
-		ruleContext.Note(contract)
-		return
-	}
-	ruleContext.ReportNode(callee, correctnessNoCallerDataMutationMessage())
+	return correctnessNoCallerDataMutationOutParameterOf(ruleContext, markers, parameter)
 }
 
-// correctnessNoCallerDataMutationParameterReached follows value identity, keeping the array
-// container separate from its elements. A shallow copy shares elements only: it cannot establish
-// identity at depth zero. Symbols and a recursion stack keep aliases shadow-safe and cycles bounded.
-func correctnessNoCallerDataMutationParameterReached(ruleContext rule.Context, expression *ast.Node) *ast.Symbol {
-	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, 0, map[*ast.Node]bool{})
-}
-
-// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, or nil.
+// callerDataMutationReached is the parameter a value is reached from, and how many arrays or keyed objects deep in
+// it: 0 for the parameter's own value or a property of it, 1 for an element of either, and so on. property is the first
+// step on the way there where that is a property, `address` for `member.address`, and empty for the parameter's own
+// value and for an element.
 //
-// Mutates: seen the recursion marks each expression on the way down and unmarks it on the way back, so one set
-// bounds a whole walk's cycles
+// isCopy says the value is a copy one level deep, and shared is the property in it that is still the parameter's, empty
+// where its elements are.
+type callerDataMutationReached struct {
+	parameter *ast.Symbol
+	depth     int
+	property  string
+	isCopy    bool
+	shared    string
+}
+
+// correctnessNoCallerDataMutationReach follows value identity, keeping the array container separate from its elements,
+// for a value depth elements down in expression. A shallow copy shares elements only: it cannot establish identity at
+// depth zero. Symbols and a recursion stack keep aliases shadow-safe and cycles bounded.
+func correctnessNoCallerDataMutationReach(
+	ruleContext rule.Context,
+	expression *ast.Node,
+	depth int,
+) *callerDataMutationReached {
+	walk := callerDataMutationNewWalk(ruleContext.Program, false)
+	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", walk)
+}
+
+// correctnessNoCallerDataMutationOrigin is the parameter an expression's value is reached from at depth, by way of
+// property where that is named, or nil. Asked of an argument handed to a helper, it also follows the ways
+// callerDataMutationHandedSource knows, and a name that is written again. A walk that asks after React's state ends
+// there instead, with no parameter in what it gives back.
+//
+// Mutates: walk the recursion marks each expression on the way down and unmarks it on the way back, so one walk
+// bounds its own cycles
 func correctnessNoCallerDataMutationOrigin(
 	ruleContext rule.Context,
 	expression *ast.Node,
 	depth int,
-	seen map[*ast.Node]bool,
-) *ast.Symbol {
-	if expression == nil || seen[expression] {
+	property string,
+	walk *callerDataMutationWalk,
+) *callerDataMutationReached {
+	if expression == nil || walk.expressions[expression] {
 		return nil
 	}
-	seen[expression] = true
-	defer delete(seen, expression)
-	next := func(node *ast.Node, depth int) *ast.Symbol {
-		return correctnessNoCallerDataMutationOrigin(ruleContext, node, depth, seen)
+	walk.expressions[expression] = true
+	defer delete(walk.expressions, expression)
+	follow := func(from callerDataMutationHanded) *callerDataMutationReached {
+		return from.origin(ruleContext, walk)
+	}
+	// At the same depth the node holds the value itself, and at another one an element is taken from it or put in it.
+	next := func(node *ast.Node, nodeDepth int) *callerDataMutationReached {
+		if nodeDepth == depth {
+			return follow(callerDataMutationHanded{expression: node, depth: depth, property: property})
+		}
+		if nodeDepth > depth {
+			return follow(callerDataMutationPartOf(node, nodeDepth, ""))
+		}
+		return follow(callerDataMutationHanded{expression: node, depth: nodeDepth})
+	}
+	// A new list of the node's elements.
+	copyOf := func(node *ast.Node) *callerDataMutationReached {
+		return follow(callerDataMutationCopyOf(node, depth, property))
 	}
 	unwrapped := ast.SkipParentheses(expression)
+	if walk.isHandedOver {
+		if unwrapped.Kind == ast.KindIdentifier {
+			symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
+			if symbol != nil && correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				return walk.originOfWrittenAgain(ruleContext, unwrapped, symbol, depth, property)
+			}
+		}
+		if walk.isStateAsked && depth > 0 && unwrapped.Kind == ast.KindCallExpression &&
+			callerDataMutationIsStateCall(ruleContext, unwrapped) {
+			return &callerDataMutationReached{depth: depth, property: property}
+		}
+		sources := callerDataMutationHandedSource(ruleContext, walk.program, unwrapped, depth, property)
+		for _, source := range sources {
+			if origin := follow(source); origin != nil {
+				return origin
+			}
+		}
+	}
 	switch unwrapped.Kind {
 	case ast.KindNonNullExpression:
 		return next(unwrapped.AsNonNullExpression().Expression, depth)
@@ -454,7 +511,8 @@ func correctnessNoCallerDataMutationOrigin(
 		// Do not let an alias turn a host-owned property (such as element.dataset) into
 		// project data merely because its new receiver is an identifier.
 		if correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
-			return next(unwrapped.AsPropertyAccessExpression().Expression, depth)
+			access := unwrapped.AsPropertyAccessExpression()
+			return follow(callerDataMutationPartOf(access.Expression, depth, access.Name().Text()))
 		}
 	case ast.KindElementAccessExpression:
 		access := unwrapped.AsElementAccessExpression()
@@ -474,7 +532,7 @@ func correctnessNoCallerDataMutationOrigin(
 		}
 		for _, element := range unwrapped.AsArrayLiteralExpression().Elements.Nodes {
 			if element.Kind == ast.KindSpreadElement {
-				if origin := next(element.AsSpreadElement().Expression, depth); origin != nil {
+				if origin := copyOf(element.AsSpreadElement().Expression); origin != nil {
 					return origin
 				}
 			} else if origin := next(element, depth-1); origin != nil {
@@ -509,42 +567,42 @@ func correctnessNoCallerDataMutationOrigin(
 			return next(access.Expression, depth)
 		case "filter", "slice", "splice":
 			if depth > 0 {
-				return next(access.Expression, depth)
+				return copyOf(access.Expression)
 			}
 		case "map":
 			if depth > 0 &&
 				len(call.Arguments.Nodes) > 0 &&
 				correctnessNoCallerDataMutationIdentityCallback(ruleContext, call.Arguments.Nodes[0]) {
-				return next(access.Expression, depth)
+				return copyOf(access.Expression)
 			}
 		case "concat":
 			if depth == 0 {
 				return nil
 			}
-			if origin := next(access.Expression, depth); origin != nil {
+			if origin := copyOf(access.Expression); origin != nil {
 				return origin
 			}
 			for _, argument := range call.Arguments.Nodes {
 				// concat flattens array arguments one level, but also accepts single elements.
-				argumentDepth := depth - 1
 				if checker.CheckerIsArrayOrTupleType(
 					ruleContext.TypeChecker,
 					ruleContext.TypeChecker.GetTypeAtLocation(argument),
 				) {
-					argumentDepth = depth
-				}
-				if origin := next(argument, argumentDepth); origin != nil {
+					if origin := copyOf(argument); origin != nil {
+						return origin
+					}
+				} else if origin := next(argument, depth-1); origin != nil {
 					return origin
 				}
 			}
 		}
 	case ast.KindIdentifier:
-		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(unwrapped)
+		symbol := reference.ReadSymbol(ruleContext.TypeChecker, unwrapped)
 		if parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, symbol); parameter != nil {
 			function := parameter.Parent
-			if function != nil && !correctnessNoCallerDataMutationIsCallback(function) &&
-				!correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
-				return symbol
+			if function != nil && !walk.isStateAsked && !correctnessNoCallerDataMutationIsCallback(function) &&
+				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				return &callerDataMutationReached{parameter: symbol, depth: depth, property: property}
 			}
 			return nil
 		}
@@ -559,7 +617,7 @@ func correctnessNoCallerDataMutationOrigin(
 			if function == nil {
 				continue
 			}
-			if correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+			if correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return correctnessNoCallerDataMutationRemovalBindingOrigin(
 					ruleContext,
 					function,
@@ -570,6 +628,15 @@ func correctnessNoCallerDataMutationOrigin(
 				)
 			}
 			if initializer := declaration.Initializer(); initializer != nil {
+				isGivenOne := walk.isHandedOver &&
+					correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)
+				if isGivenOne && property != "" {
+					return nil
+				}
+				if isGivenOne && follow(callerDataMutationHanded{expression: initializer}) == nil {
+					// Another name for the caller's own table is still the caller's, whatever is put in it.
+					return nil
+				}
 				return next(initializer, depth)
 			}
 			list := declaration.Parent
@@ -593,9 +660,9 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 	function, declaration *ast.Node,
 	symbol *ast.Symbol,
 	depth int,
-	originOf func(*ast.Node, int) *ast.Symbol,
-) *ast.Symbol {
-	var origin *ast.Symbol
+	originOf func(*ast.Node, int) *callerDataMutationReached,
+) *callerDataMutationReached {
+	var origin *callerDataMutationReached
 	valid := true
 	accept := func(value *ast.Node) {
 		unwrapped := ast.SkipParentheses(value)
@@ -615,7 +682,7 @@ func correctnessNoCallerDataMutationRemovalBindingOrigin(
 			return
 		}
 		candidate := originOf(unwrapped, depth)
-		if candidate == nil || (origin != nil && candidate != origin) {
+		if candidate == nil || (origin != nil && candidate.parameter != origin.parameter) {
 			valid = false
 			return
 		}
@@ -730,7 +797,7 @@ func correctnessNoCallerDataMutationKnownSlots(
 			for function != nil && !ast.IsFunctionLike(function) {
 				function = function.Parent
 			}
-			if function != nil && !correctnessNoCallerDataMutationIsReassigned(ruleContext, function, symbol) {
+			if function != nil && !correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 				return correctnessNoCallerDataMutationKnownSlots(ruleContext, declaration.Initializer(), seen)
 			}
 		}
@@ -828,7 +895,7 @@ func correctnessNoCallerDataMutationIdentityCallback(ruleContext rule.Context, c
 	return body.Kind == ast.KindIdentifier &&
 		symbol != nil &&
 		ruleContext.TypeChecker.GetSymbolAtLocation(body) == symbol &&
-		!correctnessNoCallerDataMutationIsReassigned(ruleContext, unwrapped, symbol)
+		!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol)
 }
 
 // correctnessNoCallerDataMutationParameterOf returns the parameter a symbol is declared by, directly or
@@ -866,46 +933,79 @@ func correctnessNoCallerDataMutationIsCallback(function *ast.Node) bool {
 	return outer != nil && (outer.Kind == ast.KindCallExpression || outer.Kind == ast.KindNewExpression)
 }
 
-// correctnessNoCallerDataMutationIsReassigned says whether any reference to the parameter, in its
-// function's parameter list or body, writes the binding itself.
-func correctnessNoCallerDataMutationIsReassigned(
+// correctnessNoCallerDataMutationIsReassigned says whether anything writes a variable or a parameter after it's
+// declared.
+func correctnessNoCallerDataMutationIsReassigned(ruleContext rule.Context, symbol *ast.Symbol) bool {
+	return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "")) != 0
+}
+
+// callerDataMutationAnyKey is what a write by a key in brackets is kept under, which no property is written as.
+const callerDataMutationAnyKey = "[]"
+
+// correctnessNoCallerDataMutationIsPropertyWritten says whether a variable's property is given another value,
+// `copy.address = { ...copy.address }`, after which a copy no longer shares the one it was made with. Where in the
+// function that stands isn't asked. For a change in a member that no property names, a table's or a list's, it's
+// whether any is given by a key in brackets, `copy[id] = { ...copy[id] }`, and which one isn't asked either.
+func correctnessNoCallerDataMutationIsPropertyWritten(
 	ruleContext rule.Context,
-	function *ast.Node,
 	symbol *ast.Symbol,
+	depth int,
+	property string,
 ) bool {
-	name := symbol.Name()
-	reassigned := false
-	var visit func(node *ast.Node) bool
-	visit = func(node *ast.Node) bool {
-		if reassigned {
-			return true
-		}
-		if node.Kind == ast.KindIdentifier && node.Text() == name && reference.WritesToBinding(node) {
-			resolved := ruleContext.TypeChecker.GetSymbolAtLocation(node)
-			if parent := node.Parent; parent != nil && parent.Kind == ast.KindShorthandPropertyAssignment {
-				if valueSymbol := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(
-					parent,
-				); valueSymbol != nil {
-					resolved = valueSymbol
+	if property == "" && depth > 0 {
+		return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, callerDataMutationAnyKey)) != 0
+	}
+	return property != "" && len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, property)) != 0
+}
+
+// correctnessNoCallerDataMutationWritten is a name that is written, or a name whose property is given a value by a
+// plain `=`. property is empty for the name itself, and callerDataMutationAnyKey for one given by a key in brackets.
+type correctnessNoCallerDataMutationWritten struct {
+	name     string
+	property string
+}
+
+// correctnessNoCallerDataMutationWritesTo is every mention of a variable or a parameter that writes it, or that writes
+// property of it where one is named, in the order they stand. The file's are found in one walk, on the first ask: a
+// long function asks about each of its names, and a walk for each would cost its length squared.
+func correctnessNoCallerDataMutationWritesTo(
+	ruleContext rule.Context,
+	symbol *ast.Symbol,
+	property string,
+) []*ast.Node {
+	inFile := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/written-names",
+		func() map[correctnessNoCallerDataMutationWritten][]*ast.Node {
+			names := map[correctnessNoCallerDataMutationWritten][]*ast.Node{}
+			var visit ast.Visitor
+			visit = func(node *ast.Node) bool {
+				if node.Kind == ast.KindIdentifier && reference.WritesToBinding(node) {
+					written := correctnessNoCallerDataMutationWritten{name: node.Text()}
+					names[written] = append(names[written], node)
 				}
+				if node.Kind == ast.KindPropertyAccessExpression && type_checking.AssignedValue(node) != nil {
+					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
+						written := correctnessNoCallerDataMutationWritten{holder.Text(), node.Name().Text()}
+						names[written] = append(names[written], holder)
+					}
+				}
+				if node.Kind == ast.KindElementAccessExpression && type_checking.AssignedValue(node) != nil {
+					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
+						written := correctnessNoCallerDataMutationWritten{holder.Text(), callerDataMutationAnyKey}
+						names[written] = append(names[written], holder)
+					}
+				}
+				return node.ForEachChild(visit)
 			}
-			if resolved == symbol {
-				reassigned = true
-				return true
-			}
-		}
-		node.ForEachChild(visit)
-		return false
-	}
-	for _, parameter := range function.Parameters() {
-		if initializer := parameter.Initializer(); initializer != nil {
-			visit(initializer)
+			ruleContext.SourceFile.AsNode().ForEachChild(visit)
+			return names
+		})
+	var written []*ast.Node
+	for _, name := range inFile[correctnessNoCallerDataMutationWritten{symbol.Name(), property}] {
+		if reference.ReadSymbol(ruleContext.TypeChecker, name) == symbol {
+			written = append(written, name)
 		}
 	}
-	if body := function.Body(); body != nil {
-		visit(body)
-	}
-	return reassigned
+	return written
 }
 
 // correctnessNoCallerDataMutationWritesData says whether a written access lands in data project code
@@ -934,7 +1034,7 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 	case ast.KindCallExpression:
 		// A selected element can itself be a collection. Origin has already checked the
 		// default-library array contract and every intervening host/project boundary.
-		return correctnessNoCallerDataMutationParameterReached(ruleContext, written) != nil
+		return correctnessNoCallerDataMutationReach(ruleContext, written, 0) != nil
 	default:
 		return false
 	}
@@ -957,7 +1057,7 @@ func correctnessNoCallerDataMutationWritesData(ruleContext rule.Context, target 
 		owner = owner.AsNonNullExpression().Expression
 	}
 	if owner.Kind == ast.KindCallExpression || owner.Kind == ast.KindArrayLiteralExpression {
-		if correctnessNoCallerDataMutationOrigin(ruleContext, owner, 1, map[*ast.Node]bool{}) == nil {
+		if correctnessNoCallerDataMutationReach(ruleContext, owner, 1) == nil {
 			return false
 		}
 	} else if owner.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, owner) {
@@ -1159,17 +1259,18 @@ func correctnessNoCallerDataMutationOutParameterOf(
 
 // correctnessNoCallerDataMutationContractKey is the note key an out-parameter's exemption is counted
 // under: the contract's class or interface, its method or function, the parameter as named there, and
-// the file declaring it.
+// the file declaring it. Each name is as it's written, since a method's may stand in brackets,
+// `[Symbol.dispose]`, and has no text of its own then.
 func correctnessNoCallerDataMutationContractKey(contract *ast.Node, parameter string, file *ast.SourceFile) string {
 	owner := ""
 	if contract.Parent != nil && contract.Parent.Name() != nil {
-		owner = contract.Parent.Name().Text() + "."
+		owner = rule.TokenSpelling(contract.Parent.Name()) + "."
 	}
 	// `export default function(into)` declares no name, and is counted under the name it is imported
 	// by.
 	name := "default"
 	if contract.Name() != nil {
-		name = contract.Name().Text()
+		name = rule.TokenSpelling(contract.Name())
 	}
 	return owner + name + "(" + parameter + ") in " + file.FileName().AsString()
 }

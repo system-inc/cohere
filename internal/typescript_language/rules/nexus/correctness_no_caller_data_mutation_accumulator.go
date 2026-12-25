@@ -52,7 +52,8 @@ func correctnessNoCallerDataMutationAccumulatorOf(ruleContext rule.Context, para
 	}
 	name := "default"
 	if function.Name() != nil {
-		name = function.Name().Text()
+		// As it's written, since a method's name may stand in brackets, `['visit']`, and has no text of its own then.
+		name = rule.TokenSpelling(function.Name())
 	}
 	return "accumulator " + name + "(" + parameter.Name() + ") in " +
 		ruleContext.SourceFile.FileName().AsString(), true
@@ -85,7 +86,7 @@ func callerDataMutationPositionsOnCycle(
 			return nil, false
 		}
 		symbol := ruleContext.TypeChecker.GetSymbolAtLocation(parameter.Name())
-		if symbol == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, member, symbol) {
+		if symbol == nil || correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
 			return nil, false
 		}
 		for _, call := range graph.calls[member] {
@@ -148,7 +149,8 @@ func callerDataMutationIsFreshWhereEntered(
 ) bool {
 	parameter := member.Parameters()[position]
 	freshDefault := parameter.Initializer() != nil && callerDataMutationIsFreshValue(parameter.Initializer())
-	if !freshDefault && (graph.escapes[member] || callerDataMutationIsCallableFromElsewhere(member)) {
+	if !freshDefault &&
+		(graph.escapes[member] || graph.exported[member] || callerDataMutationIsCallableFromElsewhere(member)) {
 		return false
 	}
 	for _, call := range graph.callers[member] {

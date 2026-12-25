@@ -31,6 +31,30 @@ func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorNoRecursionOwns(test
 	correctnessNoCallerDataMutationExpect(test, result, "seen.add")
 }
 
+// A method whose name is a text in brackets is called as any other is, and a call of it is followed once the file
+// has a function of that name. The set its walk threads through itself is the walk's own all the same.
+func TestCorrectnessNoCallerDataMutationDeclinesAnAccumulatorOfAMethodNamedInBrackets(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
+		"export function visit(): void {}",
+		"export class Walker {",
+		"    ['visit'](node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void {",
+		"        seen.add(node);",
+		"        for(const child of node.children) this.visit(child, seen);",
+		"    }",
+		"}",
+	))
+	rule_testing.ExpectClean(test, result)
+	const noted = "accumulator [ 'visit' ](seen) in "
+	for note, count := range result.Notes {
+		if strings.HasPrefix(note, noted) && count == 1 && len(result.Notes) == 1 {
+			return
+		}
+	}
+	test.Errorf("want one write counted under %q, got notes %v", noted, result.Notes)
+}
+
 // An accumulator a recursion owns is declined in each shape we write one: a function that calls itself
 // with a fresh default, exported; one inside an arrow handed to `map`; a function no one outside the file can
 // call, entered with a `new` expression and from a loop with a `const` the caller made; and private methods
@@ -140,6 +164,71 @@ func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorsNearMisses(test *te
 	))
 	correctnessNoCallerDataMutationExpect(test, result,
 		"seen.add", "seen.add", "seen.add", "seen.add", "seen.add", "seen.add", "seen.add")
+}
+
+// A recursion entered with a new set owns it only while the file shows every caller. Handed on in an object or
+// exported in a list, under its own name or another, the function can be called with anybody's set, so its write
+// reports. The first row, handed to nobody, is what each of the others would answer if the handing on went unseen,
+// and the last keeps a fresh default, which makes the set the walk's own whoever calls.
+func TestCorrectnessNoCallerDataMutationSeesARecursionHandedOn(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name   string
+		seen   string
+		handOn string
+		want   []string
+	}{
+		{"handed to nobody", "seen: Set<TreeNodeInterface>", "", nil},
+		{"in an object, under its own name", "seen: Set<TreeNodeInterface>",
+			"export const visitors = { visit };", []string{"seen.add"}},
+		{"in an object, under another name", "seen: Set<TreeNodeInterface>",
+			"export const visitors = { walk: visit };", []string{"seen.add"}},
+		{"exported in a list, under its own name", "seen: Set<TreeNodeInterface>",
+			"export { visit };", []string{"seen.add"}},
+		{"exported in a list, under another name", "seen: Set<TreeNodeInterface>",
+			"export { visit as walk };", []string{"seen.add"}},
+		{"in an object, with a fresh default", "seen = new Set<TreeNodeInterface>()",
+			"export const visitors = { visit };", nil},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
+				"function visit(node: TreeNodeInterface, "+testCase.seen+"): void {",
+				"    seen.add(node);",
+				"    for(const child of node.children) visit(child, seen);",
+				"}",
+				"export function visitAll(root: TreeNodeInterface): void { visit(root, new Set()); }",
+				testCase.handOn,
+			))
+			if len(testCase.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			correctnessNoCallerDataMutationExpect(test, result, testCase.want...)
+		})
+	}
+}
+
+// A recursion through a `const` that holds an arrow owns nothing: the graph its ownership is read from holds the file's
+// function and method declarations alone, so its write reports. An arrow inside a declared function takes no call away
+// from that function, so the recursion through it still owns its set.
+func TestCorrectnessNoCallerDataMutationReadsNoAccumulatorFromAnArrow(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
+		"const visit = (node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void => {",
+		"    seen.add(node);",
+		"    for(const child of node.children) visit(child, seen);",
+		"};",
+		"function walk(node: TreeNodeInterface, passed = new Set<TreeNodeInterface>()): void {",
+		"    passed.add(node);",
+		"    const next = (child: TreeNodeInterface): void => walk(child, passed);",
+		"    for(const child of node.children) next(child);",
+		"}",
+		"export function start(root: TreeNodeInterface): void { visit(root); walk(root); }",
+	))
+	correctnessNoCallerDataMutationExpect(test, result, "seen.add")
 }
 
 // An ECMAScript private method is read as its TypeScript-private twin: a call to it is an edge of the call graph,
