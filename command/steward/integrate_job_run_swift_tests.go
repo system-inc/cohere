@@ -66,18 +66,44 @@ func swiftTestsWithoutGoCache(environment []string) []string {
 // whole of swift_tests_read_paths.Package, its Package.resolved and so the installed set among it, each of
 // swift_tests_read_paths.Files, the policy files they read (swiftTestsReads), the toolchain the job's tests are
 // handed, the one the tools on toolchainPath name (testsSwiftPath), so an Xcode update runs them again (#z31hzmy), and
-// the xcodegen they find. A tree with no swift_tests_read_paths.Package gives no key, and the check runs, finding
-// nothing to test; a toolchain that doesn't answer gives none either, since a pass couldn't be told from another
-// toolchain's.
+// the xcodegen they find, by its contents (swiftTestsXcodegenFound). A tree with no swift_tests_read_paths.Package
+// gives no key, and the check runs, finding nothing to test; a toolchain that doesn't answer or an xcodegen that
+// doesn't read gives none either, since a pass couldn't be told from another's.
 func swiftTestsKey(toolchainPath string) func(root string) (string, []string, error) {
 	return func(root string) (string, []string, error) {
-		return swiftTestsKeyWith(root, func() string { return swiftToolchainOn(toolchainPath) })
+		return swiftTestsKeyWith(root, func() string { return swiftToolchainOn(toolchainPath) },
+			func() (string, error) { return swiftTestsXcodegenFound(swiftTestsXcodegen) })
 	}
 }
 
-// swiftTestsKeyWith is swiftTestsKey with the toolchain asked of toolchainOf, only once the tree holds
-// swift_tests_read_paths.Package.
-func swiftTestsKeyWith(root string, toolchainOf func() string) (string, []string, error) {
+// swiftTestsXcodegenFound is what the Swift tests' key holds of the xcodegen they find, by what it is and never by
+// where it lies, so two Macs whose xcodegens differ under one path never share a pass, and an install changed in place
+// runs the tests again: the digest of the whole install holding installed, its bin directory (folderDigest), since
+// xcodegen reads its setting presets from beside it. Where nothing is installed there, it is the bytes of the one the
+// job's own path finds, or `none`.
+func swiftTestsXcodegenFound(installed string) (string, error) {
+	if information, statError := os.Stat(installed); statError == nil && information.IsDir() {
+		digest, _, digestError := folderDigest(filepath.Dir(installed))
+		return digest, digestError
+	}
+	found, lookError := exec.LookPath("xcodegen")
+	if errors.Is(lookError, exec.ErrNotFound) {
+		return "none", nil
+	}
+	if lookError != nil {
+		return "", lookError
+	}
+	digest, digestError := wholeTreeToolDigest(found)
+	return "on the job's path " + digest, digestError
+}
+
+// swiftTestsKeyWith is swiftTestsKey with the toolchain asked of toolchainOf and the xcodegen of xcodegenOf, each only
+// once the tree holds swift_tests_read_paths.Package.
+func swiftTestsKeyWith(
+	root string,
+	toolchainOf func() string,
+	xcodegenOf func() (string, error),
+) (string, []string, error) {
 	listing, listError := readTreeListing(root, "HEAD")
 	if listError != nil {
 		return "", nil, listError
@@ -90,7 +116,12 @@ func swiftTestsKeyWith(root string, toolchainOf func() string) (string, []string
 		return "", nil, errors.New("no Swift toolchain answered on the tests' path, so a pass can't be told from " +
 			"another toolchain's")
 	}
-	inputs := []string{"toolchain " + toolchain, "xcodegen " + swiftTestsXcodegen}
+	xcodegen, xcodegenError := xcodegenOf()
+	if xcodegenError != nil {
+		return "", nil, fmt.Errorf("the xcodegen the Swift tests find doesn't read, so a pass can't be told from "+
+			"another xcodegen's: %w", xcodegenError)
+	}
+	inputs := []string{"toolchain " + toolchain, "xcodegen " + xcodegen}
 	// A path the tree doesn't hold is an input as it is, with no object: one that appears later moves the key.
 	for _, input := range slices.Concat([]string{swift_tests_read_paths.Package}, swift_tests_read_paths.Files) {
 		inputs = append(inputs, input+" "+listing.object(input))

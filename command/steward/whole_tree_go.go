@@ -37,7 +37,7 @@ const boxWholeTreeGoMarker = "steward-gate: whole tree go "
 // wrapper's `PATH` names first; its module cache and its build cache, which a test may read under; its `go env -json`,
 // each setting by name; each variable of the build's environment the build said, by its value, `CGO_ENABLED` held at
 // what go answered under the build's whole `PATH` (readWholeTreeGo); and toolchain, the digest of its root
-// (goRootDigest), which is what a key holds of it, as the build said it or the job read it, empty until either has. The
+// (folderDigest), which is what a key holds of it, as the build said it or the job read it, empty until either has. The
 // root and the caches are the read proof's and the wrapper's alone; a key holds the settings and variables path-free
 // (keyedSettings, keyedVariables).
 type wholeTreeGo struct {

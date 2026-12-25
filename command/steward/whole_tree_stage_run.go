@@ -733,7 +733,7 @@ func (stage *wholeTreeStage) buildWholeTreeReaders(script string, pin string, ty
 
 // wholeTreeToolchain is child's toolchain, what its go is, which every key of a reader that starts go holds in place
 // of its root's path (#zbaxvhs): the pinned digest the build checked it against, as said, or, for a go that isn't the
-// pinned toolchain's root, its root digested here once a job by the same rule (goRootDigest), each said with its
+// pinned toolchain's root, its root digested here once a job by the same rule (folderDigest), each said with its
 // seconds. One that can't be read is empty, which keys no such reader, and says so; the others are keyed as before.
 func (stage *wholeTreeStage) wholeTreeToolchain(child *wholeTreeGo) string {
 	if child.toolchain != "" {
@@ -742,7 +742,7 @@ func (stage *wholeTreeStage) wholeTreeToolchain(child *wholeTreeGo) string {
 		return child.toolchain
 	}
 	digestStarted := time.Now()
-	toolchain, files, toolchainError := goRootDigest(child.root)
+	toolchain, files, toolchainError := folderDigest(child.root)
 	if toolchainError != nil {
 		stage.say("whole tree go's toolchain not digested, so a reader that starts go runs in Tests: %v",
 			toolchainError)

@@ -70,7 +70,7 @@ const wholeTreeProofVersion = 1
 //   - verdict store: for a reader that keeps verdicts (whole_tree_readers.Reader.VerdictStore), that it does, and never
 //     the store's directory or what it holds, which move how much its test judges afresh and never its answer
 //     (#8036dsv).
-//   - go: for a reader that starts go, the digest of that go's root (goRootDigest), its `go env
+//   - go: for a reader that starts go, the digest of that go's root (folderDigest), its `go env
 //     -json` settings and its `GO` and `CGO_` variables, each with what the pool's load moves taken out and each path
 //     in them path-free (wholeTreeGo.keyedSettings), from child.
 //   - git: for a reader that starts git, that git's `git --version`, the sha256 of its bytes and of the script its

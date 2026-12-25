@@ -72,7 +72,7 @@ func newPathFreeLayout(test *testing.T, changed map[string]string) pathFreeLayou
 // own for this machine, so they differ between layouts too.
 func (layout pathFreeLayout) keyed(test *testing.T, threads string) (string, string) {
 	test.Helper()
-	toolchain, _, digestError := goRootDigest(layout.goRoot)
+	toolchain, _, digestError := folderDigest(layout.goRoot)
 	if digestError != nil {
 		test.Fatal(digestError)
 	}
@@ -442,7 +442,7 @@ func TestTheJobDigestsAGoThatIsntPinned(test *testing.T) {
 	root := resolvedTemporary(test)
 	writeFixtureFile(test, filepath.Join(root, "bin", "go"), "go\n")
 	writeFixtureFile(test, filepath.Join(root, "VERSION"), "go1.27.4\n")
-	want, _, wantError := goRootDigest(root)
+	want, _, wantError := folderDigest(root)
 	if wantError != nil {
 		test.Fatal(wantError)
 	}
@@ -462,7 +462,7 @@ func TestTheJobDigestsAGoThatIsntPinned(test *testing.T) {
 }
 
 // The go root's digest is the gate's own (sharedBoxToolchainCheck): the check's shell line over a root gives the same
-// digest goRootDigest reads, so one toolchain names one digest whether the build said it or the job read it, and a
+// digest folderDigest reads, so one toolchain names one digest whether the build said it or the job read it, and a
 // root holding a link has none.
 func TestAGoRootDigestsAsTheGateChecksIt(test *testing.T) {
 	test.Parallel()
@@ -478,7 +478,7 @@ func TestAGoRootDigestsAsTheGateChecksIt(test *testing.T) {
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
-	digest, files, digestError := goRootDigest(root)
+	digest, files, digestError := folderDigest(root)
 	if digestError != nil || files != 5 || digest != strings.TrimSpace(string(said)) {
 		test.Errorf("the go root digested to %s over %d files (%v), want the gate's %s over 5", digest, files,
 			digestError, strings.TrimSpace(string(said)))
@@ -487,7 +487,7 @@ func TestAGoRootDigestsAsTheGateChecksIt(test *testing.T) {
 		nil {
 		test.Fatal(linkError)
 	}
-	if digest, _, digestError := goRootDigest(root); digestError == nil {
+	if digest, _, digestError := folderDigest(root); digestError == nil {
 		test.Errorf("a go root holding a link digested to %s", digest)
 	}
 }

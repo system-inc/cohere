@@ -3,8 +3,11 @@
 package main
 
 import (
+	"errors"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -157,14 +160,19 @@ func TestTheSwiftTestsKeyHoldsForATypeScriptRuleAndMovesWithWhatTheyRead(test *t
 		key    string
 		inputs []string
 	}
-	keyOf := func(tree map[string]string, toolchain string) key {
+	keyWith := func(tree map[string]string, toolchain string, xcodegen string) key {
 		test.Helper()
 		root, _ := committedTree(test, tree)
-		keyed, inputs, keyError := swiftTestsKeyWith(root, func() string { return toolchain })
+		keyed, inputs, keyError := swiftTestsKeyWith(root, func() string { return toolchain },
+			func() (string, error) { return xcodegen, nil })
 		if keyError != nil || keyed == "" {
 			test.Fatalf("no key: %q, %v", keyed, keyError)
 		}
 		return key{keyed, inputs}
+	}
+	keyOf := func(tree map[string]string, toolchain string) key {
+		test.Helper()
+		return keyWith(tree, toolchain, "none")
 	}
 	base := keyOf(tree, "swift 6.2")
 	// edited is tree with one file's contents replaced by edit's.
@@ -215,6 +223,58 @@ func TestTheSwiftTestsKeyHoldsForATypeScriptRuleAndMovesWithWhatTheyRead(test *t
 	}
 	if keyOf(tree, "swift 6.3").key == base.key {
 		test.Error("another toolchain left the Swift tests' key where it was")
+	}
+	if keyWith(tree, "swift 6.2", strings.Repeat("a", 64)).key == base.key {
+		test.Error("another xcodegen left the Swift tests' key where it was")
+	}
+	root, _ := committedTree(test, tree)
+	if keyed, _, keyError := swiftTestsKeyWith(root, func() string { return "swift 6.2" },
+		func() (string, error) { return "", errors.New("a planted failure") }); keyed != "" || keyError == nil {
+		test.Errorf("an xcodegen that doesn't read keyed %q (%v), want no key", keyed, keyError)
+	}
+}
+
+// The key holds the xcodegen the Swift tests find by its contents (#fm9c50d): two installs of the same files at two
+// places are one, and one with a preset changed beside the program, a file added or the program itself changed is
+// another. An install holding a link gives no answer, since its digest can't vouch for what the link reads.
+func TestTheSwiftTestsKeyHoldsXcodegenByItsContents(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{"bin/xcodegen": "a program\n", "share/xcodegen/SettingPresets/base.yml": "A: 1\n"}
+	// installed lays files out as an install at a place of its own, and is its bin directory.
+	installed := func(files map[string]string) string {
+		test.Helper()
+		install := test.TempDir()
+		for file, contents := range files {
+			writeFixtureFile(test, filepath.Join(install, filepath.FromSlash(file)), contents)
+		}
+		return filepath.Join(install, "bin")
+	}
+	foundOf := func(files map[string]string) string {
+		test.Helper()
+		found, foundError := swiftTestsXcodegenFound(installed(files))
+		if foundError != nil {
+			test.Fatal(foundError)
+		}
+		return found
+	}
+	base := foundOf(files)
+	if again := foundOf(files); again != base {
+		test.Errorf("the same install at another place is %q, want %q", again, base)
+	}
+	for file, contents := range map[string]string{"bin/xcodegen": "another program\n",
+		"share/xcodegen/SettingPresets/base.yml": "A: 2\n", "share/xcodegen/SettingPresets/added.yml": "B: 1\n"} {
+		changed := maps.Clone(files)
+		changed[file] = contents
+		if foundOf(changed) == base {
+			test.Errorf("%s changed, and the install reads as it did", file)
+		}
+	}
+	linked := installed(files)
+	if linkError := os.Symlink("xcodegen", filepath.Join(linked, "another")); linkError != nil {
+		test.Fatal(linkError)
+	}
+	if found, foundError := swiftTestsXcodegenFound(linked); foundError == nil {
+		test.Errorf("an install holding a link is %q, want no answer", found)
 	}
 }
 
