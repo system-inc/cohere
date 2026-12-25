@@ -162,7 +162,11 @@ func (dispatcher *fileDispatcher) slotFor(ruleName string) *ruleSlot {
 		if directive := dispatcher.directives.SuppressedBy(diagnostic.RuleName, diagnostic.Range); directive >= 0 {
 			dispatcher.withheld = append(
 				dispatcher.withheld,
-				LintCacheWithheld{RuleName: diagnostic.RuleName, Directive: int32(directive)},
+				LintCacheWithheld{
+					RuleName:  diagnostic.RuleName,
+					Directive: int32(directive),
+					Position:  int32(diagnostic.Range.Pos()),
+				},
 			)
 			return
 		}
@@ -480,6 +484,10 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0 ||
 		len(directives.LineCommentRanges()) > 0
 	silenced.withheld = dispatcher.withheld
+	silenced.onOneLine = SilencedOnOneLine(directives, dispatcher.withheld)
+	if dispatcher.replayed != nil {
+		silenced.onOneLine = append(silenced.onOneLine, SilencedOnOneLine(directives, dispatcher.replayed.withheld)...)
+	}
 	silenced.parted = parted
 	return visitedNodes, silenced, dispatcher.notes, ruleCrashes, readiness
 }
