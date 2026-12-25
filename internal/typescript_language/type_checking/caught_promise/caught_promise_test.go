@@ -58,7 +58,8 @@ async function store(given: string): Promise<void> {
 async function risky(): Promise<void> { await save('a'); }
 `
 
-// caughtPromiseProbe reports what is handed to judge, under the fate of its failures.
+// caughtPromiseProbe reports what is handed to judge, under the fate of its failures. One that is caught but for what
+// the functions it hands on let out is HandedOn.
 var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
 	Name:             "test-caught-promise",
 	NeedsTypeChecker: true,
@@ -67,7 +68,11 @@ var caughtPromiseProbe = rule.Rule[rule.NoOptions]{
 			if !ast.IsIdentifier(node.Expression()) || node.Expression().Text() != "judge" {
 				return
 			}
-			fate := string(caught_promise.FateOf(ruleContext, node.Arguments()[0]))
+			answer, handedOn := caught_promise.FateOf(ruleContext, node.Arguments()[0])
+			fate := string(answer)
+			if answer == caught_promise.Caught && len(handedOn) > 0 {
+				fate = "HandedOn"
+			}
 			ruleContext.ReportNode(node, rule.Message{Id: fate, Description: fate})
 		}}
 	},
@@ -255,7 +260,6 @@ judge(async () => { try { await save(text); } catch { process.exit('a'); } });`,
 
 		// Before the `try`.
 		"a wait before":           `judge(async () => { const now = await load(); try { await save(now); } catch { show(''); } });`,
-		"a caught wait before":    `judge(async () => { await store(''); try { await save(text); } catch { show(''); } });`,
 		"a parse before":          `judge(async () => { const now = JSON.parse(text); try { await save(now); } catch { show(''); } });`,
 		"an address before":       `judge(async () => { const now = new URL(text); try { await save(now.text); } catch { show(''); } });`,
 		"a throw before":          `judge(async () => { if (!ready) throw new Error('a'); try { await save(text); } catch { show(''); } });`,

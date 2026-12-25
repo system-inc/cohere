@@ -185,7 +185,7 @@ type NoMisusedPromisesChecksVoidReturnOptions struct {
 // # Deliberate divergence: a function that loses nothing
 //
 // Upstream reports `setInterval(async () => { try { await poll(); } catch (error) { show(error); } }, 1000)`. Nothing
-// is lost there, and here it's quiet (losesNothing, #gz30c3q).
+// is lost there, and here it's quiet (unwaitedFunctions, #gz30c3q).
 //
 // # Deliberate divergence: a call that waits, and one that never runs the function
 //
@@ -271,7 +271,8 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 
 		places := voidPlaces{typeChecker: ruleContext.TypeChecker}
 		calls := newLibraryCalls(ruleContext, ruleContext.Program, strictVoidReturnPromiseGuard)
-		words := voidPlaceWords{ruleContext: ruleContext}
+		functions := unwaitedFunctions{ruleContext: ruleContext, checked: checked, calls: calls}
+		words := voidPlaceWords{ruleContext: ruleContext, functions: functions}
 
 		checkArrayPredicates := func(node *ast.Node) {
 			parent := node.Parent
@@ -418,7 +419,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			if wanted == nil {
 				return
 			}
-			if value := node.Initializer.AsJsxExpression().Expression; !losesNothing(ruleContext, value) {
+			if value := node.Initializer.AsJsxExpression().Expression; !functions.losesNothing(value) {
 				ruleContext.ReportNode(node.Initializer, buildVoidReturnAttributeMessage(
 					words.nobodyWaits(value, nothingWaitsFor(node.Name()), wanted)))
 			}
@@ -442,10 +443,10 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				case wanted == nil:
 				case isFinally:
 					// It waits, so a failure is all that can be lost, and an answer is nobody's to miss.
-					if fate := caught_promise.FateOf(ruleContext, argument); fate != caught_promise.Caught {
+					if fate := functions.fateOfFailures(argument); fate != caught_promise.Caught {
 						ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(words.ofFinally(fate)))
 					}
-				case !losesNothing(ruleContext, argument):
+				case !functions.losesNothing(argument):
 					ruleContext.ReportNode(argument, buildVoidReturnArgumentMessage(
 						words.ofArgument(node, argument, wanted)))
 				}
@@ -463,7 +464,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 				if ast.IsPropertyDeclaration(nodeMember) {
 					value = nodeMember.Initializer()
 				}
-				if len(misused) == 0 || losesNothing(ruleContext, value) {
+				if len(misused) == 0 || functions.losesNothing(value) {
 					continue
 				}
 				for _, inherited := range misused {
@@ -485,7 +486,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 			case ast.IsShorthandPropertyAssignment(node):
 				value = node.Name()
 			}
-			if losesNothing(ruleContext, value) {
+			if functions.losesNothing(value) {
 				return
 			}
 			// A function's own return type is pointed at where it's written. Otherwise the whole function is, over a
@@ -506,7 +507,7 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		}
 
 		checkAssignment := func(node *ast.BinaryExpression) {
-			if wanted := places.ofAssignment(node); wanted != nil && !losesNothing(ruleContext, node.Right) {
+			if wanted := places.ofAssignment(node); wanted != nil && !functions.losesNothing(node.Right) {
 				ruleContext.ReportNode(node.Right, buildVoidReturnVariableMessage(
 					words.nobodyWaits(node.Right, nothingWaitsFor(lastNameOf(node.Left)), wanted)))
 			}
@@ -591,23 +592,6 @@ var NoMisusedPromises = rule.Rule[NoMisusedPromisesOptions]{
 		return listeners
 
 	},
-}
-
-// losesNothing is whether value, a function that gives back a promise where nothing waits for it, is seen to lose
-// nothing by that, by three things that must all hold. A library calls it, so nobody could have waited. It has no
-// answer to give. And every failure is caught inside it. The first is asked first, since it costs the least to see.
-func losesNothing(ruleContext rule.Context, value *ast.Node) bool {
-	return fateOfUnwaited(ruleContext, value) == caught_promise.Caught
-}
-
-// fateOfUnwaited is what becomes of the failures of value, and GetsOut where more than a failure may be lost: an
-// answer, or the waiting that code of our own could have done. value is nil for a class's member with no value yet.
-func fateOfUnwaited(ruleContext rule.Context, value *ast.Node) caught_promise.Fate {
-	places := libraryPlaces{voidPlaces{typeChecker: ruleContext.TypeChecker}}
-	if value == nil || !places.isLibrarysPlace(value) || !caught_promise.HasNothingToTell(ruleContext, value) {
-		return caught_promise.GetsOut
-	}
-	return caught_promise.FateOf(ruleContext, value)
 }
 
 // isSometimesThenable reports whether any member of a value's union type is thenable, upstream's

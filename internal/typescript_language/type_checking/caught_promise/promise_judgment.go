@@ -1,6 +1,7 @@
 package caught_promise
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -16,11 +17,11 @@ import (
 type waiting string
 
 const (
-	// waitsForNothing is the code before the `try`. A promise it waited for would fail outside the `try`.
+	// waitsForNothing is what a call is handed, the promise a `.catch` stands on, and a handler that isn't `async`.
 	waitsForNothing waiting = "Nothing"
 
-	// waitsForTheCaught is a `catch`, a `finally` and what comes after them, which may wait for a promise that is
-	// caught itself.
+	// waitsForTheCaught is the plain work of a function's steps (functionSteps), in a `catch` and a `finally` too. It
+	// may wait for a promise that is caught itself.
 	waitsForTheCaught waiting = "TheCaught"
 )
 
@@ -52,7 +53,8 @@ func standingInside(expression *ast.Node) standing {
 }
 
 // promiseJudgment is one asking of FateOf. Wherever it finds that something may get out, the whole answer is GetsOut,
-// so nothing it has said yes to on the way is ever taken back.
+// so nothing it has said yes to on the way is ever taken back. A function handed on is judged apart for that reason
+// (isHandedOnCaught).
 type promiseJudgment struct {
 	ruleContext rule.Context
 
@@ -66,10 +68,16 @@ type promiseJudgment struct {
 	// entered is each function being judged or judged already. One that is asked about again from its own body, as a
 	// job that starts itself over in its `catch`, lets out only what the rest of it does.
 	entered map[*ast.Node]bool
+
+	// handedOn is each function found to be handed on with nobody to hear of its failure, as FateOf gives them.
+	handedOn []*ast.Node
+
+	// uncaught is each function handed on that was judged and isn't caught. It's one map for the whole asking.
+	uncaught map[*ast.Node]bool
 }
 
 func newPromiseJudgment(ruleContext rule.Context) *promiseJudgment {
-	return &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}}
+	return &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}, uncaught: map[*ast.Node]bool{}}
 }
 
 // fateOf is what is seen to become of every failure of given (FateOf).
@@ -148,7 +156,29 @@ func (judgment *promiseJudgment) isFunctionCaught(function *ast.Node, stands sta
 			return only.Expression() != nil && judgment.isCaught(only.Expression(), stands)
 		}
 	}
-	return judgment.isWorkInOneTry(statements)
+	steps := functionSteps{judgment: judgment}
+	return steps.areCaught(statements) && steps.holdsCaught
+}
+
+// isHandedOnCaught is isFunctionCaught of function, one handed on. That it isn't caught doesn't make the whole answer
+// GetsOut, so it's judged apart, and what was said yes to on the way there is kept only where all of it held.
+//
+// Either answer is kept, since functions that hand each other on would otherwise be judged twice as often with each
+// one more.
+func (judgment *promiseJudgment) isHandedOnCaught(function *ast.Node) bool {
+	if judgment.uncaught[function] {
+		return false
+	}
+	apart := promiseJudgment{
+		ruleContext: judgment.ruleContext, entered: maps.Clone(judgment.entered), uncaught: judgment.uncaught,
+	}
+	if !apart.isFunctionCaught(function, inside) {
+		judgment.uncaught[function] = true
+		return false
+	}
+	judgment.entered = apart.entered
+	judgment.handedOn = append(judgment.handedOn, apart.handedOn...)
+	return true
 }
 
 // areParametersCalm is whether nothing runs as function takes its arguments that could fail: a default that calls
@@ -163,25 +193,6 @@ func areParametersCalm(function *ast.Node) bool {
 			return false
 		})
 	})
-}
-
-// isWorkInOneTry is whether statements hold a `try` with a `catch`, with nothing before it that waits or throws. What
-// comes after it is held to what a `finally` is: `setSaving(false)` fails there in just the same way.
-func (judgment *promiseJudgment) isWorkInOneTry(statements []*ast.Node) bool {
-	at := slices.IndexFunc(statements, ast.IsTryStatement)
-	if at < 0 || slices.ContainsFunc(statements[:at], func(before *ast.Node) bool {
-		return !judgment.isCalm(before, waitsForNothing)
-	}) || slices.ContainsFunc(statements[at+1:], func(after *ast.Node) bool {
-		return !judgment.isCalm(after, waitsForTheCaught)
-	}) {
-		return false
-	}
-	try := statements[at].AsTryStatement()
-	return try.CatchClause != nil &&
-		!findsInOwnCode(try.TryBlock, judgment.handsOnPromise) &&
-		!judgment.makesLoosePromise(try.TryBlock, letGo) &&
-		judgment.isCalm(try.CatchClause, waitsForTheCaught) &&
-		(try.FinallyBlock == nil || judgment.isCalm(try.FinallyBlock, waitsForTheCaught))
 }
 
 // isCalm is whether code outside a `try` lets nothing out: it throws nothing, makes and hands on no promise that isn't
