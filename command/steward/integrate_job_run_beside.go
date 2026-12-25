@@ -172,15 +172,16 @@ func (job *integrateJobRun) readyBeside(name string, share func(string) []string
 		stopping, stop := context.WithCancel(context.Background())
 		run.stop = stop
 		store.travels = &stepPassRoad{program: job.verdictProgram, waits: job.readers.verdictWaits,
-			box: integrateJobBox(), now: time.Now, say: say}
+			box: integrateJobBox(), now: time.Now, say: say, stays: swiftTestsPassStays}
 		job.stepPasses = append(job.stepPasses, store.travels)
-		key, scratch := swiftTestsKey(job.testsSwiftPath()), job.swiftTestsScratch()
+		key, scratch := swiftTestsKey(job.testsSwiftPath(), job.xcodegenInstalled()), job.swiftTestsScratch()
 		work = func() (int, string, bool) {
 			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
 			// nothing.
 			ran := false
 			code, said := store.run(errorStream, swiftTestsStep, key, tree, func() (int, string) {
-				swiftCode, swiftSaid, checked := swiftTests(stopping, tree, scratch, errorStream, say)
+				swiftCode, swiftSaid, checked := swiftTests(stopping, tree, scratch, job.xcodegenInstalled(),
+					errorStream, say)
 				ran = checked
 				return swiftCode, swiftSaid
 			})

@@ -367,6 +367,9 @@ type integrateJobRun struct {
 	// stepPasses is how each step's passes travel, noted as the step is readied (readyBeside) and put once the job has
 	// passed (putStepPasses).
 	stepPasses []*stepPassRoad
+	// xcodegen is the directory the Swift tests' xcodegen is installed in where it isn't swiftTestsXcodegen, as in a
+	// test, and empty where it is (xcodegenInstalled).
+	xcodegen string
 	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
 	// has passed, nil when the tests never passed.
 	passedSkips *gateSkips

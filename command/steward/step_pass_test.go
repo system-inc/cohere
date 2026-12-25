@@ -55,6 +55,7 @@ type passingMac struct {
 	program string
 	now     time.Time
 	waits   verdictCacheWaits
+	stays   func(inputs []string) string
 	// account is what its last job said of the step, and ran how many times its tests ran over every job.
 	account bytes.Buffer
 	ran     int
@@ -67,7 +68,7 @@ func (mac *passingMac) job(inputs []string, code int) (int, string, *stepPassRoa
 	mac.account.Reset()
 	say := func(line string) { mac.account.WriteString(line + "\n") }
 	road := &stepPassRoad{program: mac.program, waits: mac.waits, box: mac.box,
-		now: func() time.Time { return mac.now }, say: say}
+		now: func() time.Time { return mac.now }, say: say, stays: mac.stays}
 	store := integrateJobReplay{directory: mac.kept, by: strings.Repeat("1", 40), say: say, travels: road}
 	ended, said := store.run(bufio.NewWriter(&bytes.Buffer{}), swiftTestsStep,
 		func(string) (string, []string, error) { return keyOfInputs(inputs), inputs, nil }, "",
@@ -281,15 +282,23 @@ func TestAStepPassThatWouldntReadIsNotPut(test *testing.T) {
 	}
 }
 
-// swiftStepOn runs the job's own Swift step over tree on box, its kept folder and program its own, and returns the job
-// and what the step said. It runs the step's work here, as readyBeside readied it, rather than on startBeside's
-// goroutine, which the -race list holds to tests that run it more than one wide.
-func swiftStepOn(test *testing.T, tree string, box string, program string) (*integrateJobRun, *bytes.Buffer) {
+// swiftStepOn runs the job's own Swift step over tree on box, its kept folder and program its own and its xcodegen
+// installed at xcodegen, and returns the job and what the step said. It runs the step's work here, as readyBeside
+// readied it, rather than on startBeside's goroutine, which the -race list holds to tests that run it more than one
+// wide.
+func swiftStepOn(
+	test *testing.T,
+	tree string,
+	box string,
+	program string,
+	xcodegen string,
+) (*integrateJobRun, *bytes.Buffer) {
 	test.Helper()
 	test.Setenv(integrateJobBoxVariable, box)
 	account := &bytes.Buffer{}
 	job := &integrateJobRun{tree: tree, merge: strings.Repeat("1", 40), scratch: resolvedTemporary(test),
-		steward: resolvedTemporary(test), verdictProgram: program, errorStream: bufio.NewWriter(account)}
+		steward: resolvedTemporary(test), verdictProgram: program, xcodegen: xcodegen,
+		errorStream: bufio.NewWriter(account)}
 	job.readers = job.newWholeTreeStage()
 	run, errorStream, work := job.readyBeside(swiftTestsStep, nil)
 	code, said, _ := work()
@@ -330,7 +339,9 @@ func TestTheJobsSwiftStepSendsAndTakesThePass(test *testing.T) {
 		return strings.Count(string(called), "\n")
 	}
 	program, bodies := standInVerdictCache(test, standInBehaves)
-	shackler, _ := swiftStepOn(test, root, "Shackler", program)
+	installed := filepath.Join(test.TempDir(), "xcodegen", "bin")
+	writeFixtureFile(test, filepath.Join(installed, "xcodegen"), "xcodegen\n")
+	shackler, _ := swiftStepOn(test, root, "Shackler", program, installed)
 	if calls() != 1 || len(keptBodies(test, bodies)) != 0 {
 		test.Fatalf("Shackler's step ran swift %d times and put %q before the job passed", calls(),
 			keptBodies(test, bodies))
@@ -340,7 +351,7 @@ func TestTheJobsSwiftStepSendsAndTakesThePass(test *testing.T) {
 		!strings.HasPrefix(put[0], "cohere-step-pass 1 swift-tests ") {
 		test.Fatalf("Shackler's job put %q, want its Swift pass", put)
 	}
-	sun, account := swiftStepOn(test, root, "Sun1", program)
+	sun, account := swiftStepOn(test, root, "Sun1", program, installed)
 	if calls() != 1 {
 		test.Errorf("Sun1's step ran swift too:\n%s", account.String())
 	}
@@ -350,5 +361,69 @@ func TestTheJobsSwiftStepSendsAndTakesThePass(test *testing.T) {
 	}
 	if sun.putStepPasses(); len(keptBodies(test, bodies)) != 1 {
 		test.Errorf("Sun1's job put a pass of its own: %q", keptBodies(test, bodies))
+	}
+	// Two Macs with nothing installed there share a key and no pass: each runs its own.
+	absent := filepath.Join(test.TempDir(), "absent")
+	for ran, box := range []string{"Shackler", "Sun1"} {
+		job, account := swiftStepOn(test, root, box, program, absent)
+		job.putStepPasses()
+		if calls() != ran+2 || len(keptBodies(test, bodies)) != 1 || !strings.Contains(account.String(),
+			"takes no other Mac's pass at key ") {
+			test.Errorf("%s, with no xcodegen installed, ran swift %d times and the program keeps %d passes, want %d "+
+				"and 1:\n%s", box, calls(), len(keptBodies(test, bodies)), ran+2, account.String())
+		}
+	}
+}
+
+// Only a key that holds xcodegen's whole install gives a pass that may travel (#fm9c50d).
+func TestASwiftPassTravelsOnlyWithXcodegensWholeInstall(test *testing.T) {
+	test.Parallel()
+	digest := strings.Repeat("2f", 32)
+	for xcodegen, travels := range map[string]bool{
+		"xcodegen " + digest:                       true,
+		"xcodegen on the job's path " + digest:     false,
+		"xcodegen none":                            false,
+		"xcodegen ":                                false,
+		"swift_language/xcodegen " + digest:        false,
+		"xcodegen " + digest + " and presets gone": false,
+	} {
+		inputs := []string{"swift_language 1111", "toolchain swift 6.2", xcodegen}
+		if why := swiftTestsPassStays(inputs); (why == "") != travels {
+			test.Errorf("a key holding %q travels %t (%s), want %t", xcodegen, why == "", why, travels)
+		}
+	}
+	installed := filepath.Join(test.TempDir(), "xcodegen", "bin")
+	writeFixtureFile(test, filepath.Join(installed, "xcodegen"), "xcodegen\n")
+	found, foundError := swiftTestsXcodegenFound(installed)
+	if foundError != nil {
+		test.Fatal(foundError)
+	}
+	if why := swiftTestsPassStays([]string{"xcodegen " + found}); why != "" {
+		test.Errorf("a whole install keyed as %q gives a pass that stays: %s", found, why)
+	}
+}
+
+// A pass whose key says it stays is asked of no other Mac, however fresh one is, and left for none, and the run is
+// kept here as ever.
+func TestAPassThatStaysIsNeitherTakenNorGiven(test *testing.T) {
+	test.Parallel()
+	program, bodies := standInVerdictCache(test, standInBehaves)
+	seedBody(test, bodies, stepPassActionOf(stepPassInputs), stepPassBody(stepPassInputs, "Shackler",
+		"2026-12-25T03:00:00Z"))
+	before := keptBodies(test, bodies)
+	sun := &passingMac{test: test, box: "Sun1", kept: test.TempDir(), program: program, now: stepPassEnded,
+		stays: func([]string) string { return "its presets may differ" }}
+	_, said, road := sun.job(stepPassInputs, 0)
+	if said != stepPassRunSaid || sun.ran != 1 || road.passed != nil {
+		test.Errorf("Sun1 said %q after %d runs and left the pass %+v, want its own run and none", said, sun.ran,
+			road.passed)
+	}
+	sun.says("swift-tests takes no other Mac's pass at key " + keyOfInputs(stepPassInputs)[:12] + " and gives none, " +
+		"since its presets may differ")
+	if road.put(road.say); !maps.Equal(keptBodies(test, bodies), before) {
+		test.Errorf("Sun1 put a pass that stays: %q", keptBodies(test, bodies))
+	}
+	if sun.job(stepPassInputs, 0); sun.ran != 1 {
+		test.Errorf("Sun1 ran again at a key it had passed itself:\n%s", sun.account.String())
 	}
 }

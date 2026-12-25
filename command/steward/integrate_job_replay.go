@@ -157,7 +157,7 @@ func (store integrateJobReplay) run(
 		return 0, said + ", replayed from a pass at key " + keyed[:min(12, len(keyed))]
 	}
 	if store.travels != nil {
-		if said, found := store.travels.find(store, step, keyed); found {
+		if said, found := store.travels.find(store, step, keyed, inputs); found {
 			return 0, said
 		}
 	}

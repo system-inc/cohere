@@ -15,6 +15,9 @@ type stepPassRoad struct {
 	box string
 	now func() time.Time
 	say func(line string)
+	// stays is why a pass keyed by inputs neither comes from another Mac nor goes to one, empty when it may, and nil
+	// for a step whose every pass may.
+	stays func(inputs []string) string
 	// passed is the pass of the run this job made, to put once the job has passed, nil when it made none.
 	passed *stepPass
 }
@@ -29,11 +32,25 @@ func (road *stepPassRoad) session() *verdictCacheSession {
 	return &verdictCacheSession{program: road.program, waits: road.waits}
 }
 
-// find is what a landing says of the pass another Mac made of step at key, and whether there is one to use. A key store
-// notes a red run of here is never asked for, and a body that isn't the pass asked for, or is past its day, is said and
-// not used. The pass is used for this job alone: nothing of it is filed.
-func (road *stepPassRoad) find(store integrateJobReplay, step string, key string) (string, bool) {
+// staysHere is why a pass keyed by inputs stays on the Mac that made it, empty when it may travel.
+func (road *stepPassRoad) staysHere(inputs []string) string {
+	if road.stays == nil {
+		return ""
+	}
+	return road.stays(inputs)
+}
+
+// find is what a landing says of the pass another Mac made of step at key, keyed by inputs, and whether there is one to
+// use. A key whose passes stay where they are made (staysHere), or that store notes a red run of here, is never asked
+// for, and a body that isn't the pass asked for, or is past its day, is said and not used. The pass is used for this
+// job alone: nothing of it is filed.
+func (road *stepPassRoad) find(store integrateJobReplay, step string, key string, inputs []string) (string, bool) {
 	if road.program == "" {
+		return "", false
+	}
+	if why := road.staysHere(inputs); why != "" {
+		road.say(fmt.Sprintf("%s takes no other Mac's pass at key %s and gives none, since %s", step, shortKey(key),
+			why))
 		return "", false
 	}
 	if _, _, isRed := store.recorded(redStep(step), key); isRed {
@@ -68,9 +85,10 @@ func (road *stepPassRoad) find(store integrateJobReplay, step string, key string
 }
 
 // runEnded keeps what step's run at key, which ended with code and said, leaves for the other Macs: a red's note in
-// store, or its pass, for the job to put once it has passed. A run that checked nothing leaves neither, and a key red
-// here once leaves no pass however it ends later, so the other Macs run it themselves. A run stopped for another step's
-// red is noted as one of its own, which only means this Mac runs that key itself.
+// store, or its pass, for the job to put once it has passed. A run that checked nothing leaves neither, one whose pass
+// stays here (staysHere) leaves none, and a key red here once leaves no pass however it ends later, so the other Macs
+// run it themselves. A run stopped for another step's red is noted as one of its own, which only means this Mac runs
+// that key itself.
 func (road *stepPassRoad) runEnded(store integrateJobReplay, step string, key string, inputs []string, code int,
 	said string) {
 	ended := road.now()
@@ -78,7 +96,7 @@ func (road *stepPassRoad) runEnded(store integrateJobReplay, step string, key st
 		road.noteRed(store, step, key, ended)
 		return
 	}
-	if said == "" {
+	if said == "" || road.staysHere(inputs) != "" {
 		return
 	}
 	if _, _, isRed := store.recorded(redStep(step), key); isRed {

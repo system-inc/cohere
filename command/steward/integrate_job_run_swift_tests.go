@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -69,11 +71,29 @@ func swiftTestsWithoutGoCache(environment []string) []string {
 // the xcodegen they find, by its contents (swiftTestsXcodegenFound). A tree with no swift_tests_read_paths.Package
 // gives no key, and the check runs, finding nothing to test; a toolchain that doesn't answer or an xcodegen that
 // doesn't read gives none either, since a pass couldn't be told from another's.
-func swiftTestsKey(toolchainPath string) func(root string) (string, []string, error) {
+func swiftTestsKey(toolchainPath string, installed string) func(root string) (string, []string, error) {
 	return func(root string) (string, []string, error) {
 		return swiftTestsKeyWith(root, func() string { return swiftToolchainOn(toolchainPath) },
-			func() (string, error) { return swiftTestsXcodegenFound(swiftTestsXcodegen) })
+			func() (string, error) { return swiftTestsXcodegenFound(installed) })
 	}
+}
+
+// xcodegenInstalled is the directory the job's Swift tests find their xcodegen installed in.
+func (job *integrateJobRun) xcodegenInstalled() string {
+	return cmp.Or(job.xcodegen, swiftTestsXcodegen)
+}
+
+// swiftTestsXcodegenWhole is the key's input for an xcodegen whose whole install was read (swiftTestsXcodegenFound).
+var swiftTestsXcodegenWhole = regexp.MustCompile(`^xcodegen [0-9a-f]{64}$`)
+
+// swiftTestsPassStays is why a pass of the Swift tests keyed by inputs stays on the Mac that made it, empty when it may
+// stand on another: only a key holding xcodegen's whole install may travel. One found elsewhere is keyed by its own
+// bytes and none of the setting presets beside it, so two Macs with other presets would share a pass.
+func swiftTestsPassStays(inputs []string) string {
+	if slices.ContainsFunc(inputs, swiftTestsXcodegenWhole.MatchString) {
+		return ""
+	}
+	return "its key doesn't hold xcodegen's whole install, so another Mac's may differ at the same key"
 }
 
 // swiftTestsXcodegenFound is what the Swift tests' key holds of the xcodegen they find, by what it is and never by
@@ -149,16 +169,16 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 // swiftTests runs `swift test` of tree's swift_tests_read_paths.Package on scratch, SwiftPM's (swiftTestsScratch), and
 // returns its exit code, what the landing says of it, empty when it checked nothing, and whether it ran. It builds
 // offline from the installed set release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own
-// environment without the runner's Go cache (swiftTestsWithoutGoCache) and with swiftTestsXcodegen first on its path,
-// and passes only when swift test exits 0 and says a test ran, one that didn't skip itself: a run of none vouches for
-// nothing. A pass names each test that skipped (swiftTestsRead.said), and a refusal the first failing test, printing
-// swift test's last lines. It runs on a goroutine of its own (startBeside), so it
-// says its lines on errorStream and its account's through say, never on a stream of the package's, and it is stopped
-// when stopping ends, saying so rather than refusing. While swift runs, the processes under it are sampled
-// (runSampled): a refusal writes them after swift's own lines, one at the bound first naming each test still running
+// environment without the runner's Go cache (swiftTestsWithoutGoCache) and with installed, the directory xcodegen is
+// installed in, first on its path, and passes only when swift test exits 0 and says a test ran, one that didn't skip
+// itself: a run of none vouches for nothing. A pass names each test that skipped (swiftTestsRead.said), and a refusal
+// the first failing test, printing swift test's last lines. It runs on a goroutine of its own (startBeside), so it says
+// its lines on errorStream and its account's through say, never on a stream of the package's, and it is stopped when
+// stopping ends, saying so rather than refusing. While swift runs, the processes under it are sampled (runSampled): a
+// refusal writes them after swift's own lines, one at the bound first naming each test still running
 // (swiftTestsAfterLines), and a pass says how many there were.
-func swiftTests(stopping context.Context, tree string, scratch string, errorStream *bufio.Writer,
-	say func(line string)) (int, string, bool) {
+func swiftTests(stopping context.Context, tree string, scratch string, installed string,
+	errorStream *bufio.Writer, say func(line string)) (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
 		if !errors.Is(statError, os.ErrNotExist) {
 			fmt.Fprintf(errorStream, "steward: reading the Swift package's manifest: %v\n", statError)
@@ -173,12 +193,12 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		return 1, "", true
 	}
 	environment := swiftTestsWithoutGoCache(os.Environ())
-	if information, statError := os.Stat(swiftTestsXcodegen); statError == nil && information.IsDir() {
+	if information, statError := os.Stat(installed); statError == nil && information.IsDir() {
 		environment = append(release.WithoutVariable(environment, "PATH"),
-			"PATH="+swiftTestsXcodegen+string(os.PathListSeparator)+os.Getenv("PATH"))
+			"PATH="+installed+string(os.PathListSeparator)+os.Getenv("PATH"))
 	} else {
 		say(fmt.Sprintf("swift-tests no xcodegen at %s, so its path is the job's own and the Xcode tests that "+
-			"generate a project fail with exit 127", swiftTestsXcodegen))
+			"generate a project fail with exit 127", installed))
 	}
 	arguments := slices.Concat([]string{"test", "--package-path", swift_tests_read_paths.Package, "--scratch-path",
 		scratch}, flags)
