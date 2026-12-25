@@ -169,6 +169,34 @@ export function hasCard(cards: number[]) {
 	}
 }
 
+// TestAReadInAJavaScriptCommentCounts holds a `let` to the reads JSDoc makes of it. `@returns {typeof deck}` stands
+// above the arrow and reads the `let` inside, so under ignoreReadBeforeAssign the `let` has a read before it.
+func TestAReadInAJavaScriptCommentCounts(test *testing.T) {
+	test.Parallel()
+
+	const arrow = "export const open = () => { let deck = 1; return deck; };\n"
+	for _, row := range []struct {
+		name    string
+		source  string
+		wantIds []string
+	}{
+		{"a comment that reads it", "/** @returns {typeof deck} */\n" + arrow, nil},
+		{"a comment that doesn't", "/** @returns {number} */\n" + arrow, []string{"preferConst"}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				"source/deck.js": row.source,
+				"tsconfig.json": `{ "compilerOptions": { "target": "ES2022", "module": "ESNext", "noEmit": true,
+	"moduleResolution": "Bundler", "strict": true, "allowJs": true, "types": [] }, "include": ["source"] }`,
+			}
+			options := PreferConstOptions{IgnoreReadBeforeAssign: true}
+			result := rule_testing.RunTypedFilesWithOptions(test, PreferConst, files, "source/deck.js", options)
+			rule_testing.ExpectFindings(test, result, row.wantIds...)
+		})
+	}
+}
+
 // runOver runs one rule without options, over a source it checks byte for byte.
 func runOver[Options any](subject rule.Rule[Options]) func(*testing.T, string) rule_testing.Result {
 	return func(test *testing.T, source string) rule_testing.Result {

@@ -111,7 +111,8 @@ func TestIdentifiersInReachOfAreTheBlocksOwn(test *testing.T) {
 }
 
 // TestANameInAJavaScriptCommentKeepsTheWholeFile holds the one name whose place says nothing about its block:
-// the parser hangs `typeof deck` on the parameter, inside the arrow, and leaves its place in the comment above.
+// the parser hangs `typeof deck` on the arrow, where it names the `let` inside, and leaves its place in the
+// comment above.
 func TestANameInAJavaScriptCommentKeepsTheWholeFile(test *testing.T) {
 	test.Parallel()
 
@@ -120,7 +121,7 @@ func TestANameInAJavaScriptCommentKeepsTheWholeFile(test *testing.T) {
 	if everyDeck != 3 || !slices.Equal(got, marked) {
 		test.Errorf("without a comment the names in reach end at %v of %d, want %v of 3", got, everyDeck, marked)
 	}
-	got, _, everyDeck = decksInReach(test, "probe.js", "/** @param {typeof deck} cards */\n"+arrow)
+	got, _, everyDeck = decksInReach(test, "probe.js", "/** @returns {typeof deck} */\n"+arrow)
 	if everyDeck != 4 || len(got) != 4 {
 		test.Errorf("with a comment that names it %d of %d names are in reach, want 4 of 4", len(got), everyDeck)
 	}

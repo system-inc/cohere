@@ -154,8 +154,9 @@ func handOut(index *identifierIndex, start int, end int) []*ast.Node {
 // that a block's own are one stretch of it.
 //
 // They do in TypeScript. In a JavaScript file the parser also builds nodes from JSDoc, and such a node
-// keeps the comment's place while it hangs where the comment applies: `@param {typeof deck} cards`
-// stands above a function and is resolved from inside it. A name with one of those is never narrowed.
+// keeps the comment's place while it hangs where the comment applies: the `deck` of
+// `@returns {typeof deck}` stands above a function and names a `let` inside it. A name with one of
+// those is never narrowed.
 //
 // Mutates: span its order keeps the answer
 func isInSourceOrder(index *identifierIndex, span *identifierSpan) bool {
