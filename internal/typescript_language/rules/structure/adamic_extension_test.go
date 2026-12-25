@@ -11,14 +11,16 @@ import (
 // props the same way (#kwt1htp).
 func TestBoundaryNoProjectThemeValueReadsAnAdamicThemeFile(test *testing.T) {
 	test.Parallel()
-	source := "export const a = <Button variant=\"Emphasized\" />;\n"
-	rule_testing.ExpectSameFindings(test,
-		rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
-			themeFilePath:   buttonThemeSource,
-			libraryFilePath: source,
-		}, libraryFilePath),
-		rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, map[string]string{
-			strings.TrimSuffix(themeFilePath, ".ts") + ".a": buttonThemeSource,
-			libraryFilePath: source,
-		}, libraryFilePath))
+	source := importButtons + "export const a = <Button variant=\"Emphasized\" />;\n"
+	button := strings.TrimSuffix(themeFilePath, "ButtonTheme.ts") + "Button.tsx"
+	adamic := buttonLibrary(map[string]string{
+		strings.TrimSuffix(themeFilePath, ".ts") + ".a": buttonThemeSource,
+		libraryFilePath: source,
+	})
+	delete(adamic, themeFilePath)
+	adamic[button] = strings.Replace(adamic[button], "./ButtonTheme", "./ButtonTheme.a", 1)
+	typeScript := rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue,
+		buttonLibrary(map[string]string{libraryFilePath: source}), libraryFilePath)
+	rule_testing.ExpectSameFindings(test, typeScript,
+		rule_testing.RunTypedFiles(test, BoundaryNoProjectThemeValue, adamic, libraryFilePath))
 }

@@ -18193,7 +18193,7 @@
             "namespace": "structure",
             "origin": "own",
             "category": "boundary",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["forbiddenThemeValue"],
             "sets": [
                 {
