@@ -84,9 +84,14 @@ func TestIdentifiersInReachOfAreTheBlocksOwn(test *testing.T) {
 		{"a catch's block", "try { deck; } catch (error) { const deck/*?*/ = error; deck/*+*/; } deck;"},
 		{"a pattern", "deck; { const { cards: [deck/*?*/ = 1] } = deck/*+*/; } deck;"},
 		{"a resource", "deck; { using deck/*?*/ = open(); deck/*+*/; } deck;"},
+		{"a class in a block", "deck; { deck/*+*/; class deck/*?*/ { cards = deck/*+*/; } deck/*+*/ = 1; } deck;"},
+		{"a class expression, inside itself", "deck; const Table = class deck/*?*/ { cards = deck/*+*/; }; deck;"},
 		{"a name in a type", "{ let deck/*?*/ = 1; type Deck = typeof deck/*+*/; } type Outer = typeof deck;"},
 
 		{"a file's own name", "deck/*+*/; let deck/*?*/ = 1; { let deck/*+*/ = 2; } export { deck/*+*/ };"},
+		{"a file's own class", "deck/*+*/; class deck/*?*/ {} deck/*+*/ = 1; export {};"},
+		{"a class in a namespace of two blocks",
+			"namespace Table { export class deck/*?*/ {} } namespace Table { deck/*+*/ = 2; } deck/*+*/;"},
 		{"a namespace of two blocks",
 			"namespace Table { export let deck/*?*/ = 1; } namespace Table { deck/*+*/ = 2; } deck/*+*/;"},
 		{"a name for every file", "declare global { let deck/*?*/: number; } deck/*+*/ = 1; export {};"},
@@ -122,7 +127,7 @@ func TestANameInAJavaScriptCommentKeepsTheWholeFile(test *testing.T) {
 }
 
 // functionsOf is a file of count small functions that all use the same few names: a `let` that is written,
-// a `const`, a `let` nothing writes and a `let` nothing reads.
+// a `const`, a `let` nothing writes, a `let` nothing reads and a class.
 func functionsOf(count int) string {
 	var source strings.Builder
 	for number := range count {
@@ -133,6 +138,8 @@ func functionsOf(count int) string {
 	let seen: number | undefined;
 	let idle = 0;
 	idle = 1;
+	class Table {}
+	Table = hand;
 	return deck.length + hand.length + (seen ?? 0);
 }
 `, number)
@@ -164,6 +171,7 @@ func TestAFileTwiceAsLongIsTwiceTheNames(test *testing.T) {
 	for name, subject := range map[string]rule.Rule[rule.NoOptions]{
 		"prefer-const":       withoutOptions(core.PreferConst),
 		"no-const-assign":    core.NoConstAssign,
+		"no-class-assign":    core.NoClassAssign,
 		"no-unassigned-vars": core.NoUnassignedVariables,
 	} {
 		names := reference.HandedOut(askedOver(test, subject, 40))

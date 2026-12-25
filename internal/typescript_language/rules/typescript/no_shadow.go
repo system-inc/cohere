@@ -267,12 +267,43 @@ type shadowBinding struct {
 
 // shadowScope is one locals container plus the bindings it holds.
 //
-// Deliberately not a graph. Upstream walks `scope.upper` because eslint-scope's scopes are linked;
-// here the containers nest in the AST, so the enclosing scopes of a container are just its
-// ancestors in this slice, which is built outermost-first.
+// upper is the place in the file's scopes of the scope just outside this one, upstream's `scope.upper`,
+// or -1 for the file's own.
 type shadowScope struct {
 	container *ast.Node
+	upper     int
 	bindings  []shadowBinding
+	// byName is each name's first binding here, made by bindingNamed for a scope of many.
+	byName map[string]int
+}
+
+// bindingNamed is the first binding of a name in the scope. Every inner binding asks each scope around it, and
+// the outermost of a long file has thousands, so a scope of more than a few is asked through a map.
+//
+// Mutates: scope its byName is made on the first ask
+func bindingNamed(scope *shadowScope, name string) (shadowBinding, bool) {
+	const few = 16
+	if len(scope.bindings) <= few {
+		for _, binding := range scope.bindings {
+			if binding.name == name {
+				return binding, true
+			}
+		}
+		return shadowBinding{}, false
+	}
+	if scope.byName == nil {
+		scope.byName = make(map[string]int, len(scope.bindings))
+		for index, binding := range scope.bindings {
+			if _, isTaken := scope.byName[binding.name]; !isTaken {
+				scope.byName[binding.name] = index
+			}
+		}
+	}
+	index, found := scope.byName[name]
+	if !found {
+		return shadowBinding{}, false
+	}
+	return scope.bindings[index], true
 }
 
 // checkFileForShadowing collects every scope in the file and reports each shadowed binding.
@@ -284,9 +315,8 @@ type shadowScope struct {
 func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, settings NoShadowOptions) {
 	var scopes []shadowScope
 
-	// The chain of containers currently open, outermost first. A binding's enclosing scopes are
-	// exactly the entries below its own.
-	var openScopes []*shadowScope
+	// The innermost scope around the node being visited, as its place in scopes.
+	innermost := -1
 
 	var visit func(node *ast.Node)
 	visit = func(node *ast.Node) {
@@ -294,13 +324,13 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 			return
 		}
 
-		opened := false
+		outside := innermost
 
 		// node.Locals() reads the table without creating it. ast.GetLocals creates a missing one,
 		// which writes to a node another worker's checker may be resolving names through, a data
 		// race; a container the binder gave no locals has none to shadow, and ranging nil is empty.
 		if ast.IsLocalsContainer(node) {
-			scope := shadowScope{container: node}
+			scope := shadowScope{container: node, upper: innermost}
 			for name, symbol := range node.Locals().All() {
 				if symbol == nil {
 					continue
@@ -347,24 +377,16 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 				}
 			}
 			scopes = append(scopes, scope)
-			openScopes = append(openScopes, &scopes[len(scopes)-1])
-			opened = true
+			innermost = len(scopes) - 1
 		}
 
 		// A function or class expression name is in no locals table, so it is collected from shape.
 		// It behaves as a binding in a scope of its own between the expression and its parent, which
 		// is what upstream's functionExpressionName scope is, so it is recorded against the
-		// expression's own scope when the expression opened one and against the enclosing scope
-		// otherwise (a class expression is not a locals container).
-		if expressionName := expressionSelfName(node); expressionName != nil && len(openScopes) > 0 {
-			target := openScopes[len(openScopes)-1]
-			target.bindings = append(target.bindings, shadowBinding{
-				name:         expressionName.Text(),
-				identifier:   expressionName,
-				declaration:  node,
-				declarations: []*ast.Node{node},
-				symbol:       nil,
-			})
+		// expression's own scope, which both expressions have just opened.
+		if expressionName := expressionSelfName(node); expressionName != nil && innermost >= 0 {
+			target := &scopes[innermost]
+			target.bindings = append(target.bindings, expressionNameBinding(node, expressionName))
 		}
 
 		// An enum's members are not in any locals table, because an enum declaration is not a
@@ -382,7 +404,7 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 		// which writes no interface type parameter anywhere. A type alias is a locals container and
 		// needs none of this, which is what made the absence easy to miss.
 		if node.Kind == ast.KindInterfaceDeclaration {
-			interfaceScope := shadowScope{container: node}
+			interfaceScope := shadowScope{container: node, upper: innermost}
 			// TypeParameters is optional and every interface without a `<T>` has it nil. The walk
 			// recovers per file rather than per rule, so dereferencing it would cost every rule in
 			// the package its verdict on any file holding a plain interface, which is most of them.
@@ -406,14 +428,16 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 			}
 			if len(interfaceScope.bindings) > 0 {
 				scopes = append(scopes, interfaceScope)
+				innermost = len(scopes) - 1
 			}
 		}
 
 		if node.Kind == ast.KindEnumDeclaration {
-			enumScope := shadowScope{container: node}
+			enumScope := shadowScope{container: node, upper: innermost}
 			collectEnumMembers(ruleContext, node, &enumScope)
 			if len(enumScope.bindings) > 0 {
 				scopes = append(scopes, enumScope)
+				innermost = len(scopes) - 1
 			}
 		}
 
@@ -422,15 +446,12 @@ func checkFileForShadowing(ruleContext rule.Context, sourceFile *ast.Node, setti
 			return false
 		})
 
-		if opened {
-			openScopes = openScopes[:len(openScopes)-1]
-		}
+		innermost = outside
 	}
 	visit(sourceFile)
 
-	// Report. A scope's enclosing scopes are the ones that contain its container, which is decided
-	// by node ranges rather than by a parent pointer walk, so a binding collected from AST shape
-	// participates on the same terms as one read out of a table.
+	// Report. A scope's enclosing scopes are its upper, that one's upper and so on, whether their
+	// bindings were read out of a table or collected from AST shape.
 	for scopeIndex := range scopes {
 		scope := &scopes[scopeIndex]
 		if scopeIsInsideGlobalAugmentation(scope.container) {
@@ -490,15 +511,8 @@ func reportIfShadowing(
 		shadowed = shadowBinding{name: binding.name, global: true}
 	}
 
-	// There is deliberately no self-comparison guard here, and the reason is the search bound
-	// rather than any identity test. findEnclosingBinding searches candidateIndex < scopeIndex
-	// only, and no container appears twice in the walk, so a binding is never compared against a
-	// binding in its own scope through that path. Measured rather than argued: neutering a guard
-	// here survived the whole fixture set, and a probe over a file holding a function, a method
-	// and an enum found zero duplicate containers in the walk.
-	//
-	// This verdict names the callers it was taken against: the two loops in findEnclosingBinding.
-	// A third search path, or one that widened the bound to include the scope itself, voids it.
+	// There is deliberately no self-comparison guard here: findEnclosingBinding asks only the scopes
+	// around the binding's own, and the one name it asks of its own scope it tests for identity.
 	//
 	// Upstream needs its equivalent skips (isDuplicatedClassNameVariable,
 	// isDuplicatedEnumNameVariable) because eslint-scope binds a class or enum name twice, once
@@ -625,9 +639,7 @@ func noShadowReportRange(ruleContext rule.Context, identifier *ast.Node) core.Te
 // this one.
 //
 // Upstream's `findVariable(scope.upper, name)` walks the scope chain from the parent upward and
-// returns the first match. Here containment is decided by range, and scopes were appended in
-// pre-order, so every candidate enclosing scope sits at a lower index and strictly contains this
-// container. Searching from the nearest outward reproduces upstream's ordering.
+// returns the first match, and so does this.
 //
 // The container returned is the scope the shadowed binding was found in, which
 // ignoreOnInitialization compares against; nil for an expression name found in the binding's own
@@ -637,48 +649,21 @@ func findEnclosingBinding(
 	scopeIndex int,
 	binding shadowBinding,
 ) (shadowBinding, *ast.Node, bool) {
-	inner := scopes[scopeIndex].container
-	for candidateIndex := scopeIndex - 1; candidateIndex >= 0; candidateIndex-- {
-		candidate := &scopes[candidateIndex]
-		if !nodeContains(candidate.container, inner) {
-			continue
-		}
-		for _, outer := range candidate.bindings {
-			// No identity test: candidateIndex is strictly below scopeIndex and no container
-			// appears twice in the walk, so `candidate` is never the binding's own scope and
-			// `outer` is never `binding`. A mutant neutering an identity test here survived every
-			// fixture, which is what sent us to measure the bound instead of trusting the test.
-			if outer.name != binding.name {
-				continue
-			}
-			return outer, candidate.container, true
+	for upper := scopes[scopeIndex].upper; upper >= 0; upper = scopes[upper].upper {
+		// No identity test: an upper scope is never the binding's own, so what it finds is never
+		// `binding`. A mutant neutering an identity test here survived every fixture.
+		if outer, found := bindingNamed(&scopes[upper], binding.name); found {
+			return outer, scopes[upper].container, true
 		}
 	}
 
-	// A binding can also be shadowed by another binding in its own scope when one of the two came
-	// from AST shape rather than from the table, which is how a function expression's name and a
-	// declaration inside it end up together. Upstream separates them into two scopes; here the
-	// order they were collected in preserves the nesting, so an expression name recorded before a
-	// binding in the same slice encloses it.
-	own := &scopes[scopeIndex]
-	for _, outer := range own.bindings {
-		// This loop does search the binding's own scope, so unlike the one above it can be handed
-		// the binding itself, and the identity test is what declines that.
-		if outer.name != binding.name || outer.identifier == binding.identifier {
-			continue
-		}
-		// The symbol test is the whole condition, and a containment test beside it would be
-		// redundant rather than merely untested. An expression-name binding is recorded against
-		// the innermost scope open at the point the walk reaches the expression, so any binding
-		// sharing that scope with it is inside the expression by construction. Two sibling
-		// function expressions each open their own container and never land in one list together.
-		//
-		// Measured rather than argued, because a mutant removing the containment test survived and
-		// two fixtures written for it did too: the condition was instrumented to panic whenever it
-		// held with containment false, and across every case in this file it never fired.
-		if outer.symbol == nil {
-			return outer, nil, true
-		}
+	// A binding can also be shadowed by the name of the function or class expression that opened its own
+	// scope. Upstream gives that name a scope between the two; here it is in the same scope, so it is
+	// asked about on its own, and the identity test declines the name itself.
+	container := scopes[scopeIndex].container
+	if expressionName := expressionSelfName(container); expressionName != nil &&
+		expressionName.Text() == binding.name && expressionName != binding.identifier {
+		return expressionNameBinding(container, expressionName), nil, true
 	}
 	return shadowBinding{}, nil, false
 }
@@ -714,6 +699,17 @@ func expressionSelfName(node *ast.Node) *ast.Node {
 		return nil
 	}
 	return name
+}
+
+// expressionNameBinding is the binding a function or class expression's own name makes. It is in no table, so it
+// has no symbol.
+func expressionNameBinding(expression *ast.Node, name *ast.Node) shadowBinding {
+	return shadowBinding{
+		name:         name.Text(),
+		identifier:   name,
+		declaration:  expression,
+		declarations: []*ast.Node{expression},
+	}
 }
 
 // collectEnumMembers records an enum's members as bindings in the enclosing scope.

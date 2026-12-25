@@ -36,10 +36,10 @@ func IdentifiersNamed(ruleContext rule.Context, name string) []*ast.Node {
 // IdentifiersInReachOf returns every identifier that could name the binding boundName declares, in
 // IdentifiersNamed's order and, like it, for the caller to resolve.
 //
-// A `let`, `const` or `using` can only be named inside the block that declares it, so for one of
-// those it is the identifiers inside that block. A file of many small functions often declares the
-// same few names in each of them, and asking the whole file about every one of those bindings costs
-// as many resolutions as the square of the functions.
+// A `let`, `const`, `using` or class can only be named inside the block that declares it, and a class
+// expression's name only inside the class, so for one of those it is the identifiers inside there. A
+// file of many small functions often declares the same few names in each of them, and asking the whole
+// file about every one of those bindings costs as many resolutions as the square of the functions.
 //
 // Any other binding gets the whole file: a `var` or a parameter, a name at the top of a file, and a
 // name in a `namespace`, which another block of the same namespace can name once it is exported.
@@ -69,10 +69,15 @@ func onlyBlockNaming(boundName *ast.Node) *ast.Node {
 	if boundName.Parent == nil {
 		return nil
 	}
+	if boundName.Parent.Kind == ast.KindClassExpression {
+		return boundName.Parent
+	}
 	declaration := ast.GetRootDeclaration(boundName.Parent)
-	list := declaration.Parent
-	if list == nil || !ast.IsVariableDeclarationList(list) || list.Flags&ast.NodeFlagsBlockScoped == 0 {
-		return nil
+	if declaration.Kind != ast.KindClassDeclaration {
+		list := declaration.Parent
+		if list == nil || !ast.IsVariableDeclarationList(list) || list.Flags&ast.NodeFlagsBlockScoped == 0 {
+			return nil
+		}
 	}
 	block := ast.GetEnclosingBlockScopeContainer(declaration)
 	if block == nil || block.Kind == ast.KindSourceFile || block.Kind == ast.KindModuleDeclaration {

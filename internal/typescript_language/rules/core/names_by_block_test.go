@@ -9,10 +9,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// TestABindingIsJudgedByEveryPlaceThatCanNameIt runs the four rules that ask where a binding is written or
+// TestABindingIsJudgedByEveryPlaceThatCanNameIt runs the five rules that ask where a binding is written or
 // read over the shapes whose block is easy to take too small. A source marks each finding right behind the
-// name it stands on: `/*const*/` for prefer-const, `/*written*/` for no-const-assign, `/*unassigned*/` and
-// `/*unused*/`. A name without a mark has no finding of that rule.
+// name it stands on: `/*const*/` for prefer-const, `/*written*/` for no-const-assign, `/*rewritten*/` for
+// no-class-assign, `/*unassigned*/` and `/*unused*/`. A name without a mark has no finding of that rule.
 func TestABindingIsJudgedByEveryPlaceThatCanNameIt(test *testing.T) {
 	test.Parallel()
 
@@ -22,6 +22,7 @@ func TestABindingIsJudgedByEveryPlaceThatCanNameIt(test *testing.T) {
 	}{
 		{"/*const*/", runOver(PreferConst)},
 		{"/*written*/", runOver(NoConstAssign)},
+		{"/*rewritten*/", runOver(NoClassAssign)},
 		{"/*unassigned*/", runOver(NoUnassignedVariables)},
 		{"/*unused*/", runOver(NoUnusedVariables)},
 	}
@@ -86,6 +87,21 @@ export default deck;`},
 deck = 1;
 hand/*written*/ = 1;
 export {};`},
+		{"a class, written above, inside and behind itself", `export function open() {
+	const change = () => { Deck/*rewritten*/ = null; };
+	class Deck { close() { Deck/*rewritten*/ = null; } }
+	Deck/*rewritten*/ = null;
+	{ let Deck = change; Deck = change; use(Deck); }
+	return Deck;
+}
+export function other() { let Deck = 1; Deck = 2; return Deck; }`},
+		{"a class expression, whose name is its own alone", `export function open() {
+	let Deck = class Deck { close() { Deck/*rewritten*/ = null; } };
+	Deck = null;
+	return Deck;
+}`},
+		{"a namespace's class, written in its other block", `export namespace Table { export class Deck {} }
+export namespace Table { Deck/*rewritten*/ = null; }`},
 		{"a var, which goes by its function", `export function open(isFirst: boolean) {
 	if (isFirst) { var deck: number | undefined; use(deck); }
 	var hand/*unassigned*/: number | undefined;

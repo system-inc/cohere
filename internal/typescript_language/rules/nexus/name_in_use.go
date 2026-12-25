@@ -1,10 +1,11 @@
 package nexus
 
 import (
-	"strings"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -131,10 +132,10 @@ func useInFile(
 // interface, with nothing to say so. Where the inner scope uses no node, the rename changes no meaning, and no-shadow
 // reports the inner name after it.
 //
-// The file is walked only when it says name anywhere, and few files do.
+// Node's uses are read only when the file has an identifier called name, and few files do.
 func isHiddenWhereUsed(ruleContext rule.Context, node *ast.Node, name string) bool {
 	declared := node.Name()
-	if declared == nil || ruleContext.TypeChecker == nil || !strings.Contains(ruleContext.SourceFile.Text(), name) {
+	if declared == nil || ruleContext.TypeChecker == nil || len(reference.IdentifiersNamed(ruleContext, name)) == 0 {
 		return false
 	}
 	outer := symbolInReach(node, name)
@@ -142,27 +143,23 @@ func isHiddenWhereUsed(ruleContext rule.Context, node *ast.Node, name string) bo
 		inner := symbolInReach(child, name)
 		return inner != nil && inner != outer
 	}
-	isHidden := false
-	var visit func(child *ast.Node) bool
-	visit = func(child *ast.Node) bool {
-		if child.Kind == ast.KindIdentifier && child.Text() == declared.Text() && child.Parent.Name() != child &&
-			isHiddenAt(child) {
-			referred := ruleContext.TypeChecker.GetSymbolAtLocation(child)
-			for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, referred) {
-				isHidden = isHidden || declaration == node
+	for _, child := range reference.IdentifiersNamed(ruleContext, declared.Text()) {
+		var referred *ast.Symbol
+		switch {
+		case child.Parent.Name() != child:
+			if isHiddenAt(child) {
+				referred = ruleContext.TypeChecker.GetSymbolAtLocation(child)
+			}
+		case child.Parent.Kind == ast.KindShorthandPropertyAssignment:
+			if isHiddenAt(child.Parent) {
+				referred = ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(child.Parent)
 			}
 		}
-		if child.Kind == ast.KindShorthandPropertyAssignment && child.Name().Text() == declared.Text() &&
-			isHiddenAt(child) {
-			referred := ruleContext.TypeChecker.GetShorthandAssignmentValueSymbol(child)
-			for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, referred) {
-				isHidden = isHidden || declaration == node
-			}
+		if slices.Contains(rule.DeclarationsIn(ruleContext.SourceFile, referred), node) {
+			return true
 		}
-		return isHidden || child.ForEachChild(visit)
 	}
-	ruleContext.SourceFile.AsNode().ForEachChild(visit)
-	return isHidden
+	return false
 }
 
 // symbolInReach is symbolInFile with the names a scope keeps outside its table of locals: a class's or an interface's
