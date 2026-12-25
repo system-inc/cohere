@@ -329,6 +329,21 @@ func TestADisableLineBehindAnOpeningBraceKeepsItsCode(test *testing.T) {
 	}
 }
 
+// TestAFixBesidePartedCodeTakesNeitherItNorItsComment asks the rules again about a text another rule's fix changed,
+// where the comment and its code are parted already.
+func TestAFixBesidePartedCodeTakesNeitherItNorItsComment(test *testing.T) {
+	test.Parallel()
+	const parted = "// cohere-disable-next-line no-debugger -- kept\nif(pick(word)) {\n    debugger;\n}\n"
+	for _, argument := range []string{"--fix", "--no-cache"} {
+		root := partedCodeProject(test, "Probe.ts", partedCodeHelpers+"export const other = 'other ' + width;\n"+parted)
+		output, _ := runCohereInProcess(test, root, argument)
+		want := partedCodeSetup + partedCodeHelpers + "export const other = `other ${width}`;\n" + parted
+		if written := readForTest(test, filepath.Join(root, "Probe.ts")); written != want {
+			test.Errorf("%s wrote\n%s\nwant\n%s\n%s", argument, written, want, output)
+		}
+	}
+}
+
 // TestFollowingTheWordsOnPartedCodeSettlesTheFile takes a file whose code is parted from its comment, does what the run
 // says, and runs again: the code is still there, the comment is in use, and the next run changes nothing.
 func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {

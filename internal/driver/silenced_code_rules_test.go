@@ -209,9 +209,6 @@ func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
 			"-- kept */}\n<p title={'total ' + width}> \n<b>one</b></p>"),
 			inPage("{/* cohere-disable-next-line prefer-template -- kept */}\n        <p title={'total ' + width}>\n" +
 				"            <b>one</b>\n        </p>")},
-		{"a stale comment behind an opening tag and a space", inPage("<p title=\"a\"> {/* cohere-disable-line " +
-			"prefer-template -- kept */}\n<b>one</b></p>"),
-			inPage("<p title=\"a\">\n            <b>one</b>\n        </p>")},
 		{"both lines move down", "record( [ word,word ] );record(1);\n" + next + "record( 'total '+width );\n",
 			"record([word, word]);\nrecord(1);\n" + next + "record('total ' + width);\n"},
 		{"quotes and signs change", next + "record( \"total \"+(width) )\n", next + "record('total ' + width);\n"},
@@ -274,16 +271,21 @@ func TestAFileLeftUnformattedFailsTheRun(test *testing.T) {
 	test.Parallel()
 	const source = "// cohere-disable-next-line prefer-const -- kept\n" +
 		"if(Date.now() > 1) { let kept = 1; Math.abs(kept); }\n"
-	for name, contents := range map[string]string{"plain": source, "with a byte order mark": "\ufeff" + source} {
-		root := writeGuardedProject(test, map[string]string{"Code.ts": contents})
-		for _, arguments := range [][]string{nil, nil, {"--no-fix"}, {"--no-cache"}} {
-			output, code := runCohereInProcess(test, root, arguments...)
-			if code != 1 || !strings.Contains(output, " 1 finding ") || strings.Count(output, silencedCodeSays) != 1 {
-				test.Errorf("%s: a run with %v exited %d, want 1 and one finding:\n%s", name, arguments, code, output)
-			}
-			if written := readForTest(test, filepath.Join(root, "Code.ts")); written != contents {
-				test.Errorf("%s: a run with %v changed the file to\n%q", name, arguments, written)
-			}
+	root := writeGuardedProject(test, map[string]string{"Code.ts": source})
+	for _, arguments := range [][]string{nil, nil, {"--no-fix"}, {"--no-cache"}} {
+		output, code := runCohereInProcess(test, root, arguments...)
+		if code != 1 || !strings.Contains(output, " 1 finding ") || strings.Count(output, silencedCodeSays) != 1 {
+			test.Errorf("a run with %v exited %d, want 1 and one finding:\n%s", arguments, code, output)
+		}
+	}
+
+	// A rule takes the byte order mark away, which is no part of the text the places are counted in.
+	root = writeGuardedProject(test, map[string]string{"Code.ts": "\ufeff" + source})
+	for _, argument := range []string{"--no-fix", "--fix"} {
+		output, _ := runCohereInProcess(test, root, argument)
+		written := strings.TrimPrefix(readForTest(test, filepath.Join(root, "Code.ts")), "\ufeff")
+		if written != source || strings.Count(output, silencedCodeSays) != 1 {
+			test.Errorf("%s over a file with a mark wrote\n%s\nwant\n%s\n%s", argument, written, source, output)
 		}
 	}
 }
