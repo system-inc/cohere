@@ -25,6 +25,7 @@ import (
 // element of anything that gives them one by one, such as a Set.
 func callerDataMutationUnpatterned(
 	ruleContext rule.Context,
+	program rule.Program,
 	element *ast.Node,
 	depth int,
 	property string,
@@ -54,7 +55,7 @@ func callerDataMutationUnpatterned(
 	if isInList {
 		return append(sources, callerDataMutationPartOf(whole, depth+1, ""))
 	}
-	if !callerDataMutationTakesData(ruleContext, element) {
+	if !callerDataMutationTakesData(ruleContext, program, element) {
 		return sources
 	}
 	if taken, isNamed := ast.TryGetTextOfPropertyName(element.PropertyNameOrName()); isNamed {
@@ -125,7 +126,7 @@ func callerDataMutationTakesListApart(ruleContext rule.Context, pattern *ast.Nod
 // Any name but a plain one, `{ [key]: stop }` or `{ 'ada': stop }`, stands in brackets in its dotted form, and those
 // are followed whatever they're put to. So it takes data out of the language's own types as well, a
 // `Readonly<Record<string, StopType>>`, and only a host's object keeps what it holds.
-func callerDataMutationTakesData(ruleContext rule.Context, element *ast.Node) bool {
+func callerDataMutationTakesData(ruleContext rule.Context, program rule.Program, element *ast.Node) bool {
 	held := ruleContext.TypeChecker.GetTypeAtLocation(element.Parent)
 	taken := element.PropertyNameOrName()
 	if name, isNamed := ast.TryGetTextOfPropertyName(taken); isNamed {
@@ -136,5 +137,5 @@ func callerDataMutationTakesData(ruleContext rule.Context, element *ast.Node) bo
 	}
 	isInBrackets := taken.Kind != ast.KindIdentifier
 	return correctnessNoCallerDataMutationIsDataHolder(ruleContext, held) ||
-		isInBrackets && rule.IsDeclaredByTheLanguage(ruleContext.Program, checker.SymbolOfType(held))
+		isInBrackets && rule.IsDeclaredByTheLanguage(program, checker.SymbolOfType(held))
 }
