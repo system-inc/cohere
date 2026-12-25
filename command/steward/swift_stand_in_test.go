@@ -68,7 +68,8 @@ func servedSwiftStandIn() (int, bool) {
 }
 
 // swiftStandInRun is the Swift tests' swift: it appends its arguments, joined by spaces, to `swift.calls` and keeps
-// them one a line in `swift.arguments`, prints `swift.reply` and exits `swift.exit`, 0 when there is none. Marking, it
+// them one a line in `swift.arguments` and its environment, one variable a line, in `swift.environment`, prints
+// `swift.reply` and exits `swift.exit`, 0 when there is none. Marking, it
 // first writes `swift.before-tests-ended` when the Go tests had not yet written `tests.ended`, and writes
 // `swift.started` once it runs; with `swift.sleeps` it waits swiftStandInSleep first, writing `swift.interrupted` and
 // exiting 130 when it is interrupted, and `swift.slept` when the wait ran out.
@@ -97,6 +98,10 @@ func swiftStandInRun(replies string, arguments []string, marking bool) int {
 		lines = strings.Join(arguments, "\n") + "\n"
 	}
 	if writeError := os.WriteFile(filepath.Join(replies, "swift.arguments"), []byte(lines), 0o644); writeError != nil {
+		return swiftStandInFailed(writeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(replies, "swift.environment"),
+		[]byte(strings.Join(os.Environ(), "\n")+"\n"), 0o644); writeError != nil {
 		return swiftStandInFailed(writeError)
 	}
 	if marking {

@@ -52,6 +52,16 @@ func (job *integrateJobRun) testsSwiftPath() string {
 	return settingOr(swiftPathVariable, integrateJobTestsPath(job.git))
 }
 
+// swiftTestsWithoutGoCache is environment without the runner's Go cache, neither the program that serves it,
+// `GOCACHEPROG`, nor its folder, `GOCACHE`. Loom's runner takes a put through that program for the job's own unless a
+// Go test's program started the one that made it, which it knows by a name ending `.test`, and no Swift test's ends so:
+// a go a Swift test started would put results under the job's name (#fm9c50d). The folder goes with it, since a go
+// handed the folder alone would write what every integrate job reads, with nothing recording that it did. A go started
+// here falls back to the account's own cache.
+func swiftTestsWithoutGoCache(environment []string) []string {
+	return release.WithoutVariable(release.WithoutVariable(environment, "GOCACHEPROG"), "GOCACHE")
+}
+
 // swiftTestsKey keys the Swift tests for the replay store by what they read, from the tree's `HEAD` in git alone: the
 // whole of swift_tests_read_paths.Package, its Package.resolved and so the installed set among it, each of
 // swift_tests_read_paths.Files, the policy files they read (swiftTestsReads), the toolchain the job's tests are
@@ -108,12 +118,13 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 // swiftTests runs `swift test` of tree's swift_tests_read_paths.Package on scratch, SwiftPM's (swiftTestsScratch), and
 // returns its exit code, what the landing says of it, empty when it checked nothing, and whether it ran. It builds
 // offline from the installed set release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own
-// environment with swiftTestsXcodegen first on its path, and passes only when swift test exits 0 and says a test ran: a
-// run of no tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It
-// runs on a goroutine of its own (startBeside), so it says its lines on errorStream and its account's through say,
-// never on a stream of the package's, and it is stopped when stopping ends, saying so rather than refusing. While swift
-// runs, the processes under it are sampled (runSampled): a refusal writes them after swift's own lines, one at the
-// bound first naming each test still running (swiftTestsAfterLines), and a pass says how many there were.
+// environment without the runner's Go cache (swiftTestsWithoutGoCache) and with swiftTestsXcodegen first on its path,
+// and passes only when swift test exits 0 and says a test ran: a run of no tests vouches for nothing. A refusal names
+// the first failing test and prints swift test's last lines. It runs on a goroutine of its own (startBeside), so it
+// says its lines on errorStream and its account's through say, never on a stream of the package's, and it is stopped
+// when stopping ends, saying so rather than refusing. While swift runs, the processes under it are sampled
+// (runSampled): a refusal writes them after swift's own lines, one at the bound first naming each test still running
+// (swiftTestsAfterLines), and a pass says how many there were.
 func swiftTests(stopping context.Context, tree string, scratch string, errorStream *bufio.Writer,
 	say func(line string)) (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
@@ -129,7 +140,7 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		fmt.Fprintf(errorStream, "steward: the Swift tests can't build offline, so none ran: %v\n", flagsError)
 		return 1, "", true
 	}
-	environment := os.Environ()
+	environment := swiftTestsWithoutGoCache(os.Environ())
 	if information, statError := os.Stat(swiftTestsXcodegen); statError == nil && information.IsDir() {
 		environment = append(release.WithoutVariable(environment, "PATH"),
 			"PATH="+swiftTestsXcodegen+string(os.PathListSeparator)+os.Getenv("PATH"))
