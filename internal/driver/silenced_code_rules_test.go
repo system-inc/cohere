@@ -4,6 +4,7 @@ package driver
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -56,14 +57,16 @@ func silencedCodeRows() []silencedCodeRow {
 			"if(pick('one ' + width)) { debugger; }\n",
 			pair: around("no-debugger, prefer-template", "if(pick('one ' + width)) { debugger; }\n")},
 		{name: "a declaration of two", source: "// " + templateNext + "\nexport const first = 1, second = 'total ' + " +
-			"width;\n", pair: around("prefer-template", "export const first = 1, second = 'total ' + width;\n")},
+			"width;\n",
+			fixed: "// " + templateNext + "\nexport const first = 1; export const second = 'total ' + width;\n",
+			pair:  around("prefer-template", "export const first = 1; export const second = 'total ' + width;\n")},
 		{name: "an object", source: "// " + templateNext + "\n" + object, pair: around("prefer-template", object)},
 		{name: "an element", fileName: "Probe.tsx",
 			source: inPage("{/* cohere-disable-next-line react/self-closing-comp -- kept */}\n        " + element),
 			pair:   around("react/self-closing-comp", inPage(element))},
 		{name: "behind a brace", source: "if(pick('total ' + width)) { // cohere-disable-line prefer-template -- " +
 			"kept\n    record(1);\n}\n",
-			pair: around("prefer-template", "if(pick('total ' + width)) {\n    record(1);\n}\n")},
+			pair: around("prefer-template", "if(pick('total ' + width)) { record(1); }\n")},
 		{name: "beside a fix above it", source: "export const other = 'other ' + width;\n// " + debuggerNext + "\n" +
 			block, fixed: "export const other = `other ${  width}`;\n// " + debuggerNext + "\n" + block,
 			pair: "export const other = `other ${width}`;\n" + around("no-debugger", block)},
@@ -83,7 +86,7 @@ func silencedCodeRows() []silencedCodeRow {
 
 // TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode: the code and the comment stay as they were in a whole
 // run, in a second one that replays what the first found, with `--fix`, and on an editor's save. The rules' own fixes
-// land. Without the comment the same code is fixed or formatted, and as the words say to write it, it is formatted.
+// land. Without the comment the same code is fixed, and written as the words say, it is formatted and stays.
 func TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode(test *testing.T) {
 	test.Parallel()
 	for _, row := range silencedCodeRows() {
@@ -137,7 +140,8 @@ func TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode(test *testing.T
 				strings.Contains(output, "unused-disable") || strings.Contains(output, "require-description") {
 				test.Errorf("written as told, the file should be formatted and settled:\n%s\n%s", once, output)
 			}
-			for _, kept := range []string{"debugger;", "'total ' + width", "${word}", "></div>"} {
+			covered := []string{"debugger;", "'total ' + width", "`${word}`", "></div>"}
+			for _, kept := range covered {
 				if strings.Contains(row.pair, kept) != strings.Contains(once, kept) {
 					test.Errorf("written as told, the file lost or gained %q:\n%s", kept, once)
 				}
@@ -145,6 +149,14 @@ func TestFormattingLeavesAFileWhoseCommentItWouldPartFromItsCode(test *testing.T
 			runCohereInProcess(test, root)
 			if twice := readForTest(test, path); twice != once {
 				test.Errorf("a second run changed the file from\n%s\nto\n%s", once, twice)
+			}
+
+			withoutComment := strings.ReplaceAll(row.source, "cohere-disable", "a")
+			root = partedCodeProject(test, fileName, partedCodeHelpers+withoutComment)
+			runCohereInProcess(test, root)
+			written := readForTest(test, filepath.Join(root, fileName))
+			if slices.ContainsFunc(covered, func(code string) bool { return strings.Contains(written, code) }) {
+				test.Errorf("without its comment the code wasn't fixed, so the row shows nothing:\n%s", written)
 			}
 		})
 	}
@@ -159,8 +171,8 @@ func TestAFileWhoseCommentsKeepTheirCodeIsFormatted(test *testing.T) {
 		{"the code stays on the line", next + "record( 'total '+width )\n", next + "record('total ' + width);\n"},
 		{"the code stays before the comment", "record( 'total '+width )" + line + "\n",
 			"record('total ' + width);" + line + "\n"},
-		{"other code on the line moves", next + "record('total ' + width, () => { debugger; record(1); });\n",
-			next + "record('total ' + width, () => {\n    record(1);\n});\n"},
+		{"other code on the line moves", next + "record('total ' + width, function() { debugger; record(1); });\n",
+			next + "record('total ' + width, function() {\n    record(1);\n});\n"},
 		{"both lines move down", "record( [ word,word ] );record(1);\n" + next + "record( 'total '+width );\n",
 			"record([word, word]);\nrecord(1);\n" + next + "record('total ' + width);\n"},
 		{"quotes and signs change", next + "record( \"total \"+(width) )\n", next + "record('total ' + width);\n"},

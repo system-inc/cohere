@@ -83,6 +83,7 @@ func TestADisableBesideAnotherCommentKeepsItsCode(test *testing.T) {
 			if strings.Contains(output, "prefer-template") {
 				test.Fatalf("the comment isn't in use as the row starts, so the row shows nothing:\n%s", output)
 			}
+			runCohereInProcess(test, root, "--format-only", "Probe.tsx")
 			output, _ = runCohereInProcess(test, root)
 			once := readForTest(test, path)
 			if !strings.Contains(once, "'total ' + width") || !strings.Contains(once, "prefer-template -- kept") {
