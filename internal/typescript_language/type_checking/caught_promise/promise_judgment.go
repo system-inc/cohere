@@ -19,8 +19,8 @@ const (
 	// waitsForNothing is what a call is handed, the promise a `.catch` stands on, and a handler that isn't `async`.
 	waitsForNothing waiting = "Nothing"
 
-	// waitsForTheCaught is a `catch`, a `finally` and every step of a function that isn't a `try`, which may wait for a
-	// promise that is caught itself.
+	// waitsForTheCaught is the plain work of a function's steps (functionSteps), in a `catch` and a `finally` too, which
+	// may wait for a promise that is caught itself.
 	waitsForTheCaught waiting = "TheCaught"
 )
 
@@ -164,15 +164,6 @@ func areParametersCalm(function *ast.Node) bool {
 			return false
 		})
 	})
-}
-
-// isTryCaught is whether try, one with a `catch`, lets nothing out: its `catch` hears of all that fails in it, and
-// neither that nor its `finally` fails in turn.
-func (judgment *promiseJudgment) isTryCaught(try *ast.TryStatement) bool {
-	return !findsInOwnCode(try.TryBlock, judgment.handsOnPromise) &&
-		!judgment.makesLoosePromise(try.TryBlock, letGo) &&
-		judgment.isCalm(try.CatchClause, waitsForTheCaught) &&
-		(try.FinallyBlock == nil || judgment.isCalm(try.FinallyBlock, waitsForTheCaught))
 }
 
 // isCalm is whether code outside a `try` lets nothing out: it throws nothing, makes and hands on no promise that isn't

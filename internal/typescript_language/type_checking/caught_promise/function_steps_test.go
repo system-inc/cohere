@@ -72,6 +72,15 @@ try { await save(now); } catch { show(now); }`,
 		"a caught wait in a loop's":        `for (const each of (await load().catch(() => '')).split(' ')) { try { await save(each); } catch { show(each); } }`,
 		"a caught wait while it's true":    `while (await load().catch(() => null)) { show(''); }`,
 
+		// A `try` where nobody else would hear of a failure.
+		"a try in a catch":                `try { await save('a'); } catch { try { await save('b'); } catch (second) { show(second); } }`,
+		"a try in a catch's try's catch":  `try { await save('a'); } catch { try { await save('b'); } catch { try { await save('c'); } catch { show('c'); } } }`,
+		"a try for each in a catch":       `try { await save('a'); } catch { for (const each of texts) { try { await save(each); } catch { show(each); } } show(''); }`,
+		"a throw a catch's try hears":     `try { await save('a'); } catch (error) { try { if (ready) throw error; await save('b'); } catch (second) { show(second); } }`,
+		"a try in a finally":              `try { await save('a'); } catch { show('a'); } finally { try { await save('b'); } catch { show('b'); } }`,
+		"the only try, in a finally":      `try { show('a'); } finally { try { await save('b'); } catch { show('b'); } }`,
+		"a try in one that doesn't catch": `try { for (const each of texts) { try { await save(each); } catch { show(each); } } } finally { show(''); }`,
+
 		// Ways out between two steps.
 		"an early way out": `try { await save('a'); } catch { show('a'); return; } if (!ready) return; try { await save('b'); } catch { show('b'); }`,
 		"a library's value given back": `if (ready) { return reply.end('no'); }
@@ -159,6 +168,19 @@ func TestOneStepLetsSomethingOut(test *testing.T) {
 		"a second catch that waits":        `try { await save('a'); } catch { show('a'); } try { await save('b'); } catch (error) { await report(error); }`,
 		"a turn's catch that waits":        `for (const each of texts) { try { await save(each); } catch (error) { await report(error); } }`,
 		"a .finally that waits, by itself": `await save('a').catch(show).finally(async () => { await save(''); }); show('');`,
+
+		// A `try` in one of them is held to what every `try` is.
+		"a throw in a catch's own catch":      `try { await save('a'); } catch { try { await save('b'); } catch (second) { throw second; } }`,
+		"a wait in a catch's own catch":       `try { await save('a'); } catch { try { await save('b'); } catch (second) { await report(second); } }`,
+		"a wait after a catch's try":          `try { await save('a'); } catch { try { await save('b'); } catch { show('b'); } await save('c'); }`,
+		"a wait before a catch's try":         `try { await save('a'); } catch { await save('b'); try { await save('c'); } catch { show('c'); } }`,
+		"a throw after a catch's try":         `try { await save('a'); } catch (error) { try { await save('b'); } catch { show('b'); } throw error; }`,
+		"a catch's try that lets go":          `try { await save('a'); } catch { try { save('b'); } catch { show('b'); } }`,
+		"a catch's try that doesn't catch":    `try { await save('a'); } catch { try { await save('b'); } finally { show('b'); } }`,
+		"a throw in a finally's own catch":    `try { await save('a'); } catch { show('a'); } finally { try { await save('b'); } catch (second) { throw second; } }`,
+		"a wait after a finally's try":        `try { await save('a'); } catch { show('a'); } finally { try { await save('b'); } catch { show('b'); } await save('c'); }`,
+		"a try that only its finally's hears": `try { await save('a'); } finally { try { await save('b'); } catch { show('b'); } }`,
+		"plain work in one with a finally":    `try { show('a'); } finally { show('b'); }`,
 
 		// What is given back.
 		"a library's promise given back":       `try { await save('a'); } catch { show('a'); } return response.json();`,
