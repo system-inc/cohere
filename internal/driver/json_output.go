@@ -163,8 +163,8 @@ type summaryJson struct {
 	NestedWouldChange           int `json:"nestedWouldChange,omitempty"`
 	WouldChangeConsidered       int `json:"wouldChangeConsidered,omitempty"`
 	NestedWouldChangeConsidered int `json:"nestedWouldChangeConsidered,omitempty"`
-	// RepairsHeld is the repairs the fix phase held, because they would have left a type error or because a runtime
-	// refused them, each finding's `fixHeld` saying why. Absent when zero.
+	// RepairsHeld is the repairs held because they would have left a type error or deleted a comment, or because a
+	// runtime refused them, each finding's `fixHeld` saying why. Absent when zero.
 	RepairsHeld int `json:"repairsHeld,omitempty"`
 	// FormatIgnores is the part of findings that are format-ignore directives the format phase reported, each a
 	// finding line of the rule `format`. Absent when zero.

@@ -191,11 +191,16 @@ func reportLineCommentRun(
 		return
 	}
 
+	takesOut := make([]core.TextRange, 0, len(run))
+	for _, comment := range run {
+		takesOut = append(takesOut, comment.Range)
+	}
 	ruleContext.Report(rule.Diagnostic{
 		Range:      runRange,
 		Message:    message,
 		SourceFile: ruleContext.SourceFile,
 		Fixes:      []rule.Fix{rule.ReplaceRange(runRange, block)},
+		TakesOut:   takesOut,
 	})
 }
 

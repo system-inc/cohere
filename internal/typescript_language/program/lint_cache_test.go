@@ -86,8 +86,12 @@ func sampleLintCache() *program.LintCache {
 								MessageId: "emptyComment", MessageDescription: "Say why it is empty.",
 								Edits: []program.LintCacheEdit{{Start: 11, End: 11, Text: "/* empty */"}},
 							},
-							{MessageId: "emptyRemove", MessageDescription: "Remove it."},
+							{
+								MessageId: "emptyRemove", MessageDescription: "Remove it.",
+								Deletes: []string{"/* why */"},
+							},
 						},
+						WouldDelete: []string{"/* why */", "// and why"},
 					},
 				},
 			},
@@ -279,6 +283,10 @@ func TestLintCacheRoundTripsEveryField(test *testing.T) {
 				test.Errorf("entry %d finding %d suggestions: got %+v, want %+v",
 					index, findingIndex, gotFinding.Suggestions, wantFinding.Suggestions)
 			}
+			if !reflect.DeepEqual(gotFinding.WouldDelete, wantFinding.WouldDelete) {
+				test.Errorf("entry %d finding %d WouldDelete: got %q, want %q",
+					index, findingIndex, gotFinding.WouldDelete, wantFinding.WouldDelete)
+			}
 		}
 	}
 }
@@ -409,6 +417,7 @@ func TestLintCacheFindingHasNoUncheckedFields(test *testing.T) {
 		"MessageDescription": {},
 		"Fixes":              {},
 		"Suggestions":        {},
+		"WouldDelete":        {},
 	}
 
 	findingType := reflect.TypeOf(program.LintCacheFinding{})

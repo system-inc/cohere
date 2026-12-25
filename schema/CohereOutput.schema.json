@@ -102,16 +102,16 @@
                     "type": "object",
                     "additionalProperties": false,
                     "required": ["reason"],
-                    "description": "Why the fix phase did not make this finding's repair: it would have left a type error the project didn't have, or it came from a rule that reads the program, in a file a runtime type-checks, and a runtime refused it. Absent for a finding whose repair nobody held.",
+                    "description": "Why this finding's repair was not made: it would have left a type error the project didn't have, it would have deleted a comment, or it came from a rule that reads the program, in a file a runtime type-checks, and a runtime refused it. Absent for a finding whose repair nobody held.",
                     "properties": {
                         "runtimes": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "The runtimes that refused the repair, in name order. Absent when none did, and the reason is then the type error the repair would have left."
+                            "description": "The runtimes that refused the repair, in name order. Absent when none did, and the reason is then the type error the repair would have left or the comment it would have deleted."
                         },
                         "reason": {
                             "type": "string",
-                            "description": "The type error the repair would have left, or what each runtime found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
+                            "description": "The type error the repair would have left, the comment it would have deleted, or what each runtime found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
                         }
                     }
                 },
@@ -142,6 +142,11 @@
                                         "text": { "type": "string" }
                                     }
                                 }
+                            },
+                            "deletes": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "description": "The text of each comment the repair deletes. Absent for none, and for Go and Swift, which don't look."
                             }
                         }
                     }
@@ -1177,7 +1182,7 @@
                 },
                 "repairsHeld": {
                     "type": "integer",
-                    "description": "The repairs the fix phase held, because they would have left a type error or because a runtime that type-checks the file refused them, each finding's fixHeld saying why. Absent when zero."
+                    "description": "The repairs held because they would have left a type error or deleted a comment, or because a runtime that type-checks the file refused them, each finding's fixHeld saying why. Absent when zero."
                 },
                 "formatIgnores": {
                     "type": "integer",

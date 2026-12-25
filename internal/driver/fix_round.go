@@ -59,8 +59,8 @@ type fixRound struct {
 	measuredOn        map[string]edit.Digest
 	withheld          map[string]struct{}
 	outsideRepository map[string]int
-	// held is the repairs a runtime holds, onMadeUpTypes those that may rest on a type the checker made up, and carried
-	// those the round before held for a type error, which this one leaves held.
+	// held is the repairs a runtime holds and those that would delete a comment, onMadeUpTypes those that may rest on a
+	// type the checker made up, and carried those the round before held for a type error, which this one leaves held.
 	held          []heldRepair
 	onMadeUpTypes []heldRepair
 	carried       []heldRepair
@@ -223,6 +223,13 @@ func (round *fixRound) group() error {
 	// The repairs the runtimes are asked about, which land only if every one that judges them lets them.
 	var askable []repairCandidate
 	for _, diagnostic := range round.result.Diagnostics {
+		if held := heldForComments(diagnostic.WouldDelete); held != (fixHeld{}) {
+			if fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString()); round.mayWrite(fileName) {
+				round.held = append(round.held, heldRepairOf(
+					repairCandidate{fileName: fileName, diagnostic: diagnostic}, held))
+			}
+			continue
+		}
 		if diagnostic.SourceFile == nil || len(diagnostic.Fixes) == 0 {
 			continue
 		}
@@ -299,6 +306,14 @@ func (round *fixRound) group() error {
 		outsideRepository: round.outsideRepository,
 	}
 	return nil
+}
+
+// mayWrite is whether fileName is one the run writes, so a repair held there is one it would have made.
+func (round *fixRound) mayWrite(fileName string) bool {
+	if !round.writable.Everything {
+		return round.writable.includes(fileName)
+	}
+	return round.repositoryRoot == "" || unwritableRepository(round.repositoryRoot, fileName) == ""
 }
 
 // nameFiles decides which files the round goes over, and is false when there is none.
