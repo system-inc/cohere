@@ -72,6 +72,17 @@ func newPromiseJudgment(ruleContext rule.Context) *promiseJudgment {
 	return &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}}
 }
 
+// fateOf is what is seen to become of every failure of given (FateOf).
+func (judgment *promiseJudgment) fateOf(given *ast.Node) Fate {
+	switch {
+	case !judgment.isFunctionCaught(judgment.functionOf(given), atItsEnd):
+		return GetsOut
+	case judgment.isUnheard:
+		return Unheard
+	}
+	return Caught
+}
+
 // functionOf is the function value stands for: written in place, a constant or a function declared in this file, or
 // the one inside React's `useCallback`. It is nil for any other.
 func (judgment *promiseJudgment) functionOf(value *ast.Node) *ast.Node {

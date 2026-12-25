@@ -79,8 +79,8 @@ them in the one file:
 
 **What others have to say**
 
-- `no-floating-promises` reports a promise let go in a statement of its own, `save();`, at that line. It says nothing of
-  one that is kept, or of `void save()`.
+- `no-floating-promises` reports a promise let go in a statement of its own, `save();`, at that line, wherever its
+  failure may get out. It says nothing of one that is kept, or of `void save()`.
 - `catch {}` is quiet here and reported by `no-empty`. Where that is off, a failure can be lost with no word from
   anyone.
 

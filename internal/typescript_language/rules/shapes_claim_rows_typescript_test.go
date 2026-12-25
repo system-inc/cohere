@@ -348,6 +348,38 @@ var typescriptShapesClaimRows = []shapesClaimRow{
 				"export declare function write(): SafeWrite;\n",
 		},
 	},
+	// A call that catches everything itself is left alone only while the library's type takes nothing back from the
+	// function around it.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"library.d.ts": "export declare function watch(run: () => void): void;\n",
+			"Shop.ts":      "export const shop = 'corner';\n// The orders.\nexport declare function load(): Promise<void>;\n",
+			"Caller.ts": "import { watch } from './library';\nimport { load } from './Shop';\n" +
+				"const refresh = async () => { try { await load(); } catch (error) { String(error); } };\n" +
+				"watch(() => { refresh(); });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"library.d.ts": "export declare function watch(run: () => void | Promise<void>): void;\n",
+		},
+	},
+	// And only while it has no answer, which may come from another file.
+	{
+		rule: "@typescript-eslint/no-floating-promises",
+		files: map[string]string{
+			"library.d.ts": "export declare function watch(run: () => void): void;\n",
+			"Shop.ts": "export const shop = 'corner';\n// The orders.\n" +
+				"export declare function load(/* when */ hour?: number): Promise<void>;\n",
+			"Caller.ts": "import { watch } from './library';\nimport { load } from './Shop';\n" +
+				"const refresh = async () => { try { return await load(); } catch { return undefined; } };\n" +
+				"watch(() => { refresh(); });\n",
+		},
+		judged: "Caller.ts",
+		edited: map[string]string{
+			"Shop.ts": "export const shop = 'corner';\nexport declare function load(hour?: number): Promise<string>;\n",
+		},
+	},
 	// Whether a test is Node's own is read through the file that hands it on.
 	{
 		rule: "@typescript-eslint/no-floating-promises",

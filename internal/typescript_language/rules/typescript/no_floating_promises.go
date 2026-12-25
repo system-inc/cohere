@@ -111,11 +111,13 @@ func buildFloatingVoidMessage() rule.Message {
 //
 // # Deliberate divergence: a call that needs nobody to wait for it
 //
-//	valid: test('a price', async () => {});   // node:test's own, at the top of a file
+//	valid: useEffect(() => { refresh(); }, []);   // refresh catches everything itself
+//	valid: test('a price', async () => {});       // node:test's own
 //
-// Upstream reports it, and Node's runner waits for it and reports its failure. Upstream's algorithm is left as it is,
-// and asked first. Only a statement it would report is then asked about as a whole (unwaitedCalls.losesNothing,
-// #qfr228d), so what it says of any other is untouched.
+// Upstream reports both. The first asks for an `await` that can't be written in an effect, or a `.catch` that would
+// hear nothing. Node's runner waits for the second. Upstream's algorithm is left as it is, and asked first. Only a
+// statement it would report is then asked about as a whole (unwaitedCalls.losesNothing, #qfr228d), so what it says of
+// any other is untouched. The page says which races this lets go.
 //
 // It reaches for `type_checking.UnionTypeParts`, `IsPromiseLike`, `GetCallSignatures`, `Some` and
 // `TypeMatchesSomeSpecifier` because that is what upstream reaches for, and this note is why a
@@ -276,7 +278,7 @@ func buildFloatingVoidMessage() rule.Message {
 // ask for a type. `isPromiseArray` runs before `isPromiseLike` and walks union parts asking for
 // apparent types, so a statement whose expression is not a promise still costs one type read. That
 // is upstream's ordering and it is kept. Whether nobody needs to wait for a call is asked only of a statement about to
-// be reported.
+// be reported, and what is around it is looked at first, which costs no type for most.
 var NoFloatingPromises = rule.Rule[NoFloatingPromisesOptions]{
 	Name: "@typescript-eslint/no-floating-promises",
 
