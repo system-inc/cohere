@@ -136,6 +136,15 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 		{name: "with a comment over two lines before the finding",
 			source: next + "function long(): void {\n    /* words\n    and more */\n    marked();\n}\n",
 			fixed:  "function long(): void {\n    /* words\n    and more */\n    fixed();\n}\n"},
+		{name: "behind another comment behind the code",
+			source: "if(first()) {\n    second();\n} /* words */ " + line + "marked();\n",
+			fixed:  "if(first()) {\n    second();\n} /* words */\nfixed();\n"},
+		{name: "behind another comment and a blank line in the code",
+			source: "if(first()) {\n    marked();\n\n    second();\n} /* words */ " + line,
+			fixed:  "if(first()) {\n    fixed();\n\n    second();\n} /* words */\n"},
+		{name: "in front of another comment behind the code",
+			source: "second(); /* cohere-disable-line test-marked -- kept */ /* words */\nmarked();\n",
+			fixed:  "second(); /* words */\nfixed();\n"},
 		{name: "with more code than a line holds before the finding",
 			source: next + longCall(241), fixed: strings.Replace(longCall(241), "marked", "fixed", 1)},
 		{name: "under the statement with the finding",
@@ -484,7 +493,8 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
 				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement, in place of the comment." + stale + neither},
 		{name: "code in the first line of a template",
 			source:  "// cohere-disable-next-line test-marked\nfirst(\n    `${marked}\n`,\n);\n",
@@ -499,7 +509,8 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
 				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement, in place of the comment." + stale + neither},
 		{name: "code between two lines of words",
 			source: "// cohere-disable-next-line test-marked\n" + view("        some words\n        and more <b "+
@@ -508,7 +519,8 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
 				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement, in place of the comment." + stale + neither},
 		{name: "code below words",
 			source: "// cohere-disable-next-line test-marked\n" + view("        some words\n        <b "+
@@ -532,7 +544,8 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
 				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"first of the statements they are in and its comments, and `/* cohere-enable test-marked */` on a " +
+				"first of the statements they are in and its comments, and `/* cohere-enable test-marked -- why */` " +
+				"on a " +
 				"line below the last, in place of the comment." + stale + none},
 		{name: "code in a template, below a comment in use",
 			source: "// cohere-disable-next-line test-marked, test-other\nif(other()) {\n    " +
@@ -541,7 +554,8 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
 				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement. If the comment isn't meant for it, take test-marked out of the comment." + neither},
 		{name: "a line separator in a string",
 			source:  "// cohere-disable-next-line test-marked\nfirst(\n    'one\u2028two',\n    marked,\n);\n",
@@ -568,30 +582,37 @@ func TestPartedCodeSaysWhatToDo(test *testing.T) {
 		{name: "code behind a template of two lines",
 			source:  "// cohere-disable-next-line test-marked\nfirst(`one\ntwo`, marked);\n",
 			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
-			code:    "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only line 2. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement, in place of the comment." + stale + neither},
 		{name: "code behind the last part of a template",
 			source:  "// cohere-disable-next-line test-marked\nfirst(`${second}\ntwo`, marked);\n",
 			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
-			code:    "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only line 2. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement, in place of the comment." + stale + neither},
 		{name: "code behind the middle of a template",
 			source:  "// cohere-disable-next-line test-marked\nfirst(`${second}\n${marked}`);\n",
 			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
-			code:    "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only line 2. ",
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
 			both: "To keep the code as it is, write `/* cohere-disable test-marked -- why */` on a line above the " +
-				"whole statement it is in and its comments, and `/* cohere-enable test-marked */` on a line below " +
+				"whole statement it is in and its comments, and `/* cohere-enable test-marked -- why */` on a line " +
+				"below " +
 				"that statement, in place of the comment." + stale + neither},
 		{name: "code beside a comment in use on its line",
 			source: "// cohere-disable-next-line test-marked\nif(first()) {\n    other(marked); /* " +
 				"cohere-disable-line test-other */\n}\n",
 			comment: "It covers only line 2, and line 3 has a finding it may be meant for. ",
-			code:    "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only line 2. ",
-			both:    "To keep the code as it is, move the comment to the line above it." + stale + neither},
+			code: "Write fixed. The disable comment on line 1 may be meant for this code, but it covers only " +
+				"line 2. ",
+			both: "To keep the code as it is, move the comment to the line above it." + stale + neither},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()

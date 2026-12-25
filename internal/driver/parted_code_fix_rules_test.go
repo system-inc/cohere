@@ -326,9 +326,10 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 	const line = "cohere-disable-line prefer-template -- kept on purpose"
 	const templateRule = "@typescript-eslint/no-unnecessary-template-expression"
 	const typeOfElement = "export function Card(): unknown {\n"
-	const around = "write `/* cohere-disable prefer-template -- why */` on a line above the whole statement"
+	const around = "write `/* cohere-disable prefer-template -- why */` on a line above the whole statement it is in " +
+		"and its comments, and `/* cohere-enable prefer-template -- why */` on a line below that statement"
 	const above = "/* cohere-disable prefer-template -- why */\n"
-	const below = "/* cohere-enable prefer-template */\n"
+	const below = "/* cohere-enable prefer-template -- why */\n"
 	// Every `+` and `${word}` in after has a comment for it, so each must be there still.
 	for _, row := range []struct{ name, before, says, after string }{
 		{name: "above the code", says: "move the comment to the line above it.",
@@ -427,8 +428,9 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 			once := readForTest(test, path)
 			if strings.Count(once, "' + width") != strings.Count(row.after, "' + width") ||
 				strings.Count(once, "`${word}`") != strings.Count(row.after, "`${word}`") ||
-				strings.Contains(output, "may be meant for") {
-				test.Errorf("the code was lost, or is parted still, after doing as told:\n%s\n%s", once, output)
+				strings.Contains(output, "may be meant for") || strings.Contains(output, "require-description") {
+				test.Errorf("the code was lost, is parted still, or a comment told of is reported, after doing as "+
+					"told:\n%s\n%s", once, output)
 			}
 			runCohereInProcess(test, root)
 			if twice := readForTest(test, path); twice != once {
