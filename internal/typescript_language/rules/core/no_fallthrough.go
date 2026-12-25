@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -296,10 +297,14 @@ func lastCommentIn(fileComments []comments.Comment, start int, end int,
 // isFallthroughComment answers whether a comment's content excuses a fallthrough.
 //
 // The directive guard comes first and is not part of the pattern. A comment opening `eslint-` or
-// `oxlint-` is an instruction to the linter, and a custom `commentPattern` broad enough to match
-// one must not turn a suppression directive into a fallthrough excuse. Upstream checks this before
-// consulting the pattern for the same reason.
+// `oxlint-`, or a disable comment in any other honored spelling, is an instruction to the linter, and
+// a custom `commentPattern` broad enough to match one must not turn a suppression directive into a
+// fallthrough excuse. Upstream checks this before consulting the pattern for the same reason.
 func isFallthroughComment(commentText string, matches func(string) bool) bool {
+	if directives.IsWritten(commentText) {
+		return false
+	}
+
 	content := commentText
 	switch {
 	case strings.HasPrefix(content, "//"):
