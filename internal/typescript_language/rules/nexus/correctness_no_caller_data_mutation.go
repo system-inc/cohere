@@ -107,8 +107,10 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //  2. Reached from a parameter. The written expression is a chain of property accesses, element
 //     accesses and non-null assertions whose root is an identifier resolving, by symbol, to a parameter
 //     of a function in this file, or to a name destructured from one (`function f({ entry })`).
-//     Unreassigned local aliases and for-of elements retain that origin. Array copies made with
-//     filter, slice, splice, identity map, spread or concat retain element identity, not container identity;
+//     Unreassigned local aliases and for-of elements retain that origin, and so does a name such a variable's
+//     pattern takes, `const { entries } = state`, as its dotted form does (callerDataMutationUnpatterned).
+//     Array copies made with filter, slice, splice, identity map, spread or concat retain element identity,
+//     not container identity;
 //     sort/reverse retain the receiver and find/at/shift/pop/indexing select its existing elements.
 //     A reassigned local is followed only when its initializer and every write are shift/pop calls
 //     returning elements from the same caller origin. Method
@@ -578,6 +580,14 @@ func correctnessNoCallerDataMutationOrigin(
 			return nil
 		}
 		for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
+			if declaration.Kind == ast.KindBindingElement && !walk.isHandedOver &&
+				!correctnessNoCallerDataMutationIsReassigned(ruleContext, symbol) {
+				for _, source := range callerDataMutationUnpatterned(ruleContext, declaration, depth, property) {
+					if origin := follow(source); origin != nil {
+						return origin
+					}
+				}
+			}
 			if declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier {
 				continue
 			}
@@ -1060,20 +1070,25 @@ func correctnessNoCallerDataMutationHoldsData(ruleContext rule.Context, receiver
 	} else if owner.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, owner) {
 		return false
 	}
-	receiverType := ruleContext.TypeChecker.GetTypeAtLocation(receiver)
-	if receiverType == nil {
+	return correctnessNoCallerDataMutationIsDataHolder(ruleContext, ruleContext.TypeChecker.GetTypeAtLocation(receiver))
+}
+
+// correctnessNoCallerDataMutationIsDataHolder says whether a member that a type declares no property for is data by the
+// type alone: one of an array or a tuple, of a `Record` or its kin, or of a type a source file declares.
+func correctnessNoCallerDataMutationIsDataHolder(ruleContext rule.Context, given *checker.Type) bool {
+	if given == nil {
 		return false
 	}
-	receiverType = checker.CheckerGetApparentType(ruleContext.TypeChecker, receiverType)
-	if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, receiverType) {
+	holder := checker.CheckerGetApparentType(ruleContext.TypeChecker, given)
+	if checker.CheckerIsArrayOrTupleType(ruleContext.TypeChecker, holder) {
 		return true
 	}
-	if alias := checker.AliasOfType(receiverType); alias != nil && alias.Symbol() != nil &&
+	if alias := checker.AliasOfType(holder); alias != nil && alias.Symbol() != nil &&
 		correctnessNoCallerDataMutationDataShapes[alias.Symbol().Name()] &&
 		rule.IsSymbolFromDefaultLibrary(ruleContext.Program, alias.Symbol()) {
 		return true
 	}
-	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(receiverType))
+	return rule.IsDeclaredInASourceFile(checker.SymbolOfType(holder))
 }
 
 // correctnessNoCallerDataMutationIsWriter says whether a method name resolves to one of writers, the default library's
