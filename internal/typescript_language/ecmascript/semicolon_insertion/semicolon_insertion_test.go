@@ -132,6 +132,39 @@ func TestNoSemicolonStandsWhereNothingIsOpen(test *testing.T) {
 	}
 }
 
+// TestTheEndADeclarationNeedsAgreesWithTheParser asks the parser what stands behind a type and behind an exported
+// value, each written where a brace ended the statement before.
+func TestTheEndADeclarationNeedsAgreesWithTheParser(test *testing.T) {
+	test.Parallel()
+	for ending, isExpression := range map[string]bool{
+		"type One = { two: 3 }": false, "type One = object": false, "type One = Two": false, "type One = Two<3>": false,
+		"type One = {} & Two": false, "export default One": true,
+	} {
+		for _, behind := range []string{
+			"\nfound()", " found()", "\n(found)()", "\n[found]", "\n`found`",
+			"\n/found/g.one", "\n<One>(one: One) => one",
+			"\n+found", "\n-found", "\n++found", "\n--found",
+			"\n!found", "\n'found'", "\n{ found }", " // why\nfound()",
+			" /* why\n*/ found()", " /* why */ found()", " const one = 1", "\nconst one = 1", " type Three = 4",
+			"\u2028found()", "\n@found class Two {}", "\nimport 'found'",
+		} {
+			joined, apart := parse(ending+behind), parse(ending+";"+behind)
+			if len(apart.Diagnostics()) > 0 {
+				test.Fatalf("%q doesn't parse with a semicolon behind %q", behind, ending)
+			}
+			want := len(joined.Diagnostics()) > 0 || len(joined.Statements.Nodes) != len(apart.Statements.Nodes)
+			if got := NeededBehind(ending+behind, len(ending), isExpression); got != want {
+				test.Errorf("%q behind %q: a semicolon is needed: %v, want %v", behind, ending, got, want)
+			}
+		}
+		for _, behind := range []string{"", "\n", ";", " ; found()", " }", "\n}", " // why"} {
+			if NeededBehind(ending+behind, len(ending), isExpression) {
+				test.Errorf("%q behind %q: a semicolon is asked for, and it has ended", behind, ending)
+			}
+		}
+	}
+}
+
 // Only what can go on with the code above asks for a semicolon.
 func TestOtherBeginningsNeedNoSemicolon(test *testing.T) {
 	test.Parallel()

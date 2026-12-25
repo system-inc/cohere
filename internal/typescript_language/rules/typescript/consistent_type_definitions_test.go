@@ -451,6 +451,35 @@ func TestConsistentTypeDefinitionsKeepsHeritageOrder(test *testing.T) {
 	}
 }
 
+// TestConsistentTypeDefinitionsFindsTheBodyAndTheEnd covers what upstream's repair gets wrong: a brace inside the
+// extends clause is no body, a type's arguments may stand on a line of their own only in that clause, and the brace
+// that ended the interface ends neither an alias nor the name a default export becomes.
+func TestConsistentTypeDefinitionsFindsTheBodyAndTheEnd(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]string{
+		"interface Shelf extends Array<{ size: number }> { name: string }": "type Shelf = { name: string } & " +
+			"Array<{ size: number }>",
+		"interface Shelf<Item = { size: number }> extends Box<{ item: Item }> { name: string }": "type Shelf" +
+			"<Item = { size: number }> = { name: string } & Box<{ item: Item }>",
+		"interface Shelf extends Array\n<number> { name: string }": "type Shelf = { name: string } & Array<number>",
+		"interface Shelf { size: number } export const one = 1;":   "type Shelf = { size: number }; export const one = 1;",
+		"interface Shelf extends Box { size: number } read();":     "type Shelf = { size: number } & Box; read();",
+		"interface Shelf { size: number } // why\nread();":         "type Shelf = { size: number } // why\nread();",
+		"interface Shelf { size: number }; read();":                "type Shelf = { size: number }; read();",
+		"interface Shelf { size: number }\n(read)();":              "type Shelf = { size: number }\n(read)();",
+		"namespace Room { interface Shelf { size: number } }":      "namespace Room { type Shelf = { size: number } }",
+		"export default interface Shelf { size: number }\n(read)();": "type Shelf = { size: number }\n" +
+			"export default Shelf;\n(read)();",
+		"export default interface Shelf { size: number }\nread();": "type Shelf = { size: number }\n" +
+			"export default Shelf\nread();",
+		"export default interface Shelf extends Box { size: number } read();": "type Shelf = { size: number } & Box\n" +
+			"export default Shelf; read();",
+	} {
+		result := runConsistentTypeDefinitions(test, consistentTypeDefinitionsCase{sourceText: source, style: "type"})
+		rule_testing.ExpectFixedSource(test, result, want)
+	}
+}
+
 // TestConsistentTypeDefinitionsKeepsTheDeclarationModifiers pins what the rewrite must not delete.
 //
 // Swept after `consistent-indexed-object-style` shipped an interface-to-alias repair that replaced

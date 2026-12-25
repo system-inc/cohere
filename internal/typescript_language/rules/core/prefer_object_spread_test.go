@@ -784,6 +784,18 @@ func TestPreferObjectSpreadAddedCases(test *testing.T) {
 			fixedSource: "foo\n;({ ...bar}).x",
 			reason:      "the start-of-statement walk",
 		},
+		{
+			name:        "a type argument in parentheses",
+			source:      "const foo = Object.assign<{}, (typeof bar)>({}, bar);",
+			fixedSource: "const foo = { ...bar};",
+			reason:      "the argument list's own parenthesis",
+		},
+		{
+			name:        "a type argument that is a function",
+			source:      "const foo = Object.assign<{}, (word: string) => void>({}, bar);",
+			fixedSource: "const foo = { ...bar};",
+			reason:      "the argument list's own parenthesis",
+		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()

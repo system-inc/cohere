@@ -53,6 +53,33 @@ func TestMergeFixesJoinsARepairIntoOneFix(test *testing.T) {
 	}
 }
 
+// Two words written side by side read as one, so a space parts them, and nothing else gets one.
+func TestReplaceApartKeepsTwoWordsApart(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct{ source, text, want string }{
+		{"return[one]in two", "three", "return three in two"},
+		{"return[one]in two", "(three)", "return(three)in two"},
+		{"return[one]in two", "three()", "return three()in two"},
+		{"return [one] in two", "three", "return three in two"},
+		{"([one])", "three", "(three)"},
+		{"[one]", "three", "three"},
+	} {
+		context := composeContext(test, row.source)
+		var list *ast.Node
+		var visit func(node *ast.Node) bool
+		visit = func(node *ast.Node) bool {
+			if node.Kind == ast.KindArrayLiteralExpression {
+				list = node
+			}
+			return node.ForEachChild(visit)
+		}
+		context.SourceFile.AsNode().ForEachChild(visit)
+		if got := applyOne(row.source, context.ReplaceApart(list, row.text)); got != row.want {
+			test.Errorf("%q with %q in it is %q, want %q", row.source, row.text, got, row.want)
+		}
+	}
+}
+
 // One edit is its own merge, no edits are no repair, and edits that overlap or reach past the file cannot
 // be written as one text, so each of those declines.
 func TestMergeFixesDeclinesWhatNoTextWrites(test *testing.T) {
