@@ -31,6 +31,30 @@ func TestCorrectnessNoCallerDataMutationReportsAnAccumulatorNoRecursionOwns(test
 	correctnessNoCallerDataMutationExpect(test, result, "seen.add")
 }
 
+// A method whose name is a text in brackets is called as any other is, and a call of it is followed once the file
+// has a function of that name. The set its walk threads through itself is the walk's own all the same.
+func TestCorrectnessNoCallerDataMutationDeclinesAnAccumulatorOfAMethodNamedInBrackets(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationTreeSource(
+		"export function visit(): void {}",
+		"export class Walker {",
+		"    ['visit'](node: TreeNodeInterface, seen = new Set<TreeNodeInterface>()): void {",
+		"        seen.add(node);",
+		"        for(const child of node.children) this.visit(child, seen);",
+		"    }",
+		"}",
+	))
+	rule_testing.ExpectClean(test, result)
+	const noted = "accumulator [ 'visit' ](seen) in "
+	for note, count := range result.Notes {
+		if strings.HasPrefix(note, noted) && count == 1 && len(result.Notes) == 1 {
+			return
+		}
+	}
+	test.Errorf("want one write counted under %q, got notes %v", noted, result.Notes)
+}
+
 // An accumulator a recursion owns is declined in each shape we write one: a function that calls itself
 // with a fresh default, exported; one inside an arrow handed to `map`; a function no one outside the file can
 // call, entered with a `new` expression and from a loop with a `const` the caller made; and private methods

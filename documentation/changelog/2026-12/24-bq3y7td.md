@@ -21,3 +21,6 @@ as well as its writes. A comment that silences a write which is quiet now does n
 The rule also sees a recursion handed on as `{ visit }`, or exported as `export { visit }`. It leaves a visited set
 alone while the walk that fills it owns it, which it does only when the file shows every caller. Written in those two
 ways the function was taken for one nobody else could call.
+
+The rule no longer crashes on a method whose name stands in brackets, `[Symbol.dispose](state: MutatedType<StateType>)`
+or `['visit'](node, seen = new Set())`, where the write in it is one the rule leaves alone.

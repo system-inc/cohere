@@ -551,6 +551,46 @@ func TestCorrectnessNoCallerDataMutationHonorsAMethodsOwnContract(test *testing.
 	correctnessNoCallerDataMutationExpect(test, result, "from.checkouts")
 }
 
+// A method whose name stands in brackets, `[Symbol.dispose]` or `['close']`, honors its own marker as any
+// other does, in a class and in an object. The exemption is counted under the name as it's written.
+func TestCorrectnessNoCallerDataMutationHonorsAContractOfAMethodNamedInBrackets(test *testing.T) {
+	test.Parallel()
+
+	const written = "(entry: MutatedType<EntryInterface>, other: EntryInterface): void { use(0); entry.status = ''; other.status = ''; }"
+	const keyed = "declare const key: unique symbol;"
+	for _, row := range []struct {
+		name  string
+		lines []string
+		noted string
+	}{
+		{"by a symbol, in a class",
+			[]string{keyed, "export class Shelf { [key]" + written + " }"}, "Shelf.[ key ](entry)"},
+		{"by a symbol's own name, in a class",
+			[]string{"export class Shelf { [Symbol.iterator]" + written + " }"}, "Shelf.[ Symbol . iterator ](entry)"},
+		{"by a text, in a class",
+			[]string{"export class Shelf { ['close']" + written + " }"}, "Shelf.[ 'close' ](entry)"},
+		{"by a symbol, in an object",
+			[]string{keyed, "export const shelf = { [key]" + written + " };"}, "[ key ](entry)"},
+		{"by a text, in an object",
+			[]string{"export const shelf = { ['close']" + written + " };"}, "[ 'close' ](entry)"},
+		{"by a private name", []string{"export class Shelf { #close" + written + " }"}, "Shelf.#close(entry)"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+
+			result := correctnessNoCallerDataMutationRunMarked(test,
+				correctnessNoCallerDataMutationHelperSource(row.lines...))
+			correctnessNoCallerDataMutationExpect(test, result, "other.status")
+			for note := range result.Notes {
+				if strings.HasPrefix(note, row.noted+" in ") {
+					return
+				}
+			}
+			test.Errorf("want the exemption counted under %q, got notes %v", row.noted, result.Notes)
+		})
+	}
+}
+
 // A function declaration's own marker exempts the parameter it marks, in that function alone, as a Go
 // function's `// Mutates:` comment does: an unmarked twin still reports, so does a function beside the
 // marked one whose parameter shares the marked name, and so does the marked function's other parameter

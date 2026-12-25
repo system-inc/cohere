@@ -52,7 +52,8 @@ func correctnessNoCallerDataMutationAccumulatorOf(ruleContext rule.Context, para
 	}
 	name := "default"
 	if function.Name() != nil {
-		name = function.Name().Text()
+		// As it's written, since a method's name may stand in brackets, `['visit']`, and has no text of its own then.
+		name = rule.TokenSpelling(function.Name())
 	}
 	return "accumulator " + name + "(" + parameter.Name() + ") in " +
 		ruleContext.SourceFile.FileName().AsString(), true

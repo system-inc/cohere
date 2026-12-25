@@ -1259,17 +1259,18 @@ func correctnessNoCallerDataMutationOutParameterOf(
 
 // correctnessNoCallerDataMutationContractKey is the note key an out-parameter's exemption is counted
 // under: the contract's class or interface, its method or function, the parameter as named there, and
-// the file declaring it.
+// the file declaring it. Each name is as it's written, since a method's may stand in brackets,
+// `[Symbol.dispose]`, and has no text of its own then.
 func correctnessNoCallerDataMutationContractKey(contract *ast.Node, parameter string, file *ast.SourceFile) string {
 	owner := ""
 	if contract.Parent != nil && contract.Parent.Name() != nil {
-		owner = contract.Parent.Name().Text() + "."
+		owner = rule.TokenSpelling(contract.Parent.Name()) + "."
 	}
 	// `export default function(into)` declares no name, and is counted under the name it is imported
 	// by.
 	name := "default"
 	if contract.Name() != nil {
-		name = contract.Name().Text()
+		name = rule.TokenSpelling(contract.Name())
 	}
 	return owner + name + "(" + parameter + ") in " + file.FileName().AsString()
 }
