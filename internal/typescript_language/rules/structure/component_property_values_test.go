@@ -79,11 +79,64 @@ func TestAValueTheLibraryWritesInThePropertyIsLetThrough(test *testing.T) {
 			"export declare class Tag {\n    constructor(properties: { variant?: 'Own' });\n}\n", nil, true,
 		},
 
-		"any text":             {function("variant?: string"), nil, false},
-		"another string":       {function("variant?: 'Owned'"), nil, false},
-		"another property":     {function("variant?: Names; size?: 'Own'"), nil, false},
-		"no properties at all": {"export declare function Tag(): unknown;\n", nil, false},
-		"no such property":     {function("label?: string"), nil, false},
+		"in the component's type and a theme file's": {
+			"import type { Kind } from './KindTheme';\n" + function("variant?: Kind | 'Own'"),
+			map[string]string{tagFolder + "KindTheme.ts": "export type Kind = 'Own';\n"}, true,
+		},
+		"in both types of an intersection": {
+			"export declare function Tag(properties: { variant?: 'Own' } & { variant?: Names | 'Own' }): unknown;\n",
+			nil, true,
+		},
+		"in the property an interface says again": {
+			"interface Base { variant?: string }\ninterface Properties extends Base { variant?: 'Own' }\n" +
+				"export declare function Tag(properties: Properties): unknown;\n", nil, true,
+		},
+		"in the property kept beside one left out": {
+			"interface Base { variant?: 'Own'; size?: 'Own' }\n" +
+				"export declare function Tag(properties: Omit<Base, 'size'>): unknown;\n", nil, true,
+		},
+		"beside an object": {function("variant?: { from: 'Other' } | 'Own'"), nil, true},
+
+		"an alias in the component's theme file": {
+			"import type { Kind } from './TagTheme';\n" + function("variant?: Kind"),
+			map[string]string{tagFolder + "TagTheme.ts": tagTheme + "export type Kind = 'Solid' | 'Own';\n"}, false,
+		},
+		"an alias in another component's theme file": {
+			"import type { Kind } from '../lamps/LampTheme';\n" + function("variant?: Names | Kind"),
+			map[string]string{lampThemePath: "export const LampVariants = ['Amber'] as const;\n" +
+				"export type Kind = 'Amber' | 'Own';\n"}, false,
+		},
+		"an alias that passes on a theme file's": {
+			"import type { Kind } from './TagTheme';\ntype Mine = Kind;\n" + function("variant?: Mine"),
+			map[string]string{tagFolder + "TagTheme.ts": tagTheme + "export type Kind = 'Solid' | 'Own';\n"}, false,
+		},
+		"a property a theme file declares": {
+			"import type { Properties } from './TagTheme';\n" +
+				"export declare function Tag(properties: Properties): unknown;\n",
+			map[string]string{tagFolder + "TagTheme.ts": tagTheme + "export interface Properties {\n" +
+				"    variant?: 'Solid' | 'Own';\n}\n"}, false,
+		},
+		"a property left out": {
+			"interface Base { variant?: 'Own' }\n" +
+				"export declare function Tag(properties: Omit<Base, 'variant'> & { variant?: Names }): unknown;\n",
+			nil, false,
+		},
+		"a parent's property the interface says again": {
+			"interface Base { variant?: Names | 'Own' }\ninterface Properties extends Base { variant?: Names }\n" +
+				"export declare function Tag(properties: Properties): unknown;\n", nil, false,
+		},
+		"in one type of an intersection": {
+			"export declare function Tag(properties: { variant?: 'Own' } & { variant?: Names }): unknown;\n",
+			nil, false,
+		},
+		"in an object it also takes":  {function("variant?: Names | { from: 'Own' }"), nil, false},
+		"in a function it also takes": {function("variant?: Names | ((from: 'Own') => 'Own')"), nil, false},
+		"in a list it also takes":     {function("variant?: Names | 'Own'[]"), nil, false},
+		"any text":                    {function("variant?: string"), nil, false},
+		"another string":              {function("variant?: 'Owned'"), nil, false},
+		"another property":            {function("variant?: Names; size?: 'Own'"), nil, false},
+		"no properties at all":        {"export declare function Tag(): unknown;\n", nil, false},
+		"no such property":            {function("label?: string"), nil, false},
 		"a key of an interface": {
 			"interface Extras { Own: string }\n" + function("variant?: Names | keyof Extras"), nil, false,
 		},
@@ -93,6 +146,16 @@ func TestAValueTheLibraryWritesInThePropertyIsLetThrough(test *testing.T) {
 		"an alias of a key": {
 			"interface Extras { Own: string }\ntype Mine = keyof Extras;\n" + function("variant?: Mine"), nil, false,
 		},
+		// The library wrote these three as strings, a known miss: none stands in the property's own type.
+		"a string picked out of a type": {
+			"type Mine = 'Own' | 'More';\n" + function("variant?: Extract<Mine, 'Own'>"), nil, false,
+		},
+		"a string handed to an alias": {
+			"type Or<Given> = Given | 'More';\n" + function("variant?: Or<'Own'>"), nil, false,
+		},
+		"another type's property": {
+			"interface Base { variant?: 'Own' }\n" + function("variant?: Base['variant']"), nil, false,
+		},
 		"an alias that names itself": {"type Mine = Mine | 'More';\n" + function("variant?: Mine"), nil, false},
 		"an interface under the name": {
 			"interface Own { kind: 'Own' }\n" + function("variant?: Own"), nil, false,
@@ -100,6 +163,13 @@ func TestAValueTheLibraryWritesInThePropertyIsLetThrough(test *testing.T) {
 		"an alias the project declares": {
 			"import type { Kind } from '../../../../../app/Kinds';\n" + function("variant?: Kind"),
 			map[string]string{project + "Kinds.ts": "export type Kind = 'Own';\n"}, false,
+		},
+		"an alias that passes on the project's": {
+			"import type { Kind } from './Kinds';\ntype Mine = Kind;\n" + function("variant?: Names | Mine"),
+			map[string]string{
+				project + "Kinds.ts":   "export type Kind = 'Own';\n",
+				tagFolder + "Kinds.ts": "export type { Kind } from '../../../../../app/Kinds';\n",
+			}, false,
 		},
 		"a property the project adds": {
 			"export interface TagProperties { label?: string }\n" +

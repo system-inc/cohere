@@ -134,8 +134,12 @@ const interfaceNameSuffix = "Interface"
 // allows a value: the library has to have written that string. Only a value about to be reported is asked about, so a
 // file with nothing to report costs no types.
 //
+// A string in a theme file doesn't count, any component's. A theme that keeps a list and writes its type out by hand
+// has two answers, and the list decides.
+//
 // A key another of the library's files adds to a theme's interface by `declare module` is reported, a known choice. A
-// type that takes an interface's keys doesn't say who wrote each.
+// type that takes an interface's keys doesn't say who wrote each. So is a string the property's type only leads to,
+// as `Or<'Custom'>` and `ButtonProperties['variant']` do.
 //
 // Two theme files of one name give one set between them, and each of their components may use the other's values. A
 // theme is known by its component's name, which can't tell the two apart.
@@ -208,10 +212,12 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
-		isLibraryFile := func(sourceFile *ast.SourceFile) bool {
+		// A string counts as the library's own in any of its files but a theme file, where the list decides: a name
+		// left in a type beside the list it's gone from belongs back in the list.
+		isCountedFile := func(sourceFile *ast.SourceFile) bool {
 			path := sourceFile.FileName().AsString()
 			pathFromRoot := rule.PathFromRoot(rule.ProjectRoot(ruleContext.Program), path)
-			return FileContextFor(path, pathFromRoot).IsInLibrariesStructure
+			return FileContextFor(path, pathFromRoot).IsInLibrariesStructure && !isThemeFileName(pathFromRoot)
 		}
 		judge := func(element *ast.Node) {
 			tagName, attributes := jsx.ElementParts(element)
@@ -234,7 +240,7 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 					}
 					allowed := themes.names[component][suffix]
 					if len(allowed) == 0 || slices.Contains(allowed, value) ||
-						libraryWritesValue(ruleContext.TypeChecker, declared, propertyName, value, isLibraryFile) {
+						libraryWritesValue(ruleContext.TypeChecker, declared, propertyName, value, isCountedFile) {
 						return
 					}
 					ruleContext.ReportNode(written,

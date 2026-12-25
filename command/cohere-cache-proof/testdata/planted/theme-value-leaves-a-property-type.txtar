@@ -1,4 +1,4 @@
-`Kinds.ts` no longer writes `Pulse`, the button's own value beside its theme's, so the unchanged `variant` in `Example.tsx`, two files away, should be reported.
+`Kinds.ts` no longer writes `Pulse`, the button's own value beside its theme's, so the unchanged `variant` in `Example.tsx`, two files away, should be reported. It still compiles, since the property takes an interface's keys too.
 -- before/Cohere.ts --
 import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
 
@@ -23,9 +23,13 @@ export default {
 import type { ButtonVariantsInterface } from './ButtonTheme';
 import type { Kind } from './Kinds';
 
+interface Extras {
+    Pulse: string;
+}
+
 export declare const buttonVariants: ButtonVariantsInterface;
 
-export declare function Button(properties: { variant: keyof ButtonVariantsInterface | Kind }): JSX.Element;
+export declare function Button(properties: { variant: keyof ButtonVariantsInterface | keyof Extras | Kind }): JSX.Element;
 -- before/libraries/structure/source/components/buttons/ButtonTheme.ts --
 export interface ButtonVariantsInterface {
     Ghost: string;
