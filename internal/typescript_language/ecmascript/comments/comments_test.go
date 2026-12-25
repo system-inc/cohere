@@ -1,6 +1,7 @@
 package comments
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,14 +85,8 @@ func TestAllCommentsSeesEveryPosition(test *testing.T) {
 	}
 }
 
-// TestAllCommentsSeesInsideEmptyDelimiters pins the fix for the gap that cost `no-fallthrough` a
-// rule-local scan.
-//
-// Every case here was measured returning zero comments before `collectListInteriors` existed. They
-// are kept as a table rather than folded into the coverage test above because they share a cause
-// rather than a shape: what makes them invisible is an empty `NodeList`, and the shapes that own one
-// range from a block to a call's argument list. A regression would take each of these silent
-// individually, so each is asserted individually.
+// TestAllCommentsSeesInsideEmptyDelimiters is a comment that stands alone between two delimiters, where no node starts
+// or ends. Each kind of pair is asserted, since the scan knows each by itself.
 func TestAllCommentsSeesInsideEmptyDelimiters(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -133,31 +128,20 @@ func TestAllCommentsSeesInsideEmptyDelimiters(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			comments := All(parseForComments(test, testCase.sourceText))
-
-			gotTexts := make([]string, 0, len(comments))
-			for _, comment := range comments {
-				gotTexts = append(gotTexts, comment.Text)
-			}
-			if len(gotTexts) != len(testCase.wantTexts) {
-				test.Fatalf("expected %v, got %v", testCase.wantTexts, gotTexts)
-			}
-			for index, want := range testCase.wantTexts {
-				if gotTexts[index] != want {
-					test.Fatalf("comment %d: expected %q, got %q", index, want, gotTexts[index])
+			for name, find := range finders {
+				var gotTexts []string
+				for _, comment := range find(parseForComments(test, testCase.sourceText)) {
+					gotTexts = append(gotTexts, comment.Text)
+				}
+				if !slices.Equal(gotTexts, testCase.wantTexts) {
+					test.Errorf("%s finds %q, want %q", name, gotTexts, testCase.wantTexts)
 				}
 			}
 		})
 	}
 }
 
-// The interior anchor must not invent a comment out of a slash that is not one.
-//
-// This is the failure mode of the approach that was tried first and rejected: sweeping the text for
-// uncovered `/` characters read the `//` inside `'http://x'` as a comment start and produced
-// `//x'; // real` as a finding. Every anchor in the shipped scan comes from the parser instead, so
-// a slash inside a string or a regex is never a position the scan is offered. Pinned so a later
-// cheapening cannot quietly reintroduce the text sweep.
+// A slash inside a string, a template or a regular expression begins no comment.
 func TestAllCommentsInventsNothingFromSlashesInLiterals(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -184,32 +168,26 @@ func TestAllCommentsInventsNothingFromSlashesInLiterals(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			comments := All(parseForComments(test, testCase.sourceText))
-
-			gotTexts := make([]string, 0, len(comments))
-			for _, comment := range comments {
-				gotTexts = append(gotTexts, comment.Text)
-			}
-			if len(gotTexts) != len(testCase.wantTexts) {
-				test.Fatalf("expected %v, got %v", testCase.wantTexts, gotTexts)
-			}
-			for index, want := range testCase.wantTexts {
-				if gotTexts[index] != want {
-					test.Fatalf("comment %d: expected %q, got %q", index, want, gotTexts[index])
+			for name, find := range finders {
+				var gotTexts []string
+				for _, comment := range find(parseForComments(test, testCase.sourceText)) {
+					gotTexts = append(gotTexts, comment.Text)
+				}
+				if !slices.Equal(gotTexts, testCase.wantTexts) {
+					test.Errorf("%s finds %q, want %q", name, gotTexts, testCase.wantTexts)
 				}
 			}
 		})
 	}
 }
 
-// TestAllCommentsDeduplicates guards the scan's one real hazard: it starts from every node
-// position, and a node and its first child usually begin at the same place, so the same comment is
-// offered repeatedly. A rule fed duplicates reports one defect several times.
+// TestAllCommentsDeduplicates: a node and its first child usually begin at one place, so the scan comes by a comment
+// many times. A rule fed duplicates reports one defect several times.
 func TestAllCommentsDeduplicates(test *testing.T) {
 	test.Parallel()
 	sourceText := "// once\nexport const value = { nested: { deeper: 1 } };\n"
 
-	comments := All(parseForComments(test, sourceText))
+	comments := scanned(parseForComments(test, sourceText))
 	if len(comments) != 1 {
 		texts := make([]string, 0, len(comments))
 		for _, comment := range comments {

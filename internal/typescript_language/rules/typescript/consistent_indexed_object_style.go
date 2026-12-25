@@ -3,11 +3,13 @@ package typescript
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/phantom_brand"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -173,59 +175,20 @@ var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions
 		//
 		// A comment that survives the rewrite is one wholly contained in a preserved sub-node, so
 		// the test is "no preserved range contains it".
-		//
-		// The comment ranges are scanned out of the source text here rather than read from the
-		// shelf's `comments.ForFile`, and that is a measured decision rather than a preference.
-		// Probed on upstream's own case, a line comment sitting between a mapped type's opening
-		// brace and its key: `comments.ForFile` returned zero comments for it in a `.ts` file. There it anchors
-		// its scan on node positions and documents a known family of gaps around empty lists; this
-		// comment falls in a different gap, before the key of a mapped type. The question here is
-		// narrower than the one that helper answers, being only "is any byte in this range inside a
-		// comment", so it is answered directly.
 		hasUnpreservedComments := func(nodeRange core.TextRange, preserved ...*ast.Node) bool {
-			text := ruleContext.SourceFile.Text()
-
-			survives := func(start int, end int) bool {
-				for _, target := range preserved {
+			isPreserved := func(comment core.TextRange) bool {
+				return slices.ContainsFunc(preserved, func(target *ast.Node) bool {
 					if target == nil {
-						continue
+						return false
 					}
 					targetRange := rule.TokenRange(ruleContext.SourceFile, target)
-					if start >= targetRange.Pos() && end <= targetRange.End() {
-						return true
-					}
-				}
-				return false
+					return comment.Pos() >= targetRange.Pos() && comment.End() <= targetRange.End()
+				})
 			}
-
-			for index := nodeRange.Pos(); index < nodeRange.End() && index < len(text); {
-				after := scanner.SkipTrivia(text, index)
-				if after > index {
-					// SkipTrivia consumed whitespace and comments together, so the run is rescanned
-					// to find where a comment actually starts. Only a comment matters here; skipped
-					// whitespace is not something the rewrite could drop.
-					for position := index; position < after && position+1 < len(text); position++ {
-						if text[position] != '/' {
-							continue
-						}
-						if text[position+1] != '/' && text[position+1] != '*' {
-							continue
-						}
-						commentEnd := after
-						if commentEnd > nodeRange.End() {
-							commentEnd = nodeRange.End()
-						}
-						if !survives(position, commentEnd) {
-							return true
-						}
-						break
-					}
-					index = after
-					continue
-				}
-				index++
-			}
-			return false
+			return slices.ContainsFunc(comments.ForFile(ruleContext), func(comment comments.Comment) bool {
+				return comment.Range.Pos() >= nodeRange.Pos() && comment.Range.End() <= nodeRange.End() &&
+					!isPreserved(comment.Range)
+			})
 		}
 
 		// referencesDeclaration answers upstream's `isDeeplyReferencingType`.

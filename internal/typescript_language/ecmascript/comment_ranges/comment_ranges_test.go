@@ -20,6 +20,10 @@ func TestOfGivesEachCommentOnceInOrder(test *testing.T) {
 	for _, fixture := range []struct{ name, fileName, marked string }{
 		{"around code", "Code.ts",
 			"«/* a */» «/* b\n */»«// c»\nd(«/* e */»); «// f»\n«// g»\r\n«/** h */»\ni; «// j»"},
+		{"under a script's first line", "Code.ts", "#!/usr/bin/env node\n«// a»\n'use strict'; «// b»\nc();\n"},
+		{"under a script's first line with slashes and a quote", "Code.ts",
+			"#!/usr//bin/env -S node --title='a /* b */\n«/* c */» d(); «// e»\n"},
+		{"on a script's first line alone", "Code.ts", "#!/usr/bin/env node // a"},
 		{"in a pattern of every kind of list", "Code.ts",
 			"class A<«/* a */»B> { «/* c */»d(«/* e */»f?: g, «/* h */») {} «/* i */» }\n" +
 				"type J = { [K in «/* k */» L as «/* m */» N]?: «/* o */» P }; «// q»\n"},
