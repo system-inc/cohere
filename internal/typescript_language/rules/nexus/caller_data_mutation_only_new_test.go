@@ -1160,6 +1160,9 @@ func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
 		{"in quotes, on something generic", hand("",
 			"export function held<Kind extends Hand | undefined>(hand: Kind, kept: number[]): unknown { "+
 				"return hand?.['add'](kept); }"), add},
+		{"by `Reflect.get`, on something generic that may have no such method", hand("",
+			"export function held<Kind extends Hand | { other: number }>(hand: Kind, kept: number[]): unknown { "+
+				"return Reflect.get(hand, 'add').call(hand, kept); }"), add},
 		{"in quotes, on the class", hand("static held(kept: number[]): number { return Hand['plus'](kept); }"), plus},
 		{"in quotes, kept under a name", hand("held(kept: number[]): number { const put = this['add']; " +
 			"return put.call(this, kept); }"), add},
@@ -1233,6 +1236,8 @@ func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
 		{"the same name handed to a `get` of something else", hand(
 			"held(kept: any): unknown { return kept.get(kept, 'add'); }"), nil},
 		{"by a key that can't be its name", hand("held(key: 'size' | 'rest'): unknown { return this[key]; }"), nil},
+		{"by a key of a generic type that can't be its name", hand(
+			"held<Key extends 'size' | 'rest'>(key: Key): unknown { return this[key]; }"), nil},
 		{"by any key of something else", hand(
 			"held(table: Record<string, number>, key: string): unknown { return table[key]; }"), nil},
 		{"with a method that is declared in brackets", []string{
@@ -1305,6 +1310,14 @@ func TestADefaultThatComesInForAValueThatMayBeMissing(test *testing.T) {
 			"const one = <Kind extends number[] | undefined>(items: Kind, left: number): number => two(items, left);",
 			"const two = (items: number[] = held, left: number): number => { items.push(left); " +
 				"return left > 0 ? one(items, left - 1) : 1; };",
+			"function list(on: boolean): number[] | undefined { if(on) return; return [2]; }",
+			"export function turned(on: boolean): number { return one(list(on), 2); }",
+		}, []string{"items.push"}},
+		{"through a ring, by a type left open on both sides", []string{
+			"const held = [1];",
+			"const one = <Kind extends number[] | undefined>(items: Kind, left: number): number => two(items, left);",
+			"const two = <Other extends number[] | undefined>(items: Other = held as unknown as Other, " +
+				"left = 1): number => { if(items) items.push(left); return left > 0 ? one(items, left - 1) : 1; };",
 			"function list(on: boolean): number[] | undefined { if(on) return; return [2]; }",
 			"export function turned(on: boolean): number { return one(list(on), 2); }",
 		}, []string{"items.push"}},
