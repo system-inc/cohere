@@ -64,7 +64,7 @@ func (layout *Layout) readWords(from int, end int) {
 }
 
 func isWordCharacter(character rune) bool {
-	return character == '_' || character == '$' || unicode.IsLetter(character) || unicode.IsDigit(character)
+	return unicode.IsLetter(character) || unicode.IsDigit(character)
 }
 
 // IsSameCode is whether formatted has as many words and comments as layout. They stand in the same order then. Their
@@ -76,11 +76,13 @@ func (layout *Layout) IsSameCode(formatted *Layout) bool {
 // Keeps is whether the code at position stands as many lines from the comment that starts at comment in formatted as it
 // does in layout.
 func (layout *Layout) Keeps(formatted *Layout, comment int, position int) bool {
+	if !layout.IsSameCode(formatted) {
+		return false
+	}
 	index := layout.commentAt(comment)
-	found := layout.sameComment(formatted, index)
-	return found >= 0 && layout.IsSameCode(formatted) &&
-		formatted.Line(layout.Find(formatted, position))-formatted.Line(formatted.comments[found].End) ==
-			layout.Line(position)-layout.Line(layout.comments[index].End)
+	end := formatted.comments[layout.counterpart(formatted, index)].End
+	return formatted.Line(layout.Find(formatted, position))-formatted.Line(end) ==
+		layout.Line(position)-layout.Line(layout.comments[index].End)
 }
 
 // HasComment is whether formatted has the comment that starts at comment too.
@@ -93,13 +95,9 @@ func (layout *Layout) HasComment(formatted *Layout, comment int) bool {
 // no place where fixed doesn't have the comment.
 func (layout *Layout) Carry(fixed *Layout, comment int, position int) (inFixed int, positions []int) {
 	index := layout.commentAt(comment)
-	found := layout.sameComment(fixed, index)
+	found := layout.counterpart(fixed, index)
 	if found < 0 {
-		// A repair can take a name out of a comment.
-		if len(layout.comments) != len(fixed.comments) {
-			return 0, nil
-		}
-		found = index
+		return 0, nil
 	}
 	inFixed = fixed.comments[found].Start
 	before := layout.lineAround(layout.Line(position))
@@ -144,10 +142,7 @@ func (layout *Layout) commentAt(position int) int {
 // Find is where the code at a position of layout stands in formatted, which has the same code (IsSameCode).
 func (layout *Layout) Find(formatted *Layout, position int) int {
 	if comment := layout.commentAt(position); comment >= 0 {
-		if found := layout.sameComment(formatted, comment); found >= 0 {
-			return formatted.comments[found].Start
-		}
-		return formatted.comments[comment].Start
+		return formatted.comments[layout.counterpart(formatted, comment)].Start
 	}
 	next := 0
 	for next < len(layout.words) && layout.words[next].end <= position {
@@ -162,12 +157,6 @@ func (layout *Layout) Find(formatted *Layout, position int) int {
 	for index, sign := range from {
 		if sign.position < position {
 			continue
-		}
-		if sign.character == '"' && index == len(from)-1 {
-			if len(to) > 0 && to[len(to)-1].character == '"' {
-				return to[len(to)-1].position
-			}
-			break
 		}
 		// Parentheses are added around an expression, so in front of its own.
 		skipped := countOf(from[:index], sign.character)
@@ -191,12 +180,21 @@ func (layout *Layout) isBareParameter(index int) bool {
 	return len(after) > 1 && after[0].character == '=' && after[1].character == '>'
 }
 
+// counterpart is which of other's comments is the one at index: the one that says the same, or where a repair took a
+// name out of it, the one in its place. It is -1 where other has fewer or more.
+func (layout *Layout) counterpart(other *Layout, index int) int {
+	if same := layout.sameComment(other, index); same >= 0 {
+		return same
+	}
+	if len(layout.comments) != len(other.comments) {
+		return -1
+	}
+	return index
+}
+
 // sameComment is which of formatted's comments is the one at index, or -1. Two comments can change places, so it's
 // looked for by its text, without the blanks that formatting changes.
 func (layout *Layout) sameComment(formatted *Layout, index int) int {
-	if index < 0 {
-		return -1
-	}
 	words := layout.commentText(index)
 	skipped := 0
 	for before := range index {
