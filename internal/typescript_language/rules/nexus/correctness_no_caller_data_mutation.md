@@ -390,8 +390,8 @@ protected abstract run(entity: MutatedType<JobRecordInterface>, context: Context
 ```
 
 A write through that parameter is then exempt in the marked method and in every method that overrides or
-implements it, at any depth. The marker goes on a parameter of a method declaration, an interface's
-method signature or a function declaration (below).
+implements it, at any depth. The marker goes on a parameter of a method, of an interface's method signature or
+of any other function (below).
 
 - **Overrides are found through the checker**, from the class's and interface's base types and its
   implemented interfaces, never by name. A method that shares the marked method's name, or its
@@ -402,19 +402,22 @@ method signature or a function declaration (below).
 - Each write a contract excuses is counted in `--coverage`, under the contract's method or function, its
   parameter and the file declaring them.
 
-### On a function declaration
+### On any other function
 
-A function declaration declares its own parameters and overrides nothing, so its own parameter may
-carry the marker too, as a kernel handed a buffer to fill does:
+Any other function declares its own parameters and overrides nothing, so its own parameter may carry the
+marker too, as a kernel handed a buffer to fill does, however it's written:
 
 ```ts
 function times(into: MutatedType<number[]>, vector: number[]): void { ... }
+const times = (into: MutatedType<number[]>, vector: number[]): void => { ... };
 ```
 
 That exempts writes through the marked parameter in that function alone: every other parameter of it
 still reports, and so does every other function in the file. It is the same contract
 `cohere-go/correctness-no-caller-data-mutation` reads from a Go function's doc comment,
-`// Mutates: <parameter> <why>`. A function expression or an arrow bound to a variable is not read.
+`// Mutates: <parameter> <why>`. A method in an object, a constructor and a setter are read too. So is a
+callback written in place: `rows.forEach((row: MutatedType<RowType>) => strip(row))` hands `strip` a row to
+change, and is quiet.
 
 ## A property written through an accessor: `InstallsAccessorType<Value>`
 

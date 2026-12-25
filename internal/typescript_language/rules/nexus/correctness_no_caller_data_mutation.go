@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -226,15 +227,16 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // position in the marked declaration's list, never by name. Every other parameter of the method still
 // reports, and so does a plain function's, since a method's contract reaches only methods.
 //
-// A function declaration declares its own parameters and overrides nothing, so its own parameter may
-// carry the marker too, as a kernel handed a buffer to fill does:
+// Any other function declares its own parameters and overrides nothing, so its own parameter may carry
+// the marker too, as a kernel handed a buffer to fill does:
 //
 //	function times(into: MutatedType<number[]>, vector: number[]): void { ... }
+//	const times = (into: MutatedType<number[]>, vector: number[]): void => { ... };
 //
 // That exempts writes through the marked parameter in that function alone, the same contract
 // cohere-go/correctness-no-caller-data-mutation reads from a Go function's doc comment,
-// `// Mutates: <parameter> <why>`. The marker is read on a method declaration, an interface's method
-// signature and a function declaration.
+// `// Mutates: <parameter> <why>`. The marker is read on every function that has a body, an arrow, a
+// callback written in place, a constructor and a setter among them, and on an interface's method signature.
 //
 // # A property written through an accessor: `InstallsAccessorType<Value>`
 //
@@ -400,7 +402,7 @@ func correctnessNoCallerDataMutationReach(
 	expression *ast.Node,
 	depth int,
 ) *callerDataMutationReached {
-	walk := callerDataMutationNewWalk(ruleContext.Program, false)
+	walk := callerDataMutationNewWalk(ruleContext.Program, nil, false)
 	return correctnessNoCallerDataMutationOrigin(ruleContext, expression, depth, "", walk)
 }
 
@@ -649,6 +651,9 @@ func correctnessNoCallerDataMutationOrigin(
 			}
 		}
 	case ast.KindParameter:
+		if walk.isOutParameter(unwrapped) {
+			return nil
+		}
 		return next(callerDataMutationTakenFrom(ruleContext, walk.program, unwrapped), depth+1)
 	case ast.KindVariableDeclaration:
 		// What a variable is declared with, or an element of what a loop goes through.
@@ -1246,10 +1251,9 @@ func correctnessNoCallerDataMutationInstalledAccessorOf(
 }
 
 // correctnessNoCallerDataMutationOutParameterOf says whether a parameter is an out-parameter by
-// contract: its method, or a method its method overrides or implements, or its function declaration,
-// declares the parameter at its position one, annotating the parameter there MutatedType, directly or
-// through one non-generic alias whose body is (type_checking.ContractMarkers.Annotates), read from the
-// annotation as written.
+// contract: its function, or a method its method overrides or implements, declares the parameter at its
+// position one, annotating the parameter there MutatedType, directly or through one non-generic alias
+// whose body is (type_checking.ContractMarkers.Annotates), read from the annotation as written.
 //
 // It answers with the note key the exemption is counted under, the contract's method or function and
 // parameter and the file declaring them, so --coverage can say which contract excused how many writes.
@@ -1263,26 +1267,13 @@ func correctnessNoCallerDataMutationOutParameterOf(
 		return "", false
 	}
 	function := declaration.Parent
-	// The declarations that can make the parameter an out-parameter. A function declaration declares
-	// its parameters itself and overrides nothing, so only it speaks for them.
-	var contracts []*ast.Node
-	switch function.Kind {
-	case ast.KindMethodDeclaration:
-		contracts = append(
-			[]*ast.Node{function},
-			type_checking.OverriddenMethods(ruleContext.TypeChecker, function)...,
-		)
-	case ast.KindFunctionDeclaration:
-		contracts = []*ast.Node{function}
-	default:
-		return "", false
+	// The declarations that can make the parameter an out-parameter. Any function speaks for its own
+	// parameters, however it's written, and only a method overrides another.
+	contracts := []*ast.Node{function}
+	if function.Kind == ast.KindMethodDeclaration {
+		contracts = append(contracts, type_checking.OverriddenMethods(ruleContext.TypeChecker, function)...)
 	}
-	position := -1
-	for index, candidate := range function.Parameters() {
-		if candidate == declaration {
-			position = index
-		}
-	}
+	position := slices.Index(function.Parameters(), declaration)
 	for _, contract := range contracts {
 		parameters := contract.Parameters()
 		if position < 0 || position >= len(parameters) {
@@ -1302,15 +1293,21 @@ func correctnessNoCallerDataMutationOutParameterOf(
 // the file declaring it. Each name is as it's written, since a method's may stand in brackets,
 // `[Symbol.dispose]`, and has no text of its own then.
 func correctnessNoCallerDataMutationContractKey(contract *ast.Node, parameter string, file *ast.SourceFile) string {
-	owner := ""
-	if contract.Parent != nil && contract.Parent.Name() != nil {
-		owner = rule.TokenSpelling(contract.Parent.Name()) + "."
-	}
 	// `export default function(into)` declares no name, and is counted under the name it is imported
-	// by.
-	name := "default"
-	if contract.Name() != nil {
+	// by. So is a callback written in place, which has none at all.
+	owner, name := "", "default"
+	// An arrow and a function expression go by the name of the variable or the property that holds them, and
+	// a constructor by its class's.
+	holder := ast.WalkUpParenthesizedExpressions(contract.Parent)
+	isNamedByHolder := ast.IsFunctionExpressionOrArrowFunction(contract) || contract.Kind == ast.KindConstructor
+	switch {
+	case isNamedByHolder && holder.Name() != nil:
+		name = rule.TokenSpelling(holder.Name())
+	case contract.Name() != nil:
 		name = rule.TokenSpelling(contract.Name())
+		if holder.Name() != nil {
+			owner = rule.TokenSpelling(holder.Name()) + "."
+		}
 	}
 	return owner + name + "(" + parameter + ") in " + file.FileName().AsString()
 }

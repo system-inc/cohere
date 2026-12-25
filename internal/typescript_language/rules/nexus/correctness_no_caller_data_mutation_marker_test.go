@@ -133,6 +133,118 @@ func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarker(test *testing.T) {
 		})
 }
 
+// The marker speaks for a parameter however its function is written. Each row stands beside its twin with no marker,
+// whose write is reported, so none is quiet for another reason.
+func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarkerOnEveryFunction(test *testing.T) {
+	test.Parallel()
+
+	for _, row := range []struct {
+		name string
+		// line is a function that writes to `into`, whose type stands for `%`.
+		line string
+	}{
+		{"an arrow that is exported", "export const fill = (into: %): number => { into.push(1); return 1; };"},
+		{"an arrow with no braces", "export const fill = (into: %): number => into.push(1);"},
+		{"an arrow kept in a `let`", "let fill = (into: %): number => { into.push(1); return 1; }; use(fill);"},
+		{"an arrow that is handed on", "const fill = (into: %): number => { into.push(1); return 1; }; use(fill);"},
+		{"a function expression", "export const fill = function(into: %): number { into.push(1); return 1; };"},
+		{"a function expression with a name of its own",
+			"export const fill = function add(into: %): number { into.push(1); return 1; };"},
+		{"a method in an object", "export const tools = { fill(into: %): number { into.push(1); return 1; } };"},
+		{"an arrow in an object", "export const tools = { fill: (into: %): number => { into.push(1); return 1; } };"},
+		{"an arrow a class holds", "export class Shelf { fill = (into: %): number => { into.push(1); return 1; }; }"},
+		{"an arrow a function gives back", "export function filler() { return (into: %): number => into.push(1); }"},
+		{"a constructor", "export class Shelf { constructor(into: %) { into.push(1); } }"},
+		{"a setter", "export class Shelf { set all(into: %) { into.push(1); } }"},
+	} {
+		callerDataMutationRunRows(test, []callerDataMutationRow{
+			{row.name, []string{strings.ReplaceAll(row.line, "%", "MutatedType<number[]>")}, nil},
+			{row.name + ", unmarked", []string{strings.ReplaceAll(row.line, "%", "number[]")}, []string{"into.push"}},
+		})
+	}
+
+	const strip = "function strip(entry: EntryInterface): void { entry.status = ''; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"an arrow's other parameter", []string{
+			"export const add = (into: MutatedType<number[]>, from: number[]): number => into.push(from.pop() ?? 0);",
+		}, []string{"from.pop"}},
+		{"an arrow that hands it to a helper", []string{
+			strip,
+			"export const clean = (entry: MutatedType<EntryInterface>): number => { strip(entry); return 1; };",
+		}, nil},
+		{"an arrow whose caller hands on its own caller's", []string{
+			"const strip = (entry: MutatedType<EntryInterface>): void => { entry.status = ''; };",
+			"export function clean(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
+		}, nil},
+		{"a callback written in place", []string{
+			strip,
+			"export function clean(entries: EntryInterface[]): number { entries.forEach((entry: MutatedType<EntryInterface>) => strip(entry)); return 1; }",
+		}, nil},
+		{"a callback that takes its parameter apart", []string{
+			strip,
+			"export function clean(entries: EntryInterface[]): number { entries.forEach(({ child }: MutatedType<EntryInterface>) => strip(child!)); return 1; }",
+		}, nil},
+		{"a callback's other parameter", []string{
+			strip,
+			"export function clean(entries: EntryInterface[]): EntryInterface[] {",
+			"    return entries.toSorted((one: MutatedType<EntryInterface>, other) => { strip(one); strip(other); return 0; });",
+			"}",
+		}, []string{"call strip(other)"}},
+		{"the function a state's setter is handed, whose state is React's all the same", []string{
+			"import { useState } from 'react';",
+			"function add(cart: CartInterface): void { cart.items.push({ status: '', position: 0 }); }",
+			"export function Page(): string {",
+			"    const [cart, setCart] = useState<CartInterface>({ items: [], owner: { name: '' } }); use(cart);",
+			"    setCart((current: MutatedType<CartInterface>) => { add(current); return current; });",
+			"    return 'page';",
+			"}",
+		}, []string{"cart.items.push"}},
+	})
+}
+
+// A write the marker excuses is counted under what its function is known by: the variable or the property that holds an
+// arrow, and the class of a constructor.
+func TestCorrectnessNoCallerDataMutationNamesTheFunctionAMarkerStandsIn(test *testing.T) {
+	test.Parallel()
+
+	for _, row := range []struct{ name, line, want string }{
+		{"a function declaration", "export function fill(into: MutatedType<number[]>): void { into.push(1); }",
+			"fill(into) in "},
+		{"a default export with no name",
+			"export default function(into: MutatedType<number[]>): void { into.push(1); }", "default(into) in "},
+		{"an arrow", "export const fill = (into: MutatedType<number[]>): number => into.push(1);", "fill(into) in "},
+		{"an arrow in parentheses", "export const fill = ((into: MutatedType<number[]>): number => into.push(1));",
+			"fill(into) in "},
+		{"an arrow in an object",
+			"export const tools = { fill: (into: MutatedType<number[]>): number => into.push(1) };", "fill(into) in "},
+		{"an arrow a function gives back",
+			"export function filler() { return (into: MutatedType<number[]>): number => into.push(1); }",
+			"default(into) in "},
+		{"a method", "export class Shelf { fill(into: MutatedType<number[]>): void { into.push(1); } }",
+			"Shelf.fill(into) in "},
+		{"a constructor", "export class Shelf { constructor(into: MutatedType<number[]>) { into.push(1); } }",
+			"Shelf(into) in "},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			result := correctnessNoCallerDataMutationRunMarked(
+				test,
+				correctnessNoCallerDataMutationHelperSource(row.line),
+			)
+			rule_testing.ExpectClean(test, result)
+			named := 0
+			for note, count := range result.Notes {
+				if strings.HasPrefix(note, row.want) {
+					named += count
+				}
+			}
+			if named != 1 || len(result.Notes) != 1 {
+				test.Errorf("want one write counted under %q, got notes %v", row.want, result.Notes)
+			}
+		})
+	}
+}
+
 // A parameter annotated ProcessStateType is process state, as a type tagged `@processState` is: read from the
 // annotation as written, through a renamed import, a namespace import, a re-export, and one non-generic alias whose
 // body is the marker, the form a hub's type is declared once in. A name declared in another shape, a generic alias
