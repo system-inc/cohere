@@ -103,6 +103,7 @@ func TestConsistencyOrganizeImportsKeepsCodeAboveTheImports(test *testing.T) {
 func TestConsistencyOrganizeImportsKeepsTheNotesUnderADirective(test *testing.T) {
 	test.Parallel()
 	const useClient = "'use client'; // Uses client-only features\n\n"
+	asServer := strings.NewReplacer("use client", "use server", "client-only", "server-only").Replace
 	for _, notes := range []string{
 		"// About this file.\n",
 		"// About this file.\n// And more.\n",
@@ -120,6 +121,7 @@ func TestConsistencyOrganizeImportsKeepsTheNotesUnderADirective(test *testing.T)
 		test.Run(notes, func(test *testing.T) {
 			test.Parallel()
 			expectOnlyTheImportsSorted(test, useClient+notes+"\n")
+			expectOnlyTheImportsSorted(test, asServer(useClient+notes)+"\n")
 			header, _, _ := strings.Cut(importsInOrder, "\n")
 			for _, source := range []string{
 				useClient + notes + importsOutOfOrder,
@@ -129,10 +131,12 @@ func TestConsistencyOrganizeImportsKeepsTheNotesUnderADirective(test *testing.T)
 				"'use client';\n// Uses client-only features\n" + notes + importsOutOfOrder,
 				useClient + notes + "// Uses client-only features\n" + importsOutOfOrder,
 			} {
+				fixed := useClient + notes + "\n" + importsInOrder
+				expectOrganizedFix(test, organizedImportsFixCase{tree: structureTree, source: source, fixed: fixed})
 				expectOrganizedFix(test, organizedImportsFixCase{
 					tree:   structureTree,
-					source: source,
-					fixed:  useClient + notes + "\n" + importsInOrder,
+					source: asServer(source),
+					fixed:  asServer(fixed),
 				})
 			}
 		})
