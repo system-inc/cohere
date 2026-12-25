@@ -1,9 +1,12 @@
 package typescript
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -278,8 +281,8 @@ func TestNoShadowFunctionTypeParameterNames(test *testing.T) {
 //
 // A function-expression name is collected from AST shape rather than from a locals table, so two of
 // them in the same scope land in the same slice. They are siblings, not nested, and upstream gives
-// each its own scope so neither can see the other. Without the containment test in
-// findEnclosingBinding the second would be paired with the first and reported.
+// each its own scope so neither can see the other. If findEnclosingBinding asked every earlier scope and
+// not only the ones around, the second would be paired with the first and reported.
 //
 // Measured on the installed rule at 8.67.0: the two sibling forms are clean, and the three forms
 // where one name genuinely encloses or precedes a real declaration all report.
@@ -311,6 +314,61 @@ func TestNoShadowSiblingExpressionNames(test *testing.T) {
 		source := "var b = function a() {};\nfunction a() {}\n"
 		rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoShadow, "file.ts", source), "noShadow")
 	})
+}
+
+// TestNoShadowAsksTheScopesAround holds the search to the scopes around a binding, the nearest first, through
+// scopes of a few names and of many.
+func TestNoShadowAsksTheScopesAround(test *testing.T) {
+	test.Parallel()
+
+	var many strings.Builder
+	for number := range 40 {
+		fmt.Fprintf(&many, "const card%d = %d;\n", number, number)
+	}
+	for _, testCase := range []struct {
+		name   string
+		source string
+		says   []string
+	}{
+		{"a file of many names", many.String() + "function deal(card0: number, card39: number, deck: number) {}\n",
+			[]string{"'card0' is already declared in the upper scope on line 1 column 7",
+				"'card39' is already declared in the upper scope on line 40 column 7"}},
+		{"the nearer of two, both of many names", many.String() + "function deal() {\n" + many.String() +
+			"  return (card7: number) => card7;\n}\n", append(slices.Repeat([]string{"in the upper scope on line"}, 40),
+			"'card7' is already declared in the upper scope on line 49 column 7")},
+		{"a scope that closed is not around",
+			"function first(deck: number) { { const card = deck; } }\n" +
+				"function second(deck: number, card: number) {}\n", nil},
+		{"through an enum and an interface that closed",
+			"enum Suit { Heart }\ninterface Table<Card> { cards: Card }\n" +
+				"function deal(Heart: number) { type Card = 1; }\n", nil},
+		{"a name a scope of many has twice, by its parameter",
+			"const table = [function deck(deck: number) {\n  return (deck: number) => deck;\n" +
+				many.String() + "}];\n",
+			[]string{"on line 1 column 25", "on line 1 column 30"}},
+		{"a name of an expression, two scopes out",
+			"const table = [function deck() { return () => { const deck = 1; }; }];\n",
+			[]string{"'deck' is already declared in the upper scope on line 1 column 25"}},
+		{"a name of an expression, in its own scope",
+			"const table = [function deck(deck: number) {}];\n",
+			[]string{"'deck' is already declared in the upper scope on line 1 column 25"}},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(test, NoShadow, "file.ts", testCase.source)
+			if len(result.Diagnostics) != len(testCase.says) {
+				test.Fatalf("%d findings, want %d", len(result.Diagnostics), len(testCase.says))
+			}
+			slices.SortStableFunc(result.Diagnostics, func(one rule.Diagnostic, other rule.Diagnostic) int {
+				return one.Range.Pos() - other.Range.Pos()
+			})
+			for index, says := range testCase.says {
+				if said := result.Diagnostics[index].Message.Description; !strings.Contains(said, says) {
+					test.Errorf("finding %d says %q, want %q in it", index, said, says)
+				}
+			}
+		})
+	}
 }
 
 // TestNoShadowInterfaceTypeParameters covers the third substrate gap of the enum family.

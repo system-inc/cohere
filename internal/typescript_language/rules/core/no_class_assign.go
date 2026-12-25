@@ -106,44 +106,21 @@ var NoClassAssign = rule.Rule[rule.NoOptions]{
 				return
 			}
 
-			// The whole file, not the class subtree. A write can sit before the declaration
-			// (`A = 0; class A { }`), after it, or inside it, and hoisting makes all three the same
-			// binding. Anchoring the search on the file and the match on the symbol is what makes
-			// the position of the write irrelevant.
-			sourceFile := ast.GetSourceFileOfNode(node)
-			if sourceFile == nil {
-				return
-			}
-
-			var visit func(*ast.Node)
-			visit = func(current *ast.Node) {
-				if current == nil {
-					return
-				}
-				// The class's own name needs no exclusion here. It is an identifier whose text
-				// matches and which resolves to this very declaration, so only the structural half
-				// declines it, and that is enough: the climb from a class name reaches the class
-				// itself, which is not an assignment. A mutant removing an explicit guard for it
-				// survived every fixture, which is what identified the guard as redundant rather
-				// than as untested.
-				//
-				// The text comparison is a pre-filter and not a discrimination. Symbol identity
-				// already implies it, since an identifier spelled differently cannot resolve to
-				// this declaration. It is here because it is far cheaper than a checker call and
-				// this walk visits every identifier in the file; a mutant removing it survives, and
-				// correctly so.
-				if current.Kind == ast.KindIdentifier &&
-					current.Text() == name.Text() &&
-					reference.WritesToBinding(current) &&
-					resolvesToDeclaration(ruleContext, current, declaration) {
+			// Everywhere the class can be named from, not the class subtree. A write can sit before
+			// the declaration (`A = 0; class A { }`), after it, or inside it, and hoisting makes all
+			// three the same binding. Matching on the symbol is what makes the position of the write
+			// irrelevant.
+			//
+			// The class's own name needs no exclusion here. It resolves to this very declaration, so
+			// only the structural half declines it, and that is enough: the climb from a class name
+			// reaches the class itself, which is not an assignment. A mutant removing an explicit
+			// guard for it survived every fixture, which is what identified the guard as redundant
+			// rather than as untested.
+			for _, current := range reference.IdentifiersInReachOf(ruleContext, name) {
+				if reference.WritesToBinding(current) && resolvesToDeclaration(ruleContext, current, declaration) {
 					ruleContext.ReportNode(current, messageNoClassAssign)
 				}
-				current.ForEachChild(func(child *ast.Node) bool {
-					visit(child)
-					return false
-				})
 			}
-			visit(sourceFile.AsNode())
 		}
 
 		// Both kinds, and they behave differently on purpose. A declaration's name is visible to the

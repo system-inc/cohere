@@ -284,7 +284,7 @@ const (
 // every distinct method met so far in this container and only grows. `previous` is the method
 // immediately before the current one, and it is cleared by any member that is not a method at all.
 func reportAdjacentOverloadSignatures(ruleContext rule.Context, members []*ast.Node) {
-	var seen []adjacentOverloadMethod
+	seen := map[adjacentOverloadMethod]bool{}
 	var previous *adjacentOverloadMethod
 
 	for _, member := range members {
@@ -297,21 +297,11 @@ func reportAdjacentOverloadSignatures(ruleContext rule.Context, members []*ast.N
 			continue
 		}
 
-		alreadySeen := false
-		for _, candidate := range seen {
-			if candidate == method {
-				alreadySeen = true
-				break
-			}
-		}
-
-		switch {
-		case alreadySeen && (previous == nil || *previous != method):
+		if seen[method] && (previous == nil || *previous != method) {
 			ruleContext.ReportNode(member, messageAdjacentOverloadSignatures(
 				adjacentOverloadDisplayName(method)))
-		case !alreadySeen:
-			seen = append(seen, method)
 		}
+		seen[method] = true
 
 		// Assigned on every iteration that reached here, including the reporting one. A reporting
 		// member becomes the predecessor of the next, which is what makes `foo, bar, foo, foo`
