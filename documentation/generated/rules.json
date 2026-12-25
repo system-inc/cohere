@@ -10505,6 +10505,8 @@
             "messageIds": [
                 "externalAfterRoleWord",
                 "noConstEnumSuffix",
+                "noConstEnumSuffixGlobal",
+                "noConstEnumSuffixTaken",
                 "noImplementationSuffix",
                 "noImplementationSuffixGlobal",
                 "noImplementationSuffixTaken",
