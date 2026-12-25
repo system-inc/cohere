@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 )
 
-// A header is known by its word, near enough, with nothing or a hyphen behind it. So no sentence is one, and three edits
+// A header is known by its word, near enough, with nothing or a hyphen behind it. So no sentence is one. Three edits
 // reach a few other words when they stand like that, the last two that are headers here.
 func TestIsHeaderComment(test *testing.T) {
 	test.Parallel()
