@@ -2,7 +2,9 @@ package rule_testing
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -93,8 +95,12 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 					IsSuggestion: isSuggestion,
 					IsLine:       isLine,
 				}
-				tried := again(source[:place] + written + source[place:])
-				row.Outcome, row.Source, row.Rewritten = sweptOutcome(tried, words, messageId, isSuggestion)
+				swept := source[:place] + written + source[place:]
+				if tried, crash := crashOf(func() Result { return again(swept) }); crash != "" {
+					row.Outcome, row.Source, row.Rewritten = "crash", swept, crash
+				} else {
+					row.Outcome, row.Source, row.Rewritten = sweptOutcome(tried, words, messageId, isSuggestion)
+				}
 				line, encodeError := json.Marshal(row)
 				if encodeError != nil {
 					test.Fatalf("writing a row: %v", encodeError)
@@ -119,6 +125,21 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 	if closeError := file.Close(); writeError != nil || closeError != nil {
 		test.Fatalf("writing the list: %v, %v", writeError, closeError)
 	}
+}
+
+// crashOf is what run returns, or its panic and the first lines of the stack that name a rule.
+func crashOf(run func() Result) (result Result, crash string) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			crash = fmt.Sprint(recovered)
+			for line := range strings.Lines(string(debug.Stack())) {
+				if strings.Contains(line, "/typescript_language/rules/") && len(crash) < 1000 {
+					crash += "\n" + strings.TrimSpace(line)
+				}
+			}
+		}
+	}()
+	return run(), ""
 }
 
 // sweptOutcome is what became of the swept comment in the repairs of tried under messageId, and the source before and
