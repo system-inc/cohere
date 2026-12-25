@@ -7,11 +7,11 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// callerDataMutationChanging is a function that gives an answer around one statement, handed an entry, a list of them and a patch, so
-// it's no helper and what it writes is judged where it stands.
+// callerDataMutationChanging is a function that gives an answer around one statement, handed an entry, a list of them
+// and a patch, so it's no helper and what it writes is judged where it stands.
 func callerDataMutationChanging(statement string) string {
-	return "export function changed(entry: EntryInterface, entries: EntryInterface[], patch: Partial<EntryInterface>): number { " +
-		statement + " return entries.length; }"
+	return "export function changed(entry: EntryInterface, entries: EntryInterface[], " +
+		"patch: Partial<EntryInterface>): number { " + statement + " return entries.length; }"
 }
 
 // Every target of a pattern and of a loop's head is a write to what holds it, however deep in the pattern it stands and
@@ -40,14 +40,16 @@ func TestAWriteByAPatternOrALoopReports(test *testing.T) {
 			"}",
 		}, []string{"taken.others", "taken.rest"}},
 		{"a property deep in a pattern", []string{
-			callerDataMutationChanging("({ held: [{ at: entry.position }] } = { held: [{ at: 1 }] as [{ at: number }] });"),
+			callerDataMutationChanging("({ held: [{ at: entry.position }] } = " +
+				"{ held: [{ at: 1 }] as [{ at: number }] });"),
 		}, []string{"entry.position"}},
 		{"the head of a loop", []string{
 			callerDataMutationChanging("for(entry.position of [1, 2]) use(entry.position); " +
 				"for(entry.status in { a: 1 }) use(entry.status);"),
 		}, []string{"entry.position", "entry.status"}},
 		{"a pattern in the head of a loop", []string{
-			callerDataMutationChanging("for([entry.status, entry.position] of [['a', 1]] as [string, number][]) use(entry);"),
+			callerDataMutationChanging("for([entry.status, entry.position] of " +
+				"[['a', 1]] as [string, number][]) use(entry);"),
 		}, []string{"entry.status", "entry.position"}},
 		{"a target with a cast or a `!` around it", []string{
 			callerDataMutationChanging("(entry.position as number) = 1; entry.child! = { status: '', position: 0 }; " +
@@ -59,18 +61,20 @@ func TestAWriteByAPatternOrALoopReports(test *testing.T) {
 				"for(const { child } of entries) use(child); use([status, position, first, others]);"),
 		}, nil},
 		{"a pattern that writes names of the function's own", []string{
-			callerDataMutationChanging("let first = entries[0]; let last = entries[1]; [first, last] = [last, first]; " +
-				"use([first, last]);"),
+			callerDataMutationChanging("let first = entries[0]; let last = entries[1]; " +
+				"[first, last] = [last, first]; use([first, last]);"),
 		}, nil},
 		{"what a pattern reads", []string{
 			callerDataMutationChanging("let first = 0; [first = entry.position] = [entries.length]; " +
 				"({ [entry.status]: first } = { a: 1 } as Record<string, number>); use(first);"),
 		}, nil},
 		{"a swap in a list made here", []string{
-			callerDataMutationChanging("const made = ['a', 'b']; [made[0], made[1]] = [made[1]!, made[0]!]; use(made);"),
+			callerDataMutationChanging("const made = ['a', 'b']; " +
+				"[made[0], made[1]] = [made[1]!, made[0]!]; use(made);"),
 		}, nil},
 		{"a swap in a copy of the caller's list", []string{
-			callerDataMutationChanging("const copy = [...entries]; [copy[0], copy[1]] = [copy[1]!, copy[0]!]; use(copy);"),
+			callerDataMutationChanging("const copy = [...entries]; " +
+				"[copy[0], copy[1]] = [copy[1]!, copy[0]!]; use(copy);"),
 		}, nil},
 		{"a host's own property in a pattern", []string{
 			"export function paint(context: CanvasContextInterface): string { [context.fillStyle] = ['red']; return context.fillStyle; }",
@@ -108,7 +112,8 @@ func TestAnObjectAssignOntoTheCallersDataReports(test *testing.T) {
 			"export function patched(entry: EntryInterface, patch?: Partial<EntryInterface>): EntryInterface { return Object.assign(entry, patch); }",
 		}, []string{"entry"}},
 		{"onto an element", []string{
-			callerDataMutationChanging("Object.assign(entries[0]!, patch); Object.assign(entries.find((each) => each.position > 0)!, patch);"),
+			callerDataMutationChanging("Object.assign(entries[0]!, patch); " +
+				"Object.assign(entries.find((each) => each.position > 0)!, patch);"),
 		}, []string{"entries[0]!", "entries.find((each) => each.position > 0)!"}},
 		{"onto an element in a loop", []string{
 			callerDataMutationChanging("for(const each of entries) Object.assign(each, { position: 0 });"),
@@ -159,7 +164,8 @@ func TestAnObjectAssignOntoSomethingElseIsQuiet(test *testing.T) {
 	callerDataMutationRunRows(test, []callerDataMutationRow{
 		{"onto a new object", []string{callerDataMutationChanging("use(Object.assign({}, entry, patch));")}, nil},
 		{"onto an object made here", []string{
-			callerDataMutationChanging("const made = { status: '', position: 0 }; Object.assign(made, entry, patch); use(made);"),
+			callerDataMutationChanging("const made = { status: '', position: 0 }; " +
+				"Object.assign(made, entry, patch); use(made);"),
 		}, nil},
 		{"onto a copy", []string{
 			callerDataMutationChanging("const copy = { ...entry }; Object.assign(copy, patch); use(copy);"),
@@ -212,7 +218,8 @@ func TestAnObjectAssignOntoSomethingElseIsQuiet(test *testing.T) {
 			"export function filled(gauge: Gauge): number { Object.assign(gauge, { level: 1 }); return gauge.level; }",
 		}, nil},
 		{"with nothing to copy", []string{
-			callerDataMutationChanging("use(Object.assign(entry)); Object.assign(entry, {}); Object.assign(entry, undefined);"),
+			callerDataMutationChanging("use(Object.assign(entry)); Object.assign(entry, {}); " +
+				"Object.assign(entry, undefined);"),
 		}, nil},
 		{"in a spread, which hides what is changed", []string{
 			"export function patched(both: [EntryInterface, EntryInterface]): number { Object.assign(...both); return 1; }",
@@ -251,7 +258,8 @@ func TestWhatAnObjectAssignGivesBackIsItsFirstArgument(test *testing.T) {
 		}, []string{"entry", "call strip(next)"}},
 
 		{"an object the patch put in it", []string{
-			callerDataMutationChanging("const next = Object.assign(entry, { child: { status: '', position: 0 } }); next.child.position = 1;"),
+			callerDataMutationChanging("const next = Object.assign(entry, { child: { status: '', position: 0 } }); " +
+				"next.child.position = 1;"),
 		}, []string{"entry"}},
 		{"a copy", []string{
 			strip,
@@ -276,7 +284,8 @@ func TestAHelperIsQuietHoweverItWrites(test *testing.T) {
 		{"it assigns them by a pattern", "[entry.status, entry.position] = ['a', 1];", 2},
 		{"it assigns one in a loop's head", "for(entry.position of [1, 2]) { if(entry.position > 1) break; }", 1},
 		{"it swaps two elements", "[entries[0], entries[1]] = [entries[1]!, entries[0]!];", 2},
-		{"it changes an object it made as well", "const made = {}; Object.assign(made, { a: 1 }); Object.assign(entry, made, { position: 1 });", 1},
+		{"it changes an object it made as well", "const made = {}; Object.assign(made, { a: 1 }); " +
+			"Object.assign(entry, made, { position: 1 });", 1},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -322,14 +331,17 @@ func TestAHelperThatWritesElsewhereReportsHoweverItWrites(test *testing.T) {
 	}{
 		{"a value of the module's assigned onto", "", "Object.assign(shared, { position: 1 });", false},
 		{"a value of the module's in a list of arguments", "", "Object.assign(...pair);", false},
-		{"values it was handed in a list of arguments", "both: [EntryInterface, EntryInterface]", "Object.assign(...both);", true},
+		{"values it was handed in a list of arguments", "both: [EntryInterface, EntryInterface]",
+			"Object.assign(...both);", true},
 		{"a value of the module's copied from", "", "Object.assign(entry, shared);", true},
 		{"a value of the module's in a pattern", "", "[shared.position] = [1];", false},
 		{"a value of the module's in a loop's head", "", "for(shared.position of [1]) { entry.position += 1; }", false},
 		{"a value of the module's deleted from", "", "delete shared.child;", false},
 		{"a host's object", "element: HostElementInterface", "Object.assign(element, { classNames: [] });", false},
-		{"a host's object in one it was handed", "panel: PanelInterface", "Object.assign(panel.canvas, { fillStyle: 'red' });", false},
-		{"a project's property of a host's element", "element: OwnElementInterface", "Object.assign(element, { label: 'a' });", true},
+		{"a host's object in one it was handed", "panel: PanelInterface",
+			"Object.assign(panel.canvas, { fillStyle: 'red' });", false},
+		{"a project's property of a host's element", "element: OwnElementInterface",
+			"Object.assign(element, { label: 'a' });", true},
 		{"a value typed `any`", "loose: any", "Object.assign(loose, { title: 'a' });", false},
 		{"a setter of the project's", "gauge: GaugeClass", "Object.assign(gauge, { level: 1 });", false},
 		{"a plain property beside a setter", "gauge: GaugeClass", "Object.assign(gauge, { label: 'a' });", true},
@@ -383,7 +395,7 @@ func TestACopyGivenAMemberByObjectAssign(test *testing.T) {
 	const add = "export function added(cart: CartInterface, item: EntryInterface): number { add({ ...cart }, item); return 1; }"
 	// renamed is a function that copies a cart, runs a statement and hands the copy on.
 	renamed := func(statement string) string {
-		return "export function renamed(cart: CartInterface, patch: Partial<CartInterface>, owner: { name: string }): number { " +
+		return "export function renamed(cart: CartInterface, patch: Partial<CartInterface>): number { " +
 			"const copy = { ...cart }; " + statement + " rename(copy); return 1; }"
 	}
 	callerDataMutationRunRows(test, []callerDataMutationRow{
@@ -415,7 +427,8 @@ func TestACopyGivenAMemberByObjectAssign(test *testing.T) {
 			add,
 		}, nil},
 
-		{"another member", []string{rename, renamed("Object.assign(copy, { items: [] });")}, []string{"copy rename(copy)"}},
+		{"another member", []string{rename, renamed("Object.assign(copy, { items: [] });")},
+			[]string{"copy rename(copy)"}},
 		{"before what may bring the caller's", []string{
 			rename, renamed("Object.assign(copy, { owner: { name: '' } }, patch);"),
 		}, []string{"copy rename(copy)"}},
