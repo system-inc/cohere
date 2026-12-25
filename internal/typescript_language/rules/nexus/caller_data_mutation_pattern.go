@@ -9,14 +9,15 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// A name a variable's pattern takes is judged as its dotted form is: `const { stops } = route` as `const stops =
+// A name a pattern takes is judged as its dotted form is: `const { stops } = route` as `const stops =
 // route.stops`, `const [first] = list` as `list[0]`, `const [, ...others] = list` as `list.slice(1)`. Where that form
 // isn't followed, the name isn't either.
 
-// callerDataMutationUnpatterned is where one element of a variable's pattern takes its value from, for what lies depth
-// elements down in it by way of property: the whole its pattern takes apart, which is the variable or an element
-// around it, or what is written out in its place. A pattern in a parameter never comes here, since the names in it are
-// the parameter's own (correctnessNoCallerDataMutationParameterOf).
+// callerDataMutationUnpatterned is where one element of a pattern takes its value from, for what lies depth elements
+// down in it by way of property: the whole its pattern takes apart, which is the variable or an element around it, or
+// what is written out in its place. The whole may be a callback's parameter too, for a value that is handed to a helper
+// (callerDataMutationTakenFrom). A pattern in any other parameter never comes here, since the names in it are the
+// parameter's own (correctnessNoCallerDataMutationParameterOf).
 //
 // Empty where nothing says that it's the caller's: a host's property is no data, and the list or the object `...rest`
 // makes is new. A value that is handed to a helper is followed by more ways than one written where it stands, as
@@ -74,13 +75,15 @@ func callerDataMutationLoopedOver(variable *ast.Node) *ast.Node {
 // callerDataMutationKnownPlaces are the expressions a name in an array pattern stands for, where each is written out:
 // one for a variable's own list, `const [first, second] = [made, route.tail]`, and one of each list a loop goes
 // through, `for(const [into, from] of [[made, route.tail]])`. Empty where any of them isn't known, as none is in a list
-// that may be a default. The name's own default is its asker's to follow.
+// that may be a default, a parameter's among them. The name's own default is its asker's to follow.
 func callerDataMutationKnownPlaces(ruleContext rule.Context, element *ast.Node) []*ast.Node {
-	if element.Parent.Kind != ast.KindArrayBindingPattern || element.AsBindingElement().DotDotDotToken != nil {
+	holder := element.Parent.Parent
+	if element.Parent.Kind != ast.KindArrayBindingPattern || element.AsBindingElement().DotDotDotToken != nil ||
+		holder.Kind == ast.KindParameter {
 		return nil
 	}
 	var lists []*ast.Node
-	if holder := element.Parent.Parent; holder.Kind == ast.KindBindingElement {
+	if holder.Kind == ast.KindBindingElement {
 		if holder.Initializer() == nil {
 			lists = callerDataMutationKnownPlaces(ruleContext, holder)
 		}
