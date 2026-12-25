@@ -315,6 +315,7 @@ func TestADisableLineBehindAnOpeningBraceKeepsItsCode(test *testing.T) {
 				root := partedCodeProject(test, "Probe.ts",
 					partedCodeHelpers+strings.Replace(source, "COMMENT", comment, 1))
 				path := filepath.Join(root, "Probe.ts")
+				runCohereInProcess(test, root, "--format-only", "Probe.ts")
 				output, _ := runCohereInProcess(test, root)
 				once := readForTest(test, path)
 				if !strings.Contains(once, "'total ' + width") || !strings.Contains(once, comment) {
