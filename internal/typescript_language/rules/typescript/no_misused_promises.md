@@ -58,8 +58,8 @@ them in the one file:
 **What still counts as getting out**
 
 - A `catch`, a `finally` or a `.catch` that throws, or that waits for or gives back a promise nobody catches. A call that
-  gives back `never` is taken to throw. Node's own `process.exit()` and `process.abort()` are not, since nothing comes
-  after the program ends.
+  gives back `never` is taken to throw. Node's own `process.exit()` and `process.abort()` are not, nor either one
+  imported from `node:process`, since nothing comes after the program ends.
 - A wait, a throw, `JSON.parse` or `new URL` before the `try` or after it, and a default value that calls something.
 - A promise made inside that nothing there waits for: `save();`, `void save()`, `return save()`, `jobs.push(save())`. The
   function goes on, and the `catch` never sees it fail. A call that gives `any` is taken for one, since it may be.
