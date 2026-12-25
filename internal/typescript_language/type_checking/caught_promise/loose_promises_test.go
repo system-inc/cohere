@@ -54,6 +54,8 @@ func TestAPromiseMadeInsideIsWaitedFor(test *testing.T) {
 		"in a list, caught itself":   `const all: Promise<void>[] = []; all.push(save(text).catch(show)); await Promise.all(all);`,
 		"a query by its tag":         "await query`a ${text}`;",
 		"a plain text by its tag":    "show(String.raw`a`); await save(text);",
+		"a null that is read":        `const value = await load().catch(() => null); show(value);`,
+		"a null kept to be read":     `const old = load().catch(() => null); await save('a'); show(await old);`,
 	}
 	programs := map[string]string{
 		// This parses, and only the checker rejects it.
@@ -99,6 +101,7 @@ func TestAPromiseMadeInsideIsLetGo(test *testing.T) {
 		"a new one":                      `const wait = new Promise<void>((done) => { show(done); }); show(wait);`,
 		"a .then":                        `load().then((loaded) => { show(loaded); });`,
 		"an empty .catch":                `save(text).catch(() => {});`,
+		"a .catch that gives null":       `save(text).catch(() => null);`,
 		"in a .then's function":          `await load().then((loaded) => { save(loaded); });`,
 		"in a .catch's function":         `await load().catch((error) => { report(error); });`,
 		"in a loop over a list":          `for (const each of texts) { save(each); }`,

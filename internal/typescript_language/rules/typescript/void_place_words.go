@@ -29,7 +29,8 @@ func (words voidPlaceWords) nobodyWaits(value *ast.Node, opening string, wanted 
 // nobodyWaitsIn is nobodyWaits for a type that where, words of its own, says how to find.
 //
 // Where all that's wrong is a `.catch` with nothing in it, the function does look after itself, and told to catch the
-// failure inside, its reader would find that done. So the finding speaks of the `.catch`.
+// failure inside, its reader would find that done. So the finding speaks of the `.catch`. It says what that one does
+// and not that it's empty, since `.catch(() => null)` holds something.
 func (words voidPlaceWords) nobodyWaitsIn(
 	value *ast.Node,
 	opening string,
@@ -37,8 +38,8 @@ func (words voidPlaceWords) nobodyWaitsIn(
 	wanted *checker.Type,
 ) string {
 	if fateOfUnwaited(words.ruleContext, value) == caught_promise.Unheard {
-		return "Nothing hears of a failure in this function: the `.catch` at its end is empty. Say in it what should " +
-			"happen then, or in a comment why nothing should."
+		return "Nothing hears of a failure in this function: the `.catch` at its end does nothing with it. Say in it " +
+			"what should happen then, or in a comment why nothing should."
 	}
 	function := words.voidFunctionIn(wanted)
 	if isLibraryType(function) {

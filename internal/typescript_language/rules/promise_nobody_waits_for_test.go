@@ -309,8 +309,8 @@ func promiseInOurPlace(opening string, printed string) string {
 }
 
 // promiseUnheard is what a finding says where all that's wrong is an empty `.catch`.
-const promiseUnheard = "Nothing hears of a failure in this function: the `.catch` at its end is empty. Say in it " +
-	"what should happen then, or in a comment why nothing should."
+const promiseUnheard = "Nothing hears of a failure in this function: the `.catch` at its end does nothing with it. " +
+	"Say in it what should happen then, or in a comment why nothing should."
 
 // TestAFindingSaysWhoDoesNotWaitAndWhatToDo holds every word of the findings about a promise nobody waits for, by who
 // calls the function and whose type says that nothing is wanted back.
@@ -454,6 +454,13 @@ onShutdown(async () => {});`,
 		},
 		"an empty .catch in a property of a library's options": {
 			`import { start } from './library'; start({ onDone: () => upload('a').catch(() => {}) });`, promiseUnheard,
+		},
+		"a .catch that gives null, waited for": {
+			`setInterval(async () => { await upload('a').catch(() => null); }, 20);`, promiseUnheard,
+		},
+		"a .catch that gives null, and it's read": {
+			`setInterval(async () => { const name = await load().catch(() => null); names.push(name ?? ''); }, 20);`,
+			promiseInALibrarysPlace("`setInterval` takes this function, and nothing waits for it when it runs"),
 		},
 		"an empty .catch, and an answer": {
 			`setInterval(() => load().catch(() => {}), 20);`,
