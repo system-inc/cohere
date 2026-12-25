@@ -25,8 +25,8 @@ const (
 	// GetsOut is a function some failure may get out of, and any that can't be seen to catch them all.
 	GetsOut Fate = "GetsOut"
 
-	// Unheard is one that would be Caught, but for the `.catch` at its end, which holds nothing: `.catch(() => {})`,
-	// with no comment to say why.
+	// Unheard is one that would be Caught, but for the `.catch` at its end, which does nothing: `.catch(() => {})`, or
+	// `.catch(() => null)`, with no comment to say why.
 	Unheard Fate = "Unheard"
 
 	// Caught is one whose every failure is caught inside it.
@@ -40,7 +40,7 @@ const (
 // fails no more quietly there than in a callback that isn't `async`. `JSON.parse` and `new URL` are the two whose whole
 // point is to throw on what they're given, so those are not.
 func FateOf(ruleContext rule.Context, given *ast.Node) Fate {
-	judgment := &promiseJudgment{ruleContext: ruleContext, entered: map[*ast.Node]bool{}}
+	judgment := newPromiseJudgment(ruleContext)
 	switch {
 	case !judgment.isFunctionCaught(judgment.functionOf(given), atItsEnd):
 		return GetsOut

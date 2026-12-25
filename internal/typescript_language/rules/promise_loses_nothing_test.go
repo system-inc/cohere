@@ -54,6 +54,7 @@ func TestAPromiseThatLosesNothingIsLeftAlone(test *testing.T) {
 		"a property of its options":     `start({ onDone: poll });`,
 		"a method of its options":       `start({ async onDone() { try { await load(); } catch { names.pop(); } } });`,
 		"a null that says why":          `setInterval(async () => { await upload('a').catch(() => null /* tried again */); }, 20);`,
+		"a null that says why, short":   `setInterval(() => upload('a').catch(() => null /* tried again */), 20);`,
 		"a null read in its catch": `setInterval(async () => {
 	try { await upload('a'); } catch { const name = await load().catch(() => null); names.push(name ?? ''); }
 }, 20);`,

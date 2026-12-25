@@ -71,10 +71,10 @@ them in the one file:
   `.catch((error) => options.onError?.(error))`, or `.catch(options.onError ?? report)` if the failure should be heard
   of either way.
 - `.catch(() => {})`, and the same in other words, `.catch(() => undefined)`, unless a comment in it says why. `no-empty`
-  says the same of `catch {}`. So is `.catch(() => null)` where nobody reads the `null`. In
-  `const old = await load().catch(() => null)` it says that there is no `old`, and that is fine. Where the `.catch` is
-  all that's wrong, the finding says so: "Nothing hears of a failure in this function: the `.catch` at its end does
-  nothing with it."
+  says the same of `catch {}`. `.catch(() => null)` counts too where nobody reads the `null`. In
+  `const old = await load().catch(() => null)` it tells the code after it that there is no `old`, and that is fine.
+  Where the `.catch` is all that's wrong, the finding says so: "Nothing hears of a failure in this function: the
+  `.catch` at its end does nothing with it."
 - Whatever can't be seen: a function from another file, a parameter, a method, one out of a hook's result.
 
 **What others have to say**

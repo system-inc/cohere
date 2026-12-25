@@ -49,6 +49,33 @@ func TestWhatAFunctionHasToTell(test *testing.T) {
 			"Tells",
 		},
 		"no function": {`judge('save');`, "Tells"},
+
+		"the null of its catch": {`declare function save(): Promise<void>; judge(() => save().catch(() => null));`, "Nothing"},
+		"the null of its catch, and why": {
+			`declare function save(): Promise<void>; judge(() => save().catch(() => null /* tried again */));`, "Nothing",
+		},
+		"the null of a catch in what it calls": {
+			`declare function save(): Promise<void>;
+const tick = () => save().catch(() => null); judge(() => tick().finally(() => {}));`, "Nothing",
+		},
+		"a null beside its catch": {
+			`declare function find(): Promise<null>; judge(() => find().catch(() => null));`, "Tells",
+		},
+		"an answer beside its catch": {
+			`declare function load(): Promise<string>; judge(() => load().catch(() => null));`, "Tells",
+		},
+		"the null of a catch that does something": {
+			`declare function save(): Promise<void>; declare function show(text: unknown): void;
+judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
+		},
+		"a null out of a try": {
+			`declare function save(): Promise<void>; judge(async () => { try { await save(); } catch { return null; } });`,
+			"Tells",
+		},
+		"a null, and something gets out": {
+			`declare function save(): Promise<void>;
+judge(async () => { await save(); return save().catch(() => null); });`, "Tells",
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
