@@ -104,12 +104,17 @@ func callerDataMutationJudgeWrite(
 		return
 	}
 	helpers := callerDataMutationHelpersOf(ruleContext, program)
-	change, isRead := helpers.changeOf(ruleContext, reached)
-	isInItsOwn := isRead && callerDataMutationIsInItsOwn(ruleContext, program, reached, write)
+	changed := reached
+	isInItsOwn := callerDataMutationIsInItsOwn(ruleContext, program, reached, write)
 	if isInItsOwn {
-		change, isRead = helpers.changeOf(ruleContext, &callerDataMutationReached{parameter: reached.parameter})
+		changed = &callerDataMutationReached{parameter: reached.parameter}
 	}
+	change, isRead := helpers.changeOf(ruleContext, changed)
 	isQuiet := isRead && helpers.isQuiet(ruleContext, markers, change.helper)
+	if !isRead {
+		// A reducer is no helper whose callers are judged in its place, and its total may still be new.
+		change, isRead = helpers.totalOf(ruleContext, changed)
+	}
 	// What the helper put under a property may leave it where the parameter's own value doesn't, `held = cart.items`,
 	// and callerDataMutationLeaving follows the parameter's alone.
 	isOnlyHandedNew := isRead && !isQuiet && callerDataMutationIsOnlyHandedNew(ruleContext, helpers, change) &&
@@ -204,9 +209,30 @@ func (helpers *callerDataMutationHelpers) changeOf(
 	ruleContext rule.Context,
 	reached *callerDataMutationReached,
 ) (callerDataMutationChange, bool) {
+	return helpers.changeUnless(ruleContext, reached, helpers.graph.escapes)
+}
+
+// totalOf is the change a write makes to the running total of a reducer with a name, and whether every use of the
+// reducer can be read: it's called, or handed to a `reduce` (callerDataMutationIsTotal). Only a change to the total
+// itself is one. What a reduce starts from may be new and hold the caller's own.
+func (helpers *callerDataMutationHelpers) totalOf(
+	ruleContext rule.Context,
+	reached *callerDataMutationReached,
+) (callerDataMutationChange, bool) {
+	change, isRead := helpers.changeUnless(ruleContext, reached, helpers.graph.strays)
+	return change, isRead && callerDataMutationIsToTheValueItself(change) &&
+		callerDataMutationIsTotal(ruleContext, helpers.graph, callerDataMutationParameterOf(change))
+}
+
+// changeUnless is changeOf's answer, where the function isn't one of those that can't be read.
+func (helpers *callerDataMutationHelpers) changeUnless(
+	ruleContext rule.Context,
+	reached *callerDataMutationReached,
+	unread map[*ast.Node]bool,
+) (callerDataMutationChange, bool) {
 	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
 	if parameter == nil || parameter.Parent == nil || !helpers.graph.holds(parameter.Parent) ||
-		helpers.graph.escapes[parameter.Parent] || ast.HasDecorators(parameter.Parent) ||
+		unread[parameter.Parent] || ast.HasDecorators(parameter.Parent) ||
 		parameter.Parent.Parent.Kind == ast.KindObjectLiteralExpression {
 		return callerDataMutationChange{}, false
 	}
@@ -330,6 +356,9 @@ func (helpers *callerDataMutationHelpers) judgeCalls(
 			if isRead && helpers.isQuiet(ruleContext, markers, outer.helper) {
 				helpers.judgeCalls(ruleContext, markers, outer)
 				continue
+			}
+			if !isRead {
+				outer, isRead = helpers.totalOf(ruleContext, reached)
 			}
 			if isRead && callerDataMutationIsOnlyHandedNew(ruleContext, helpers, outer) {
 				continue

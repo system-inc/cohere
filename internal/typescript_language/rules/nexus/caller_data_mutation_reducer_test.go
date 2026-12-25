@@ -1,0 +1,360 @@
+package nexus
+
+import (
+	"testing"
+)
+
+// callerDataMutationAdd is a reducer with a name, which counts an entry in the total it's handed and gives the total
+// back. Its one write is to `total[entry.status]`.
+const callerDataMutationAdd = "function add(total: TotalInterface, entry: EntryInterface): TotalInterface " +
+	"{ total[entry.status] = 1; return total; }"
+
+// callerDataMutationTotalling is a function with a body, handed a list of entries and a total that somebody keeps.
+func callerDataMutationTotalling(statements string) string {
+	return "export function totalled(entries: EntryInterface[], kept: TotalInterface, isNew: boolean): unknown { " +
+		statements + " }"
+}
+
+// callerDataMutationReducerRow is one use of `add`, and whether its write stays quiet.
+type callerDataMutationReducerRow struct {
+	name    string
+	lines   []string
+	isQuiet bool
+}
+
+// callerDataMutationRunReducerRows runs each row's lines beside `add`.
+func callerDataMutationRunReducerRows(test *testing.T, rows []callerDataMutationReducerRow) {
+	test.Helper()
+	written := make([]callerDataMutationRow, 0, len(rows))
+	for _, row := range rows {
+		want := []string{"total[entry.status]"}
+		if row.isQuiet {
+			want = nil
+		}
+		written = append(written, callerDataMutationRow{
+			row.name, append([]string{callerDataMutationAdd}, row.lines...), want,
+		})
+	}
+	callerDataMutationRunTotalRows(test, written)
+}
+
+// callerDataMutationRunTotalRows runs each row after what a total is.
+func callerDataMutationRunTotalRows(test *testing.T, rows []callerDataMutationRow) {
+	test.Helper()
+	written := make([]callerDataMutationRow, 0, len(rows))
+	for _, row := range rows {
+		written = append(written, callerDataMutationRow{
+			row.name, append([]string{"interface TotalInterface { [name: string]: number }"}, row.lines...), row.want,
+		})
+	}
+	callerDataMutationRunRows(test, written)
+}
+
+// A `reduce` calls its reducer with what it starts from and then with whatever the reducer last answered. Where the
+// start is new, all of that is, and nobody is left to be surprised.
+func TestAReducerThatFillsSomethingNewIsQuiet(test *testing.T) {
+	test.Parallel()
+
+	of := func(statements string) []string { return []string{callerDataMutationTotalling(statements)} }
+	callerDataMutationRunReducerRows(test, []callerDataMutationReducerRow{
+		{"a new object", of("return entries.reduce(add, {});"), true},
+		{"a new object, from the last entry on", of("return entries.reduceRight(add, {});"), true},
+		{"a new object with a cast", of("return entries.reduce(add, {} as TotalInterface);"), true},
+		{"a copy", of("return entries.reduce(add, { ...kept });"), true},
+		{"a name that only the reduce reads", of("const start = {}; return entries.reduce(add, start);"), true},
+		{"a name that takes the total back", of(
+			"let start: TotalInterface = {}; start = entries.reduce(add, start); return [start, start];"), true},
+		{"a start made on each turn of a loop", of(
+			"for(const entry of entries) { const start = {}; use([entry].reduce(add, start)); } return 1;"), true},
+		{"a total that is read again and again", of(
+			"const totals = entries.reduce(add, {}); use(totals); use(totals); return totals;"), true},
+		{"another list than the caller's", of("return Object.values({ a: entries[0]! }).reduce(add, {});"), true},
+		{"two reduces", of("return [entries.reduce(add, {}), entries.slice().reduce(add, {})];"), true},
+		{"a call of its own beside, with a new object", of(
+			"use(add({}, entries[0]!)); return entries.reduce(add, {});"), true},
+		{"what another reduce answers", of("return entries.reduce(add, entries.reduce(add, {}));"), true},
+		{"a name for what another reduce answers", of(
+			"const first = entries.reduce(add, {}); return entries.reduce(add, first);"), true},
+
+		{"the caller's own", of("return entries.reduce(add, kept);"), false},
+		{"the caller's own or a new one", of("return entries.reduce(add, isNew ? {} : kept);"), false},
+		{"a name for the caller's own", of("const start = kept; return entries.reduce(add, start);"), false},
+		{"a name that is read again beside it", of(
+			"const start = {}; const totals = entries.reduce(add, start); return [start, totals];"), false},
+		{"a start made outside a loop", of(
+			"const start = {}; for(const entry of entries) use([entry].reduce(add, start)); return 1;"), false},
+		{"one the module holds", []string{
+			"const shared: TotalInterface = {};",
+			callerDataMutationTotalling("return entries.reduce(add, shared);"),
+		}, false},
+		{"what another reduce answers of the caller's", of(
+			"return entries.reduce(add, entries.reduce(add, kept));"), false},
+		{"a second reduce that starts from the caller's", of(
+			"return [entries.reduce(add, {}), entries.reduce(add, kept)];"), false},
+		{"a call of its own beside, with the caller's", of(
+			"use(add(kept, entries[0]!)); return entries.reduce(add, {});"), false},
+		{"nothing that is said, `undefined`", of(
+			"return entries.reduce(add, undefined as unknown as TotalInterface);"), false},
+		{"arguments that are spread", of(
+			"const start: [TotalInterface] = [{}]; return entries.reduce(add, ...start);"), false},
+	})
+}
+
+// With nothing to start from, the first total is the list's own first element.
+func TestAReducerWithNothingToStartFromReports(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"it changes the first element", []string{
+			"function join(all: EntryInterface, entry: EntryInterface): EntryInterface { all.position += entry.position; return all; }",
+			callerDataMutationTotalling("return entries.reduce(join);"),
+		}, []string{"all.position"}},
+		{"it starts from a copy of one", []string{
+			"function join(all: EntryInterface, entry: EntryInterface): EntryInterface { all.position += entry.position; return all; }",
+			callerDataMutationTotalling("return entries.reduce(join, { ...entries[0]! });"),
+		}, nil},
+	})
+}
+
+// What anybody else may call, or may put in the place of a call, is read as it is without a reduce.
+func TestAReducerThatGoesElsewhereReports(test *testing.T) {
+	test.Parallel()
+
+	const totalled = "return entries.reduce(add, {});"
+	of := func(line string, statements string) []string {
+		return []string{line, callerDataMutationTotalling(statements)}
+	}
+	callerDataMutationRunReducerRows(test, []callerDataMutationReducerRow{
+		{"exported in a list", of("export { add };", totalled), false},
+		{"exported as the default", of("export default add;", totalled), false},
+		{"put in an object", of("export const tools = { add };", totalled), false},
+		{"put in a list", of("export const tools = [add];", totalled), false},
+		{"given another name", of("export const other = add;", totalled), false},
+		{"handed to a function as well", of("", "use(add); "+totalled), false},
+		{"handed to another method as well", of("", "use([kept].map(add as never)); "+totalled), false},
+		{"one of two that the reduce may run", of(
+			"function none(total: TotalInterface): TotalInterface { return total; }",
+			"return entries.reduce(isNew ? add : none, {});"), false},
+		{"handed to a `reduce` of the project's own", of(
+			"class LedgerClass { "+
+				"reduce<Total>(run: (total: Total, entry: EntryInterface) => Total, start: Total): Total { use(run); return start; } }",
+			"return new LedgerClass().reduce(add, {});"), false},
+		{"handed to a `reduce` of a library's", of(
+			"declare const listed: HostListInterface<EntryInterface>;", "return listed.reduce(add, {});"), false},
+	})
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"exported where it's declared", []string{
+			"export " + callerDataMutationAdd, callerDataMutationTotalling(totalled),
+		}, []string{"total[entry.status]"}},
+		{"kept in a `const`", []string{
+			"const add = (total: TotalInterface, entry: EntryInterface): TotalInterface => " +
+				"{ total[entry.status] = 1; return total; };",
+			callerDataMutationTotalling(totalled),
+		}, nil},
+		{"kept in a `const` that is exported", []string{
+			"export const add = (total: TotalInterface, entry: EntryInterface): TotalInterface => " +
+				"{ total[entry.status] = 1; return total; };",
+			callerDataMutationTotalling(totalled),
+		}, []string{"total[entry.status]"}},
+		{"a method nobody else can call", []string{
+			"export class Shelf {",
+			"    #add(total: TotalInterface, entry: EntryInterface): TotalInterface { total[entry.status] = 1; return total; }",
+			"    totalled(entries: EntryInterface[]): unknown { return entries.reduce(this.#add, {}); }",
+			"}",
+		}, nil},
+		{"a method anybody can call", []string{
+			"export class Shelf {",
+			"    add(total: TotalInterface, entry: EntryInterface): TotalInterface { total[entry.status] = 1; return total; }",
+			"    totalled(entries: EntryInterface[]): unknown { return entries.reduce(this.add, {}); }",
+			"}",
+		}, []string{"total[entry.status]"}},
+	})
+}
+
+// Only the running total itself is new. What lies in it may be old, and what else the reducer is handed is the
+// caller's.
+func TestAReducerThatChangesSomethingElseReports(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"a list of the caller's in a new total", []string{
+			"function add(total: CartInterface, entry: EntryInterface): CartInterface { total.items.push(entry); return total; }",
+			"export function totalled(entries: EntryInterface[], cart: CartInterface): unknown {",
+			"    return entries.reduce(add, { items: cart.items, owner: { name: '' } });",
+			"}",
+		}, []string{"total.items.push"}},
+		{"an object one level down in a copy", []string{
+			"function add(total: CartInterface, entry: EntryInterface): CartInterface { total.owner.name = entry.status; return total; }",
+			"export function totalled(entries: EntryInterface[], cart: CartInterface): unknown { return entries.reduce(add, { ...cart }); }",
+		}, []string{"total.owner.name"}},
+		{"an element of a copied list", []string{
+			"function add(all: EntryInterface[], entry: EntryInterface): EntryInterface[] { all[0]!.status = entry.status; return all; }",
+			"export function totalled(entries: EntryInterface[]): unknown { return entries.reduce(add, [...entries]); }",
+		}, []string{"all[0]!.status"}},
+		{"a list the reducer gives a new total first", []string{
+			"function add(total: CartInterface, entry: EntryInterface): CartInterface {",
+			"    total.items = [...total.items];",
+			"    total.items.push(entry);",
+			"    return total;",
+			"}",
+			"export function totalled(entries: EntryInterface[], cart: CartInterface): unknown { return entries.reduce(add, { ...cart }); }",
+		}, nil},
+		{"the entry", []string{
+			"function add(total: TotalInterface, entry: EntryInterface): TotalInterface { entry.position = 0; return total; }",
+			callerDataMutationTotalling("return entries.reduce(add, {});"),
+		}, []string{"entry.position"}},
+		{"the list that is gone through", []string{
+			"function add(total: TotalInterface, entry: EntryInterface, at: number, all: EntryInterface[]): TotalInterface {",
+			"    all.pop();",
+			"    return total;",
+			"}",
+			callerDataMutationTotalling("return entries.reduce(add, {});"),
+		}, []string{"all.pop"}},
+	})
+}
+
+// Each total after the first is the reducer's own last answer, so every answer has to be new, and nobody else may have
+// the total.
+func TestAReducerIsJudgedByWhatItAnswers(test *testing.T) {
+	test.Parallel()
+
+	// answering is a reducer that writes to its total and then runs a statement, beside a reduce that starts from {}.
+	answering := func(statement string) []string {
+		return []string{
+			"const shared: TotalInterface = {};",
+			"let last: TotalInterface = {};",
+			"const all: TotalInterface[] = [];",
+			"function make(): TotalInterface { return {}; }",
+			"function add(total: TotalInterface, entry: EntryInterface): TotalInterface {",
+			"    total[entry.status] = 1;",
+			"    " + statement,
+			"}",
+			callerDataMutationTotalling("use([shared, last, all, make]); return entries.reduce(add, {});"),
+		}
+	}
+	written := []string{"total[entry.status]"}
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"the total", answering("return total;"), nil},
+		{"the total by another name", answering("const same = total; return same;"), nil},
+		{"a copy with one more", answering("return entry.position > 0 ? total : { ...total, [entry.status]: 1 };"),
+			nil},
+		{"a new one on one way out", answering("if(entry.position > 0) return {}; return total;"), nil},
+		{"what a function of the file makes", answering("return entry.position > 0 ? total : make();"), nil},
+
+		{"one the module holds, on one way out", answering("if(entry.position > 0) return shared; return total;"),
+			written},
+		{"the total, which it also keeps", answering("last = total; return total;"), written},
+		{"the total, which it also puts in a list", answering("all.push(total); return total;"), written},
+		{"the total, which it also hands to somebody", answering("use(total); return total;"), written},
+		{"the entry's own table", []string{
+			"interface SaleInterface { counts: TotalInterface }",
+			"function add(total: TotalInterface, sale: SaleInterface): TotalInterface { total['a'] = 1; return sale.counts; }",
+			"export function totalled(sales: SaleInterface[]): unknown { return sales.reduce(add, {}); }",
+		}, []string{"total['a']"}},
+		{"nothing", []string{
+			"function add(total: TotalInterface, entry: EntryInterface): void { total[entry.status] = 1; }",
+			callerDataMutationTotalling("return entries.reduce(add as never, {});"),
+		}, written},
+	})
+}
+
+// A function that makes the reducer is read as it is without a reduce: the reducer inside it has no name to be seen by.
+func TestAFunctionThatMakesAReducerReports(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"handed to a reduce with a new start", []string{
+			"function adding(by: number) {",
+			"    return (total: TotalInterface, entry: EntryInterface): TotalInterface => { total[entry.status] = by; return total; };",
+			"}",
+			callerDataMutationTotalling("return entries.reduce(adding(2), {});"),
+		}, []string{"total[entry.status]"}},
+	})
+}
+
+// A reducer that hands its running total on to a helper hands on something new where its start is.
+func TestAHelperHandedARunningTotal(test *testing.T) {
+	test.Parallel()
+
+	const book = "function book(ledger: TotalInterface, entry: EntryInterface): TotalInterface " +
+		"{ ledger[entry.status] = 1; return ledger; }"
+	const fill = "function fill(ledger: TotalInterface, entry: EntryInterface): void { ledger[entry.status] = 1; }"
+	const written = "ledger[entry.status]"
+	// booking and filling are reducers with a name that hand their total on to each.
+	const booking = "function add(total: TotalInterface, entry: EntryInterface): TotalInterface " +
+		"{ return book(total, entry); }"
+	const filling = "function add(total: TotalInterface, entry: EntryInterface): TotalInterface " +
+		"{ fill(total, entry); return total; }"
+	callerDataMutationRunTotalRows(test, []callerDataMutationRow{
+		{"by a callback, which answers with the helper's answer", []string{
+			book, callerDataMutationTotalling(
+				"return entries.reduce<TotalInterface>((ledger, entry) => book(ledger, entry), {});"),
+		}, nil},
+		{"by a callback in braces", []string{
+			book, callerDataMutationTotalling(
+				"return entries.reduce<TotalInterface>((ledger, entry) => { return book(ledger, entry); }, {});"),
+		}, nil},
+		{"by a callback that answers with the total", []string{
+			book, callerDataMutationTotalling(
+				"return entries.reduce<TotalInterface>((ledger, entry) => { book(ledger, entry); return ledger; }, {});"),
+		}, nil},
+		{"by a callback, from a name that only the reduce reads", []string{
+			book, callerDataMutationTotalling("const start: TotalInterface = {}; " +
+				"return entries.reduce((ledger, entry) => book(ledger, entry), start);"),
+		}, nil},
+		{"by a reducer with a name", []string{
+			book, booking,
+			callerDataMutationTotalling("return entries.reduce(add, {});"),
+		}, nil},
+		{"by a reducer with a name, to a helper that gives nothing back", []string{
+			fill, filling,
+			callerDataMutationTotalling("return entries.reduce(add, {});"),
+		}, nil},
+		{"by a callback, to a helper that gives nothing back", []string{
+			fill, callerDataMutationTotalling(
+				"return entries.reduce<TotalInterface>((ledger, entry) => { fill(ledger, entry); return ledger; }, {});"),
+		}, nil},
+
+		{"by a callback, from the caller's own", []string{
+			book, callerDataMutationTotalling("return entries.reduce((ledger, entry) => book(ledger, entry), kept);"),
+		}, []string{written}},
+		{"by a callback, from the first element", []string{
+			"function join(all: EntryInterface, entry: EntryInterface): EntryInterface { all.position += entry.position; return all; }",
+			callerDataMutationTotalling("return entries.reduce((all, entry) => join(all, entry));"),
+		}, []string{"all.position"}},
+		{"by a callback that keeps the total", []string{
+			book, "let last: TotalInterface = {};",
+			callerDataMutationTotalling("use(last); return entries.reduce<TotalInterface>(" +
+				"(ledger, entry) => { last = ledger; return book(ledger, entry); }, {});"),
+		}, []string{written}},
+		{"by a callback that answers with something else", []string{
+			book, callerDataMutationTotalling("return entries.reduce<TotalInterface>(" +
+				"(ledger, entry) => { book(ledger, entry); return isNew ? ledger : kept; }, {});"),
+		}, []string{written}},
+		{"by a callback that gives its total another value", []string{
+			book, callerDataMutationTotalling("return entries.reduce<TotalInterface>(" +
+				"(ledger, entry) => { if(isNew) ledger = kept; return book(ledger, entry); }, {});"),
+		}, []string{written}},
+		{"by a callback of a `reduce` of a library's", []string{
+			book, "declare const listed: HostListInterface<EntryInterface>;",
+			callerDataMutationTotalling(
+				"return listed.reduce<TotalInterface>((ledger, entry) => book(ledger, entry), {});"),
+		}, []string{written}},
+		{"by a callback of another method", []string{
+			book, callerDataMutationTotalling("return [kept].map((ledger) => book(ledger, entries[0]!));"),
+		}, []string{written}},
+		{"by a reducer with a name, from the caller's own", []string{
+			book, booking,
+			callerDataMutationTotalling("return entries.reduce(add, kept);"),
+		}, []string{written}},
+		{"by a reducer with a name, to a helper that gives nothing back, from the caller's own", []string{
+			fill, filling,
+			callerDataMutationTotalling("return entries.reduce(add, kept);"),
+		}, []string{"call fill(total, entry)"}},
+		{"the entry beside it", []string{
+			"function mark(ledger: TotalInterface, entry: EntryInterface): TotalInterface { entry.position = 0; return ledger; }",
+			callerDataMutationTotalling(
+				"return entries.reduce<TotalInterface>((ledger, entry) => mark(ledger, entry), {});"),
+		}, []string{"entry.position"}},
+	})
+}
