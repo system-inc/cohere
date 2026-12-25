@@ -217,6 +217,10 @@ What this lets go:
 - React's state from a hook that another file exports under a name of its own, neither `useState` nor `useReducer`;
 - a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
   the rule doesn't ask which comes first;
+- a copy that's given the caller's address again, `copy = { ...member }; copy.address = member.address; moveOut(copy)`;
+- a value handed over through something else: `strip(held = member)`, `(log(name), member)`, `await member`,
+  `Object.seal(member)`, `new Proxy(member, {})` or `arguments[0]`, and a call by a name in quotes,
+  `this['strip'](member)`;
 - a method a subclass overrides, which is read as the class wrote it;
 - a `toString` or a `toJSON` of the project's that `String(order)` or `JSON.stringify(order)` runs;
 - a `Date`'s setter on a module's own value, which the rule doesn't read as a write;
@@ -255,13 +259,20 @@ compare(kept, dealt);
 Nobody can see the change when all three hold:
 
 - **The file keeps the helper to itself.** It isn't exported, nor handed on by its name, and isn't a method that code
-  outside the class can call.
+  outside the class can call. A `private` method counts where the file only calls it by a dot, and not where it's also
+  reached by `hand['add']` or `const { add } = this`. What another file does with `hand['add'](cards)` can't be seen, so
+  `private` is taken at its word there.
 - **Every call hands it something new** that nothing else reads: a value made in the call, such as `[...cards]`,
   `cards.filter(isLive)`, `new Map(held)` or `JSON.parse(text)`, or what a function of the file makes,
   `shuffle(freshDeck(), Math.random)`. A name counts where the call is the only thing that reads it, or where it takes the
   answer back, `deck = shuffle(deck, Math.random)`. Filling the value first, `deck.push(card);` as a statement of its own,
-  isn't reading it. A call in a loop, with the list made outside it, hands over a changed list on the second turn, so it's
-  reported.
+  isn't reading it. These are reported:
+    - a call in a loop, with the list made outside it or kept in a `var`, which hands over a changed list on the second
+      turn;
+    - `try { deck = shuffle(deck, Math.random); } catch {} show(deck);`. A call that fails gives no answer, so `deck` may
+      still be the old list, half shuffled. Only what follows the call in the same block may read it;
+    - an object with a getter, a setter or a `__proto__` of its own, since writing to it runs code;
+    - a value that may be missing, where the parameter has a default that isn't new, `function fill(table = totals)`.
 - **The helper lets nobody else have it.** Reading it, taking parts of it, copying it and giving it back are fine. These
   hand it on:
     - giving it to a function that can't be read, `console.log(items)` or an imported `save(items)`. A function of the
