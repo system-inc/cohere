@@ -1,11 +1,9 @@
 package nexus
 
 import (
-	"unicode"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/structure"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -58,11 +56,10 @@ func callerDataMutationWhose(ruleContext rule.Context, reached *callerDataMutati
 	if reached.state != nil {
 		return "state"
 	}
-	parameter := correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter)
-	function := parameter.Parent
-	name := callerDataMutationNameOf(function)
-	if name != nil && name.Kind == ast.KindIdentifier && unicode.IsUpper([]rune(name.Text())[0]) &&
-		function.Parameters()[0] == parameter && structure.IsLikelyReactComponent(function) {
+	if react.IsComponentFileName(ruleContext.SourceFile.FileName().AsString()) &&
+		react.IsComponentPropertiesParameter(
+			correctnessNoCallerDataMutationParameterOf(ruleContext, reached.parameter),
+		) {
 		return "properties"
 	}
 	return "caller"
