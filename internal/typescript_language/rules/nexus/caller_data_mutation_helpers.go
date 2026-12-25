@@ -588,7 +588,7 @@ func callerDataMutationTakenFrom(
 	for _, declaration := range rule.DeclarationsIn(ruleContext.SourceFile, symbol) {
 		if declaration.Kind == ast.KindBindingElement && declaration.AsBindingElement().DotDotDotToken != nil &&
 			(depth == 0 && property == "" ||
-				correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property)) {
+				correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)) {
 			continue
 		}
 		holder, taken, by := callerDataMutationPatternHolder(declaration, depth, property)

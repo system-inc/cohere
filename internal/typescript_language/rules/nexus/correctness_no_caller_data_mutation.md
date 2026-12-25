@@ -102,8 +102,8 @@ silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's 
 `toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's.
 
 A table's copy, `{ ...members }`, shares every member too. Where a helper writes `members[id].name`, a copy with a new
-member written in is silent, `rename({ ...members, [id]: { ...members[id] } }, id)`. One given to the copy by its key in
-a statement of its own, `copy[id] = { ...copy[id] }`, isn't seen, in a table or in a list, and the call is reported.
+member written in is silent, `rename({ ...members, [id]: { ...members[id] } }, id)`, and so is one that's given a member
+by its key, `copy[id] = { ...copy[id] }`, in a table or in a list. Which member it was isn't asked.
 
 A helper may make that copy itself, `member.address = { ...member.address }; member.address.street = '';`. It changes the
 member it was handed and nothing further in, so `moveOut({ ...member })` is silent, and `moveOut(member)` is reported.
@@ -176,7 +176,7 @@ What this lets go:
   `members.toSorted()[0].name = ''`. Only a copy handed to a helper is followed there;
 - a `let` that also holds something new, whichever it holds at the call, and one written by a pattern, by a loop's head or
   by `??=`;
-- a table's copy with some new member written in, where the helper changes another one;
+- a copy given some new member, written in or by its key, where the helper changes another;
 - React's state from a hook that another file exports under a name of its own, neither `useState` nor `useReducer`;
 - a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
   the rule doesn't ask which comes first;

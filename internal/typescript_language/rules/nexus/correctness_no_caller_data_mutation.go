@@ -628,8 +628,13 @@ func correctnessNoCallerDataMutationOrigin(
 				)
 			}
 			if initializer := declaration.Initializer(); initializer != nil {
-				if walk.isHandedOver &&
-					correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, property) {
+				isGivenOne := walk.isHandedOver &&
+					correctnessNoCallerDataMutationIsPropertyWritten(ruleContext, symbol, depth, property)
+				if isGivenOne && property != "" {
+					return nil
+				}
+				if isGivenOne && follow(callerDataMutationHanded{expression: initializer}) == nil {
+					// Another name for the caller's own table is still the caller's, whatever is put in it.
 					return nil
 				}
 				return next(initializer, depth)
@@ -934,19 +939,27 @@ func correctnessNoCallerDataMutationIsReassigned(ruleContext rule.Context, symbo
 	return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, "")) != 0
 }
 
+// callerDataMutationAnyKey is what a write by a key in brackets is kept under, which no property is written as.
+const callerDataMutationAnyKey = "[]"
+
 // correctnessNoCallerDataMutationIsPropertyWritten says whether a variable's property is given another value,
 // `copy.address = { ...copy.address }`, after which a copy no longer shares the one it was made with. Where in the
-// function that stands isn't asked.
+// function that stands isn't asked. For a change in a member that no property names, a table's or a list's, it's
+// whether any is given by a key in brackets, `copy[id] = { ...copy[id] }`, and which one isn't asked either.
 func correctnessNoCallerDataMutationIsPropertyWritten(
 	ruleContext rule.Context,
 	symbol *ast.Symbol,
+	depth int,
 	property string,
 ) bool {
+	if property == "" && depth > 0 {
+		return len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, callerDataMutationAnyKey)) != 0
+	}
 	return property != "" && len(correctnessNoCallerDataMutationWritesTo(ruleContext, symbol, property)) != 0
 }
 
 // correctnessNoCallerDataMutationWritten is a name that is written, or a name whose property is given a value by a
-// plain `=`. property is empty for the name itself.
+// plain `=`. property is empty for the name itself, and callerDataMutationAnyKey for one given by a key in brackets.
 type correctnessNoCallerDataMutationWritten struct {
 	name     string
 	property string
@@ -972,6 +985,12 @@ func correctnessNoCallerDataMutationWritesTo(
 				if node.Kind == ast.KindPropertyAccessExpression && type_checking.AssignedValue(node) != nil {
 					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
 						written := correctnessNoCallerDataMutationWritten{holder.Text(), node.Name().Text()}
+						names[written] = append(names[written], holder)
+					}
+				}
+				if node.Kind == ast.KindElementAccessExpression && type_checking.AssignedValue(node) != nil {
+					if holder := ast.SkipParentheses(node.Expression()); holder.Kind == ast.KindIdentifier {
+						written := correctnessNoCallerDataMutationWritten{holder.Text(), callerDataMutationAnyKey}
 						names[written] = append(names[written], holder)
 					}
 				}

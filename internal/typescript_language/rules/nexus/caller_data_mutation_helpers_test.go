@@ -1326,6 +1326,84 @@ func TestACopyOfATableSharesItsMembers(test *testing.T) {
 	})
 }
 
+// A copy given a member by its key may hold a new one where the helper changes it, so the call is silent, as it is for
+// a property given afterwards. The caller's own table or list keeps its report, whatever is put in it.
+func TestACopyGivenAMemberByItsKeyIsSilent(test *testing.T) {
+	test.Parallel()
+
+	const table = "type TableType = Record<string, EntryInterface>;"
+	const clearAt = "function clearAt(entries: TableType, key: string): void { const found = entries[key]; if(found) found.status = ''; }"
+	const clearFirst = "function clearFirst(entries: EntryInterface[]): void { entries[0]!.status = ''; }"
+	// inTable and inList are functions that give an answer around some statements, handed a table and a key, or a list.
+	inTable := func(statements string) string {
+		return "export function changed(entries: TableType, key: string): number { " + statements + " return 1; }"
+	}
+	inList := func(statements string) string {
+		return "export function changed(entries: EntryInterface[]): number { " + statements + " return 1; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a table's copy", []string{table, clearAt,
+			inTable("const copy = { ...entries }; copy[key] = { ...copy[key]! }; clearAt(copy, key);"),
+		}, nil},
+		{"a table's copy by Object.assign", []string{table, clearAt,
+			inTable("const copy: TableType = Object.assign({}, entries); " +
+				"copy[key] = { ...copy[key]! }; clearAt(copy, key);"),
+		}, nil},
+		{"a new list that held the caller's element", []string{clearFirst,
+			inList("const made = [entries[0]!]; made[0] = { ...made[0]! }; clearFirst(made);"),
+		}, nil},
+		{"a new object that held the caller's, given one by its name", []string{
+			"function rename(cart: CartInterface): void { cart.owner.name = ''; }",
+			"export function renamed(cart: CartInterface): number {",
+			"    const made: CartInterface = { items: [], owner: cart.owner };",
+			"    made.owner = { ...made.owner };",
+			"    rename(made);",
+			"    return 1;",
+			"}",
+		}, nil},
+		{"another name for the caller's own object, whose write by its name is reported", []string{
+			"function rename(cart: CartInterface): void { cart.owner.name = ''; }",
+			"export function renamed(cart: CartInterface): number { const held = cart; held.owner = { name: '' }; rename(held); return 1; }",
+		}, []string{"held.owner"}},
+		{"a list's copy", []string{clearFirst,
+			inList("const copy = [...entries]; copy[0] = { ...copy[0]! }; clearFirst(copy);"),
+		}, nil},
+		{"a list's copy by slice", []string{clearFirst,
+			inList("const copy = entries.slice(); copy[0] = { ...copy[0]! }; clearFirst(copy);"),
+		}, nil},
+		{"what a pattern leaves of a list", []string{clearFirst,
+			inList("const [first, ...others] = entries; others[0] = { ...first! }; clearFirst(others);"),
+		}, nil},
+		{"the parameter, written again as a copy", []string{table, clearAt,
+			inTable("entries = { ...entries }; entries[key] = { ...entries[key]! }; clearAt(entries, key);"),
+		}, nil},
+
+		{"a table's copy given none", []string{table, clearAt,
+			inTable("const copy = { ...entries }; clearAt(copy, key);"),
+		}, []string{"copy clearAt(copy, key)"}},
+		{"a list's copy given none", []string{clearFirst,
+			inList("const copy = entries.slice(); const other = [...entries]; " +
+				"other[0] = { ...copy[0]! }; clearFirst(copy);"),
+		}, []string{"copy clearFirst(copy)"}},
+		{"a list's copy whose element is only changed", []string{
+			inList("const copy = entries.map((entry) => entry); copy[0]!.position = 0; clearFirst(copy);"), clearFirst,
+		}, []string{"copy[0]!.position", "copy clearFirst(copy)"}},
+		{"the caller's own table", []string{table, clearAt,
+			inTable("entries[key] = { ...entries[key]! }; clearAt(entries, key);"),
+		}, []string{"call clearAt(entries, key)"}},
+		{"the caller's own table by another name", []string{table, clearAt,
+			inTable("const held = entries; held[key] = { ...held[key]! }; clearAt(held, key);"),
+		}, []string{"call clearAt(held, key)"}},
+		{"the caller's own list", []string{
+			inList("entries[0] = { ...entries[0]! }; clearFirst(entries);"), clearFirst,
+		}, []string{"entries[0]", "call clearFirst(entries)"}},
+		{"a copy whose object by a name is changed", []string{
+			"function rename(cart: CartInterface): void { cart.owner.name = ''; }",
+			"export function renamed(cart: CartInterface, key: 'items'): number { const copy = { ...cart }; copy[key] = []; rename(copy); return 1; }",
+		}, []string{"copy rename(copy)"}},
+	})
+}
+
 // A direct write through one of those copies is followed no further than it was: a new list's element there may be the
 // caller's, and the rule says nothing of it.
 func TestADirectWriteThroughACopyMadeByACallIsNotFollowed(test *testing.T) {
