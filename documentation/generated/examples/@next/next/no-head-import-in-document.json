@@ -15,8 +15,8 @@
         ]
     },
     "clean": {
-        "file": "pages/_document.tsx",
-        "source": "import Head from ;\n"
+        "file": "pages/index.tsx",
+        "source": "import Head from 'next/head';"
     },
     "assertedMessageIds": ["noHeadImportInDocument"]
 }

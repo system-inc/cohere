@@ -90,7 +90,7 @@ func fixText(
 	if seedFor(fileName, text, seed) {
 		parses, reason, currentTree = verdictOf(seed)
 	} else {
-		parses, reason, currentTree = parsesWithTree(fileName, text)
+		parses, reason, currentTree = ParsesWithTree(fileName, text)
 	}
 	if !parses {
 		return result, nil, fmt.Errorf("%s does not parse before any fix is applied (%s)", fileName, reason)
@@ -153,7 +153,7 @@ func fixText(
 		// Let go of the last pass's tree before building this one's. A pass refused below leaves the file
 		// with no tree, and the formatter parses it, as it did before it was handed one.
 		currentTree = nil
-		parses, reason, rewrittenTree := parsesWithTree(fileName, rewritten)
+		parses, reason, rewrittenTree := ParsesWithTree(fileName, rewritten)
 		if !parses {
 			for _, proposal := range plan.Applied {
 				result.Rejected = append(result.Rejected, Rejection{
@@ -550,7 +550,7 @@ func applyTransform(
 	// The guard applies to the transform exactly as it applies to a fix pass. A whole-text
 	// rewrite has a wider blast radius than any single fix, so it earns the check more, not
 	// less.
-	parses, reason, printedTree := parsesWithTree(fileName, transformed)
+	parses, reason, printedTree := ParsesWithTree(fileName, transformed)
 	if !parses {
 		result.Rejected = append(result.Rejected, Rejection{
 			Proposal: Proposal{RuleName: transformRuleName},

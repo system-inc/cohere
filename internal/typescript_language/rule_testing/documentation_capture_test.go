@@ -35,6 +35,10 @@ const captureHelperCase = "COHERE_DOCS_CAPTURE_HELPER_CASE"
 
 const captureProbeSource = "let a = 1;\n  debugger;\n"
 
+// captureProbeJoined parses, and so it does with either of its statements deleted. With both gone the label has no
+// statement left to name.
+const captureProbeJoined = "again: debugger; debugger;"
+
 // TestDocsCaptureHelper is the body of each case TestDocsCaptureRecordsOnlyAssertedCases runs. It runs in
 // a subprocess because capture.Directory reads the environment once per process, so only a process
 // started with COHERE_DOCS_CAPTURE set can show what the hook does with it.
@@ -49,6 +53,10 @@ func TestDocsCaptureHelper(test *testing.T) {
 		ExpectFindings(test, Run(test, captureProbe, "subject.ts", "let a = 1;\n"))
 	case "Clean":
 		ExpectClean(test, Run(test, captureProbe, "subject.ts", "let a = 1;\n"))
+	case "HalfWritten":
+		ExpectFindings(test, Run(test, captureProbe, "subject.ts", "debugger; let a = ;"), "debugger")
+	case "FixedToHalfWritten":
+		ExpectFixedSource(test, Run(test, captureProbe, "subject.ts", captureProbeJoined), "again:  ")
 	case "FixedMismatch":
 		ExpectFixedSource(test, Run(test, captureProbe, "subject.ts", captureProbeSource), "not what the fix writes")
 	}
@@ -111,7 +119,7 @@ func TestDocsCaptureRecordsOnlyAssertedCases(test *testing.T) {
 		}
 		record := records[0]
 		if record.Rule != captureProbe.Name || record.File != "subject.ts" || record.Source != captureProbeSource ||
-			record.Outcome != capture.OutcomeFindings {
+			record.Outcome != capture.OutcomeFindings || record.Unparsed {
 			test.Errorf("record %+v", record)
 		}
 		// The statement opens line 2 at its third byte, and its range ends after the semicolon, so the end
@@ -152,6 +160,19 @@ func TestDocsCaptureRecordsOnlyAssertedCases(test *testing.T) {
 		}
 	})
 
+	for _, helperCase := range []string{"HalfWritten", "FixedToHalfWritten"} {
+		test.Run("a case that shows code that doesn't parse says so: "+helperCase, func(test *testing.T) {
+			test.Parallel()
+			records, output, runError := run(test, helperCase, true)
+			if runError != nil {
+				test.Fatalf("the helper failed: %v\n%s", runError, output)
+			}
+			if len(records) != 1 || !records[0].Unparsed {
+				test.Errorf("records %+v, want one marked as not parsing", records)
+			}
+		})
+	}
+
 	test.Run("a failing ExpectFixedSource writes nothing", func(test *testing.T) {
 		test.Parallel()
 		records, output, runError := run(test, "FixedMismatch", true)
@@ -173,4 +194,47 @@ func TestDocsCaptureRecordsOnlyAssertedCases(test *testing.T) {
 			test.Errorf("capture off recorded %+v", records)
 		}
 	})
+}
+
+func TestParsesAsShown(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		file   string
+		source string
+		want   bool
+	}{
+		{"a.ts", "", true},
+		{"a.ts", "debugger;", true},
+		{"a.ts", "interface Derived<", false},
+		{"a.ts", "a[0755];", false},
+
+		// The file's name says which language it is.
+		{"a.tsx", "const page = <main />;", true},
+		{"a.ts", "const page = <main />;", false},
+		{"pages/_document", "debugger;", false},
+		{"a.css", "main { color: red }", false},
+
+		// A module is named by a string, wherever one is named.
+		{"a.ts", "import Head from 'next/head';", true},
+		{"a.ts", "import Head from next/head;", false},
+		{"a.ts", "import Head from ;", false},
+		{"a.ts", "import Head from `next`;", false},
+		{"a.ts", "import 'next';", true},
+		{"a.ts", "export * from 'next';", true},
+		{"a.ts", "export * from next;", false},
+		{"a.ts", "export { Head } from next;", false},
+		{"a.ts", "import head = require('next');", true},
+		{"a.ts", "import head = require(next);", false},
+		{"a.ts", "declare module 'mine' {\n    export * from next;\n}", false},
+
+		// These name no module there, or may name one with any expression.
+		{"a.ts", "const head = 1;\nexport { head };", true},
+		{"a.ts", "import head = Next.Head;", true},
+		{"a.ts", "const head = import(next);", true},
+		{"a.ts", "const head = require(next);", true},
+	} {
+		if got := ParsesAsShown(row.file, row.source); got != row.want {
+			test.Errorf("%s, %q: parses as shown is %v, want %v", row.file, row.source, got, row.want)
+		}
+	}
 }

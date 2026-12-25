@@ -18,7 +18,7 @@
     },
     "clean": {
         "file": "/repository/source/DivRegex.ts",
-        "source": "if (/) {}"
+        "source": "var a = /(=)/;"
     },
     "assertedMessageIds": ["unexpected"],
     "assertsFix": true

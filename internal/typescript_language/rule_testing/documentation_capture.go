@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -73,6 +75,7 @@ func recordCase(test *testing.T, result Result, outcome string, fixedSource stri
 		Outcome:     outcome,
 		FixedSource: fixedSource,
 	}
+	record.Unparsed = !ParsesAsShown(record.File, record.Source) || !ParsesAsShown(record.File, record.FixedSource)
 	if result.capture.optionsError != nil {
 		// A case whose options cannot be shown cannot be an example either; the test itself passed.
 		test.Logf("docs capture: skipping a case whose options do not encode: %v", result.capture.optionsError)
@@ -103,4 +106,28 @@ func recordCase(test *testing.T, result Result, outcome string, fixedSource stri
 	if writeError := capture.Write(record); writeError != nil {
 		test.Fatalf("docs capture: %v", writeError)
 	}
+}
+
+// ParsesAsShown reports whether source is code that parses under fileName, as a reader who copies an example from a
+// rule's page needs. The parser takes any expression where a module's name goes, `import Head from next/head;`, and
+// leaves it to the type check to say a string belongs there, so that is asked here too. A file the parser doesn't
+// take by its name, `pages/_document` with no extension, is never TypeScript to a reader's tools, so it says no.
+func ParsesAsShown(fileName string, source string) bool {
+	// No tree comes back for text that doesn't parse, or for a file the parser doesn't take.
+	_, _, sourceFile := edit.ParsesWithTree(fileName, source)
+	return sourceFile != nil && !namesAModuleUnquoted(sourceFile.AsNode())
+}
+
+// namesAModuleUnquoted is whether an import or export at node or under it names its module with anything but a string.
+func namesAModuleUnquoted(node *ast.Node) bool {
+	var module *ast.Node
+	switch node.Kind {
+	case ast.KindImportDeclaration:
+		module = node.AsImportDeclaration().ModuleSpecifier
+	case ast.KindExportDeclaration:
+		module = node.AsExportDeclaration().ModuleSpecifier
+	case ast.KindExternalModuleReference:
+		module = node.AsExternalModuleReference().Expression
+	}
+	return module != nil && !ast.IsStringLiteral(module) || node.ForEachChild(namesAModuleUnquoted)
 }

@@ -49,6 +49,9 @@ type Record struct {
 	Source string `json:"source"`
 	// OtherFiles counts the files the program held beside the subject, which the record does not carry.
 	OtherFiles int `json:"otherFiles,omitempty"`
+	// Unparsed is whether Source or FixedSource isn't code that parses under File's name, as a test of half-written
+	// code records. The generator shows such a case only when the rule has no other.
+	Unparsed bool `json:"unparsed,omitempty"`
 	// Options is the options value the test handed the rule, as encoding/json renders it, and absent when
 	// it handed none.
 	Options json.RawMessage `json:"options,omitempty"`
