@@ -208,7 +208,7 @@ func TestRemoveAndArchiveDeleteTheirOwnAndLeaveTheRest(test *testing.T) {
 		test.Run(verb, func(test *testing.T) {
 			test.Parallel()
 			if verb == archiveSubcommand {
-				newArchiveFixture(test)
+				needsArchiving(test)
 			}
 			fixture := newRepositoryFixture(test)
 			library := fixture.pinLibrary()
