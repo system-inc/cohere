@@ -2,7 +2,6 @@ package driver
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -79,13 +78,12 @@ func (walk *projectWalk) fail(sourceError error) {
 func (walk *projectWalk) visit(relative string, scope ignoreScope) {
 	defer walk.group.Done()
 	walk.reading <- struct{}{}
-	entries, readDirectoryError := os.ReadDir(filepath.Join(walk.root, relative))
+	entries, readDirectoryError := walk.found.Listings.Read(filepath.Join(walk.root, relative))
 	<-walk.reading
 	if readDirectoryError != nil {
 		walk.fail(fmt.Errorf("reading %s: %w", filepath.Join(walk.root, relative), readDirectoryError))
 		return
 	}
-	walk.found.Listings.Add(filepath.Join(walk.root, relative), entries)
 
 	names := map[string]bool{}
 	for _, entry := range entries {

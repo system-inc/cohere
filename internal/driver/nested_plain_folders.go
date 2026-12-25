@@ -147,10 +147,9 @@ func declareNestedPlainFolderScan(invocation *cohereInvocation, walk format_file
 		trackedIgnoredIndex{index: walk.Index, root: walk.IndexRoot, scope: walk.IndexScope})
 }
 
-// readDirectoryListing is a listing that reads a directory listings doesn't hold with os.ReadDir and keeps it there. A
-// walk handed it takes each entry's type from its directory's entries, where filepath.Walk lstats every entry, and
-// asks the listing, not the disk, whether a directory holds a `.gitignore` or a `.git`. Safe for concurrent use, as
-// listings are.
+// readDirectoryListing is a listing that reads a directory listings doesn't hold and keeps it there. A walk handed it
+// takes each entry's type from its directory's entries, where filepath.Walk lstats every entry, and asks the listing,
+// not the disk, whether a directory holds a `.gitignore` or a `.git`. Safe for concurrent use, as listings are.
 //
 // Mutates: listings holds each directory read
 func readDirectoryListing(listings *program.DirectoryListings) gitignore.Listing {
@@ -158,12 +157,11 @@ func readDirectoryListing(listings *program.DirectoryListings) gitignore.Listing
 		if entries, listed := listings.Listing(directory); listed {
 			return entries, true
 		}
-		entries, readDirectoryError := os.ReadDir(directory)
+		entries, readDirectoryError := listings.Read(directory)
 		if readDirectoryError != nil {
 			// Not listed, so the walk reads the directory from the disk and meets the error itself.
 			return nil, false
 		}
-		listings.Add(directory, entries)
 		return entries, true
 	}
 }

@@ -52,10 +52,16 @@ func (fileSystem *recordingFileSystem) DirectoryExists(path tspath.RootedDirecto
 
 // GetAccessibleEntries is a directory listing, and a listing's answer changes when an entry is added.
 // Recording the directory means its mtime is watched, which is what catches a file added beside the
-// ones the build read.
+// ones the build read. Its size is noted from before the listing, for the one addition that moves no
+// time (RunCache.GrownSinceListed).
 func (fileSystem *recordingFileSystem) GetAccessibleEntries(path tspath.RootedDirectoryPath) vfs.Entries {
+	information := fileSystem.FS.Stat(tspath.RootedPath(path.AsString()))
+	isDirectory := information != nil && information.IsDir()
+	if isDirectory {
+		fileSystem.recorder.noteListing(path.AsString(), information.Size())
+	}
 	entries := fileSystem.FS.GetAccessibleEntries(path)
-	fileSystem.noteAnswer(path.AsString(), fileSystem.FS.DirectoryExists(path), true)
+	fileSystem.noteAnswer(path.AsString(), isDirectory, true)
 	return entries
 }
 
