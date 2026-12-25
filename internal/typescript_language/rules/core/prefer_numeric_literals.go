@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -252,16 +250,8 @@ func preferNumericLiteralsFix(ruleContext rule.Context, node *ast.Node, prefix s
 		return rule.Fix{}, false
 	}
 
-	text := ruleContext.SourceFile.Text()
-	if callRange.Pos() > 0 && scanner.IsIdentifierPart(rune(text[callRange.Pos()-1])) {
-		// `yield` beside `0b11` would read as one identifier.
-		replacement = " " + replacement
-	}
-	if callRange.End() < len(text) && scanner.IsIdentifierPart(rune(text[callRange.End()])) {
-		// `0b11` beside `in` would read as `0b11in`.
-		replacement += " "
-	}
-	return rule.ReplaceRange(core.NewTextRange(callRange.Pos(), callRange.End()), replacement), true
+	// `yield` beside `0b11` would read as one identifier, and `0b11` beside `in` as `0b11in`.
+	return ruleContext.ReplaceApart(node, replacement), true
 }
 
 // preferNumericLiteralsLiteralValue evaluates the literal the fix would write, the way unary plus

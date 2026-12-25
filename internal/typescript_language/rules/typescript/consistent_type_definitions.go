@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -316,8 +317,12 @@ func consistentTypeDefinitionsInterfaceFixes(ruleContext rule.Context, node *ast
 		}
 	}
 
-	bodyStart := consistentTypeDefinitionsBodyBraceStart(text, headEnd, statement.End())
-	if bodyStart < 0 {
+	// The members begin behind the body's own `{`. An `extends` clause can hold one before it.
+	if declaration.Members == nil {
+		return nil
+	}
+	bodyStart := declaration.Members.Pos() - 1
+	if bodyStart < headEnd || text[bodyStart] != '{' {
 		return nil
 	}
 
@@ -329,42 +334,35 @@ func consistentTypeDefinitionsInterfaceFixes(ruleContext rule.Context, node *ast
 	// An `extends` clause becomes an intersection appended after the body, because a type alias has
 	// no heritage syntax.
 	//
-	// Built as one insertion rather than one per heritage type, and that is load-bearing rather than
-	// tidy. Upstream emits a separate `insertTextAfter` per type and ESLint applies same-position
-	// insertions in the order proposed; the fix pass here applies fixes back to front so that an
+	// Built as one insertion with all that follows the body, rather than one per heritage type, and that is
+	// load-bearing rather than tidy. Upstream emits a separate `insertTextAfter` per type and ESLint applies
+	// same-position insertions in the order proposed; the fix pass here applies fixes back to front so that an
 	// earlier replacement cannot move offsets a later one was computed against, which reverses a run
 	// of insertions sharing a position. Measured: `interface A extends B, C {}` repaired to
 	// `type A = {...} & C & B`, valid TypeScript that names the constraints in the wrong order and
 	// that no message-id fixture can see.
 	bodyEnd := statement.End()
-	heritage := consistentTypeDefinitionsHeritageTypes(declaration)
-	if len(heritage) > 0 {
-		var appended strings.Builder
-		for _, clause := range heritage {
-			clauseRange := rule.TokenRange(ruleContext.SourceFile, clause)
-			appended.WriteString(" & ")
-			appended.WriteString(text[clauseRange.Pos():clauseRange.End()])
-		}
-		fixes = append(fixes, rule.Fix{
-			Range: core.NewTextRange(bodyEnd, bodyEnd),
-			Text:  appended.String(),
-		})
+	var behind strings.Builder
+	for _, clause := range heritageTypes(declaration.HeritageClauses) {
+		behind.WriteString(" & ")
+		behind.WriteString(heritageTypeText(ruleContext, clause))
 	}
 
 	// `export default interface I {}` has to be split: `export default type I = {}` is not legal,
 	// so the `export default` is removed from the front and re-attached after the body by name.
-	if consistentTypeDefinitionsHasModifier(node, ast.KindDefaultKeyword) &&
-		consistentTypeDefinitionsHasModifier(node, ast.KindExportKeyword) {
-		nameText := node.Name().Text()
-		fixes = append(fixes,
-			rule.RemoveRange(
-				core.NewTextRange(statement.Pos(), *consistentTypeDefinitionsIntegerPointer(keyword.Pos())),
-			),
-			rule.Fix{
-				Range: core.NewTextRange(bodyEnd, bodyEnd),
-				Text:  "\nexport default " + nameText,
-			},
-		)
+	isDefault := consistentTypeDefinitionsHasModifier(node, ast.KindDefaultKeyword) &&
+		consistentTypeDefinitionsHasModifier(node, ast.KindExportKeyword)
+	if isDefault {
+		fixes = append(fixes, rule.RemoveRange(core.NewTextRange(statement.Pos(), keyword.Pos())))
+		behind.WriteString("\nexport default " + node.Name().Text())
+	}
+
+	// The brace ended the interface, and ends neither an alias nor an exported name. Upstream writes no semicolon.
+	if semicolon_insertion.NeededBehind(text, bodyEnd, isDefault) {
+		behind.WriteString(";")
+	}
+	if behind.Len() > 0 {
+		fixes = append(fixes, rule.Fix{Range: core.NewTextRange(bodyEnd, bodyEnd), Text: behind.String()})
 	}
 
 	return fixes
@@ -387,26 +385,6 @@ func consistentTypeDefinitionsUnwrapParentheses(node *ast.Node) *ast.Node {
 		current = inner.Type
 	}
 	return current
-}
-
-// consistentTypeDefinitionsIntegerPointer is a small helper so a computed int can be taken by address inline.
-func consistentTypeDefinitionsIntegerPointer(value int) *int { return new(value) }
-
-// consistentTypeDefinitionsHeritageTypes returns the types an interface extends, in source order.
-func consistentTypeDefinitionsHeritageTypes(declaration *ast.InterfaceDeclaration) []*ast.Node {
-	types := []*ast.Node{}
-	clauses := declaration.HeritageClauses
-	if clauses == nil {
-		return types
-	}
-	for _, clause := range clauses.Nodes {
-		heritage := clause.AsHeritageClause()
-		if heritage == nil || heritage.Types == nil {
-			continue
-		}
-		types = append(types, heritage.Types.Nodes...)
-	}
-	return types
 }
 
 // consistentTypeDefinitionsIsInsideDeclareGlobal answers upstream's
@@ -542,16 +520,6 @@ func consistentTypeDefinitionsCloseAngleAfter(text string, from int, limit int) 
 		case '{':
 			// The body started, so the list was never closed. Refuse rather than guess.
 			return -1
-		}
-	}
-	return -1
-}
-
-// consistentTypeDefinitionsBodyBraceStart finds the `{` opening an interface body.
-func consistentTypeDefinitionsBodyBraceStart(text string, from int, limit int) int {
-	for offset := from; offset < limit && offset < len(text); offset++ {
-		if text[offset] == '{' {
-			return offset
 		}
 	}
 	return -1

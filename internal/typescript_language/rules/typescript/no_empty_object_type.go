@@ -2,12 +2,14 @@ package typescript
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/semicolon_insertion"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -300,12 +302,11 @@ func checkEmptyInterface(
 		ruleContext.ReportNode(name, messageEmptyInterfaceWithSuper)
 		return
 	}
-	supertype := rule.TokenRange(ruleContext.SourceFile, extended[0])
 	ruleContext.ReportNodeWithSuggestions(name, messageEmptyInterfaceWithSuper,
 		emptyInterfaceRewrite(
 			ruleContext,
 			node,
-			ruleContext.SourceFile.Text()[supertype.Pos():supertype.End()],
+			heritageTypeText(ruleContext, extended[0]),
 			rule.Message{
 				Id:          "replaceEmptyInterfaceWithSuper",
 				Description: "Replace the empty interface with a type alias of the type it extends.",
@@ -319,6 +320,9 @@ func checkEmptyInterface(
 // Upstream replaces its TSInterfaceDeclaration node, which an `export` wraps rather than starts, so an
 // `export` stays in front of the alias. A `declare` is part of the node and goes with it: `export declare
 // interface X {}` becomes `export type X = object`. Measured on the installed rule.
+//
+// An alias has no brace to end it, so one with more code behind it on its line gets a semicolon, which upstream
+// leaves out.
 func emptyInterfaceRewrite(
 	ruleContext rule.Context,
 	node *ast.Node,
@@ -337,11 +341,11 @@ func emptyInterfaceRewrite(
 		typeParameters = text[opening:min(closing+1, len(text))]
 	}
 	replacement := core.NewTextRange(emptyInterfaceRewriteStart(ruleContext, node), node.End())
-	return rule.Suggestion{
-		Message: message,
-		Fixes: []rule.Fix{rule.ReplaceRange(replacement,
-			"type "+name.Text()+typeParameters+" = "+target)},
+	written := "type " + name.Text() + typeParameters + " = " + target
+	if semicolon_insertion.NeededBehind(text, node.End(), false) {
+		written += ";"
 	}
+	return rule.Suggestion{Message: message, Fixes: []rule.Fix{rule.ReplaceRange(replacement, written)}}
 }
 
 // emptyInterfaceRewriteStart is where upstream's interface node begins: its first modifier that is not
@@ -438,14 +442,14 @@ func checkEmptyTypeLiteral(ruleContext rule.Context, settings NoEmptyObjectTypeO
 				Id:          "replaceEmptyObjectType",
 				Description: "Replace `{}` with `object`, which means any non-primitive.",
 			},
-			Fixes: []rule.Fix{ruleContext.ReplaceNode(node, "object")},
+			Fixes: []rule.Fix{ruleContext.ReplaceApart(node, "object")},
 		},
 		rule.Suggestion{
 			Message: rule.Message{
 				Id:          "replaceEmptyObjectType",
 				Description: "Replace `{}` with `unknown`, which means any value at all.",
 			},
-			Fixes: []rule.Fix{ruleContext.ReplaceNode(node, "unknown")},
+			Fixes: []rule.Fix{ruleContext.ReplaceApart(node, "unknown")},
 		},
 	)
 }
@@ -460,6 +464,22 @@ func heritageName(heritage *ast.Node) *ast.Node {
 		return heritage.Expression()
 	}
 	return nil
+}
+
+// heritageTypeText is a heritage clause's type as a type alias writes it: with its type arguments on the line its name
+// ends on, since an alias reads no type arguments over a line break.
+func heritageTypeText(ruleContext rule.Context, heritage *ast.Node) string {
+	written := ruleContext.NodeText(heritage)
+	name := heritageName(heritage)
+	if name == nil || len(heritage.TypeArguments()) == 0 {
+		return written
+	}
+	text, span := ruleContext.SourceFile.Text(), rule.TokenRange(ruleContext.SourceFile, heritage)
+	opening := scanner.SkipTrivia(text, name.End())
+	if !strings.ContainsAny(text[name.End():opening], "\n\r\u2028\u2029") {
+		return written
+	}
+	return text[span.Pos():name.End()] + text[opening:span.End()]
 }
 
 // heritageTypes returns the types an interface extends, across every heritage clause.
