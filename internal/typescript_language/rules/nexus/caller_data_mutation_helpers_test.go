@@ -978,6 +978,16 @@ func TestACallThatHandsOnReactsSetOrMapReports(test *testing.T) {
 				"const entry = entries.get('a'); if(entry) strip(entry); setEntries(entries);"),
 		}, []string{"call strip(entry)"}},
 
+		{"a Set under a name that takes the answer back", []string{
+			hooks, toggle, in(chosen + " let next = chosen; next = toggle(next, 'a'); setChosen(next);"),
+		}, []string{"call toggle(next, 'a')"}},
+
+		{"a host's object that is called a Map", []string{
+			hooks,
+			"function mark(held: { marks: string[] }): number { held.marks.push('a'); return held.marks.length; }",
+			"declare const atlas: Atlas.Map;",
+			in("const [map, setMap] = useState<Atlas.Map>(atlas); mark(map); setMap(map);"),
+		}, nil},
 		{"a Set of the project's own", []string{
 			hooks,
 			"class Set<Item> { items: Item[] = []; add(item: Item): this { this.items = [item]; return this; } }",

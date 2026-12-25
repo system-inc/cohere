@@ -108,6 +108,10 @@ func TestANameThatTakesTheAnswerBack(test *testing.T) {
 		{"a parameter, as a part of the value", []string{
 			expand, in("lines = isNew ? [] : expand(lines).filter((line) => line !== '');"),
 		}, expanded},
+		{"a parameter, in the place of a value that's missing", []string{
+			expand, "export function tidied(lines: string[], found?: string[]): string[] { " +
+				"lines = found ?? expand(lines); return lines; }",
+		}, expanded},
 		{"a parameter, waited for", []string{
 			"async function expand(lines: string[]): Promise<string[]> { lines.push(''); return [...lines]; }",
 			"export async function tidied(lines: string[]): Promise<string[]> { lines = await expand(lines); return lines; }",

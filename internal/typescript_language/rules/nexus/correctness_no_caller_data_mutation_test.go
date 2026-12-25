@@ -21,6 +21,7 @@ var correctnessNoCallerDataMutationHost = strings.Join([]string{
 	"interface CanvasContextInterface { fillStyle: string; lineWidth: number }",
 	"interface PortInterface { onmessage: ((data: unknown) => void) | null }",
 	"interface HostElementInterface { style: { color: string }; dataset: Record<string, string>; classNames: string[] }",
+	"declare namespace Atlas { interface Map { marks: string[] } }",
 	"declare function structuredClone<Value>(value: Value): Value;",
 	"declare module 'react' {",
 	"    export function useState<State>(initial: State | (() => State)): [State, (next: State | ((held: State) => State)) => void];",
