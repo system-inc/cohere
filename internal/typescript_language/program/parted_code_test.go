@@ -171,10 +171,10 @@ func TestAStaleDisableCommentIsTakenOut(test *testing.T) {
 			fixed: "class Holder {\n    first(): void {\n        second();\n    }\n    third(): void {\n        " +
 				"fixed();\n" +
 				"    }\n}\n"},
-		{name: "that covers a range which ends on its line",
-			source: "/* cohere-disable test-marked */ if(first()) { /* cohere-enable test-marked */\n    " +
+		{name: "that opens a range which ends before the finding",
+			source: "/* cohere-disable test-marked */ if(first()) {\n    /* cohere-enable test-marked */\n    " +
 				"marked();\n}\n",
-			fixed: "  if(first()) { /* cohere-enable test-marked */\n    fixed();\n}\n"},
+			fixed: "  if(first()) {\n    /* cohere-enable test-marked */\n    fixed();\n}\n"},
 		{name: "after a property and not the one before it",
 			source: "export const value = {\n    first: [\n        marked,\n    ],\n" +
 				"    second: 2, // cohere-disable-line test-marked\n};\n",
