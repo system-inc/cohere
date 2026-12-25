@@ -88,9 +88,10 @@ func callerDataMutationIsOnlyHandedNew(
 	for index := 0; index < len(gathered); index++ {
 		current := gathered[index]
 		handings := callerDataMutationHandingsOf(ruleContext, helpers, current)
-		if !handings.isKept || helpers.isLetOut[current] {
-			// Whoever hands its value on to this one is seen through it as well, whatever else that one does.
-			helpers.isLetOut[change] = true
+		if !handings.isKept || helpers.isExposed[current] {
+			// The value change is made to may be one that current was handed. Code elsewhere can call current, or
+			// current lets others see the value, so change is exposed, and so is all that change's value goes on to.
+			helpers.isExposed[change] = true
 			helpers.onlyHandedNew[change] = false
 			return false
 		}
@@ -310,8 +311,13 @@ func (only callerDataMutationOnlyNew) isAnswerNew(function *ast.Node, seen map[*
 	if body.Kind != ast.KindBlock {
 		return only.isNew(body, body, seen)
 	}
-	isGiven := false
+	isGiven, before := false, maps.Clone(seen)
 	isAnother := ast.ForEachReturnStatement(body, func(statement *ast.Node) bool {
+		// A name was new for the place the `return` before this one gave it back at, and this one asks for its own.
+		// What a function answers is the same everywhere.
+		maps.DeleteFunc(seen, func(asked *ast.Node, _ bool) bool {
+			return !before[asked] && !ast.IsFunctionLike(asked)
+		})
 		given := statement.Expression()
 		isGiven = isGiven || given != nil
 		return given != nil && !only.isNew(given, given, seen)
@@ -406,14 +412,16 @@ func (only callerDataMutationOnlyNew) areValuesNew(
 
 // isHarmless says whether a mention that reads a name, other than the one call hands over, can't show anybody the
 // change: it reads a number off it on the way into call, `sortRange(copy, 0, copy.length - 1)`, it only puts something
-// in the value before call, or the name holds an answer by then: call's own, or before call another's.
+// in the value before call, the name holds an answer by then, call's own or before call another's, or the function goes
+// out by call and never comes to it.
 func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.Node, symbol *ast.Symbol) bool {
 	// A function that stands between the two may run at any time.
 	if ast.GetContainingFunction(mention) == ast.GetContainingFunction(call) {
 		if ast.IsNodeDescendantOf(mention, call) {
 			return only.isPrimitiveRead(mention)
 		}
-		if only.harmlessFrom(mention, symbol) <= call.Pos() {
+		if only.harmlessFrom(mention, symbol) <= call.Pos() ||
+			callerDataMutationIsReturned(call) && callerDataMutationIsPassedBy(mention, call) {
 			return true
 		}
 	}
@@ -422,6 +430,24 @@ func (only callerDataMutationOnlyNew) isHarmless(mention *ast.Node, call *ast.No
 		ast.FindAncestor(mention, func(around *ast.Node) bool {
 			return around.Kind == ast.KindFunctionDeclaration && !ast.IsNodeDescendantOf(call, around)
 		}) == nil
+}
+
+// callerDataMutationIsReturned says whether an expression is the whole of what a `return` gives back.
+func callerDataMutationIsReturned(expression *ast.Node) bool {
+	return callerDataMutationOutermost(expression).Parent.Kind == ast.KindReturnStatement
+}
+
+// callerDataMutationIsPassedBy says whether a mention is no use of the value where a function goes out by giving back
+// an expression: it's what another `return` gives back, `if(!text) return made;`, or it stands further on. In a loop
+// that one may have run on the turn before, and there a name that is made outside the loop isn't new
+// (callerDataMutationRunsOncePerMaking).
+//
+// Within a `try` a `finally` runs all the same. And a call there may fail with its work half done, after which another
+// `return` gives back what it left.
+func callerDataMutationIsPassedBy(mention *ast.Node, returned *ast.Node) bool {
+	isLast := ast.FindAncestorKind(returned, ast.KindTryStatement) == nil
+	return callerDataMutationIsReturned(mention) && (isLast || returned.Kind == ast.KindIdentifier) ||
+		isLast && mention.Pos() >= returned.End()
 }
 
 // isPrimitiveRead says whether a mention only reads a number, a word or the like off the value, which no later change
