@@ -164,9 +164,18 @@ func TestANameThatTakesTheAnswerBack(test *testing.T) {
 			expand, in("lines = isNew ? [] : expand(lines).filter((line) => line !== '');"),
 		}, expanded},
 		{"a parameter, in the place of a value that's missing", []string{
-			expand, "export function tidied(lines: string[], found?: string[]): string[] { " +
-				"lines = found ?? expand(lines); return lines; }",
+			expand, in("const held: string[][] = []; lines = held.pop() ?? expand(lines);"),
 		}, expanded},
+		{"a parameter, to the right of a comma, in a loop", []string{
+			expand, in("for(let at = 0; at < 2; at += 1) lines = (at += 1, expand(lines));"),
+		}, expanded},
+		{"a parameter, where something else holds, in a loop", []string{
+			expand, in("for(let at = 0; at < 2; at += 1) lines = at < 1 && expand(lines) || [];"),
+		}, expanded},
+		// The call runs only where the name holds nothing, so nobody's list is changed.
+		{"a parameter, only where it holds nothing", []string{expand, in("lines ??= expand(lines);")}, nil},
+		// This one does change the caller's, and is let go: what `&&=` gives a name isn't read.
+		{"a parameter, only where it holds something", []string{expand, in("lines &&= expand(lines);")}, nil},
 		{"a parameter, waited for", []string{
 			"async function expand(lines: string[]): Promise<string[]> { lines.push(''); return [...lines]; }",
 			"export async function tidied(lines: string[]): Promise<string[]> { lines = await expand(lines); return lines; }",
