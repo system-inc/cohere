@@ -17,12 +17,11 @@ type commentedShape struct {
 	source string
 }
 
-// commentedShapes is a shape of each rule whose fix leaves a comment out in some place, as the sweep of the rules'
-// fixtures finds them (rule_testing). One whose rule learns to keep the comment there goes from this list.
+// commentedShapes is a shape of each rule whose fix, with the rule's default options, leaves a comment out in some place,
+// as the sweep of the rules' fixtures finds them (rule_testing). One whose rule learns to keep the comment there goes
+// from this list.
 var commentedShapes = []commentedShape{
 	{"@typescript-eslint/array-type", "export let x: Array<null /* why */>;"},
-	{"@typescript-eslint/consistent-generic-constructors", "class Foo<T> { value?: T; }\n" +
-		"export const a: /* why */ Foo<number> = new Foo();"},
 	// Written back before the type arguments, the comment took them for its own words.
 	{"@typescript-eslint/consistent-generic-constructors", "class Foo<T> { value?: T; }\n" +
 		"export const a: // why\n    Foo<number> = new Foo();"},
@@ -42,7 +41,6 @@ var commentedShapes = []commentedShape{
 	{"@typescript-eslint/no-unnecessary-boolean-literal-compare", "declare const x: boolean;\n" +
 		"export const y = x /* why */ === true;"},
 	{"@typescript-eslint/no-unnecessary-qualifier", "export enum A {\n    B,\n    C = A /* why */.B,\n}"},
-	{"@typescript-eslint/no-unused-vars", "import Unused /* why */ from 'thing';\nexport const a = 1;"},
 	{"@typescript-eslint/no-useless-default-assignment", "export const [a = /* why */ undefined] = [1];"},
 	{"@typescript-eslint/no-useless-empty-export", "export const a = 1;\nexport /* why */ {};"},
 	{"@typescript-eslint/non-nullable-type-assertion-style", "declare const a: string | null;\n" +
@@ -50,7 +48,8 @@ var commentedShapes = []commentedShape{
 	{"@typescript-eslint/prefer-as-const", "export let a: /* why */ 2 = 2;"},
 	{"@typescript-eslint/prefer-function-type", "export interface Foo<T> /* why */ {\n    (bar: T): string;\n}"},
 	// Written back before the type, the comment took all of it for its own words.
-	{"@typescript-eslint/prefer-function-type", "export interface Foo {\n    (): string; // why\n}"},
+	{"@typescript-eslint/prefer-function-type", "interface Foo {\n    (): string; // why\n}\n" +
+		"export type Bar = Foo[];"},
 	{"@typescript-eslint/prefer-includes", "export const f = (a: string) => a.indexOf('b') < /* why */ 0;"},
 	{"@typescript-eslint/prefer-reduce-type-parameter", "export const a = [1].reduce((all, one) => all.concat(one), " +
 		"[] /* why */ as number[]);"},
@@ -66,12 +65,11 @@ var commentedShapes = []commentedShape{
 	{"no-else-return", "export function f(a: boolean) { if (a) { return 1; } else /* why */ { return 2; } }"},
 	{"no-extra-bind", "export const a = function() {}.bind(function /* why */ () {});"},
 	{"no-implicit-coercion", "declare const a: number;\nexport const b = !!/* why */ a;"},
-	{"no-unneeded-ternary", "declare const a: number;\nexport const b = a ? a /* why */ : 1;"},
-	{"object-shorthand", "export const a = { x: () /* why */ => { return; } };"},
+	{"no-unneeded-ternary", "declare const a: number;\n" +
+		"export const b = a === 1 ? true /* why */ : false;"},
 	{"operator-assignment", "let x = 1;\nx = (x + 2 /* why */);\nexport const y = x;"},
 	{"prefer-object-spread", "export const a = Object.assign /* why */ ({}, { b: 1 });"},
 	{"prefer-template", "declare const a: string;\nexport const b = a + ('b' + 'c' /* why */) + a;"},
-	{"react/jsx-curly-brace-presence", "export const a = <p title={/* why */ <b></b>}>a</p>;"},
 	{"react/jsx-no-target-blank", "export const a = <a href='http://a.com' target='_blank' rel={/* why */ 5}>a</a>;"},
 	{"react/jsx-no-useless-fragment", "export const a = </* why */><p>a</p></>;"},
 	{"react/self-closing-comp", "export const a = <div></div /* why */>;"},
