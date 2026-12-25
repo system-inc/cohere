@@ -44,7 +44,8 @@ func callerDataMutationIsStateCall(ruleContext rule.Context, call *ast.Node) boo
 	case "useState", "useReducer":
 		pair := ruleContext.TypeChecker.GetTypeAtLocation(call)
 		state := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, pair, "0")
-		return state != nil && callerDataMutationIsPlainData(ruleContext, ruleContext.TypeChecker.GetTypeOfSymbol(state))
+		return state != nil &&
+			callerDataMutationIsPlainData(ruleContext, ruleContext.TypeChecker.GetTypeOfSymbol(state))
 	}
 	return false
 }
@@ -83,9 +84,9 @@ func callerDataMutationStateUpdated(ruleContext rule.Context, parameter *ast.Nod
 	return nil
 }
 
-// callerDataMutationIsPlainData says whether a type is of plain objects and lists, `null` and other values that can't be
-// changed aside: no object of a class, no function, and nothing the language, a host or a package declares, such as a
-// Map.
+// callerDataMutationIsPlainData says whether a type is of plain objects and lists, `null` and other values that can't
+// be changed aside: no object of a class, no function, and nothing the language, a host or a package declares, such as
+// a Map.
 func callerDataMutationIsPlainData(ruleContext rule.Context, given *checker.Type) bool {
 	isPlain := false
 	for part := range type_checking.UnionTypePartsSequence(given) {
