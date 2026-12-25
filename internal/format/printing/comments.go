@@ -9,11 +9,17 @@ import (
 // CommentFilter is upstream's printOptions.filter: which comments a print call should include.
 type CommentFilter[N Node[N]] func(comment N) bool
 
-// printComment is upstream's printComment, src/main/comments/print.js: mark it printed, then print it.
+// printComment is upstream's printComment, src/main/comments/print.js: mark it printed, then print it. One that
+// runs to the end of its line is labelled so, for the next one to get a line of its own (doc.LineCommentLabel).
 func printComment[N Node[N], S any, A any](path *AstPath[N, S], options *Options[N, S, A]) doc.Doc {
 	comment, _ := path.Node()
 	comment.CommentData().Printed = true
-	return options.Printer.PrintComment(path, options)
+	printed := options.Printer.PrintComment(path, options)
+	if isEmptyText(printed) ||
+		options.Printer.IsBlockComment != nil && options.Printer.IsBlockComment(comment) {
+		return printed
+	}
+	return doc.NewLabel(doc.LineCommentLabel, printed)
 }
 
 // printLeadingComment is upstream's printLeadingComment.

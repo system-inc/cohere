@@ -144,7 +144,7 @@ type Line struct {
 	Literal bool
 }
 
-// Label tags a doc for printer heuristics without changing how it prints.
+// Label tags a doc for printer heuristics without changing how it prints, but for LineCommentLabel.
 type Label struct {
 	Label    string
 	Contents Doc
@@ -191,6 +191,12 @@ var (
 	// Literalline breaks to the root indentation and breaks every enclosing group.
 	Literalline Doc = Concat{LiterallineWithoutBreakParent, BreakParent}
 )
+
+// LineCommentLabel labels a comment that runs to the end of its line, which keeps two of them two (#decpwp5). Two that
+// trail different nodes can both be waiting for the same line end, and upstream prints them as one, `// one // two`, or
+// one that leads a node ahead of the one waiting before it. Print starts a line for the second, and writes the ones
+// waiting first.
+const LineCommentLabel = "line-comment"
 
 // GroupOptions are upstream's group options.
 type GroupOptions struct {
