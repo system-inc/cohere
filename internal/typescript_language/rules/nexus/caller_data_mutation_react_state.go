@@ -11,9 +11,8 @@ import (
 )
 
 // What React holds between renders, `const [cart, setCart] = useState(...)`, is React's to change by its setter. A
-// helper handed that value changes it behind React's back, so nothing redraws, and the component that hands it over is
-// nobody's caller to be judged by. The change is reported where it's written then, as it is in a function that is no
-// helper.
+// helper handed that value changes it behind React's back, so nothing redraws, and the call that hands it over is
+// reported, as one is that hands over what the calling function's own caller has.
 
 // callerDataMutationMayHoldState says whether a file names one of React's hooks that hold state, as an import of one
 // does, whatever it calls it. A file that names neither costs nothing more.

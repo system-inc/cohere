@@ -198,7 +198,7 @@ func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarkerOnEveryFunction(tes
 			"    setCart((current: MutatedType<CartInterface>) => { add(current); return current; });",
 			"    return 'page';",
 			"}",
-		}, []string{"cart.items.push"}},
+		}, []string{"call add(current)"}},
 	})
 }
 

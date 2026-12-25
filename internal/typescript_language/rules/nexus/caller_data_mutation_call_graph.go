@@ -1,9 +1,13 @@
 package nexus
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // callerDataMutationCallGraph is the file's calls between its own functions and methods, read once for the file, on
@@ -26,6 +30,13 @@ type callerDataMutationCallGraph struct {
 	// or `export default visit`.
 	escapes  map[*ast.Node]bool
 	exported map[*ast.Node]bool
+	// listed are those a list or a record of the file's own holds, `const steps = [visit]`
+	// (callerDataMutationIsInKeptRecord). They're called there too, and by nobody outside the file.
+	listed map[*ast.Node]bool
+	// private are the `private` methods by their names, and named those of them that something takes out of an object
+	// by its name and not by a dot (recordNamed).
+	private map[string][]*ast.Node
+	named   map[*ast.Node]bool
 }
 
 // callerDataMutationCallGraphOf is the file's calls between its function and method declarations, built on its first
@@ -108,6 +119,9 @@ func callerDataMutationBuildCallGraph(
 		caller:   map[*ast.Node]*ast.Node{},
 		escapes:  map[*ast.Node]bool{},
 		exported: map[*ast.Node]bool{},
+		listed:   map[*ast.Node]bool{},
+		private:  map[string][]*ast.Node{},
+		named:    map[*ast.Node]bool{},
 	}
 	names := map[string]bool{}
 	var collect func(node *ast.Node) bool
@@ -115,6 +129,9 @@ func callerDataMutationBuildCallGraph(
 		if holds(node) {
 			if name := callerDataMutationNameOf(node); name != nil && callerDataMutationIsReferenceName(name) {
 				names[name.Text()] = true
+				if node.ModifierFlags()&ast.ModifierFlagsPrivate != 0 {
+					graph.private[name.Text()] = append(graph.private[name.Text()], node)
+				}
 			}
 		}
 		node.ForEachChild(collect)
@@ -134,6 +151,9 @@ func callerDataMutationBuildCallGraph(
 		if callerDataMutationIsReferenceName(node) && names[node.Text()] {
 			graph.record(ruleContext, node, inside)
 		}
+		if len(graph.private) != 0 {
+			graph.recordNamed(ruleContext.TypeChecker, node)
+		}
 		node.ForEachChild(func(child *ast.Node) bool {
 			walk(child, inside)
 			return false
@@ -144,10 +164,12 @@ func callerDataMutationBuildCallGraph(
 }
 
 // record files one reference to a name a function of the file is declared under: a call's callee is an edge
-// from the function it is written in, the declaration's own name is nothing, an export of it makes it exported, and
-// any other reference to the function is an escape.
+// from the function it is written in, the declaration's own name is nothing, and neither is a type that asks for its
+// kind, `ReturnType<typeof visit>`. An export of it makes it exported, a place in a list the file keeps to itself makes
+// it listed, and any other reference to the function is an escape.
 func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name *ast.Node, enclosing *ast.Node) {
-	if parent := name.Parent; parent != nil && graph.declaredBy(parent) != nil && parent.Name() == name {
+	if parent := name.Parent; parent != nil && graph.declaredBy(parent) != nil && parent.Name() == name ||
+		ast.IsPartOfTypeQuery(name) {
 		return
 	}
 	// In `{ visit }` and `export { visit }` the one name is the property or export it declares and the function it
@@ -178,7 +200,11 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	call := ast.WalkUpParenthesizedExpressions(referring.Parent)
 	if call == nil || call.Kind != ast.KindCallExpression ||
 		ast.SkipParentheses(call.AsCallExpression().Expression) != referring {
-		graph.escapes[function] = true
+		if callerDataMutationIsInKeptRecord(ruleContext, referring) {
+			graph.listed[function] = true
+		} else {
+			graph.escapes[function] = true
+		}
 		return
 	}
 	graph.callee[call] = function
@@ -187,6 +213,133 @@ func (graph *callerDataMutationCallGraph) record(ruleContext rule.Context, name 
 	if enclosing != nil {
 		graph.calls[enclosing] = append(graph.calls[enclosing], call)
 	}
+}
+
+// recordNamed files a `private` method that a node takes out of an object by its name and not by a dot the graph can
+// follow, `this['add'](items)` or `const { add } = this`. A key that's worked out, `hand[key]`, is let go.
+func (graph *callerDataMutationCallGraph) recordNamed(typeChecker *checker.Checker, node *ast.Node) {
+	var object *ast.Node
+	var key *ast.Node
+	switch node.Kind {
+	case ast.KindElementAccessExpression:
+		object, key = node.Expression(), node.AsElementAccessExpression().ArgumentExpression
+	case ast.KindCallExpression:
+		callee, arguments := ast.SkipParentheses(node.Expression()), node.Arguments()
+		if callee.Kind == ast.KindPropertyAccessExpression && callee.Name().Text() == "get" &&
+			callerDataMutationIsNamedReflect(callee.Expression()) && len(arguments) > 1 {
+			object, key = arguments[0], arguments[1]
+		}
+	case ast.KindPropertyAccessExpression:
+		object, key = node.Expression(), node.Name()
+	case ast.KindBindingElement:
+		if node.Parent.Kind == ast.KindObjectBindingPattern && node.AsBindingElement().DotDotDotToken == nil {
+			object, key = node.Parent, node.PropertyNameOrName()
+		}
+	case ast.KindPropertyAssignment, ast.KindShorthandPropertyAssignment:
+		if ast.IsArrayLiteralOrObjectLiteralDestructuringPattern(node.Parent) {
+			object, key = type_checking.AssignedValue(node.Parent), node.Name()
+		}
+	}
+	if key == nil || node.Kind == ast.KindElementAccessExpression && key.Kind == ast.KindIdentifier {
+		return
+	}
+	isByDot := node.Kind == ast.KindPropertyAccessExpression
+	name, _ := ast.TryGetTextOfPropertyName(key)
+	for _, method := range graph.private[name] {
+		// What a longer pattern that is assigned to takes apart may be anything.
+		held := typeChecker.GetAnyType()
+		if object != nil {
+			held = type_checking.GetConstrainedTypeAtLocation(typeChecker, object)
+		}
+		for part := range type_checking.UnionTypePartsSequence(held) {
+			member := checker.CheckerGetPropertyOfType(typeChecker, part, name)
+			graph.named[method] = graph.named[method] || type_checking.IsTypeAnyType(part) ||
+				!isByDot && member != nil && slices.Contains(member.Declarations(), method)
+		}
+	}
+}
+
+// isKeptInFile says whether every call of a function can be seen in the graph: it's exported in no way, it's no method
+// another file can call, nothing in the file reaches it but by a dot, and the file is a module, whose names no other
+// file has. One that is handed on, an escape, isn't asked about here. Another file can still call a `private` method by
+// its name in quotes, `hand['add'](items)`, and is taken not to.
+func (graph *callerDataMutationCallGraph) isKeptInFile(ruleContext rule.Context, function *ast.Node) bool {
+	if graph.exported[function] || graph.named[function] ||
+		!ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) {
+		return false
+	}
+	if variable := callerDataMutationConstHolding(function); variable != nil {
+		return ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport == 0
+	}
+	// A method declared under a name in quotes or in brackets is called by none that the graph has.
+	return !callerDataMutationIsCallableFromElsewhere(function) &&
+		(function.Name() == nil || callerDataMutationIsReferenceName(function.Name()))
+}
+
+// callerDataMutationIsInKeptRecord says whether a function, or a name for one, stands in a list or a record that the
+// file keeps to itself, `const steps = { pay(order) { ... }, ship }`: a `const` that isn't exported, each mention of
+// which stands before a dot or a bracket, in a `for...of`, or in a call of the language's, `Object.values(steps)`. Its
+// calls are all in the file then, and which of them runs what isn't followed.
+func callerDataMutationIsInKeptRecord(ruleContext rule.Context, held *ast.Node) bool {
+	holder := callerDataMutationOutermost(held).Parent
+	if holder.Kind == ast.KindPropertyAssignment || holder.Kind == ast.KindShorthandPropertyAssignment {
+		holder = holder.Parent
+	}
+	if holder.Kind != ast.KindArrayLiteralExpression && holder.Kind != ast.KindObjectLiteralExpression {
+		return false
+	}
+	variable := callerDataMutationOutermost(holder).Parent
+	if variable.Kind != ast.KindVariableDeclaration || variable.Name().Kind != ast.KindIdentifier {
+		// A list in a list, or a record in a record.
+		return callerDataMutationIsInKeptRecord(ruleContext, holder)
+	}
+	if !ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) || variable.Parent.Flags&ast.NodeFlagsConst == 0 ||
+		ast.GetCombinedModifierFlags(variable)&ast.ModifierFlagsExport != 0 {
+		return false
+	}
+	record := ruleContext.TypeChecker.GetSymbolAtLocation(variable.Name())
+	return !slices.ContainsFunc(callerDataMutationMentionsOf(ruleContext, record), func(mention *ast.Node) bool {
+		whole := callerDataMutationOutermost(mention)
+		switch around := whole.Parent; around.Kind {
+		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression, ast.KindForOfStatement:
+			return around.Expression() != whole
+		case ast.KindCallExpression:
+			callee := ast.SkipParentheses(around.Expression())
+			if callee.Kind == ast.KindPropertyAccessExpression {
+				callee = callee.Name()
+			}
+			return !rule.IsLanguageLibraryComputation(
+				ruleContext.Program,
+				ruleContext.TypeChecker.GetSymbolAtLocation(callee),
+			)
+		}
+		return true
+	})
+}
+
+// callerDataMutationMentionsOf is every place in the file that reads or writes a variable's value, a type that names it
+// left out, since that's gone when the code runs. The file's names are found in one walk, on the first ask.
+func callerDataMutationMentionsOf(ruleContext rule.Context, symbol *ast.Symbol) []*ast.Node {
+	spelled := rule.Cached(ruleContext.FileCache, "nexus/correctness-no-caller-data-mutation/mentions",
+		func() map[string][]*ast.Node {
+			names := map[string][]*ast.Node{}
+			var visit ast.Visitor
+			visit = func(node *ast.Node) bool {
+				if node.Kind == ast.KindIdentifier && reference.IsValueReference(node) {
+					names[node.Text()] = append(names[node.Text()], node)
+				}
+				return node.ForEachChild(visit)
+			}
+			ruleContext.SourceFile.AsNode().ForEachChild(visit)
+			return names
+		})
+	var mentions []*ast.Node
+	for _, name := range spelled[symbol.Name()] {
+		if reference.ReadSymbol(ruleContext.TypeChecker, name) == symbol {
+			mentions = append(mentions, name)
+		}
+	}
+	return mentions
 }
 
 // declaredBy is the function of the graph a declaration declares: itself, or the one its `const` holds. Nil where it

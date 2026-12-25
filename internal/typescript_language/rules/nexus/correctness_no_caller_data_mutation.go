@@ -130,14 +130,15 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     property its other arguments have, by their types, and counts when any one of those would. One that
 //     the first argument's type doesn't declare is a write as an undeclared key is, except in a function
 //     or a class, `Object.assign(run, { label })`, which is how one is given a property.
-//  4. Not in a helper. A function that gives nothing back and only changes what it was handed can be there for
-//     nothing but the change, so its writes are quiet, and a call that hands it the data of the calling
-//     function's own caller is judged in their place (caller_data_mutation_helpers.go, and
-//     caller_data_mutation_act_reader.go for what counts as doing something more). A write that some call makes to
-//     React's state is reported where it stands (caller_data_mutation_react_state.go). Any other helper is quiet
-//     where nobody outside it can see the change: the file keeps the helper to itself, every call hands it something
-//     new that nothing else reads, `shuffle([...cards])` (caller_data_mutation_only_new.go), and the helper lets
-//     nobody else have it (caller_data_mutation_leaving.go).
+//  4. Not in a helper. A function that only its own file calls, by its name or by a dot, is judged at its calls
+//     and never where it writes, whatever else it does (caller_data_mutation_helpers.go). A call is reported that
+//     hands it data of the calling function's own caller, a part of that or what a copy still shares, or React's
+//     state (caller_data_mutation_react_state.go), and one that hands it anything else isn't: what the calling
+//     function made, what the module or `this` holds, what another call gave it. So a mistake in data the caller
+//     owns itself is let go. An exported function or a method others can call is quiet where it gives nothing back
+//     and only changes what it was handed, since that's what it's there for, and its calls in the file are judged
+//     as a helper's are (caller_data_mutation_act_reader.go says what counts as doing something more). So is a
+//     function that stands in a list or a record the file keeps to itself, whose calls can't be followed.
 //
 // # What it declines
 //
@@ -329,15 +330,14 @@ var correctnessNoCallerDataMutationDataShapes = map[string]bool{
 // before any checker question.
 var correctnessNoCallerDataMutationWriterNames = callerDataMutationNamesOf(correctnessNoCallerDataMutationWriters)
 
-// correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one. Elements that only
-// change places in their lists aren't judged by themselves.
+// correctnessNoCallerDataMutationCheckWrite judges the change a node makes, where it makes one.
 func correctnessNoCallerDataMutationCheckWrite(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	node *ast.Node,
 ) {
 	write, isWritten := callerDataMutationWriteAt(node)
-	if !isWritten || callerDataMutationOnlyChangesPlaces(ruleContext.TypeChecker, write.at) {
+	if !isWritten {
 		return
 	}
 	// The holder, not the slot being replaced, must be shared. A copied array owns its
@@ -351,7 +351,7 @@ func correctnessNoCallerDataMutationCheckWrite(
 		ruleContext.Note(accessor)
 	}
 	if isData {
-		callerDataMutationJudgeWrite(ruleContext, ruleContext.Program, markers, reached, write)
+		callerDataMutationJudgeWrite(ruleContext, markers, reached, write)
 	}
 }
 

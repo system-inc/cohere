@@ -50,7 +50,7 @@ func callerDataMutationInRoute(statements string) string {
 	}, "\n")
 }
 
-// callerDataMutationPairHelpers are quiet helpers the pairs can hand a part to, each changing it in one way.
+// callerDataMutationPairHelpers are helpers the pairs can hand a part to, each changing it in one way.
 var callerDataMutationPairHelpers = strings.Join([]string{
 	"function strip(stop: StopType): void { stop.note = ''; }",
 	"function tag(held: { tags: string[] }): void { held.tags.push('a'); }",
@@ -535,29 +535,31 @@ func TestADefaultInAFunctionsHeadIsStillTheCallers(test *testing.T) {
 	})
 }
 
-// A part of React's state is followed back through the same patterns, so a helper's write to one is reported where it
-// stands, as a write to the whole state is.
-func TestAPartOfReactsStateHandedToAHelperReportsItsWrite(test *testing.T) {
+// A part of React's state is followed back through the same patterns, so a call that hands one to a helper is reported,
+// as one that hands over the whole state is.
+func TestACallThatHandsOnAPartOfReactsStateReports(test *testing.T) {
 	test.Parallel()
 
-	for _, row := range []struct{ name, taken, handed string }{
-		{"the state", "const [tail, setTail] = useState<StopType>(spare);", "tag(tail); setTail(spare);"},
+	for _, row := range []struct{ name, taken, handed, want string }{
+		{"the state", "const [tail, setTail] = useState<StopType>(spare);", "tag(tail); setTail(spare);",
+			"call tag(tail)"},
 		{"the state, or a default", "const [tail = spare, setTail] = useState<StopType | undefined>(spare);",
-			"tag(tail); setTail(spare);"},
+			"tag(tail); setTail(spare);", "call tag(tail)"},
 		{"a part of it, by a pattern in the pattern", "const [{ tail }, setRoute] = useState<RouteType>(route);",
-			"tag(tail); setRoute(route);"},
+			"tag(tail); setRoute(route);", "call tag(tail)"},
 		{"a part of it, by a pattern of its own",
-			"const [held, setHeld] = useState<RouteType>(route); const { tail } = held;", "tag(tail); setHeld(route);"},
+			"const [held, setHeld] = useState<RouteType>(route); const { tail } = held;", "tag(tail); setHeld(route);",
+			"call tag(tail)"},
 		{"an element of it", "const [held, setHeld] = useState<StopType[]>([]); const [first] = held;",
-			"tag(first!); setHeld([]);"},
+			"tag(first!); setHeld([]);", "call tag(first!)"},
 		{"what is left of it", "const [held, setHeld] = useState<StopType>(spare); const { note, ...rest } = held;",
-			"tag({ ...rest, note }); setHeld(spare);"},
+			"tag({ ...rest, note }); setHeld(spare);", "copy tag({ ...rest, note })"},
 		{"a part of it, in its updater", "const [held, setHeld] = useState<RouteType>(route); use(held);",
-			"setHeld((current) => { tag(current.tail); return route; });"},
+			"setHeld((current) => { tag(current.tail); return route; });", "call tag(current.tail)"},
 		{"a part of it, by its updater's pattern", "const [held, setHeld] = useState<RouteType>(route); use(held);",
-			"setHeld(({ tail }) => { tag(tail); return route; });"},
+			"setHeld(({ tail }) => { tag(tail); return route; });", "call tag(tail)"},
 		{"an element of it, by its updater's pattern", "const [held, setHeld] = useState<StopType[]>([]); use(held);",
-			"setHeld(([first]) => { tag(first!); return []; });"},
+			"setHeld(([first]) => { tag(first!); return []; });", "call tag(first!)"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -567,7 +569,7 @@ func TestAPartOfReactsStateHandedToAHelperReportsItsWrite(test *testing.T) {
 				"declare const route: RouteType;",
 				"export function Page(): string { "+row.taken+" "+row.handed+" return ''; }",
 			))
-			correctnessNoCallerDataMutationExpect(test, result, "stop.tags.push")
+			correctnessNoCallerDataMutationExpect(test, result, row.want)
 		})
 	}
 }
