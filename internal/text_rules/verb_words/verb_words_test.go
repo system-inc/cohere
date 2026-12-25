@@ -6,7 +6,7 @@ import (
 )
 
 // commands stands in for a caller's own verbs, two of which WordNet lacks or has only as a noun.
-var commands = map[string]bool{"slugify": true, "uppercase": true, "delete": true, "colorcode": true}
+var commands = map[string]bool{"slugify": true, "uppercase": true, "delete": true, "colorcode": true, "courtyard": true}
 
 // Each step of Read answers for a word only it can answer, beside a neighbor of the word that another step answers.
 func TestReadJudgesAWordByWhatShowsItIsNoVerb(test *testing.T) {
@@ -22,6 +22,7 @@ func TestReadJudgesAWordByWhatShowsItIsNoVerb(test *testing.T) {
 		{"a noun the caller has as a verb", "uppercase", Reading{Kind: MayBeVerb}},
 		{"a verb of WordNet's in a British spelling", "rumour", Reading{Kind: MayBeVerb}},
 		{"a verb of the caller's in one", "colourcode", Reading{Kind: MayBeVerb}},
+		{"a noun with those letters the caller has as a verb", "courtyard", Reading{Kind: MayBeVerb}},
 		{"a verb whose own letters are the same", "pour", Reading{Kind: MayBeVerb}},
 		{"a noun with those letters", "hourglass", Reading{Kind: NoVerb}},
 		{"a noun like it the caller lacks", "lowlife", Reading{Kind: NoVerb}},

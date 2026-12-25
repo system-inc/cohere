@@ -50,8 +50,8 @@ func (judge apiKeyJudge) mistakeOf(text string) (apiKeyMistake, bool) {
 
 // acceptedNames is the names that mend a mistake, each one the rule itself accepts and no rule on words reports. A name
 // with a mistake of its own is followed to the names that mend that: `readShelves` cased is ReadShelves, which is
-// Shelves. It ends, since each mistake's names are a step nearer: cased, shorter by `Read` or `List`, or opening with a
-// verb.
+// Shelves. It ends, since each mistake's names are a step nearer: cased, which casedApiKey makes sure of, shorter by
+// `Read` or `List`, or opening with a verb.
 func (judge apiKeyJudge) acceptedNames(mistake apiKeyMistake) []string {
 	var accepted []string
 	for _, name := range mistake.names {

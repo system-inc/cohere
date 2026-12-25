@@ -24,9 +24,10 @@ command and its tool. So the key is where a slip has to be caught.
 A write and a read are told by the class of the key's value, the streaming kinds included, wherever the value was made.
 Any other value, a nested Api among them, has only its key's casing judged.
 
-Of a write's words only the first is judged as a verb: `CheckOut` by `Check`. Where that word is a thing and the last is
-a verb programs use, the last is what the function does: `BackupDelete` and `MeetingCancel` are told `DeleteBackup` and
-`CancelMeeting`. After a plural either may be, so `NotesUpdate` is told both `UpdateNotes` and `NoteUpdate`.
+Of a write's words only the first is judged as a verb: `CheckOut` by `Check`. A verb and a small word run together are
+taken apart whatever follows, so `CleanupReport` is told `CleanUpReport`. Where the first word is a thing and the last
+is a verb programs use, the last is what the function does: `MeetingCancel` is told `CancelMeeting`. After a plural
+either may be, so `NotesUpdate` is told both `UpdateNotes` and `NoteUpdate`.
 
 A key gets one finding at most. A name it suggests is one the rule accepts and the Api doesn't have yet, so
 `readShelves` is told `Shelves` and not `ReadShelves`. Where there is no such name, it suggests none.
