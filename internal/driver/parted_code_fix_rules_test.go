@@ -388,17 +388,17 @@ func TestFollowingTheWordsOnPartedCodeSettlesTheFile(test *testing.T) {
 				"if(pick(`${word}`)) { record('total ' + width); }\n",
 			after: "// cohere-disable-next-line " + templateRule + ", prefer-template -- kept on purpose\n" +
 				"if(pick(`${word}`)) {\n    // " + next + "\n    record('total ' + width);\n}\n"},
-		{name: "two comments for one line", says: "so the one for line 11 has to name " + templateRule + ", " +
+		{name: "two comments for one line", says: "so the one for line 9 has to name " + templateRule + ", " +
 			"prefer-template.",
 			before: "// " + next + "\nif(pick(word)) { record('total ' + width, `${word}`); } // " +
 				"cohere-disable-line " + templateRule + " -- kept on purpose\n",
 			after: "if(pick(word)) {\n    // cohere-disable-next-line " + templateRule + ", prefer-template -- kept " +
 				"on purpose\n    record('total ' + width, `${word}`);\n}\n"},
 		{name: "beside a comment above the code", says: "has to name " + templateRule + ", prefer-template.",
-			before: "// " + next + "\nif(pick(word)) {\n    // cohere-disable-next-line " + templateRule + " -- " +
-				"kept on purpose\n    record('total ' + width, `${word}`);\n}\n",
-			after: "if(pick(word)) {\n    // cohere-disable-next-line " + templateRule + ", prefer-template -- kept " +
-				"on purpose\n    record('total ' + width, `${word}`);\n}\n"},
+			before: "// cohere-disable-next-line " + templateRule + " -- kept on purpose\nif(pick('total ' + width) " +
+				"&& pick(`${word}`)) { // " + line + "\n    record(1);\n}\n",
+			after: "// cohere-disable-next-line " + templateRule + ", prefer-template -- kept on " +
+				"purpose\nif(pick('total ' + width) && pick(`${word}`)) {\n    record(1);\n}\n"},
 		{name: "between two lines of words", says: around,
 			before: "export const view = (\n    <main>\n        {/* " + next + " */}\n        <p title=\"a " +
 				"title\">some long text that has to wrap somewhere before the end of the line, and then some more " +
