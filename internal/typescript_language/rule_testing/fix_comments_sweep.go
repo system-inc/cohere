@@ -24,22 +24,10 @@ const (
 	sweptLine  = "// put in by the sweep"
 )
 
-// placesPerRepair is how many gaps of one repair the sweep tries, and triesPerMessage how many it tries in all for one
-// message of a rule, its fixes and its suggestions apart.
-const (
-	placesPerRepair = 16
-	triesPerMessage = 500
-)
+// sweepWrites is held while a test writes its rows, since the tests of a binary share one list.
+var sweepWrites sync.Mutex
 
-// sweepState counts the tries of a test binary, and holds the sources already swept.
-var sweepState = struct {
-	sync.Mutex
-	tries  map[string]int
-	swept  map[string]bool
-	writes sync.Mutex
-}{tries: map[string]int{}, swept: map[string]bool{}}
-
-// sweptRow is one try, as the list holds it.
+// sweptRow is one try, as the list holds it, or one repair of a source the sweep can't try, its outcome "not tried".
 type sweptRow struct {
 	Rule         string `json:"rule"`
 	MessageId    string `json:"messageId"`
@@ -61,41 +49,37 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 	test.Helper()
 	path := os.Getenv("COHERE_COMMENTS_SWEEP_LIST")
 	source := result.SourceFile.Text()
-	if path == "" || isSwept(source) || len(result.SourceFile.Diagnostics()) > 0 {
+	if path == "" || isSwept(source) {
 		return
 	}
 	var lines []byte
+	write := func(row sweptRow) {
+		line, encodeError := json.Marshal(row)
+		if encodeError != nil {
+			test.Fatalf("writing a row: %v", encodeError)
+		}
+		lines = append(append(lines, line...), '\n')
+	}
 	sweep := func(diagnostic rule.Diagnostic, messageId string, fixes []rule.Fix, isSuggestion bool) {
-		if len(fixes) == 0 || diagnostic.SourceFile != nil && diagnostic.SourceFile != result.SourceFile {
+		if len(fixes) == 0 {
 			return
 		}
-		kind := diagnostic.RuleName + "\x00" + diagnostic.Message.Id + "\x00" + messageId
-		sweepState.Lock()
-		isDone := sweepState.swept[kind+"\x00"+source]
-		sweepState.swept[kind+"\x00"+source] = true
-		sweepState.Unlock()
-		if isDone {
+		row := sweptRow{Rule: diagnostic.RuleName, MessageId: messageId, IsSuggestion: isSuggestion}
+		// A tree of broken code can take code for text, and cohere makes no fix there. A repair of another file has no
+		// place in this source.
+		if len(result.SourceFile.Diagnostics()) > 0 ||
+			diagnostic.SourceFile != nil && diagnostic.SourceFile != result.SourceFile {
+			row.Outcome = "not tried"
+			write(row)
 			return
 		}
 		for _, place := range placesIn(source, fixes) {
 			for _, isLine := range []bool{false, true} {
-				sweepState.Lock()
-				sweepState.tries[kind]++
-				isSpent := sweepState.tries[kind] > triesPerMessage
-				sweepState.Unlock()
-				if isSpent {
-					return
-				}
 				words, written := sweptBlock, " "+sweptBlock+" "
 				if isLine {
 					words, written = sweptLine, " "+sweptLine+"\n"
 				}
-				row := sweptRow{
-					Rule:         diagnostic.RuleName,
-					MessageId:    messageId,
-					IsSuggestion: isSuggestion,
-					IsLine:       isLine,
-				}
+				row.IsLine, row.Source, row.Rewritten = isLine, "", ""
 				swept := source[:place] + written + source[place:]
 				if parses, _ := edit.Parses(result.SourceFile.FileName().AsString(), swept); !parses {
 					row.Outcome = "no gap"
@@ -104,22 +88,19 @@ func sweepComments(test *testing.T, result Result, again func(source string) Res
 				} else {
 					row.Outcome, row.Source, row.Rewritten = sweptOutcome(tried, words, messageId, isSuggestion)
 				}
-				line, encodeError := json.Marshal(row)
-				if encodeError != nil {
-					test.Fatalf("writing a row: %v", encodeError)
-				}
-				lines = append(append(lines, line...), '\n')
+				write(row)
 			}
 		}
 	}
-	for _, diagnostic := range result.Diagnostics {
+	// As the rules reported them, since one the guard holds has no edits left.
+	for _, diagnostic := range result.reported {
 		sweep(diagnostic, diagnostic.Message.Id, diagnostic.Fixes, false)
 		for _, suggestion := range diagnostic.Suggestions {
 			sweep(diagnostic, suggestion.Message.Id, suggestion.Fixes, true)
 		}
 	}
-	sweepState.writes.Lock()
-	defer sweepState.writes.Unlock()
+	sweepWrites.Lock()
+	defer sweepWrites.Unlock()
 	file, openError := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if openError != nil {
 		test.Fatalf("opening the list: %v", openError)
@@ -173,8 +154,10 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 		}
 		for _, fixes := range offered {
 			if len(fixes) == 0 {
-				if len(diagnostic.WouldDelete) > 0 {
+				if slices.Contains(diagnostic.WouldDelete, words) {
 					outcome = "held"
+				} else if len(diagnostic.WouldDelete) > 0 && outcome != "held" {
+					outcome = "held for another"
 				}
 				continue
 			}
@@ -185,7 +168,9 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 			if !isJudged {
 				return "not judged", source, rewritten
 			}
-			outcome = "kept"
+			if outcome == "no repair" {
+				outcome = "kept"
+			}
 			for _, comment := range leftOut {
 				if comment.Text == words {
 					return "left out", source, rewritten
@@ -196,8 +181,8 @@ func sweptOutcome(tried Result, words string, messageId string, isSuggestion boo
 	return outcome, "", ""
 }
 
-// placesIn is up to placesPerRepair offsets where a comment may stand between two tokens of what fixes change, spread
-// over it evenly. An offset in the middle of a string is among them, and is no gap once tried.
+// placesIn is every offset where a comment may stand between two tokens of what fixes change, in order. An offset in the
+// middle of a string is among them, and is no gap once tried.
 func placesIn(source string, fixes []rule.Fix) []int {
 	isName := func(character byte) bool {
 		return character == '_' || character == '$' || character >= 0x80 ||
@@ -224,12 +209,6 @@ func placesIn(source string, fixes []rule.Fix) []int {
 			}
 		}
 	}
-	if len(places) <= placesPerRepair {
-		return places
-	}
-	spread := make([]int, 0, placesPerRepair)
-	for index := range placesPerRepair {
-		spread = append(spread, places[index*len(places)/placesPerRepair])
-	}
-	return spread
+	slices.Sort(places)
+	return slices.Compact(places)
 }
