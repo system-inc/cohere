@@ -2,6 +2,7 @@ package comment_ranges
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
@@ -108,6 +109,11 @@ func (finder *finder) skipOneTrivia(position int, end int) (int, bool) {
 		}
 		finder.found = append(finder.found, Range{Start: position, End: closed, IsBlock: true})
 		return closed, true
+	// TypeScript's scanner walks past a zero width space and a next line character, which are no whitespace to
+	// JavaScript.
+	case strings.HasPrefix(rest, "\u200b"), strings.HasPrefix(rest, "\u0085"):
+		_, size := utf8.DecodeRuneInString(rest)
+		return position + size, true
 	}
 	if size := text.WhitespaceSize(finder.text, position); size > 0 {
 		return position + size, true
