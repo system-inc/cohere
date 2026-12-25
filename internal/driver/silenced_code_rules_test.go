@@ -3,10 +3,13 @@
 package driver
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // silencedCodeRow is one source whose comments cover code that formatting would move away from them.
@@ -277,15 +280,63 @@ func TestAFileLeftUnformattedFailsTheRun(test *testing.T) {
 		if code != 1 || !strings.Contains(output, " 1 finding ") || strings.Count(output, silencedCodeSays) != 1 {
 			test.Errorf("a run with %v exited %d, want 1 and one finding:\n%s", arguments, code, output)
 		}
+		if written := readForTest(test, filepath.Join(root, "Code.ts")); written != source {
+			test.Errorf("a run with %v wrote\n%s\nwant\n%s", arguments, written, source)
+		}
 	}
+}
 
-	// A rule takes the byte order mark away, which is no part of the text the places are counted in.
-	root = writeGuardedProject(test, map[string]string{"Code.ts": "\ufeff" + source})
-	for _, argument := range []string{"--no-fix", "--fix"} {
-		output, _ := runCohereInProcess(test, root, argument)
-		written := strings.TrimPrefix(readForTest(test, filepath.Join(root, "Code.ts")), "\ufeff")
-		if written != source || strings.Count(output, silencedCodeSays) != 1 {
-			test.Errorf("%s over a file with a mark wrote\n%s\nwant\n%s\n%s", argument, written, source, output)
+// TestAFileWithAByteOrderMarkKeepsItsCode counts places without the mark, in each way of running. The mark is
+// unicode-bom's to take, which it does in a file left unformatted too, and with that rule off the mark stays.
+func TestAFileWithAByteOrderMarkKeepsItsCode(test *testing.T) {
+	test.Parallel()
+	const mark = "\ufeff"
+	const block = "if(Date.now() > 1) { debugger; } "
+	const held = block + "// cohere-disable-line no-debugger -- kept\n" + partedCodeSetup + partedCodeHelpers
+	const next = partedCodeSetup + partedCodeHelpers + "// cohere-disable-next-line prefer-template -- kept\n"
+	said := fmt.Sprintf("Code.ts:1:%d error format ", len(block)+1)
+	for _, row := range []struct{ name, source, fixed, said string }{
+		{"the code would move", held, held, said},
+		{"the code would move, with a fix below it", held + "export const other = 'other ' + width;\n",
+			held + "export const other = `other ${  width}`;\n", said},
+		{"the code stays, with a fix on both sides", next + "debugger; record('total ' + width, function() { " +
+			"debugger; record(1); });\n", next + "record('total ' + width, function() {\n    record(1);\n});\n", ""},
+	} {
+		for severity, kept := range map[string]string{"off": mark, "error": ""} {
+			project := func(test *testing.T) string {
+				root := partedCodeProject(test, "Code.ts", "")
+				writeTree(test, root, map[string]string{
+					"Code.ts": mark + row.source,
+					"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends":"./NexusCohere.jsonc","rules":{` +
+						`"no-debugger":"error","prefer-template":"error","unicode-bom":"` + severity + `"}}`),
+				})
+				return root
+			}
+			for _, way := range []string{"--no-fix", "--fix", "--no-cache", "a save"} {
+				test.Run(row.name+", unicode-bom "+severity+", "+way, func(test *testing.T) {
+					test.Parallel()
+					root, want := project(test), kept+row.fixed
+					var written string
+					var output string
+					if way == "a save" {
+						written, output, _ = runCohereWithStdin(test, inProcessRun{}, root, mark+row.source, "--fix",
+							"--format", "--stdin-filepath", "Code.ts")
+					} else {
+						output, _ = runCohereInProcess(test, root, way)
+						written = readForTest(test, filepath.Join(root, "Code.ts"))
+					}
+					if way == "--no-fix" {
+						want = mark + row.source
+					}
+					if written != want {
+						test.Errorf("wrote\n%q\nwant\n%q\n%s", written, want, output)
+					}
+					isSaid := row.said != ""
+					if strings.Contains(output, silencedCodeSays) != isSaid || !strings.Contains(output, row.said) {
+						test.Errorf("want it said at %q:\n%s", row.said, output)
+					}
+				})
+			}
 		}
 	}
 }
