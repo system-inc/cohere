@@ -145,7 +145,7 @@ func TestTextAgreesWithUpstream(test *testing.T) {
 			SkipNewlineBackward:      SkipNewline(text, start, true),
 			HasNewlineForward:        HasNewlinePastSpaces(text, start, false),
 			HasNewlineBackward:       HasNewlinePastSpaces(text, start, true),
-			IsPreviousLineEmpty:      isPreviousLineEmptyPast(SkipSpaces, text, start),
+			IsPreviousLineEmpty:      IsPreviousLineEmptyPastSpaces(text, start),
 			SkipInlineComment:        SkipInlineComment(text, start),
 			SkipTrailingComment:      SkipTrailingComment(text, start),
 		}

@@ -172,6 +172,12 @@ func IsPreviousLineEmpty(text string, startIndex int) bool {
 	return isPreviousLineEmptyPast(SkipBlanks, text, startIndex)
 }
 
+// IsPreviousLineEmptyPastSpaces is IsPreviousLineEmpty past spaces and tabs alone, as upstream's is, for a language in
+// which any other blank is text, as a no-break space is in YAML.
+func IsPreviousLineEmptyPastSpaces(text string, startIndex int) bool {
+	return isPreviousLineEmptyPast(SkipSpaces, text, startIndex)
+}
+
 // isPreviousLineEmptyPast is upstream's isPreviousLineEmpty over the blanks skipBlanks steps.
 func isPreviousLineEmptyPast(skipBlanks skipFunction, text string, startIndex int) bool {
 	index := previousRuneStart(text, startIndex)

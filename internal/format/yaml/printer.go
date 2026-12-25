@@ -322,7 +322,7 @@ func genericPrint(path *astPath, options *options, print printFunction, _ *print
 		}
 		endComments := printing.Map(path, func(path *astPath, _ int) doc.Doc {
 			var emptyLine doc.Doc = doc.Text("")
-			if printing.IsPreviousLineEmpty(options.OriginalText, locStart(currentNode(path))) {
+			if printing.IsPreviousLineEmptyPastSpaces(options.OriginalText, locStart(currentNode(path))) {
 				emptyLine = doc.Hardline
 			}
 			return doc.Concat{emptyLine, print("", nil)}
@@ -410,7 +410,7 @@ func printNode(path *astPath, options *options, print printFunction) doc.Doc {
 				// Check if we need to preserve empty line before end comments
 				lastChild := children[len(children)-1]
 				shouldPreserveEmptyLine := isNode(lastChild, "mapping") &&
-					printing.IsPreviousLineEmpty(options.OriginalText, locStart(endComments[0]))
+					printing.IsPreviousLineEmptyPastSpaces(options.OriginalText, locStart(endComments[0]))
 
 				if shouldPreserveEmptyLine {
 					separator = doc.Concat{doc.Hardline, doc.Hardline}
