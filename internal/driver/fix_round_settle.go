@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
@@ -12,6 +13,12 @@ func (round *fixRound) settle() {
 	// A speculative result stands for a file only where the parallel pass below would have computed the
 	// same one: no proposal, and the bytes the walk read. The rest are formatted here, as before.
 	speculated := round.speculation.keepable(round.proposed.byFileName, round.graph)
+	// Formatted as if no comment were in it, so a file with code a comment covers is formatted here (silencedCode).
+	silenced := newSilencedCode(round.result.Silenced, typedRules(round.rules))
+	maps.DeleteFunc(speculated, func(fileName string, attempt formatAttempt) bool {
+		return attempt.result.Changed && silenced.has(fileName)
+	})
+	transform := silenced.holding(round.transform)
 	// Every other text it holds goes, before the guard builds the program over the fixes.
 	round.speculation = nil
 	if round.early != nil {
@@ -24,9 +31,12 @@ func (round *fixRound) settle() {
 	// A run that writes writes only inside writeRoot, the run's root with every link resolved: a file a
 	// link leads outside it is fixed and formatted in memory and never written, and comes back naming
 	// where it really is (#td3zta2). A run that writes nothing never asks.
+	round.silenced = silenced
 	round.judged = &judgedFiles{files: map[string]edit.SettledFile{}}
 	attempts := settleInParallel(round.fileNames, speculated, round.write, func() fileSettler {
-		relint := newRelinter(round.graph, round.rules, round.crashes.add).proposals
+		asked := newRelinter(round.graph, round.rules, round.crashes.add)
+		asked.silenced = silenced
+		relint := asked.proposals
 		return fileSettler{
 			// A file a rule fixed waits for the guard. One only formatted is written as soon as every file is settled.
 			keep: func(settled edit.SettledFile) bool {
@@ -41,7 +51,7 @@ func (round *fixRound) settle() {
 				_, settleError := round.watched(fileName, func() (edit.FileResult, error) {
 					var fileError error
 					settled, fileError = edit.SettleFile(fileName, round.proposed.propose(fileName, relint),
-						round.transform, round.maximumPasses)
+						transform, round.maximumPasses)
 					return settled.Result, fileError
 				})
 				return settled, settleError
@@ -82,7 +92,7 @@ func (round *fixRound) settle() {
 // judge has the guard judge every file a rule fixed, and writes what it lets through.
 func (round *fixRound) judge() error {
 	if len(round.judged.files) > 0 {
-		round.guard.settleAgainWith(round.rules, round.crashes.add, round.proposed.propose)
+		round.guard.settleAgainWith(round.rules, round.crashes.add, round.proposed.propose, round.silenced)
 		holds, judgeError := round.guard.judge(round.results, round.judged, round.aliases, round.write)
 		if judgeError != nil {
 			return judgeError

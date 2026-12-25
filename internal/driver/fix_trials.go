@@ -535,6 +535,7 @@ func (trials *fixTrials) addRelinters(count int) error {
 	}
 	for len(trials.relinters) < count {
 		asked := newRelinter(trials.unfixed, trials.guard.rules, trials.guard.crashed)
+		asked.silenced = trials.guard.silenced
 		trials.relinters = append(trials.relinters, asked.proposals)
 	}
 	return nil

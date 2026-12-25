@@ -185,8 +185,7 @@ func (code *PartedCode) whatToDo(directiveIndex int) string {
 		if len(lines) > 1 {
 			above, below = "the first of the statements they are in", "the last"
 		}
-		keep = fmt.Sprintf("write `/* cohere-disable %s -- why */` on a line above %s and its comments, and "+
-			"`/* cohere-enable %s -- why */` on a line below %s", names, above, names, below)
+		keep = pairAround(names, above, below)
 		if !isInUse {
 			keep += ", in place of the comment"
 		}
@@ -195,6 +194,12 @@ func (code *PartedCode) whatToDo(directiveIndex int) string {
 		keep = code.commentAbove(directiveIndex, found, lines, names, isInUse) + "." + code.oneForEachLine(found)
 	}
 	return fmt.Sprintf("To keep the code as it is, %s %s Until then, --fix changes %s.", keep, stale, changes)
+}
+
+// pairAround is how to silence rules, by name, from one statement through another, whatever the line breaks in them.
+func pairAround(names string, first string, last string) string {
+	return fmt.Sprintf("write `/* cohere-disable %s -- why */` on a line above %s and its comments, and "+
+		"`/* cohere-enable %s -- why */` on a line below %s", names, first, names, last)
 }
 
 // commentAbove is where to write a directive's comment for the code found, on lines, and in what form.
