@@ -12,10 +12,14 @@ package semicolon_insertion
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 )
+
+// lineBreaks are the characters JavaScript ends a line at.
+const lineBreaks = "\n\r\u2028\u2029"
 
 // StatementStartedBy is the expression statement that begins with node, nil where node begins none.
 func StatementStartedBy(node *ast.Node) *ast.Node {
@@ -62,6 +66,27 @@ func NeededWithoutType(sourceText string, end int) bool {
 	switch sourceText[next] {
 	case '(', '[', '`':
 		return true
+	}
+	return false
+}
+
+// NeededBehind reports whether a declaration that ended in a brace, and needs an end now, needs a semicolon at end to
+// have one: `interface One {} log()` may stand on one line, `type One = object log()` may not. isExpression is whether
+// an expression ends there instead of a type, which some lines below go on with too.
+func NeededBehind(sourceText string, end int, isExpression bool) bool {
+	next := scanner.SkipTrivia(sourceText, end)
+	if next >= len(sourceText) || sourceText[next] == ';' || sourceText[next] == '}' {
+		return false
+	}
+	if !strings.ContainsAny(sourceText[end:next], lineBreaks) {
+		return true
+	}
+	switch sourceText[next] {
+	case '(', '[', '`', '/', '<':
+		return isExpression
+	case '+', '-':
+		// `++` and `--` begin a statement of their own there: neither may follow its operand over a line break.
+		return isExpression && next+1 < len(sourceText) && sourceText[next+1] != sourceText[next]
 	}
 	return false
 }

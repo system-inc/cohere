@@ -2,8 +2,6 @@ package core
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -243,20 +241,7 @@ func preferObjectHasOwnFix(ruleContext rule.Context, callee *ast.Node) (rule.Fix
 		}
 	}
 
-	// If the character immediately before the callee could merge with the `O` of `Object`, the
-	// replacement needs a space in front of it. `return{}.hasOwnProperty.call(a, b)` becomes
-	// `returnObject.hasOwn(a, b)` without one, which is a different program that still parses.
-	//
-	// Upstream asks this by re-tokenizing, which it has to do because its right-hand side is a
-	// caller-supplied string. Here the right-hand side is always `Object.hasOwn`, whose first token
-	// is an identifier, so the question is only whether the character before is one an identifier
-	// would absorb.
-	replacement := "Object.hasOwn"
-	if calleeRange.Pos() > 0 {
-		previous := ruleContext.SourceFile.Text()[calleeRange.Pos()-1]
-		if scanner.IsIdentifierPart(rune(previous)) {
-			replacement = " " + replacement
-		}
-	}
-	return rule.ReplaceRange(core.NewTextRange(calleeRange.Pos(), calleeRange.End()), replacement), true
+	// Apart, since `return{}.hasOwnProperty.call(a, b)` would become `returnObject.hasOwn(a, b)`, which is a
+	// different program that still parses. Upstream asks this by re-tokenizing.
+	return ruleContext.ReplaceApart(callee, "Object.hasOwn"), true
 }

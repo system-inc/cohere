@@ -415,3 +415,68 @@ func TestForwardRefUsesRefReadsAParameterNotWrittenYet(test *testing.T) {
 	rule_testing.ExpectFindings(test,
 		rule_testing.Run(test, ForwardRefUsesReference, "input.tsx", source), "forwardRefUsesRef")
 }
+
+// TestForwardRefUsesRefUnwrapsIntoAnyPlace covers what upstream's removal gets wrong, by the place the call stands in.
+// An arrow is an operand only in parentheses, a function that begins a longer statement would be a declaration, and
+// what begins with a parenthesis goes on with an open line above.
+func TestForwardRefUsesRefUnwrapsIntoAnyPlace(test *testing.T) {
+	test.Parallel()
+	const arrow = "(props) => null"
+	const function = "function (props) {}"
+	for _, row := range []struct{ before, written, after, want string }{
+		{"const One = isOn && ", arrow, ";", "(" + arrow + ")"},
+		{"const One = ", arrow, " || Two;", "(" + arrow + ")"},
+		{"const One = ", arrow, " ? 1 : 2;", "(" + arrow + ")"},
+		{"const One = ", arrow, " as unknown;", "(" + arrow + ")"},
+		{"const One = ", arrow, " satisfies unknown;", "(" + arrow + ")"},
+		{"const One = ", arrow, "!;", "(" + arrow + ")"},
+		{"const One = !", arrow, ";", "(" + arrow + ")"},
+		{"const One = typeof ", arrow, ";", "(" + arrow + ")"},
+		{"const One = async () => { void await ", arrow, "; };", "(" + arrow + ")"},
+		{"const One = ", arrow, ".displayName;", "(" + arrow + ")"},
+		{"const One = ", arrow, "['displayName'];", "(" + arrow + ")"},
+		{"const One = ", arrow, "({});", "(" + arrow + ")"},
+		{"const One = ", arrow, "`one`;", "(" + arrow + ")"},
+		{"class One extends ", arrow, " {}", "(" + arrow + ")"},
+
+		{"const One = isOn ? ", arrow, " : null;", arrow},
+		{"const One = isOn ? null : ", arrow, ";", arrow},
+		{"let One; One = ", arrow, ";", arrow},
+		{"let One; One ??= ", arrow, ";", arrow},
+		{"const One = (Two, ", arrow, ");", arrow},
+		{"const One = memo(", arrow, ");", arrow},
+		{"const One = shelf[", arrow, "];", arrow},
+		{"const One = () => ", arrow, ";", arrow},
+		{"export default ", arrow, ";", arrow},
+		{"const One = (", arrow, ") || Two;", arrow},
+
+		{"Two()\n", arrow, "", ";" + arrow},
+		{"Two()\n", arrow, ".displayName = 'One'", ";(" + arrow + ")"},
+		{"Two()\n", "props => null", "", "props => null"},
+		{"Two()\n", "<Item,>(props: Item) => null", "", ";<Item,>(props: Item) => null"},
+		{"Two();\n", arrow, "", arrow},
+		{"if (isOn) ", arrow, ";", arrow},
+
+		{"", function, ".displayName = 'One';", "(" + function + ")"},
+		{"", "function One(props) {}", ".displayName = 'One';", "(function One(props) {})"},
+		{"", function, " || Two;", "(" + function + ")"},
+		{"Two()\n", function, ".displayName = 'One'", ";(" + function + ")"},
+		{"export default ", function, ".displayName;", "(" + function + ")"},
+		{"export default ", function, ";", function},
+		{"const One = ", function, ".displayName;", function},
+		{"const One = isOn && ", function, ";", function},
+	} {
+		source := row.before + "forwardRef(" + row.written + ")" + row.after
+		result := rule_testing.Run(test, ForwardRefUsesReference, "input.ts", source)
+		rule_testing.ExpectFindings(test, result, "forwardRefUsesRef")
+		if got := applySuggestion(source, result.Diagnostics[0].Suggestions[0]); got != row.before+row.want+row.after {
+			test.Errorf("%q unwrapped is\n%s\nwant\n%s", source, got, row.before+row.want+row.after)
+		}
+	}
+	const returned = "const one = () => { return(React).forwardRef(props => null); };"
+	result := rule_testing.Run(test, ForwardRefUsesReference, "input.ts", returned)
+	if got := applySuggestion(returned, result.Diagnostics[0].Suggestions[0]); got !=
+		"const one = () => { return props => null; };" {
+		test.Errorf("%q unwrapped is\n%s", returned, got)
+	}
+}
