@@ -114,7 +114,11 @@ judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
 			replyDeclared + `judge(async () => { return both.end('done'); });`, "Nothing",
 		},
 		"the response, or nothing": {
-			replyDeclared + `judge(async () => { if (ready) return; if (names[0]) return void 0; return reply.end('done'); });`,
+			replyDeclared + `judge(async () => {
+	if (ready) return;
+	if (names[0]) return void 0;
+	return reply.end('done');
+});`,
 			"Nothing",
 		},
 		"the response, by name": {
@@ -124,7 +128,10 @@ judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
 			replyDeclared + `const answer = async () => { return reply.end('done'); }; judge(answer);`, "Nothing",
 		},
 		"the response, and an answer in a function there": {
-			replyDeclared + `judge(async () => { const all = names.map((name) => { return name.trim(); }); return reply.end(all[0]); });`,
+			replyDeclared + `judge(async () => {
+	const all = names.map((name) => { return name.trim(); });
+	return reply.end(all[0]);
+});`,
 			"Nothing",
 		},
 		"the response, or an answer": {
@@ -137,7 +144,8 @@ judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
 			replyDeclared + `judge(async (): Promise<Reply> => { return reply.end('done'); });`, "Tells",
 		},
 		"the response, promised by a constant": {
-			replyDeclared + `const answer: () => Promise<Reply> = async () => { return reply.end('done'); }; judge(answer);`,
+			replyDeclared + `const answer: () => Promise<Reply> = async () => { return reply.end('done'); };
+judge(answer);`,
 			"Tells",
 		},
 		"the response itself": {
@@ -153,11 +161,13 @@ judge(() => save().catch((error) => { show(error); return null; }));`, "Tells",
 			replyDeclared + `judge(async () => { return reply.json(); });`, "Tells",
 		},
 		"a library's promise of what it holds": {
-			replyDeclared + `declare const sending: Promise<string>; judge(async () => { return sending.finally(() => {}); });`,
+			replyDeclared + `declare const sending: Promise<string>;
+judge(async () => { return sending.finally(() => {}); });`,
 			"Tells",
 		},
 		"any of a library's": {
-			replyDeclared + `declare const anyReply: any; judge(async () => { return anyReply.end('done'); });`, "Tells",
+			replyDeclared + `declare const anyReply: any;
+judge(async () => { return anyReply.end('done'); });`, "Tells",
 		},
 		"a library's function by itself": {
 			replyDeclared + `judge(async () => { return make(); });`, "Tells",
