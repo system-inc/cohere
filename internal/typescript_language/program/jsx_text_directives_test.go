@@ -64,7 +64,7 @@ func TestJsxTextHoldsNoDirective(test *testing.T) {
 				graph, buildError := program.Build(program.Options{
 					ConfigurationFileName: "tsconfig.json", CurrentDirectory: root,
 					FileSystem: program.NewMemoryFileSystem(map[string]string{
-						filepath.Join(root, "tsconfig.json"): `{"compilerOptions":{"jsx":"preserve"}}`,
+						filepath.Join(root, "tsconfig.json"): `{"compilerOptions":{"lib":["ES2022"],"jsx":"preserve"}}`,
 						filepath.Join(root, "View.tsx"):      source,
 					}),
 				})

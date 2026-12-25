@@ -34,7 +34,8 @@ func deadRemovalGraph(test *testing.T, root string, source string) *program.Grap
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: "tsconfig.json", CurrentDirectory: root,
 		FileSystem: program.NewMemoryFileSystem(map[string]string{
-			filepath.Join(root, "tsconfig.json"):         `{"compilerOptions":{"strict":true,"jsx":"preserve"}}`,
+			filepath.Join(root, "tsconfig.json"): `{"compilerOptions":{"lib":["ES2022"],` +
+				`"strict":true,"jsx":"preserve"}}`,
 			filepath.Join(root, deadRemovalFile(source)): source,
 		}),
 	})
