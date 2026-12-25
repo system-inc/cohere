@@ -43,6 +43,9 @@ type callerDataMutationCallGraph struct {
 	named   map[*ast.Node]bool
 	// cycles are the functions on a cycle of calls through each function that is on one, nil until cycle is asked.
 	cycles map[*ast.Node][]*ast.Node
+	// followed counts the calls gone through to learn what a cycle passes on, so a test can hold that to the calls
+	// there are.
+	followed int
 }
 
 // callerDataMutationCallGraphOf is the file's calls between its function and method declarations, built on its first
@@ -415,6 +418,13 @@ func (graph *callerDataMutationCallGraph) functionNamed(ruleContext rule.Context
 		}
 	}
 	return nil
+}
+
+// isOn says whether a function, or nil for the module's top level, is on the cycle of calls that members are. All of
+// them are handed the same list, so its first one tells.
+func (graph *callerDataMutationCallGraph) isOn(members []*ast.Node, function *ast.Node) bool {
+	own := graph.cycle(function)
+	return own != nil && own[0] == members[0]
 }
 
 // cycle is the functions on a cycle of calls through function, itself among them, or nil where no call path
