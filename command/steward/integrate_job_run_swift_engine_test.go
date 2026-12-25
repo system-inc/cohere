@@ -107,8 +107,9 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 // none, and one that refuses still says what it built, since its seconds went there all the same.
 func TestAnIntegrateJobSaysTheSwiftEngineItsSelfCheckBuilt(test *testing.T) {
 	test.Parallel()
-	const name, passes = "cohere-swift-darwin-arm64-new", `{"kind":"summary","schemaVersion":1,"label":".",` +
-		`"language":"Go","verdict":"pass","seconds":0.25,"typeErrors":0,"findings":0,"gaps":{}}`
+	const name = "cohere-swift-darwin-arm64-new"
+	const passes = `{"kind":"summary","schemaVersion":1,"label":".","language":"Go","verdict":"pass",` +
+		`"seconds":0.25,"typeErrors":0,"findings":0,"gaps":{}}`
 	for _, row := range []struct {
 		name, records string
 		builds        bool
