@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
@@ -42,9 +40,10 @@ import (
 // # A comment for the whole file
 //
 // TypeScript reads a `@ts-nocheck` or a `@jsx` for the whole file, and only above the first statement
-// (isReadForTheWholeFile). Among the imports one either works, under a header and above the first import, or does
-// nothing. Sorting could end the one and begin the other: a `@ts-nocheck` between two imports, lifted above them both,
-// turns type checking off for the file. So one among the imports holds the fix back, whether it works there or not.
+// (directives.IsReadForTheWholeFile). Among the imports one either works, under a header and above the first import, or
+// does nothing. Sorting could end the one and begin the other: a `@ts-nocheck` between two imports, lifted above them
+// both, turns type checking off for the file. So one among the imports holds the fix back, whether it works there or
+// not.
 func movesASuppression(
 	sourceFile *ast.SourceFile,
 	fileComments []comments.Comment,
@@ -58,7 +57,7 @@ func movesASuppression(
 		isDescription := section.descriptionBlock != nil && comment.Range == section.descriptionBlock.Range
 		isAmongImports := comment.Range.Pos() >= section.sectionStart && !isDescription
 		isRange := opensOrClosesARange(comment)
-		if isAmongImports && (isRange || isReadForTheWholeFile(comment)) {
+		if isAmongImports && (isRange || directives.IsReadForTheWholeFile(comment.Text)) {
 			return true
 		}
 		if !isRange && isSuppressionComment(sourceFile, comment) && !staysOnItsLine(sourceFile, section, comment) {
@@ -134,16 +133,6 @@ func isStackedOver(sourceText string, carried []comments.Comment, importStart in
 		}
 	}
 	return true
-}
-
-// isReadForTheWholeFile reports a comment TypeScript reads for the whole file when it stands above the first statement:
-// `// @ts-check`, `// @ts-nocheck`, `/// <reference ... />`, and `@jsx`, `@jsxFrag`, `@jsxImportSource` and
-// `@jsxRuntime` in a block. It asks the compiler, by giving it the comment as a file of its own. The file the comment
-// is in says only which of its comments are read where they stand.
-func isReadForTheWholeFile(comment comments.Comment) bool {
-	options := ast.SourceFileParseOptions{FileName: "/Comment.ts"}
-	alone := parser.ParseSourceFile(options, comment.Text, core.ScriptKindTS)
-	return len(alone.Pragmas) > 0
 }
 
 // opensOrClosesARange reports a disable or an enable with no `-line` or `-next-line`. One written as a line comment

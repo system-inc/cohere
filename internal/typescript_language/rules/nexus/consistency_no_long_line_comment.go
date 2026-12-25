@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -15,13 +17,11 @@ import (
 // Four or fewer double-slash lines read fine as a stack; the block delimiters would be noise.
 const defaultMaximumLineCount = 4
 
-// A directive only works as a line comment. Folding one into a block silently disables it, and the
-// rule it was suppressing then fires somewhere else, which reads as an unrelated regression. This
-// covers eslint's own directives plus the neighbours that share the shape, cohere-format-ignore among
-// them, the one comment cohere's formatter honors (#ft27ahs).
-var directivePrefixes = []string{
-	"eslint-", "@ts-", "cohere-format-ignore", "istanbul ", "c8 ", "v8 ",
-	"#__PURE__", "global ", "globals ", "exported ",
+// prefixesReadElsewhere begin the comments whose reader a rule can't ask: other tools', and the one cohere's formatter
+// honors, since a rule package that imported the formatter would be rebuilt with it. Every other comment a tool reads
+// is asked of its reader (isDirectiveComment).
+var prefixesReadElsewhere = []string{
+	"cohere-format-ignore", "istanbul ", "c8 ", "v8 ", "#__PURE__", "global ", "globals ", "exported ",
 }
 
 const consistencyNoLongLineCommentId = "longLineComment"
@@ -38,9 +38,12 @@ var consistencyNoLongLineCommentText = policy.MessageOf(
 //	valid:   four consecutive // lines
 //	invalid: five consecutive // lines
 //
+// A comment a tool reads, such as `// cohere-disable-next-line no-eval`, is never folded: inside a block it stops
+// working. It ends the run above it and begins another below it, and each is counted and folded by itself, which
+// leaves the directive right above the code it is for (#s0ywd50).
+//
 // The fix preserves each line's text verbatim and changes only the delimiters, which is what makes
-// it safe to apply unattended. It is withheld when the run contains a star-slash sequence, since
-// that would close the block early and change what the rest of the run means.
+// it safe to apply unattended. It is withheld in the three places where the delimiters matter (isSafeToFold).
 var ConsistencyNoLongLineComment = rule.Rule[ConsistencyNoLongLineCommentOptions]{
 	Name: "nexus/consistency-no-long-line-comment",
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyNoLongLineCommentOptions]) rule.Listeners {
@@ -57,10 +60,15 @@ var ConsistencyNoLongLineComment = rule.Rule[ConsistencyNoLongLineCommentOptions
 			ast.KindSourceFile: func(node *ast.Node) {
 				sourceLines := strings.Split(ruleContext.SourceFile.Text(), "\n")
 
-				var run []comments.Comment
+				// A stack no longer than the maximum holds no longer run, so its comments are never read.
+				var stack []comments.Comment
 				flush := func() {
-					reportLineCommentRun(ruleContext, run, maximumLineCount)
-					run = nil
+					if len(stack) > maximumLineCount {
+						for _, run := range runsBetweenDirectives(ruleContext.SourceFile, stack) {
+							reportLineCommentRun(ruleContext, sourceLines, run, maximumLineCount)
+						}
+					}
+					stack = nil
 				}
 
 				for _, comment := range comments.ForFile(ruleContext) {
@@ -68,10 +76,10 @@ var ConsistencyNoLongLineComment = rule.Rule[ConsistencyNoLongLineCommentOptions
 						flush()
 						continue
 					}
-					if len(run) > 0 && !isConsecutiveComment(run[len(run)-1], comment) {
+					if len(stack) > 0 && !isConsecutiveComment(stack[len(stack)-1], comment) {
 						flush()
 					}
-					run = append(run, comment)
+					stack = append(stack, comment)
 				}
 				flush()
 			},
@@ -85,12 +93,9 @@ type ConsistencyNoLongLineCommentOptions struct {
 	MaximumLineCount int `json:"maximumLineCount"`
 }
 
-// isFoldableLineComment reports whether a comment can join a run at all.
+// isFoldableLineComment reports whether a comment can join a stack at all.
 func isFoldableLineComment(comment comments.Comment, sourceLines []string) bool {
 	if comment.IsBlock {
-		return false
-	}
-	if isDirectiveComment(comment) {
 		return false
 	}
 	// Only a comment alone on its line can be folded. One trailing real code shares the line, so
@@ -105,15 +110,44 @@ func isFoldableLineComment(comment comments.Comment, sourceLines []string) bool 
 	return text.TrimWhitespace(line[:comment.StartColumn]) == ""
 }
 
-// isDirectiveComment reports whether a comment is a pragma rather than prose.
-func isDirectiveComment(comment comments.Comment) bool {
-	body := text.TrimWhitespace(strings.TrimPrefix(comment.Text, "//"))
-	for _, prefix := range directivePrefixes {
-		if strings.HasPrefix(body, prefix) {
-			return true
+// runsBetweenDirectives splits a stack of line comments at each directive in it, and leaves the directives out.
+func runsBetweenDirectives(sourceFile *ast.SourceFile, stack []comments.Comment) [][]comments.Comment {
+	runs := [][]comments.Comment{nil}
+	for _, comment := range stack {
+		if isDirectiveComment(sourceFile, comment) {
+			runs = append(runs, nil)
+			continue
 		}
+		runs[len(runs)-1] = append(runs[len(runs)-1], comment)
 	}
-	return false
+	return runs
+}
+
+// isDirectiveComment reports whether a line comment is one a tool reads rather than prose. Each kind is asked of the
+// reader that makes it work, so a spelling that reader learns is spared here too:
+//
+//	a disable, by the suppression index's own parse
+//	a disable or an enable for a range, which does nothing in a line comment and is reported as such where it stands
+//	a `@ts-ignore` or `@ts-expect-error`, by the list the compiler kept of the file
+//	a `@ts-nocheck` or a `/// <reference>`, by the compiler too
+//	any other, by how it begins (prefixesReadElsewhere)
+func isDirectiveComment(sourceFile *ast.SourceFile, comment comments.Comment) bool {
+	if _, isHonored := directives.Recognize(comment.Text); isHonored {
+		return true
+	}
+	if _, isRange := directives.ParseLineCommentRange(comment.Text); isRange {
+		return true
+	}
+	isRead := slices.ContainsFunc(sourceFile.CommentDirectives, func(directive ast.CommentDirective) bool {
+		return directive.Loc.Pos() == comment.Range.Pos()
+	})
+	if isRead || directives.IsReadForTheWholeFile(comment.Text) {
+		return true
+	}
+	body := text.TrimWhitespace(strings.TrimPrefix(comment.Text, "//"))
+	return slices.ContainsFunc(prefixesReadElsewhere, func(prefix string) bool {
+		return strings.HasPrefix(body, prefix)
+	})
 }
 
 // isConsecutiveComment reports whether two comments stack.
@@ -128,7 +162,12 @@ func isConsecutiveComment(previous comments.Comment, current comments.Comment) b
 }
 
 // reportLineCommentRun reports a run that is too long, with a fix when one is safe.
-func reportLineCommentRun(ruleContext rule.Context, run []comments.Comment, maximumLineCount int) {
+func reportLineCommentRun(
+	ruleContext rule.Context,
+	sourceLines []string,
+	run []comments.Comment,
+	maximumLineCount int,
+) {
 	if len(run) <= maximumLineCount {
 		return
 	}
@@ -141,21 +180,57 @@ func reportLineCommentRun(ruleContext rule.Context, run []comments.Comment, maxi
 		Description: consistencyNoLongLineCommentText.Render(map[string]string{"lineCount": strconv.Itoa(len(run))}),
 	}
 
-	// A star-slash anywhere in the text would close the block early, so report without a fix and
-	// let a human decide how to phrase it.
-	for _, comment := range run {
-		if strings.Contains(comment.Text, "*/") {
-			ruleContext.ReportRange(runRange, message)
-			return
-		}
+	block := blockCommentFromRun(run)
+	if !isSafeToFold(ruleContext.SourceFile, sourceLines, run, block) {
+		ruleContext.ReportRange(runRange, message)
+		return
 	}
 
 	ruleContext.Report(rule.Diagnostic{
 		Range:      runRange,
 		Message:    message,
 		SourceFile: ruleContext.SourceFile,
-		Fixes:      []rule.Fix{rule.ReplaceRange(runRange, blockCommentFromRun(run))},
+		Fixes:      []rule.Fix{rule.ReplaceRange(runRange, block)},
 	})
+}
+
+// isSafeToFold reports whether a run can become the block without changing what anything means. Three can't, and are
+// left for a person to rephrase or move:
+//
+//	one with a star-slash in it, which would close the block early
+//	one that says in a block what it doesn't in line comments: `// eslint-disable no-eval, or so we thought` is a
+//	sentence, and `// @jsx h` is nothing, but a block that holds either silences a rule or changes how JSX compiles
+//	one under a `@ts-ignore`, which reaches the code below over line comments and not over a block
+func isSafeToFold(sourceFile *ast.SourceFile, sourceLines []string, run []comments.Comment, block string) bool {
+	for _, comment := range run {
+		if strings.Contains(comment.Text, "*/") {
+			return false
+		}
+	}
+	if _, isHonored := directives.Recognize(block); isHonored || directives.IsReadForTheWholeFile(block) {
+		return false
+	}
+	return !isUnderATypeScriptDirective(sourceFile, sourceLines, run[0].StartLine)
+}
+
+// isUnderATypeScriptDirective reports whether a `@ts-ignore` or `@ts-expect-error` above a line reaches past it.
+// TypeScript looks for one upward from an error, over blank lines and line comments, and stops at any other line, a
+// block comment's among them.
+func isUnderATypeScriptDirective(sourceFile *ast.SourceFile, sourceLines []string, line int) bool {
+	directiveLines := map[int]bool{}
+	for _, directive := range sourceFile.CommentDirectives {
+		directiveLines[strings.Count(sourceFile.Text()[:directive.Loc.Pos()], "\n")] = true
+	}
+	for above := line - 1; above >= 0; above-- {
+		if directiveLines[above] {
+			return true
+		}
+		content := text.TrimWhitespace(sourceLines[above])
+		if content != "" && !strings.HasPrefix(content, "//") {
+			return false
+		}
+	}
+	return false
 }
 
 // blockCommentFromRun rewrites a run as a block, keeping each line's text and the run's indentation.
