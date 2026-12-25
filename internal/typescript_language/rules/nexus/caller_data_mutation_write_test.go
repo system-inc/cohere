@@ -190,6 +190,10 @@ func TestAnObjectAssignOntoSomethingElseIsQuiet(test *testing.T) {
 			"export function named<Run extends () => void>(run: Run): Run & { label: string } { return Object.assign(run, { label: 'a' }); }",
 			"export function labeled(run: () => void): (() => void) & { label: string } { return Object.assign(run, { label: 'a' }); }",
 		}, nil},
+		{"onto a type parameter's that may be any object", []string{
+			"export function extended<Target extends object, Source>(target: Target, source: Source): Target & Source { return Object.assign(target, source); }",
+			"export function merged<Target extends {}, Source>(target: Target, source: Source): Target & Source { return Object.assign(target, source); }",
+		}, nil},
 		{"onto a class", []string{
 			"type ConstructorType = new (...given: any[]) => object;",
 			"export function mixed(base: ConstructorType): ConstructorType { Object.assign(base, { label: 'a' }); return base; }",
@@ -234,6 +238,99 @@ func TestAnObjectAssignOntoSomethingElseIsQuiet(test *testing.T) {
 			"    " + callerDataMutationChanging("Object.assign(entry, patch);"),
 			"}",
 		}, nil},
+	})
+}
+
+// The library's other functions that change what they're handed are writes to it as well, known by what declares them.
+func TestAChangeByAnotherOfTheLibrarysFunctions(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a property defined", []string{
+			callerDataMutationChanging("Object.defineProperty(entry, 'position', { value: 0 }); " +
+				"Object.defineProperties(entry.child!, { position: { value: 0 } });"),
+		}, []string{"entry", "entry.child!"}},
+		{"another prototype", []string{
+			callerDataMutationChanging("Object.setPrototypeOf(entry, null); " +
+				"Reflect.setPrototypeOf(entries[0]!, null);"),
+		}, []string{"entry", "entries[0]!"}},
+		{"through `Reflect`", []string{
+			callerDataMutationChanging("Reflect.set(entry, 'position', 0); Reflect.deleteProperty(entry, 'child'); " +
+				"Reflect.defineProperty(entry, 'position', { value: 0 });"),
+		}, []string{"entry", "entry", "entry"}},
+		{"through `Reflect`, reached another way", []string{
+			callerDataMutationChanging("globalThis.Reflect.set(entry, 'position', 0);"),
+		}, []string{"entry"}},
+		{"by a key worked out as it runs", []string{
+			callerDataMutationChanging("Reflect.set(entry, entries[0]!.status, 0); Reflect.set(entries, 0, entry);"),
+		}, []string{"entry", "entries"}},
+		{"the receiver `Reflect.set` is given", []string{
+			callerDataMutationChanging("Reflect.set({ position: 0 }, 'position', 1, entry);"),
+		}, []string{"entry"}},
+		{"what it gives back, under another name", []string{
+			callerDataMutationChanging("const next = Object.defineProperty(entry, 'position', { value: 0 }); " +
+				"next.status = '';"),
+		}, []string{"entry", "next.status"}},
+
+		{"onto something made here", []string{
+			callerDataMutationChanging("const made = { ...entry }; " +
+				"Object.defineProperty(made, 'position', { value: 0 }); Reflect.set(made, 'position', 1); " +
+				"Object.setPrototypeOf(made, null); use(made);"),
+		}, nil},
+		{"the caller's data where `Reflect.set` is given another receiver", []string{
+			callerDataMutationChanging("const made = { position: 0 }; " +
+				"Reflect.set(entry, 'position', 1, made); use(made);"),
+		}, nil},
+		{"onto `this`", []string{
+			"export class LateError extends Error { constructor(name: string) { super(name); Object.setPrototypeOf(this, new.target.prototype); } }",
+		}, nil},
+		{"a host's own property, and a language's error", []string{
+			"export function sized(element: HostElementInterface, error: Error): number {",
+			"    Object.defineProperty(element, 'classNames', { value: [] });",
+			"    Reflect.set(element, 'classNames', []);",
+			"    Object.defineProperty(error, 'message', { value: '' });",
+			"    Object.setPrototypeOf(error, null);",
+			"    return element.classNames.length;",
+			"}",
+		}, nil},
+		{"a function's property", []string{
+			"export function named(run: () => void): () => void { Object.defineProperty(run, 'name', { value: 'a' }); Reflect.set(run, 'label', 'a'); return run; }",
+		}, nil},
+		{"a setter of the project's, set or defined over", []string{
+			"export class Gauge { #level = 0; get level(): number { return this.#level; } set level(next: number) { this.#level = next; } }",
+			"export function filled(gauge: Gauge): number { Reflect.set(gauge, 'level', 1); return gauge.level; }",
+		}, nil},
+		{"a marked parameter", []string{
+			"export function filled(entry: MutatedType<EntryInterface>): number { Reflect.set(entry, 'position', 1); return 1; }",
+		}, nil},
+		{"what `Reflect` only reads", []string{
+			callerDataMutationChanging("use(Reflect.get(entry, 'position')); use(Reflect.ownKeys(entry)); " +
+				"use(Reflect.has(entry, 'child'));"),
+		}, nil},
+		{"a `Reflect` of the project's", []string{
+			"export namespace Own {",
+			"    declare const Reflect: { set(entry: EntryInterface, key: string, value: number): void };",
+			"    " + callerDataMutationChanging("Reflect.set(entry, 'position', 0);"),
+			"}",
+		}, nil},
+	})
+}
+
+// A helper that gives back what it changed is reported where it writes, though the only call hands it a new list.
+func TestAHelperThatGivesBackWhatItChangedReports(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a shuffle handed a copy", []string{
+			"function shuffle<Item>(items: Item[]): Item[] {",
+			"    for(let last = items.length - 1; last > 0; last -= 1) {",
+			"        const other = Math.floor(Math.random() * (last + 1));",
+			"        [items[last], items[other]] = [items[other]!, items[last]!];",
+			"    }",
+			"    return items;",
+			"}",
+			"export function dealt(entries: EntryInterface[]): EntryInterface[] { return shuffle([...entries]); }",
+		}, []string{"items[last]", "items[other]"}},
 	})
 }
 
@@ -286,6 +383,13 @@ func TestAHelperIsQuietHoweverItWrites(test *testing.T) {
 		{"it swaps two elements", "[entries[0], entries[1]] = [entries[1]!, entries[0]!];", 2},
 		{"it changes an object it made as well", "const made = {}; Object.assign(made, { a: 1 }); " +
 			"Object.assign(entry, made, { position: 1 });", 1},
+		{"it defines one", "Object.defineProperty(entry, 'position', { value: 1 });", 1},
+		{"it defines them at once", "Object.defineProperties(entry, { position: { value: 1 } });", 1},
+		{"it sets one through `Reflect`", "Reflect.set(entry, 'position', 1);", 1},
+		{"it defines and deletes through `Reflect`",
+			"Reflect.defineProperty(entry, 'position', { value: 1 }); Reflect.deleteProperty(entry, 'child');", 2},
+		{"it gives it another prototype",
+			"Object.setPrototypeOf(entry, null); Reflect.setPrototypeOf(entry, null);", 2},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -346,6 +450,18 @@ func TestAHelperThatWritesElsewhereReportsHoweverItWrites(test *testing.T) {
 		{"a setter of the project's", "gauge: GaugeClass", "Object.assign(gauge, { level: 1 });", false},
 		{"a plain property beside a setter", "gauge: GaugeClass", "Object.assign(gauge, { label: 'a' });", true},
 		{"a function it can't read copied in", "run: () => void", "Object.assign(entry, run);", false},
+		{"a value of the module's set through `Reflect`", "", "Reflect.set(shared, 'position', 1);", false},
+		{"a value of the module's as what `Reflect.set` changes", "",
+			"Reflect.set(entry, 'position', 1, shared);", false},
+		{"a value of the module's defined on", "", "Object.defineProperty(shared, 'position', { value: 1 });", false},
+		{"a host's object defined on", "element: HostElementInterface",
+			"Object.defineProperty(element, 'classNames', { value: [] });", false},
+		{"a setter run by `Reflect`", "gauge: GaugeClass", "Reflect.set(gauge, 'level', 1);", false},
+		{"what `Reflect` runs rather than changes", "names: string[]", "Reflect.apply(names.join, names, []);", false},
+		{"a descriptor it can't read", "given: PropertyDescriptor",
+			"Object.defineProperty(entry, 'position', given);", false},
+		{"a getter that shows something", "",
+			"Object.defineProperty(entry, 'position', { get: () => { use(entry); return 1; } });", false},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -482,6 +598,7 @@ func TestAnInstalledAccessorIsWrittenHoweverItIsAssigned(test *testing.T) {
 		"export function settle(order: Order): Order {",
 		"    Object.assign(order, { status: 'settled', attempts: 1 });",
 		"    [order.status, order.attempts] = ['settled', 1];",
+		"    Reflect.set(order, 'status', 'settled');",
 		"    return order;",
 		"}",
 	)
@@ -492,9 +609,16 @@ func TestAnInstalledAccessorIsWrittenHoweverItIsAssigned(test *testing.T) {
 			counted += count
 		}
 	}
-	if counted != 3 {
-		test.Errorf("want 3 writes counted under the decorator, got notes %v", declined.Notes)
+	if counted != 4 {
+		test.Errorf("want 4 writes counted under the decorator, got notes %v", declined.Notes)
 	}
+	// A property that is defined or deleted takes the accessor's place, and its setter doesn't run.
+	correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRunEntity(test,
+		"export function settle(order: Order): Order {",
+		"    Object.defineProperty(order, 'status', { value: 'settled' });",
+		"    return order;",
+		"}",
+	), "order")
 	correctnessNoCallerDataMutationExpect(test, correctnessNoCallerDataMutationRunEntity(test,
 		"export function settle(order: Order): Order { return Object.assign(order, { status: 'settled', plain: 'yes' }); }",
 	), "order")

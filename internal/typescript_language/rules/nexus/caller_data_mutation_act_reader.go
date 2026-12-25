@@ -134,7 +134,11 @@ func (reader *callerDataMutationActReader) isReadableCall(call *ast.Node) bool {
 		// The only class read that extends anything extends an error of the language's (isBaseReadable).
 		return reader.areReadable(call.Arguments())
 	}
-	return reader.isLanguageCall(callee) && reader.areReadable(call.Arguments()) && reader.isChangeInside(call)
+	if write, isWritten := callerDataMutationWriteAt(call); !isWritten || !write.isMade(reader.ruleContext) {
+		return reader.isLanguageCall(callee) && reader.areReadable(call.Arguments())
+	}
+	// `Reflect` runs other code in some of what it does, and in a change only the setter isChangeInside asks about.
+	return reader.areReadable(call.Arguments()) && reader.isChangeInside(call)
 }
 
 // runs notes a function of the file, or a class, that a call or a `new` runs with arguments, and whether it's lent one

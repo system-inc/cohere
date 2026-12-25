@@ -20,9 +20,31 @@ type callerDataMutationWrite struct {
 	// method is the name of the library's method that makes the change, nil for a property or an element written by the
 	// language itself. Whether it is the library's is isMade's to say.
 	method *ast.Node
-	// copied are the values `Object.assign` copies onto holder, and isAssign says that it's what makes the change.
-	copied   []*ast.Node
-	isAssign bool
+	// isHanded says holder is handed to method, as to `Object.assign`, rather than what method is called on.
+	isHanded bool
+	// arguments are the rest of what such a method is handed: what to copy, or the key and the value.
+	arguments []*ast.Node
+}
+
+// callerDataMutationHandedWriters are the default library's functions that change a value they're handed, by what
+// declares them. `Reflect.set` changes its receiver where it's given one, and each of the others its first argument.
+var callerDataMutationHandedWriters = map[string]map[string]bool{
+	"ObjectConstructor": {"assign": true, "defineProperty": true, "defineProperties": true, "setPrototypeOf": true},
+	"Reflect":           {"set": true, "defineProperty": true, "deleteProperty": true, "setPrototypeOf": true},
+}
+
+// callerDataMutationHandedWriterNames is the name of each of those, the gate a call passes before any checker question.
+var callerDataMutationHandedWriterNames = callerDataMutationNamesOf(callerDataMutationHandedWriters)
+
+// callerDataMutationNamesOf is every name in a table of methods by what declares them.
+func callerDataMutationNamesOf(writers map[string]map[string]bool) map[string]bool {
+	names := map[string]bool{}
+	for _, declared := range writers {
+		for name := range declared {
+			names[name] = true
+		}
+	}
+	return names
 }
 
 // callerDataMutationWriteAt is the change a node makes, read from how it's written alone, and whether it makes one:
@@ -30,9 +52,10 @@ type callerDataMutationWrite struct {
 //   - a property or an element that is assigned by any operator, stepped by `++` or `--`, deleted, or a target in a
 //     pattern or in a loop's head, `[lines[0], lines[1]] = [lines[1], lines[0]]`;
 //   - a call of a method that changes the collection it's called on, `lines.push(line)`;
-//   - `Object.assign(order, patch)`, which changes its first argument.
+//   - a call of a function that changes what it's handed, `Object.assign(order, patch)`, `Reflect.set(order, key, 0)`.
 //
-// A call is one only where isMade says so too, which asks the checker.
+// A call is one only where isMade says so too, which asks the checker. A Map has a `set` as `Reflect` has, so that name
+// is read by what it's called on, and isMade says whether that was right.
 func callerDataMutationWriteAt(node *ast.Node) (callerDataMutationWrite, bool) {
 	switch node.Kind {
 	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
@@ -45,23 +68,43 @@ func callerDataMutationWriteAt(node *ast.Node) (callerDataMutationWrite, bool) {
 			break
 		}
 		method := callee.Name()
-		if method.Kind != ast.KindIdentifier || !correctnessNoCallerDataMutationWriterNames[method.Text()] {
+		if method.Kind != ast.KindIdentifier {
 			break
 		}
-		if method.Text() != "assign" {
-			return callerDataMutationWrite{at: callee, holder: callee.Expression(), method: method}, true
+		isCollections := correctnessNoCallerDataMutationWriterNames[method.Text()]
+		if callerDataMutationHandedWriterNames[method.Text()] &&
+			(!isCollections || callerDataMutationIsNamedReflect(callee.Expression())) {
+			return callerDataMutationHandedWrite(method, node.Arguments())
 		}
-		if arguments := node.Arguments(); len(arguments) != 0 {
-			return callerDataMutationWrite{
-				at:       arguments[0],
-				holder:   arguments[0],
-				method:   method,
-				copied:   arguments[1:],
-				isAssign: true,
-			}, true
+		if isCollections {
+			return callerDataMutationWrite{at: callee, holder: callee.Expression(), method: method}, true
 		}
 	}
 	return callerDataMutationWrite{}, false
+}
+
+// callerDataMutationHandedWrite is the change a function makes to what it's handed, none where it's handed nothing.
+func callerDataMutationHandedWrite(method *ast.Node, arguments []*ast.Node) (callerDataMutationWrite, bool) {
+	if len(arguments) == 0 {
+		return callerDataMutationWrite{}, false
+	}
+	changed := arguments[0]
+	if method.Text() == "set" && len(arguments) == 4 {
+		// `Reflect.set(target, key, value, receiver)`.
+		changed = arguments[3]
+	}
+	return callerDataMutationWrite{
+		at: changed, holder: changed, method: method, isHanded: true, arguments: arguments[1:],
+	}, true
+}
+
+// callerDataMutationIsNamedReflect says whether an expression is written as `Reflect`, or ends in it.
+func callerDataMutationIsNamedReflect(expression *ast.Node) bool {
+	written := ast.SkipParentheses(expression)
+	if written.Kind == ast.KindPropertyAccessExpression {
+		written = written.Name()
+	}
+	return written.Kind == ast.KindIdentifier && written.Text() == "Reflect"
 }
 
 // callerDataMutationIsDeleted says whether an expression is what a `delete` takes away.
@@ -71,39 +114,55 @@ func callerDataMutationIsDeleted(expression *ast.Node) bool {
 
 // isMade says whether the change is made at all: a call only looks like one until its method is the library's own.
 func (write callerDataMutationWrite) isMade(ruleContext rule.Context) bool {
-	return write.method == nil || correctnessNoCallerDataMutationIsWriter(ruleContext, write.method)
+	writers := correctnessNoCallerDataMutationWriters
+	if write.isHanded {
+		writers = callerDataMutationHandedWriters
+	}
+	return write.method == nil || correctnessNoCallerDataMutationIsWriter(ruleContext, write.method, writers)
 }
 
 // members are what the change writes in its holder: the property the holder's type declares, or nil for one it doesn't,
-// an element, a key of a `Record`, or a name `Object.assign` adds. Empty for a call that changes a collection, whose
-// elements are the collection's own, and for an `Object.assign` that copies nothing.
+// an element, a key of a `Record`, a name `Object.assign` adds, or the prototype. Empty for a call that changes a
+// collection, whose elements are the collection's own, and for an `Object.assign` that copies nothing.
 func (write callerDataMutationWrite) members(ruleContext rule.Context) []*ast.Symbol {
 	typeChecker := ruleContext.TypeChecker
 	if write.method == nil {
 		return []*ast.Symbol{callerDataMutationMemberOf(typeChecker, write.at)}
 	}
 	var members []*ast.Symbol
-	if len(write.copied) == 0 || write.holder.Kind == ast.KindSpreadElement {
+	if len(write.arguments) == 0 || write.holder.Kind == ast.KindSpreadElement {
 		// `Object.assign(...both)` doesn't show which value is changed.
 		return members
 	}
 	holder := typeChecker.GetTypeAtLocation(write.holder)
-	for _, copied := range write.copied {
-		names, isOpen := callerDataMutationNamesIn(typeChecker, copied)
-		for _, name := range names {
-			for part := range type_checking.UnionTypePartsSequence(holder) {
-				members = append(members, checker.CheckerGetPropertyOfType(typeChecker, part, name))
-			}
-		}
-		if isOpen {
-			members = append(members, nil)
+	add := func(name string) {
+		for part := range type_checking.UnionTypePartsSequence(holder) {
+			members = append(members, checker.CheckerGetPropertyOfType(typeChecker, part, name))
 		}
 	}
-	return members
+	switch write.method.Text() {
+	case "assign", "defineProperties":
+		for _, copied := range write.arguments {
+			names, isOpen := callerDataMutationNamesIn(typeChecker, copied)
+			for _, name := range names {
+				add(name)
+			}
+			if isOpen {
+				members = append(members, nil)
+			}
+		}
+		return members
+	case "set", "defineProperty", "deleteProperty":
+		if key := ast.SkipParentheses(write.arguments[0]); ast.IsStringOrNumericLiteralLike(key) {
+			add(key.Text())
+			return members
+		}
+	}
+	return []*ast.Symbol{nil}
 }
 
-// callerDataMutationNamesIn is the names of the properties a value has, by its type, which `Object.assign` copies.
-// isOpen says it may have others: one with keys worked out as it runs, an `any`, a type parameter's, and a list spread
+// callerDataMutationNamesIn is the names of the properties a value has, by its type, which `Object.assign` copies and
+// `Object.defineProperties` defines. isOpen says it may have others: one with keys worked out as it runs, an `any`, a type parameter's, and a list spread
 // over the arguments, `Object.assign(order, ...patches)`.
 func callerDataMutationNamesIn(typeChecker *checker.Checker, copied *ast.Node) (names []string, isOpen bool) {
 	if copied.Kind == ast.KindSpreadElement {
@@ -145,7 +204,7 @@ func (write callerDataMutationWrite) landsInData(
 			callerDataMutationMemberOf(ruleContext.TypeChecker, write.at),
 		)
 		return !isInstalled, note
-	case !write.isAssign:
+	case !write.isHanded:
 		// The collection is the parameter itself, or data reached from it.
 		receiver := ast.SkipParentheses(write.holder)
 		return receiver.Kind == ast.KindIdentifier ||
@@ -184,13 +243,15 @@ func (write callerDataMutationWrite) takesNewMembers(ruleContext rule.Context) b
 }
 
 // installedAccessorOn is correctnessNoCallerDataMutationInstalledAccessorOf for one member the change writes. A
-// `delete` removes the accessor itself, and no setter runs.
+// `delete` removes the accessor itself, a property that is defined takes its place, and no setter runs for either.
 func (write callerDataMutationWrite) installedAccessorOn(
 	ruleContext rule.Context,
 	markers *type_checking.ContractMarkers,
 	member *ast.Symbol,
 ) (string, bool) {
-	if member == nil || write.method == nil && callerDataMutationIsDeleted(write.at) {
+	runsSetter := write.method == nil && !callerDataMutationIsDeleted(write.at) ||
+		write.isHanded && (write.method.Text() == "assign" || write.method.Text() == "set")
+	if member == nil || !runsSetter {
 		return "", false
 	}
 	return correctnessNoCallerDataMutationInstalledAccessorOf(ruleContext, markers, member)
@@ -206,7 +267,7 @@ type callerDataMutationGift struct {
 // gives are the members the change gives a value in its holder: by a plain `=`, or by a literal handed to
 // `Object.assign`, `Object.assign(copy, { address: { ...copy.address } })`. What a value that isn't written out brings
 // isn't known to be new, and it may take the place of what a literal before it gave, so only what comes after the last
-// of those counts.
+// of those counts. A member given by `Reflect.set` or by a property's definition isn't counted.
 func (write callerDataMutationWrite) gives() []callerDataMutationGift {
 	if write.method == nil {
 		value := type_checking.AssignedValue(write.at)
@@ -219,7 +280,10 @@ func (write callerDataMutationWrite) gives() []callerDataMutationGift {
 		return []callerDataMutationGift{{write.at.Name().Text(), value}}
 	}
 	var gifts []callerDataMutationGift
-	for _, copied := range slices.Backward(write.copied) {
+	if write.method.Text() != "assign" {
+		return gifts
+	}
+	for _, copied := range slices.Backward(write.arguments) {
 		literal := ast.SkipParentheses(copied)
 		if literal.Kind != ast.KindObjectLiteralExpression {
 			return gifts
