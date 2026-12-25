@@ -333,11 +333,11 @@ func NamesSpan(commentText string) (start int, end int, found bool) {
 	if separator, _, hasReason := reasonSeparator(body); hasReason {
 		body = body[:separator]
 	}
-	// A comment that is no directive leaves no rest from either step, and so no names.
+	// A comment that opens with no directive leaves no rest, and so no names.
 	rest, _ := splitDirective(strings.TrimLeftFunc(body, text.IsWhitespace))
-	_, rest, _ = splitScope(rest)
+	_, rest, isWholeWord := splitScope(rest)
 	names := strings.TrimLeftFunc(rest, text.IsWhitespace)
-	if names == "" {
+	if !isWholeWord || names == "" {
 		return 0, 0, false
 	}
 	// names is the end of body, so its length says where it starts there.

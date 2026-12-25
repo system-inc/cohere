@@ -22,6 +22,7 @@ func TestNamesSpanIsTheNamesAsWritten(test *testing.T) {
 		{"no names", "/* eslint-disable */", ""},
 		{"no names before a reason", "// eslint-disable-line -- why", ""},
 		{"a longer word", "/* eslint-disabled no-var */", ""},
+		{"a comma against the word", "// eslint-disable-next-line, no-var", ""},
 		{"words about a directive", "// see eslint-disable no-var", ""},
 	} {
 		test.Run(fixture.name, func(test *testing.T) {
