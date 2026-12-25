@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -269,6 +270,13 @@ type coreAnswer struct {
 	Error     string          `json:"error,omitempty"`
 }
 
+// joinsLineComments is whether a line of a toy program holds two line comments, the second read as words of the first.
+func joinsLineComments(text string) bool {
+	return slices.ContainsFunc(strings.Split(text, "\n"), func(line string) bool {
+		return strings.Count(line, "//") > 1
+	})
+}
+
 // TestCoreAgreesWithUpstream holds the print core to upstream's on toy programs: the same AST and the same
 // tiny printer through upstream's printAstToDoc and through PrintAstToDoc, compared on the formatted text
 // and on where every comment attached.
@@ -326,7 +334,7 @@ func TestCoreAgreesWithUpstream(test *testing.T) {
 			matchError, coreUnanswered(cases, answers.Answers))
 	}
 
-	commentsTotal, upstreamErrors, textMismatches, attachMismatches := 0, 0, 0, 0
+	commentsTotal, upstreamErrors, textMismatches, attachMismatches, keptApart := 0, 0, 0, 0, 0
 	for index, testCase := range cases {
 		upstream := answers.Answers[answerIndexes[index]]
 		commentsTotal += len(testCase.Comments)
@@ -354,6 +362,17 @@ func TestCoreAgreesWithUpstream(test *testing.T) {
 				)
 			}
 		}
+		if joinsLineComments(upstream.Formatted) {
+			// Upstream wrote two line comments as one there, and ours keeps them two (#decpwp5): the same words in the
+			// same order, and no two line comments on a line.
+			keptApart++
+			if joinsLineComments(formatted) ||
+				!slices.Equal(strings.Fields(formatted), strings.Fields(upstream.Formatted)) {
+				test.Errorf("program %d joins its line comments or changes more than their lines\ntext %q\n%s", index,
+					testCase.Text, differential.Beside("upstream's", upstream.Formatted, "Go's", formatted))
+			}
+			continue
+		}
 		if formatted != upstream.Formatted {
 			textMismatches++
 			if textMismatches <= 3 {
@@ -380,6 +399,9 @@ func TestCoreAgreesWithUpstream(test *testing.T) {
 	if upstreamErrors > len(cases)/10 {
 		test.Errorf("upstream refused %d of %d programs, so the comparison is thinner than it looks", upstreamErrors,
 			len(cases))
+	}
+	if keptApart == 0 {
+		test.Error("upstream joined no line comments, so keeping them apart went untested")
 	}
 	if commentsTotal == 0 {
 		test.Error("no program held a comment, so attachment went untested")

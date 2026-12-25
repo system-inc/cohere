@@ -2,6 +2,7 @@ package doc
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -366,6 +367,9 @@ func Print(document Doc, options Options) string {
 	commands := []command{{indent: rootIndentation, mode: modeBreak, doc: document}}
 	shouldRemeasure := false
 	var lineSuffix []command
+	// isCommentWaiting is whether lineSuffix holds a comment that runs to the end of its line, and endsInLineComment
+	// whether the line written so far ends in one.
+	isCommentWaiting, endsInLineComment := false, false
 	result := &printResult{buffer: make([]byte, 0, options.ExpectedLength)}
 	built := indentations{}
 
@@ -466,6 +470,7 @@ func Print(document Doc, options Options) string {
 			}
 
 		case *LineSuffix:
+			isCommentWaiting = isCommentWaiting || holdsLineComment(document.Contents)
 			lineSuffix = append(lineSuffix, command{indent: current.indent, mode: current.mode, doc: document.Contents})
 
 		case lineSuffixBoundaryDoc:
@@ -499,8 +504,10 @@ func Print(document Doc, options Options) string {
 					commands = append(commands, lineSuffix[index])
 				}
 				lineSuffix = lineSuffix[:0]
+				isCommentWaiting = false
 				break
 			}
+			endsInLineComment = false
 			if document.Literal {
 				result.write("\n")
 				position = 0
@@ -518,6 +525,14 @@ func Print(document Doc, options Options) string {
 			}
 
 		case *Label:
+			isLineComment := document.Label == LineCommentLabel
+			if isLineComment && (endsInLineComment || isCommentWaiting) {
+				// The line is taken, or about to be: end it, which writes what waits for its end, and come back.
+				commands = append(commands, current,
+					command{indent: current.indent, mode: current.mode, doc: HardlineWithoutBreakParent})
+				break
+			}
+			endsInLineComment = endsInLineComment || isLineComment
 			commands = append(commands, command{indent: current.indent, mode: current.mode, doc: document.Contents})
 
 		case breakParentDoc:
@@ -541,10 +556,20 @@ func Print(document Doc, options Options) string {
 				commands = append(commands, lineSuffix[index])
 			}
 			lineSuffix = lineSuffix[:0]
+			isCommentWaiting = false
 		}
 	}
 
 	return result.finish()
+}
+
+// holdsLineComment is whether a line suffix holds a comment that runs to the end of its line.
+func holdsLineComment(contents Doc) bool {
+	if label, isLabel := contents.(*Label); isLabel {
+		return label.Label == LineCommentLabel
+	}
+	parts, _ := Parts(contents)
+	return slices.ContainsFunc(parts, holdsLineComment)
 }
 
 // printGroup is the immediately-invoked printGroup in upstream's DOC_TYPE_GROUP case.
