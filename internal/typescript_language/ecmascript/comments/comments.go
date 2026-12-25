@@ -3,6 +3,7 @@ package comments
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -333,7 +334,9 @@ func sortByPosition(comments []Comment) {
 // canBeginAt reports whether a comment could begin at or just after a position.
 //
 // A comment starts with `/`, so the question is whether the run of whitespace beginning here reaches
-// one. Everything else declines without touching the scanner.
+// one. Everything else declines without touching the scanner, but for a character outside ASCII: the scanner walks past
+// the ones it counts as blank, such as a no-break space or the byte order mark a file opens with, so which those are is
+// left to it.
 //
 // The direction of error is deliberate and matches every other gate in this package: this
 // **over**-approximates. A `/` that opens a regex literal or a division is admitted here and then
@@ -352,13 +355,13 @@ func canBeginAt(text string, position int) bool {
 	}
 
 	for index := position; index < len(text); index++ {
-		switch text[index] {
+		switch character := text[index]; character {
 		case '/':
 			return true
 		case ' ', '\t', '\n', '\r', '\v', '\f':
 			continue
 		default:
-			return false
+			return character >= utf8.RuneSelf
 		}
 	}
 	return false

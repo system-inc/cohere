@@ -81,7 +81,6 @@ func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
 // so it differs from the rendering however far up it starts.
 func importSectionStart(
 	sourceFile *ast.SourceFile,
-	sourceText string,
 	fileComments []comments.Comment,
 	firstImport *ast.Node,
 	firstImportRun []comments.Comment,
@@ -108,7 +107,7 @@ func importSectionStart(
 	if earliest >= 0 {
 		return earliest
 	}
-	return ownedSuppressionsStart(sourceText, firstImportRun, firstImportStart)
+	return ownedSuppressionsStart(firstImportRun, firstImportStart)
 }
 
 // ownedSuppressionsStart is where the first import's text begins once the next-line suppressions it
@@ -126,17 +125,14 @@ func importSectionStart(
 //
 // Every other comment above the first import stays outside, where movesASuppression declines the fix
 // when one of them silences a line: one with a blank line or a plain comment under it silences that
-// line and not the import, and one on the same line as code above belongs to that code, which
-// preservedCommentsFor would drop from the rendering.
-func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment, firstImportStart int) int {
+// line and not the import. One on the same line as code above belongs to that code, so no import
+// carries it, and losesAComment declines the fix.
+func ownedSuppressionsStart(firstImportRun []comments.Comment, firstImportStart int) int {
 	start := firstImportStart
 	for index := len(firstImportRun) - 1; index >= 0; index-- {
 		comment := firstImportRun[index]
 		disable, isDisable := directives.ParseDisable(comment.Text)
 		if !isDisable || disable.Scope != directives.ScopeNextLine {
-			break
-		}
-		if trailsPrecedingLine(sourceText, comment.Range.Pos()) {
 			break
 		}
 		start = comment.Range.Pos()
@@ -387,24 +383,6 @@ func commentTexts(written []comments.Comment) []string {
 		texts = append(texts, comment.Text)
 	}
 	return texts
-}
-
-// trailsPrecedingLine reports whether a comment begins on a line that already holds code.
-//
-// Walking backwards to the line start and asking whether anything non-blank precedes it is the
-// whole test, and it is the difference between a comment that describes the statement it sits
-// beside and one that introduces the statement below.
-func trailsPrecedingLine(sourceText string, commentStart int) bool {
-	for cursor := commentStart - 1; cursor >= 0; cursor-- {
-		character := sourceText[cursor]
-		if character == '\n' || character == '\r' {
-			return false
-		}
-		if character != ' ' && character != '\t' {
-			return true
-		}
-	}
-	return false
 }
 
 // interleavedStatements collects the non-import statements written between the first and last

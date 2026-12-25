@@ -238,7 +238,6 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 
 	sectionStart := importSectionStart(
 		sourceFileNode,
-		sourceText,
 		fileComments,
 		importDeclarations[0],
 		comments.LeadingRunFor(ruleContext, importDeclarations[0]),
