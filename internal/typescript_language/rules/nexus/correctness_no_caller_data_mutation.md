@@ -100,6 +100,12 @@ silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's 
 `Object.assign({}, member)` copies as `{ ...member }` does, and `Array.from(members)`, `toSorted`, `toReversed`,
 `toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's.
 
+A helper may make that copy itself, `member.address = { ...member.address }; member.address.street = '';`. It changes the
+member it was handed and nothing further in, so `moveOut({ ...member })` is silent, and `moveOut(member)` is reported.
+The copy has to come first, in a statement of its own that no `if` can pass by, and has to be new:
+`cart.items = cart.items ?? []` may still be the caller's list. An element of the copied list, `cart.items[0].count = 1`,
+is the caller's as well.
+
 A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
 The finding stands at the first call in a function that isn't one.
 
