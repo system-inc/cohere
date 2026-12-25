@@ -69,6 +69,16 @@ func (snapshot *StatSnapshot) answer(path string) (information os.FileInfo, pres
 	return nil, false, true
 }
 
+// SizeListed is the size directory had at the check, before the build or another process listed it, and whether the
+// check statted a directory there.
+func (snapshot *StatSnapshot) SizeListed(directory string) (int64, bool) {
+	information, isPresent, _ := snapshot.answer(directory)
+	if !isPresent || !information.IsDir() {
+		return 0, false
+	}
+	return information.Size(), true
+}
+
 // identityOf is the identity noted for path, if the check statted a file there.
 func (snapshot *StatSnapshot) identityOf(path string) (fileIdentity, bool) {
 	information, present, _ := snapshot.answer(path)

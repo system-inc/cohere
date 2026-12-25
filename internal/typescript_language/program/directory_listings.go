@@ -4,6 +4,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -22,11 +24,55 @@ import (
 type DirectoryListings struct {
 	mutex   sync.RWMutex
 	entries map[string][]os.DirEntry
+	// sizes is the size of each directory Read read, taken before its entries (SizeListed).
+	sizes map[string]int64
 }
 
 // NewDirectoryListings holds no listing yet.
 func NewDirectoryListings() *DirectoryListings {
-	return &DirectoryListings{entries: map[string][]os.DirEntry{}}
+	return &DirectoryListings{entries: map[string][]os.DirEntry{}, sizes: map[string]int64{}}
+}
+
+// Read is os.ReadDir, keeping the listing and the size the directory had before it.
+func (listings *DirectoryListings) Read(directory string) ([]os.DirEntry, error) {
+	opened, openError := os.Open(directory)
+	if openError != nil {
+		return nil, openError
+	}
+	// Ignored: read from, never written.
+	defer opened.Close()
+	// Before the entries, so a folder cloned in between the two leaves a size that says so.
+	information, statError := opened.Stat()
+	if statError != nil {
+		return nil, statError
+	}
+	entries, readError := opened.ReadDir(-1)
+	if readError != nil {
+		return nil, readError
+	}
+	slices.SortFunc(entries, func(left os.DirEntry, right os.DirEntry) int {
+		return strings.Compare(left.Name(), right.Name())
+	})
+	listings.Add(directory, entries)
+	listings.mutex.Lock()
+	defer listings.mutex.Unlock()
+	// The first reading's is kept: another reader may have used that listing.
+	key := filepath.ToSlash(filepath.Clean(directory))
+	if _, isRead := listings.sizes[key]; !isRead {
+		listings.sizes[key] = information.Size()
+	}
+	return entries, nil
+}
+
+// SizeListed is the size directory had just before Read first listed it, and whether Read did.
+func (listings *DirectoryListings) SizeListed(directory string) (int64, bool) {
+	if listings == nil {
+		return 0, false
+	}
+	listings.mutex.RLock()
+	defer listings.mutex.RUnlock()
+	size, isRead := listings.sizes[path.Clean(filepath.ToSlash(directory))]
+	return size, isRead
 }
 
 // Add keeps one directory's listing, by its absolute path.

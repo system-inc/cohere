@@ -568,11 +568,10 @@ func countIgnoredIn(
 		if scope.Ignored(inRepository, true) {
 			continue
 		}
-		childEntries, readDirectoryError := os.ReadDir(filepath.Join(root, child))
+		childEntries, readDirectoryError := listings.Read(filepath.Join(root, child))
 		if readDirectoryError != nil {
 			return fmt.Errorf("reading %s: %w", filepath.Join(root, child), readDirectoryError)
 		}
-		listings.Add(filepath.Join(root, child), childEntries)
 		if slices.ContainsFunc(childEntries, func(childEntry os.DirEntry) bool { return childEntry.Name() == ".git" }) {
 			if countError := countIgnoredBelow(root, child, childEntries, tally, listings); countError != nil {
 				return countError

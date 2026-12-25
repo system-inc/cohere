@@ -35,11 +35,19 @@ type InputRecorder struct {
 	// listed, a path statted. Every other present path was only asked whether it is there, and only that
 	// can change its answer (see Inputs).
 	depended map[string]bool
+
+	// sizes is the size each directory the build listed had just before it was first listed (SizeListed).
+	sizes map[string]int64
 }
 
 // NewInputRecorder returns an empty recorder.
 func NewInputRecorder() *InputRecorder {
-	return &InputRecorder{existed: map[string]bool{}, written: map[string]bool{}, depended: map[string]bool{}}
+	return &InputRecorder{
+		existed:  map[string]bool{},
+		written:  map[string]bool{},
+		depended: map[string]bool{},
+		sizes:    map[string]int64{},
+	}
 }
 
 func (recorder *InputRecorder) note(path string, present bool, depended bool) {
@@ -51,6 +59,31 @@ func (recorder *InputRecorder) note(path string, present bool, depended bool) {
 	recorder.existed[trimmed] = recorder.existed[trimmed] || present
 	recorder.depended[trimmed] = recorder.depended[trimmed] || depended
 	recorder.mutex.Unlock()
+}
+
+// noteListing notes the size directory had just before the build listed it. The first listing's is kept: whatever a
+// later one saw, the build used the first as well.
+func (recorder *InputRecorder) noteListing(directory string, size int64) {
+	if recorder == nil {
+		return
+	}
+	trimmed := withoutTrailingSlash(directory)
+	recorder.mutex.Lock()
+	defer recorder.mutex.Unlock()
+	if _, isNoted := recorder.sizes[trimmed]; !isNoted {
+		recorder.sizes[trimmed] = size
+	}
+}
+
+// SizeListed is the size directory had just before the build first listed it, and whether it did.
+func (recorder *InputRecorder) SizeListed(directory string) (int64, bool) {
+	if recorder == nil {
+		return 0, false
+	}
+	recorder.mutex.Lock()
+	defer recorder.mutex.Unlock()
+	size, isListed := recorder.sizes[withoutTrailingSlash(directory)]
+	return size, isListed
 }
 
 // NoteDirectory notes a directory the run found there and asked nothing more of, such as one a rule's options name.

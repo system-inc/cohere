@@ -415,6 +415,31 @@ func RecordRunCacheWithin(
 	return cache, nil
 }
 
+// GrownSinceListed reports the first folder among a new record's inputs whose size isn't the one a reader knew it by,
+// nil when every known one's is. macOS can clone a whole folder into another in one call, as Bun installs a package,
+// and that moves the size of the one it lands in and neither of its times. So a clone that lands after a run listed the
+// folder passes the record's clock, and the record would hold the size it left (#0k1pdvn). A run whose folder grew
+// under it is not to be recorded.
+//
+// A folder no reader knew the size of is held to its times alone: one that a Go or a Swift run listed in a process of
+// its own, on a run with no earlier record to check.
+func (cache *RunCache) GrownSinceListed(readers ...FolderSizes) error {
+	for _, input := range cache.Inputs {
+		if !input.Exists || !input.Directory || input.ExistenceOnly {
+			continue
+		}
+		for _, reader := range readers {
+			if size, isKnown := reader.SizeListed(input.Path); isKnown && size != input.Size {
+				return fmt.Errorf(
+					"%s changed size after the run read what it holds, so what the run saw of it is not known",
+					input.Path,
+				)
+			}
+		}
+	}
+	return nil
+}
+
 // inputsMovedSince reports the first input whose path led elsewhere when the run began reading: a link on the way to it
 // was pointed at another folder, or a folder was moved into place. Its signature is of what the path leads to now,
 // which may be older than the run and never read by it, so the clock each signature is held to sees nothing. A

@@ -143,6 +143,13 @@ func (session *runCacheSession) record(exitCode int) *program.RunCache {
 		session.start,
 		trackedIgnored,
 	)
+	if recordRunCacheError == nil {
+		recordRunCacheError = cache.GrownSinceListed(
+			session.invocation.discoveredListings,
+			session.recorder,
+			session.invocation.runCacheCheckStats,
+		)
+	}
 	if recordRunCacheError != nil {
 		// Not recording is always safe. Said on stderr because a cache that silently never records is
 		// a saving that quietly never appears.
