@@ -121,10 +121,16 @@ func callerDataMutationOnlyChangesPlaces(typeChecker *checker.Checker, target *a
 	if pattern.Kind != ast.KindArrayLiteralExpression || pattern.Parent.Kind != ast.KindBinaryExpression {
 		return false
 	}
-	assignment := pattern.Parent.AsBinaryExpression()
-	given := ast.SkipOuterExpressions(assignment.Right, ast.OEKParentheses|ast.OEKAssertions)
-	if assignment.Left != pattern || assignment.OperatorToken.Kind != ast.KindEqualsToken ||
-		given.Kind != ast.KindArrayLiteralExpression || len(given.Elements()) != len(pattern.Elements()) {
+	switch assignment := pattern.Parent; assignment.Parent.Kind {
+	case ast.KindArrayLiteralExpression, ast.KindPropertyAssignment:
+		// In a longer pattern the value is only a default, `[[cards[0], cards[1]] = [cards[1]!, cards[0]!]] = hands`.
+		return false
+	}
+	given := ast.SkipOuterExpressions(
+		pattern.Parent.AsBinaryExpression().Right,
+		ast.OEKParentheses|ast.OEKAssertions,
+	)
+	if given.Kind != ast.KindArrayLiteralExpression || len(given.Elements()) != len(pattern.Elements()) {
 		return false
 	}
 	countIn := func(elements []*ast.Node, sought *ast.Node) int {

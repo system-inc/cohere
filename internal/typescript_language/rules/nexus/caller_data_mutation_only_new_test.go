@@ -641,6 +641,7 @@ func TestAVarInALoopHoldsWhatTheTurnBeforeChanged(test *testing.T) {
 		}, false},
 
 		{"with no loop", in("var kept = [...entries]; return turn(kept);"), true},
+		{"with no loop, at the top of the module", []string{"var kept = [1, 2];", "use(turn(kept));"}, true},
 		{"in a block with no loop", in("if(isNew) { var kept = [...entries]; } return turn(kept!);"), true},
 		{"in a function that a loop's list is made by", in("for(const each of [1]) { use(each); " +
 			"use(entries.map((entry) => { var kept = [entry]; return turn(kept); })); } return 1;"), true},
@@ -712,6 +713,10 @@ func TestANameIsReadWhereTheCallMayHaveFailed(test *testing.T) {
 		{"by a call after the try", given("try { kept = turn(kept); } catch { } return turn(kept);"), false},
 		{"by somebody another call left it with", check(
 			"try { kept = check(kept); } catch { } use(turn(kept)); return held;"), false},
+		{"by somebody another call left it with, and filled since", check(
+			"try { kept = check(kept); } catch { } kept.push(entries[0]!); use(turn(kept)); return held;"), false},
+		{"under the name it came from", given(
+			"const other = kept; try { kept = turn(other); } catch { } return kept;"), false},
 		{"by nobody, and a call after the try", check(
 			"try { kept = check(kept); } catch { } return turn(kept);"), false},
 		{"on the way into the call that is to take it back", []string{
@@ -721,6 +726,8 @@ func TestANameIsReadWhereTheCallMayHaveFailed(test *testing.T) {
 		}, false},
 
 		{"in the block alone", given("try { kept = turn(kept); use(kept); } catch { } return 1;"), true},
+		{"in the block alone, under the name it came from", given(
+			"const other = kept; try { kept = turn(other); use(kept); } catch { } return 1;"), true},
 		{"in the block alone, by a function made there", given(
 			"try { kept = turn(kept); return () => kept; } catch { return 1; }"), true},
 		{"in the block alone, by another try", given(
@@ -1009,9 +1016,12 @@ func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
 				"return hand['add'](kept); }"), add},
 		{"in quotes, on an object of a class made from it", hand("", "class Left extends Hand {}",
 			"export function held(kept: number[]): number { return new Left()['add'](kept); }"), add},
-		{"in quotes, on something generic", hand("",
-			"export function held<Kind extends Hand>(hand: Kind, kept: number[]): number { return hand['add'](kept); }"),
+		{"in quotes, on one that may be missing", hand("",
+			"export function held(hand: Hand | undefined, kept: number[]): unknown { return hand?.['add'](kept); }"),
 			add},
+		{"in quotes, on something generic", hand("",
+			"export function held<Kind extends Hand | undefined>(hand: Kind, kept: number[]): unknown { "+
+				"return hand?.['add'](kept); }"), add},
 		{"in quotes, on the class", hand("static held(kept: number[]): number { return Hand['plus'](kept); }"), plus},
 		{"in quotes, kept under a name", hand("held(kept: number[]): number { const put = this['add']; " +
 			"return put.call(this, kept); }"), add},
@@ -1079,6 +1089,8 @@ func TestAPrivateMethodThatIsReachedInAnotherWay(test *testing.T) {
 			"held(): unknown { const { size, ...add } = this; return [size, add]; }"), nil},
 		{"the same name for what a list's pattern takes", hand(
 			"held(kept: any): unknown { const [add] = kept; return add; }"), nil},
+		{"the same name, asked for by `Reflect.has`", hand(
+			"held(): unknown { return Reflect.has(this, 'add'); }"), nil},
 		{"the same name in a new object", hand("held(): unknown { return { add: 1 }; }"), nil},
 		{"the same name handed to a `get` of something else", hand(
 			"held(kept: any): unknown { return kept.get(kept, 'add'); }"), nil},
@@ -1149,6 +1161,15 @@ func TestADefaultThatComesInForAValueThatMayBeMissing(test *testing.T) {
 			missing, bare, "if(on) { var made: TableInterface = {}; } return fill(made!);"), written},
 		{"one of two", fill(missing, bare, "return fill(on ? {} : make(on));"), written},
 		{"in the place of one that's missing", fill(missing, bare, "return fill(make(on) ?? make(!on));"), written},
+		{"where one that's missing decides", fill(missing, bare, "return fill((make(on) && { b: 1 })!);"), written},
+		{"through a ring, by a type left open", []string{
+			"const held = [1];",
+			"const one = <Kind extends number[] | undefined>(items: Kind, left: number): number => two(items, left);",
+			"const two = (items: number[] = held, left: number): number => { items.push(left); " +
+				"return left > 0 ? one(items, left - 1) : 1; };",
+			"function list(on: boolean): number[] | undefined { if(on) return; return [2]; }",
+			"export function turned(on: boolean): number { return one(list(on), 2); }",
+		}, []string{"items.push"}},
 		{"where nothing is asked further of one that's missing", []string{
 			"const held = [1];", "function turn(items: number[] = held): number { items.reverse(); return 1; }",
 			"export function turned(given: number[] | undefined): number { return turn(given?.slice()); }",
@@ -1183,6 +1204,11 @@ func TestADefaultThatComesInForAValueThatMayBeMissing(test *testing.T) {
 			"function list(kind: 'Up' | 'Down'): number[] { switch(kind) { case 'Up': return [1]; case 'Down': return [2]; } }",
 			"export function turned(kind: 'Up' | 'Down'): number { return turn(list(kind)); }",
 		}, nil},
+		{"never, by a function whose own default is new", []string{
+			"function turn(items: number[]): number[] { items.reverse(); return items; }",
+			"function pass(items: number[] = []): number[] { return items; }",
+			"export function turned(): unknown { let items = [1]; items = pass(items); items = turn(items); return items; }",
+		}, nil},
 		{"never, by a function that fails instead", fill(
 			"TableInterface", "if(on) throw new RangeError('on'); return {};", "return fill(make(on));"), nil},
 		{"never, with something new in its place", fill(missing, bare, "return fill(make(on) ?? {});"), nil},
@@ -1215,6 +1241,32 @@ func TestADefaultThatComesInForAValueThatMayBeMissing(test *testing.T) {
 	})
 }
 
+// One value may be handed to a helper with a default and to one with none. That it's new is enough for the second, and
+// that answer isn't used for the first, whichever is asked about first.
+func TestAValueThatMayBeMissingIsAskedAboutForEachHelper(test *testing.T) {
+	test.Parallel()
+
+	const plain = "function plain(items: number[]): number[] { items.push(1); return items; }"
+	const turn = "function turn(items: number[] = held): number { items.reverse(); return items.length; }"
+	const held = "const held = [1];"
+	const passed = "function pass(items: number[]): number[] | undefined { if(items.length > 3) return; return items; }"
+	const inTurns = "export function turned(): number { let items = [2]; items = pass(items)!; " +
+		"items = plain(items); items = pass(items)!; const size = turn(items); return size; }"
+	const next = "function next(on: boolean): number[] | undefined { if(on) return; return [2]; }"
+	const make = "function make(on: boolean): number[] { let made: number[] = []; made = next(on)!; return made; }"
+	const both = "export function turned(on: boolean): unknown { return [plain(make(on)), turn(make(on))]; }"
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"by a function's answer, the one without first", []string{held, plain, turn, passed, inTurns},
+			[]string{"items.reverse"}},
+		{"by a function's answer, the one with it first", []string{held, turn, plain, passed, inTurns},
+			[]string{"items.reverse"}},
+		{"by a name's values, the one without first", []string{held, plain, turn, next, make, both},
+			[]string{"items.reverse"}},
+		{"by a name's values, the one with it first", []string{held, turn, plain, next, make, both},
+			[]string{"items.reverse"}},
+	})
+}
+
 // Without strict null checks no type says that a value may be missing, so it counts as there only where the code shows
 // it.
 func TestADefaultInAProjectWithoutStrictNullChecks(test *testing.T) {
@@ -1235,6 +1287,8 @@ func TestADefaultInAProjectWithoutStrictNullChecks(test *testing.T) {
 		{"under a name that isn't given a value on every way",
 			"let made: TableInterface; if(on) made = {}; fill(made);", false},
 		{"never", "const made: TableInterface = {}; fill(made); fill({ b: 1 });", true},
+		{"never, under what a loop's pattern leaves",
+			"for(const { b, ...rest } of [{ a: 1, b: 2 }]) { fill(rest); if(b > 5) break; }", true},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()

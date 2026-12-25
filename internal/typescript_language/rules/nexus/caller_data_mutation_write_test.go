@@ -117,6 +117,10 @@ func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
 			"export function turned<List extends string[]>(names: List): number { " +
 				"[names[0], names[1]] = [names[1]!, names[0]!]; return names.length; }",
 		}, nil},
+		{"by a place the object holds", []string{
+			"export class Row { at = 1; turned(names: string[]): number { " +
+				"[names[this.at], names[0]] = [names[0]!, names[this.at]!]; return names.length; } }",
+		}, nil},
 		{"in a helper that is handed the caller's list", []string{
 			"function swap(names: string[], one: number, other: number): void { " +
 				"[names[one], names[other]] = [names[other]!, names[one]!]; }",
@@ -174,8 +178,14 @@ func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
 		reported("two that keep their places", "[entries[0], entries[1]] = [entries[0]!, entries[1]!];",
 			"entries[0]", "entries[1]"),
 		reported("one for both", "[entries[0], entries[1]] = [entries[1]!, entries[1]!];", "entries[0]", "entries[1]"),
-		reported("one place twice", "[entries[0], entries[1], entries[0]] = [entries[1]!, entries[0]!, entries[0]!];",
-			"entries[0]", "entries[1]", "entries[0]"),
+		reported("one place twice", "[entries[0], entries[0]] = [entries[0]!, entries[1]!];",
+			"entries[0]", "entries[0]"),
+		reported("one with a variable", "let first = entry; [first, entries[0]] = [entries[0]!, first]; use(first);",
+			"entries[0]"),
+		reported("as a default in a longer pattern", "[[entries[0], entries[1]] = [entries[1]!, entries[0]!]] = "+
+			"[[entry, entry]];", "entries[0]", "entries[1]"),
+		reported("as a default in an object's pattern", "({ pair: [entries[0], entries[1]] = "+
+			"[entries[1]!, entries[0]!] } = { pair: [entry, entry] });", "entries[0]", "entries[1]"),
 		reported("another place", "[entries[0], entries[1]] = [entries[2]!, entries[0]!];", "entries[0]", "entries[1]"),
 		reported("another list", "const copy = [...entries]; [entries[0], entries[1]] = [copy[1]!, copy[0]!];",
 			"entries[0]", "entries[1]"),
@@ -189,9 +199,14 @@ func TestElementsThatChangePlacesAreQuiet(test *testing.T) {
 			"[entries[at += 1], entries[1]] = [entries[1]!, entries[at += 1]!];", "entries[at += 1]", "entries[1]"),
 		reported("a place that is asked for", "[entries[Math.random()], entries[1]] = "+
 			"[entries[1]!, entries[Math.random()]!];", "entries[Math.random()]", "entries[1]"),
-		reported("places worked out in two ways", "const at = 1; "+
-			"[entries[at + 1], entries[at - 1]] = [entries[at - 1]!, entries[1 + at]!];",
-			"entries[at + 1]", "entries[at - 1]"),
+		reported("places counted from two others", "const at = 1; const to = 2; "+
+			"[entries[at + 1], entries[0]] = [entries[0]!, entries[to + 1]!];", "entries[at + 1]", "entries[0]"),
+		reported("places two apart", "const at = 1; "+
+			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at + 2]!];", "entries[at + 1]", "entries[0]"),
+		reported("places two properties hold", "const place = { at: 1, to: 2 }; "+
+			"[entries[place.at], entries[0]] = [entries[0]!, entries[place.to]!];", "entries[place.at]", "entries[0]"),
+		reported("places two objects hold", "const place = { at: 1 }; const other = { at: 2 }; "+
+			"[entries[place.at], entries[0]] = [entries[0]!, entries[other.at]!];", "entries[place.at]", "entries[0]"),
 		reported("places by two operators", "const at = 1; "+
 			"[entries[at + 1], entries[0]] = [entries[0]!, entries[at - 1]!];", "entries[at + 1]", "entries[0]"),
 		reported("with a default", "[entries[0] = entry, entries[1]] = [entries[1]!, entries[0]!];",

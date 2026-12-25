@@ -565,9 +565,10 @@ func (only callerDataMutationOnlyNew) harmlessBetween(mention *ast.Node, symbol 
 // function to come there, going on from the call: the end of the block of a `try` it stands in, or of a `catch` with a
 // `finally` behind it. A call that fails is followed by what stands beyond that block, and there a name that was to
 // take the answer still holds what was handed over, half changed. It's callerDataMutationNever where the function goes
-// out with a call that fails, and all its names with it.
+// out with a call that fails, and all its names with it. A `try` around the whole function makes no difference, since
+// every place that reads one of its names stands in the same block.
 func callerDataMutationAnsweredUntil(call *ast.Node) int {
-	for node := call; node.Parent != nil && !ast.IsFunctionLike(node.Parent); node = node.Parent {
+	for node := call; node.Parent != nil; node = node.Parent {
 		if node.Parent.Kind != ast.KindTryStatement {
 			continue
 		}
