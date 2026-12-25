@@ -530,6 +530,9 @@ func applyTransform(
 		// as a run where four hundred files were already correctly formatted.
 		result.TransformSkipped = true
 		result.TransformSkipReason = skipReasonOf(transformError)
+		if held := (*HeldError)(nil); errors.As(transformError, &held) {
+			result.TransformHolds = held.Holds
+		}
 		return false, nil
 
 	case transformError != nil:
@@ -600,6 +603,9 @@ type NotTransformedFile struct {
 
 	// Outcome is whether the transform declined the file or broke on it.
 	Outcome NotTransformedOutcome
+
+	// Holds is what in the file it was declined for, none for any other skip.
+	Holds []TransformHold
 }
 
 // NotTransformedOutcome is how the whole-text transform came to leave a file as it was.
@@ -664,6 +670,7 @@ func Summarize(results []FileResult) Summary {
 					FileName: result.FileName,
 					Reason:   result.TransformSkipReason,
 					Outcome:  NotTransformedSkipped,
+					Holds:    result.TransformHolds,
 				},
 			)
 		}

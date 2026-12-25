@@ -184,11 +184,12 @@ type LintCacheEntry struct {
 	Adamic *AdamicRecord
 }
 
-// LintCacheWithheld is one cacheable rule's finding a directive silenced: the rule, and the directive's index among
-// the file's directives.
+// LintCacheWithheld is one cacheable rule's finding a directive silenced: the rule, the directive's index among the
+// file's directives, and where the finding starts, which formatting asks (PartedByFormatting).
 type LintCacheWithheld struct {
 	RuleName  string
 	Directive int32
+	Position  int32
 }
 
 // AdamicCount is one rule's measure-only finding count on one file.

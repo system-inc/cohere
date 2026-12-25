@@ -107,6 +107,8 @@ type FormatSection struct {
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
 //
+// 28: a withheld finding carries where it starts (#hkapggm).
+//
 // 27: a finding carries the comments its held fix would delete, and a suggestion the ones it deletes (#nrdz78g).
 //
 // 26: a format entry carries its file's change time and inode (#n279gjm).
@@ -164,7 +166,7 @@ type FormatSection struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 27
+const cacheTableVersion = 28
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"
@@ -942,7 +944,8 @@ func writeCacheTableDump(dump *strings.Builder, directory string, table *CacheTa
 			)
 		}
 		for _, withheld := range entry.Withheld {
-			fmt.Fprintf(dump, "    withheld by directive %d: %s\n", withheld.Directive, withheld.RuleName)
+			fmt.Fprintf(dump, "    withheld by directive %d: %s at %d\n", withheld.Directive, withheld.RuleName,
+				withheld.Position)
 		}
 		if entry.Adamic != nil {
 			fmt.Fprintf(
