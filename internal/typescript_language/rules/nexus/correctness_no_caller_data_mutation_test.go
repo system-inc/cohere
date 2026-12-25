@@ -101,15 +101,15 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 	if len(want) > 0 {
 		wantIds := make([]string, len(want))
 		for index := range wantIds {
-			wantIds[index] = correctnessNoCallerDataMutationId
+			wantIds[index] = callerDataMutationWritten.Id
 			if strings.HasPrefix(want[index], "@") {
 				wantIds[index] = correctnessNoCallerDataMutationContractTag.Id
 			}
 			if strings.HasPrefix(want[index], "call ") {
-				wantIds[index] = correctnessNoCallerDataMutationHandedOn.Id
+				wantIds[index] = callerDataMutationHandedOn.Id
 			}
 			if strings.HasPrefix(want[index], "copy ") {
-				wantIds[index] = correctnessNoCallerDataMutationSharedInsideCopy.Id
+				wantIds[index] = callerDataMutationSharedInsideCopy.Id
 			}
 		}
 		rule_testing.ExpectFindings(test, result, wantIds...)
@@ -123,12 +123,12 @@ func correctnessNoCallerDataMutationExpect(test *testing.T, result rule_testing.
 	for _, diagnostic := range diagnostics {
 		covered := text[diagnostic.Range.Pos():diagnostic.Range.End()]
 		switch diagnostic.Message.Id {
-		case correctnessNoCallerDataMutationId:
+		case callerDataMutationWritten.Id:
 		case correctnessNoCallerDataMutationContractTag.Id:
 			covered = strings.Fields(covered)[0]
-		case correctnessNoCallerDataMutationHandedOn.Id:
+		case callerDataMutationHandedOn.Id:
 			covered = "call " + covered
-		case correctnessNoCallerDataMutationSharedInsideCopy.Id:
+		case callerDataMutationSharedInsideCopy.Id:
 			covered = "copy " + covered
 		default:
 			test.Fatalf("unexpected message id %q", diagnostic.Message.Id)

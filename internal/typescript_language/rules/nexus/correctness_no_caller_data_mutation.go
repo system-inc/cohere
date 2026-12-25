@@ -14,36 +14,11 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-const correctnessNoCallerDataMutationId = "callerDataMutation"
-
-// The rule's messages, whose wording lives in `policy/messages/correctness-no-caller-data-mutation.json`.
-var (
-	correctnessNoCallerDataMutationText = policy.MessageOf(
-		"nexus/correctness-no-caller-data-mutation",
-		correctnessNoCallerDataMutationId,
-	)
-	correctnessNoCallerDataMutationContractTag = policy.MessageOf(
-		"nexus/correctness-no-caller-data-mutation",
-		"contractTag",
-	)
-	correctnessNoCallerDataMutationHandedOn = policy.MessageOf(
-		"nexus/correctness-no-caller-data-mutation",
-		"callerDataHandedOn",
-	)
-	correctnessNoCallerDataMutationSharedInsideCopy = policy.MessageOf(
-		"nexus/correctness-no-caller-data-mutation",
-		"sharedInsideCopy",
-	)
-
-	// What a copy still shares, for sharedInsideCopy: a property of an object's, or a list's elements.
-	correctnessNoCallerDataMutationSharedProperty = correctnessNoCallerDataMutationSharedInsideCopy.Option(
-		"shared",
-		"property",
-	)
-	correctnessNoCallerDataMutationSharedElements = correctnessNoCallerDataMutationSharedInsideCopy.Option(
-		"shared",
-		"elements",
-	)
+// correctnessNoCallerDataMutationContractTag is what's said of a tag that is read nowhere any more. What's said of a
+// change is caller_data_mutation_messages.go's.
+var correctnessNoCallerDataMutationContractTag = policy.MessageOf(
+	"nexus/correctness-no-caller-data-mutation",
+	"contractTag",
 )
 
 // correctnessNoCallerDataMutationContractTags are the doc tags this rule's contracts were once written in, each
@@ -56,13 +31,6 @@ var correctnessNoCallerDataMutationContractTags = []struct {
 	{"processState", correctnessNoCallerDataMutationContractTag.Option("marker", "processState")},
 	{"mutates", correctnessNoCallerDataMutationContractTag.Option("marker", "mutates")},
 	{"installsAccessor", correctnessNoCallerDataMutationContractTag.Option("marker", "installsAccessor")},
-}
-
-func correctnessNoCallerDataMutationMessage() rule.Message {
-	return rule.Message{
-		Id:          correctnessNoCallerDataMutationId,
-		Description: correctnessNoCallerDataMutationText.Render(nil),
-	}
 }
 
 // CorrectnessNoCallerDataMutation reports a write through a parameter into data declared in project

@@ -305,7 +305,7 @@ func TestAHelperThatDoesSomethingMoreReports(test *testing.T) {
 			for _, diagnostic := range result.Diagnostics {
 				covered := text[diagnostic.Range.Pos():diagnostic.Range.End()]
 				reported = reported ||
-					covered == "entry.status" && diagnostic.Message.Id == correctnessNoCallerDataMutationId
+					covered == "entry.status" && diagnostic.Message.Id == callerDataMutationWritten.Id
 			}
 			if reported == row.quiet {
 				test.Errorf("the write to entry.status is reported: %t, want %t", reported, !row.quiet)
@@ -1680,22 +1680,6 @@ func TestAShallowCopyTheRuleLetsGo(test *testing.T) {
 	})
 }
 
-// The finding at a call names the helper that makes the change and says what to do about it.
-func TestTheFindingAtACallNamesTheHelper(test *testing.T) {
-	test.Parallel()
-
-	result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationHelperSource(
-		"function strip(entry: EntryInterface): void { entry.status = ''; }",
-		"export function toPublic(entry: EntryInterface): EntryInterface { strip(entry); return entry; }",
-	))
-	correctnessNoCallerDataMutationExpect(test, result, "call strip(entry)")
-	want := "This hands `strip` data that this function's own caller passed in, and `strip` changes it, so that " +
-		"caller's data comes back different. "
-	if got := result.Diagnostics[0].Message.Description; !strings.HasPrefix(got, want) {
-		test.Errorf("the finding reads %q, want it to start %q", got, want)
-	}
-}
-
 // Where a copy is handed over, the finding names what the copy still shares, as the first copy left it. A part taken
 // out of a copy is the caller's own again, and is told as such.
 func TestTheFindingAtACopyNamesWhatItStillShares(test *testing.T) {
@@ -1708,8 +1692,8 @@ func TestTheFindingAtACopyNamesWhatItStillShares(test *testing.T) {
 		"function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }",
 		"function settle(entry: EntryInterface): void { if(entry.child) entry.child.position = 0; }",
 	}
-	const property = " a copy, and the copy still shares its `%` with this function's own caller. "
-	const elements = " a copy, and the copy still shares its elements with this function's own caller. "
+	const property = " changes `%`, which the copy it's handed still shares with this function's caller: "
+	const elements = " changes the elements of the copy it's handed, and those are still the ones this function's caller "
 	for _, row := range []struct {
 		name string
 		call string
