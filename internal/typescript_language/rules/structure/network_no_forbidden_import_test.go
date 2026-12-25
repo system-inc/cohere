@@ -34,18 +34,6 @@ func TestNetworkNoForbiddenImportFires(test *testing.T) {
 			[]string{"noDirectApollo"},
 		},
 		{
-			"graphql from a generated path", forbiddenImportFile,
-			"import { graphql } from '../generated/graphql';\nexport const Use = graphql;\n",
-			[]string{"noDirectGraphqlImport"},
-		},
-		// The imported name is what counts rather than the local alias: the alias changes what the
-		// call site says and not what was imported.
-		{
-			"an aliased graphql import", forbiddenImportFile,
-			"import { graphql as query } from '../generated/graphql';\nexport const Use = query;\n",
-			[]string{"noDirectGraphqlImport"},
-		},
-		{
 			"tanstack in an ordinary component", "/repository/app/_components/Panel.tsx",
 			"import { useQuery } from '@tanstack/react-query';\nexport const Use = useQuery;\n",
 			[]string{"noDirectTanStackQuery"},
@@ -100,8 +88,9 @@ func TestNetworkNoForbiddenImportStaysSilent(test *testing.T) {
 		sourceText string
 	}{
 		{
-			"the wrapper being used as intended", forbiddenImportFile,
-			"import { useGraphQlQuery } from '@structure/source/services/network/NetworkService';\nexport const Use = useGraphQlQuery;\n",
+			"the hook a page reads its API with", forbiddenImportFile,
+			"import { useApiRead } from '@structure/source/api/functions/hooks/useApiRead';\n" +
+				"export const Use = useApiRead;\n",
 		},
 		// The apollo exemption is deliberately absent, so this is the boundary: the prefix must be
 		// the scope rather than any occurrence of the word.
@@ -109,20 +98,15 @@ func TestNetworkNoForbiddenImportStaysSilent(test *testing.T) {
 			"a package merely containing the word apollo", forbiddenImportFile,
 			"import { thing } from 'apollo-helpers';\nexport const Use = thing;\n",
 		},
-		// A generated path is an ordinary place to import types from, so the path alone is not the
-		// defect. This is the case the specifier check exists for.
+		// The query library alone keeps a cache of what was read, so its scope's other packages are no concern here.
 		{
-			"types from a generated path", forbiddenImportFile,
-			"import type { UserType } from '../generated/graphql';\ndeclare const user: UserType;\nexport const Use = user;\n",
+			"another tanstack package", forbiddenImportFile,
+			"import { useReactTable } from '@tanstack/react-table';\nexport const Use = useReactTable;\n",
 		},
+		// A project with a GraphQL generator of its own has this import, and neither library offers another way.
 		{
-			"a non-graphql specifier from a generated path", forbiddenImportFile,
-			"import { helper } from '../generated/graphql';\nexport const Use = helper;\n",
-		},
-		// The word graphql outside a generated path is somebody's own module.
-		{
-			"graphql from a non-generated path", forbiddenImportFile,
-			"import { graphql } from '@structure/source/api/GraphQlHelpers';\nexport const Use = graphql;\n",
+			"graphql from a generated path", forbiddenImportFile,
+			"import { graphql } from '../generated/graphql';\nexport const Use = graphql;\n",
 		},
 		{"no imports at all", forbiddenImportFile, "export const Value = 1;\n"},
 	}
@@ -132,5 +116,56 @@ func TestNetworkNoForbiddenImportStaysSilent(test *testing.T) {
 			rule_testing.ExpectClean(test, rule_testing.Run(test, NetworkNoForbiddenImport, testCase.fileName,
 				testCase.sourceText))
 		})
+	}
+}
+
+// What a finding says to use is what the project can import: Structure's Api hooks, the NetworkService of a Structure
+// too old to have both, or neither library, whichever other modules are there.
+func TestNetworkNoForbiddenImportNamesWhatTheProjectHas(test *testing.T) {
+	test.Parallel()
+
+	const subject = "source/Panel.tsx"
+	const apiHooks = "A page reads its API with `useApiRead` (`" + apiReadHookModule + "`), whose responses " +
+		"NetworkService caches and shares, and writes with `useApiWrite` (`" + apiWriteHookModule + "`). "
+	const service = "A page sends its requests through Structure's `networkService` (`" + requestServiceModule + "`). "
+	const apolloCost = "Apollo adds a client and a cache of its own, which nothing else on the page reads or " +
+		"invalidates."
+	const secondCache = "TanStack Query adds a client and a cache of its own, so its data goes stale apart from " +
+		"everything else on the page."
+	const besideTheService = "The page's other reads and writes go through it, and a query written beside it is one " +
+		"it knows nothing of."
+
+	for name, project := range map[string]struct {
+		modules  []string
+		apollo   string
+		tanStack string
+	}{
+		"with both Api hooks": {[]string{apiReadHookModule, apiWriteHookModule, requestServiceModule},
+			apiHooks + apolloCost, apiHooks + secondCache},
+		"with a Structure before the Api hooks": {[]string{requestServiceModule},
+			service + apolloCost, service + besideTheService},
+		"with the Read hook alone": {[]string{apiReadHookModule, requestServiceModule},
+			service + apolloCost, service + besideTheService},
+		"with the Write hook alone": {[]string{apiWriteHookModule, requestServiceModule},
+			service + apolloCost, service + besideTheService},
+		"with a Structure of neither": {[]string{linkModule}, apolloCost, secondCache},
+		"without Structure's modules": {nil, apolloCost, secondCache},
+	} {
+		for library, row := range map[string]struct{ source, id, want string }{
+			"Apollo": {"import { gql } from '@apollo/client';\nexport const Use = gql;\n",
+				"noDirectApollo", "This imports Apollo. " + project.apollo},
+			"TanStack Query": {"import { useQuery } from '@tanstack/react-query';\nexport const Use = useQuery;\n",
+				"noDirectTanStackQuery", "This imports @tanstack/react-query. " + project.tanStack},
+		} {
+			test.Run(name+"/"+library, func(test *testing.T) {
+				test.Parallel()
+				result := rule_testing.RunTypedFiles(test, NetworkNoForbiddenImport,
+					unimportedStructure(subject, row.source, project.modules...), subject)
+				rule_testing.ExpectFindings(test, result, row.id)
+				if said := result.Diagnostics[0].Message.Description; said != row.want {
+					test.Errorf("said %q, want %q", said, row.want)
+				}
+			})
+		}
 	}
 }

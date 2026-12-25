@@ -18339,7 +18339,7 @@
             "origin": "own",
             "category": "network",
             "typeAware": false,
-            "messageIds": ["noDirectApollo", "noDirectGraphqlImport", "noDirectTanStackQuery"],
+            "messageIds": ["noDirectApollo", "noDirectTanStackQuery"],
             "sets": [
                 {
                     "set": "cohere:system-inc/structure",
