@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -73,6 +74,8 @@ var noInlineCommentsDirectivePattern = regexp.MustCompile(`^(?:eslint[- ]|(?:glo
 //
 //	Line comment    comment.startsWith("eslint-")
 //	Block comment   /^(?:eslint[- ]|(?:globals?|exported) )/
+//
+// A disable comment in any other spelling cohere honors, such as `// cohere-disable-line`, is one too.
 //
 // So `// global foo` is not a directive and reports, while `/* global foo */` is one and does not.
 // Collapsing the two into one test is the obvious simplification and it changes verdicts in both
@@ -215,7 +218,13 @@ func noInlineCommentsBody(comment *comments.Comment) string {
 // here. A line comment must start with `eslint-`; a block comment matches a wider pattern that also
 // admits `global`, `globals` and `exported`. So `// global foo` reports and `/* global foo */` does
 // not.
+//
+// Upstream knows one spelling. A disable comment in any other one cohere honors is a directive here too, since it also
+// has to sit on the line it governs.
 func noInlineCommentsIsDirective(comment *comments.Comment, body string) bool {
+	if directives.IsWritten(comment.Text) {
+		return true
+	}
 	if comment.IsBlock {
 		return noInlineCommentsDirectivePattern.MatchString(body)
 	}
