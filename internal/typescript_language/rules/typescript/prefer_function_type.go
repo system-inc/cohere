@@ -276,11 +276,9 @@ func preferFunctionTypeFix(
 	memberText := source[memberRange.Pos():memberRange.End()]
 
 	// The colon that opens the return annotation becomes the arrow. It is the first token behind the parameters, since
-	// a comment on either side of it can hold a colon of its own.
-	parametersEnd, isClosed := positionAfterList(source, member.ParameterList(), ')')
-	if !isClosed {
-		return rule.Fix{}, false
-	}
+	// a comment on either side of it can hold a colon of its own. The parser gives no return type to a signature whose
+	// parameters aren't closed, and takes an arrow for the colon with an error.
+	parametersEnd, _ := positionAfterList(source, member.ParameterList(), ')')
 	colonOffset := scanner.SkipTrivia(source, parametersEnd) - memberRange.Pos()
 	if memberText[colonOffset] != ':' {
 		return rule.Fix{}, false

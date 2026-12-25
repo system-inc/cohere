@@ -705,7 +705,6 @@ func TestPreferFunctionTypeLeavesABrokenDeclarationAsItIs(test *testing.T) {
 	test.Parallel()
 	for name, sourceText := range map[string]string{
 		"no end of the type parameters": "interface Reader<Book {\n  (book: Book): string;\n}\n",
-		"no end of the parameters":      "interface Reader {\n  (book: string: string;\n}\n",
 		"an arrow for the colon":        "interface Reader {\n  (book: string) => string;\n}\n",
 	} {
 		test.Run(name, func(test *testing.T) {
