@@ -258,8 +258,8 @@ type callerDataMutationHanded struct {
 
 // callerDataMutationHandedSource is where an argument handed to a helper, or a part of one, takes its value from, by
 // the ways a write isn't followed on its own: a callback's element, `members.forEach((member) => strip(member))`, a
-// name taken from a pattern, a cast, a choice between two, what a Map or `Object.values` gives back, and what an object
-// literal holds or spreads. The write in the helper would be reported if nothing were quiet, so a way left out here is
+// name taken from a pattern, a cast, a choice between two, what a Map or `Object.values` gives back, a copy made by a
+// call, and what an object literal holds or spreads. The write in the helper would be reported if nothing were quiet, so a way left out here is
 // a change nobody hears of. Empty for an expression that is none of these.
 func callerDataMutationHandedSource(
 	ruleContext rule.Context,
@@ -283,7 +283,7 @@ func callerDataMutationHandedSource(
 			return []callerDataMutationHanded{{binary.Left, depth, property}, {binary.Right, depth, property}}
 		}
 	case ast.KindCallExpression:
-		return callerDataMutationHeldBy(program, ruleContext.TypeChecker, expression, depth)
+		return callerDataMutationHeldBy(program, ruleContext.TypeChecker, expression, depth, property)
 	case ast.KindObjectLiteralExpression:
 		return callerDataMutationPutUnder(ruleContext.TypeChecker, expression, depth, property)
 	case ast.KindIdentifier:
@@ -308,14 +308,11 @@ func callerDataMutationPutUnder(
 	}
 	for _, member := range slices.Backward(literal.Properties()) {
 		if member.Kind == ast.KindSpreadAssignment {
-			spread := typeChecker.GetTypeAtLocation(member.Expression())
-			brought := checker.CheckerGetPropertyOfType(typeChecker, spread, property)
-			if brought == nil && !type_checking.IsTypeAnyType(spread) &&
-				len(typeChecker.GetIndexInfosOfType(spread)) == 0 {
-				continue
+			mayBring, alwaysBrings := callerDataMutationBrings(typeChecker, member.Expression(), property)
+			if mayBring {
+				held = append(held, callerDataMutationHanded{member.Expression(), depth, property})
 			}
-			held = append(held, callerDataMutationHanded{member.Expression(), depth, property})
-			if brought != nil && brought.Flags()&ast.SymbolFlagsOptional == 0 {
+			if alwaysBrings {
 				return held
 			}
 			continue
@@ -334,13 +331,74 @@ func callerDataMutationPutUnder(
 	return held
 }
 
-// callerDataMutationHeldBy is the collection a call of the language's takes a value out of: `members.get(id)`, or
-// `members.values()` and `Object.values(members)`, whose elements are the collection's own.
+// callerDataMutationBrings says whether a value whose properties are copied into another may bring one, and whether it
+// always does, by its type. One that may be there, `address?: AddressType`, leaves what was there before it standing.
+func callerDataMutationBrings(
+	typeChecker *checker.Checker,
+	copied *ast.Node,
+	property string,
+) (mayBring bool, alwaysBrings bool) {
+	spread := typeChecker.GetTypeAtLocation(copied)
+	brought := checker.CheckerGetPropertyOfType(typeChecker, spread, property)
+	if brought == nil {
+		return type_checking.IsTypeAnyType(spread) || len(typeChecker.GetIndexInfosOfType(spread)) != 0, false
+	}
+	return true, brought.Flags()&ast.SymbolFlagsOptional == 0
+}
+
+// callerDataMutationAssignedOnto is what `Object.assign(onto, ...)` gives back under property: what the last of the
+// values copied onto it brings, or its own, since it gives back onto itself. A list spread over the arguments brings
+// what any of its elements has.
+func callerDataMutationAssignedOnto(
+	typeChecker *checker.Checker,
+	arguments []*ast.Node,
+	depth int,
+	property string,
+) []callerDataMutationHanded {
+	var held []callerDataMutationHanded
+	for _, copied := range slices.Backward(arguments[1:]) {
+		if property == "" {
+			break
+		}
+		if copied.Kind == ast.KindSpreadElement {
+			held = append(held, callerDataMutationHanded{expression: copied.Expression(), depth: depth + 1})
+			continue
+		}
+		mayBring, alwaysBrings := callerDataMutationBrings(typeChecker, copied, property)
+		if mayBring {
+			held = append(held, callerDataMutationHanded{copied, depth, property})
+		}
+		if alwaysBrings {
+			return held
+		}
+	}
+	return append(held, callerDataMutationHanded{arguments[0], depth, property})
+}
+
+// callerDataMutationListHolding is where a new list of a list's elements and of the values put in it takes what lies
+// depth elements down in it from, one or more.
+func callerDataMutationListHolding(list *ast.Node, putIn []*ast.Node, depth int) []callerDataMutationHanded {
+	held := []callerDataMutationHanded{{expression: list, depth: depth}}
+	for _, value := range putIn {
+		if value.Kind == ast.KindSpreadElement {
+			held = append(held, callerDataMutationHanded{expression: value.Expression(), depth: depth})
+		} else {
+			held = append(held, callerDataMutationHanded{expression: value, depth: depth - 1})
+		}
+	}
+	return held
+}
+
+// callerDataMutationHeldBy is where a call of the language's takes what it gives back from: the collection behind
+// `members.get(id)`, or behind `members.values()` and `Object.values(members)`, whose elements are the collection's
+// own, and what a copy made by a call still shares. `Array.from(members)`, `toSorted`, `toReversed`, `toSpliced` and
+// `with` give a new list of the same elements, the last two with what they put in it.
 func callerDataMutationHeldBy(
 	program rule.Program,
 	typeChecker *checker.Checker,
 	call *ast.Node,
 	depth int,
+	property string,
 ) []callerDataMutationHanded {
 	callee := ast.SkipParentheses(call.Expression())
 	if callee.Kind != ast.KindPropertyAccessExpression {
@@ -352,7 +410,21 @@ func callerDataMutationHeldBy(
 	}
 	receiver := ast.SkipParentheses(access.Expression)
 	isObject := receiver.Kind == ast.KindIdentifier && receiver.Text() == "Object"
+	arguments := call.Arguments()
 	switch name := access.Name().Text(); {
+	case name == "assign" && isObject && len(arguments) != 0:
+		return callerDataMutationAssignedOnto(typeChecker, arguments, depth, property)
+	case name == "from" && receiver.Kind == ast.KindIdentifier && receiver.Text() == "Array" && len(arguments) == 1 &&
+		depth > 0:
+		return []callerDataMutationHanded{{arguments[0], depth, property}}
+	case (name == "toSorted" || name == "toReversed") && depth > 0:
+		return []callerDataMutationHanded{{receiver, depth, property}}
+	case name == "with" && depth > 0:
+		// `with(place, element)`.
+		return callerDataMutationListHolding(receiver, arguments[min(1, len(arguments)):], depth)
+	case name == "toSpliced" && depth > 0:
+		// `toSpliced(start, count, ...elements)`.
+		return callerDataMutationListHolding(receiver, arguments[min(2, len(arguments)):], depth)
 	case name == "get" && !isObject:
 		return []callerDataMutationHanded{{expression: receiver, depth: depth + 1}}
 	case (name == "values" || name == "entries") && isObject && len(call.Arguments()) == 1:

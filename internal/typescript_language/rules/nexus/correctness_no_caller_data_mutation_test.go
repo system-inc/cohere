@@ -12,10 +12,12 @@ const correctnessNoCallerDataMutationFile = "/repository/source/CorrectnessNoCal
 
 // correctnessNoCallerDataMutationHostFile stands in for a host's types: a declaration file, which is
 // where the DOM's, a package's and `@types/*` declarations live. The fixture program's lib is ES2022,
-// so the DOM itself is not there to write to.
+// so the DOM itself is not there to write to. It brings in the array methods of ES2023, `toSorted` and
+// its kin, which that lib is a year too old for.
 const correctnessNoCallerDataMutationHostFile = "/repository/source/Host.d.ts"
 
 var correctnessNoCallerDataMutationHost = strings.Join([]string{
+	"/// <reference lib=\"es2023.array\" />",
 	"interface CanvasContextInterface { fillStyle: string; lineWidth: number }",
 	"interface PortInterface { onmessage: ((data: unknown) => void) | null }",
 	"interface HostElementInterface { style: { color: string }; dataset: Record<string, string>; classNames: string[] }",

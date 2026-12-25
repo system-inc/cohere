@@ -97,6 +97,8 @@ function toPublicCopy(member: MemberType): MemberType {
 A spread copies one level, and the objects inside stay the caller's. Where a helper writes `member.address.street`,
 `moveOut({ ...member })` is reported, and so is a copy kept in a variable first. A copy with an address of its own is
 silent, `moveOut({ ...member, address: { ...member.address } })`, or one that's given it by `copy.address = ...`.
+`Object.assign({}, member)` copies as `{ ...member }` does, and `Array.from(members)`, `toSorted`, `toReversed`,
+`toSpliced` and `with` as `[...members]` does: a new list, whose members are still the caller's.
 
 A call inside another such helper is quiet as well, and that one's calls are judged in turn, however many there are.
 The finding stands at the first call in a function that isn't one.
@@ -130,8 +132,10 @@ What this lets go:
 - a call from another file;
 - a module's own shared value handed to a helper, `fillCard(blankCard, name)`. A direct write to a module's value was
   never reported either;
-- a shallow copy made another way than by a spread in the function itself: `Object.assign({}, member)`,
-  `members.map((member) => ({ ...member }))`, or one another function of the file gave back;
+- a shallow copy made in a callback, `members.map((member) => ({ ...member }))`, or one another function of the file gave
+  back;
+- a direct write through a copy made by `Array.from`, `toSorted`, `toReversed`, `toSpliced` or `with`,
+  `members.toSorted()[0].name = ''`. Only a copy handed to a helper is followed there;
 - a copy that's given its own address only after the call, `moveOut(copy); copy.address = { ...member.address }`, since
   the rule doesn't ask which comes first;
 - a method a subclass overrides, which is read as the class wrote it;

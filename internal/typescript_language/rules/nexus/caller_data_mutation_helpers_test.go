@@ -787,16 +787,114 @@ func TestAShallowCopySharesWhatLiesInside(test *testing.T) {
 	})
 }
 
+// A copy made by a call of the language's shares as much as one made by a spread does, and no more.
+func TestACopyMadeByACallSharesAsASpreadDoes(test *testing.T) {
+	test.Parallel()
+
+	const rename = "function rename(cart: CartInterface): void { cart.owner.name = ''; }"
+	const settleAll = "function settleAll(entries: EntryInterface[]): void { for(const entry of entries) entry.status = ''; }"
+	const flip = "function flip(entries: EntryInterface[]): void { entries.reverse(); }"
+	const fresh = "const fresh: EntryInterface = { status: '', position: 0 };"
+	// inFunction is a function that gives an answer around one statement, handed a cart and a list.
+	inFunction := func(statement string) string {
+		return "export function changed(cart: CartInterface, entries: EntryInterface[]): number { " + statement +
+			" return 1; }"
+	}
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"Object.assign onto a new object", []string{rename, inFunction("rename(Object.assign({}, cart));")},
+			[]string{"call rename(Object.assign({}, cart))"}},
+		{"Object.assign onto a new object, kept first", []string{
+			rename,
+			inFunction("const copy: CartInterface = Object.assign({}, cart); rename(copy);"),
+		}, []string{"call rename(copy)"}},
+		{"Object.assign onto the caller's own", []string{
+			"function strip(entry: EntryInterface): void { entry.status = ''; }",
+			"export function toPublic(entry: EntryInterface): EntryInterface { strip(Object.assign(entry, { position: 0 })); return entry; }",
+		}, []string{"call strip(Object.assign(entry, { position: 0 }))"}},
+		{"Object.assign with something after that may leave the object as it is", []string{
+			rename,
+			inFunction("const made: Partial<CartInterface> = {}; rename(Object.assign({}, cart, made));"),
+		}, []string{"call rename(Object.assign({}, cart, made))"}},
+		{"Object.assign of a list of them", []string{
+			rename,
+			"export function merged(carts: CartInterface[]): number { rename(Object.assign({}, ...carts)); return 1; }",
+		}, []string{"call rename(Object.assign({}, ...carts))"}},
+		{"Object.assign with an object of its own there", []string{
+			rename,
+			inFunction("rename(Object.assign({}, cart, { owner: { name: '' } }));"),
+		}, nil},
+		{"Object.assign to a helper that changes the copy itself", []string{
+			"function empty(cart: CartInterface): void { cart.items = []; }",
+			inFunction("empty(Object.assign({}, cart));"),
+		}, nil},
+
+		{"Array.from", []string{settleAll, inFunction("settleAll(Array.from(entries));")},
+			[]string{"call settleAll(Array.from(entries))"}},
+		{"Array.from of a Map's values", []string{
+			settleAll,
+			"export function settled(held: Map<string, EntryInterface>): number { settleAll(Array.from(held.values())); return 1; }",
+		}, []string{"call settleAll(Array.from(held.values()))"}},
+		{"toSorted", []string{
+			settleAll,
+			inFunction("settleAll(entries.toSorted((left, right) => left.position - right.position));"),
+		}, []string{"call settleAll(entries.toSorted((left, right) => left.position - right.position))"}},
+		{"toReversed", []string{settleAll, inFunction("settleAll(entries.toReversed());")},
+			[]string{"call settleAll(entries.toReversed())"}},
+		{"toSpliced", []string{settleAll, inFunction("settleAll(entries.toSpliced(0, 1));")},
+			[]string{"call settleAll(entries.toSpliced(0, 1))"}},
+		{"what toSpliced puts in a new list", []string{
+			settleAll, fresh,
+			inFunction("const made = [fresh]; settleAll(made.toSpliced(0, 0, cart.items[0]!)); settleAll(made.toSpliced(0, 0, ...entries));"),
+		}, []string{
+			"call settleAll(made.toSpliced(0, 0, cart.items[0]!))", "call settleAll(made.toSpliced(0, 0, ...entries))",
+		}},
+		{"with", []string{settleAll, fresh, inFunction("settleAll(entries.with(0, fresh));")},
+			[]string{"call settleAll(entries.with(0, fresh))"}},
+		{"what with puts in a new list", []string{
+			settleAll, fresh,
+			inFunction("const made = [fresh]; settleAll(made.with(0, entries[0]!));"),
+		}, []string{"call settleAll(made.with(0, entries[0]!))"}},
+
+		{"each to a helper that turns the list around", []string{
+			flip, fresh,
+			inFunction("flip(Array.from(entries)); flip(entries.toSorted()); flip(entries.toReversed()); " +
+				"flip(entries.toSpliced(0, 0, entries[0]!)); flip(entries.with(0, entries[0]!));"),
+		}, nil},
+		{"Array.from that makes its elements", []string{
+			settleAll,
+			inFunction("settleAll(Array.from(entries, (entry) => ({ ...entry })));"),
+		}, nil},
+		{"a method of the project's with such a name", []string{
+			settleAll,
+			"interface ShelfInterface { toSorted(): EntryInterface[]; entries: EntryInterface[] }",
+			"export function settled(shelf: ShelfInterface): number { settleAll(shelf.toSorted()); return 1; }",
+		}, nil},
+	})
+}
+
+// A direct write through one of those copies is followed no further than it was: a new list's element there may be the
+// caller's, and the rule says nothing of it.
+func TestADirectWriteThroughACopyMadeByACallIsNotFollowed(test *testing.T) {
+	test.Parallel()
+
+	callerDataMutationRunRows(test, []callerDataMutationRow{
+		{"a new list's element", []string{
+			"export function settled(entries: EntryInterface[]): number {",
+			"    entries.toSorted()[0]!.status = '';",
+			"    entries.with(0, entries[1]!)[0]!.status = '';",
+			"    Array.from(entries)[0]!.status = '';",
+			"    return 1;",
+			"}",
+		}, nil},
+	})
+}
+
 // Each shares an object inside the caller's data and isn't reported: the page names them as what the rule lets go.
 func TestAShallowCopyTheRuleLetsGo(test *testing.T) {
 	test.Parallel()
 
 	const rename = "function rename(cart: CartInterface): void { cart.owner.name = ''; }"
 	callerDataMutationRunRows(test, []callerDataMutationRow{
-		{"made by Object.assign", []string{
-			rename,
-			"export function renamed(cart: CartInterface): number { rename(Object.assign({}, cart)); return 1; }",
-		}, nil},
 		{"made in a callback", []string{
 			"function renameAll(carts: CartInterface[]): void { for(const cart of carts) cart.owner.name = ''; }",
 			"export function renamed(carts: CartInterface[]): number { renameAll(carts.map((cart) => ({ ...cart }))); return 1; }",
