@@ -11,55 +11,55 @@ import (
 
 // A name a variable's pattern takes is judged as its dotted form is: `const { stops } = route` as `const stops =
 // route.stops`, `const [first] = list` as `list[0]`, `const [, ...others] = list` as `list.slice(1)`. Where that form
-// isn't followed, the name isn't either. This is for a value that is written where it stands. One handed to a helper
-// is followed by callerDataMutationTakenFrom.
+// isn't followed, the name isn't either.
 
-// callerDataMutationUnpatterned is where a name that a variable's pattern takes has its value from, for what lies depth
-// elements down in it by way of property. A pattern in a parameter itself never comes here, since the names in it are
-// the parameter's own (correctnessNoCallerDataMutationParameterOf). Empty where that may not be the caller's: a default
-// on the way may be what the name holds, what `...rest` takes is new, a host's property is no data, and a pattern of
-// elements can go through anything that gives them one by one.
+// callerDataMutationUnpatterned is where one element of a variable's pattern takes its value from, for what lies depth
+// elements down in it by way of property: the whole its pattern takes apart, which is the variable or an element
+// around it, or what is written out in its place. A pattern in a parameter never comes here, since the names in it are
+// the parameter's own (correctnessNoCallerDataMutationParameterOf).
+//
+// Empty where nothing says that it's the caller's: a host's property is no data, and the list or the object `...rest`
+// makes is new. A value that is handed to a helper is followed by more ways than one written where it stands, as
+// callerDataMutationHandedSource has it: by a default too, by what `...rest` still shares out of an object, and by an
+// element of anything that gives them one by one, such as a Set.
 func callerDataMutationUnpatterned(
 	ruleContext rule.Context,
-	name *ast.Node,
+	element *ast.Node,
 	depth int,
 	property string,
+	isHandedOver bool,
 ) []callerDataMutationHanded {
-	depthInHolder, firstStep := depth, property
-	holder := name
-	for ; holder.Kind == ast.KindBindingElement; holder = holder.Parent.Parent {
-		if holder.Initializer() != nil {
+	var sources []callerDataMutationHanded
+	if usual := element.Initializer(); usual != nil {
+		if !isHandedOver {
 			return nil
 		}
-		if places := callerDataMutationKnownPlaces(ruleContext, holder); len(places) != 0 {
-			return callerDataMutationOneOf(depthInHolder, firstStep, places...)
-		}
-		isRest := holder.AsBindingElement().DotDotDotToken != nil
-		if holder.Parent.Kind == ast.KindArrayBindingPattern {
-			if !callerDataMutationTakesListApart(ruleContext, holder.Parent) || isRest && depthInHolder == 0 {
-				return nil
-			}
-			if !isRest {
-				depthInHolder, firstStep = depthInHolder+1, ""
-			}
-			continue
-		}
-		if isRest || !callerDataMutationTakesData(ruleContext, holder) {
+		sources = callerDataMutationOneOf(depth, property, usual)
+	}
+	if places := callerDataMutationKnownPlaces(ruleContext, element); len(places) != 0 {
+		return append(sources, callerDataMutationOneOf(depth, property, places...)...)
+	}
+	whole := element.Parent.Parent
+	isInList := element.Parent.Kind == ast.KindArrayBindingPattern
+	if isInList && !isHandedOver && !callerDataMutationTakesListApart(ruleContext, element.Parent) {
+		return nil
+	}
+	if element.AsBindingElement().DotDotDotToken != nil {
+		if depth == 0 && (isInList || property == "") || !isInList && !isHandedOver {
 			return nil
 		}
-		if taken, isNamed := ast.TryGetTextOfPropertyName(holder.PropertyNameOrName()); isNamed {
-			firstStep = taken
-		} else {
-			depthInHolder, firstStep = depthInHolder+1, ""
-		}
+		return []callerDataMutationHanded{callerDataMutationCopyOf(whole, depth, property)}
 	}
-	if initializer := holder.Initializer(); initializer != nil {
-		return []callerDataMutationHanded{callerDataMutationPartOf(initializer, depthInHolder, firstStep)}
+	if isInList {
+		return append(sources, callerDataMutationPartOf(whole, depth+1, ""))
 	}
-	if elements := callerDataMutationLoopedOver(holder); elements != nil {
-		return []callerDataMutationHanded{callerDataMutationPartOf(elements, depthInHolder+1, "")}
+	if !callerDataMutationTakesData(ruleContext, element) {
+		return sources
 	}
-	return nil
+	if taken, isNamed := ast.TryGetTextOfPropertyName(element.PropertyNameOrName()); isNamed {
+		return append(sources, callerDataMutationPartOf(whole, depth, taken))
+	}
+	return append(sources, callerDataMutationPartOf(whole, depth+1, ""))
 }
 
 // callerDataMutationLoopedOver is what a `for...of` goes through where a variable stands in its head, nil for any other
@@ -73,15 +73,17 @@ func callerDataMutationLoopedOver(variable *ast.Node) *ast.Node {
 
 // callerDataMutationKnownPlaces are the expressions a name in an array pattern stands for, where each is written out:
 // one for a variable's own list, `const [first, second] = [made, route.tail]`, and one of each list a loop goes
-// through, `for(const [into, from] of [[made, route.tail]])`. Empty where any of them isn't known.
+// through, `for(const [into, from] of [[made, route.tail]])`. Empty where any of them isn't known, as none is in a list
+// that may be a default. The name's own default is its asker's to follow.
 func callerDataMutationKnownPlaces(ruleContext rule.Context, element *ast.Node) []*ast.Node {
-	if element.Parent.Kind != ast.KindArrayBindingPattern || element.AsBindingElement().DotDotDotToken != nil ||
-		element.Initializer() != nil {
+	if element.Parent.Kind != ast.KindArrayBindingPattern || element.AsBindingElement().DotDotDotToken != nil {
 		return nil
 	}
 	var lists []*ast.Node
 	if holder := element.Parent.Parent; holder.Kind == ast.KindBindingElement {
-		lists = callerDataMutationKnownPlaces(ruleContext, holder)
+		if holder.Initializer() == nil {
+			lists = callerDataMutationKnownPlaces(ruleContext, holder)
+		}
 	} else if initializer := holder.Initializer(); initializer != nil {
 		lists = []*ast.Node{initializer}
 	} else if elements := callerDataMutationLoopedOver(holder); elements != nil {
@@ -116,13 +118,20 @@ func callerDataMutationTakesListApart(ruleContext rule.Context, pattern *ast.Nod
 // name or a key: a property a source file declares, or a member that no property is declared for, in a list, a table or
 // a type a source file declares. `const { dataset } = element` takes a host's. Whose the thing taken apart is, the way
 // on to it says.
+//
+// Any name but a plain one, `{ [key]: stop }` or `{ 'ada': stop }`, stands in brackets in its dotted form, and those
+// are followed whatever they're put to. So it takes data out of the language's own types as well, a
+// `Readonly<Record<string, StopType>>`, and only a host's object keeps what it holds.
 func callerDataMutationTakesData(ruleContext rule.Context, element *ast.Node) bool {
 	held := ruleContext.TypeChecker.GetTypeAtLocation(element.Parent)
-	if name, isNamed := ast.TryGetTextOfPropertyName(element.PropertyNameOrName()); isNamed {
+	taken := element.PropertyNameOrName()
+	if name, isNamed := ast.TryGetTextOfPropertyName(taken); isNamed {
 		property := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, held, name)
 		if property != nil && len(property.Declarations()) > 0 {
 			return correctnessNoCallerDataMutationIsDataProperty(property)
 		}
 	}
-	return correctnessNoCallerDataMutationIsDataHolder(ruleContext, held)
+	isInBrackets := taken.Kind != ast.KindIdentifier
+	return correctnessNoCallerDataMutationIsDataHolder(ruleContext, held) ||
+		isInBrackets && rule.IsDeclaredByTheLanguage(ruleContext.Program, checker.SymbolOfType(held))
 }
