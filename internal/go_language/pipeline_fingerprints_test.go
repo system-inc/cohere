@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/cache"
@@ -167,4 +168,51 @@ func hostLoad(test *testing.T, root string, run string) (*pipeline, *load.Loaded
 		test.Fatalf("%s: %v", run, loadError)
 	}
 	return pipeline, loaded
+}
+
+// The description has the folders of the host's kept listing read beside it, into the fingerprints the run's loads read
+// (#q6fbag4), in every run whose first load looks for one and in no other, nor in the first run, which finds none.
+func TestTheDescriptionReadsTheFoldersOfARunThatLooksForAKeptListing(test *testing.T) {
+	test.Parallel()
+	for name, each := range map[string]struct {
+		arguments   []string
+		isFirst     bool
+		directories int
+	}{
+		"the first run":             {isFirst: true},
+		"a run":                     {directories: 3},
+		"one that writes nothing":   {arguments: []string{"--no-fix"}, directories: 3},
+		"one of the types alone":    {arguments: []string{"--types"}, directories: 3},
+		"one that keeps nothing":    {arguments: []string{"--no-cache"}},
+		"one that times its steps":  {arguments: []string{"--timing"}},
+		"one that formats alone":    {arguments: []string{"--format-only"}},
+		"the save of a file's text": {arguments: []string{"--fix", "--stdin-filepath", "ROOT/first/first.go"}},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := fingerprintsModule(test)
+			if !each.isFirst {
+				hostLoad(test, root, "an earlier run")
+			}
+			arguments := []string{"--contract", fmt.Sprint(contract.Version), "--root", root}
+			for _, argument := range each.arguments {
+				arguments = append(arguments, strings.Replace(argument, "ROOT", root, 1))
+			}
+			request, parseError := parseInvocation(arguments)
+			if parseError != nil {
+				test.Fatal(parseError)
+			}
+			described, describeError := describeProject(request)
+			if describeError != nil {
+				test.Fatal(describeError)
+			}
+			described.awaitStarted()
+			pipeline := newPipeline(request, described, settings.Settings{}, nil, io.Discard, io.Discard, nil)
+			directories, computed := pipeline.fingerprints.DirectoriesFingerprinted()
+			if directories != each.directories || computed != int64(directories) {
+				test.Errorf("the description had %d folders read, %d times, want %d once each", directories, computed,
+					each.directories)
+			}
+		})
+	}
 }

@@ -109,7 +109,10 @@ func describeProject(request invocation) (described *describedProject, describeE
 	// again.
 	listsEarly := !timed && loads && request.writesNothingBeforeLoad()
 	var listings load.ListingReader
-	if listsEarly && !request.switches["no-cache"] {
+	// A run whose first load looks for a kept listing reads its folders early (startReadingFolders), but not one under
+	// `--timing`, whose steps' CPU is each its own, nor the editor's save, whose load lists its file's package alone.
+	readsFoldersEarly := !timed && loads && request.stdinPath == "" && !request.switches["no-cache"]
+	if readsFoldersEarly {
 		listings = keptListings{store: cache.OpenListings(request.projectCacheDirectory(), shardStamps)}
 	}
 	early := startEarly(workspace, held, children, system.contexts(), !timed && loads, readsBuilds,
@@ -196,6 +199,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		contents:            map[string][]byte{},
 		children:            children,
 		started:             early,
+		fingerprints:        load.NewFingerprints(),
 		systemCache:         system,
 		shardStamps:         shardStamps,
 		placed:              placed,
@@ -261,6 +265,9 @@ func describeProject(request invocation) (described *describedProject, describeE
 	var readable []string
 	var unread []unreadFile
 	readable, contents, unread = readOurs(ours, reads, request.read, request.switches["single-threaded"])
+	if readsFoldersEarly && len(readable) > 0 {
+		early.startReadingFolders(workspace, listings, held, described.fingerprints)
+	}
 	for _, failed := range unread {
 		isAssembly := census.Assembly.Holds(failed.file)
 		// A file nothing could read is ours until something says otherwise; inside the scope it is a gap the run

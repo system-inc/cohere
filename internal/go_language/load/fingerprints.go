@@ -69,6 +69,7 @@ type Fingerprints struct {
 	roots              map[string]*walkedRoot
 	moduleFiles        map[string]*readModuleFile
 	rememberedListings map[[sha256.Size]byte]*rememberedListing
+	decodedListings    map[[sha256.Size]byte]*decodedListing
 
 	// ofDisk are the run's fingerprints of the disk's bytes, whatever the run holds in their place, made when first
 	// asked for (onDisk).
@@ -121,6 +122,7 @@ func NewFingerprints() *Fingerprints {
 		roots:              map[string]*walkedRoot{},
 		moduleFiles:        map[string]*readModuleFile{},
 		rememberedListings: map[[sha256.Size]byte]*rememberedListing{},
+		decodedListings:    map[[sha256.Size]byte]*decodedListing{},
 	}
 }
 

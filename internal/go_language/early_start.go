@@ -216,6 +216,26 @@ func (early *earlyStart) startReadingBuilds(
 	})
 }
 
+// startReadingFolders reads the folders the host's first load judges its kept listing by, into fingerprints, the run's,
+// on a goroutine of its own beside the rest of the description, once the host's go env has answered
+// (load.GoEnvironment.ReadFoldersEarly, #q6fbag4). held is the description's reads, all of them done. The first load
+// waits for none of it but what it reads itself, so it's started and never awaited. A write before that load starts the
+// run's fingerprints over (heldChanged), which leaves these to be read by nobody.
+func (early *earlyStart) startReadingFolders(
+	workspace project.Workspace,
+	listings load.ListingReader,
+	held load.Held,
+	fingerprints *load.Fingerprints,
+) {
+	early.started.Go(func() {
+		// Ignored: a go env that failed refuses the run in its own words (describeProject).
+		goEnvironment, _ := early.hostGoEnvironment()
+		if goEnvironment != nil {
+			goEnvironment.ReadFoldersEarly(workspace.Patterns(), listings, held, fingerprints)
+		}
+	})
+}
+
 // awaitBuilds is what startReadingBuilds read, once it has: none, in a run that reads no builds.
 func (early *earlyStart) awaitBuilds() ([]project.Build, map[string]string, error) {
 	early.buildsRead.Wait()

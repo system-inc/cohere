@@ -128,17 +128,9 @@ func storedList(
 		listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
 		return listed, false, listError
 	}
-	var earlier keptListing
-	if contents, stored := listings.KeptListing(key); stored {
-		var kept keptListing
-		if gob.NewDecoder(bytes.NewReader(contents)).Decode(&kept) == nil {
-			fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held,
-				fingerprints)
-			if certain && fingerprint == kept.Fingerprint {
-				return kept.listing(), true, nil
-			}
-			earlier = kept
-		}
+	earlier := fingerprints.takeDecoded(key).of(key, listings)
+	if earlier.isCurrent(held, fingerprints) {
+		return earlier.listing(), true, nil
 	}
 	listed, ahead, listError := listBehind(goEnvironment, patterns, &earlier, held, shared, fingerprints, walks,
 		collector)
@@ -152,6 +144,16 @@ func storedList(
 		_ = listings.KeepListing(key, encoded.Bytes())
 	}
 	return listed, false, nil
+}
+
+// isCurrent reports whether kept answers and nothing it was read from has moved since, by its fingerprint read now
+// through held and fingerprints. An empty one, where the store keeps none, never does.
+func (kept keptListing) isCurrent(held Held, fingerprints *Fingerprints) bool {
+	if len(kept.Roots) == 0 {
+		return false
+	}
+	fingerprint, certain := listingFingerprint(kept.Roots, kept.Directories, kept.ModuleFiles, held, fingerprints)
+	return certain && fingerprint == kept.Fingerprint
 }
 
 // keepsListings reports whether a listing under goEnvironment may be kept between runs and read kept: never when its

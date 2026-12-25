@@ -436,7 +436,7 @@ func newPipeline(
 		systemCache:               systemCache,
 		shardStamps:               shardStamps,
 		reads:                     runSharedReads(request.standardLibrary),
-		fingerprints:              load.NewFingerprints(),
+		fingerprints:              described.openedFingerprints(),
 		walks:                     load.NewPackageWalks(),
 		moduleRootWalks:           load.NewModuleRootWalks(),
 	}

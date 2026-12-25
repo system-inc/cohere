@@ -188,6 +188,54 @@ func TestAFileAddedAfterTheEarlyBatchIsListedAndKept(test *testing.T) {
 	}
 }
 
+// A Go file added as a run's first load begins, once its folders were read for the listing an earlier run kept, is
+// found by the next run (#q6fbag4), whether the run it was added under tells of it or not: in process, and where go
+// list lists. That run may answer of the tree as it read it, and the driver records none whose folders moved since it
+// began.
+func TestAFileAddedOnceTheFoldersAreReadIsFoundByTheNextRun(test *testing.T) {
+	test.Parallel()
+	vendored := func(test *testing.T) string {
+		test.Helper()
+		return copyFixture(test, filepath.Join("testdata", "vendored-builds"))
+	}
+	for name, each := range map[string]struct {
+		module   func(test *testing.T) string
+		file     string
+		contents string
+	}{
+		"in process": {fingerprintsModule, "first/added.go", strings.Replace(addedFile, "vendored", "first", 1)},
+		"go list":    {vendored, "added.go", addedFile},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := each.module(test)
+			file := filepath.Join(root, filepath.FromSlash(each.file))
+			runOverExiting(test, root, rules.All(), nil, "--no-fix")
+			wasAdded := false
+			runOverExiting(test, root, rules.All(), func(pipeline *pipeline) {
+				pipeline.watchPrelude = func(step preludeStep) {
+					if step != preludeLoadBegan || wasAdded {
+						return
+					}
+					wasAdded = true
+					// Every folder of the kept listing is read by now, none of them with the file in it.
+					pipeline.described.awaitStarted()
+					if writeError := os.WriteFile(file, []byte(each.contents), 0o644); writeError != nil {
+						test.Error(writeError)
+					}
+				}
+			}, "--no-fix")
+			if !wasAdded {
+				test.Fatal("no load began, so nothing was added")
+			}
+			_, nextStream, _, _ := runOverExiting(test, root, rules.All(), nil, "--no-fix")
+			if !strings.Contains(strings.Join(findingLines(nextStream), ""), "added.go") {
+				test.Errorf("the next run found nothing in %s:\n%s", file, nextStream)
+			}
+		})
+	}
+}
+
 // A run under `--no-fix` over a module whose lister state answers, whose loads list in process, starts no go list of
 // its packages at all, early or late (#6tj6hxk): the early batch lists only an answer whose lister state failed, so a
 // tree that vendors nothing pays for no go list it would never read.
