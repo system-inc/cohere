@@ -80,11 +80,11 @@ var structureFingerprintRows = []fingerprintRow{
 	},
 	{
 		rule:   "structure/network-no-forbidden-import",
-		data:   "whether the project can import the NetworkService the finding names",
-		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, "source/Other.ts": "export {};\n"},
+		data:   "whether a file imports the NetworkService the finding names",
+		files:  map[string]string{"tsconfig.json": fingerprintRowOwnSourceAlone, fingerprintRowNetwork: "export {};\n"},
 		judged: "source/Case.ts",
 		source: fingerprintRowApollo,
-		edit:   writing(fingerprintRowNetwork, "export {};\n"),
+		edit:   writing("source/Other.ts", "import '@structure/source/services/network/NetworkService';\n"),
 	},
 	{
 		rule: "structure/boundary-no-project-theme-value",

@@ -60,12 +60,16 @@ var (
 	}
 )
 
-// forbiddenImportAdviceFor is the advice for a program, by what its files can import.
+// forbiddenImportAdviceFor is the advice for a program: by the Api hooks its files can import, imported yet or not, and
+// otherwise by whether NetworkService is in it. NetworkService is not looked for on disk, as
+// structure/network-no-direct-fetch doesn't look for it: a run keeps each file it looked for and found among its
+// inputs, so every edit to a NetworkService no file imports would judge the project again
+// (TestAnEditThatKeepsTheExportReplays).
 func forbiddenImportAdviceFor(program rule.Program) forbiddenImportAdvice {
 	switch {
 	case mapped_module.CanImport(program, apiReadHookModule) && mapped_module.CanImport(program, apiWriteHookModule):
 		return adviceWithApiHooks
-	case mapped_module.CanImport(program, requestServiceModule):
+	case mapped_module.ProgramHas(program, requestServiceModule):
 		return adviceWithNetworkService
 	default:
 		return adviceWithNeither
@@ -110,7 +114,7 @@ func messageNoDirectApollo(program rule.Program) rule.Message {
 // import.
 var NetworkNoForbiddenImport = rule.Rule[rule.NoOptions]{
 	Name: "structure/network-no-forbidden-import",
-	// Whether the program can import what a message names reads its `paths` and whether a file is there.
+	// Whether the program can import or has what a message names reads its `paths` and whether a file is there.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: forbiddenImportFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -142,9 +146,10 @@ var NetworkNoForbiddenImport = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// forbiddenImportFingerprint is the rule's program fingerprint: whether the program can import each module a message
-// may name.
+// forbiddenImportFingerprint is the rule's program fingerprint: whether the program can import each Api hook a message
+// may name, and whether NetworkService is in it.
 func forbiddenImportFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.CanImportFingerprint(program,
-		[]string{apiReadHookModule, apiWriteHookModule, requestServiceModule})
+	hooks := mapped_module.CanImportFingerprint(program, []string{apiReadHookModule, apiWriteHookModule})
+	service := mapped_module.FilesFingerprint(program, []string{requestServiceModule})
+	return sha256.Sum256(append(hooks[:], service[:]...))
 }

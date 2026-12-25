@@ -119,8 +119,8 @@ func TestNetworkNoForbiddenImportStaysSilent(test *testing.T) {
 	}
 }
 
-// What a finding says to use is what the project can import: Structure's Api hooks, the NetworkService of a Structure
-// too old to have both, or neither library, whichever other modules are there.
+// What a finding says to use is what the project has: Structure's Api hooks, imported yet or not, the NetworkService of
+// a Structure too old to have both, where a file imports it, or no module, whichever others are there.
 func TestNetworkNoForbiddenImportNamesWhatTheProjectHas(test *testing.T) {
 	test.Parallel()
 
@@ -137,19 +137,23 @@ func TestNetworkNoForbiddenImportNamesWhatTheProjectHas(test *testing.T) {
 
 	for name, project := range map[string]struct {
 		modules  []string
+		imports  string
 		apollo   string
 		tanStack string
 	}{
 		"with both Api hooks": {[]string{apiReadHookModule, apiWriteHookModule, requestServiceModule},
+			requestServiceModule, apiHooks + apolloCost, apiHooks + secondCache},
+		"with a Structure before the Api hooks": {[]string{requestServiceModule}, requestServiceModule,
+			service + apolloCost, service + besideTheService},
+		"with the Read hook alone": {[]string{apiReadHookModule, requestServiceModule}, requestServiceModule,
+			service + apolloCost, service + besideTheService},
+		"with the Write hook alone": {[]string{apiWriteHookModule, requestServiceModule}, requestServiceModule,
+			service + apolloCost, service + besideTheService},
+		"with both Api hooks and no import of any": {[]string{apiReadHookModule, apiWriteHookModule}, "",
 			apiHooks + apolloCost, apiHooks + secondCache},
-		"with a Structure before the Api hooks": {[]string{requestServiceModule},
-			service + apolloCost, service + besideTheService},
-		"with the Read hook alone": {[]string{apiReadHookModule, requestServiceModule},
-			service + apolloCost, service + besideTheService},
-		"with the Write hook alone": {[]string{apiWriteHookModule, requestServiceModule},
-			service + apolloCost, service + besideTheService},
-		"with a Structure of neither": {[]string{linkModule}, apolloCost, secondCache},
-		"without Structure's modules": {nil, apolloCost, secondCache},
+		"with a NetworkService no file imports": {[]string{requestServiceModule}, "", apolloCost, secondCache},
+		"with a Structure of neither":           {[]string{linkModule}, linkModule, apolloCost, secondCache},
+		"without Structure's modules":           {nil, "", apolloCost, secondCache},
 	} {
 		for library, row := range map[string]struct{ source, id, want string }{
 			"Apollo": {"import { gql } from '@apollo/client';\nexport const Use = gql;\n",
@@ -159,8 +163,11 @@ func TestNetworkNoForbiddenImportNamesWhatTheProjectHas(test *testing.T) {
 		} {
 			test.Run(name+"/"+library, func(test *testing.T) {
 				test.Parallel()
-				result := rule_testing.RunTypedFiles(test, NetworkNoForbiddenImport,
-					unimportedStructure(subject, row.source, project.modules...), subject)
+				files := unimportedStructure(subject, row.source, project.modules...)
+				if project.imports != "" {
+					files["source/Other.ts"] = "import '" + project.imports + "';\n"
+				}
+				result := rule_testing.RunTypedFiles(test, NetworkNoForbiddenImport, files, subject)
 				rule_testing.ExpectFindings(test, result, row.id)
 				if said := result.Diagnostics[0].Message.Description; said != row.want {
 					test.Errorf("said %q, want %q", said, row.want)
