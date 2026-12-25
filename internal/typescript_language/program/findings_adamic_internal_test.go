@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 )
 
 // The readiness half of the findings cache (#drbrp8c). A run that measures Adamic readiness must never be
@@ -188,14 +190,29 @@ func TestARecordedEntryKeepsOnlyTheCacheableRulesReadiness(test *testing.T) {
 // A finding whose words name a path under the project root is never recorded: an entry holds nothing of where the
 // tree sits, so its words would replay in a copy naming the original's files (#cqzwpnc). The root is matched by its
 // spelling, by its target, and lowercased as the compiler keys a path on a case-insensitive file system, and a finding
-// that names none of them is kept beside it.
+// that names none of them is kept beside it. Where the file system tells case apart, the root in lowercase is another
+// folder, which stays where it is when the project is copied, so a finding that names it is kept (#xzj1hpr).
 func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	test.Parallel()
+	for caseSensitivity, kept := range map[tspath.CaseSensitivity][]string{
+		tspath.CaseInsensitive: {"/plain.ts"},
+		tspath.CaseSensitive:   {"/keyed.ts", "/plain.ts"},
+	} {
+		if recorded := recordedOfFindingsNamingTheRoot(test, caseSensitivity); !reflect.DeepEqual(recorded, kept) {
+			test.Errorf("case sensitivity %v: recorded %v, want %v", caseSensitivity, recorded, kept)
+		}
+	}
+}
+
+// recordedOfFindingsNamingTheRoot is which files are recorded, by their paths below the root, of those whose finding
+// names the root in one of its ways and one whose finding names it in none.
+func recordedOfFindingsNamingTheRoot(test *testing.T, caseSensitivity tspath.CaseSensitivity) []string {
+	test.Helper()
 	root := filepath.Join(test.TempDir(), "Project")
 	if makeError := os.Mkdir(root, 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	anchor := NewPathAnchor(root)
+	anchor := NewPathAnchorOn(root, caseSensitivity)
 	reuse := NewFindingsReuse([sha256.Size]byte{1}, nil, anchor)
 	entryNaming := func(path string, words string) LintCacheEntry {
 		return LintCacheEntry{
@@ -218,11 +235,9 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	reuse.keep(entryNaming(root+"/plain.ts", "imports ./source/other.ts"), groundUnchecked)
 	recorded := []string{}
 	for _, entry := range reuse.Recorded().Entries {
-		recorded = append(recorded, entry.Path)
+		recorded = append(recorded, strings.TrimPrefix(entry.Path, root))
 	}
-	if want := []string{root + "/plain.ts"}; !reflect.DeepEqual(recorded, want) {
-		test.Fatalf("recorded %v, want %v", recorded, want)
-	}
+	return recorded
 }
 
 // A file whose findings carry more edits than an entry may hold isn't recorded, since a rule that renames gives every
@@ -266,15 +281,17 @@ func TestAFileWithMoreEditsThanAnEntryHoldsIsNotRecorded(test *testing.T) {
 
 // A type diagnostic whose words name the project root is never recorded, in its text, its arguments, its chain or its
 // related information: the types section holds no root, so its words would replay in a copy naming the original's
-// files (#8c76y6j). Words that name no root are kept.
+// files (#8c76y6j). Words that name no root are kept, and so is the root in lowercase where the file system tells case
+// apart, since another folder has that name there (#xzj1hpr).
 func TestATypeDiagnosticThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	test.Parallel()
 	root := filepath.Join(test.TempDir(), "Project")
 	if makeError := os.Mkdir(root, 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	anchor := NewPathAnchor(root)
+	folding, telling := NewPathAnchorOn(root, tspath.CaseInsensitive), NewPathAnchorOn(root, tspath.CaseSensitive)
 	naming := root + "/source/other.ts"
+	const lowercased = "an argument lowercased"
 	for _, testCase := range []struct {
 		name   string
 		stored StoredDiagnostic
@@ -288,7 +305,7 @@ func TestATypeDiagnosticThatNamesTheRootIsNeverRecorded(test *testing.T) {
 		{"its text", StoredDiagnostic{MessageText: "File '" + naming + "' not found."}, true},
 		{"an argument", StoredDiagnostic{MessageKey: "k", MessageArguments: []string{naming}}, true},
 		{
-			"an argument lowercased",
+			lowercased,
 			StoredDiagnostic{MessageKey: "k", MessageArguments: []string{strings.ToLower(naming)}},
 			true,
 		},
@@ -299,8 +316,12 @@ func TestATypeDiagnosticThatNamesTheRootIsNeverRecorded(test *testing.T) {
 			true,
 		},
 	} {
-		if got := storedNamesRoot(testCase.stored, anchor); got != testCase.names {
+		if got := storedNamesRoot(testCase.stored, folding); got != testCase.names {
 			test.Errorf("%s: names the root %v, want %v", testCase.name, got, testCase.names)
+		}
+		wantTelling := testCase.names && testCase.name != lowercased
+		if got := storedNamesRoot(testCase.stored, telling); got != wantTelling {
+			test.Errorf("%s, where case is told apart: names the root %v, want %v", testCase.name, got, wantTelling)
 		}
 	}
 }
