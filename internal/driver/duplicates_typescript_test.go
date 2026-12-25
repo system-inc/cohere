@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
@@ -211,5 +215,31 @@ func TestTheTypeScriptDuplicatesCacheMovesWithWhatADigestReads(test *testing.T) 
 		test.Errorf("after the barrel's re-export moved to scoreTwo, %d groups were under the floor, where %d were: "+
 			"callScore calls scoreTwo now, as callScoreTwo does, and a stale entry hides that",
 			retargeted.coverage[0].BelowFloor, edited.coverage[0].BelowFloor+1)
+	}
+}
+
+// The report knows a function's line and no place in it, so a range keeps every function on a line it covers part of,
+// and none on the lines past its enable.
+func TestARangeKeepsTheFunctionsOnEachLineItCoversPartOf(test *testing.T) {
+	test.Parallel()
+	const name = "nexus/consistency-no-duplicate-function"
+	const disable = "/* cohere-disable " + name + " -- a port */"
+	const enable = "/* cohere-enable " + name + " */"
+	source := "function one() {}\n" +
+		"function two() {} " + disable + " function three() {} " + enable + "\n" +
+		"function four() {}\n"
+	const fileName = "/repository/Port.ts"
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: tspath.RootedFilePath(fileName),
+		PathKey:  tspath.PathKey(fileName),
+	}, source, core.ScriptKindTS)
+	keepings := typeScriptKeepings([]*ast.SourceFile{sourceFile})[fileName]
+	if len(keepings) != 1 {
+		test.Fatalf("%d directives name the rule, want 1", len(keepings))
+	}
+	for line, want := range map[int]bool{1: false, 2: true, 3: false} {
+		if kept := keepingAt(keepings, line) != nil; kept != want {
+			test.Errorf("a function on line %d is kept %v, want %v", line, kept, want)
+		}
 	}
 }

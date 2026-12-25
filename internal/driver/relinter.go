@@ -228,7 +228,7 @@ func (asked *relinter) proposals(fileName string, text string) ([]edit.Proposal,
 				if diagnostic.SourceFile == nil {
 					diagnostic.SourceFile = sourceFile
 				}
-				if directives.Suppresses(diagnostic.RuleName, diagnostic.Range.Pos()) {
+				if directives.Suppresses(diagnostic.RuleName, diagnostic.Range) {
 					return
 				}
 				diagnostics = append(diagnostics, diagnostic)

@@ -407,7 +407,7 @@ func corpusVerdict(
 	directives.SetSpelling(func(named string, ruleName string) bool { return named == "rule-to-test/"+ruleName })
 	kept := make([]rule.Diagnostic, 0, len(result.Diagnostics))
 	for _, diagnostic := range result.Diagnostics {
-		if !directives.Suppresses(registration.Name, diagnostic.Range.Pos()) {
+		if !directives.Suppresses(registration.Name, diagnostic.Range) {
 			kept = append(kept, diagnostic)
 		}
 	}

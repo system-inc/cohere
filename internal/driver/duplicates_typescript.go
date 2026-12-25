@@ -283,6 +283,9 @@ func typeScriptKeepings(files []*ast.SourceFile) map[string][]*typeScriptKeeping
 
 // keepingAt is the directive keeping the function on a 1-based line: one covering that line alone before one
 // covering the whole file, as suppression credits a line's own directive first.
+//
+// The report knows a function's line and no place in it, so a range keeps every function on a line it covers any part
+// of, one written before the comment on that line among them.
 func keepingAt(keepings []*typeScriptKeeping, line int) *typeScriptKeeping {
 	for _, wholeFile := range []bool{false, true} {
 		for _, keeping := range keepings {

@@ -162,6 +162,27 @@ func TestADeadDirectiveTakesItsLineAlong(test *testing.T) {
 	})
 }
 
+// Of the ranges on one line, only one that silences nothing goes. One that opens after another was closed is needed
+// for the code behind it.
+func TestADeadRangeLeavesTheOthersOnItsLine(test *testing.T) {
+	test.Parallel()
+	const disable = "/* eslint-disable test-live */"
+	const enable = "/* eslint-enable test-live */"
+	expectDeadRemovals(test, []deadRemoval{
+		{"both needed", disable + " debugger; " + enable + " a(); " + disable + " debugger;\n",
+			disable + " debugger; " + enable + " a(); " + disable + " debugger;\n",
+			disable + " debugger;\n" + enable + " a();\n" + disable + " debugger;\n"},
+		{"the first needless", disable + " a(); " + enable + " b(); " + disable + " debugger;\n",
+			"  a(); " + enable + " b(); " + disable + " debugger;\n",
+			"a();\n" + enable + " b();\n" + disable + " debugger;\n"},
+		{"the second needless", disable + " debugger; " + enable + " a(); " + disable + " b();\n",
+			disable + " debugger; " + enable + " a();   b();\n",
+			disable + " debugger;\n" + enable + " a();\nb();\n"},
+		{"needless for the code before it alone", "debugger; " + disable + " a();\n", "debugger;   a();\n",
+			"debugger;\na();\n"},
+	})
+}
+
 // A dead directive that shares its line with code gives up its own bytes and no more.
 func TestADeadDirectiveBesideCodeLeavesTheLine(test *testing.T) {
 	test.Parallel()

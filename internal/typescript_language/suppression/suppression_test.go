@@ -3,6 +3,8 @@ package suppression
 import (
 	"strings"
 	"testing"
+
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 )
 
 // TestNextLineSuppressesTheLineBelow covers nearly every suppression in the codebase this was built
@@ -18,13 +20,13 @@ func TestNextLineSuppressesTheLineBelow(test *testing.T) {
 
 	index := buildText(source)
 
-	if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 2)) {
+	if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 2)) {
 		test.Fatal("the line below the directive should be suppressed")
 	}
-	if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 3)) {
+	if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 3)) {
 		test.Fatal("a -next-line directive must not reach two lines down")
 	}
-	if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 0)) {
+	if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 0)) {
 		test.Fatal("a -next-line directive must not reach backward")
 	}
 }
@@ -35,7 +37,7 @@ func TestUnsuppressedFires(test *testing.T) {
 	test.Parallel()
 	index := buildText("enum Reported {}\n")
 
-	if index.Suppresses("nexus/consistency-no-enum", 0) {
+	if suppressesAt(index, "nexus/consistency-no-enum", 0) {
 		test.Fatal("a file with no directives must suppress nothing")
 	}
 }
@@ -52,10 +54,10 @@ func TestDirectiveNamingAnotherRuleDoesNotSilenceThisOne(test *testing.T) {
 
 	index := buildText(source)
 
-	if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 1)) {
+	if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 1)) {
 		test.Fatal("a directive naming a different rule must not silence this one")
 	}
-	if !index.Suppresses("nexus/consistency-no-abbreviated-identifier", offsetOfLine(source, 1)) {
+	if !suppressesAt(index, "nexus/consistency-no-abbreviated-identifier", offsetOfLine(source, 1)) {
 		test.Fatal("the directive should still silence the rule it does name")
 	}
 }
@@ -69,10 +71,10 @@ func TestSameLineSuppressesItsOwnLine(test *testing.T) {
 
 	index := buildText(source)
 
-	if !index.Suppresses("nexus/consistency-no-ambiguous-identifier", offsetOfLine(source, 1)) {
+	if !suppressesAt(index, "nexus/consistency-no-ambiguous-identifier", offsetOfLine(source, 1)) {
 		test.Fatal("a -line directive should suppress its own line")
 	}
-	if index.Suppresses("nexus/consistency-no-ambiguous-identifier", offsetOfLine(source, 0)) {
+	if suppressesAt(index, "nexus/consistency-no-ambiguous-identifier", offsetOfLine(source, 0)) {
 		test.Fatal("a -line directive must not reach the line above")
 	}
 }
@@ -91,13 +93,13 @@ func TestFileScopeCoversFromItsOwnLineDown(test *testing.T) {
 
 	index := buildText(source)
 
-	if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 0)) {
+	if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 0)) {
 		test.Fatal("a file-level directive must not reach above itself")
 	}
-	if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 2)) {
+	if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 2)) {
 		test.Fatal("a file-level directive should cover the line below it")
 	}
-	if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 3)) {
+	if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 3)) {
 		test.Fatal("a file-level directive should cover every later line")
 	}
 }
@@ -119,7 +121,7 @@ func TestScopeSuffixesAreMatchedLongestFirst(test *testing.T) {
 	if directives := index.Directives(); len(directives) != 1 || directives[0].Kind != KindNextLine {
 		test.Fatalf("expected one next-line directive, got %+v", directives)
 	}
-	if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 2)) {
+	if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 2)) {
 		test.Fatal("a -next-line directive read as file-level would silence the rest of the file")
 	}
 }
@@ -135,13 +137,13 @@ func TestCommaSeparatedRuleListsAreHonored(test *testing.T) {
 	index := buildText(source)
 
 	position := offsetOfLine(source, 1)
-	if !index.Suppresses("nexus/consistency-require-type-suffix", position) {
+	if !suppressesAt(index, "nexus/consistency-require-type-suffix", position) {
 		test.Fatal("the first name in the list should be honored")
 	}
-	if !index.Suppresses("nexus/consistency-no-abbreviated-identifier", position) {
+	if !suppressesAt(index, "nexus/consistency-no-abbreviated-identifier", position) {
 		test.Fatal("the second name in the list should be honored")
 	}
-	if index.Suppresses("nexus/consistency-no-enum", position) {
+	if suppressesAt(index, "nexus/consistency-no-enum", position) {
 		test.Fatal("a rule not in the list must not be silenced")
 	}
 }
@@ -155,7 +157,7 @@ func TestDirectiveWithNoRuleNameCoversEveryRule(test *testing.T) {
 
 	index := buildText(source)
 
-	if !index.Suppresses("any/rule-at-all", offsetOfLine(source, 1)) {
+	if !suppressesAt(index, "any/rule-at-all", offsetOfLine(source, 1)) {
 		test.Fatal("a directive naming no rule should cover every rule")
 	}
 }
@@ -197,7 +199,7 @@ func TestSuppressionStillAppliesWithoutAReason(test *testing.T) {
 		"enum Suppressed {}",
 	}, "\n")
 
-	if !buildText(source).Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 1)) {
+	if !suppressesAt(buildText(source), "nexus/consistency-no-enum", offsetOfLine(source, 1)) {
 		test.Fatal("a reasonless suppression must still suppress")
 	}
 }
@@ -214,7 +216,7 @@ func TestAppliedCountSeparatesSilencedFromAbsent(test *testing.T) {
 	}, "\n")
 
 	index := buildText(source)
-	index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 1))
+	suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 1))
 
 	if index.AppliedCount(0) != 1 {
 		test.Fatalf("expected the first directive to have silenced 1 finding, got %d", index.AppliedCount(0))
@@ -262,7 +264,7 @@ func TestDivisionIsNotARegularExpression(test *testing.T) {
 	if len(index.Directives()) != 1 {
 		test.Fatalf("division swallowed the directive: %+v", index.Directives())
 	}
-	if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 3)) {
+	if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 3)) {
 		test.Fatal("the directive after two divisions should still apply")
 	}
 }
@@ -288,7 +290,7 @@ func TestJsxCommentFormIsHonored(test *testing.T) {
 	if directives[0].Reason != "served-route bytes" {
 		test.Fatalf("reason not parsed from a JSX comment: %q", directives[0].Reason)
 	}
-	if !index.Suppresses("@next/next/no-img-element", offsetOfLine(source, 3)) {
+	if !suppressesAt(index, "@next/next/no-img-element", offsetOfLine(source, 3)) {
 		test.Fatal("a JSX-wrapped directive should suppress the line below it")
 	}
 }
@@ -343,10 +345,10 @@ func TestStackedDirectivesBothApply(test *testing.T) {
 	// second directive reaches the declaration, and that is the behavior eslint has: a stacked pair
 	// does not both reach past an intervening comment line.
 	position := offsetOfLine(source, 2)
-	if !index.Suppresses("nexus/consistency-no-abbreviated-identifier", position) {
+	if !suppressesAt(index, "nexus/consistency-no-abbreviated-identifier", position) {
 		test.Fatal("the directive directly above the code should apply")
 	}
-	if index.Suppresses("nexus/consistency-no-enum", position) {
+	if suppressesAt(index, "nexus/consistency-no-enum", position) {
 		test.Fatal("a directive separated from the code by another comment must not reach it")
 	}
 }
@@ -358,7 +360,7 @@ func TestEmptyFileHasNoDirectives(test *testing.T) {
 	if len(index.Directives()) != 0 {
 		test.Fatal("an empty file should produce no directives")
 	}
-	if index.Suppresses("any/rule", 0) {
+	if suppressesAt(index, "any/rule", 0) {
 		test.Fatal("an empty file should suppress nothing")
 	}
 }
@@ -376,7 +378,7 @@ func TestOxlintAndVerifySpellingsAreAccepted(test *testing.T) {
 	test.Parallel()
 	for _, tool := range []string{"eslint", "oxlint", "cohere"} {
 		source := "// " + tool + "-disable-next-line nexus/consistency-no-enum -- accepted.\nenum Thing {}"
-		if !buildText(source).Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 1)) {
+		if !suppressesAt(buildText(source), "nexus/consistency-no-enum", offsetOfLine(source, 1)) {
 			test.Fatalf("%s-disable-next-line was not honored", tool)
 		}
 	}
@@ -395,6 +397,14 @@ func TestLineOfHandlesBoundaries(test *testing.T) {
 			test.Fatalf("offset %d: expected line %d, got %d", offset, expectedLine, got)
 		}
 	}
+}
+
+// findingAt is the range of a finding about the code at an offset.
+func findingAt(offset int) core.TextRange { return core.NewTextRange(offset, offset+1) }
+
+// suppressesAt is whether index silences a finding of ruleName about the code at an offset.
+func suppressesAt(index *Index, ruleName string, offset int) bool {
+	return index.Suppresses(ruleName, findingAt(offset))
 }
 
 // offsetOfLine returns the byte offset a zero-based line begins at.
@@ -437,13 +447,13 @@ func TestEveryHonoredSpellingSuppresses(test *testing.T) {
 
 			index := buildText(source)
 
-			if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 2)) {
+			if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 2)) {
 				test.Fatalf("`%s-next-line` did not suppress the line below it", directive)
 			}
-			if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 3)) {
+			if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 3)) {
 				test.Fatalf("`%s-next-line` reached two lines down", directive)
 			}
-			if index.Suppresses("nexus/other-rule", offsetOfLine(source, 2)) {
+			if suppressesAt(index, "nexus/other-rule", offsetOfLine(source, 2)) {
 				test.Fatalf("`%s` naming one rule silenced another", directive)
 			}
 		})
@@ -469,10 +479,10 @@ func TestEveryHonoredSpellingClosesItsBlock(test *testing.T) {
 
 			index := buildText(source)
 
-			if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 1)) {
+			if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 1)) {
 				test.Fatalf("`%s-disable` did not suppress inside its own block", directive)
 			}
-			if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 3)) {
+			if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 3)) {
 				test.Fatalf("`%s-enable` did not close the block, so the rest of the file is silenced", directive)
 			}
 		})
@@ -499,7 +509,7 @@ func TestALineCommentFileDisableSuppressesNothing(test *testing.T) {
 		test.Fatalf("a `//` file-scope disable was read as %d directive(s)", len(index.Directives()))
 	}
 	for _, line := range []int{1, 3} {
-		if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(prose, line)) {
+		if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(prose, line)) {
 			test.Fatalf("line %d was suppressed by a `//` file-scope disable", line)
 		}
 	}
@@ -511,10 +521,10 @@ func TestALineCommentFileDisableSuppressesNothing(test *testing.T) {
 		"enum StillSuppressed {}",
 	}, "\n")
 	blockIndex := buildText(block)
-	if !blockIndex.Suppresses("nexus/consistency-no-enum", offsetOfLine(block, 1)) {
+	if !suppressesAt(blockIndex, "nexus/consistency-no-enum", offsetOfLine(block, 1)) {
 		test.Fatal("control: the block form stopped suppressing")
 	}
-	if !blockIndex.Suppresses("nexus/consistency-no-enum", offsetOfLine(block, 3)) {
+	if !suppressesAt(blockIndex, "nexus/consistency-no-enum", offsetOfLine(block, 3)) {
 		test.Fatal("a `//` enable closed a block, which ESLint does not do")
 	}
 }
@@ -552,18 +562,18 @@ func TestAnInterpolationIsLexedAsCode(test *testing.T) {
 
 			index := buildText(source)
 
-			if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 3)) {
+			if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 3)) {
 				test.Fatal(
 					"the control failed: the block disable does not cover its own body, so nothing below proves anything",
 				)
 			}
-			if index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 5)) {
+			if suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 5)) {
 				test.Errorf(
 					"the block enable was lost after the interpolation, so the disable ran past it: %+v",
 					index.Directives(),
 				)
 			}
-			if !index.Suppresses("nexus/performance-no-independent-await-in-loop", offsetOfLine(source, 7)) {
+			if !suppressesAt(index, "nexus/performance-no-independent-await-in-loop", offsetOfLine(source, 7)) {
 				test.Errorf("the next-line disable after the interpolation was lost: %+v", index.Directives())
 			}
 		})
@@ -592,7 +602,7 @@ func TestAnInterpolationClosesOnItsOwnBrace(test *testing.T) {
 	}, "\n")
 
 	index := buildText(source)
-	if !index.Suppresses("nexus/consistency-no-enum", offsetOfLine(source, 1)) {
+	if !suppressesAt(index, "nexus/consistency-no-enum", offsetOfLine(source, 1)) {
 		test.Fatalf(
 			"a comment after an object literal inside an interpolation was read as template text: %+v",
 			index.Directives(),

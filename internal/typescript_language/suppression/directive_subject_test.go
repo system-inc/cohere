@@ -59,9 +59,23 @@ func TestADirectiveCannotSilenceTheFindingAboutItself(test *testing.T) {
 			true,
 		},
 		{
+			"a comment after the enable on its line is still inside the block",
+			"/* eslint-disable -- why */\n/* eslint-enable */ /* eslint-disable-line */",
+			1,
+			20,
+			true,
+		},
+		{
 			"a line after the enable is outside the block",
 			"/* eslint-disable -- why */\n/* eslint-enable */\n// eslint-disable-line",
 			2,
+			0,
+			false,
+		},
+		{
+			"a line after a block opened and closed on one line is outside it",
+			"/* eslint-disable -- why */ /* eslint-enable */\n// eslint-disable-line",
+			1,
 			0,
 			false,
 		},
@@ -76,7 +90,7 @@ func TestADirectiveCannotSilenceTheFindingAboutItself(test *testing.T) {
 				test.Fatalf("offset %d does not sit on a comment in %q", offset, testCase.source)
 			}
 
-			got := index.Suppresses(directiveSubjectProbeRule, offset)
+			got := suppressesAt(index, directiveSubjectProbeRule, offset)
 			if got != testCase.wantSilence {
 				test.Fatalf(
 					"directive-subject finding at line %d: suppressed=%v, want %v",
@@ -88,7 +102,7 @@ func TestADirectiveCannotSilenceTheFindingAboutItself(test *testing.T) {
 
 			// The control: an ordinary rule at the same offset is covered by whatever covers that line.
 			// Every case here has a blanket directive reaching the line, so it must be silenced.
-			if !buildText(testCase.source).Suppresses("probe/ordinary-rule", offset) {
+			if !suppressesAt(buildText(testCase.source), "probe/ordinary-rule", offset) {
 				test.Fatalf(
 					"control: an ordinary rule at the same offset was not suppressed, so this case proves nothing",
 				)
@@ -147,8 +161,8 @@ func TestRecognizeAgreesWithBuild(test *testing.T) {
 			)
 		}
 		if testCase.wantWord == directives.ScopeWordEnable {
-			closed := buildText("/* eslint-disable */\n" + testCase.comment + "\nx\n").Directives()
-			if len(closed) != 1 || closed[0].EndLine != 1 {
+			source := "/* eslint-disable */\n" + testCase.comment + "\nx\n"
+			if suppressesAt(buildText(source), "foo", offsetOfLine(source, 2)) {
 				test.Errorf("%q was recognized as an enable but did not close a block", testCase.comment)
 			}
 		}
