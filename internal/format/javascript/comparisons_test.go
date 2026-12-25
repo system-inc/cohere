@@ -93,6 +93,7 @@ func TestJavaScriptWithTypesIsRefused(test *testing.T) {
 		"import B = require('b');\nf<string>(a);\n",
 		"export type { T } from 't';\nf<string>(a);\n",
 		"export { type T } from 't';\nf<string>(a);\n",
+		"export as namespace B;\nf<string>(a);\n",
 		"declare const b;\nf<string>(a);\n",
 		"declare function g();\nf<string>(a);\n",
 		"abstract class A {}\nf<string>(a);\n",
